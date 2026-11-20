@@ -128,8 +128,8 @@ class DashboardRoleTest extends TestCase
 
         $labels = fn (string $role) => collect(app(AttentionList::class)->build($this->user($role)))->pluck('label')->all();
 
-        $this->assertContains('Draft LGT menunggu diisi pekerjaannya', $labels(RoleHelper::PIC_FINISHING));
-        $this->assertNotContains('Draft LGT menunggu diisi pekerjaannya', $labels(RoleHelper::ADMIN_COD), 'the drafter does not fill it in');
+        $this->assertContains('Draft LGT menunggu diisi task action', $labels(RoleHelper::PIC_FINISHING));
+        $this->assertNotContains('Draft LGT menunggu diisi task action', $labels(RoleHelper::ADMIN_COD), 'the drafter does not fill it in');
         $this->assertContains('Barang rusak menunggu ACC tim repair', $labels(RoleHelper::PIC_SUPPORTING));
         $this->assertNotContains('Barang rusak menunggu ACC tim repair', $labels(RoleHelper::COD));
         $this->assertContains('Permintaan barang menunggu persetujuan Anda', $labels(RoleHelper::MANAGER));

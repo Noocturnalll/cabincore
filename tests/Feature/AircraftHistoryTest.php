@@ -1,0 +1,487 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Exports\AircraftHistoryExport;
+use App\Helpers\RoleHelper;
+use App\Livewire\Aircraft\History;
+use App\Models\AcscDefect;
+use App\Models\AcscInspection;
+use App\Models\Aircraft;
+use App\Models\CbmStation;
+use App\Models\CmlLog;
+use App\Models\Division;
+use App\Models\Employee;
+use App\Models\IctFinding;
+use App\Models\JobCrew;
+use App\Models\NsrdiLog;
+use App\Models\NsrdiOverdue;
+use App\Models\User;
+use App\Models\WoLog;
+use Database\Seeders\RegistryPermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class AircraftHistoryTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function createManagerUser(): User
+    {
+        $division = Division::firstOrCreate(['name' => 'Cabin']);
+        $user = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+            'division_id' => $division->id,
+        ]);
+        $user->assignRole(RoleHelper::MANAGER);
+
+        return $user;
+    }
+
+    public function test_korhub_for_station_resolves_known_stations(): void
+    {
+        $this->assertNotNull(CbmStation::korhubForStation('SUB'));
+        $this->assertSame(CbmStation::korhubForStation('sub'), CbmStation::korhubForStation('SUB'));
+        $this->assertNull(CbmStation::korhubForStation(''));
+        $this->assertNull(CbmStation::korhubForStation(null));
+    }
+
+    public function test_aircraft_history_displays_employee_name_and_nik_without_shift_placeholders(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->createManagerUser();
+
+        Aircraft::create([
+            'registration' => 'PK-LGP',
+            'tipe' => 'B737-800',
+            'maskapai' => 'LION AIR',
+            'status' => 'Aktif',
+        ]);
+
+        $empBudi = Employee::create([
+            'nik' => '250409',
+            'name' => 'Budi Santoso',
+            'station' => 'SUB',
+            'status' => 'Aktif',
+        ]);
+
+        $empAndi = Employee::create([
+            'nik' => '83117667',
+            'name' => 'Andi Pratama',
+            'station' => 'CGK',
+            'status' => 'Aktif',
+        ]);
+
+        // Closed CML within 7 days (matched by name -> resolves NIK too, has evidence photo)
+        CmlLog::create([
+            'date' => now()->subDays(2)->toDateString(),
+            'aircraft_registration' => 'PK-LGP',
+            'station' => 'SUB',
+            'shift' => 'Pagi',
+            'kind' => 'CML',
+            'no_doc' => 'CML-2026-001',
+            'description' => 'Seat belt 12A replaced',
+            'status' => 'Closed',
+            'mp1' => 'Budi Santoso',
+            'evidence_path' => 'photos/cml_seatbelt_proof.jpg',
+        ]);
+
+        // Closed WO with crew linked in job_crew (by NIK/employee_id)
+        $wo = WoLog::create([
+            'date' => now()->subDay()->toDateString(),
+            'aircraft_registration' => 'PK-LGP',
+            'act_station' => 'CGK',
+            'work_group' => 'Cabin',
+            'wo_number' => 'WO-99881',
+            'description' => 'Replace passenger reading light',
+            'status' => 'Closed',
+        ]);
+
+        JobCrew::create([
+            'jobable_type' => 'wo_log',
+            'jobable_id' => $wo->id,
+            'employee_ref' => '83117667',
+            'employee_id' => $empAndi->id,
+            'man_hour' => 1.5,
+            'work_date' => now()->subDay()->toDateString(),
+            'station' => 'CGK',
+        ]);
+
+        // Open CML older than 7 days with NO technician assigned (must NOT show "Team Shift" or "CBM Technician")
+        CmlLog::create([
+            'date' => now()->subDays(15)->toDateString(),
+            'aircraft_registration' => 'PK-LGP',
+            'station' => 'CGK',
+            'shift' => 'Siang',
+            'kind' => 'CML',
+            'no_doc' => 'CML-2026-002',
+            'description' => 'Tray table 14C hinge loose',
+            'status' => 'Open',
+        ]);
+
+        // ACSC Inspection with 1 Open defect + 1 Closed defect
+        $insp = AcscInspection::create([
+            'ac_reg' => 'PK-LGP',
+            'operator' => 'LION AIR',
+            'type' => 'B737-800',
+            'aoc' => 'JT',
+            'sta_sector' => 'SUB',
+            'date' => now()->subDay()->toDateString(),
+            'surveyor' => 'Rudi QC',
+            'remarks' => 'Routine cabin check',
+            'score_total' => 92.5,
+            'grade' => 'A',
+        ]);
+
+        AcscDefect::create([
+            'inspection_id' => $insp->id,
+            'area' => 'Seat & Carpet',
+            'doc_type' => 'CML',
+            'no_doc' => 'DEF-OPEN-1',
+            'status' => AcscDefect::STATUS_OPEN,
+            'description' => 'Seat cover 08F torn',
+        ]);
+
+        AcscDefect::create([
+            'inspection_id' => $insp->id,
+            'area' => 'Lavatory',
+            'doc_type' => 'CML',
+            'no_doc' => 'DEF-CLOSED-1',
+            'status' => AcscDefect::STATUS_CLOSED,
+            'description' => 'Lavatory mirror cleaned and secured',
+        ]);
+
+        // 1. Simple List view renders cleanly
+        $this->actingAs($user)
+            ->get(route('aircraft.history'))
+            ->assertOk()
+            ->assertSee('PK-LGP')
+            ->assertSee('B737-800')
+            ->assertSee('LION AIR');
+
+        // 2. Detail view shows real employee Name + NIK, and NEVER shift/generic placeholders
+        $component = Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-LGP')
+            ->assertSet('viewMode', 'detail')
+            ->assertSet('selectedReg', 'PK-LGP')
+            ->assertSee($empBudi->name)
+            ->assertSee($empBudi->nik)
+            ->assertSee($empAndi->name)
+            ->assertSee($empAndi->nik)
+            ->assertDontSee('Team Shift')
+            ->assertDontSee('CBM Technician')
+            ->assertDontSee('CBM Maintenance Team')
+            ->assertDontSee('WG: Cabin');
+
+        // 3. Open tab shows ONLY open items (including >7 days old open CML + open ACSC defect)
+        $component->call('setDetailTab', 'open')
+            ->assertSee('Tray table 14C hinge loose')
+            ->assertSee('Seat cover 08F torn')
+            ->assertDontSee('Seat belt 12A replaced')
+            ->assertDontSee('Lavatory mirror cleaned and secured');
+
+        // 4. Closed tab shows ONLY closed items
+        $component->call('setDetailTab', 'closed')
+            ->assertSee('Seat belt 12A replaced')
+            ->assertSee('Lavatory mirror cleaned and secured')
+            ->assertSee('Replace passenger reading light')
+            ->assertDontSee('Tray table 14C hinge loose')
+            ->assertDontSee('Seat cover 08F torn');
+
+        // 5. Findings tab shows BOTH Open & Closed defects/findings
+        $component->call('setDetailTab', 'findings')
+            ->assertSee('Seat cover 08F torn')
+            ->assertSee('Lavatory mirror cleaned and secured')
+            ->assertSee('Tray table 14C hinge loose');
+
+        // 6. Station quick filter works and isolates target station
+        $component->call('setDetailTab', 'all')
+            ->call('selectStation', 'SUB')
+            ->assertSet('detailStation', 'SUB')
+            ->assertSee('Seat belt 12A replaced')
+            ->assertDontSee('Replace passenger reading light');
+
+        $component->call('resetDetailFilters')
+            ->assertSet('detailStation', '')
+            ->assertSee('Replace passenger reading light');
+
+        // 7. Inspect Job Detail modal opens and displays complete metadata
+        $component->call('openJobDetail', 0)
+            ->assertSet('showDetailModal', true)
+            ->assertSee('Rincian Pengerjaan');
+        $this->assertNotNull($component->get('activeJob'));
+
+        $component->call('closeJobDetail')
+            ->assertSet('showDetailModal', false)
+            ->assertSet('activeJob', null);
+
+        // 8. Photo lightbox preview opens and closes
+        $component->call('openPhotoPreview', 'https://example.com/seat-torn.jpg', 'Foto Bukti Defect 08F')
+            ->assertSet('previewPhotoUrl', 'https://example.com/seat-torn.jpg')
+            ->assertSee('Foto Bukti Defect 08F')
+            ->call('closePhotoPreview')
+            ->assertSet('previewPhotoUrl', null);
+
+        // 9. Executive Cabin Health Gauge & Station Maintenance Trajectory render
+        $component->assertSee('Cabin Health Index')
+            ->assertSee('Station Maintenance Trajectory');
+
+        // 10. Cabin Blueprint seat & zone interactive filtering
+        $component->call('selectCabinSeat', '08F')
+            ->assertSet('detailSeat', '08F')
+            ->assertSee('Seat cover 08F torn')
+            ->call('resetCabinLocation')
+            ->assertSet('detailSeat', '')
+            ->assertSet('detailZone', '');
+
+        $component->call('selectCabinZone', 'zone_a')
+            ->assertSet('detailZone', 'zone_a')
+            ->call('setCabinViewMode', 'blueprint')
+            ->assertSet('cabinViewMode', 'blueprint');
+    }
+
+    public function test_cabin_blueprint_supports_multi_oem_aircraft_types(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->createManagerUser();
+
+        // 1. ATR 72-600 Aircraft (Wings Air / Regional Turboprop)
+        $atr = Aircraft::create([
+            'registration' => 'PK-WFG',
+            'tipe' => 'ATR72',
+            'maskapai' => 'WINGS AIR',
+            'status' => 'Aktif',
+        ]);
+
+        // 2. Airbus A330-900neo Aircraft (Lion Air / Widebody Twin-Aisle)
+        $a330 = Aircraft::create([
+            'registration' => 'PK-LDW',
+            'tipe' => 'A330',
+            'maskapai' => 'LION AIR',
+            'status' => 'Aktif',
+        ]);
+
+        // 3. Boeing 737-900ER Aircraft (Lion Air / Extended Narrowbody)
+        $b739 = Aircraft::create([
+            'registration' => 'PK-LKF',
+            'tipe' => 'B739ER',
+            'maskapai' => 'LION AIR',
+            'status' => 'Aktif',
+        ]);
+
+        // 4. Airbus A320 Aircraft (Batik Air / SpaceFlex)
+        $a320 = Aircraft::create([
+            'registration' => 'PK-BKF',
+            'tipe' => 'A320',
+            'maskapai' => 'BATIK AIR',
+            'status' => 'Aktif',
+        ]);
+
+        // Test ATR 72 Blueprint (2-2 Seating, FWD Cargo & Rear Boarding Door)
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-WFG')
+            ->assertSee('ATR 72-500 / ATR 72-600')
+            ->assertSee('CARGO HOLD')
+            ->assertSee('PROP ZONE')
+            ->assertSee('PAX DOOR LH')
+            ->assertSee('AFT LAV (LH)')
+            ->assertDontSee('TIRAI');
+
+        // Test Airbus A330 Blueprint (Widebody Twin-Aisle 3-3-3, 4 Doors & Mid Lavatories)
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-LDW')
+            ->assertSee('Airbus A330-300 / A330-900neo')
+            ->assertSee('DOOR 1L')
+            ->assertSee('DOOR 2L')
+            ->assertSee('DOOR 3L')
+            ->assertSee('DOOR 4L')
+            ->assertSee('LAV 1A')
+            ->assertSee('LAV 4A');
+
+        // Test Boeing 737-900ER Blueprint (Extended 39 Rows, Mid-Cabin Exit Door 3L/3R)
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-LKF')
+            ->assertSee('Boeing 737-900ER / MAX 9')
+            ->assertSee('DOOR 3L')
+            ->assertSee('DOOR 3R')
+            ->assertSee('TIRAI');
+
+        // Test Airbus A320 Blueprint (SpaceFlex Lavatories & Overwing Type III)
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-BKF')
+            ->assertSee('Airbus A320-200 / A320neo')
+            ->assertSee('LAV F (LH)')
+            ->assertSee('LAV L (LH)');
+
+        // Test Interactive OEM Switcher Override
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-WFG')
+            ->assertSee('ATR 72-500 / ATR 72-600')
+            ->call('setLayoutOverride', 'A330')
+            ->assertSet('layoutOverride', 'A330')
+            ->assertSee('Airbus A330-300 / A330-900neo')
+            ->call('setLayoutOverride', 'B739')
+            ->assertSet('layoutOverride', 'B739')
+            ->assertSee('Boeing 737-900ER / MAX 9');
+    }
+
+    public function test_aircraft_history_resets_stale_filters_and_loads_overdue_and_ict_defects(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->createManagerUser();
+
+        Aircraft::create([
+            'registration' => 'PK-DEF',
+            'tipe' => 'B737-800',
+            'maskapai' => 'LION AIR',
+            'status' => 'Aktif',
+        ]);
+
+        Aircraft::create([
+            'registration' => 'PK-CLN',
+            'tipe' => 'ATR72',
+            'maskapai' => 'WINGS AIR',
+            'status' => 'Aktif',
+        ]);
+
+        // Duplicate NSRDI already in nsrdi_logs (must not appear twice from nsrdi_overdues)
+        NsrdiLog::create([
+            'aircraft_registration' => 'PK-DEF',
+            'nsrdi_number' => 'NLA-DUP-001',
+            'description' => 'Overhead bin 10A latch stiff',
+            'plan_date' => now()->subDays(3)->toDateString(),
+            'status' => 'Open',
+            'plan_station' => 'CGK',
+        ]);
+
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-DEF',
+            'nsrdi_number' => 'NLA-DUP-001',
+            'status' => 'Open',
+            'area' => 'CBM',
+            'report_date' => now()->subDays(20)->toDateString(),
+            'description' => 'Duplicate overdue text that should be deduplicated',
+        ]);
+
+        // Unique open NSRDI Overdue defect
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-DEF',
+            'nsrdi_number' => 'NLA-OVD-999',
+            'status' => 'Open',
+            'area' => 'CBM',
+            'report_date' => now()->subDays(25)->toDateString(),
+            'description' => 'Cover window light 17DEF broken',
+        ]);
+
+        // ICT Finding defect
+        IctFinding::create([
+            'date' => now()->subDays(2)->toDateString(),
+            'no_finding' => 'ICT-TEST-01',
+            'operator' => 'Lion Air',
+            'aircraft_registration' => 'PK-DEF',
+            'defect_description' => 'Armrest cover 08F torn',
+            'status' => 'Open',
+            'station' => 'SUB',
+            'category' => 'PI',
+        ]);
+
+        // Aircraft with only historical cleaning records (>7 days old)
+        DB::table('aircraft_cleanings')->insert([
+            'date' => now()->subDays(20)->toDateString(),
+            'aircraft_registration' => 'PK-CLN',
+            'station' => 'CGK',
+            'shift' => 'Pagi',
+            'type' => 'General',
+            'status' => 'Closed',
+            'remarks' => 'General cabin cleaning completed',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Stale exterior filter + blueprint-only mode on PK-CLN must reset cleanly when inspecting PK-DEF
+        $component = Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-CLN')
+            ->assertSee('General cabin cleaning completed')
+            ->call('selectExteriorArea', 'radome')
+            ->call('setCabinViewMode', 'blueprint')
+            ->call('backToList')
+            ->assertSet('detailExteriorArea', '')
+            ->assertSet('cabinViewMode', 'all')
+            ->call('inspectAircraft', 'PK-DEF')
+            ->assertSet('detailExteriorArea', '')
+            ->assertSet('cabinViewMode', 'all')
+            ->assertSee('Overhead bin 10A latch stiff')
+            ->assertSee('Cover window light 17DEF broken')
+            ->assertSee('Armrest cover 08F torn')
+            ->assertDontSee('Duplicate overdue text that should be deduplicated');
+
+        // Selecting cabin seat must clear exterior filter cleanly
+        $component->call('selectExteriorGroup', 'fuselage')
+            ->assertSet('detailExteriorGroup', 'fuselage')
+            ->call('selectCabinSeat', '08F')
+            ->assertSet('detailExteriorGroup', '')
+            ->assertSet('detailSeat', '08F')
+            ->assertSee('Armrest cover 08F torn');
+
+        // Detail modal still opens cleanly via openJobDetail without bloating snapshot
+        $component->call('resetDetailFilters')
+            ->call('openJobDetail', 0)
+            ->assertSet('showDetailModal', true)
+            ->assertSee('Rincian Pengerjaan');
+        $this->assertNotNull($component->get('activeJob'));
+    }
+
+    public function test_aircraft_history_exports_pdf_and_excel_summary_for_single_aircraft(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->createManagerUser();
+
+        Aircraft::create([
+            'registration' => 'PK-EXP',
+            'tipe' => 'B737-800',
+            'maskapai' => 'LION AIR',
+            'status' => 'Aktif',
+        ]);
+
+        CmlLog::create([
+            'date' => now()->subDay()->toDateString(),
+            'aircraft_registration' => 'PK-EXP',
+            'station' => 'CGK',
+            'shift' => 'Pagi',
+            'kind' => 'CML',
+            'no_doc' => 'CML-EXP-001',
+            'description' => 'Seat cushion 14A replaced',
+            'status' => 'Open',
+        ]);
+
+        $pdfResponse = $this->actingAs($user)
+            ->get(route('aircraft.history.export.pdf', ['reg' => 'PK-EXP', 'days' => 7]));
+
+        $pdfResponse->assertOk()
+            ->assertSee('PK-EXP')
+            ->assertSee('CML-EXP-001')
+            ->assertSee('Seat cushion 14A replaced');
+
+        $payload = (new History)->buildExportPayload('PK-EXP', 7, 'all', '', '', $user);
+        $export = new AircraftHistoryExport($payload);
+        $sheets = $export->sheets();
+
+        $this->assertCount(2, $sheets);
+        $this->assertSame('Rekapitulasi', $sheets[0]->title());
+        $this->assertSame('Riwayat Pengerjaan', $sheets[1]->title());
+        $this->assertSame(1, $sheets[1]->collection()->count());
+        $this->assertStringContainsString('Seat cushion 14A replaced', (string) $sheets[1]->collection()->first()[6]);
+    }
+}

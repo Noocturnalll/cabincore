@@ -85,7 +85,7 @@ class UniversalWhatsAppAndPdfReportTest extends TestCase
         $response->assertOk();
         $response->assertSee('LION GROUP AIRCRAFT CABIN TECHNICIAN');
         $response->assertSee('PRODUCTION SUMMARY &amp; DAILY EXECUTIVE REPORT', false);
-        $response->assertSee('Matriks Hasil Produksi per Stasiun Kerja');
+        $response->assertSee('Matriks Hasil Produksi per Station Kerja');
 
         $content = $response->getContent();
         $this->assertStringNotContainsStringIgnoringCase('engineer', $content);

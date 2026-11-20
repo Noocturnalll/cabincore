@@ -130,13 +130,17 @@ class RegistryModulesTest extends TestCase
     public function test_dbi_page_opens_under_cabin_maintenance(): void
     {
         $u = $this->user(RoleHelper::PIC_CBM, 'Cabin');
-        $this->actingAs($u)->get('/modules/dbi')->assertOk()->assertSee('Daily Beautification (DBI)');
+        $this->actingAs($u)->get('/modules/dbi')->assertOk()->assertSee('DBI');
     }
 
     public function test_dashboard_renders_with_new_sidebar(): void
     {
         $this->actingAs($this->user(RoleHelper::MANAGER, 'Cabin'))->get('/dashboard')
-            ->assertOk()->assertSee('Development &amp; GA', false)->assertSee('Data PAS Bandara')->assertSee('Organisasi &amp; Assessment', false);
+            ->assertOk()
+            ->assertSee('Development &amp; GA', false)
+            ->assertSee('ID &amp; Pas', false)
+            ->assertSee('Organization &amp; Assessment', false)
+            ->assertDontSee('Internal Assessment');
     }
 
     public function test_training_record_with_absence_reason_and_others_notes(): void

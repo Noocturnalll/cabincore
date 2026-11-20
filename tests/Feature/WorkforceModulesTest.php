@@ -1,0 +1,377 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Helpers\RoleHelper;
+use App\Livewire\Modules\Assessment\Index as AssessmentIndex;
+use App\Livewire\Modules\Hr\Training;
+use App\Livewire\Modules\Roster\Index as RosterIndex;
+use App\Livewire\Modules\Spd\Index as SpdIndex;
+use App\Livewire\Modules\Workforce\Dashboard as WorkforceDashboard;
+use App\Livewire\Overview;
+use App\Models\AttendanceRecord;
+use App\Models\Division;
+use App\Models\Employee;
+use App\Models\JobCrew;
+use App\Models\NsrdiLog;
+use App\Models\RegistryRecord;
+use App\Models\RosterDiscrepancy;
+use App\Models\RosterEntry;
+use App\Models\RosterScheduleRequest;
+use App\Models\ShiftCode;
+use App\Models\User;
+use App\Services\Roster\RosterManpowerService;
+use App\Services\Roster\RosterScheduleRequestService;
+use Database\Seeders\RegistryPermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class WorkforceModulesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function seedWorkforceFixture(): array
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+
+        $division = Division::where('name', 'Cabin')->firstOrFail();
+
+        ShiftCode::firstOrCreate(['code' => 'P40'], ['shift' => 'PAGI', 'time_range' => '08:00-17:00', 'label' => 'PAGI']);
+        ShiftCode::firstOrCreate(['code' => 'TR'], ['shift' => null, 'time_range' => null, 'label' => 'TRAINING']);
+        ShiftCode::firstOrCreate(['code' => 'SPD'], ['shift' => null, 'time_range' => null, 'label' => 'SPD']);
+        ShiftCode::firstOrCreate(['code' => 'ASM'], ['shift' => null, 'time_range' => null, 'label' => 'ASSESSMENT']);
+        ShiftCode::firstOrCreate(['code' => 'C'], ['shift' => null, 'time_range' => null, 'label' => 'CUTI']);
+        ShiftCode::firstOrCreate(['code' => 'S'], ['shift' => null, 'time_range' => null, 'label' => 'SAKIT']);
+
+        $cod = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
+        $cod->assignRole(RoleHelper::COD);
+
+        $manager = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
+        $manager->assignRole(RoleHelper::MANAGER);
+
+        $nobody = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
+
+        Employee::create(['nik' => '83064072', 'name' => 'BUDI SANTOSO', 'station' => 'CGK', 'division_id' => $division->id, 'status' => 'Aktif']);
+        Employee::create(['nik' => '83064073', 'name' => 'SARI DEWI', 'station' => 'CGK', 'division_id' => $division->id, 'status' => 'Aktif']);
+        Employee::create(['nik' => '83064074', 'name' => 'ANDI WIJAYA', 'station' => 'CGK', 'division_id' => $division->id, 'status' => 'Aktif']);
+        Employee::create(['nik' => '83064075', 'name' => 'RINA KUSUMA', 'station' => 'CGK', 'division_id' => $division->id, 'status' => 'Aktif']);
+
+        foreach ([
+            ['id' => '83064072', 'name' => 'BUDI SANTOSO', 'pos' => 'MEKANIK'],
+            ['id' => '83064073', 'name' => 'SARI DEWI', 'pos' => 'MEKANIK'],
+            ['id' => '83064074', 'name' => 'ANDI WIJAYA', 'pos' => 'CLEANING'],
+            ['id' => '83064075', 'name' => 'RINA KUSUMA', 'pos' => 'PAINTER'],
+        ] as $row) {
+            foreach (['2026-10-01', '2026-10-02', '2026-10-03'] as $day) {
+                RosterEntry::create([
+                    'work_date' => $day,
+                    'station' => 'CGK',
+                    'employee_id' => $row['id'],
+                    'employee_name' => $row['name'],
+                    'position' => $row['pos'],
+                    'team' => 'CBM',
+                    'shift_code' => 'P40',
+                    'shift' => 'PAGI',
+                ]);
+            }
+        }
+
+        return compact('cod', 'manager', 'nobody', 'division');
+    }
+
+    public function test_training_spd_and_assessment_requests_require_approval_before_changing_roster(): void
+    {
+        $fx = $this->seedWorkforceFixture();
+        $service = app(RosterManpowerService::class);
+
+        $this->assertSame(4, $service->dailySummary('2026-10-01', 'CGK')['kpis']['working']);
+
+        // 1. COD (requester, non-approver) submits Training via Hr\Training
+        Livewire::actingAs($fx['cod'])
+            ->test(Training::class)
+            ->call('setTab', 'assignments')
+            ->call('openCreateRequestModal', 'training')
+            ->set('reqSelectedNiks', ['83064072'])
+            ->set('reqStartDate', '2026-10-01')
+            ->set('reqEndDate', '2026-10-02')
+            ->set('reqTitle', 'SMS Recurrent')
+            ->set('reqCategory', 'Human Factors & SMS')
+            ->call('saveScheduleRequest')
+            ->assertHasNoErrors();
+
+        // 2. COD submits SPD via Spd\Index
+        Livewire::actingAs($fx['cod'])
+            ->test(SpdIndex::class)
+            ->call('openCreateRequestModal', 'spd')
+            ->set('reqSelectedNiks', ['83064073'])
+            ->set('reqStartDate', '2026-10-01')
+            ->set('reqEndDate', '2026-10-01')
+            ->set('reqTitle', 'Support Line Check')
+            ->set('reqLocation', 'SUB')
+            ->call('saveScheduleRequest')
+            ->assertHasNoErrors();
+
+        // 3. COD submits Assessment via Assessment\Index
+        Livewire::actingAs($fx['cod'])
+            ->test(AssessmentIndex::class)
+            ->call('openCreateRequestModal', 'assessment')
+            ->set('reqSelectedNiks', ['83064074'])
+            ->set('reqStartDate', '2026-10-01')
+            ->set('reqEndDate', '2026-10-01')
+            ->set('reqTitle', 'Authorization Exam')
+            ->call('saveScheduleRequest')
+            ->assertHasNoErrors();
+
+        // All 3 must remain pending and roster entries must remain P40 / PAGI
+        $this->assertSame(3, RosterScheduleRequest::where('status', 'pending')->count());
+        foreach (['83064072', '83064073', '83064074'] as $nik) {
+            $entry = RosterEntry::where('employee_id', $nik)->whereDate('work_date', '2026-10-01')->firstOrFail();
+            $this->assertSame('P40', $entry->shift_code);
+            $this->assertSame('PAGI', $entry->shift);
+        }
+        $this->assertSame(4, $service->dailySummary('2026-10-01', 'CGK')['kpis']['working']);
+
+        // COD cannot approve
+        $trReq = RosterScheduleRequest::where('module_type', 'training')->firstOrFail();
+        $spdReq = RosterScheduleRequest::where('module_type', 'spd')->firstOrFail();
+        $asmReq = RosterScheduleRequest::where('module_type', 'assessment')->firstOrFail();
+
+        Livewire::actingAs($fx['cod'])
+            ->test(WorkforceDashboard::class)
+            ->call('approveRequestNow', $trReq->id)
+            ->assertForbidden();
+
+        // Manager approves all 3
+        Livewire::actingAs($fx['manager'])
+            ->test(Training::class)
+            ->call('approveRequestNow', $trReq->id)
+            ->assertHasNoErrors();
+
+        Livewire::actingAs($fx['manager'])
+            ->test(SpdIndex::class)
+            ->call('approveRequestNow', $spdReq->id)
+            ->assertHasNoErrors();
+
+        Livewire::actingAs($fx['manager'])
+            ->test(AssessmentIndex::class)
+            ->call('approveRequestNow', $asmReq->id)
+            ->assertHasNoErrors();
+
+        // Roster cells converted and snapshots captured
+        $this->assertSame('TR', RosterEntry::where('employee_id', '83064072')->whereDate('work_date', '2026-10-01')->value('shift_code'));
+        $this->assertNull(RosterEntry::where('employee_id', '83064072')->whereDate('work_date', '2026-10-01')->value('shift'));
+        $this->assertSame('TR', RosterEntry::where('employee_id', '83064072')->whereDate('work_date', '2026-10-02')->value('shift_code'));
+        $this->assertSame('SPD', RosterEntry::where('employee_id', '83064073')->whereDate('work_date', '2026-10-01')->value('shift_code'));
+        $this->assertSame('ASM', RosterEntry::where('employee_id', '83064074')->whereDate('work_date', '2026-10-01')->value('shift_code'));
+
+        $afterApprove = $service->dailySummary('2026-10-01', 'CGK');
+        $this->assertSame(1, $afterApprove['kpis']['working']);
+        $this->assertSame(1, $afterApprove['kpis']['training']);
+        $this->assertSame(1, $afterApprove['kpis']['spd']);
+        $this->assertSame(1, $afterApprove['kpis']['assessment']);
+
+        // Editing an approved SPD resets it to pending and restores P40/PAGI until re-approved
+        Livewire::actingAs($fx['cod'])
+            ->test(SpdIndex::class)
+            ->call('editScheduleRequest', $spdReq->id)
+            ->set('reqTitle', 'Support Line Check Revised')
+            ->call('saveScheduleRequest')
+            ->assertHasNoErrors();
+
+        $spdReq->refresh();
+        $this->assertSame('pending', $spdReq->status);
+        $restoredEntry = RosterEntry::where('employee_id', '83064073')->whereDate('work_date', '2026-10-01')->firstOrFail();
+        $this->assertSame('P40', $restoredEntry->shift_code);
+        $this->assertSame('PAGI', $restoredEntry->shift);
+        $this->assertSame(2, $service->dailySummary('2026-10-01', 'CGK')['kpis']['working']);
+
+        // Rejecting pending SPD keeps roster as P40
+        Livewire::actingAs($fx['manager'])
+            ->test(SpdIndex::class)
+            ->call('openDecisionModal', $spdReq->id, 'reject')
+            ->set('decisionNotes', 'Postponed by ops')
+            ->call('confirmDecision')
+            ->assertHasNoErrors();
+
+        $this->assertSame('rejected', $spdReq->fresh()->status);
+        $this->assertSame('P40', RosterEntry::where('employee_id', '83064073')->whereDate('work_date', '2026-10-01')->value('shift_code'));
+
+        // Cancelling approved TR restores BUDI back to P40/PAGI
+        Livewire::actingAs($fx['manager'])
+            ->test(WorkforceDashboard::class)
+            ->call('openDecisionModal', $trReq->id, 'cancel')
+            ->set('decisionNotes', 'Course rescheduled')
+            ->call('confirmDecision')
+            ->assertHasNoErrors();
+
+        $this->assertSame('cancelled', $trReq->fresh()->status);
+        $budiDay1 = RosterEntry::where('employee_id', '83064072')->whereDate('work_date', '2026-10-01')->firstOrFail();
+        $this->assertSame('P40', $budiDay1->shift_code);
+        $this->assertSame('PAGI', $budiDay1->shift);
+    }
+
+    public function test_unrecorded_roster_alerts_leave_and_sick_reconciliation(): void
+    {
+        $fx = $this->seedWorkforceFixture();
+        $service = app(RosterManpowerService::class);
+
+        // Give RINA a Daily Report job on 2026-10-01 so she is recorded and NOT alerted
+        $nsrdi = NsrdiLog::withoutEvents(fn () => NsrdiLog::forceCreate([
+            'nsrdi_number' => 'NS9910',
+            'aircraft_registration' => 'PK-GLR',
+            'description' => 'CABIN PANEL FIX',
+            'category' => 'CABIN',
+            'status' => 'Closed',
+            'act_station' => 'CGK',
+            'close_date' => '2026-10-01',
+            'plan_date' => '2026-10-01',
+            'is_submitted' => true,
+        ]));
+        JobCrew::create([
+            'jobable_type' => 'nsrdi_log',
+            'jobable_id' => $nsrdi->id,
+            'employee_ref' => '83064075',
+            'man_hour' => 2.0,
+            'work_date' => '2026-10-01',
+            'station' => 'CGK',
+        ]);
+
+        // Approve TR for ANDI on 2026-10-01 so he is excluded from unrecorded alerts
+        $trReq = app(RosterScheduleRequestService::class)->submit([
+            'module_type' => 'training',
+            'employee_nik' => '83064074',
+            'start_date' => '2026-10-01',
+            'end_date' => '2026-10-01',
+            'title' => 'Approved TR',
+            'station' => 'CGK',
+        ], $fx['cod']);
+        app(RosterScheduleRequestService::class)->approve($trReq, $fx['manager']);
+
+        // Pending alerts on 2026-10-01 should only contain BUDI (83064072) and SARI (83064073)
+        $alerts = $service->unrecordedRosterAlerts('2026-10-01', '2026-10-01', 'CGK', capAtToday: false);
+        $alertIds = collect($alerts['pending'])->pluck('employee_id')->all();
+        $this->assertEqualsCanonicalizing(['83064072', '83064073'], $alertIds);
+
+        // 1. Resolve BUDI via modal as recording_error -> Roster keeps P40/PAGI, Attendance gets H
+        Livewire::actingAs($fx['manager'])
+            ->test(RosterIndex::class)
+            ->call('setTab', 'dashboard')
+            ->call('openResolveModal', '2026-10-01', '83064072', 'BUDI SANTOSO', 'CGK', 'P40')
+            ->set('resResolutionType', RosterDiscrepancy::RESOLUTION_RECORDING_ERROR)
+            ->set('resNotes', 'Present on morning shift, omitted by leader')
+            ->call('saveDiscrepancyResolution')
+            ->assertHasNoErrors();
+
+        $this->assertSame('P40', RosterEntry::where('employee_id', '83064072')->whereDate('work_date', '2026-10-01')->value('shift_code'));
+        $this->assertSame('H', AttendanceRecord::where('employee_nik', '83064072')->whereDate('work_date', '2026-10-01')->value('status_code'));
+
+        // 2. Quick-resolve SARI as Leave (cuti) on 2026-10-01 and Sick (sakit) on 2026-10-02
+        Livewire::actingAs($fx['manager'])
+            ->test(WorkforceDashboard::class)
+            ->set('activeDate', '2026-10-01')
+            ->call('quickResolveDiscrepancy', '2026-10-01', '83064073', 'CGK', RosterDiscrepancy::RESOLUTION_CUTI)
+            ->call('quickResolveDiscrepancy', '2026-10-02', '83064073', 'CGK', RosterDiscrepancy::RESOLUTION_SAKIT)
+            ->assertHasNoErrors();
+
+        $this->assertSame('C', RosterEntry::where('employee_id', '83064073')->whereDate('work_date', '2026-10-01')->value('shift_code'));
+        $this->assertNull(RosterEntry::where('employee_id', '83064073')->whereDate('work_date', '2026-10-01')->value('shift'));
+        $this->assertSame('S', RosterEntry::where('employee_id', '83064073')->whereDate('work_date', '2026-10-02')->value('shift_code'));
+        $this->assertSame('C', AttendanceRecord::where('employee_nik', '83064073')->whereDate('work_date', '2026-10-01')->value('status_code'));
+        $this->assertSame('S', AttendanceRecord::where('employee_nik', '83064073')->whereDate('work_date', '2026-10-02')->value('status_code'));
+
+        $alertsAfter = $service->unrecordedRosterAlerts('2026-10-01', '2026-10-01', 'CGK', capAtToday: false);
+        $this->assertCount(0, $alertsAfter['pending']);
+
+        $leaveSum = $service->leaveAndSickSummary('2026-10-01', '2026-10-02', 'CGK');
+        $this->assertSame(1, $leaveSum['cuti_count']);
+        $this->assertSame(1, $leaveSum['sakit_count']);
+
+        // Reopen SARI 2026-10-01 restores P40/PAGI and brings back alert
+        $discId = RosterDiscrepancy::where('employee_nik', '83064073')->whereDate('work_date', '2026-10-01')->value('id');
+        Livewire::actingAs($fx['manager'])
+            ->test(RosterIndex::class)
+            ->call('reopenDiscrepancy', $discId)
+            ->assertHasNoErrors();
+
+        $reopenedEntry = RosterEntry::where('employee_id', '83064073')->whereDate('work_date', '2026-10-01')->firstOrFail();
+        $this->assertSame('P40', $reopenedEntry->shift_code);
+        $this->assertSame('PAGI', $reopenedEntry->shift);
+        $this->assertCount(1, $service->unrecordedRosterAlerts('2026-10-01', '2026-10-01', 'CGK', capAtToday: false)['pending']);
+    }
+
+    public function test_routes_permissions_assessment_scores_and_consistent_english_ui(): void
+    {
+        $fx = $this->seedWorkforceFixture();
+
+        foreach (['/modules/workforce', '/modules/spd', '/modules/assessment', '/hr/training', '/modules/roster'] as $uri) {
+            $this->actingAs($fx['nobody'])->get($uri)->assertForbidden();
+        }
+
+        $this->actingAs($fx['manager'])->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Workforce, Roster &amp; Alerts', false);
+
+        $this->actingAs($fx['manager'])->get('/modules/workforce')
+            ->assertOk()
+            ->assertSee('Workforce Dashboard')
+            ->assertSee('Development &amp; Workforce Suite', false)
+            ->assertSee('Unrecorded Scheduled Staff Notifications')
+            ->assertSee('Leave (C)')
+            ->assertSee('Sick Leave (S)');
+
+        $this->actingAs($fx['manager'])->get('/modules/spd')
+            ->assertOk()
+            ->assertSee('Official Travel (SPD)')
+            ->assertSee('Synced Roster Log');
+
+        $this->actingAs($fx['manager'])->get('/modules/assessment')
+            ->assertOk()
+            ->assertSee('Assessment')
+            ->assertSee('Internal Assessment Records')
+            ->assertSee('HC Assessment Records');
+
+        $this->actingAs($fx['manager'])->get('/modules/roster')
+            ->assertOk()
+            ->assertSee('Roster &amp; Manpower', false)
+            ->assertSee('Dashboard')
+            ->assertSee('Weekly (7 Days)')
+            ->assertSee('Monthly (Matrix)')
+            ->assertDontSee('Harian')
+            ->assertDontSee('Mingguan (7 Hari)');
+
+        // Overview snapshot widget renders cleanly in English
+        Livewire::actingAs($fx['manager'])
+            ->test(Overview::class)
+            ->assertOk()
+            ->assertSee('Workforce, Roster &amp; Alerts', false)
+            ->assertSee('Open Workforce Dashboard');
+
+        // Create and delete Internal Assessment score record in Assessment\Index
+        Livewire::actingAs($fx['manager'])
+            ->test(AssessmentIndex::class)
+            ->call('setTab', 'internal')
+            ->call('openCreateScoreModal', 'assess_internal')
+            ->set('scoreDivisionId', $fx['division']->id)
+            ->set('scoreForm.employee', 'BUDI SANTOSO')
+            ->set('scoreForm.period', '2026-10')
+            ->set('scoreForm.score', '92')
+            ->set('scoreForm.grade', 'A')
+            ->set('scoreForm.assessor', 'QA Lead')
+            ->call('saveScoreRecord')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('registry_records', [
+            'module' => 'assess_internal',
+            'title' => 'BUDI SANTOSO',
+        ]);
+
+        $recId = RegistryRecord::where('module', 'assess_internal')->value('id');
+        Livewire::actingAs($fx['manager'])
+            ->test(AssessmentIndex::class)
+            ->call('deleteScoreRecord', $recId)
+            ->assertHasNoErrors();
+
+        $this->assertSoftDeleted('registry_records', ['id' => $recId]);
+    }
+}

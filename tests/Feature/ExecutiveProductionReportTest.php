@@ -36,10 +36,10 @@ class ExecutiveProductionReportTest extends TestCase
             ->get(route('reports.executive'))
             ->assertOk()
             ->assertSee('Executive Production Meeting Dashboard')
-            ->assertSee('3 Pilar Bank Data Terpadu')
-            ->assertSee('Pilar 1: Cabin Maintenance')
-            ->assertSee('Pilar 2: Aircraft Painting')
-            ->assertSee('Pilar 3: Aircraft Cleaning (AIEC)');
+            ->assertSee('3 Pillars')
+            ->assertSee('Pillar 1: Cabin Maintenance')
+            ->assertSee('Pillar 2: Aircraft Painting')
+            ->assertSee('Pillar 3: Aircraft Cleaning');
     }
 
     public function test_production_executive_service_calculates_all_pillars(): void
@@ -103,7 +103,7 @@ class ExecutiveProductionReportTest extends TestCase
         $this->assertArrayHasKey('top_defects', $report['pareto']);
     }
 
-    public function test_cml_index_page_renders_with_pivot_tab(): void
+    public function test_cml_index_page_renders_standalone(): void
     {
         CmlLog::create([
             'aircraft_registration' => 'PK-BGF',
@@ -115,9 +115,39 @@ class ExecutiveProductionReportTest extends TestCase
         ]);
 
         $this->actingAs($this->admin)
+            ->get(route('modules.cml'))
+            ->assertOk()
+            ->assertSee('CML')
+            ->assertSee('Daftar Log CML')
+            ->assertSee('CML Summary');
+    }
+
+    public function test_cml_tab_pivot_renders_pivot_summary(): void
+    {
+        $this->actingAs($this->admin)
             ->get(route('modules.cml', ['tab' => 'pivot']))
             ->assertOk()
-            ->assertSee('CML &amp; Pivot Defect Kabin', false)
-            ->assertSee('Pivot &amp; Rekapitulasi Defect Kabin', false);
+            ->assertSee('CML Closed Summary');
+    }
+
+    public function test_cml_pivot_page_renders_successfully(): void
+    {
+        CmlLog::create([
+            'aircraft_registration' => 'PK-BGF',
+            'station' => 'SUB',
+            'date' => now()->toDateString(),
+            'operator' => 'BATIK AIR',
+            'status' => 'Open',
+            'description' => 'Lavatory sink faucet loose',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get(route('modules.cml.pivot'))
+            ->assertOk()
+            ->assertSee('CML Closed Summary')
+            ->assertSee('CML Closed per Station')
+            ->assertSee('CML Closed per AOC')
+            ->assertSee('CML Closed per Defect Category')
+            ->assertSee('SUB');
     }
 }

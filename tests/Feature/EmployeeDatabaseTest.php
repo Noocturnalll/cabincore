@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Livewire\Modules\Hr\Employees;
 use App\Models\Division;
 use App\Models\Employee;
+use App\Models\EmployeeTraining;
+use App\Models\RegistryRecord;
 use App\Models\User;
 use App\Services\Hr\HrExcelImporter;
 use App\Support\ExpiryStatus;
@@ -163,5 +165,139 @@ class EmployeeDatabaseTest extends TestCase
             $this->assertNotNull($dodik->contract_end);
             $this->assertSame('2027-08-03', $dodik->contract_end->format('Y-m-d'));
         }
+    }
+
+    public function test_employee_database_renders_clean_dates_including_training_without_stdclass_error(): void
+    {
+        $div = $this->division('Cabin');
+        $admin = $this->user(['hr.view', 'hr.view_all'], $div);
+
+        $emp = Employee::create([
+            'nik' => 'EMP001',
+            'name' => 'Andi Pratama',
+            'division_id' => $div->id,
+            'contract_type' => 'PKWT',
+            'contract_end' => '2026-12-25',
+            'id_card_no' => 'IDC-999',
+            'id_card_expiry' => '2027-01-15',
+            'passport_no' => 'X1234567',
+            'passport_expiry' => '2030-05-07',
+        ]);
+
+        RegistryRecord::create([
+            'module' => 'pas',
+            'title' => 'Andi Pratama',
+            'due_date' => '2026-12-31',
+            'data' => [
+                'holder' => 'Andi Pratama',
+                'nik' => 'EMP001',
+                'airport' => 'CGK',
+                'valid_until' => '2026-12-31',
+            ],
+        ]);
+
+        EmployeeTraining::create([
+            'employee_id' => $emp->id,
+            'employee_nik' => $emp->nik,
+            'employee_name' => $emp->name,
+            'category' => 'Mandatory',
+            'course_name' => 'DANGEROUS GOODS AWARENESS',
+            'course_date' => '2025-01-10',
+            'expiry_date' => '2027-01-10',
+        ]);
+
+        Livewire::actingAs($admin)->test(Employees::class)
+            ->assertOk()
+            ->assertSee('Andi Pratama')
+            ->assertSee('25 Dec 2026')
+            ->assertSee('31 Dec 2026')
+            ->assertSee('15 Jan 2027')
+            ->assertSee('07 May 2030')
+            ->assertDontSee('10 Jan 2027');
+    }
+
+    public function test_employee_database_sorts_by_document_expiry_date_soonest_first(): void
+    {
+        $div = $this->division('Cabin');
+        $admin = $this->user(['hr.view', 'hr.view_all']);
+
+        $emp1 = Employee::create([
+            'nik' => 'E01',
+            'name' => 'Alpha Pass Expiring Soon',
+            'division_id' => $div->id,
+            'contract_type' => 'PKWT',
+            'contract_end' => now()->addDays(90),
+            'id_card_expiry' => now()->addDays(80),
+            'passport_expiry' => now()->addDays(70),
+        ]);
+
+        $emp2 = Employee::create([
+            'nik' => 'E02',
+            'name' => 'Beta Pass Expiring Later',
+            'division_id' => $div->id,
+            'contract_type' => 'PKWT',
+            'contract_end' => now()->addDays(20),
+            'id_card_expiry' => now()->addDays(15),
+            'passport_expiry' => now()->addDays(10),
+        ]);
+
+        // E01 has PAS expiring in 5 days, E02 has PAS expiring in 60 days
+        RegistryRecord::create([
+            'module' => 'pas',
+            'title' => 'E01 PAS',
+            'due_date' => now()->addDays(5),
+            'data' => ['nik' => 'E01'],
+        ]);
+        RegistryRecord::create([
+            'module' => 'pas',
+            'title' => 'E02 PAS',
+            'due_date' => now()->addDays(60),
+            'data' => ['nik' => 'E02'],
+        ]);
+
+        // When filtering by PAS, E01 (5 days) must appear before E02 (60 days)
+        $tPasHtml = Livewire::actingAs($admin)->test(Employees::class)
+            ->set('expiryFilter', 'pas')
+            ->html();
+        $this->assertLessThan(
+            strpos($tPasHtml, 'Beta Pass Expiring Later'),
+            strpos($tPasHtml, 'Alpha Pass Expiring Soon')
+        );
+
+        // When filtering by 'any' (Segera Habis / Expired), E01 (soonest 5 days) must appear before E02 (soonest 10 days)
+        $tAnyHtml = Livewire::actingAs($admin)->test(Employees::class)
+            ->set('expiryFilter', 'any')
+            ->html();
+        $this->assertLessThan(
+            strpos($tAnyHtml, 'Beta Pass Expiring Later'),
+            strpos($tAnyHtml, 'Alpha Pass Expiring Soon')
+        );
+
+        // When filtering by Contract, E02 (20 days) must appear before E01 (90 days)
+        $tContractHtml = Livewire::actingAs($admin)->test(Employees::class)
+            ->set('expiryFilter', 'contract')
+            ->html();
+        $this->assertLessThan(
+            strpos($tContractHtml, 'Alpha Pass Expiring Soon'),
+            strpos($tContractHtml, 'Beta Pass Expiring Later')
+        );
+
+        // When sorting by ID Card, E02 (15 days) must appear before E01 (80 days)
+        $tIdCardHtml = Livewire::actingAs($admin)->test(Employees::class)
+            ->call('setSortBy', 'id_card')
+            ->html();
+        $this->assertLessThan(
+            strpos($tIdCardHtml, 'Alpha Pass Expiring Soon'),
+            strpos($tIdCardHtml, 'Beta Pass Expiring Later')
+        );
+
+        // When sorting by Passport, E02 (10 days) must appear before E01 (70 days)
+        $tPassportHtml = Livewire::actingAs($admin)->test(Employees::class)
+            ->call('setSortBy', 'passport')
+            ->html();
+        $this->assertLessThan(
+            strpos($tPassportHtml, 'Alpha Pass Expiring Soon'),
+            strpos($tPassportHtml, 'Beta Pass Expiring Later')
+        );
     }
 }

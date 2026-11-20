@@ -248,7 +248,7 @@ class ComplianceUnitsTest extends TestCase
             $this->actingAs($manager)->get('/compliance/daily?unit='.$unit)->assertOk();
         }
 
-        $this->actingAs($manager)->get('/compliance/daily')->assertSee('Cabin Technician')->assertSee('Aircraft Painting')->assertSee('Tambahan');
+        $this->actingAs($manager)->get('/compliance/daily')->assertSee('Production')->assertSee('Aircraft Painting')->assertSee('Tambahan');
     }
 
     public function test_the_existing_sheet_sync_still_lands_in_aiec(): void

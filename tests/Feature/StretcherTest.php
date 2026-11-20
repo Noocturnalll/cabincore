@@ -203,4 +203,34 @@ class StretcherTest extends TestCase
             ->call('exportExcel')
             ->assertFileDownloaded();
     }
+
+    public function test_stretcher_transaction_supports_pob_unit(): void
+    {
+        $stretcher = Stretcher::create([
+            'code' => 'STR-POB-1',
+            'name' => 'Stretcher POB Test',
+            'aircraft_type' => 'B737',
+            'current_station' => 'CGK',
+            'status' => 'AVAILABLE',
+            'condition' => 'GOOD',
+        ]);
+
+        Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->call('openCreateTransaction', $stretcher->id)
+            ->set('destination_station', 'SUB')
+            ->set('aircraft_registration', 'PK-LGF')
+            ->set('flight_number', 'JT-550')
+            ->set('passenger_name', 'Patient Medevac')
+            ->set('pob_unit', 2)
+            ->set('status', 'COMPLETED')
+            ->call('saveTransaction')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('stretcher_transactions', [
+            'stretcher_id' => $stretcher->id,
+            'passenger_name' => 'Patient Medevac',
+            'pob_unit' => 2,
+        ]);
+    }
 }

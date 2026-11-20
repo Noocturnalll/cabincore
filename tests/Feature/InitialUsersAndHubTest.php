@@ -65,11 +65,12 @@ class InitialUsersAndHubTest extends TestCase
         $manager = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
         $manager->assignRole(RoleHelper::MANAGER);
 
-        $this->actingAs($manager)->get('/dashboard')->assertOk()->assertSee('Ringkasan KPI')->assertSee('Operasional');
+        $this->actingAs($manager)->get('/dashboard')->assertOk()->assertSee('Overview')->assertSee('KPI Summary')->assertSee('Operations');
 
-        Livewire::actingAs($manager)->test(DashboardHub::class)->assertSet('tab', 'kpi')
+        Livewire::actingAs($manager)->test(DashboardHub::class)->assertSet('tab', 'overview')
+            ->call('setTab', 'kpi')->assertSet('tab', 'kpi')
             ->call('setTab', 'ops')->assertSet('tab', 'ops')
-            ->call('setTab', 'nonsense')->assertSet('tab', 'kpi');
+            ->call('setTab', 'nonsense')->assertSet('tab', 'overview');
     }
 
     public function test_a_user_without_kpi_access_only_gets_the_operational_view(): void
@@ -78,6 +79,6 @@ class InitialUsersAndHubTest extends TestCase
         $plain = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
 
         Livewire::actingAs($plain)->test(DashboardHub::class)->assertSet('tab', 'ops')
-            ->call('setTab', 'kpi')->assertSet('tab', 'ops')->assertDontSee('Ringkasan KPI');
+            ->call('setTab', 'kpi')->assertSet('tab', 'ops')->assertDontSee('KPI Summary');
     }
 }

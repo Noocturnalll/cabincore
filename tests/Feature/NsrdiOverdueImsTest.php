@@ -97,7 +97,7 @@ class NsrdiOverdueImsTest extends TestCase
 
         Livewire::test(NsrdiOverdueIndex::class)
             ->assertSee('PN-12345')
-            ->assertSee('📦 IMS: 13 Ready')
+            ->assertSee('IMS: 13 Ready')
             ->call('showImsDetail', 'PN-12345')
             ->assertSet('isImsModalOpen', true)
             ->assertSee('Detail Stok IMS')
@@ -135,7 +135,7 @@ class NsrdiOverdueImsTest extends TestCase
 
         Livewire::test(NsrdiOverdueIndex::class)
             ->assertSee('PN-EMPTY-01')
-            ->assertSee('📦 IMS: Stok 0');
+            ->assertSee('IMS: Stok 0');
     }
 
     public function test_displays_register_to_ims_button_when_part_not_in_ims(): void

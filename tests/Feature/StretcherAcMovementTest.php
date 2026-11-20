@@ -139,7 +139,7 @@ class StretcherAcMovementTest extends TestCase
         // Test opening modal
         $component->call('showStretcherDetail', $trx->id)
             ->assertSet('isStretcherModalOpen', true)
-            ->assertSee('Detail Permintaan Stretcher')
+            ->assertSee('Stretcher Request Detail')
             ->assertSee('Siti Nurhaliza')
             ->assertSee('Pasien pasca operasi')
             ->call('closeStretcherModal')

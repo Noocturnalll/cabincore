@@ -1,0 +1,305 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Livewire\Modules\SpecialistProject\Index;
+use App\Models\Aircraft;
+use App\Models\SpecialistProject;
+use App\Models\User;
+use Database\Seeders\RegistryPermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class SpecialistProjectWorkshopTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(RegistryPermissionSeeder::class);
+
+        $this->user = User::factory()->create([
+            'name' => 'Workshop Lead Specialist',
+            'is_default_password' => false,
+            'status' => 'active',
+        ]);
+        $this->user->assignRole('Super Admin');
+
+        Aircraft::create([
+            'registration' => 'PK-LFF',
+            'tipe' => 'B737-800',
+            'maskapai' => 'Lion Air',
+        ]);
+
+        Aircraft::create([
+            'registration' => 'PK-LGH',
+            'tipe' => 'B737-900ER',
+            'maskapai' => 'Lion Air',
+        ]);
+
+        Aircraft::create([
+            'registration' => 'PK-LGI',
+            'tipe' => 'A330-300',
+            'maskapai' => 'Batik Air',
+        ]);
+    }
+
+    public function test_specialist_project_page_renders_successfully(): void
+    {
+        $this->actingAs($this->user)
+            ->get(route('modules.specialist'))
+            ->assertOk()
+            ->assertSee('Specialist Project &bull; Workshop Component Repair', false)
+            ->assertSee('Sedang di-Repair');
+    }
+
+    public function test_can_switch_tabs_across_operational_stages(): void
+    {
+        Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->assertSet('activeTab', 'in_repair')
+            ->call('setTab', 'incoming')
+            ->assertSet('activeTab', 'incoming')
+            ->call('setTab', 'robbing')
+            ->assertSet('activeTab', 'robbing')
+            ->call('setTab', 'ready')
+            ->assertSet('activeTab', 'ready');
+    }
+
+    public function test_can_record_incoming_repair_item(): void
+    {
+        Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->call('openIncomingModal')
+            ->assertSet('showIncomingModal', true)
+            ->set('m_title', 'Perbaikan Armrest Rusak Row 14')
+            ->set('m_part_name', 'Passenger Seat Armrest Assembly')
+            ->set('m_part_number', 'ARM-737-01')
+            ->set('m_serial_number', 'SN-99120')
+            ->set('m_quantity', 2)
+            ->set('m_donor_reg', 'PK-LFF')
+            ->set('m_station', 'BTH (Hanggar 2)')
+            ->set('m_priority', SpecialistProject::PRIORITY_URGENT)
+            ->set('m_damage_description', 'Mekanisme recline armrest retak dan baut patah saat penerbangan')
+            ->call('saveIncomingItem')
+            ->assertSet('showIncomingModal', false)
+            ->assertDispatched('notify');
+
+        $this->assertDatabaseHas('specialist_projects', [
+            'part_name' => 'Passenger Seat Armrest Assembly',
+            'donor_reg' => 'PK-LFF',
+            'category' => SpecialistProject::CAT_INCOMING,
+            'condition' => SpecialistProject::COND_UNSERVICEABLE,
+            'status' => SpecialistProject::STATUS_QUEUED,
+            'priority' => SpecialistProject::PRIORITY_URGENT,
+        ]);
+    }
+
+    public function test_can_start_repair_from_incoming_queue(): void
+    {
+        $incoming = SpecialistProject::create([
+            'code' => 'SP-TEST-001',
+            'title' => 'Perbaikan Pintu Lavatory',
+            'part_name' => 'Lavatory Door Bi-fold',
+            'part_number' => 'LAV-DOOR-01',
+            'reg' => 'PK-LFF',
+            'donor_reg' => 'PK-LFF',
+            'type' => 'Cabin Component Repair',
+            'category' => SpecialistProject::CAT_INCOMING,
+            'station' => 'BTH (Hanggar 2)',
+            'start_date' => now()->toDateString(),
+            'target_date' => now()->addDays(2)->toDateString(),
+            'progress' => 0,
+            'lead' => 'Ahmad Fauzi',
+            'status' => SpecialistProject::STATUS_QUEUED,
+            'condition' => SpecialistProject::COND_UNSERVICEABLE,
+            'priority' => SpecialistProject::PRIORITY_NORMAL,
+        ]);
+
+        Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->call('startRepair', $incoming->id)
+            ->assertDispatched('notify');
+
+        $incoming->refresh();
+        $this->assertEquals(SpecialistProject::CAT_REPAIR, $incoming->category);
+        $this->assertEquals(SpecialistProject::STATUS_IN_PROGRESS, $incoming->status);
+        $this->assertEquals(SpecialistProject::COND_IN_REPAIR, $incoming->condition);
+    }
+
+    public function test_can_update_progress_and_auto_transition_to_ready_stock_when_complete(): void
+    {
+        $repairItem = SpecialistProject::create([
+            'code' => 'SP-TEST-002',
+            'title' => 'Overhaul Meal Cart Double',
+            'part_name' => 'Atlas Meal Cart Trolley',
+            'reg' => 'PK-LFF',
+            'donor_reg' => 'PK-LFF',
+            'type' => 'Cabin Component Repair',
+            'category' => SpecialistProject::CAT_REPAIR,
+            'station' => 'BTH (Hanggar 2)',
+            'start_date' => now()->toDateString(),
+            'target_date' => now()->addDays(1)->toDateString(),
+            'progress' => 50,
+            'lead' => 'Gunawan Wibisono',
+            'status' => SpecialistProject::STATUS_IN_PROGRESS,
+            'condition' => SpecialistProject::COND_IN_REPAIR,
+            'priority' => SpecialistProject::PRIORITY_NORMAL,
+        ]);
+
+        Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->call('openProgressModal', $repairItem->id)
+            ->assertSet('showProgressModal', true)
+            ->set('m_progress', 100)
+            ->set('m_status', SpecialistProject::STATUS_COMPLETED)
+            ->set('m_repair_action', 'Selesai rekondisi roda, pengereman, dan stempel QC serviceable.')
+            ->set('m_rack_location', 'Rak Serviceable Ready R-05')
+            ->call('saveProgress')
+            ->assertSet('showProgressModal', false)
+            ->assertDispatched('notify');
+
+        $repairItem->refresh();
+        $this->assertEquals(SpecialistProject::CAT_READY, $repairItem->category);
+        $this->assertEquals(SpecialistProject::COND_SERVICEABLE, $repairItem->condition);
+        $this->assertEquals(SpecialistProject::STATUS_COMPLETED, $repairItem->status);
+        $this->assertEquals(100, $repairItem->progress);
+        $this->assertEquals('Rak Serviceable Ready R-05', $repairItem->rack_location);
+        $this->assertNotNull($repairItem->completed_at);
+    }
+
+    public function test_can_record_robbing_project_with_donor_and_recipient(): void
+    {
+        Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->call('openRobbingModal')
+            ->assertSet('showRobbingModal', true)
+            ->set('m_wo_number', 'WO-ROB-2026-9912')
+            ->set('m_title', 'Robbing Overhead Bin Door untuk AOG PK-LGH')
+            ->set('m_part_name', 'Overhead Stowage Bin Door')
+            ->set('m_part_number', 'BIN-737-88')
+            ->set('m_donor_reg', 'PK-LFF')
+            ->set('m_recipient_reg', 'PK-LGH')
+            ->set('m_station', 'CGK (Line Maintenance)')
+            ->set('m_status', SpecialistProject::STATUS_INSTALLED)
+            ->set('m_description', 'Pesawat penerima PK-LGH mengalami kerusakan kunci bin sebelum flight JT-010. Kanibal dari pesawat PK-LFF yang sedang RON.')
+            ->call('saveRobbingProject')
+            ->assertSet('showRobbingModal', false)
+            ->assertDispatched('notify');
+
+        $this->assertDatabaseHas('specialist_projects', [
+            'wo_number' => 'WO-ROB-2026-9912',
+            'part_name' => 'Overhead Stowage Bin Door',
+            'donor_reg' => 'PK-LFF',
+            'recipient_reg' => 'PK-LGH',
+            'category' => SpecialistProject::CAT_ROBBING,
+            'priority' => SpecialistProject::PRIORITY_AOG,
+            'condition' => SpecialistProject::COND_INSTALLED,
+        ]);
+    }
+
+    public function test_robbing_fails_if_donor_and_recipient_are_same(): void
+    {
+        Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->call('openRobbingModal')
+            ->set('m_title', 'Robbing Test')
+            ->set('m_part_name', 'Test Part')
+            ->set('m_donor_reg', 'PK-LFF')
+            ->set('m_recipient_reg', 'PK-LFF') // Same as donor!
+            ->set('m_station', 'CGK (Line Maintenance)')
+            ->set('m_description', 'Validasi testing')
+            ->call('saveRobbingProject')
+            ->assertHasErrors(['m_recipient_reg']);
+    }
+
+    public function test_can_dispatch_ready_part_to_aircraft(): void
+    {
+        $readyItem = SpecialistProject::create([
+            'code' => 'SP-READY-001',
+            'title' => 'Ready Passenger Double Seat',
+            'part_name' => 'Double Passenger Seat',
+            'reg' => 'PK-LFF',
+            'donor_reg' => 'PK-LFF',
+            'type' => 'Cabin Component Repair',
+            'category' => SpecialistProject::CAT_READY,
+            'station' => 'BTH (Hanggar 2)',
+            'rack_location' => 'Rak Serviceable Ready R-02',
+            'start_date' => now()->subDays(3)->toDateString(),
+            'target_date' => now()->toDateString(),
+            'completed_at' => now(),
+            'progress' => 100,
+            'lead' => 'Ahmad Fauzi',
+            'status' => SpecialistProject::STATUS_COMPLETED,
+            'condition' => SpecialistProject::COND_SERVICEABLE,
+            'priority' => SpecialistProject::PRIORITY_NORMAL,
+        ]);
+
+        Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->call('openDispatchModal', $readyItem->id)
+            ->assertSet('showDispatchModal', true)
+            ->set('dispatch_action', 'INSTALL')
+            ->set('dispatch_target_reg', 'PK-LGI')
+            ->set('dispatch_notes', 'Pemasangan pada seat row 15A/B.')
+            ->call('saveDispatch')
+            ->assertSet('showDispatchModal', false)
+            ->assertDispatched('notify');
+
+        $readyItem->refresh();
+        $this->assertEquals('PK-LGI', $readyItem->recipient_reg);
+        $this->assertEquals(SpecialistProject::STATUS_INSTALLED, $readyItem->status);
+        $this->assertEquals(SpecialistProject::COND_INSTALLED, $readyItem->condition);
+        $this->assertStringContainsString('PK-LGI', $readyItem->description);
+    }
+
+    public function test_can_dispatch_ready_part_to_warehouse_inventory(): void
+    {
+        $readyItem = SpecialistProject::create([
+            'code' => 'SP-READY-002',
+            'title' => 'Ready Meal Tray Cart',
+            'part_name' => 'Half Size Meal Trolley',
+            'reg' => 'PK-LFF',
+            'donor_reg' => 'PK-LFF',
+            'type' => 'Cabin Component Repair',
+            'category' => SpecialistProject::CAT_READY,
+            'station' => 'BTH (Hanggar 2)',
+            'rack_location' => 'Workshop Temp Holding',
+            'start_date' => now()->subDays(2)->toDateString(),
+            'target_date' => now()->toDateString(),
+            'completed_at' => now(),
+            'progress' => 100,
+            'lead' => 'Ahmad Fauzi',
+            'status' => SpecialistProject::STATUS_COMPLETED,
+            'condition' => SpecialistProject::COND_SERVICEABLE,
+            'priority' => SpecialistProject::PRIORITY_NORMAL,
+        ]);
+
+        Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->call('openDispatchModal', $readyItem->id)
+            ->set('dispatch_action', 'WAREHOUSE')
+            ->set('dispatch_rack', 'Gudang CBM Utama Blok B-04')
+            ->set('dispatch_notes', 'Diserahkan ke tim logistik inventory.')
+            ->call('saveDispatch')
+            ->assertSet('showDispatchModal', false)
+            ->assertDispatched('notify');
+
+        $readyItem->refresh();
+        $this->assertEquals('Gudang CBM Utama Blok B-04', $readyItem->rack_location);
+        $this->assertNotNull($readyItem->asset_id);
+        $this->assertStringContainsString('Auto-sync Asset', $readyItem->description);
+
+        $this->assertDatabaseHas('assets', [
+            'id' => $readyItem->asset_id,
+            'name' => strtoupper('Half Size Meal Trolley'),
+            'category' => 'GENERAL',
+            'room_name' => 'Gudang CBM Utama Blok B-04',
+        ]);
+    }
+}

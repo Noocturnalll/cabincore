@@ -360,4 +360,102 @@ class AttendanceTest extends TestCase
 
         $response->assertFileDownloaded('presensi_overview_20261001_20261031.csv');
     }
+
+    public function test_import_modal_state_management(): void
+    {
+        $manager = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
+        $manager->assignRole(RoleHelper::MANAGER);
+
+        Livewire::actingAs($manager)->test(Index::class)
+            ->assertSet('isImportModalOpen', false)
+            ->call('openImportModal')
+            ->assertSet('isImportModalOpen', true)
+            ->call('closeImportModal')
+            ->assertSet('isImportModalOpen', false);
+    }
+
+    public function test_attendance_and_roster_by_supervisor_breakdown_and_filtering(): void
+    {
+        $manager = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
+        $manager->assignRole(RoleHelper::MANAGER);
+
+        // Staff under M. ROKIB
+        $emp1 = Employee::create([
+            'nik' => 'ROK01',
+            'name' => 'Staff Rokib 1',
+            'supervisor_name' => 'M. ROKIB',
+            'station' => 'CGK',
+            'status' => 'Aktif',
+        ]);
+        $emp2 = Employee::create([
+            'nik' => 'ROK02',
+            'name' => 'Staff Rokib 2',
+            'supervisor_name' => 'M. ROKIB',
+            'station' => 'CGK',
+            'status' => 'Aktif',
+        ]);
+
+        // Staff under JAKA SURIPTO
+        $emp3 = Employee::create([
+            'nik' => 'JAK01',
+            'name' => 'Staff Jaka 1',
+            'supervisor_name' => 'JAKA SURIPTO',
+            'station' => 'CGK',
+            'status' => 'Aktif',
+        ]);
+        $emp4 = Employee::create([
+            'nik' => 'JAK02',
+            'name' => 'Staff Jaka 2',
+            'supervisor_name' => 'JAKA SURIPTO',
+            'station' => 'CGK',
+            'status' => 'Aktif',
+        ]);
+
+        $date = '2026-10-05';
+        $this->roster('ROK01', 'Staff Rokib 1', $date, 'P40', 'PAGI');
+        $this->roster('ROK02', 'Staff Rokib 2', $date, 'P40', 'PAGI');
+        $this->roster('JAK01', 'Staff Jaka 1', $date, 'P40', 'PAGI');
+        $this->roster('JAK02', 'Staff Jaka 2', $date, 'TR', null);
+
+        // Rokib 1: Sakit (S)
+        AttendanceRecord::create(['employee_nik' => 'ROK01', 'station' => 'CGK', 'work_date' => $date, 'status_code' => 'S', 'status_group' => 'sakit']);
+        // Rokib 2: Cuti (C)
+        AttendanceRecord::create(['employee_nik' => 'ROK02', 'station' => 'CGK', 'work_date' => $date, 'status_code' => 'C', 'status_group' => 'cuti']);
+        // Jaka 1: Hadir (H)
+        AttendanceRecord::create(['employee_nik' => 'JAK01', 'station' => 'CGK', 'work_date' => $date, 'status_code' => 'H', 'status_group' => 'hadir']);
+        // Jaka 2: Training (TR)
+        AttendanceRecord::create(['employee_nik' => 'JAK02', 'station' => 'CGK', 'work_date' => $date, 'status_code' => 'TR', 'status_group' => 'training']);
+
+        $scorer = app(AttendanceScorer::class);
+        $result = $scorer->build(Carbon::parse('2026-10-01'), Carbon::parse('2026-10-31'));
+
+        $this->assertArrayHasKey('by_supervisor', $result);
+        $bySpv = collect($result['by_supervisor'])->keyBy('supervisor');
+
+        $this->assertTrue($bySpv->has('M. ROKIB'));
+        $this->assertTrue($bySpv->has('JAKA SURIPTO'));
+
+        $rokibStats = $bySpv->get('M. ROKIB');
+        $this->assertSame(2, $rokibStats['people']);
+        $this->assertSame(1, $rokibStats['sick']);
+        $this->assertSame(1, $rokibStats['leave']);
+        $this->assertSame(2, $rokibStats['not_present']);
+        $this->assertSame(0, $rokibStats['present']);
+
+        $jakaStats = $bySpv->get('JAKA SURIPTO');
+        $this->assertSame(2, $jakaStats['people']);
+        $this->assertSame(1, $jakaStats['present']);
+        $this->assertSame(1, $jakaStats['training']);
+        $this->assertSame(0, $jakaStats['not_present']);
+
+        // Test Livewire filtering by supervisor
+        Livewire::actingAs($manager)->test(Index::class)
+            ->set('date', '2026-10-01')
+            ->assertSee('M. ROKIB')
+            ->assertSee('JAKA SURIPTO')
+            ->set('supervisorFilter', 'M. ROKIB')
+            ->assertSee('Staff Rokib 1')
+            ->assertSee('Staff Rokib 2')
+            ->assertDontSee('Staff Jaka 1');
+    }
 }

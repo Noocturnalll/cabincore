@@ -62,7 +62,7 @@ class NsrdiOverdueTest extends TestCase
         Livewire::test(NsrdiOverdueIndex::class)
             ->assertSee('Tab Open / Outstanding')
             ->assertSee('Tab Closed')
-            ->assertSee('Semua Data')
+            ->assertSee('All Data')
             ->assertSee('E0400817')
             ->assertDontSee('NID006909')
             ->call('setTab', 'closed')

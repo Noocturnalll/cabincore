@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\AircraftCleaning;
+use App\Models\AttendanceRecord;
 use App\Models\Employee;
 use App\Models\JobCrew;
+use App\Models\RosterEntry;
 use App\Services\Aiec\AiecReportImporter;
 use App\Services\Crew\CrewWriter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -78,5 +80,33 @@ class JobCrewTest extends TestCase
         $per = (new CrewWriter)->hoursPerPerson('2026-09-01', '2026-09-30')->keyBy('employee_ref');
         $this->assertEquals(2.0 + 1.0, $per['111']->hours);   // 2h job shared by two = 2 h each... 4h/2 = 2 ; plus 1 h job
         $this->assertEquals(2.0, $per['222']->hours);
+    }
+
+    public function test_crew_disambiguates_same_name_by_station_and_then_shift_and_marks_attendance_present(): void
+    {
+        $arfanUpg = Employee::create(['nik' => '1001', 'name' => 'ARFAN', 'station' => 'UPG', 'contract_type' => 'PKWTT']);
+        $arfanCgkPagi = Employee::create(['nik' => '1002', 'name' => 'ARFAN', 'station' => 'CGK', 'contract_type' => 'PKWTT']);
+        $arfanCgkMalam = Employee::create(['nik' => '1003', 'name' => 'ARFAN', 'station' => 'CGK', 'contract_type' => 'PKWTT']);
+
+        RosterEntry::create(['work_date' => '2026-10-12', 'station' => 'UPG', 'employee_id' => '1001', 'employee_name' => 'ARFAN', 'shift_code' => 'P40', 'shift' => 'PAGI']);
+        RosterEntry::create(['work_date' => '2026-10-12', 'station' => 'CGK', 'employee_id' => '1002', 'employee_name' => 'ARFAN', 'shift_code' => 'P40', 'shift' => 'PAGI']);
+        RosterEntry::create(['work_date' => '2026-10-12', 'station' => 'CGK', 'employee_id' => '1003', 'employee_name' => 'ARFAN', 'shift_code' => 'M11', 'shift' => 'MALAM']);
+
+        $writer = new CrewWriter;
+
+        // 1. Disambiguate by Station (UPG)
+        $writer->replace('wo_log', 101, 'ARFAN', 2.0, '2026-10-12', 'UPG', '09:00');
+        $this->assertSame($arfanUpg->id, JobCrew::where('jobable_id', 101)->value('employee_id'));
+        $this->assertSame('hadir', AttendanceRecord::where('employee_nik', '1001')->whereDate('work_date', '2026-10-12')->value('status_group'));
+
+        // 2. Disambiguate same name in same Station (CGK) by Night working time (22:30 -> MALAM)
+        $writer->replace('wo_log', 102, 'ARFAN', 3.0, '2026-10-12', 'CGK', '22:30');
+        $this->assertSame($arfanCgkMalam->id, JobCrew::where('jobable_id', 102)->value('employee_id'));
+        $this->assertSame('hadir', AttendanceRecord::where('employee_nik', '1003')->whereDate('work_date', '2026-10-12')->value('status_group'));
+
+        // 3. Disambiguate same name in same Station (CGK) by Morning working time (08:30 -> PAGI)
+        $writer->replace('wo_log', 103, 'ARFAN', 1.5, '2026-10-12', 'CGK', '08:30');
+        $this->assertSame($arfanCgkPagi->id, JobCrew::where('jobable_id', 103)->value('employee_id'));
+        $this->assertSame('hadir', AttendanceRecord::where('employee_nik', '1002')->whereDate('work_date', '2026-10-12')->value('status_group'));
     }
 }

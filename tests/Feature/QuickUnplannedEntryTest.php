@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Livewire\Modules\DmiLog\Index as DmiIndex;
 use App\Livewire\Modules\WoLog\Index as WoIndex;
 use App\Models\DmiLog;
+use App\Models\NsrdiLog;
 use App\Models\SheetSyncLog;
 use App\Models\User;
 use App\Models\WoLog;
@@ -57,19 +58,26 @@ class QuickUnplannedEntryTest extends TestCase
         $this->assertNull($d->status_wo);
     }
 
-    public function test_failed_sheet_write_is_logged_silently(): void
+    public function test_unplanned_wo_and_dmi_never_push_to_sheet_only_nsrdi_pushes_and_failed_write_is_logged_silently(): void
     {
         $writer = Mockery::mock(UnplannedSheetWriter::class);
-        $writer->shouldReceive('upsert')->andReturn(false);
-        $log = WoLog::create(['wo_number' => 'WO-F1', 'aircraft_registration' => 'PK-ABC', 'status' => 'Closed', 'date' => '2026-10-13']);
+        $writer->shouldReceive('upsert')->once()->with('NSRDI', Mockery::type('array'))->andReturn(false);
 
-        $this->assertFalse((new UnplannedSheetPusher($writer))->push($log));
+        $woLog = WoLog::create(['wo_number' => 'WO-F1', 'aircraft_registration' => 'PK-ABC', 'status' => 'Closed', 'date' => '2026-10-13']);
+        $dmiLog = DmiLog::create(['dmi_number' => 'DMI-F1', 'aircraft_registration' => 'PK-ABC', 'status' => 'Closed', 'date' => '2026-10-13']);
+        $nsrdiLog = NsrdiLog::create(['nsrdi_number' => 'NS-F1', 'aircraft_registration' => 'PK-ABC', 'status' => 'Closed', 'plan_date' => '2026-10-13']);
+
+        $pusher = new UnplannedSheetPusher($writer);
+        $this->assertNull($pusher->push($woLog), 'Unplanned WO must never be pushed to DJA R01 sheet');
+        $this->assertNull($pusher->push($dmiLog), 'Unplanned DMI must never be pushed to DJA R01 sheet');
+        $this->assertFalse($pusher->push($nsrdiLog));
+
         $entry = SheetSyncLog::where('event', 'failed')->first();
-        $this->assertSame('WO-F1', $entry->doc_no);
+        $this->assertSame('NS-F1', $entry->doc_no);
         $this->assertNull($entry->resolved_at);
 
         $ok = Mockery::mock(UnplannedSheetWriter::class);
-        $ok->shouldReceive('upsert')->andReturn(true);
+        $ok->shouldReceive('upsert')->once()->andReturn(true);
         $this->assertSame(1, (new UnplannedSheetPusher($ok))->retryFailed());
         $this->assertSame('healed', $entry->fresh()->event);
     }

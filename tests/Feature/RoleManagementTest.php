@@ -42,7 +42,7 @@ class RoleManagementTest extends TestCase
         $this->actingAs($this->superAdmin)
             ->get(route('roles.index'))
             ->assertOk()
-            ->assertSee('Peran & Hak Akses');
+            ->assertSee('Roles & Permissions');
     }
 
     public function test_non_super_admin_cannot_open_roles_page(): void

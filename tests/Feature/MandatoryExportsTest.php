@@ -62,8 +62,8 @@ class MandatoryExportsTest extends TestCase
         $sheets = $export->sheets();
 
         $this->assertGreaterThanOrEqual(2, count($sheets));
-        $this->assertSame('Pivot Rekapitulasi', $sheets[0]->title());
-        $this->assertSame('Detail Presensi Karyawan', $sheets[1]->title());
+        $this->assertSame('Summary Pivot', $sheets[0]->title());
+        $this->assertSame('Attendance Details', $sheets[1]->title());
 
         Livewire::test(AttendanceIndex::class)
             ->call('exportExcel')
@@ -91,8 +91,8 @@ class MandatoryExportsTest extends TestCase
         $sheets = $export->sheets();
 
         $this->assertCount(2, $sheets);
-        $this->assertSame('Pivot Rekapitulasi', $sheets[0]->title());
-        $this->assertSame('Data Karyawan', $sheets[1]->title());
+        $this->assertSame('Summary Pivot', $sheets[0]->title());
+        $this->assertSame('Employee Database', $sheets[1]->title());
 
         Livewire::test(HrEmployees::class)
             ->call('exportExcel')

@@ -130,8 +130,8 @@ class LgtPlanAndHubTest extends TestCase
         $this->actingAs($user)->get('/modules/aircraft-cleaning')->assertOk()->assertSee('General Cleaning');
 
         Livewire::actingAs($user)->test(Hub::class)->assertSet('type', 'general')
-            ->call('setType', 'lgt')->assertSet('type', 'lgt')->assertSee('Long Ground Time (LGT)')
-            ->call('setType', 'gci')->assertSee('General Cleaning Interior (GCI)')
+            ->call('setType', 'lgt')->assertSet('type', 'lgt')->assertSee('LGT Cleaning')
+            ->call('setType', 'gci')->assertSee('GCI General Interior Cleaning')
             ->call('setType', 'transit')->assertSee('Transit Cleaning')
             ->call('setType', 'nonsense')->assertSet('type', 'general');
 
@@ -154,7 +154,7 @@ class LgtPlanAndHubTest extends TestCase
 
         $manager = $this->user(RoleHelper::MANAGER);
         $c = Livewire::actingAs($manager)->test(Employees::class)
-            ->assertSee('BUDI')->assertSee('SARI')->assertSee('AD, P')->assertSee('Belum ada');
+            ->assertSee('BUDI')->assertSee('SARI')->assertSee('AD, P')->assertSee('No Record');
 
         $c->call('setDivision', (string) $aiec)->assertSee('SARI')->assertSee('ANDI')->assertDontSee('BUDI');
         $c->call('setDivision', (string) $cabin)->assertSee('BUDI')->assertDontSee('SARI');

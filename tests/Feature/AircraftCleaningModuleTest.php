@@ -35,8 +35,8 @@ class AircraftCleaningModuleTest extends TestCase
             ->assertOk()
             ->assertSee('AIEC Report &amp; Capacity Hub', false)
             ->assertSee('Log Aktivitas Pembersihan')
-            ->assertSee('Kapasitas &amp; Kapabilitas Stasiun (DCIE)', false)
-            ->assertSee('Pivot &amp; Rekapitulasi Matriks', false)
+            ->assertSee('Kapasitas &amp; Kapabilitas Station (DCIE)', false)
+            ->assertSee('Pivot &amp; Matrix', false)
             ->assertSee('Monitoring Overdue Batik OD (9M-)', false);
     }
 

@@ -276,7 +276,7 @@ class LeaderReportTest extends TestCase
         $this->assertSame('CBM', NsrdiLog::where('nsrdi_number', 'NQ1')->value('category'), 'the corrected category must survive apply');
     }
 
-    public function test_unplanned_documents_are_sent_to_the_sheet_writer_but_dja_ones_are_not(): void
+    public function test_only_unplanned_nsrdi_is_sent_to_the_sheet_writer_while_unplanned_wo_dmi_stay_local(): void
     {
         WoLog::create(['dja_id' => $this->dja()->id, 'aircraft_registration' => 'PK-AAA', 'wo_number' => '555', 'status' => 'Open', 'date' => '2026-10-08']);
 
@@ -298,16 +298,19 @@ class LeaderReportTest extends TestCase
         $import = $this->import(['L' => [
             ['DATE', 'AC REG', 'DOC TYPE', 'NO DOC', 'STATUS'],
             ['2026-10-08', 'PK-AAA', 'WO', '555', 'CLOSED'],          // in DJA
-            ['2026-10-08', 'PK-ZZZ', 'WO', '777', 'CLOSED'],
-            ['2026-10-08', 'PK-ZZY', 'DMI', 'D1', 'CLOSED'],
-            ['2026-10-08', 'PK-ZZX', 'NSRDI', 'FAILME', 'CLOSED'],
+            ['2026-10-08', 'PK-ZZZ', 'WO', '777', 'CLOSED'],          // unplanned WO -> local only
+            ['2026-10-08', 'PK-ZZY', 'DMI', 'D1', 'CLOSED'],          // unplanned DMI -> local only
+            ['2026-10-08', 'PK-ZZX', 'NSRDI', 'NSOK', 'CLOSED'],      // unplanned NSRDI -> pushed to R01
+            ['2026-10-08', 'PK-ZZX', 'NSRDI', 'FAILME', 'CLOSED'],    // unplanned NSRDI -> pushed to R01 (failed)
             ['2026-10-08', 'PK-ZZW', 'CML', 'C1', 'CLOSED'],          // CML stays CML
         ]]);
         $stats = app(LeaderReportReconciler::class)->apply($import);
 
-        $this->assertEqualsCanonicalizing([['WO', '777'], ['DMI', 'D1'], ['NSRDI', 'FAILME']], $fake->sent);
-        $this->assertSame(2, $stats['unplanned_sheet_written']);
+        $this->assertEqualsCanonicalizing([['NSRDI', 'NSOK'], ['NSRDI', 'FAILME']], $fake->sent);
+        $this->assertSame(1, $stats['unplanned_sheet_written']);
         $this->assertSame(1, $stats['unplanned_sheet_failed']);
+        $this->assertSame(1, WoLog::where('wo_number', '777')->whereNull('dja_id')->count(), 'unplanned WO saved locally');
+        $this->assertSame(1, DmiLog::where('dmi_number', 'D1')->whereNull('dja_id')->count(), 'unplanned DMI saved locally');
         $this->assertSame(1, NsrdiLog::where('nsrdi_number', 'FAILME')->count(), 'a sheet failure must not lose the CBM record');
     }
 

@@ -107,7 +107,7 @@ class OperationalChartsTest extends TestCase
         $kpi = $this->build()['kpi'][0];
 
         $this->assertSame(['CGK', 'SUB'], $kpi['labels']);
-        $this->assertSame(['Utilisasi man hours', 'Document accuracy', 'Compliance'], array_column($kpi['datasets'], 'label'));
+        $this->assertSame(['Man Hours Utilisation', 'Document Accuracy', 'Compliance'], array_column($kpi['datasets'], 'label'));
         $this->assertNull($kpi['datasets'][1]['data'][1]);
     }
 
@@ -125,7 +125,7 @@ class OperationalChartsTest extends TestCase
 
         Livewire::actingAs($this->manager())->test(KpiDashboard::class)
             ->set('kind', 'month')->set('date', '2026-10-08')
-            ->assertSee('Closed rate per modul')->assertSee('Porsi tipe cleaning')->assertSee('Komposisi tipe per station')
+            ->assertSee('Module Close Rate')->assertSee('Cleaning Type Distribution')->assertSee('Station Cleaning Breakdown')
             ->assertSee('Aircraft Cleaning (AIEC)')->assertSeeHtml('kdChart(')->assertSeeHtml('id="sec-charts"');
     }
 }

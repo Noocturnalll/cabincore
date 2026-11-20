@@ -80,9 +80,15 @@ class ModuleTilesTest extends TestCase
         $this->assertStringContainsString('Transit 1', $flat['cleaning']['sub']);
         $this->assertSame('100%', $flat['lgt']['value']);
         $this->assertStringContainsString('AIEC 0%', $flat['lgt']['sub']);
-        foreach (['capacity', 'compliance', 'attendance', 'employees', 'training', 'assets', 'ims', 'documents', 'sources', 'ict', 'rotation'] as $module) {
+        foreach (['capacity', 'compliance', 'attendance', 'employees', 'training', 'assets', 'ims', 'documents', 'sources', 'ict', 'ims_stock', 'ims_pending', 'ims_repair'] as $module) {
             $this->assertArrayHasKey($module, $flat, "tile for {$module}");
         }
+        $this->assertSame('IMS Stock Alert', $flat['ims_stock']['title']);
+        $this->assertSame('IMS Pending Requests', $flat['ims_pending']['title']);
+        $this->assertSame('IMS In-Repair', $flat['ims_repair']['title']);
+        $this->assertArrayNotHasKey('ron', $flat);
+        $this->assertArrayNotHasKey('standby', $flat);
+        $this->assertArrayNotHasKey('rotation', $flat);
     }
 
     public function test_tiles_follow_the_users_station_and_permissions(): void
@@ -115,7 +121,7 @@ class ModuleTilesTest extends TestCase
         $tile = $this->flat((new ModuleTiles)->build($this->user(RoleHelper::MANAGER), ReportPeriod::week(now())))['assets'];
 
         $this->assertSame('3', $tile['value']);
-        $this->assertStringContainsString('1 lewat jatuh tempo', $tile['sub']);
+        $this->assertStringContainsString('1 overdue', $tile['sub']);
         $this->assertSame('red', $tile['tone']);
     }
 

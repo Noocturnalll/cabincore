@@ -114,7 +114,7 @@ class RoleMatrixTest extends TestCase
         $this->seed(RegistryPermissionSeeder::class);
 
         $this->actingAs($this->userFor(RoleHelper::PIC_PAINTING))->get('/modules/nsrdi')
-            ->assertOk()->assertSee('NSRDI Logs')->assertDontSee('Aircraft Cleaning')->assertDontSee(route('modules.wo'));
+            ->assertOk()->assertSee(route('modules.nsrdi'))->assertDontSee('Aircraft Cleaning')->assertDontSee(route('modules.wo'));
 
         $this->actingAs($this->userFor(RoleHelper::PIC_AIEC))->get('/reports/summary')
             ->assertOk()->assertSee('Aircraft Cleaning')->assertDontSee(route('modules.wo'));

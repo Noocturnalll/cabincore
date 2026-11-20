@@ -1,0 +1,538 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Helpers\RoleHelper;
+use App\Livewire\Modules\Inspection\SelfAudit;
+use App\Models\Division;
+use App\Models\IctFinding;
+use App\Models\SelfAudit as SelfAuditModel;
+use App\Models\User;
+use App\Services\Inspection\SelfAuditService;
+use Database\Seeders\RegistryPermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class SelfAuditModuleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function getManagerUser(): User
+    {
+        $division = Division::firstOrCreate(['name' => 'Cabin']);
+        $user = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+            'division_id' => $division->id,
+        ]);
+        $user->assignRole(RoleHelper::MANAGER);
+
+        return $user;
+    }
+
+    public function test_self_audit_page_renders_successfully(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        $response = $this->actingAs($user)->get(route('modules.inspection.self-audit'));
+
+        $response->assertStatus(200);
+        $response->assertSee('Self Audit');
+        $response->assertDontSee('LG-CL-CBM-01');
+    }
+
+    public function test_submitting_self_audit_with_un_items_creates_audit_items_and_syncs_to_ict_findings(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        $service = app(SelfAuditService::class);
+        $masterItems = SelfAuditService::getMasterChecklist();
+
+        $evaluated = [];
+        $defects = [];
+
+        foreach ($masterItems as $item) {
+            $isUn = ($item['category_code'] === 'A' && $item['item_no'] === 2);
+
+            $evaluated[] = array_merge($item, [
+                'implementation' => $isUn ? 'UN' : 'SAT',
+                'remarks' => $isUn ? 'Fuselage kotor' : null,
+            ]);
+
+            if ($isUn) {
+                $defects['A_2'] = [
+                    'defect_description' => 'Fuselage kotor pada section 41',
+                    'severity' => 'Major',
+                    'corrective_action' => 'Cleaning body pesawat',
+                    'photo_path' => null,
+                ];
+            }
+        }
+
+        $audit = $service->storeAudit([
+            'no_rec' => '20955',
+            'schedule_type' => 'CBM',
+            'objectivity' => 'BEAUTIFICATION_INSP',
+            'plan_date' => '2026-10-26',
+            'periode' => '202610',
+            'provider' => 'ID',
+            'ac_reg' => 'PK-LUY',
+            'station' => 'CGK',
+            'inspector_name' => $user->name,
+            'checklist_no' => 'LG-CL-CBM-01',
+            'created_by' => $user->id,
+        ], $evaluated, $defects);
+
+        // Assert SelfAudit created
+        $this->assertDatabaseHas('self_audits', [
+            'id' => $audit->id,
+            'no_rec' => '20955',
+            'ac_reg' => 'PK-LUY',
+            'provider' => 'ID',
+            'station' => 'CGK',
+            'total_sat' => 22,
+            'total_un' => 1,
+            'status' => 'Defect Found',
+        ]);
+
+        // Assert exactly 23 items created
+        $this->assertCount(23, $audit->items);
+
+        // Assert Defect created
+        $this->assertDatabaseHas('self_audit_defects', [
+            'self_audit_id' => $audit->id,
+            'category_code' => 'A',
+            'item_no' => 2,
+            'defect_description' => 'Fuselage kotor pada section 41',
+            'severity' => 'Major',
+            'status' => 'Open',
+        ]);
+
+        // Assert synchronized to ict_findings
+        $this->assertDatabaseHas('ict_findings', [
+            'category' => 'SELF_AUDIT',
+            'aircraft_registration' => 'PK-LUY',
+            'operator' => 'ID',
+            'station' => 'CGK',
+            'status' => 'Open',
+            'defect_description' => 'Fuselage kotor pada section 41',
+            'doc_source' => 'Self Audit',
+            'no_rec' => '20955',
+            'no_doc' => null,
+        ]);
+    }
+
+    public function test_category_summary_and_score_calculation(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        $service = app(SelfAuditService::class);
+        $masterItems = SelfAuditService::getMasterChecklist();
+
+        $evaluated = [];
+        foreach ($masterItems as $item) {
+            // Cat A has 3 items: 1 SAT, 2 UN (matches screenshot)
+            if ($item['category_code'] === 'A') {
+                $impl = $item['item_no'] === 1 ? 'SAT' : 'UN';
+            } else {
+                $impl = 'SAT';
+            }
+
+            $evaluated[] = array_merge($item, [
+                'implementation' => $impl,
+                'remarks' => null,
+            ]);
+        }
+
+        $audit = $service->storeAudit([
+            'no_rec' => '20999',
+            'plan_date' => '2026-11-05',
+            'provider' => 'JT',
+            'ac_reg' => 'PK-LEF',
+            'station' => 'SUB',
+            'created_by' => $user->id,
+        ], $evaluated);
+
+        $summary = $audit->category_summary;
+
+        // Check Category A summary (1 SAT, 2 UN)
+        $this->assertEquals(1, $summary['A']['sat']);
+        $this->assertEquals(2, $summary['A']['un']);
+        $this->assertEquals(0, $summary['A']['na']);
+        $this->assertEquals(0, $summary['A']['np']);
+
+        // Check overall score: 21 SAT out of 23 = 91.30%
+        $this->assertEquals(21, $audit->total_sat);
+        $this->assertEquals(2, $audit->total_un);
+        $this->assertEquals(91.30, $audit->score);
+    }
+
+    public function test_toggling_defect_status_syncs_with_ict_finding_and_audit(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        $service = app(SelfAuditService::class);
+        $masterItems = SelfAuditService::getMasterChecklist();
+
+        $evaluated = [];
+        $defects = [];
+
+        foreach ($masterItems as $item) {
+            $isUn = ($item['category_code'] === 'C' && $item['item_no'] === 1);
+            $evaluated[] = array_merge($item, ['implementation' => $isUn ? 'UN' : 'SAT']);
+            if ($isUn) {
+                $defects['C_1'] = [
+                    'defect_description' => 'Galley latch broken',
+                    'severity' => 'Minor',
+                    'corrective_action' => 'Replace latch',
+                ];
+            }
+        }
+
+        $audit = $service->storeAudit([
+            'no_rec' => '21000',
+            'plan_date' => '2026-11-05',
+            'provider' => 'JT',
+            'ac_reg' => 'PK-LFO',
+            'station' => 'CGK',
+            'created_by' => $user->id,
+        ], $evaluated, $defects);
+
+        $defect = $audit->defects()->first();
+        $this->assertNotNull($defect);
+        $this->assertEquals('Open', $defect->status);
+
+        // Update status to Closed
+        $service->updateDefectStatus($defect->id, 'Closed', $user->name);
+
+        $defect->refresh();
+        $this->assertEquals('Closed', $defect->status);
+        $this->assertNotNull($defect->closed_at);
+        $this->assertEquals($user->name, $defect->closed_by);
+
+        // Verify ICT finding is also updated
+        $ictFinding = IctFinding::find($defect->ict_finding_id);
+        $this->assertEquals('Closed', $ictFinding->status);
+        $this->assertEquals(now()->toDateString(), $ictFinding->closed_date?->toDateString());
+
+        // Since all defects on this audit are closed, audit status should be Resolved
+        $audit->refresh();
+        $this->assertEquals('Resolved', $audit->status);
+    }
+
+    public function test_livewire_component_open_detail_modal_shows_kapan_dimana_dan_defect(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        $service = app(SelfAuditService::class);
+        $masterItems = SelfAuditService::getMasterChecklist();
+
+        $evaluated = [];
+        $defects = [];
+        foreach ($masterItems as $item) {
+            $isUn = ($item['category_code'] === 'D' && $item['item_no'] === 3);
+            $evaluated[] = array_merge($item, ['implementation' => $isUn ? 'UN' : 'SAT']);
+            if ($isUn) {
+                $defects['D_3'] = [
+                    'defect_description' => 'Wastafel mampet',
+                    'severity' => 'Minor',
+                    'corrective_action' => 'Unclog pipe',
+                ];
+            }
+        }
+
+        $audit = $service->storeAudit([
+            'no_rec' => '21001',
+            'plan_date' => '2026-11-05',
+            'provider' => 'IU',
+            'ac_reg' => 'PK-SAU',
+            'station' => 'DPS',
+            'inspector_name' => 'Inspector Bali',
+            'created_by' => $user->id,
+        ], $evaluated, $defects);
+
+        Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->assertSee('PK-SAU')
+            ->call('openDetail', $audit->id)
+            ->assertSet('showDetailModal', true)
+            ->assertSet('selectedAuditId', $audit->id)
+            ->assertSee('Score Rate')
+            ->assertSee('ICT Findings')
+            ->assertSee('Wastafel mampet')
+            ->assertDontSee('Shift 2 (Siang)')
+            ->assertSee('DPS');
+    }
+
+    /**
+     * @return array{0: User, 1: SelfAuditModel}
+     */
+    private function createAuditWithDefect(): array
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        $evaluated = [];
+        foreach (SelfAuditService::getMasterChecklist() as $item) {
+            $isUn = $item['category_code'] === 'D' && $item['item_no'] === 3;
+            $evaluated[] = array_merge($item, ['implementation' => $isUn ? 'UN' : 'SAT']);
+        }
+
+        $audit = app(SelfAuditService::class)->storeAudit([
+            'no_rec' => '21002',
+            'plan_date' => '2026-11-04',
+            'provider' => 'JT',
+            'ac_reg' => 'PK-LEF',
+            'station' => 'SUB',
+            'inspector_name' => 'Budi Santoso',
+            'created_by' => $user->id,
+        ], $evaluated, [
+            'D_3' => [
+                'defect_description' => 'Wastafel mampet',
+                'severity' => 'Major',
+                'corrective_action' => 'Unclog pipe',
+            ],
+        ]);
+
+        return [$user, $audit];
+    }
+
+    public function test_official_report_renders_letterhead_findings_and_full_checklist(): void
+    {
+        [$user, $audit] = $this->createAuditWithDefect();
+
+        $this->actingAs($user)
+            ->get(route('modules.inspection.self-audit.pdf', $audit->id))
+            ->assertOk()
+            ->assertSee('BATAM AERO TECHNIC')
+            ->assertSee('LG-CBM-SA-20261104-PKLEF-21002')
+            ->assertSee('Aircraft Cabin Self Audit Report')
+            ->assertSee('Wastafel mampet')
+            ->assertSee('Major')
+            ->assertSee('Approved By (Manager)')
+            ->assertSee('Lampiran A')
+            ->assertSee('Do check of Cabin emergency Equipment')
+            ->assertDontSee('Lampiran B');
+    }
+
+    public function test_official_report_requires_permission(): void
+    {
+        [, $audit] = $this->createAuditWithDefect();
+        $userWithoutPermission = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($userWithoutPermission)
+            ->get(route('modules.inspection.self-audit.pdf', $audit->id))
+            ->assertForbidden();
+    }
+
+    public function test_finding_closed_from_ict_side_is_counted_closed_and_can_be_reopened(): void
+    {
+        [$user, $audit] = $this->createAuditWithDefect();
+        $defect = $audit->defects()->first();
+        IctFinding::whereKey($defect->ict_finding_id)->update(['status' => 'Closed']);
+
+        $component = Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->call('openDetail', $audit->id)
+            ->assertSee('0 Open')
+            ->assertSee('1 Closed')
+            ->assertSee('Reopen')
+            ->call('toggleDefectStatus', $defect->id);
+
+        $this->assertSame('Open', $defect->fresh()->status);
+        $this->assertSame('Open', IctFinding::find($defect->ict_finding_id)->status);
+        $component->assertSee('1 Open');
+    }
+
+    public function test_defect_photo_preview_uses_stored_photo(): void
+    {
+        [$user, $audit] = $this->createAuditWithDefect();
+        $defect = $audit->defects()->first();
+        $defect->update(['photo_path' => 'self-audit-defects/photo.jpg', 'no_finding' => "ICT-O'NEIL-1"]);
+
+        Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->call('openDefectPhoto', $defect->id)
+            ->assertSet('previewPhotoTitle', "ICT-O'NEIL-1")
+            ->assertSet('previewPhotoUrl', Storage::url('self-audit-defects/photo.jpg'));
+    }
+
+    public function test_detail_modal_area_summary_includes_item_and_defect_breakdown(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        $evaluated = [];
+        $defects = [];
+        foreach (SelfAuditService::getMasterChecklist() as $item) {
+            $isUn = $item['category_code'] === 'D' && $item['item_no'] === 3;
+            $isNa = $item['category_code'] === 'B' && $item['item_no'] === 4;
+            $evaluated[] = array_merge($item, [
+                'implementation' => $isUn ? 'UN' : ($isNa ? 'N/A' : 'SAT'),
+                'remarks' => $isNa ? 'Equipment check not applicable' : null,
+            ]);
+            if ($isUn) {
+                $defects['D_3'] = [
+                    'no_finding' => 'ICT-SA-202611-0099',
+                    'defect_description' => 'Wastafel mampet',
+                    'severity' => 'Major',
+                    'corrective_action' => 'Unclog pipe',
+                ];
+            }
+        }
+
+        $audit = app(SelfAuditService::class)->storeAudit([
+            'no_rec' => '21002',
+            'plan_date' => '2026-11-05',
+            'provider' => 'IU',
+            'ac_reg' => 'PK-SAU',
+            'station' => 'DPS',
+            'inspector_name' => 'Inspector Bali',
+            'created_by' => $user->id,
+        ], $evaluated, $defects);
+
+        app(SelfAuditService::class)->updateDefectStatus($audit->defects()->first()->id, 'Closed', 'Lead Bali');
+
+        Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->assertDontSee('Ensure the toilet including the flapper is clean and satisfied.')
+            ->call('openDetail', $audit->id)
+            ->assertSee('Ensure the toilet including the flapper is clean and satisfied.')
+            ->assertSee('Remarks: Equipment check not applicable')
+            ->assertSee('ICT-SA-202611-0099')
+            ->assertSee('Major')
+            ->assertSee('Action: Unclog pipe')
+            ->assertSee('Closed by Lead Bali')
+            ->assertSeeHtml("toggle('D', 'UN')")
+            ->assertSeeHtml("toggle('A', 'SAT')");
+    }
+
+    public function test_one_un_checkpoint_can_have_several_defects_from_the_form(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+        $component = Livewire::actingAs($user)->test(SelfAudit::class);
+        $cabinSeatIndex = collect(SelfAuditService::getMasterChecklist())
+            ->search(fn (array $item) => $item['category_code'] === 'E' && $item['item_no'] === 6);
+        $lavatoryIndex = collect(SelfAuditService::getMasterChecklist())
+            ->search(fn (array $item) => $item['category_code'] === 'D' && $item['item_no'] === 3);
+
+        $component
+            ->call('setTab', 'form')
+            ->set('f_ac_reg', 'PK-LEF')
+            ->set('f_station', 'SUB')
+            ->call('setImplementation', $cabinSeatIndex, 'UN')
+            ->call('setImplementation', $lavatoryIndex, 'UN')
+            ->call('addDefect', 'E_6')
+            ->call('addDefect', 'E_6')
+            ->assertSee('Defect 3')
+            ->call('removeDefect', 'E_6', 2)
+            ->assertDontSee('Defect 3')
+            ->set('defectsData.E_6.0.defect_description', 'Armrest seat 18B kendur')
+            ->set('defectsData.E_6.1.defect_description', 'Table latch seat 19C aus')
+            ->set('defectsData.E_6.1.severity', 'Major')
+            ->set('defectsData.D_3.0.defect_description', 'Wastafel mampet')
+            ->call('saveAudit')
+            ->assertHasNoErrors();
+
+        $audit = SelfAuditModel::where('ac_reg', 'PK-LEF')->firstOrFail();
+        $this->assertSame(2, $audit->total_un, 'skor tetap dihitung per checkpoint');
+        $this->assertSame(3, $audit->total_published_findings);
+        $this->assertSame(3, IctFinding::where('category', 'SELF_AUDIT')->count());
+
+        $numbers = $audit->defects()->pluck('no_finding');
+        $this->assertCount(3, $numbers->unique(), 'setiap defect mendapat nomor finding sendiri');
+
+        $seatDefects = $audit->defects()->where('category_code', 'E')->where('item_no', 6)->get();
+        $this->assertCount(2, $seatDefects);
+        $this->assertSame(1, $seatDefects->pluck('self_audit_item_id')->unique()->count());
+        $this->assertSame('Major', $seatDefects->firstWhere('defect_description', 'Table latch seat 19C aus')->severity);
+    }
+
+    public function test_detail_shows_every_defect_of_a_checkpoint(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        $evaluated = [];
+        foreach (SelfAuditService::getMasterChecklist() as $item) {
+            $evaluated[] = array_merge($item, ['implementation' => $item['category_code'] === 'E' && $item['item_no'] === 6 ? 'UN' : 'SAT']);
+        }
+        $audit = app(SelfAuditService::class)->storeAudit(['no_rec' => '21010', 'plan_date' => '2026-11-04', 'ac_reg' => 'PK-LEF', 'station' => 'SUB'], $evaluated, [
+            'E_6' => [
+                ['defect_description' => 'Armrest seat 18B kendur'],
+                ['defect_description' => 'Table latch seat 19C aus'],
+                ['defect_description' => ''],
+            ],
+        ]);
+
+        $this->assertSame(2, $audit->defects->count(), 'defect tanpa uraian tidak disimpan');
+
+        Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->call('openDetail', $audit->id)
+            ->assertSee('ICT Findings (2)')
+            ->assertSee('Armrest seat 18B kendur')
+            ->assertSee('Table latch seat 19C aus');
+    }
+
+    public function test_periode_and_finding_numbers_follow_the_ict_app_format(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $this->getManagerUser();
+
+        // PERIODE dari file ICT PI di bulan yang sama dipakai sebagai urutan terakhir
+        IctFinding::create(['category' => 'PI', 'no_finding' => 'X', 'aircraft_registration' => 'PK-LOP', 'periode' => 'JT-CBM-SUB-261107']);
+
+        $evaluated = [];
+        foreach (SelfAuditService::getMasterChecklist() as $item) {
+            $isUn = ($item['category_code'] === 'E' && $item['item_no'] === 2) || ($item['category_code'] === 'D' && $item['item_no'] === 3);
+            $evaluated[] = array_merge($item, ['implementation' => $isUn ? 'UN' : 'SAT']);
+        }
+
+        $service = app(SelfAuditService::class);
+        $audit = $service->storeAudit(['no_rec' => '30001', 'plan_date' => '2026-11-04', 'provider' => 'JT', 'ac_reg' => 'PK-LEF', 'station' => 'sub'], $evaluated, [
+            'E_2' => [['defect_description' => 'Placard UU at partisi front faded'], ['defect_description' => 'Placard open/buka at entry door aft faded']],
+            'D_3' => [['defect_description' => 'Wastafel mampet']],
+        ]);
+
+        $this->assertSame('JT-CBM-SUB-261108', $audit->periode);
+        $this->assertEqualsCanonicalizing(
+            ['JT-CBM-SUB-261108-5-2-0', 'JT-CBM-SUB-261108-5-2-1', 'JT-CBM-SUB-261108-4-3-0'],
+            $audit->defects->pluck('no_finding')->all()
+        );
+
+        $ict = IctFinding::where('no_finding', 'JT-CBM-SUB-261108-4-3-0')->firstOrFail();
+        $this->assertSame('30001', $ict->no_rec);
+        $this->assertSame('JT-CBM-SUB-261108', $ict->periode);
+        $this->assertSame('D. LAVATORY AREA', $ict->scope);
+
+        $next = $service->storeAudit(['no_rec' => '30002', 'plan_date' => '2026-11-20', 'provider' => 'JT', 'ac_reg' => 'PK-LEG', 'station' => 'SUB'], $evaluated);
+        $this->assertSame('JT-CBM-SUB-261109', $next->periode);
+    }
+
+    public function test_history_and_findings_tabs_use_the_excel_columns(): void
+    {
+        [$user, $audit] = $this->createAuditWithDefect();
+
+        Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->assertSee('PERFORM_DATE')
+            ->assertSee('TOTAL_FINDING')
+            ->assertSee($audit->periode)
+            ->call('setTab', 'defects')
+            ->assertSee('FINDING_NO')
+            ->assertSee('STATUS DOC')
+            ->assertSee($audit->defects->first()->no_finding);
+    }
+}

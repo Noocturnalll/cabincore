@@ -242,4 +242,77 @@ class DjaBulkActionTest extends TestCase
             ->set('selectAllDjas', false)
             ->assertSet('selectedDjas', []);
     }
+
+    public function test_sortir_checkbox_accepts_all_matching_descriptions_and_remembers_in_memory(): void
+    {
+        $admin = $this->admin();
+
+        // Two WO rows sharing the exact same long description
+        $rev1 = DjaSyncReview::create([
+            'row_key' => DjaSyncReview::keyFor('DJA', 'WO-SORT-01', 'PK-LKM', 'PERFORM DETAILED INSPECTION OF PASSENGER SEAT ROW 1 TO 32'),
+            'tab' => 'DJA',
+            'kind' => 'wo',
+            'task_id' => 'WO-SORT-01',
+            'aircraft_registration' => 'PK-LKM',
+            'description' => 'PERFORM DETAILED INSPECTION OF PASSENGER SEAT ROW 1 TO 32',
+            'bucket' => 'review',
+            'rule' => 'no_match',
+            'reason' => 'Belum disortir',
+            'payload' => [
+                'kind' => 'wo',
+                'tab' => 'DJA',
+                'task_id' => 'WO-SORT-01',
+                'ac_reg' => 'PK-LKM',
+                'description' => 'PERFORM DETAILED INSPECTION OF PASSENGER SEAT ROW 1 TO 32',
+                'job_type' => 'R01/WO',
+                'station' => 'CGK',
+                'log' => [
+                    'wo_number' => 'WO-SORT-01',
+                    'aircraft_registration' => 'PK-LKM',
+                    'description' => 'PERFORM DETAILED INSPECTION OF PASSENGER SEAT ROW 1 TO 32',
+                ],
+            ],
+            'last_seen_at' => now(),
+        ]);
+
+        $rev2 = DjaSyncReview::create([
+            'row_key' => DjaSyncReview::keyFor('DJA', 'WO-SORT-02', 'PK-LKL', 'PERFORM DETAILED INSPECTION OF PASSENGER SEAT ROW 1 TO 32'),
+            'tab' => 'DJA',
+            'kind' => 'wo',
+            'task_id' => 'WO-SORT-02',
+            'aircraft_registration' => 'PK-LKL',
+            'description' => 'PERFORM DETAILED INSPECTION OF PASSENGER SEAT ROW 1 TO 32',
+            'bucket' => 'review',
+            'rule' => 'no_match',
+            'reason' => 'Belum disortir',
+            'payload' => [
+                'kind' => 'wo',
+                'tab' => 'DJA',
+                'task_id' => 'WO-SORT-02',
+                'ac_reg' => 'PK-LKL',
+                'description' => 'PERFORM DETAILED INSPECTION OF PASSENGER SEAT ROW 1 TO 32',
+                'job_type' => 'R01/WO',
+                'station' => 'SUB',
+                'log' => [
+                    'wo_number' => 'WO-SORT-02',
+                    'aircraft_registration' => 'PK-LKL',
+                    'description' => 'PERFORM DETAILED INSPECTION OF PASSENGER SEAT ROW 1 TO 32',
+                ],
+            ],
+            'last_seen_at' => now(),
+        ]);
+
+        // Checking just rev1 in Sortir Checkbox automatically accepts both rev1 and rev2 with the same description
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('activeTab', 'sortir')
+            ->set('sortirKind', 'wo')
+            ->set('selectedSortIds', [(string) $rev1->id])
+            ->call('acceptSelectedSort');
+
+        $this->assertSame('accepted', $rev1->fresh()->decision);
+        $this->assertSame('accepted', $rev2->fresh()->decision);
+        $this->assertTrue(DailyJobAssignment::where('task_id', 'WO-SORT-01')->exists());
+        $this->assertTrue(DailyJobAssignment::where('task_id', 'WO-SORT-02')->exists());
+    }
 }

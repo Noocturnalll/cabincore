@@ -14,7 +14,6 @@ use App\Livewire\Auth\ForcePasswordReset;
 use App\Livewire\DashboardHub;
 use App\Livewire\Documents\Center;
 use App\Livewire\Documents\Master;
-use App\Livewire\Import\DataCenter;
 use App\Livewire\Master\Aircraft;
 use App\Livewire\Master\Airports;
 use App\Livewire\Master\CapacityConfig;
@@ -62,10 +61,8 @@ use App\Livewire\Reports\MonthlyReport;
 use App\Livewire\Reports\NsrdiPivot;
 use App\Livewire\Reports\Summary;
 use App\Livewire\Reports\WeeklyProduction;
-use App\Livewire\Shift\Recap;
 use App\Livewire\Sync\Log;
 use App\Livewire\Tools\Equipment;
-use App\Livewire\Verification\Queue;
 use App\Models\Document;
 use App\Models\Rotation;
 use Illuminate\Support\Facades\Route;
@@ -97,8 +94,6 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
     Route::get('/master/cbm-stations', CbmStations::class)->middleware('role:'.implode('|', [RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT]))->name('master.cbm-stations');
 
     // Operational
-    Route::get('/verification/queue', Queue::class)->middleware('role:'.implode('|', array_merge(['Super Admin', 'Admin CGK', 'PIC CBM', 'PIC Painting', 'PIC AIEC', 'PIC Supporting', 'PIC Finishing', RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION], RoleHelper::KORHUB_ROLES)))->name('verification.queue');
-    Route::get('/shift/recap', Recap::class)->middleware('role:Super Admin|Admin CGK')->name('shift.recap');
     Route::get('/tools/equipment', Equipment::class)->middleware('role:'.implode('|', array_merge(['Super Admin', 'Manager', 'Deputy', 'Admin CGK', 'PIC CBM', 'PIC Painting', 'PIC AIEC', 'PIC Supporting', 'PIC Finishing', 'PIC Out Sta A', 'PIC Out Sta B', RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT], RoleHelper::KORHUB_ROLES)))->name('tools.equipment');
     Route::get('/hr/employees', Employees::class)->middleware('permission:hr.view')->name('hr.employees');
     Route::get('/hr/dokumen-pas', DocumentsIndex::class)->middleware('permission:registry.pas.view|hr.view|hr.view_all|hr.manage')->name('hr.documents');
@@ -225,7 +220,6 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
         return Storage::disk('public')->download($document->file_path, $document->downloadFilename());
     })->name('documents.download');
     Route::get('/notifications', App\Livewire\Notifications\Index::class)->name('notifications.index');
-    Route::get('/import/data-center', DataCenter::class)->middleware('permission:menu.production')->name('import.data-center');
     Route::get('/force-password-reset', ForcePasswordReset::class)->name('force-password-reset');
 
     Route::post('/import/aircraft-rotation', [ImportController::class, 'aircraftRotation'])->middleware(['permission:menu.capacity', 'throttle:10,1'])->name('import.aircraft-rotation');

@@ -8,8 +8,8 @@
         </div>
         <div class="mod-actions">
             @if(Route::has('modules.reporting'))
-                <a href="{{ route('modules.reporting') }}" wire:navigate class="mod-btn-primary" style="text-decoration:none;display:inline-flex;align-items:center;gap:.4rem;">
-                    + Input Reporting
+                <a href="{{ route('modules.reporting', ['division' => 'cbm']) }}" wire:navigate class="mod-btn-primary" style="text-decoration:none;display:inline-flex;align-items:center;gap:.4rem;">
+                    + Input / Import Reporting
                 </a>
             @endif
             <button wire:click="exportExcel" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="exportExcel" style="display:inline-flex;align-items:center;justify-content:center;gap:.4rem;">

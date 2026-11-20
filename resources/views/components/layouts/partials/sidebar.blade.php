@@ -506,9 +506,9 @@
             <div class="cbm-nav-section-label" style="margin-top: .75rem;">System Administration</div>
 
             {{-- 7. DATA MASTER & SISTEM --}}
-            @if(auth()->user()?->canAny(['master.airports.view', 'master.aircraft.view', 'master.categories.view', 'master.divisions.view', 'master.positions.view', 'master.capacity.view', 'sources.view', 'master.system.view', 'menu.production']))
-            <div x-data="{ open: {{ request()->routeIs(['master.airports', 'master.cbm-stations', 'master.aircraft', 'master.categories', 'master.divisions', 'master.positions', 'master.capacity-config', 'sources.index', 'master.data', 'import.data-center']) ? 'true' : 'false' }} }">
-                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['master.airports', 'master.cbm-stations', 'master.aircraft', 'master.categories', 'master.divisions', 'master.positions', 'master.capacity-config', 'sources.index', 'master.data', 'import.data-center']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
+            @if(auth()->user()?->canAny(['master.airports.view', 'master.aircraft.view', 'master.categories.view', 'master.divisions.view', 'master.positions.view', 'master.capacity.view', 'sources.view', 'master.system.view']))
+            <div x-data="{ open: {{ request()->routeIs(['master.airports', 'master.cbm-stations', 'master.aircraft', 'master.categories', 'master.divisions', 'master.positions', 'master.capacity-config', 'sources.index', 'master.data']) ? 'true' : 'false' }} }">
+                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['master.airports', 'master.cbm-stations', 'master.aircraft', 'master.categories', 'master.divisions', 'master.positions', 'master.capacity-config', 'sources.index', 'master.data']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
                     <div style="display: flex; align-items: center; gap: .75rem; min-width: 0;">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M2.25 5.25a3 3 0 013-3h13.5a3 3 0 013 3V15a3 3 0 01-3 3H5.25a3 3 0 01-3-3V5.25zM4.5 15a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM19.5 15a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM4.5 9a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM19.5 9a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
@@ -566,12 +566,6 @@
                     <a href="{{ route('sources.index') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('sources.index') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M4.755 10.059a7.5 7.5 0 0112.548-3.364l1.903 1.903h-3.183a.75.75 0 100 1.5h4.992a.75.75 0 00.75-.75V4.356a.75.75 0 00-1.5 0v3.18l-1.9-1.9A9 9 0 003.306 9.67a.75.75 0 101.45.388zm15.408 3.352a.75.75 0 00-.919.53 7.5 7.5 0 01-12.548 3.364l-1.902-1.903h3.183a.75.75 0 000-1.5H2.984a.75.75 0 00-.75.75v4.992a.75.75 0 001.5 0v-3.18l1.9 1.9a9 9 0 0013.621-4.004.75.75 0 00-.53-.919z" clip-rule="evenodd" /></svg>
                         Data Sources
-                    </a>
-                    @endcan
-                    @can('menu.production')
-                    <a href="{{ route('import.data-center') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('import.data-center') ? 'cbm-active' : '' }}">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.25a.75.75 0 01.75.75v11.69l3.22-3.22a.75.75 0 111.06 1.06l-4.5 4.5a.75.75 0 01-1.08 0l-4.5-4.5a.75.75 0 111.06-1.06l3.22 3.22V3a.75.75 0 01.75-.75zm-9 13.5a.75.75 0 01.75.75v2.25a1.5 1.5 0 001.5 1.5h13.5a1.5 1.5 0 001.5-1.5v-2.25a.75.75 0 011.5 0v2.25a3 3 0 01-3 3H5.25a3 3 0 01-3-3v-2.25a.75.75 0 01.75-.75z" clip-rule="evenodd" /></svg>
-                        Import Center
                     </a>
                     @endcan
                     @can('master.system.view')

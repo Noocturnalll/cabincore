@@ -4,7 +4,6 @@ namespace App\Livewire\Reports;
 
 use App\Helpers\RoleHelper;
 use App\Models\CbmStation;
-use App\Models\Division;
 use App\Services\Kpi\AttentionList;
 use App\Services\Kpi\CapacityOverview;
 use App\Services\Kpi\ModuleTiles;

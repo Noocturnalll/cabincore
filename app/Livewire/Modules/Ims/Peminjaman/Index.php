@@ -3,7 +3,6 @@
 namespace App\Livewire\Modules\Ims\Peminjaman;
 
 use App\Models\Ims\Item;
-use App\Models\Ims\Location;
 use App\Models\Ims\Transaction;
 use App\Models\Ims\TransactionItem;
 use App\Services\Ims\DocumentNumberService;

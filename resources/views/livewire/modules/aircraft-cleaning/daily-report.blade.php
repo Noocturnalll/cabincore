@@ -400,7 +400,7 @@
                                 <td colspan="12">
                                     <div class="mod-empty">
                                         <div class="mod-empty-title">Tidak ada data cleaning ditemukan</div>
-                                        <div class="mod-empty-sub">Silakan gunakan tombol "Import Data AIEC" untuk memasukkan data dari AIEC Report 2026.xlsx.</div>
+                                        <div class="mod-empty-sub">Silakan gunakan tombol "+ Input / Import Reporting" untuk memasukkan atau mengimpor data AIEC melalui menu Reporting.</div>
                                     </div>
                                 </td>
                             </tr>

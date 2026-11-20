@@ -1,9 +1,12 @@
 <?php
 
-/** Expiry warning windows, in months before the end date. Past the end date is always "expired" (red). */
+/** Expiry warning windows, in months before the end date. Escalation starts at 3 months (`early`) down to expired. */
 return [
-    'contract' => ['yellow' => 2, 'red' => 1],
-    'passport' => ['yellow' => 6, 'red' => 3],
+    'contract' => ['early' => 3, 'yellow' => 2, 'red' => 1],
+    'passport' => ['early' => 6, 'yellow' => 6, 'red' => 3],
+    'id_card' => ['early' => 3, 'yellow' => 2, 'red' => 1],
+    'training' => ['early' => 3, 'yellow' => 2, 'red' => 1],
+    'assessment' => ['early' => 3, 'yellow' => 2, 'red' => 1],
 
     /**
      * Excel import: job title text => division, first match wins (case-insensitive, whole text searched).

@@ -52,6 +52,19 @@ return [
         'reply_evidence_ack' => env('WHATSAPP_REPLY_EVIDENCE_ACK', true),
     ],
 
+    'google_drive' => [
+        'client_id' => env('GOOGLE_DRIVE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_DRIVE_CLIENT_SECRET'),
+        // Backward-compatible single token or primary Account 1 token
+        'refresh_token' => env('GOOGLE_DRIVE_REFRESH_TOKEN'),
+        // Multi-account tokens: Account 1 and Account 2
+        'refresh_token_1' => env('GOOGLE_DRIVE_REFRESH_TOKEN_1', env('GOOGLE_DRIVE_REFRESH_TOKEN')),
+        'refresh_token_2' => env('GOOGLE_DRIVE_REFRESH_TOKEN_2'),
+        'folder' => env('GOOGLE_DRIVE_FOLDER', 'CBM_ACSC'),
+        // Auto-spillover threshold: when an account reaches 85% capacity (or ~12.75 GB out of 15 GB)
+        'spillover_ratio' => (float) env('GOOGLE_DRIVE_SPILLOVER_RATIO', 0.85),
+    ],
+
     'microsoft' => [
         'client_id' => env('MICROSOFT_CLIENT_ID'),
         'client_secret' => env('MICROSOFT_CLIENT_SECRET'),

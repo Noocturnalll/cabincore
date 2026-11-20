@@ -23,7 +23,7 @@ return [
                 'AIEC' => ['Aircraft Interior Exterior Cleaning', ['capacity' => 'Ya', 'division' => 'AIEC']],
                 'PAINTING' => ['Aircraft Painting', ['capacity' => 'Ya', 'division' => 'Painting']],
                 'IRREG' => ['Team Irreg', ['capacity' => 'Ya', 'division' => 'Cabin']],
-                'FINISHING' => ['Aircraft Finishing', ['capacity' => 'Ya', 'division' => 'Finishing']],
+                'SUPPORTING' => ['Supporting', ['capacity' => 'Ya', 'division' => 'Supporting']],
                 'PI' => ['Production Inspection', ['capacity' => 'Tidak', 'division' => '']],
                 'COD' => ['Controller On Duty', ['capacity' => 'Tidak', 'division' => '']],
             ],
@@ -56,6 +56,7 @@ return [
                 'A' => ['Alpa (tanpa keterangan)', ['group' => 'alpa']],
                 'OFF' => ['Libur', ['group' => 'libur']],
                 'P00' => ['Training', ['group' => 'training']],
+                'ASM' => ['Assessment', ['group' => 'training']],
             ],
         ],
 

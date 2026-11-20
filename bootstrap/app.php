@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsurePasswordIsChanged;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\VerifyWebhookSecret;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
             AuthenticateSession::class,
+            SecurityHeaders::class,
         ]);
 
         // Behind nginx / a load balancer that terminates HTTPS: TRUSTED_PROXIES=* (or a comma-separated list of IPs)

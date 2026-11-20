@@ -125,7 +125,8 @@ class TodayDataSeeder extends Seeder
                 'wo_number' => 'WO-U-T'.rand(1000, 9999),
                 'wo_category' => 'Defect',
                 'description' => 'Unplanned WO hari ini #'.($i + 1),
-                'status' => $statuses[array_rand($statuses)],
+                'status' => 'Closed',
+                'is_submitted' => 1,
                 'plan_station' => $stations[array_rand($stations)],
                 'act_station' => $stations[array_rand($stations)],
                 'operator' => $ops[array_rand($ops)],
@@ -145,7 +146,8 @@ class TodayDataSeeder extends Seeder
                 'dmi_number' => 'DMI-U-T'.rand(1000, 9999),
                 'dmi_category' => 'System',
                 'description' => 'Unplanned DMI hari ini',
-                'status' => $statuses[array_rand($statuses)],
+                'status' => 'Closed',
+                'is_submitted' => 1,
                 'plan_station' => $stations[array_rand($stations)],
                 'act_station' => $stations[array_rand($stations)],
                 'created_at' => $now,
@@ -157,17 +159,28 @@ class TodayDataSeeder extends Seeder
         for ($i = 0; $i < 8; $i++) {
             $dueDate = Carbon::today()->subDays(rand(1, 30))->format('Y-m-d');
             $reportDate = Carbon::today()->subDays(rand(5, 60))->format('Y-m-d');
-            DB::table('nsrdi_logs')->insert([
-                'dja_id' => null,
+            $station = $stations[array_rand($stations)];
+            $djaId = DB::table('daily_job_assignments')->insertGetId([
                 'aircraft_registration' => $regs[array_rand($regs)],
-                'plan_date' => null,
+                'date' => $reportDate,
+                'task_id' => 'OD-NSRDI-'.str_pad($i + 1, 3, '0', STR_PAD_LEFT),
+                'job_type' => 'AOC/NSRDI',
+                'description' => 'NSRDI overdue assignment',
+                'station' => $station,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            DB::table('nsrdi_logs')->insert([
+                'dja_id' => $djaId,
+                'aircraft_registration' => $regs[array_rand($regs)],
+                'plan_date' => $reportDate,
                 'report_date' => $reportDate,
                 'nsrdi_number' => 'NSRDI-OD-'.rand(1000, 9999),
                 'category' => collect(['SB', 'AD', 'EO'])->random(),
                 'description' => 'NSRDI overdue',
                 'status' => 'Open',
-                'plan_station' => $stations[array_rand($stations)],
-                'act_station' => $stations[array_rand($stations)],
+                'plan_station' => $station,
+                'act_station' => $station,
                 'due_date' => $dueDate,
                 'aoc' => $ops[array_rand($ops)],
                 'created_at' => $now,

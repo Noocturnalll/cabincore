@@ -37,6 +37,14 @@ class DatabaseSeeder extends Seeder
             DivisionSeeder::class,
             PositionSeeder::class,
             AirportSeeder::class,
+            JobCategorySeeder::class,
+            EmployeeFormSeeder::class,
+            DbiCleaningSeeder::class,
+            TransitCheckSeeder::class,
+            SpecialistProjectSeeder::class,
+            ToolEquipmentSeeder::class,
+            DocumentSeeder::class,
+            SheetSyncLogSeeder::class,
         ]);
 
         // Helper to get ids

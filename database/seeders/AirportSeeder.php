@@ -28,6 +28,12 @@ class AirportSeeder extends Seeder
             ['kode' => 'BTH', 'nama' => 'Hang Nadim International Airport', 'kota' => 'Batam', 'status' => 'Aktif'],
             ['kode' => 'PKU', 'nama' => 'Sultan Syarif Kasim II', 'kota' => 'Pekanbaru', 'status' => 'Aktif'],
             ['kode' => 'YIA', 'nama' => 'Yogyakarta International Airport', 'kota' => 'Yogyakarta', 'status' => 'Aktif'],
+            ['kode' => 'CBN', 'nama' => 'Cakrabhuwana / Penggung Airport', 'kota' => 'Cirebon', 'status' => 'Aktif'],
+            ['kode' => 'PNK', 'nama' => 'Supadio International Airport', 'kota' => 'Pontianak', 'status' => 'Aktif'],
+            ['kode' => 'BDJ', 'nama' => 'Syamsudin Noor International Airport', 'kota' => 'Banjarmasin', 'status' => 'Aktif'],
+            ['kode' => 'DMK', 'nama' => 'Don Mueang International Airport', 'kota' => 'Bangkok', 'status' => 'Aktif'],
+            ['kode' => 'KUL', 'nama' => 'Kuala Lumpur International Airport', 'kota' => 'Kuala Lumpur', 'status' => 'Aktif'],
+            ['kode' => 'SZB', 'nama' => 'Sultan Abdul Aziz Shah Airport', 'kota' => 'Subang', 'status' => 'Aktif'],
         ];
 
         foreach ($airports as $airport) {

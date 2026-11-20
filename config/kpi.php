@@ -14,7 +14,7 @@ return [
     'max_job_hours' => 14,
 
     /** Roster teams that count as technicians in the capacity (PI and COD are inspectors / controllers). */
-    'capacity_teams' => ['CBM', 'AIEC', 'PAINTING', 'IRREG', 'FINISHING'],
+    'capacity_teams' => ['CBM', 'AIEC', 'PAINTING', 'IRREG', 'SUPPORTING'],
 
     /** Reporting week starts on Thursday (meeting day) and ends on Wednesday. Carbon: 0 = Sunday ... 4 = Thursday. */
     'week_starts_on' => 4,

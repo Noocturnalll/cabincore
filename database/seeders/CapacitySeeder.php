@@ -14,9 +14,10 @@ class CapacitySeeder extends Seeder
     public function run(): void
     {
         $targets = [
-            ['aoc' => 'JT', 'target_nsrdi' => 15],
-            ['aoc' => 'IU', 'target_nsrdi' => 18],
+            ['aoc' => 'JT', 'target_nsrdi' => 10],
             ['aoc' => 'ID', 'target_nsrdi' => 15],
+            ['aoc' => 'IU', 'target_nsrdi' => 18],
+            ['aoc' => 'IW', 'target_nsrdi' => 12],
         ];
 
         foreach ($targets as $t) {

@@ -36,14 +36,14 @@ class RegistryPermissionSeeder extends Seeder
 {
     /** menu permission => roles that get it (Super Admin always gets everything through Gate::before and below) */
     private const MENUS = [
-        'menu.production' => [RoleHelper::MANAGER, RoleHelper::ADMIN_CGK, RoleHelper::PIC_CBM, ...RoleHelper::COD_DESK],
-        'menu.painting' => [RoleHelper::PIC_PAINTING],
-        'menu.cleaning' => [RoleHelper::MANAGER, RoleHelper::ADMIN_CGK, RoleHelper::PIC_AIEC, RoleHelper::ADMIN_AIEC],
-        'menu.nsrdi' => [RoleHelper::MANAGER, RoleHelper::ADMIN_CGK, RoleHelper::PIC_CBM, ...RoleHelper::COD_DESK, RoleHelper::PIC_PAINTING],
-        'menu.ict' => [RoleHelper::MANAGER, RoleHelper::ADMIN_CGK, RoleHelper::PIC_CBM, ...RoleHelper::COD_DESK, RoleHelper::ADMIN_ICT],
-        'menu.capacity' => [RoleHelper::MANAGER, RoleHelper::ADMIN_CGK, RoleHelper::PIC_CBM, ...RoleHelper::COD_DESK, RoleHelper::PIC_AIEC, RoleHelper::DEPUTY],
-        'menu.inventory' => [RoleHelper::MANAGER, RoleHelper::ADMIN_CGK, ...RoleHelper::COD_DESK, ...RoleHelper::ALL_PIC],
-        'menu.analytics' => [RoleHelper::MANAGER, RoleHelper::ADMIN_CGK, ...RoleHelper::COD_DESK, ...RoleHelper::ALL_PIC, RoleHelper::DEPUTY, RoleHelper::ADMIN_HC],
+        'menu.production' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::ADMIN_CGK, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::COD_DESK, RoleHelper::KORHUB_1, RoleHelper::KORHUB_2, RoleHelper::KORHUB_3, RoleHelper::KORHUB_4, RoleHelper::KORHUB_5, RoleHelper::KORHUB_6, RoleHelper::KORHUB_7],
+        'menu.painting' => [RoleHelper::PIC_PAINTING, RoleHelper::KORHUB_PAINTING],
+        'menu.cleaning' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::ADMIN_CGK, RoleHelper::PIC_AIEC, RoleHelper::ADMIN_AIEC, RoleHelper::KORHUB_1, RoleHelper::KORHUB_2, RoleHelper::KORHUB_3, RoleHelper::KORHUB_4, RoleHelper::KORHUB_5, RoleHelper::KORHUB_6, RoleHelper::KORHUB_7],
+        'menu.nsrdi' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::ADMIN_CGK, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::COD_DESK, RoleHelper::PIC_PAINTING, ...RoleHelper::KORHUB_ROLES],
+        'menu.ict' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::ADMIN_CGK, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::COD_DESK, RoleHelper::ADMIN_ICT, RoleHelper::KORHUB_1, RoleHelper::KORHUB_2, RoleHelper::KORHUB_3, RoleHelper::KORHUB_4, RoleHelper::KORHUB_5, RoleHelper::KORHUB_6, RoleHelper::KORHUB_7],
+        'menu.capacity' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT, RoleHelper::ADMIN_CGK, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::COD_DESK, RoleHelper::PIC_AIEC, RoleHelper::DEPUTY, RoleHelper::KORHUB_1, RoleHelper::KORHUB_2, RoleHelper::KORHUB_3, RoleHelper::KORHUB_4, RoleHelper::KORHUB_5, RoleHelper::KORHUB_6, RoleHelper::KORHUB_7],
+        'menu.inventory' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT, RoleHelper::ADMIN_CGK, ...RoleHelper::COD_DESK, ...RoleHelper::ALL_PIC, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::KORHUB_ROLES],
+        'menu.analytics' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT, RoleHelper::ADMIN_CGK, ...RoleHelper::COD_DESK, ...RoleHelper::ALL_PIC, ...RoleHelper::CBM_PIC_ROLES, RoleHelper::DEPUTY, RoleHelper::ADMIN_HC, ...RoleHelper::KORHUB_ROLES],
     ];
 
     /** IMS: everybody can look at the catalogue and ask for parts; the Supporting PIC runs the store; the Manager approves and reports. */
@@ -74,13 +74,13 @@ class RegistryPermissionSeeder extends Seeder
             $masterManage[] = "master.$type.manage";
         }
         // attendance: view = own scope, manage = import presensi; assets: assign = lend / take back; sources = Sumber Data page
-        $featurePerms = ['attendance.view', 'attendance.manage', 'asset.view', 'asset.manage', 'asset.assign', 'sources.view', 'sources.sync', 'lgt.view', 'lgt.manage', 'lgt.plan'];
+        $featurePerms = ['attendance.view', 'attendance.manage', 'asset.view', 'asset.manage', 'asset.assign', 'sources.view', 'sources.sync', 'lgt.view', 'lgt.manage', 'lgt.plan', 'workforce.request', 'workforce.approve'];
         $sidebarPerms = [
             'menu.cabin.dja', 'menu.cabin.cml', 'menu.cabin.nsrdi', 'menu.cabin.dmi', 'menu.cabin.wo', 'menu.cabin.stretcher', 'menu.cabin.dbi', 'menu.cabin.daily_report',
             'menu.nsrdi.overdue', 'menu.nsrdi.no_spare', 'menu.nsrdi.pivot',
             'menu.painting.nsrdi', 'menu.painting.daily_report',
             'menu.cleaning.hub', 'menu.cleaning.daily_report', 'menu.cleaning.sync',
-            'menu.tools_equipment', 'menu.ict.pi', 'menu.ict.tbd',
+            'menu.tools_equipment', 'menu.ict.pi', 'menu.ict.qaa',
             'menu.capacity.index', 'menu.capacity.rotation', 'menu.capacity.movement',
             'menu.operational.verification', 'menu.operational.shift_recap',
             'reports.summary.view', 'reports.kpi.view', 'reports.document_accuracy.view', 'reports.lgt.view', 'reports.manpower.view', 'reports.executive.view',
@@ -104,9 +104,22 @@ class RegistryPermissionSeeder extends Seeder
         $grants = [
             RoleHelper::SUPER_ADMIN => array_merge($modulePerms, $core, $ims, $sidebarPerms),
             RoleHelper::MANAGER => array_merge($modulePerms, $core, self::IMS_MANAGER, $managerSidebarPerms),
+            RoleHelper::PEMBINA => array_merge($modulePerms, $core, self::IMS_MANAGER, $managerSidebarPerms),
+            RoleHelper::PIC_CBM_PRODUCTION => array_merge($common, ['workforce.request'], self::IMS_REQUESTER),
+            // Centralized Development & General approver (1 dedicated role for Training, SPD, Assessment, Cuti, Workforce)
+            RoleHelper::PIC_CBM_DEVELOPMENT => array_merge($common, $masterManage, [
+                'hr.view', 'hr.manage', 'hr.view_all', 'attendance.view', 'attendance.manage',
+                'compliance.view', 'kpi.view', 'master.attendance_status.manage',
+                'master.attendance_rule.manage', 'master.shift.manage',
+                'workforce.request', 'workforce.approve',
+            ], $modulePerms, self::IMS_REQUESTER),
         ];
-        foreach (array_merge(RoleHelper::ALL_PIC, [RoleHelper::ADMIN_CGK, ...RoleHelper::COD_DESK]) as $role) {
-            $grants[$role] = array_merge($common, self::IMS_REQUESTER);
+        // Operational PICs & Korhubs can submit workforce requests (TR/SPD/ASM), but approval is centralized to PIC CBM Development & General
+        foreach (array_merge(RoleHelper::ALL_PIC, RoleHelper::CBM_PIC_ROLES, RoleHelper::KORHUB_ROLES, [RoleHelper::ADMIN_CGK]) as $role) {
+            $grants[$role] = array_merge($common, ['workforce.request'], self::IMS_REQUESTER);
+        }
+        foreach (RoleHelper::COD_DESK as $role) {
+            $grants[$role] = array_merge($common, ['workforce.request'], self::IMS_REQUESTER);
         }
         $grants[RoleHelper::PIC_SUPPORTING] = array_merge($grants[RoleHelper::PIC_SUPPORTING], self::IMS_STORE);
         // COD watches stock and requests, and takes in faulty parts from the field before they go to repair
@@ -116,7 +129,7 @@ class RegistryPermissionSeeder extends Seeder
 
         // Added diagram roles (additive grants matching diagram domain)
         $grants[RoleHelper::DEPUTY] = array_merge($common, $masterManage, [
-            'master.kpi_target.manage', 'master.shift.manage', 'kpi.view',
+            'master.kpi_target.manage', 'master.shift.manage', 'kpi.view', 'workforce.request',
         ], self::IMS_REQUESTER);
 
         $grants[RoleHelper::ADMIN_ICT] = array_merge($masterView, [
@@ -126,14 +139,15 @@ class RegistryPermissionSeeder extends Seeder
         $grants[RoleHelper::ADMIN_HC] = array_merge($masterView, [
             'hr.view', 'hr.manage', 'hr.view_all', 'attendance.view', 'attendance.manage', 'compliance.view', 'kpi.view',
             'master.attendance_status.manage', 'master.attendance_rule.manage', 'master.shift.manage',
+            'workforce.request',
         ], $modulePerms);
 
         $grants[RoleHelper::ADMIN_DOCUMENT] = array_merge($masterView, [
-            'sources.view', 'sources.sync', 'compliance.view', 'kpi.view',
+            'sources.view', 'sources.sync', 'compliance.view', 'kpi.view', 'workforce.request',
         ]);
 
         $grants[RoleHelper::ADMIN_AIEC] = array_merge($common, [
-            'lgt.view', 'lgt.manage', 'kpi.view',
+            'lgt.view', 'lgt.manage', 'kpi.view', 'workforce.request',
         ], self::IMS_REQUESTER);
 
         foreach ($grants as $role => $perms) {
@@ -157,10 +171,17 @@ class RegistryPermissionSeeder extends Seeder
             $r->revokePermissionTo(['ims.repair.manage', 'lgt.manage']);
             $r->givePermissionTo('lgt.plan');
         }
-        foreach ([RoleHelper::PIC_PAINTING] as $role) {
+        foreach ([RoleHelper::PIC_PAINTING, RoleHelper::KORHUB_PAINTING] as $role) {
             Role::findByName($role)->revokePermissionTo('lgt.manage');
         }
         Role::findByName(RoleHelper::PIC_SUPPORTING)->givePermissionTo('lgt.manage');
+
+        // Centralize workforce.approve strictly to Development & General approver roles (revoke legacy grants on other roles)
+        foreach (Role::all() as $r) {
+            if (! in_array($r->name, RoleHelper::DEVELOPMENT_APPROVER_ROLES, true)) {
+                $r->revokePermissionTo('workforce.approve');
+            }
+        }
 
         MasterSettings::flush();
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
@@ -210,7 +231,7 @@ class RegistryPermissionSeeder extends Seeder
             }
             $oldRole->delete();
         }
-        foreach (RoleHelper::ALL_PIC as $name) {
+        foreach (array_unique([...RoleHelper::ALL_PIC, ...RoleHelper::CBM_PIC_ROLES]) as $name) {
             Role::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
         }
     }

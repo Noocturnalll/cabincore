@@ -10,9 +10,9 @@ namespace App\Services\Kpi;
  */
 class OperationalCharts
 {
-    private const PALETTE = ['#60a5fa', '#34d399', '#f59e0b', '#a78bfa', '#f472b6', '#2dd4bf', '#fb923c', '#94a3b8'];
+    private const PALETTE = ['#10b981', '#34d399', '#059669', '#6ee7b7', '#0d9488', '#2dd4bf', '#84cc16', '#a7f3d0'];
 
-    private const TONES = ['green' => '#34d399', 'yellow' => '#f59e0b', 'red' => '#ef4444', 'none' => '#94a3b8'];
+    private const TONES = ['green' => '#34d399', 'yellow' => '#fbbf24', 'red' => '#f87171', 'none' => '#94a3b8'];
 
     /** Stations drawn in the per-station charts (the busiest ones) so the chart stays readable. */
     private const TOP_STATIONS = 12;
@@ -59,8 +59,8 @@ class OperationalCharts
             $colors[] = $this->tone($c['rate']);
         }
         if ($labels) {
-            $charts[] = ['id' => 'rates', 'title' => 'Closed rate per modul', 'sub' => 'persen pekerjaan yang closed', 'type' => 'bar', 'labels' => $labels, 'percent' => true, 'max' => 100, 'legend' => false,
-                'datasets' => [['label' => 'Closed rate', 'data' => $data, 'colors' => $colors, 'extra' => $extra]]];
+            $charts[] = ['id' => 'rates', 'title' => 'Module Close Rate', 'sub' => 'Task resolution rate by module', 'type' => 'bar', 'labels' => $labels, 'percent' => true, 'max' => 100, 'legend' => false,
+                'datasets' => [['label' => 'Close Rate', 'data' => $data, 'colors' => $colors, 'extra' => $extra]]];
         }
 
         // closed rate per station, one bar per module
@@ -76,7 +76,7 @@ class OperationalCharts
                     'extra' => array_map(fn ($s) => isset($pivot['rows'][$s][$b]) ? "{$pivot['rows'][$s][$b]['closed']} / {$pivot['rows'][$s][$b]['total']}" : null, $stations),
                 ];
             }
-            $charts[] = ['id' => 'by_station', 'title' => 'Closed rate per station', 'sub' => 'WO, DMI, NSRDI, CML · station tersibuk', 'type' => 'bar', 'labels' => $stations, 'percent' => true, 'max' => 100, 'legend' => true, 'datasets' => $datasets];
+            $charts[] = ['id' => 'by_station', 'title' => 'Station Close Rate', 'sub' => 'WO, DMI, NSRDI, and CML completion at top stations', 'type' => 'bar', 'labels' => $stations, 'percent' => true, 'max' => 100, 'legend' => true, 'datasets' => $datasets];
         }
 
         // day by day closed rate
@@ -91,7 +91,7 @@ class OperationalCharts
                 $datasets[] = ['label' => $blocks[$b], 'color' => self::PALETTE[$i % count(self::PALETTE)], 'data' => $series];
             }
             if ($datasets) {
-                $charts[] = ['id' => 'trend', 'title' => 'Tren closed rate harian', 'sub' => 'semua station yang dipilih', 'type' => 'line', 'labels' => array_map(fn ($d) => $this->dayLabel($d), $days), 'percent' => true, 'max' => 100, 'legend' => true, 'datasets' => $datasets];
+                $charts[] = ['id' => 'trend', 'title' => 'Daily Close Rate Trend', 'sub' => 'Daily resolution rate across selected stations', 'type' => 'line', 'labels' => array_map(fn ($d) => $this->dayLabel($d), $days), 'percent' => true, 'max' => 100, 'legend' => true, 'datasets' => $datasets];
             }
         }
 
@@ -113,12 +113,12 @@ class OperationalCharts
         $colorOf = fn (string $t) => self::PALETTE[array_search($t, $types) % count(self::PALETTE)];
 
         // how the cleaning volume divides over the types
-        $charts[] = ['id' => 'cl_share', 'title' => 'Porsi tipe cleaning', 'sub' => 'persen dari seluruh pekerjaan cleaning', 'type' => 'doughnut', 'labels' => $totals->keys()->all(), 'percent' => true, 'legend' => true,
-            'datasets' => [['label' => 'Porsi', 'data' => $totals->map(fn ($c) => round($c['total'] / $sum * 100, 1))->values()->all(), 'colors' => $totals->keys()->map($colorOf)->all(), 'extra' => $totals->map(fn ($c) => number_format($c['total']).' pekerjaan')->values()->all()]]];
+        $charts[] = ['id' => 'cl_share', 'title' => 'Cleaning Type Distribution', 'sub' => 'Aircraft cleaning volume share by type', 'type' => 'doughnut', 'labels' => $totals->keys()->all(), 'percent' => true, 'legend' => true,
+            'datasets' => [['label' => 'Share', 'data' => $totals->map(fn ($c) => round($c['total'] / $sum * 100, 1))->values()->all(), 'colors' => $totals->keys()->map($colorOf)->all(), 'extra' => $totals->map(fn ($c) => number_format($c['total']).' task')->values()->all()]]];
 
         // closed rate per type
-        $charts[] = ['id' => 'cl_rate', 'title' => 'Closed rate per tipe', 'sub' => 'Transit, General, DCI, DCE, GCI, GCE', 'type' => 'bar', 'labels' => $totals->keys()->all(), 'percent' => true, 'max' => 100, 'legend' => false,
-            'datasets' => [['label' => 'Closed rate', 'data' => $totals->pluck('rate')->values()->all(), 'colors' => $totals->map(fn ($c) => $this->tone($c['rate']))->values()->all(), 'extra' => $totals->map(fn ($c) => "{$c['closed']} / {$c['total']} closed")->values()->all()]]];
+        $charts[] = ['id' => 'cl_rate', 'title' => 'Cleaning Close Rate by Type', 'sub' => 'Completion rate across cleaning types', 'type' => 'bar', 'labels' => $totals->keys()->all(), 'percent' => true, 'max' => 100, 'legend' => false,
+            'datasets' => [['label' => 'Close Rate', 'data' => $totals->pluck('rate')->values()->all(), 'colors' => $totals->map(fn ($c) => $this->tone($c['rate']))->values()->all(), 'extra' => $totals->map(fn ($c) => "{$c['closed']} / {$c['total']} closed")->values()->all()]]];
 
         // the mix of types at each station, 100% stacked
         $stations = collect($pivot['rows'])->map(fn ($cells) => $cells['cleaning']['total'] ?? 0)->filter()->sortDesc()->take(self::TOP_STATIONS)->keys()->all();
@@ -128,10 +128,10 @@ class OperationalCharts
                 $datasets[] = [
                     'label' => $t, 'color' => $colorOf($t),
                     'data' => array_map(fn ($s) => ($tot = $pivot['rows'][$s]['cleaning']['total'] ?? 0) ? round(($pivot['rows'][$s]["cleaning:$t"]['total'] ?? 0) / $tot * 100, 1) : 0, $stations),
-                    'extra' => array_map(fn ($s) => number_format($pivot['rows'][$s]["cleaning:$t"]['total'] ?? 0).' pekerjaan', $stations),
+                    'extra' => array_map(fn ($s) => number_format($pivot['rows'][$s]["cleaning:$t"]['total'] ?? 0).' task', $stations),
                 ];
             }
-            $charts[] = ['id' => 'cl_station', 'title' => 'Komposisi tipe per station', 'sub' => 'persen per station · station tersibuk', 'type' => 'bar', 'horizontal' => true, 'stacked' => true, 'labels' => $stations, 'percent' => true, 'max' => 100, 'legend' => true, 'datasets' => $datasets];
+            $charts[] = ['id' => 'cl_station', 'title' => 'Station Cleaning Breakdown', 'sub' => 'Cleaning type composition at top stations', 'type' => 'bar', 'horizontal' => true, 'stacked' => true, 'labels' => $stations, 'percent' => true, 'max' => 100, 'legend' => true, 'datasets' => $datasets];
         }
 
         // volume per day, split by type
@@ -141,7 +141,7 @@ class OperationalCharts
             foreach ($totals->keys() as $t) {
                 $datasets[] = ['label' => $t, 'color' => $colorOf($t), 'data' => array_map(fn ($d) => $pivot['days'][$d]["cleaning:$t"]['total'] ?? 0, $days)];
             }
-            $charts[] = ['id' => 'cl_trend', 'title' => 'Volume cleaning harian', 'sub' => 'jumlah pekerjaan per tipe', 'type' => 'bar', 'stacked' => true, 'labels' => array_map(fn ($d) => $this->dayLabel($d), $days), 'percent' => false, 'legend' => true, 'datasets' => $datasets];
+            $charts[] = ['id' => 'cl_trend', 'title' => 'Daily Cleaning Volume', 'sub' => 'Daily task count by cleaning type', 'type' => 'bar', 'stacked' => true, 'labels' => array_map(fn ($d) => $this->dayLabel($d), $days), 'percent' => false, 'legend' => true, 'datasets' => $datasets];
         }
 
         return $charts;
@@ -153,7 +153,7 @@ class OperationalCharts
         if ($rows->isEmpty()) {
             return [];
         }
-        $series = [['utilisation', 'Utilisasi man hours', '#60a5fa'], ['accuracy', 'Document accuracy', '#34d399'], ['compliance', 'Compliance', '#f59e0b']];
+        $series = [['utilisation', 'Man Hours Utilisation', '#10b981'], ['accuracy', 'Document Accuracy', '#2dd4bf'], ['compliance', 'Compliance', '#6ee7b7']];
         $datasets = [];
         foreach ($series as [$key, $label, $color]) {
             $data = $rows->map(fn ($r) => $r[$key] ?? null)->all();
@@ -163,6 +163,6 @@ class OperationalCharts
             $datasets[] = ['label' => $label, 'color' => $color, 'data' => $data];
         }
 
-        return $datasets ? [['id' => 'kpi_station', 'title' => 'KPI per station', 'sub' => 'utilisasi, accuracy, compliance · persen', 'type' => 'bar', 'labels' => $rows->pluck('station')->all(), 'percent' => true, 'max' => 100, 'legend' => true, 'datasets' => $datasets]] : [];
+        return $datasets ? [['id' => 'kpi_station', 'title' => 'Station KPI Performance', 'sub' => 'Man hours utilisation, document accuracy & compliance', 'type' => 'bar', 'labels' => $rows->pluck('station')->all(), 'percent' => true, 'max' => 100, 'legend' => true, 'datasets' => $datasets]] : [];
     }
 }

@@ -4,10 +4,17 @@ namespace App\Livewire;
 
 use App\Helpers\RoleHelper;
 use App\Models\Airport;
+use App\Models\CbmStation;
+use App\Models\Employee;
 use App\Models\IctFinding;
+use App\Models\RegistryRecord;
 use App\Models\User;
+use App\Services\Kpi\KpiScorecard;
+use App\Services\Kpi\NsrdiPivotService;
+use App\Services\Roster\RosterManpowerService;
 use App\Support\DashboardScope;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\On;
@@ -18,9 +25,42 @@ class Dashboard extends Component
 {
     public string $period = 'daily';
 
+    public string $selectedStation = '';
+
+    public string $selectedArea = '';
+
+    /** @var array<string, bool> */
+    private static array $tableExistsCache = [];
+
+    private function tableExists(string $table): bool
+    {
+        return self::$tableExistsCache[$table] ??= Schema::hasTable($table);
+    }
+
     private function scope(): DashboardScope
     {
-        return DashboardScope::for(auth()->user());
+        $base = DashboardScope::for(auth()->user());
+
+        if ($this->selectedStation !== '') {
+            $sta = strtoupper(trim($this->selectedStation));
+            if ($base->stations === null || in_array($sta, $base->stations, true)) {
+                return new DashboardScope([$sta], $base->modules, $base->periods);
+            }
+        }
+
+        if ($this->selectedArea !== '') {
+            $areaStations = Cache::remember('cbm_korhub_area_stations_'.md5($this->selectedArea), 300, function () {
+                return CbmStation::stationsForAreaOrKorhub($this->selectedArea);
+            });
+
+            if ($base->stations !== null) {
+                $areaStations = array_values(array_intersect($areaStations, $base->stations));
+            }
+
+            return new DashboardScope($areaStations ?: ($base->stations ?? []), $base->modules, $base->periods);
+        }
+
+        return $base;
     }
 
     private function range(): array
@@ -79,26 +119,90 @@ class Dashboard extends Component
         return in_array($module, $this->scope()->modules, true);
     }
 
-    public function updatedPeriod()
+    public function updatedPeriod(): void
     {
+        $this->refreshDashboard();
+    }
+
+    public function updatedSelectedStation(): void
+    {
+        $this->refreshDashboard();
+    }
+
+    public function updatedSelectedArea(): void
+    {
+        $this->selectedStation = '';
+        $this->refreshDashboard();
+    }
+
+    public function refreshDashboard(): void
+    {
+        $scope = $this->scope();
+        $cacheKey = 'cbm_dash_stats_v2_'.md5(json_encode([
+            'u' => auth()->id(),
+            'st' => $scope->stations,
+            'p' => $this->period,
+            'sel_st' => $this->selectedStation,
+            'sel_ar' => $this->selectedArea,
+        ]));
+        Cache::forget($cacheKey);
+        Cache::forget($cacheKey.'_exec');
+        Cache::forget($cacheKey.'_adv');
+        Cache::forget($cacheKey.'_wf');
+
+        $stateKey = 'cbm_dash_sub_v2_'.md5(json_encode([
+            'st' => $scope->stations,
+            'sel_st' => $this->selectedStation,
+            'sel_ar' => $this->selectedArea,
+        ]));
+        Cache::forget($stateKey.'_heatmap');
+        Cache::forget($stateKey.'_kpi');
+        Cache::forget($stateKey.'_overall');
+
         $this->dispatch('dashboard-updated');
     }
 
-    private function applyStationFilter($query, string $table, ?string $djaJoinTable = null)
+    private function applyStationFilter($query, string $table, ?string $djaJoinTable = null, bool $excludeIrr = true)
     {
         $scope = $this->scope();
+        if (in_array($table, ['wo_logs', 'dmi_logs', 'nsrdi_logs'], true)) {
+            $allowedStations = NsrdiPivotService::masterStations($scope->stations);
+            if ($allowedStations === []) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            if ($djaJoinTable) {
+                $staExpr = "UPPER(COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), NULLIF(TRIM({$djaJoinTable}.station), '')))";
+            } else {
+                $staExpr = "UPPER(COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), COALESCE((SELECT TRIM(_d.station) FROM daily_job_assignments _d WHERE _d.id = {$table}.dja_id LIMIT 1), '')))";
+            }
+
+            $query->whereIn(DB::raw($staExpr), $allowedStations);
+
+            if ($excludeIrr) {
+                $query->where(function ($q) use ($table) {
+                    $q->whereNull("{$table}.hold_reason_category")
+                        ->orWhereRaw("UPPER(TRIM({$table}.hold_reason_category)) <> 'IRR'");
+                });
+                if ($table !== 'dmi_logs') {
+                    $query->where(function ($q) use ($table) {
+                        $q->whereNull("{$table}.code_open")
+                            ->orWhereRaw("UPPER(TRIM({$table}.code_open)) <> 'IRR'");
+                    });
+                }
+            }
+
+            return $query;
+        }
+
         if ($scope->stations === null) {
             return $query;
         }
 
         if ($djaJoinTable) {
             $query->whereIn("{$djaJoinTable}.station", $scope->stations);
-        } elseif ($table === 'nsrdi_logs') {
-            $query->where(fn ($q) => $q->whereIn('nsrdi_logs.act_station', $scope->stations)
-                ->orWhereIn('nsrdi_logs.plan_station', $scope->stations));
         } else {
             $column = match ($table) {
-                'wo_logs', 'dmi_logs' => 'act_station',
                 'cml_logs', 'aircraft_cleanings' => 'station',
                 default => null,
             };
@@ -117,45 +221,42 @@ class Dashboard extends Component
         $activeCarbon = now()->hour >= 18 ? now() : now()->subDays(1);
         $targetDate = $activeCarbon->format('Y-m-d');
 
-        // ─── 1. WO (Planned & Unplanned) ────────────────────────────────────
+        // â”€â”€â”€ 1. WO (Planned & Unplanned) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $woAgg = $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')
             ->whereBetween('date', [$from, $to])
             ->selectRaw("
                 SUM(CASE WHEN dja_id IS NOT NULL THEN 1 ELSE 0 END) as dja_total,
                 SUM(CASE WHEN dja_id IS NOT NULL AND status = 'Open' THEN 1 ELSE 0 END) as dja_open,
                 SUM(CASE WHEN dja_id IS NOT NULL AND status = 'Closed' THEN 1 ELSE 0 END) as dja_closed,
-                SUM(CASE WHEN dja_id IS NULL THEN 1 ELSE 0 END) as unplanned_total,
-                SUM(CASE WHEN dja_id IS NULL AND status = 'Open' THEN 1 ELSE 0 END) as unplanned_open,
-                SUM(CASE WHEN dja_id IS NULL AND status = 'Closed' THEN 1 ELSE 0 END) as unplanned_closed
+                SUM(CASE WHEN dja_id IS NULL THEN 1 ELSE 0 END) as unplanned_total
             ")->first();
 
         $wo_dja_total = (int) ($woAgg->dja_total ?? 0);
         $wo_dja_open = (int) ($woAgg->dja_open ?? 0);
         $wo_dja_closed = (int) ($woAgg->dja_closed ?? 0);
+        // Unplanned tasks have no open status; all unplanned items are closed upon recording
         $wo_unplanned_total = (int) ($woAgg->unplanned_total ?? 0);
-        $wo_unplanned_open = (int) ($woAgg->unplanned_open ?? 0);
-        $wo_unplanned_closed = (int) ($woAgg->unplanned_closed ?? 0);
+        $wo_unplanned_open = 0;
+        $wo_unplanned_closed = $wo_unplanned_total;
 
-        // ─── 2. DMI (Planned & Unplanned) ───────────────────────────────────
+        // â”€â”€â”€ 2. DMI (Planned & Unplanned) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $dmiAgg = $this->applyStationFilter(DB::table('dmi_logs'), 'dmi_logs')
             ->whereBetween('date', [$from, $to])
             ->selectRaw("
                 SUM(CASE WHEN dja_id IS NOT NULL THEN 1 ELSE 0 END) as dja_total,
                 SUM(CASE WHEN dja_id IS NOT NULL AND status = 'Open' THEN 1 ELSE 0 END) as dja_open,
                 SUM(CASE WHEN dja_id IS NOT NULL AND status = 'Closed' THEN 1 ELSE 0 END) as dja_closed,
-                SUM(CASE WHEN dja_id IS NULL THEN 1 ELSE 0 END) as unplanned_total,
-                SUM(CASE WHEN dja_id IS NULL AND status = 'Open' THEN 1 ELSE 0 END) as unplanned_open,
-                SUM(CASE WHEN dja_id IS NULL AND status = 'Closed' THEN 1 ELSE 0 END) as unplanned_closed
+                SUM(CASE WHEN dja_id IS NULL THEN 1 ELSE 0 END) as unplanned_total
             ")->first();
 
         $dmi_dja_total = (int) ($dmiAgg->dja_total ?? 0);
         $dmi_dja_open = (int) ($dmiAgg->dja_open ?? 0);
         $dmi_dja_closed = (int) ($dmiAgg->dja_closed ?? 0);
         $dmi_unplanned_total = (int) ($dmiAgg->unplanned_total ?? 0);
-        $dmi_unplanned_open = (int) ($dmiAgg->unplanned_open ?? 0);
-        $dmi_unplanned_closed = (int) ($dmiAgg->unplanned_closed ?? 0);
+        $dmi_unplanned_open = 0;
+        $dmi_unplanned_closed = $dmi_unplanned_total;
 
-        // ─── 3. NSRDI Planned (plan_date) & Unplanned (report_date) ─────────
+        // â”€â”€â”€ 3. NSRDI Planned (plan_date) & Unplanned (report_date) â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $nsrdiDjaAgg = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
             ->whereBetween('plan_date', [$from, $to])
             ->whereNotNull('dja_id')
@@ -172,18 +273,14 @@ class Dashboard extends Component
         $nsrdiUnplannedAgg = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
             ->whereBetween('report_date', [$from, $to])
             ->whereNull('dja_id')
-            ->selectRaw("
-                COUNT(*) as total,
-                SUM(CASE WHEN status = 'Open' THEN 1 ELSE 0 END) as open_count,
-                SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as closed_count
-            ")->first();
+            ->selectRaw('COUNT(*) as total')->first();
 
         $nsrdi_unplanned_total = (int) ($nsrdiUnplannedAgg->total ?? 0);
-        $nsrdi_unplanned_open = (int) ($nsrdiUnplannedAgg->open_count ?? 0);
-        $nsrdi_unplanned_closed = (int) ($nsrdiUnplannedAgg->closed_count ?? 0);
+        $nsrdi_unplanned_open = 0;
+        $nsrdi_unplanned_closed = $nsrdi_unplanned_total;
 
-        // ─── 4. CML ─────────────────────────────────────────────────────────
-        $cmlAgg = $this->applyStationFilter(DB::table('cml_logs')->where('kind', 'CML'), 'cml_logs')
+        // â”€â”€â”€ 4. CML (All CML sub-types: CML Defect, Transit Check CBM, DBI, Other) â”€â”€â”€
+        $cmlAgg = $this->applyStationFilter(DB::table('cml_logs'), 'cml_logs')
             ->whereBetween('date', [$from, $to])
             ->selectRaw("
                 COUNT(*) as total,
@@ -195,7 +292,7 @@ class Dashboard extends Component
         $cml_open = (int) ($cmlAgg->open_count ?? 0);
         $cml_closed = (int) ($cmlAgg->closed_count ?? 0);
 
-        // ─── 5. ICT Findings ────────────────────────────────────────────────
+        // â”€â”€â”€ 5. ICT Findings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $hasIct = $this->has('ict');
         $ictAgg = $hasIct ? DB::table('ict_findings')
             ->whereBetween('date', [$from, $to])
@@ -265,7 +362,7 @@ class Dashboard extends Component
             $ict_charts['monthly']['closed'][] = $item->closed_count;
         }
 
-        // ─── 4b. IMS & Repair ───────────────────────────────────────────────
+        // â”€â”€â”€ 4b. IMS & Repair â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         [$tsFrom, $tsTo] = $this->rangeTimestamps();
         $hasIms = $this->has('ims');
         // Stock is warehouse-wide (locations have no station), so IMS figures are not station-filtered.
@@ -282,7 +379,7 @@ class Dashboard extends Component
         $repair_completed_today = $hasIms ? DB::table('ims_repair_completed')->whereBetween('completed_at', [$tsFrom, $tsTo])->count() : 0;
         $repair_completed_all = $hasIms ? DB::table('ims_repair_completed')->count() : 0;
 
-        // ─── 5. Aggregations ────────────────────────────────────────────────
+        // â”€â”€â”€ 5. Aggregations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $dja_total_laporan = $wo_dja_total + $dmi_dja_total + $nsrdi_dja_total;
         $dja_total_closed = $wo_dja_closed + $dmi_dja_closed + $nsrdi_dja_closed;
         $dja_total_open = $wo_dja_open + $dmi_dja_open + $nsrdi_dja_open;
@@ -297,11 +394,83 @@ class Dashboard extends Component
             ? round(($unplanned_closed / $unplanned_total) * 100)
             : 0;
 
-        // ─── 6. Station Stats ────────────────────────────────────────────────
+        // â”€â”€â”€ 5B. Consolidated Planning Workload â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        $planningWorkload = [
+            'wo' => [
+                'dja_deploy' => $wo_dja_total,
+                'dja_closed' => $wo_dja_closed,
+                'dja_open' => $wo_dja_open,
+                'dja_rate' => $wo_dja_total > 0 ? round(($wo_dja_closed / $wo_dja_total) * 100) : 0,
+                'unplanned_total' => $wo_unplanned_total,
+                'unplanned_closed' => $wo_unplanned_closed,
+                'unplanned_open' => $wo_unplanned_open,
+                'unplanned_rate' => $wo_unplanned_total > 0 ? round(($wo_unplanned_closed / $wo_unplanned_total) * 100) : 0,
+                'total' => $wo_dja_total + $wo_unplanned_total,
+                'closed' => $wo_dja_closed + $wo_unplanned_closed,
+                'open' => $wo_dja_open + $wo_unplanned_open,
+                'rate' => ($wo_dja_total + $wo_unplanned_total) > 0 ? round((($wo_dja_closed + $wo_unplanned_closed) / ($wo_dja_total + $wo_unplanned_total)) * 100) : 0,
+            ],
+            'dmi' => [
+                'dja_deploy' => $dmi_dja_total,
+                'dja_closed' => $dmi_dja_closed,
+                'dja_open' => $dmi_dja_open,
+                'dja_rate' => $dmi_dja_total > 0 ? round(($dmi_dja_closed / $dmi_dja_total) * 100) : 0,
+                'unplanned_total' => $dmi_unplanned_total,
+                'unplanned_closed' => $dmi_unplanned_closed,
+                'unplanned_open' => $dmi_unplanned_open,
+                'unplanned_rate' => $dmi_unplanned_total > 0 ? round(($dmi_unplanned_closed / $dmi_unplanned_total) * 100) : 0,
+                'total' => $dmi_dja_total + $dmi_unplanned_total,
+                'closed' => $dmi_dja_closed + $dmi_unplanned_closed,
+                'open' => $dmi_dja_open + $dmi_unplanned_open,
+                'rate' => ($dmi_dja_total + $dmi_unplanned_total) > 0 ? round((($dmi_dja_closed + $dmi_unplanned_closed) / ($dmi_dja_total + $dmi_unplanned_total)) * 100) : 0,
+            ],
+            'nsrdi' => [
+                'dja_deploy' => $nsrdi_dja_total,
+                'dja_closed' => $nsrdi_dja_closed,
+                'dja_open' => $nsrdi_dja_open,
+                'dja_rate' => $nsrdi_dja_total > 0 ? round(($nsrdi_dja_closed / $nsrdi_dja_total) * 100) : 0,
+                'unplanned_total' => $nsrdi_unplanned_total,
+                'unplanned_closed' => $nsrdi_unplanned_closed,
+                'unplanned_open' => $nsrdi_unplanned_open,
+                'unplanned_rate' => $nsrdi_unplanned_total > 0 ? round(($nsrdi_unplanned_closed / $nsrdi_unplanned_total) * 100) : 0,
+                'total' => $nsrdi_dja_total + $nsrdi_unplanned_total,
+                'closed' => $nsrdi_dja_closed + $nsrdi_unplanned_closed,
+                'open' => $nsrdi_dja_open + $nsrdi_unplanned_open,
+                'rate' => ($nsrdi_dja_total + $nsrdi_unplanned_total) > 0 ? round((($nsrdi_dja_closed + $nsrdi_unplanned_closed) / ($nsrdi_dja_total + $nsrdi_unplanned_total)) * 100) : 0,
+            ],
+            'total_dja' => [
+                'deploy' => $dja_total_laporan,
+                'closed' => $dja_total_closed,
+                'open' => $dja_total_open,
+                'rate' => $dja_close_rate,
+            ],
+            'total_unplanned' => [
+                'total' => $unplanned_total,
+                'closed' => $unplanned_closed,
+                'open' => $unplanned_open,
+                'rate' => $unplanned_close_rate,
+            ],
+            'total_consolidated' => [
+                'total' => $dja_total_laporan + $unplanned_total,
+                'closed' => $dja_total_closed + $unplanned_closed,
+                'open' => $dja_total_open + $unplanned_open,
+                'rate' => ($dja_total_laporan + $unplanned_total) > 0 ? round((($dja_total_closed + $unplanned_closed) / ($dja_total_laporan + $unplanned_total)) * 100) : 0,
+            ],
+        ];
+
+        // â”€â”€â”€ 6. Station Stats & Tabbed Station Breakdown â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $stationsList = [
             'CGK', 'HLP', 'SUB', 'KNO', 'UPG', 'MDC', 'BPN',
             'AMQ', 'SRG', 'PLM', 'DPS', 'KOE', 'LOP', 'SOC',
-            'PDG', 'BTH', 'PKU', 'YIA',
+            'PDG', 'BTH', 'YIA', 'PKU',
+        ];
+
+        // Structure per station:
+        // 'dja' => ['all' => [deploy, closed, open], 'wo' => [...], 'nsrdi' => [...], 'dmi' => [...]]
+        // 'consolidated' => ['all' => [...], 'wo' => [...], 'nsrdi' => [...], 'dmi' => [...]]
+        $stationGrid = [
+            'dja' => ['all' => [], 'wo' => [], 'nsrdi' => [], 'dmi' => []],
+            'consolidated' => ['all' => [], 'wo' => [], 'nsrdi' => [], 'dmi' => []],
         ];
 
         $stationStats = [];
@@ -320,9 +489,14 @@ class Dashboard extends Component
                     'ac_tc' => ['closed' => 0, 'open' => 0],
                 ],
             ];
+
+            foreach (['all', 'wo', 'nsrdi', 'dmi'] as $k) {
+                $stationGrid['dja'][$k][$s] = ['deploy' => 0, 'closed' => 0, 'open' => 0];
+                $stationGrid['consolidated'][$k][$s] = ['deploy' => 0, 'closed' => 0, 'open' => 0];
+            }
         }
 
-        // DJA-linked logs station stats (join to get DJA station)
+        // 6A. DJA Station Data
         $djaLogTables = [
             'wo_logs' => 'date',
             'dmi_logs' => 'date',
@@ -332,29 +506,90 @@ class Dashboard extends Component
         foreach ($djaLogTables as $table => $dateCol) {
             $type = str_replace('_logs', '', $table);
 
-            $stationData = DB::table($table)
-                ->join('daily_job_assignments', "{$table}.dja_id", '=', 'daily_job_assignments.id')
+            $djaData = $this->applyStationFilter(
+                DB::table($table)->join('daily_job_assignments', "{$table}.dja_id", '=', 'daily_job_assignments.id'),
+                $table,
+                'daily_job_assignments'
+            )
                 ->select(
-                    'daily_job_assignments.station',
+                    DB::raw("COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), daily_job_assignments.station) as station"),
                     DB::raw('COUNT(*) as total'),
                     DB::raw("SUM(CASE WHEN {$table}.status = 'Closed' THEN 1 ELSE 0 END) as closed_count"),
                     DB::raw("SUM(CASE WHEN {$table}.status = 'Open' THEN 1 ELSE 0 END) as open_count")
                 )
                 ->whereBetween("{$table}.{$dateCol}", [$from, $to])
-                ->when($scope->stations, fn ($q) => $q->whereIn('daily_job_assignments.station', $scope->stations))
-                ->groupBy('daily_job_assignments.station')
+                ->groupBy(DB::raw("COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), daily_job_assignments.station)"))
                 ->get();
 
-            foreach ($stationData as $row) {
-                $station = $row->station ?: 'Unknown';
-                if (! isset($stationStats[$station])) {
+            foreach ($djaData as $row) {
+                $station = strtoupper(trim((string) $row->station)) ?: 'Unknown';
+                if (! in_array($station, $stationsList, true)) {
                     continue;
                 }
-                $stationStats[$station]['total'] += $row->total;
-                $stationStats[$station]['closed'] += $row->closed_count;
-                $stationStats[$station]['open'] += $row->open_count;
-                $stationStats[$station]['details'][$type]['closed'] += $row->closed_count;
-                $stationStats[$station]['details'][$type]['open'] += $row->open_count;
+                $tot = (int) $row->total;
+                $cls = (int) $row->closed_count;
+                $opn = (int) $row->open_count;
+
+                // DJA mode
+                $stationGrid['dja'][$type][$station]['deploy'] += $tot;
+                $stationGrid['dja'][$type][$station]['closed'] += $cls;
+                $stationGrid['dja'][$type][$station]['open'] += $opn;
+
+                $stationGrid['dja']['all'][$station]['deploy'] += $tot;
+                $stationGrid['dja']['all'][$station]['closed'] += $cls;
+                $stationGrid['dja']['all'][$station]['open'] += $opn;
+
+                // Consolidated mode base
+                $stationGrid['consolidated'][$type][$station]['deploy'] += $tot;
+                $stationGrid['consolidated'][$type][$station]['closed'] += $cls;
+                $stationGrid['consolidated'][$type][$station]['open'] += $opn;
+
+                $stationGrid['consolidated']['all'][$station]['deploy'] += $tot;
+                $stationGrid['consolidated']['all'][$station]['closed'] += $cls;
+                $stationGrid['consolidated']['all'][$station]['open'] += $opn;
+
+                // Legacy stationStats
+                $stationStats[$station]['total'] += $tot;
+                $stationStats[$station]['closed'] += $cls;
+                $stationStats[$station]['open'] += $opn;
+                $stationStats[$station]['details'][$type]['closed'] += $cls;
+                $stationStats[$station]['details'][$type]['open'] += $opn;
+            }
+        }
+
+        // 6B. Unplanned Station Data (Consolidated into stationGrid['consolidated'])
+        $unplannedLogConfigs = [
+            'wo' => ['table' => 'wo_logs', 'dateCol' => 'date'],
+            'dmi' => ['table' => 'dmi_logs', 'dateCol' => 'date'],
+            'nsrdi' => ['table' => 'nsrdi_logs', 'dateCol' => 'report_date'],
+        ];
+
+        foreach ($unplannedLogConfigs as $type => $cfg) {
+            $tbl = $cfg['table'];
+            $dCol = $cfg['dateCol'];
+
+            $unpData = $this->applyStationFilter(DB::table($tbl), $tbl)
+                ->whereNull('dja_id')
+                ->whereBetween($dCol, [$from, $to])
+                ->select(
+                    DB::raw('COALESCE(act_station, plan_station) as station'),
+                    DB::raw('COUNT(*) as total')
+                )
+                ->groupBy(DB::raw('COALESCE(act_station, plan_station)'))
+                ->get();
+
+            foreach ($unpData as $row) {
+                $station = strtoupper(trim((string) $row->station)) ?: 'Unknown';
+                if (! in_array($station, $stationsList, true)) {
+                    continue;
+                }
+                $tot = (int) $row->total;
+
+                $stationGrid['consolidated'][$type][$station]['deploy'] += $tot;
+                $stationGrid['consolidated'][$type][$station]['closed'] += $tot;
+
+                $stationGrid['consolidated']['all'][$station]['deploy'] += $tot;
+                $stationGrid['consolidated']['all'][$station]['closed'] += $tot;
             }
         }
 
@@ -390,7 +625,7 @@ class Dashboard extends Component
             }
         }
 
-        // ─── 7. 7-Day Trend ─────────────────────────────────────────────────
+        // â”€â”€â”€ 7. 7-Day Trend â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $trendLabels = [];
 
         $targetDates = [];
@@ -403,6 +638,8 @@ class Dashboard extends Component
         $trendAcTotal = array_fill(0, $loopCount, 0);
         $trendDja = array_fill(0, $loopCount, 0);
         $trendUnplanned = array_fill(0, $loopCount, 0);
+        $trendClosed = array_fill(0, $loopCount, 0);
+        $trendManHours = array_fill(0, $loopCount, 0.0);
 
         for ($i = $loopCount - 1; $i >= 0; $i--) {
             if ($periodMode === 'weekly') {
@@ -435,7 +672,7 @@ class Dashboard extends Component
         $endDateStr = $targetDates[$loopCount - 1][1];
 
         // CML closed trend
-        $cmlTrend = $this->applyStationFilter(DB::table('cml_logs')->where('kind', 'CML'), 'cml_logs')
+        $cmlTrend = $this->applyStationFilter(DB::table('cml_logs'), 'cml_logs')
             ->where('status', 'Closed')
             ->whereBetween('date', [$startDateStr, $endDateStr])
             ->select('date', DB::raw('COUNT(*) as total'))
@@ -470,7 +707,9 @@ class Dashboard extends Component
                 ->select(
                     'date as the_date',
                     DB::raw('SUM(CASE WHEN dja_id IS NOT NULL THEN 1 ELSE 0 END) as dja_count'),
-                    DB::raw('SUM(CASE WHEN dja_id IS NULL THEN 1 ELSE 0 END) as unplanned_count')
+                    DB::raw('SUM(CASE WHEN dja_id IS NULL THEN 1 ELSE 0 END) as unplanned_count'),
+                    DB::raw("SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as closed_count"),
+                    DB::raw('SUM(COALESCE(man_hour, 0)) as man_hours')
                 )
                 ->groupBy('the_date')
                 ->get();
@@ -480,6 +719,10 @@ class Dashboard extends Component
                 if ($idx >= 0) {
                     $trendDja[$idx] += (int) $row->dja_count;
                     $trendUnplanned[$idx] += (int) $row->unplanned_count;
+                    $trendClosed[$idx] += (int) $row->closed_count;
+                    if ($t === 'wo_logs') {
+                        $trendManHours[$idx] += (float) $row->man_hours;
+                    }
                 }
             }
         }
@@ -488,32 +731,34 @@ class Dashboard extends Component
         $nsrdiDja = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
             ->whereNotNull('dja_id')
             ->whereBetween('plan_date', [$startDateStr, $endDateStr])
-            ->select('plan_date as the_date', DB::raw('COUNT(*) as total'))
+            ->select('plan_date as the_date', DB::raw('COUNT(*) as total'), DB::raw("SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as closed_count"))
             ->groupBy('plan_date')
-            ->pluck('total', 'the_date');
+            ->get();
 
-        foreach ($nsrdiDja as $dateVal => $count) {
-            $idx = $getDayIndex((string) $dateVal);
+        foreach ($nsrdiDja as $row) {
+            $idx = $getDayIndex((string) $row->the_date);
             if ($idx >= 0) {
-                $trendDja[$idx] += (int) $count;
+                $trendDja[$idx] += (int) $row->total;
+                $trendClosed[$idx] += (int) $row->closed_count;
             }
         }
 
         $nsrdiUnplanned = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
             ->whereNull('dja_id')
             ->whereBetween('report_date', [$startDateStr, $endDateStr])
-            ->select('report_date as the_date', DB::raw('COUNT(*) as total'))
+            ->select('report_date as the_date', DB::raw('COUNT(*) as total'), DB::raw("SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as closed_count"))
             ->groupBy('report_date')
-            ->pluck('total', 'the_date');
+            ->get();
 
-        foreach ($nsrdiUnplanned as $dateVal => $count) {
-            $idx = $getDayIndex((string) $dateVal);
+        foreach ($nsrdiUnplanned as $row) {
+            $idx = $getDayIndex((string) $row->the_date);
             if ($idx >= 0) {
-                $trendUnplanned[$idx] += (int) $count;
+                $trendUnplanned[$idx] += (int) $row->total;
+                $trendClosed[$idx] += (int) $row->closed_count;
             }
         }
 
-        // ─── 8. Aircraft Cleaning Detail (today) ────────────────────────────
+        // â”€â”€â”€ 8. Aircraft Cleaning Detail (today) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $ac_raw = $this->applyStationFilter(DB::table('aircraft_cleanings'), 'aircraft_cleanings')
             ->whereBetween('date', [$from, $to])
             ->select(
@@ -526,11 +771,11 @@ class Dashboard extends Component
             ->get()
             ->keyBy('type');
 
-        $acGet = fn ($type, $key) => $ac_raw->get($type)?->{$key} ?? 0;
+        $acGet = fn ($type, $key) => (int) ($ac_raw->get($type)?->{$key} ?? 0);
 
-        $ac_total = $this->applyStationFilter(DB::table('aircraft_cleanings'), 'aircraft_cleanings')->whereBetween('date', [$from, $to])->count();
-        $ac_closed = $this->applyStationFilter(DB::table('aircraft_cleanings'), 'aircraft_cleanings')->whereBetween('date', [$from, $to])->where('status', 'Closed')->count();
-        $ac_open = $this->applyStationFilter(DB::table('aircraft_cleanings'), 'aircraft_cleanings')->whereBetween('date', [$from, $to])->where('status', 'Open')->count();
+        $ac_total = (int) $ac_raw->sum('total');
+        $ac_closed = (int) $ac_raw->sum('closed_count');
+        $ac_open = (int) $ac_raw->sum('open_count');
 
         $ac_gc_total = $acGet('General', 'total');
         $ac_gc_closed = $acGet('General', 'closed_count');
@@ -573,7 +818,7 @@ class Dashboard extends Component
             $acOperatorChart['closed'][] = $row->closed_count;
         }
 
-        // ─── 9. Man Power & Man Hours ────────────────────────────────────────
+        // â”€â”€â”€ 9. Man Power & Man Hours â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         // only roles that exist: asking Spatie for a missing role throws, which would take the whole dashboard down
         $picRoles = Role::whereIn('name', RoleHelper::ALL_PIC)->pluck('name')->all();
         $man_power = $picRoles === [] ? 0 : User::role($picRoles)
@@ -581,7 +826,7 @@ class Dashboard extends Component
             ->count();
         $man_hours = $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')->whereBetween('date', [$from, $to])->sum('man_hour') ?: 0;
 
-        // ─── 10. NSRDI Overdue (Open & past due_date) ────────────────────────
+        // â”€â”€â”€ 10. NSRDI Overdue (Open & past due_date) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $nsrdiOverdueMap = [
             'Batik Air' => 0,
             'Lion Air' => 0,
@@ -610,7 +855,7 @@ class Dashboard extends Component
             }
         }
 
-        if (Schema::hasTable('nsrdi_overdues')) {
+        if ($this->tableExists('nsrdi_overdues')) {
             // the overdue table keeps the airline in `operator` (it has no `aoc` column)
             $dedicatedOverdues = DB::table('nsrdi_overdues')
                 ->whereNull('closed_at')
@@ -632,24 +877,31 @@ class Dashboard extends Component
             }
         }
 
-        // ─── 11. Overall / All-time summary ──────────────────────────────────
-        $overall = [
-            'wo' => $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')->count(),
-            'cml' => $this->applyStationFilter(DB::table('cml_logs')->where('kind', 'CML'), 'cml_logs')->count(),
-            'dmi' => $this->applyStationFilter(DB::table('dmi_logs'), 'dmi_logs')->count(),
-            'nsrdi' => $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')->count(),
-            'nsrdi_overdues' => Schema::hasTable('nsrdi_overdues') ? DB::table('nsrdi_overdues')->whereNull('closed_at')->count() : 0,
-            'stretcher' => Schema::hasTable('stretchers') ? DB::table('stretchers')->count() : 0,
-            'stretcher_in_use' => Schema::hasTable('stretchers') ? DB::table('stretchers')->where('status', 'IN_USE')->count() : 0,
-            'stretcher_requested' => Schema::hasTable('stretcher_transactions') ? DB::table('stretcher_transactions')->where('status', 'REQUESTED')->count() : 0,
-            'ict' => $hasIct ? DB::table('ict_findings')->count() : 0,
-            'ict_open' => $hasIct ? DB::table('ict_findings')->where('status', 'Open')->count() : 0,
-            'ac' => $this->applyStationFilter(DB::table('aircraft_cleanings'), 'aircraft_cleanings')->count(),
-            'ims_transactions' => $hasIms ? DB::table('ims_stock_movements')->count() : 0,
-            'repair_total' => $repair_waiting + $repair_progress + $repair_completed_all,
-        ];
+        // â”€â”€â”€ 11. Overall / All-time summary â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        $stateKey = 'cbm_dash_sub_v2_'.md5(json_encode([
+            'st' => $scope->stations,
+            'sel_st' => $this->selectedStation,
+            'sel_ar' => $this->selectedArea,
+        ]));
+        $overall = Cache::remember($stateKey.'_overall', 300, function () use ($hasIct, $hasIms, $repair_waiting, $repair_progress, $repair_completed_all) {
+            return [
+                'wo' => $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')->count(),
+                'cml' => $this->applyStationFilter(DB::table('cml_logs'), 'cml_logs')->count(),
+                'dmi' => $this->applyStationFilter(DB::table('dmi_logs'), 'dmi_logs')->count(),
+                'nsrdi' => $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')->count(),
+                'nsrdi_overdues' => $this->tableExists('nsrdi_overdues') ? DB::table('nsrdi_overdues')->whereNull('closed_at')->count() : 0,
+                'stretcher' => $this->tableExists('stretchers') ? DB::table('stretchers')->count() : 0,
+                'stretcher_in_use' => $this->tableExists('stretchers') ? DB::table('stretchers')->where('status', 'IN_USE')->count() : 0,
+                'stretcher_requested' => $this->tableExists('stretcher_transactions') ? DB::table('stretcher_transactions')->where('status', 'REQUESTED')->count() : 0,
+                'ict' => $hasIct ? DB::table('ict_findings')->count() : 0,
+                'ict_open' => $hasIct ? DB::table('ict_findings')->where('status', 'Open')->count() : 0,
+                'ac' => $this->applyStationFilter(DB::table('aircraft_cleanings'), 'aircraft_cleanings')->count(),
+                'ims_transactions' => $hasIms ? DB::table('ims_stock_movements')->count() : 0,
+                'repair_total' => $repair_waiting + $repair_progress + $repair_completed_all,
+            ];
+        });
 
-        // ─── 12. Recurring "No Spare" NSRDI ─────────────────────────────────
+        // â”€â”€â”€ 12. Recurring "No Spare" NSRDI â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $thirtyDaysAgo = $activeCarbon->copy()->subDays(30)->format('Y-m-d');
 
         $activeNsrdisToday = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
@@ -702,61 +954,73 @@ class Dashboard extends Component
             }
         }
 
-        // ─── 13. DBI Count (Daily Beautification) ──────────────────────────
+        // â”€â”€â”€ 13. DBI Count (Daily Beautification) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $dbi_count = $this->applyStationFilter(DB::table('aircraft_cleanings'), 'aircraft_cleanings')
             ->whereBetween('date', [$from, $to])
             ->where('type', 'DBI')
             ->count();
 
-        // ─── 14. DJA Open with Reason Breakdown & Stations ──────────────────
+        // â”€â”€â”€ 14. Open Codes & Reasons Analysis (WO & NSRDI Only, DMI excluded) â”€â”€
         $openWos = $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')
-            ->whereNotNull('dja_id')
             ->where('status', 'Open')
             ->whereBetween('date', [$from, $to])
-            ->select('wo_number as doc_no', 'act_station', 'plan_station', 'hold_reason_category', 'code_open', 'hold_remarks', 'reason_open')
-            ->get()
-            ->map(function ($r) {
-                $sta = strtoupper(trim($r->act_station ?: $r->plan_station ?: 'UNKNOWN'));
-                $reason = trim($r->hold_reason_category ?: $r->code_open ?: $r->hold_remarks ?: $r->reason_open ?: 'Tanpa Reason');
-
-                return ['type' => 'WO', 'doc' => $r->doc_no, 'station' => $sta, 'reason' => $reason];
-            });
-
-        $openDmis = $this->applyStationFilter(DB::table('dmi_logs'), 'dmi_logs')
-            ->whereNotNull('dja_id')
-            ->where('status', 'Open')
-            ->whereBetween('date', [$from, $to])
-            ->select('dmi_number as doc_no', 'act_station', 'plan_station', 'hold_reason_category', 'hold_remarks', 'remarks')
-            ->get()
-            ->map(function ($r) {
-                $sta = strtoupper(trim($r->act_station ?: $r->plan_station ?: 'UNKNOWN'));
-                $reason = trim($r->hold_reason_category ?: $r->hold_remarks ?: $r->remarks ?: 'Tanpa Reason');
-
-                return ['type' => 'DMI', 'doc' => $r->doc_no, 'station' => $sta, 'reason' => $reason];
-            });
+            ->select('wo_number as doc_no', 'aircraft_registration', 'act_station', 'plan_station', 'code_open', 'hold_reason_category', 'reason_open', 'hold_remarks', DB::raw("'WO' as doc_type"))
+            ->get();
 
         $openNsrdis = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
-            ->whereNotNull('dja_id')
             ->where('status', 'Open')
-            ->whereBetween('plan_date', [$from, $to])
-            ->select('nsrdi_number as doc_no', 'act_station', 'plan_station', 'hold_reason_category', 'code_open', 'hold_remarks', 'reason_open')
-            ->get()
-            ->map(function ($r) {
-                $sta = strtoupper(trim($r->act_station ?: $r->plan_station ?: 'UNKNOWN'));
-                $reason = trim($r->hold_reason_category ?: $r->code_open ?: $r->hold_remarks ?: $r->reason_open ?: 'Tanpa Reason');
+            ->where(function ($q) use ($from, $to) {
+                $q->whereBetween('plan_date', [$from, $to])
+                    ->orWhereBetween('report_date', [$from, $to]);
+            })
+            ->select('nsrdi_number as doc_no', 'aircraft_registration', 'act_station', 'plan_station', 'code_open', 'hold_reason_category', 'reason_open', 'hold_remarks', DB::raw("'NSRDI' as doc_type"))
+            ->get();
 
-                return ['type' => 'NSRDI', 'doc' => $r->doc_no, 'station' => $sta, 'reason' => $reason];
-            });
+        $allOpenWoNsrdi = $openWos->concat($openNsrdis);
+        $openCodesCount = [];
+        $openStationsCount = [];
+        $openDetails = [];
 
-        $allDjaOpen = $openWos->concat($openDmis)->concat($openNsrdis);
-        $stationsDjaOpen = $allDjaOpen->pluck('station')->unique()->filter()->values()->all();
-        $djaOpenReasons = $allDjaOpen->groupBy('reason')->map(fn ($group, $reason) => [
-            'reason' => $reason,
-            'count' => $group->count(),
-            'stations' => $group->pluck('station')->unique()->values()->all(),
-        ])->sortByDesc('count')->take(6)->values()->all();
+        foreach ($allOpenWoNsrdi as $r) {
+            $sta = strtoupper(trim((string) ($r->act_station ?: ($r->plan_station ?: 'UNKNOWN'))));
+            $rawCode = strtoupper(trim((string) ($r->code_open ?: ($r->hold_reason_category ?? ''))));
+            $rawReason = trim((string) ($r->reason_open ?: ($r->hold_remarks ?? '')));
 
-        // ─── 15. Top Defect / Problem (Pareto) ──────────────────────────────
+            if ($rawCode !== '' && $rawCode !== '-') {
+                $code = $rawCode;
+            } elseif (str_contains(strtoupper($rawReason), 'NO SPARE') || str_contains(strtoupper($rawReason), 'PART') || str_contains(strtoupper($rawReason), 'WAITING SPARE')) {
+                $code = 'NS';
+            } elseif (str_contains(strtoupper($rawReason), 'TRANSIT') || str_contains(strtoupper($rawReason), 'TIME')) {
+                $code = 'TC';
+            } elseif (str_contains(strtoupper($rawReason), 'IRR') || str_contains(strtoupper($rawReason), 'DEFECT')) {
+                $code = 'IRR';
+            } elseif (str_contains(strtoupper($rawReason), 'MANPOWER') || str_contains(strtoupper($rawReason), 'PERSONEL') || str_contains(strtoupper($rawReason), 'MP')) {
+                $code = 'MP';
+            } elseif (str_contains(strtoupper($rawReason), 'GSE')) {
+                $code = 'GSE';
+            } elseif (str_contains(strtoupper($rawReason), 'TOOL')) {
+                $code = 'WT';
+            } else {
+                $code = $rawReason ? 'OTHER' : 'UNCATEGORIZED';
+            }
+
+            $openCodesCount[$code] = ($openCodesCount[$code] ?? 0) + 1;
+            $openStationsCount[$sta] = ($openStationsCount[$sta] ?? 0) + 1;
+
+            $openDetails[] = [
+                'type' => $r->doc_type,
+                'doc_no' => $r->doc_no ?: '-',
+                'reg' => $r->aircraft_registration ?: '-',
+                'station' => $sta,
+                'code' => $code,
+                'reason' => $rawReason ?: ($r->hold_remarks ?: '-'),
+            ];
+        }
+
+        arsort($openCodesCount);
+        arsort($openStationsCount);
+
+        // â”€â”€â”€ 15. Top Defect / Problem (Pareto) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $topDefects = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
             ->whereBetween('plan_date', [$from, $to])
             ->whereNotNull('category')
@@ -770,7 +1034,7 @@ class Dashboard extends Component
             ->all();
 
         if (empty($topDefects)) {
-            $topDefects = $this->applyStationFilter(DB::table('cml_logs')->where('kind', 'CML'), 'cml_logs')
+            $topDefects = $this->applyStationFilter(DB::table('cml_logs'), 'cml_logs')
                 ->whereBetween('date', [$from, $to])
                 ->whereNotNull('doc_type')
                 ->select('doc_type as category', DB::raw('COUNT(*) as total'))
@@ -782,22 +1046,16 @@ class Dashboard extends Component
                 ->all();
         }
 
-        // ─── 16. Capacity & RON Summary ─────────────────────────────────────
+        // â”€â”€â”€ 16. Capacity & RON Summary â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $ronCount = DB::table('ac_rons')->whereDate('ron_date', $targetDate)->count();
         if ($ronCount === 0) {
             $latestRonDate = DB::table('ac_rons')->max('ron_date');
             $ronCount = $latestRonDate ? DB::table('ac_rons')->whereDate('ron_date', $latestRonDate)->count() : 0;
         }
         $standbyCount = DB::table('ac_standbies')->count();
-        $stretcherRequested = Schema::hasTable('stretcher_transactions')
-            ? DB::table('stretcher_transactions')->where('status', 'REQUESTED')->count()
-            : 0;
-        $stretcherInUse = Schema::hasTable('stretchers')
-            ? DB::table('stretchers')->where('status', 'IN_USE')->count()
-            : 0;
-        $nsrdiOverdueOpen = Schema::hasTable('nsrdi_overdues')
-            ? DB::table('nsrdi_overdues')->whereNull('closed_at')->count()
-            : 0;
+        $stretcherRequested = (int) ($overall['stretcher_requested'] ?? 0);
+        $stretcherInUse = (int) ($overall['stretcher_in_use'] ?? 0);
+        $nsrdiOverdueOpen = (int) ($overall['nsrdi_overdues'] ?? 0);
 
         $capacitySummary = [
             'ron_count' => $ronCount,
@@ -850,6 +1108,7 @@ class Dashboard extends Component
                 'total' => $cml_total,
                 'closed' => $cml_closed,
                 'open' => $cml_open,
+                'rate' => $cml_total > 0 ? round(($cml_closed / $cml_total) * 100) : 0,
             ],
 
             'ict' => [
@@ -901,6 +1160,10 @@ class Dashboard extends Component
             'trendAcTotal' => $trendAcTotal,
             'trendDja' => $trendDja,
             'trendUnplanned' => $trendUnplanned,
+            'trendClosed' => $trendClosed,
+            'trendManHours' => array_map(fn ($v) => round($v, 1), $trendManHours),
+            'trendRange' => [$startDateStr, $endDateStr],
+            'trendTargetDates' => $targetDates,
             'totalOpen' => $dja_total_open + $unplanned_open,
             'totalClosed' => $dja_total_closed + $unplanned_closed + $cml_closed,
             'overall' => $overall,
@@ -909,11 +1172,204 @@ class Dashboard extends Component
             'man_hours' => $man_hours,
             'recurring_ns' => $recurringNs,
             'dbi_count' => $dbi_count,
-            'dja_open_reasons' => $djaOpenReasons,
-            'stations_dja_open' => $stationsDjaOpen,
+            'dja_open_reasons' => $openCodesCount,
+            'stations_dja_open' => $openStationsCount,
             'top_defects' => $topDefects,
             'capacity_summary' => $capacitySummary,
+            'planning_workload' => $planningWorkload,
+            'station_grid' => $stationGrid,
+            'stations_list' => $stationsList,
+            'open_codes' => $openCodesCount,
+            'open_stations_count' => $openStationsCount,
+            'open_details' => $openDetails,
+            'aoc_workload' => $this->getAocWorkload($from, $to, $scope),
         ];
+    }
+
+    /**
+     * DJA R01 Cabin On-Duty recap: NSRDI, WO and DMI each on their own, per AOC and per station, against the closed
+     * capacity per day of the TARGET sheet (Capacity master). DJA and unplanned together, reason IRR left out of deploy.
+     *
+     * @return array{streams: array<string, array<string, mixed>>}
+     */
+    private function getAocWorkload(string $from, string $to, DashboardScope $scope): array
+    {
+        $streams = [];
+        foreach (['NSRDI', 'WO', 'DMI'] as $doc) {
+            $streams[$doc] = $this->buildAocStream($doc, $from, $to);
+        }
+
+        return ['streams' => $streams];
+    }
+
+    /** @return array<string, mixed> */
+    private function buildAocStream(string $doc, string $from, string $to): array
+    {
+        $stationsList = NsrdiPivotService::STATION_ORDER;
+
+        $aocDefinitions = [
+            'JT' => ['name' => 'Lion Air', 'color' => '#ef4444'],
+            'ID' => ['name' => 'Batik Air', 'color' => '#8b5cf6'],
+            'IU' => ['name' => 'Super Air Jet', 'color' => '#f59e0b'],
+            'IW' => ['name' => 'Wings Air', 'color' => '#ec4899'],
+        ];
+
+        $caps = $this->tableExists('aoc_station_capacities')
+            ? DB::table('aoc_station_capacities')
+                ->where('doc_type', $doc)
+                ->whereIn('station', $stationsList)
+                ->where('per_day', '>', 0)
+                ->get(['aoc', 'station', 'per_day'])
+            : collect();
+
+        foreach ($aocDefinitions as $code => $def) {
+            $perStation = $caps->where('aoc', $code)
+                ->mapWithKeys(fn ($c) => [strtoupper(trim((string) $c->station)) => (int) $c->per_day])
+                ->filter(fn ($v, $k) => in_array($k, $stationsList, true))
+                ->all();
+            $aocDefinitions[$code]['code'] = $code;
+            $aocDefinitions[$code]['target_stations'] = $perStation;
+            $aocDefinitions[$code]['target'] = array_sum($perStation);
+        }
+
+        $normalizeAoc = function (?string $operator, ?string $reg): ?string {
+            $op = strtoupper(trim((string) $operator));
+            if ($op === 'JT' || (str_contains($op, 'LION') && ! str_contains($op, 'THAI'))) {
+                return 'JT';
+            }
+            if ($op === 'ID' || (str_contains($op, 'BATIK') && ! str_contains($op, 'MALAYSIA'))) {
+                return 'ID';
+            }
+            if ($op === 'IU' || str_contains($op, 'SUPER') || $op === 'SAJ') {
+                return 'IU';
+            }
+            if ($op === 'IW' || str_contains($op, 'WINGS')) {
+                return 'IW';
+            }
+            $r = strtoupper(trim((string) $reg));
+            if (str_starts_with($r, 'PK-L') || str_starts_with($r, 'PK-J')) {
+                return 'JT';
+            }
+            if (str_starts_with($r, 'PK-B') || str_starts_with($r, 'PK-LU')) {
+                return 'ID';
+            }
+            if (str_starts_with($r, 'PK-S') || str_starts_with($r, 'PK-SA')) {
+                return 'IU';
+            }
+            if (str_starts_with($r, 'PK-W')) {
+                return 'IW';
+            }
+
+            return null;
+        };
+
+        $blank = fn (int $target = 0) => [
+            'target' => $target, 'deploy' => 0, 'closed' => 0, 'open' => 0, 'rate' => 0,
+            'irr' => 0, 'cbm' => 0, 'painting' => 0,
+        ];
+
+        $result = [
+            'doc' => $doc,
+            'summary' => ['target_capacity' => array_sum(array_column($aocDefinitions, 'target'))] + $blank(),
+            'aocs' => [],
+        ];
+
+        foreach ($aocDefinitions as $aocKey => $def) {
+            $stnMap = [];
+            foreach ($stationsList as $stn) {
+                $stnMap[$stn] = ['station' => $stn] + $blank($def['target_stations'][$stn] ?? 0);
+            }
+            $result['aocs'][$aocKey] = [
+                'code' => $def['code'],
+                'name' => $def['name'],
+                'color' => $def['color'],
+                'target_capacity' => $def['target'],
+                'stations' => $stnMap,
+            ] + $blank($def['target']);
+        }
+
+        $rows = match ($doc) {
+            'WO' => $this->applyStationFilter(
+                DB::table('wo_logs')->leftJoin('daily_job_assignments as d', 'd.id', '=', 'wo_logs.dja_id'),
+                'wo_logs',
+                'd',
+                false
+            )
+                ->whereBetween('wo_logs.date', [$from, $to])
+                ->select('wo_logs.operator', 'wo_logs.aircraft_registration', 'wo_logs.act_station', 'wo_logs.plan_station', 'd.station as dja_station', 'wo_logs.status', 'wo_logs.wo_category as category', 'wo_logs.code_open', 'wo_logs.hold_reason_category')
+                ->get(),
+            'DMI' => $this->applyStationFilter(
+                DB::table('dmi_logs')->leftJoin('daily_job_assignments as d', 'd.id', '=', 'dmi_logs.dja_id'),
+                'dmi_logs',
+                'd',
+                false
+            )
+                ->whereBetween('dmi_logs.date', [$from, $to])
+                ->selectRaw("COALESCE(NULLIF(dmi_logs.aoc, ''), dmi_logs.operator) as operator, dmi_logs.aircraft_registration, dmi_logs.act_station, dmi_logs.plan_station, d.station as dja_station, dmi_logs.status, COALESCE(NULLIF(dmi_logs.defer_type, ''), dmi_logs.category) as category, NULL as code_open, dmi_logs.hold_reason_category")
+                ->get(),
+            default => $this->applyStationFilter(
+                DB::table('nsrdi_logs')->leftJoin('daily_job_assignments as d', 'd.id', '=', 'nsrdi_logs.dja_id'),
+                'nsrdi_logs',
+                'd',
+                false
+            )
+                ->where(function ($q) use ($from, $to) {
+                    $q->whereBetween('nsrdi_logs.plan_date', [$from, $to])
+                        ->orWhereBetween('nsrdi_logs.report_date', [$from, $to]);
+                })
+                ->select('nsrdi_logs.aoc as operator', 'nsrdi_logs.aircraft_registration', 'nsrdi_logs.act_station', 'nsrdi_logs.plan_station', 'd.station as dja_station', 'nsrdi_logs.status', 'nsrdi_logs.category', 'nsrdi_logs.code_open', 'nsrdi_logs.hold_reason_category')
+                ->get(),
+        };
+
+        foreach ($rows as $row) {
+            $aoc = $normalizeAoc($row->operator ?? null, $row->aircraft_registration ?? null);
+            if (! $aoc || ! isset($result['aocs'][$aoc])) {
+                continue;
+            }
+
+            $stn = strtoupper(trim((string) ($row->act_station ?: ($row->plan_station ?: ($row->dja_station ?: '')))));
+            if ($stn === '' || ! isset($result['aocs'][$aoc]['stations'][$stn])) {
+                continue;
+            }
+
+            $isIrr = strtoupper(trim((string) ($row->code_open ?? ''))) === 'IRR'
+                || strtoupper(trim((string) ($row->hold_reason_category ?? ''))) === 'IRR';
+
+            $targets = [&$result['aocs'][$aoc], &$result['aocs'][$aoc]['stations'][$stn], &$result['summary']];
+
+            if ($isIrr) {
+                foreach ($targets as &$t) {
+                    $t['irr']++;
+                }
+                unset($t);
+
+                continue;
+            }
+
+            $isClosed = strtolower((string) $row->status) === 'closed';
+            $isPainting = str_contains(strtoupper(trim((string) ($row->category ?? ''))), 'PAINT');
+
+            foreach ($targets as &$t) {
+                $t['deploy']++;
+                $t[$isClosed ? 'closed' : 'open']++;
+                $t[$isPainting ? 'painting' : 'cbm']++;
+            }
+            unset($t);
+        }
+        unset($targets);
+
+        $rate = fn (array $x) => $x['deploy'] > 0 ? (int) round($x['closed'] / $x['deploy'] * 100) : 0;
+        $result['summary']['rate'] = $rate($result['summary']);
+        foreach ($result['aocs'] as &$aocItem) {
+            $aocItem['rate'] = $rate($aocItem);
+            foreach ($aocItem['stations'] as &$stnItem) {
+                $stnItem['rate'] = $rate($stnItem);
+            }
+            unset($stnItem);
+        }
+        unset($aocItem);
+
+        return $result;
     }
 
     /**
@@ -940,12 +1396,12 @@ class Dashboard extends Component
 
         $nsrdiDateExpr = 'DATE(CASE WHEN dja_id IS NOT NULL THEN plan_date ELSE report_date END)';
         $sources = [
-            'WO' => ['table' => 'wo_logs', 'date' => 'DATE(date)'],
-            'DMI' => ['table' => 'dmi_logs', 'date' => 'DATE(date)'],
-            'NSRDI' => ['table' => 'nsrdi_logs', 'date' => $nsrdiDateExpr],
-            'CML' => ['table' => 'cml_logs', 'date' => 'DATE(date)'],
-            'AC' => ['table' => 'aircraft_cleanings', 'date' => 'DATE(date)'],
-            'ICT' => ['table' => 'ict_findings', 'date' => 'DATE(date)'],
+            'WO' => ['table' => 'wo_logs', 'date' => 'DATE(date)', 'col' => 'date'],
+            'DMI' => ['table' => 'dmi_logs', 'date' => 'DATE(date)', 'col' => 'date'],
+            'NSRDI' => ['table' => 'nsrdi_logs', 'date' => $nsrdiDateExpr, 'col' => null],
+            'CML' => ['table' => 'cml_logs', 'date' => 'DATE(date)', 'col' => 'date'],
+            'AC' => ['table' => 'aircraft_cleanings', 'date' => 'DATE(date)', 'col' => 'date'],
+            'ICT' => ['table' => 'ict_findings', 'date' => 'DATE(date)', 'col' => 'date'],
         ];
 
         $dailyBySource = [];
@@ -955,11 +1411,19 @@ class Dashboard extends Component
         $monthTotals = ['total' => 0, 'closed' => 0, 'open' => 0];
 
         foreach ($sources as $key => $source) {
-            $rows = $this->applyStationFilter(DB::table($source['table']), $source['table'])
-                ->selectRaw("{$source['date']} as d, COUNT(*) as total, SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as closed_count")
-                ->whereRaw("{$source['date']} BETWEEN ? AND ?", [$startDate, $endDate])
-                ->groupBy('d')
-                ->get();
+            $query = $this->applyStationFilter(DB::table($source['table']), $source['table'])
+                ->selectRaw("{$source['date']} as d, COUNT(*) as total, SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as closed_count");
+
+            if ($source['col']) {
+                $query->whereBetween($source['col'], [$startDate, $endDate.' 23:59:59']);
+            } else {
+                $query->where(function ($q) use ($startDate, $endDate) {
+                    $q->where(fn ($sq) => $sq->whereNotNull('dja_id')->whereBetween('plan_date', [$startDate, $endDate.' 23:59:59']))
+                        ->orWhere(fn ($sq) => $sq->whereNull('dja_id')->whereBetween('report_date', [$startDate, $endDate.' 23:59:59']));
+                });
+            }
+
+            $rows = $query->groupBy('d')->get();
 
             $series = array_fill(0, 30, 0);
             $composition[$key] = 0;
@@ -1010,18 +1474,21 @@ class Dashboard extends Component
         $stationPerf = array_fill_keys($stationCodes, ['total' => 0, 'closed' => 0]);
 
         foreach (['wo_logs' => 'date', 'dmi_logs' => 'date', 'nsrdi_logs' => 'plan_date'] as $table => $dateCol) {
-            $rows = DB::table($table)
-                ->join('daily_job_assignments', "{$table}.dja_id", '=', 'daily_job_assignments.id')
-                ->selectRaw("daily_job_assignments.station as station, COUNT(*) as total, SUM(CASE WHEN {$table}.status = 'Closed' THEN 1 ELSE 0 END) as closed_count")
+            $rows = $this->applyStationFilter(
+                DB::table($table)->join('daily_job_assignments', "{$table}.dja_id", '=', 'daily_job_assignments.id'),
+                $table,
+                'daily_job_assignments'
+            )
+                ->selectRaw("UPPER(COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), daily_job_assignments.station)) as station, COUNT(*) as total, SUM(CASE WHEN {$table}.status = 'Closed' THEN 1 ELSE 0 END) as closed_count")
                 ->whereBetween("{$table}.{$dateCol}", [$monthStart, $endDate])
-                ->when($kpiStations, fn ($q) => $q->whereIn('daily_job_assignments.station', $kpiStations))
-                ->groupBy('daily_job_assignments.station')
+                ->groupBy(DB::raw("UPPER(COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), daily_job_assignments.station))"))
                 ->get();
 
             foreach ($rows as $row) {
-                if (isset($stationPerf[$row->station])) {
-                    $stationPerf[$row->station]['total'] += (int) $row->total;
-                    $stationPerf[$row->station]['closed'] += (int) $row->closed_count;
+                $staKey = strtoupper(trim((string) $row->station));
+                if (isset($stationPerf[$staKey])) {
+                    $stationPerf[$staKey]['total'] += (int) $row->total;
+                    $stationPerf[$staKey]['closed'] += (int) $row->closed_count;
                 }
             }
         }
@@ -1076,18 +1543,50 @@ class Dashboard extends Component
             $aging[$bucket]++;
         }
 
-        // Gauges (month-to-date close rates per module)
+        // Gauges (month-to-date close rates for WO, DMI, NSRDI, CML, and Total)
         $rate = fn (int $total, int $closed): int => $total > 0 ? (int) round($closed / $total * 100) : 0;
-        $gaugeSources = ['WO' => 'wo_logs', 'DMI' => 'dmi_logs', 'CML' => 'cml_logs', 'AC' => 'aircraft_cleanings'];
-        $gauges = [];
-        foreach ($gaugeSources as $key => $table) {
-            $row = $this->applyStationFilter(DB::table($table), $table)
-                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as closed_count")
-                ->whereBetween('date', [$monthStart, $endDate])
-                ->first();
-            $gauges[$key] = $rate((int) $row->total, (int) $row->closed_count);
-        }
-        $gauges['Overall'] = $rate($monthTotals['total'], $monthTotals['closed']);
+
+        $woRow = $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')
+            ->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as closed_count")
+            ->whereBetween('date', [$monthStart, $endDate.' 23:59:59'])
+            ->first();
+        $woTotal = (int) ($woRow->total ?? 0);
+        $woClosed = (int) ($woRow->closed_count ?? 0);
+
+        $dmiRow = $this->applyStationFilter(DB::table('dmi_logs'), 'dmi_logs')
+            ->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as closed_count")
+            ->whereBetween('date', [$monthStart, $endDate.' 23:59:59'])
+            ->first();
+        $dmiTotal = (int) ($dmiRow->total ?? 0);
+        $dmiClosed = (int) ($dmiRow->closed_count ?? 0);
+
+        $nsrdiRow = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+            ->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as closed_count")
+            ->where(function ($q) use ($monthStart, $endDate) {
+                $q->where(fn ($sq) => $sq->whereNotNull('dja_id')->whereBetween('plan_date', [$monthStart, $endDate.' 23:59:59']))
+                    ->orWhere(fn ($sq) => $sq->whereNull('dja_id')->whereBetween('report_date', [$monthStart, $endDate.' 23:59:59']));
+            })
+            ->first();
+        $nsrdiTotal = (int) ($nsrdiRow->total ?? 0);
+        $nsrdiClosed = (int) ($nsrdiRow->closed_count ?? 0);
+
+        $cmlRow = $this->applyStationFilter(DB::table('cml_logs'), 'cml_logs')
+            ->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) as closed_count")
+            ->whereBetween('date', [$monthStart, $endDate.' 23:59:59'])
+            ->first();
+        $cmlTotal = (int) ($cmlRow->total ?? 0);
+        $cmlClosed = (int) ($cmlRow->closed_count ?? 0);
+
+        $totalAll = $woTotal + $dmiTotal + $nsrdiTotal + $cmlTotal;
+        $totalClosed = $woClosed + $dmiClosed + $nsrdiClosed + $cmlClosed;
+
+        $gauges = [
+            'WO' => $rate($woTotal, $woClosed),
+            'DMI' => $rate($dmiTotal, $dmiClosed),
+            'NSRDI' => $rate($nsrdiTotal, $nsrdiClosed),
+            'CML' => $rate($cmlTotal, $cmlClosed),
+            'Total' => $rate($totalAll, $totalClosed),
+        ];
 
         $manHoursMonth = (float) $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')->whereBetween('date', [$monthStart, $endDate])->sum('man_hour');
         $busiestIdx = array_search(max($dailyTotal), $dailyTotal);
@@ -1095,7 +1594,7 @@ class Dashboard extends Component
 
         return [
             'target' => $targetPercent,
-            'period' => Carbon::parse($monthStart)->translatedFormat('d M').' – '.$activeCarbon->translatedFormat('d M Y'),
+            'period' => Carbon::parse($monthStart)->translatedFormat('d M').' â€“ '.$activeCarbon->translatedFormat('d M Y'),
             'labels' => $labels,
             'daily_total' => $dailyTotal,
             'daily_closed' => $dailyClosed,
@@ -1110,7 +1609,7 @@ class Dashboard extends Component
                 'month_total' => $monthTotals['total'],
                 'month_closed' => $monthTotals['closed'],
                 'month_open' => $monthTotals['open'],
-                'close_rate' => $gauges['Overall'],
+                'close_rate' => $gauges['Total'],
                 'man_hours' => round($manHoursMonth, 1),
                 'avg_daily' => $activeDays > 0 ? round(array_sum($dailyTotal) / $activeDays, 1) : 0,
                 'busiest_day' => max($dailyTotal) > 0 ? $labels[$busiestIdx] : '-',
@@ -1123,6 +1622,125 @@ class Dashboard extends Component
         ];
     }
 
+    /**
+     * Heatmap table chart untuk DJA NSRDI dalam 30 hari terakhir.
+     */
+    private function getNsrdiDjaHeatmap(): array
+    {
+        $to = now();
+        $from = now()->subDays(29);
+
+        $dates = [];
+        $cur = $from->copy();
+        while ($cur->lte($to)) {
+            $dates[] = [
+                'raw' => $cur->format('Y-m-d'),
+                'day' => $cur->format('d'),
+                'label' => $cur->isoFormat('D MMM'),
+                'weekday' => $cur->isoFormat('ddd'),
+                'is_weekend' => $cur->isWeekend(),
+                'is_today' => $cur->isToday(),
+            ];
+            $cur->addDay();
+        }
+
+        $rawDateKeys = array_column($dates, 'raw');
+
+        $query = $this->applyStationFilter(
+            DB::table('nsrdi_logs')
+                ->leftJoin('daily_job_assignments', 'nsrdi_logs.dja_id', '=', 'daily_job_assignments.id'),
+            'nsrdi_logs',
+            'daily_job_assignments'
+        )
+            ->whereNotNull('nsrdi_logs.dja_id')
+            ->whereBetween('nsrdi_logs.plan_date', [$from->format('Y-m-d').' 00:00:00', $to->format('Y-m-d').' 23:59:59']);
+
+        $records = $query->selectRaw("
+            COALESCE(NULLIF(TRIM(nsrdi_logs.act_station), ''), NULLIF(TRIM(nsrdi_logs.plan_station), ''), NULLIF(TRIM(daily_job_assignments.station), ''), 'Other') as station,
+            DATE(nsrdi_logs.plan_date) as the_date,
+            COUNT(*) as cnt
+        ")
+            ->groupBy('station', 'the_date')
+            ->get();
+
+        $matrix = [];
+        $stationTotals = [];
+        $dateTotals = array_fill_keys($rawDateKeys, 0);
+        $maxDeploy = 0;
+
+        foreach ($records as $r) {
+            $stn = strtoupper(trim((string) $r->station));
+            $d = substr((string) $r->the_date, 0, 10);
+            $c = (int) $r->cnt;
+
+            $matrix[$stn][$d] = $c;
+            $stationTotals[$stn] = ($stationTotals[$stn] ?? 0) + $c;
+            if (isset($dateTotals[$d])) {
+                $dateTotals[$d] += $c;
+            }
+            if ($c > $maxDeploy) {
+                $maxDeploy = $c;
+            }
+        }
+
+        arsort($stationTotals);
+
+        return [
+            'dates' => $dates,
+            'matrix' => $matrix,
+            'stationTotals' => $stationTotals,
+            'dateTotals' => $dateTotals,
+            'grandTotal' => array_sum($stationTotals),
+            'maxDeploy' => $maxDeploy,
+            'startDate' => $from->isoFormat('D MMM YYYY'),
+            'endDate' => $to->isoFormat('D MMM YYYY'),
+        ];
+    }
+
+    /**
+     * Kondisi saat ini (semua periode) temuan ICT PI dan QAA, untuk kartu ringkasan di dashboard.
+     *
+     * @return array<string, array{label: string, total: int, open: int, closed: int, closed_percent: int, with_doc: int, doc_open: int, overdue: int, route: string}>
+     */
+    private function getIctSummary(): array
+    {
+        $rows = DB::table('ict_findings')
+            ->selectRaw(
+                "category,
+                COUNT(*) AS total,
+                SUM(CASE WHEN status = 'Open' THEN 1 ELSE 0 END) AS open_count,
+                SUM(CASE WHEN status = 'Closed' THEN 1 ELSE 0 END) AS closed_count,
+                SUM(CASE WHEN no_doc IS NOT NULL AND no_doc != '' THEN 1 ELSE 0 END) AS with_doc,
+                SUM(CASE WHEN no_doc IS NOT NULL AND no_doc != '' AND doc_status = 'Open' THEN 1 ELSE 0 END) AS doc_open,
+                SUM(CASE WHEN status = 'Open' AND due_date IS NOT NULL AND due_date < ? THEN 1 ELSE 0 END) AS overdue",
+                [now()->toDateString()]
+            )
+            ->groupBy('category')
+            ->get()
+            ->keyBy('category');
+
+        $summary = [];
+        foreach (['PI' => ['ICT PI', 'modules.inspection.ict-findings'], 'QAA' => ['ICT QAA', 'modules.inspection.ict-findings']] as $category => [$label, $route]) {
+            $row = $rows->get($category);
+            $total = (int) ($row->total ?? 0);
+            $closed = (int) ($row->closed_count ?? 0);
+
+            $summary[$category] = [
+                'label' => $label,
+                'total' => $total,
+                'open' => (int) ($row->open_count ?? 0),
+                'closed' => $closed,
+                'closed_percent' => $total > 0 ? (int) round($closed / $total * 100) : 0,
+                'with_doc' => (int) ($row->with_doc ?? 0),
+                'doc_open' => (int) ($row->doc_open ?? 0),
+                'overdue' => (int) ($row->overdue ?? 0),
+                'route' => $route,
+            ];
+        }
+
+        return $summary;
+    }
+
     public function render()
     {
         $scope = $this->scope();
@@ -1130,11 +1748,1019 @@ class Dashboard extends Component
             ? IctFinding::where('status', 'Open')->orderBy('date', 'desc')->take(10)->get()
             : collect();
 
+        $baseScope = DashboardScope::for(auth()->user());
+        $userKorhubs = CbmStation::korhubsForUser(auth()->user());
+        $isGeneralScope = $baseScope->stations === null;
+
+        $cbmStationsQuery = CbmStation::query()->where('status', 'Aktif');
+        if ($baseScope->stations !== null) {
+            $cbmStationsQuery->whereIn('station_code', $baseScope->stations);
+        }
+        $availableStations = $cbmStationsQuery->orderBy('station_code')->get();
+
+        // Build General vs Per-KORHUB filter options
+        if ($isGeneralScope) {
+            $availableKorhubs = RoleHelper::KORHUB_STATIONS;
+        } elseif (! empty($userKorhubs)) {
+            $availableKorhubs = array_intersect_key(RoleHelper::KORHUB_STATIONS, array_flip($userKorhubs));
+        } else {
+            $availableKorhubs = [];
+        }
+
+        $selectedKorhubStations = $this->selectedArea !== ''
+            ? CbmStation::stationsForAreaOrKorhub($this->selectedArea)
+            : null;
+        $availableAreas = array_keys($availableKorhubs);
+        $cacheKey = 'cbm_dash_stats_v2_'.md5(json_encode([
+            'u' => auth()->id(),
+            'st' => $scope->stations,
+            'p' => $this->period,
+            'sel_st' => $this->selectedStation,
+            'sel_ar' => $this->selectedArea,
+        ]));
+
+        $stats = Cache::remember($cacheKey, 60, fn () => $this->getDashboardStats());
+        $executiveInsights = Cache::remember($cacheKey.'_exec', 60, fn () => $this->getExecutiveInsights($stats));
+        $advancedAnalytics = Cache::remember($cacheKey.'_adv', 60, fn () => $this->getAdvancedAnalytics($stats));
+        $workforceSummary = Cache::remember($cacheKey.'_wf', 60, fn () => $this->getWorkforceAndHrSummary());
+        $supportSummary = Cache::remember($cacheKey.'_support', 60, fn () => $this->getOperationalSupportSummary());
+
+        $stateKey = 'cbm_dash_sub_v2_'.md5(json_encode([
+            'st' => $scope->stations,
+            'sel_st' => $this->selectedStation,
+            'sel_ar' => $this->selectedArea,
+        ]));
+        $nsrdiHeatmap = Cache::remember($stateKey.'_heatmap', 60, fn () => $this->getNsrdiDjaHeatmap());
+        $kpi = $this->has('kpi')
+            ? Cache::remember($stateKey.'_kpi', 60, fn () => $this->getKpiStats())
+            : [];
+        $ictSummary = $this->has('ict')
+            ? Cache::remember('cbm_dash_ict_summary_v1', 60, fn () => $this->getIctSummary())
+            : [];
+
         return view('livewire.dashboard', [
-            'stats' => $this->getDashboardStats(),
-            'kpi' => $this->has('kpi') ? $this->getKpiStats() : [],
+            'ictSummary' => $ictSummary,
+            'stats' => $stats,
+            'executiveInsights' => $executiveInsights,
+            'advancedAnalytics' => $advancedAnalytics,
+            'workforceSummary' => $workforceSummary,
+            'supportSummary' => $supportSummary,
+            'nsrdiHeatmap' => $nsrdiHeatmap,
+            'kpi' => $kpi,
             'openIctFindings' => $openIctFindings,
             'scope' => $scope,
+            'isGeneralScope' => $isGeneralScope,
+            'userKorhubs' => $userKorhubs,
+            'availableKorhubs' => $availableKorhubs,
+            'selectedKorhubStations' => $selectedKorhubStations,
+            'availableStations' => $availableStations,
+            'availableAreas' => $availableAreas,
         ])->layout('components.layouts.app', ['title' => 'Dashboard']);
+    }
+
+    /**
+     * Cross-module summary pulling key HR, Roster, Daily Report Attendance, 5-Domain Expiry,
+     * Resign counts, and Top 10 Attendance Issues for the Main Dashboard.
+     *
+     * @return array<string, mixed>
+     */
+    private function getWorkforceAndHrSummary(): array
+    {
+        [$from, $to] = $this->range();
+        $scope = $this->scope();
+        $singleStation = $this->selectedStation !== ''
+            ? strtoupper(trim($this->selectedStation))
+            : ($scope->stations !== null && count($scope->stations) === 1 ? strtoupper(trim((string) $scope->stations[0])) : null);
+
+        $empQuery = Employee::query();
+        if ($singleStation) {
+            $empQuery->whereRaw('UPPER(station) = ?', [$singleStation]);
+        } elseif ($scope->stations !== null && $scope->stations !== []) {
+            $empQuery->whereIn(DB::raw('UPPER(station)'), array_map('strtoupper', $scope->stations));
+        }
+
+        $empRows = $empQuery->get(['id', 'nik', 'status', 'resign_date', 'contract_type', 'contract_end', 'id_card_expiry']);
+        $cutoff = today()->addMonthsNoOverflow(4)->toDateString();
+        $nikSet = [];
+        $contractDue = 0;
+        $idCardDue = 0;
+
+        foreach ($empRows as $e) {
+            if ($e->isSeparated()) {
+                continue;
+            }
+            $k = strtoupper(trim((string) $e->nik));
+            if ($k !== '') {
+                $nikSet[$k] = true;
+            }
+            if ($e->contract_type !== 'PKWTT' && $e->contract_end && $e->contract_end->toDateString() <= $cutoff) {
+                $contractDue++;
+            }
+            if ($e->id_card_expiry && $e->id_card_expiry->toDateString() <= $cutoff) {
+                $idCardDue++;
+            }
+        }
+
+        $separatedEmps = Employee::query()->separated()->get(['id', 'nik']);
+        $separatedIds = $separatedEmps->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+        $separatedNiks = [];
+        foreach ($separatedEmps as $sepEmp) {
+            $cleanSep = strtoupper(trim((string) $sepEmp->nik));
+            if ($cleanSep !== '') {
+                $separatedNiks[$cleanSep] = true;
+            }
+        }
+
+        $cutoffNext = today()->addMonthsNoOverflow(4)->addDay()->toDateString();
+        $pasDue = 0;
+        $asmDue = 0;
+        RegistryRecord::query()
+            ->whereIn('module', ['pas', 'assess_internal', 'assess_hc'])
+            ->whereNotNull('due_date')
+            ->where('due_date', '<', $cutoffNext)
+            ->get(['module', 'due_date', 'data'])
+            ->each(function (RegistryRecord $r) use ($singleStation, $scope, $nikSet, $separatedNiks, &$pasDue, &$asmDue): void {
+                $k = strtoupper(trim((string) ($r->data['nik'] ?? '')));
+                if ($k !== '' && isset($separatedNiks[$k])) {
+                    return;
+                }
+                if (($singleStation || $scope->stations !== null) && ($k === '' || ! isset($nikSet[$k]))) {
+                    return;
+                }
+                if ($r->module === 'pas') {
+                    $pasDue++;
+                } else {
+                    $asmDue++;
+                }
+            });
+
+        $hasUnlinked = DB::table('employee_trainings')->whereNull('employee_id')->exists();
+        $trQuery = DB::table('employee_trainings as et')
+            ->whereNotNull('et.expiry_date')
+            ->where('et.expiry_date', '<', $cutoffNext);
+        if ($separatedIds !== []) {
+            $sepNikList = array_keys($separatedNiks);
+            if (! $hasUnlinked) {
+                foreach (array_chunk($separatedIds, 450) as $chunk) {
+                    $trQuery->whereNotIn('et.employee_id', $chunk);
+                }
+            } else {
+                $trQuery->where(function ($sub) use ($separatedIds, $sepNikList): void {
+                    $sub->where(function ($linked) use ($separatedIds): void {
+                        $linked->whereNotNull('et.employee_id');
+                        foreach (array_chunk($separatedIds, 450) as $chunk) {
+                            $linked->whereNotIn('et.employee_id', $chunk);
+                        }
+                    })->orWhere(function ($unlinked) use ($sepNikList): void {
+                        $unlinked->whereNull('et.employee_id');
+                        foreach (array_chunk($sepNikList, 450) as $chunk) {
+                            $unlinked->whereNotIn(DB::raw('UPPER(TRIM(et.employee_nik))'), $chunk);
+                        }
+                    });
+                });
+            }
+        }
+        if ($singleStation) {
+            $trQuery->whereRaw('UPPER(et.station) = ?', [$singleStation]);
+        } elseif ($scope->stations !== null && $scope->stations !== []) {
+            $trQuery->whereIn(DB::raw('UPPER(et.station)'), array_map('strtoupper', $scope->stations));
+        }
+        $trainingDue = (int) $trQuery->count();
+
+        $attendanceRollup = app(RosterManpowerService::class)->attendanceAndRosterPeriodRollup($from, $to, $singleStation);
+
+        $activeRows = $empRows->filter(fn (Employee $e): bool => ! $e->isSeparated());
+        $resigned = $empRows->filter(fn (Employee $e): bool => $e->isResigned())->count();
+        $inactive = $empRows->filter(fn (Employee $e): bool => $e->isSeparated() && ! $e->isResigned())->count();
+        $leave = $activeRows->filter(fn (Employee $e): bool => strcasecmp(trim((string) ($e->status ?: '')), 'Cuti') === 0)->count();
+        $activeNonLeave = $activeRows->filter(fn (Employee $e): bool => strcasecmp(trim((string) ($e->status ?: 'Aktif')), 'Cuti') !== 0);
+
+        return [
+            'from' => $from,
+            'to' => $to,
+            'station' => $singleStation,
+            'headcount' => [
+                'total' => $empRows->count(),
+                'active' => $activeNonLeave->count(),
+                'resigned' => $resigned,
+                'leave' => $leave,
+                'inactive' => $inactive,
+                'pkwtt' => $activeNonLeave->where('contract_type', 'PKWTT')->count(),
+                'pkwt' => $activeNonLeave->where('contract_type', '!=', 'PKWTT')->count(),
+            ],
+            'expiry' => [
+                'total' => $pasDue + $contractDue + $idCardDue + $trainingDue + $asmDue,
+                'pas' => $pasDue,
+                'contract' => $contractDue,
+                'id_card' => $idCardDue,
+                'training' => $trainingDue,
+                'assessment' => $asmDue,
+            ],
+            'attendance' => $attendanceRollup,
+        ];
+    }
+
+    /**
+     * Cross-module summary for R00 part readiness, transit checks, specialist projects,
+     * tools & equipment calibration, and technical documents.
+     *
+     * @return array<string, mixed>
+     */
+    private function getOperationalSupportSummary(): array
+    {
+        $scope = $this->scope();
+        $singleStation = $this->selectedStation !== ''
+            ? strtoupper(trim($this->selectedStation))
+            : ($scope->stations !== null && count($scope->stations) === 1 ? strtoupper(trim((string) $scope->stations[0])) : null);
+
+        // 1. DJA NSRDI R00
+        $r00 = [
+            'total' => 0,
+            'ok' => 0,
+            'not_ok' => 0,
+            'pending' => 0,
+            'readiness_rate' => 0,
+        ];
+        if ($this->tableExists('dja_nsrdi_r00s')) {
+            $r00Query = DB::table('dja_nsrdi_r00s');
+            if ($singleStation) {
+                $r00Query->whereRaw('UPPER(plan_station) = ?', [$singleStation]);
+            } elseif ($scope->stations !== null && $scope->stations !== []) {
+                $r00Query->whereIn(DB::raw('UPPER(plan_station)'), array_map('strtoupper', $scope->stations));
+            }
+            $r00Agg = $r00Query->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN readiness_status = 'OK' THEN 1 ELSE 0 END) as ok_count,
+                SUM(CASE WHEN readiness_status = 'NOT OK' THEN 1 ELSE 0 END) as not_ok_count,
+                SUM(CASE WHEN readiness_status NOT IN ('OK', 'NOT OK') OR readiness_status IS NULL THEN 1 ELSE 0 END) as pending_count
+            ")->first();
+
+            $r00Total = (int) ($r00Agg->total ?? 0);
+            $r00Ok = (int) ($r00Agg->ok_count ?? 0);
+            $r00NotOk = (int) ($r00Agg->not_ok_count ?? 0);
+            $r00Pending = (int) ($r00Agg->pending_count ?? 0);
+            $decided = $r00Ok + $r00NotOk;
+
+            $r00 = [
+                'total' => $r00Total,
+                'ok' => $r00Ok,
+                'not_ok' => $r00NotOk,
+                'pending' => $r00Pending,
+                'readiness_rate' => $decided > 0 ? round(($r00Ok / $decided) * 100) : 0,
+            ];
+        }
+
+        // 2. Transit Check
+        $transit = [
+            'total' => 0,
+            'cbm' => 0,
+            'aiec' => 0,
+            'cleared' => 0,
+            'defects' => 0,
+        ];
+        if ($this->tableExists('transit_checks')) {
+            $tcQuery = DB::table('transit_checks');
+            if ($singleStation) {
+                $tcQuery->whereRaw('UPPER(station) = ?', [$singleStation]);
+            } elseif ($scope->stations !== null && $scope->stations !== []) {
+                $tcQuery->whereIn(DB::raw('UPPER(station)'), array_map('strtoupper', $scope->stations));
+            }
+            $tcAgg = $tcQuery->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN category = 'CBM' THEN 1 ELSE 0 END) as cbm_count,
+                SUM(CASE WHEN category = 'AIEC' THEN 1 ELSE 0 END) as aiec_count,
+                SUM(CASE WHEN status = 'Cleared' THEN 1 ELSE 0 END) as cleared_count,
+                SUM(CASE WHEN defects IS NOT NULL AND defects != '' AND defects != '-' THEN 1 ELSE 0 END) as defect_count
+            ")->first();
+
+            $transit = [
+                'total' => (int) ($tcAgg->total ?? 0),
+                'cbm' => (int) ($tcAgg->cbm_count ?? 0),
+                'aiec' => (int) ($tcAgg->aiec_count ?? 0),
+                'cleared' => (int) ($tcAgg->cleared_count ?? 0),
+                'defects' => (int) ($tcAgg->defect_count ?? 0),
+            ];
+        }
+
+        // 3. Specialist Projects
+        $specialist = [
+            'total' => 0,
+            'on_progress' => 0,
+            'completed' => 0,
+            'avg_progress' => 0,
+        ];
+        if ($this->tableExists('specialist_projects')) {
+            $spQuery = DB::table('specialist_projects');
+            if ($singleStation) {
+                $spQuery->whereRaw('UPPER(station) = ?', [$singleStation]);
+            } elseif ($scope->stations !== null && $scope->stations !== []) {
+                $spQuery->whereIn(DB::raw('UPPER(station)'), array_map('strtoupper', $scope->stations));
+            }
+            $spAgg = $spQuery->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN status = 'On Progress' THEN 1 ELSE 0 END) as progress_count,
+                SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) as completed_count,
+                AVG(COALESCE(progress, 0)) as avg_prog
+            ")->first();
+
+            $specialist = [
+                'total' => (int) ($spAgg->total ?? 0),
+                'on_progress' => (int) ($spAgg->progress_count ?? 0),
+                'completed' => (int) ($spAgg->completed_count ?? 0),
+                'avg_progress' => round((float) ($spAgg->avg_prog ?? 0)),
+            ];
+        }
+
+        // 4. Tools & Equipment
+        $tools = [
+            'total' => 0,
+            'available' => 0,
+            'in_use' => 0,
+            'maintenance' => 0,
+            'expiring_soon' => 0,
+        ];
+        if ($this->tableExists('tools_equipment')) {
+            $toolsQuery = DB::table('tools_equipment');
+            $toolCutoff = today()->addDays(30)->toDateString();
+            $toolAgg = $toolsQuery->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN status = 'Available' THEN 1 ELSE 0 END) as available_count,
+                SUM(CASE WHEN status = 'In Use' THEN 1 ELSE 0 END) as in_use_count,
+                SUM(CASE WHEN status = 'Maintenance' THEN 1 ELSE 0 END) as maintenance_count,
+                SUM(CASE WHEN calibration_expiry IS NOT NULL AND calibration_expiry <= '{$toolCutoff}' THEN 1 ELSE 0 END) as expiring_count
+            ")->first();
+
+            $tools = [
+                'total' => (int) ($toolAgg->total ?? 0),
+                'available' => (int) ($toolAgg->available_count ?? 0),
+                'in_use' => (int) ($toolAgg->in_use_count ?? 0),
+                'maintenance' => (int) ($toolAgg->maintenance_count ?? 0),
+                'expiring_soon' => (int) ($toolAgg->expiring_count ?? 0),
+            ];
+        }
+
+        // 5. Inspection, Surveillance & Audits
+        $inspection = [
+            'surveillance_total' => 0,
+            'self_audit_total' => 0,
+            'pn_investigate_total' => 0,
+        ];
+        if ($this->tableExists('acsc_inspections')) {
+            $inspection['surveillance_total'] = DB::table('acsc_inspections')->count();
+        }
+        if ($this->tableExists('self_audits')) {
+            $inspection['self_audit_total'] = DB::table('self_audits')->count();
+        }
+        if ($this->tableExists('pn_investigations')) {
+            $inspection['pn_investigate_total'] = DB::table('pn_investigations')->count();
+        }
+
+        // 6. CMPM & SOP Technical Documents
+        $documents = [
+            'total' => 0,
+            'sop' => 0,
+            'cmpm' => 0,
+            'regulasi' => 0,
+            'template' => 0,
+        ];
+        if ($this->tableExists('documents')) {
+            $docAgg = DB::table('documents')->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN LOWER(category) = 'sop' THEN 1 ELSE 0 END) as sop_count,
+                SUM(CASE WHEN LOWER(category) = 'cmpm' THEN 1 ELSE 0 END) as cmpm_count,
+                SUM(CASE WHEN LOWER(category) = 'regulasi' THEN 1 ELSE 0 END) as regulasi_count,
+                SUM(CASE WHEN LOWER(category) = 'template' THEN 1 ELSE 0 END) as template_count
+            ")->first();
+
+            $documents = [
+                'total' => (int) ($docAgg->total ?? 0),
+                'sop' => (int) ($docAgg->sop_count ?? 0),
+                'cmpm' => (int) ($docAgg->cmpm_count ?? 0),
+                'regulasi' => (int) ($docAgg->regulasi_count ?? 0),
+                'template' => (int) ($docAgg->template_count ?? 0),
+            ];
+        }
+
+        return [
+            'r00' => $r00,
+            'transit' => $transit,
+            'specialist' => $specialist,
+            'tools' => $tools,
+            'inspection' => $inspection,
+            'documents' => $documents,
+        ];
+    }
+
+    private function getExecutiveInsights(array $stats): array
+    {
+        $pw = (array) ($stats['planning_workload'] ?? []);
+        $wo = (array) ($pw['wo'] ?? ['dja_deploy' => 0, 'dja_closed' => 0, 'dja_open' => 0, 'dja_rate' => 0, 'unplanned' => 0, 'total' => 0]);
+        $dmi = (array) ($pw['dmi'] ?? ['dja_deploy' => 0, 'dja_closed' => 0, 'dja_open' => 0, 'dja_rate' => 0, 'unplanned' => 0, 'total' => 0]);
+        $nsrdi = (array) ($pw['nsrdi'] ?? ['dja_deploy' => 0, 'dja_closed' => 0, 'dja_open' => 0, 'dja_rate' => 0, 'unplanned' => 0, 'total' => 0]);
+        $totDja = (array) ($pw['total_dja'] ?? ['deploy' => 0, 'closed' => 0, 'open' => 0, 'rate' => 0]);
+        $totUnplanned = (array) ($pw['total_unplanned'] ?? ['deploy' => 0, 'closed' => 0, 'open' => 0, 'rate' => 0]);
+        $totConsolidated = (array) ($pw['total_consolidated'] ?? ['deploy' => 0, 'closed' => 0, 'open' => 0, 'rate' => 0]);
+
+        $djaDeploy = (int) ($totDja['deploy'] ?? ($stats['dja']['total'] ?? 0));
+        $djaClosed = (int) ($totDja['closed'] ?? ($stats['dja']['closed'] ?? 0));
+        $djaOpen = (int) ($totDja['open'] ?? ($stats['dja']['open'] ?? 0));
+        $djaRate = (float) ($totDja['rate'] ?? ($stats['dja']['close_rate'] ?? 0));
+
+        $unplannedDeploy = (int) ($totUnplanned['deploy'] ?? ($stats['unplanned']['total'] ?? 0));
+        $unplannedClosed = (int) ($totUnplanned['closed'] ?? ($stats['unplanned']['closed'] ?? 0));
+        $unplannedOpen = (int) ($totUnplanned['open'] ?? ($stats['unplanned']['open'] ?? 0));
+        $unplannedRate = (float) ($totUnplanned['rate'] ?? ($stats['unplanned']['close_rate'] ?? 0));
+
+        $grandDeploy = (int) ($totConsolidated['deploy'] ?? ($djaDeploy + $unplannedDeploy));
+        $grandClosed = (int) ($totConsolidated['closed'] ?? ($djaClosed + $unplannedClosed));
+        $grandOpen = (int) ($totConsolidated['open'] ?? ($djaOpen + $unplannedOpen));
+        $grandRate = (float) ($totConsolidated['rate'] ?? ($grandDeploy > 0 ? round(($grandClosed / $grandDeploy) * 100, 1) : 0.0));
+
+        $manPower = (int) ($stats['man_power'] ?? 0);
+        $manHours = (float) ($stats['man_hours'] ?? 0);
+        $ronCount = (int) ($stats['capacity_summary']['ron_count'] ?? 0);
+        $recurringCount = count((array) ($stats['recurring_ns'] ?? []));
+
+        // Holding codes & reasons: ONLY WO & NSRDI (DMI excluded per planner requirement)
+        $openCodes = (array) ($stats['open_codes'] ?? []);
+        arsort($openCodes);
+        $topCode = ! empty($openCodes) ? (string) array_key_first($openCodes) : null;
+        $topCodeCount = $topCode ? (int) $openCodes[$topCode] : 0;
+
+        $codeDescriptions = [
+            'NS' => 'No Spare',
+            'TC' => 'Time Constraint',
+            'IRR' => 'Irregularity',
+            'MP' => 'Man Power',
+            'GSE' => 'Ground Support Equipment',
+            'WT' => 'Weather',
+            'OTHER' => 'Other',
+        ];
+
+        // Station with highest open backlog: ONLY WO & NSRDI
+        $openStations = (array) ($stats['open_stations_count'] ?? []);
+        arsort($openStations);
+        $topStation = ! empty($openStations) ? (string) array_key_first($openStations) : null;
+        $topStationCount = $topStation ? (int) $openStations[$topStation] : 0;
+
+        // Top defect category from real CBM logs
+        $topDefects = (array) ($stats['top_defects'] ?? []);
+        $topDefectName = null;
+        $topDefectCount = 0;
+        if (! empty($topDefects) && isset($topDefects[0])) {
+            $firstDef = $topDefects[0];
+            if (is_array($firstDef)) {
+                $topDefectName = (string) ($firstDef['category'] ?? '');
+                $topDefectCount = (int) ($firstDef['count'] ?? 0);
+            } elseif (is_object($firstDef)) {
+                $topDefectName = (string) ($firstDef->category ?? '');
+                $topDefectCount = (int) ($firstDef->count ?? 0);
+            }
+        }
+
+        // Operational Status Assessment based strictly on actual metrics
+        if ($djaDeploy === 0) {
+            $status = 'optimal';
+            $statusLabel = 'NO DJA';
+            $statusBadgeClass = 'cbm-insight-optimal';
+            $statusColor = '#10b981';
+            $headline = 'Tidak ada DJA aktif pada cakupan ini.';
+        } elseif ($djaRate >= 80 && $djaOpen <= 10) {
+            $status = 'optimal';
+            $statusLabel = 'ON TRACK';
+            $statusBadgeClass = 'cbm-insight-optimal';
+            $statusColor = '#10b981';
+            $headline = "Close rate DJA {$djaRate}% ({$djaClosed}/{$djaDeploy}), {$djaOpen} Open.";
+        } elseif ($djaRate >= 60 || $djaOpen <= 25) {
+            $status = 'warning';
+            $statusLabel = 'WATCH';
+            $statusBadgeClass = 'cbm-insight-warning';
+            $statusColor = '#f59e0b';
+            $headline = "Close rate DJA {$djaRate}% ({$djaClosed}/{$djaDeploy}), {$djaOpen} Open.";
+        } else {
+            $status = 'critical';
+            $statusLabel = 'BACKLOG';
+            $statusBadgeClass = 'cbm-insight-critical';
+            $statusColor = '#ef4444';
+            $headline = "Close rate DJA {$djaRate}%, {$djaOpen} dari {$djaDeploy} belum Closed.";
+        }
+
+        // 1. Workload & Performance Observations
+        $observations = [
+            "Close rate DJA <strong>{$djaRate}%</strong> ({$djaClosed} Closed dari {$djaDeploy} Deploy, {$djaOpen} Open).",
+            "Per tipe: WO <strong>{$wo['dja_rate']}%</strong> ({$wo['dja_closed']}/{$wo['dja_deploy']}), NSRDI <strong>{$nsrdi['dja_rate']}%</strong> ({$nsrdi['dja_closed']}/{$nsrdi['dja_deploy']}), DMI <strong>{$dmi['dja_rate']}%</strong> ({$dmi['dja_closed']}/{$dmi['dja_deploy']}).",
+            "Unplanned <strong>{$unplannedDeploy}</strong> ({$unplannedClosed} Closed, rate <strong>{$unplannedRate}%</strong>).",
+            "Total DJA + Unplanned <strong>{$grandDeploy}</strong> ({$grandClosed} Closed, <span style='color:#ef4444;font-weight:700;'>{$grandOpen} Open</span>, rate <strong>{$grandRate}%</strong>).",
+        ];
+        if ($manHours > 0 || $manPower > 0) {
+            $observations[] = "<strong>{$manHours} Man Hours</strong> oleh <strong>{$manPower}</strong> teknisi.";
+        } elseif ($ronCount > 0) {
+            $observations[] = "<strong>{$ronCount}</strong> A/C RON.";
+        }
+
+        // 2. Bottlenecks & Holding Items (Strictly WO & NSRDI)
+        $bottlenecks = [];
+        if ($topCode && $topCodeCount > 0) {
+            $codeDesc = e($codeDescriptions[$topCode] ?? 'Holding Code '.$topCode);
+            $safeCode = e($topCode);
+            $bottlenecks[] = "Holding code terbanyak: <strong>{$safeCode}</strong> ({$codeDesc}), <strong>{$topCodeCount}</strong> item.";
+        } else {
+            $bottlenecks[] = 'Tidak ada holding code Open di WO dan NSRDI.';
+        }
+
+        if ($topStation && $topStationCount > 0) {
+            $safeStation = e($topStation);
+            $bottlenecks[] = "Open terbanyak: <strong>Station {$safeStation}</strong> ({$topStationCount} item).";
+        } else {
+            $bottlenecks[] = 'Tidak ada backlog per station.';
+        }
+
+        if ($topDefectName && $topDefectCount > 0) {
+            $safeDefect = e($topDefectName);
+            $bottlenecks[] = "Defect terbanyak: <strong>{$safeDefect}</strong> ({$topDefectCount}).";
+        }
+
+        if ($recurringCount > 0) {
+            $bottlenecks[] = "<strong style='color:#ef4444;'>{$recurringCount} recurring No Spare</strong> dalam 30 hari.";
+        } else {
+            $bottlenecks[] = 'Tidak ada recurring No Spare.';
+        }
+
+        // 3. Operational Shift Actions: only when the data points at something to act on
+        $recommendations = [];
+
+        // High priority
+        if ($topCode === 'NS' && $topStation) {
+            $recommendations[] = [
+                'priority' => 'High',
+                'badge' => 'Material Allocation',
+                'tone' => '#ef4444',
+                'title' => "Part Expediting: Station {$topStation}",
+                'description' => "Koordinasi material NS ke Station {$topStation} untuk A/C RON.",
+            ];
+        } elseif ($topCode === 'TC' && $topStation) {
+            $recommendations[] = [
+                'priority' => 'High',
+                'badge' => 'RON Ground Time',
+                'tone' => '#ef4444',
+                'title' => "Ground Time: Station {$topStation}",
+                'description' => "Pakai ground time panjang di Station {$topStation} untuk item Code TC.",
+            ];
+        } elseif ($topStation && $topStationCount > 0) {
+            $recommendations[] = [
+                'priority' => 'High',
+                'badge' => 'Backlog Clearance',
+                'tone' => '#ef4444',
+                'title' => "Backlog: Station {$topStation}",
+                'description' => "Fokuskan shift malam di Station {$topStation} untuk {$topStationCount} Open.",
+            ];
+        }
+
+        // Medium priority
+        if ($recurringCount > 0) {
+            $recommendations[] = [
+                'priority' => 'Medium',
+                'badge' => 'Escalation',
+                'tone' => '#f59e0b',
+                'title' => 'Recurring No Spare',
+                'description' => "Eskalasi {$recurringCount} A/C recurring No Spare ke Material Planning.",
+            ];
+        } elseif ($topCode && $topCodeCount > 0) {
+            $recommendations[] = [
+                'priority' => 'Medium',
+                'badge' => 'Task Follow-up',
+                'tone' => '#f59e0b',
+                'title' => "Holding Code {$topCode} Monitoring",
+                'description' => "Follow up {$topCodeCount} item holding code {$topCode}.",
+            ];
+        }
+
+        return [
+            'status' => $status,
+            'status_label' => $statusLabel,
+            'status_badge_class' => $statusBadgeClass,
+            'status_color' => $statusColor,
+            'headline' => $headline,
+            'observations' => $observations,
+            'bottlenecks' => $bottlenecks,
+            'recommendations' => $recommendations,
+        ];
+    }
+
+    private function getAdvancedAnalytics(array $stats): array
+    {
+        $labels = $stats['trendLabels'] ?? ['H-6', 'H-5', 'H-4', 'H-3', 'H-2', 'H-1', 'Hari Ini'];
+        $trendDja = $stats['trendDja'] ?? array_fill(0, count($labels), 0);
+        $trendUnplanned = $stats['trendUnplanned'] ?? array_fill(0, count($labels), 0);
+        $trendCml = $stats['trendCmlClosed'] ?? array_fill(0, count($labels), 0);
+        $trendAc = $stats['trendAcTotal'] ?? array_fill(0, count($labels), 0);
+        $trendClosed = $stats['trendClosed'] ?? array_fill(0, count($labels), 0);
+        $targetDates = $stats['trendTargetDates'] ?? [];
+
+        // 1. Stacked Area (Daily task volume distribution)
+        $stackedArea = [
+            'labels' => $labels,
+            'dja' => $trendDja,
+            'unplanned' => $trendUnplanned,
+            'cml' => $trendCml,
+            'ac' => $trendAc,
+        ];
+
+        // 2. 100% Stacked Bar (per station)
+        $stationStats = $stats['stationStats'] ?? [];
+        $stnLabels = [];
+        $stnClosedPct = [];
+        $stnOpenPct = [];
+        $stnRaw = [];
+
+        // Filter and sort stations with real activity
+        $sortedStns = collect($stationStats)->sortByDesc(fn ($s) => (int) ($s['total'] ?? 0));
+        $activeStns = $sortedStns->filter(fn ($s) => ((int) ($s['total'] ?? 0)) > 0);
+        $topStns = ($activeStns->isNotEmpty() ? $activeStns : $sortedStns)->take(8);
+
+        foreach ($topStns as $stnCode => $stnData) {
+            $stnLabels[] = (string) $stnCode;
+            $tot = (int) ($stnData['total'] ?? 0);
+            $cls = (int) ($stnData['closed'] ?? 0);
+            $op = (int) ($stnData['open'] ?? max(0, $tot - $cls));
+            if ($tot > 0) {
+                $cRate = round(($cls / $tot) * 100, 1);
+                $oRate = round(100 - $cRate, 1);
+            } else {
+                $cRate = 0.0;
+                $oRate = 0.0;
+            }
+            $stnClosedPct[] = $cRate;
+            $stnOpenPct[] = $oRate;
+            $stnRaw[] = ['closed' => $cls, 'open' => $op, 'total' => $tot];
+        }
+
+        // 3. Stepped Area (Cumulative tasks inbound vs completed)
+        $cumInbound = [];
+        $cumClosed = [];
+        $runIn = 0;
+        $runCl = 0;
+        foreach ($labels as $idx => $lbl) {
+            $inThisDay = ($trendDja[$idx] ?? 0) + ($trendUnplanned[$idx] ?? 0);
+            $clThisDay = ($trendClosed[$idx] ?? 0) + ($trendCml[$idx] ?? 0);
+            $runIn += $inThisDay;
+            $runCl += $clThisDay;
+            $cumInbound[] = $runIn;
+            $cumClosed[] = $runCl;
+        }
+
+        // 4. Bubble Chart (Station Workload vs Real Aging Matrix)
+        $isSqlite = DB::connection()->getDriverName() === 'sqlite';
+        $dateDiffExpr = $isSqlite ? "julianday('now') - julianday(date)" : 'DATEDIFF(NOW(), date)';
+
+        $stationAgingMap = [];
+        try {
+            $stationAgingMap = $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')
+                ->where('status', 'Open')
+                ->whereNotNull('act_station')
+                ->where('act_station', '!=', '')
+                ->select('act_station as station', DB::raw("AVG({$dateDiffExpr}) as avg_days"))
+                ->groupBy('act_station')
+                ->pluck('avg_days', 'station')
+                ->all();
+        } catch (\Throwable $e) {
+            $stationAgingMap = [];
+        }
+
+        $bubbleData = [];
+        $colors = ['#3b82f6', '#10b981', '#f59e0b', '#6366f1', '#06b6d4', '#0ea5e9', '#14b8a6', '#2563eb'];
+        $i = 0;
+        foreach ($topStns as $stnCode => $stnData) {
+            $tot = (int) ($stnData['total'] ?? 0);
+            $open = (int) ($stnData['open'] ?? 0);
+            $avgAging = isset($stationAgingMap[$stnCode]) ? round((float) $stationAgingMap[$stnCode], 1) : 0.0;
+            $r = min(22, max(8, (int) round(sqrt(max(1, $tot)) * 4)));
+            $bubbleData[] = [
+                'x' => $tot,
+                'y' => $avgAging,
+                'r' => $r,
+                'station' => (string) $stnCode,
+                'open' => $open,
+                'color' => $colors[$i % count($colors)],
+            ];
+            $i++;
+        }
+
+        // 5. Radar Chart (5 Operational Pillars based on real data)
+        $djaCloseRate = (float) ($stats['dja']['close_rate'] ?? 0);
+        $unplannedCloseRate = (float) ($stats['unplanned']['close_rate'] ?? 0);
+        $acCloseRate = (float) ($stats['ac']['close_rate'] ?? 0);
+
+        // On-time SLA rate (from NSRDI overdue vs open)
+        $nsrdiOverdueCount = array_sum((array) ($stats['nsrdi_overdue'] ?? []));
+        $totalNsrdiOpen = (int) ($stats['dja']['nsrdi_open'] ?? 0) + (int) ($stats['unplanned']['nsrdi_open'] ?? 0);
+        $onTimeRate = $totalNsrdiOpen > 0
+            ? max(0.0, min(100.0, round((1 - ($nsrdiOverdueCount / max(1, $totalNsrdiOpen))) * 100, 1)))
+            : 100.0;
+
+        // Part readiness (proportion of open items NOT held for spare parts)
+        $openReasons = (array) ($stats['dja_open_reasons'] ?? []);
+        $nsHoldCount = 0;
+        foreach ($openReasons as $reasonItem) {
+            $rText = is_array($reasonItem) ? strtolower((string) ($reasonItem['reason'] ?? '')) : strtolower((string) $reasonItem);
+            if (str_contains($rText, 'spare') || str_contains($rText, 'part') || str_contains($rText, 'ns')) {
+                $nsHoldCount += is_array($reasonItem) ? (int) ($reasonItem['count'] ?? 1) : 1;
+            }
+        }
+        $totalOpenTasks = (int) ($stats['totalOpen'] ?? 0);
+        $partReadiness = $totalOpenTasks > 0
+            ? max(20.0, min(100.0, round((1 - ($nsHoldCount / max(1, $totalOpenTasks))) * 100, 1)))
+            : 100.0;
+
+        $kpiChart = null;
+        try {
+            $user = auth()->user();
+            $curYear = (int) now()->year;
+            $curMonth = (int) now()->month;
+            $stationHash = md5(json_encode($this->scope()->stations ?? []));
+            $cacheKey = "dash_kpi_scorecard_{$user?->id}_{$curYear}_{$curMonth}_{$stationHash}";
+
+            $kpiChart = Cache::remember($cacheKey, 60, function () use ($user, $curYear, $curMonth) {
+                $card = app(KpiScorecard::class)->build(
+                    $curYear,
+                    KpiScorecard::sectionsFor($user),
+                    $this->scope()->stations,
+                    $curMonth,
+                    $curMonth
+                );
+                $names = $values = $colors = $extra = [];
+                foreach ($card as $section) {
+                    foreach ($section['kpis'] as $kpi) {
+                        $now = $kpi['months'][$curMonth] ?? null;
+                        if (! $now || $now['achievement'] === null) {
+                            continue;
+                        }
+                        $names[] = $kpi['name'];
+                        $values[] = min(150, $now['achievement']);
+                        $colors[] = $now['status'] === 'HITS' ? '#34d399' : '#ef4444';
+                        $extra[] = $kpi['unit'] === 'percent' ? "{$now['value']}% / target {$kpi['target']}%" : "{$now['value']} / target {$kpi['target']}";
+                    }
+                }
+                if ($names) {
+                    return [
+                        'id' => 'ops-kpi',
+                        'title' => 'KPI Achievement',
+                        'sub' => 'pencapaian bulan ini dibanding target (100% = tercapai)',
+                        'type' => 'bar',
+                        'horizontal' => true,
+                        'labels' => $names,
+                        'percent' => true,
+                        'legend' => false,
+                        'datasets' => [['label' => 'Achievement', 'data' => $values, 'colors' => $colors, 'extra' => $extra]],
+                    ];
+                }
+
+                return null;
+            });
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        // 6. Candlestick / Turnaround Box Range (from real wo_logs man_hour)
+        $catNameMap = [
+            'HT' => 'Holding Tank / Lavatory (HT)',
+            'OP' => 'Operational Check (OP)',
+            'CBMS' => 'Cabin Inspection (CBMS)',
+            'EO' => 'Engineering Order (EO)',
+            'CBMIC' => 'Cabin Interior Check (CBMIC)',
+            'AD' => 'Airworthiness Directive (AD)',
+        ];
+
+        [$rangeFrom, $rangeTo] = $this->range();
+        $candlestick = [];
+        try {
+            $catGroups = $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')
+                ->whereDate('date', '>=', $rangeFrom)->whereDate('date', '<=', $rangeTo)
+                ->whereNotNull('wo_category')->where('wo_category', '!=', '')
+                ->where('man_hour', '>', 0)
+                ->select('wo_category', 'man_hour')->get()->groupBy('wo_category');
+
+            foreach ($catGroups->sortByDesc(fn ($g) => $g->count())->take(5) as $cat => $rows) {
+                $vals = $rows->pluck('man_hour')->map(fn ($v) => (float) $v)->sort()->values();
+                $n = $vals->count();
+                $candlestick[] = [
+                    'name' => $catNameMap[$cat] ?? (string) $cat,
+                    'jobs' => $n,
+                    'min' => round($vals->first(), 1),
+                    'q1' => round($vals->get((int) floor($n * 0.25)), 1),
+                    'median' => round($vals->get((int) floor($n * 0.5)), 1),
+                    'max' => round($vals->last(), 1),
+                ];
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        // 7. Annotated Timeline (Latest real operational records)
+        $timeline = [];
+        try {
+            // Latest CML
+            $latestCml = DB::table('cml_logs')
+                ->whereNotNull('no_doc')
+                ->select('no_doc', 'station', 'status', 'date', 'created_at')
+                ->orderByDesc('id')
+                ->take(2)
+                ->get();
+            foreach ($latestCml as $c) {
+                $timeStr = $c->created_at ? Carbon::parse($c->created_at)->format('H:i') : Carbon::parse($c->date)->format('d M');
+                $isClosed = strtolower((string) $c->status) === 'closed';
+                $stn = $c->station ?: 'CGK';
+                $timeline[] = [
+                    'timestamp' => $c->created_at ?? $c->date,
+                    'time' => $timeStr,
+                    'title' => "CML Log {$c->no_doc} ({$stn})",
+                    'category' => 'Cabin Log',
+                    'status' => $c->status ?: 'Open',
+                    'status_tone' => $isClosed ? '#10b981' : '#f59e0b',
+                    'desc' => "Pencatatan cabin defect item pada Cabin Maintenance Log di Station {$stn} berstatus ".($c->status ?: 'Open').'.',
+                ];
+            }
+
+            // Latest WO
+            $latestWo = DB::table('wo_logs')
+                ->whereNotNull('wo_number')
+                ->select('wo_number', 'wo_category', 'act_station', 'status', 'date', 'created_at')
+                ->orderByDesc('id')
+                ->take(2)
+                ->get();
+            foreach ($latestWo as $w) {
+                $timeStr = $w->created_at ? Carbon::parse($w->created_at)->format('H:i') : Carbon::parse($w->date)->format('d M');
+                $isClosed = strtolower((string) $w->status) === 'closed';
+                $stn = $w->act_station ?: 'CGK';
+                $cat = $w->wo_category ?: 'CBM';
+                $timeline[] = [
+                    'timestamp' => $w->created_at ?? $w->date,
+                    'time' => $timeStr,
+                    'title' => "Work Order {$w->wo_number} [{$cat}]",
+                    'category' => 'Work Order',
+                    'status' => $w->status ?: 'Open',
+                    'status_tone' => $isClosed ? '#10b981' : '#ef4444',
+                    'desc' => "Pelaksanaan maintenance order {$cat} di Station {$stn} berstatus ".($w->status ?: 'Open').'.',
+                ];
+            }
+
+            // Latest Aircraft Cleaning
+            $latestAc = DB::table('aircraft_cleanings')
+                ->select('aircraft_registration', 'type', 'station', 'shift', 'status', 'date', 'created_at')
+                ->orderByDesc('id')
+                ->take(2)
+                ->get();
+            foreach ($latestAc as $a) {
+                $timeStr = $a->created_at ? Carbon::parse($a->created_at)->format('H:i') : Carbon::parse($a->date)->format('d M');
+                $isClosed = strtolower((string) $a->status) === 'closed';
+                $reg = $a->aircraft_registration ?: 'Armada';
+                $stn = $a->station ?: 'CGK';
+                $timeline[] = [
+                    'timestamp' => $a->created_at ?? $a->date,
+                    'time' => $timeStr,
+                    'title' => "Cleaning {$a->type} {$reg} ({$a->shift})",
+                    'category' => 'Cleaning Sanitas',
+                    'status' => $a->status ?: 'Closed',
+                    'status_tone' => $isClosed ? '#10b981' : '#3b82f6',
+                    'desc' => "Pembersihan {$a->type} armada {$reg} di Station {$stn} pada shift {$a->shift}.",
+                ];
+            }
+        } catch (\Throwable $e) {
+            // Gracefully ignore
+        }
+
+        usort($timeline, fn ($a, $b) => strcmp((string) ($b['timestamp'] ?? ''), (string) ($a['timestamp'] ?? '')));
+        $timeline = array_slice($timeline, 0, 5);
+
+        // 8. Table Chart (Station Performance Matrix with single pre-grouped query)
+        $stnSparkMap = [];
+        if (! empty($topStns) && ! empty($targetDates)) {
+            $topCodes = array_map('strval', array_keys(is_array($topStns) ? $topStns : $topStns->all()));
+            try {
+                $firstStart = $targetDates[0][0] ?? null;
+                $lastEnd = end($targetDates)[1] ?? null;
+                if ($firstStart && $lastEnd) {
+                    $acGrouped = DB::table('aircraft_cleanings')
+                        ->whereIn('station', $topCodes)
+                        ->whereBetween('date', [$firstStart, $lastEnd])
+                        ->select('station', 'date', DB::raw('COUNT(*) as total'))
+                        ->groupBy('station', 'date')
+                        ->get();
+
+                    foreach ($acGrouped as $row) {
+                        $rowDate = substr((string) $row->date, 0, 10);
+                        foreach ($targetDates as $tIdx => $range) {
+                            if ($rowDate >= $range[0] && $rowDate <= $range[1]) {
+                                $stnSparkMap[$row->station][$tIdx] = ($stnSparkMap[$row->station][$tIdx] ?? 0) + (int) $row->total;
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Ignore and use fallback
+            }
+        }
+
+        $tableChart = [];
+        foreach ($topStns as $stnCode => $stnData) {
+            $tot = (int) ($stnData['total'] ?? 0);
+            $cls = (int) ($stnData['closed'] ?? 0);
+            $op = (int) ($stnData['open'] ?? max(0, $tot - $cls));
+            $rate = $tot > 0 ? round(($cls / $tot) * 100, 1) : 0.0;
+
+            $spark = [];
+            for ($p = 0; $p < count($targetDates); $p++) {
+                $spark[] = $stnSparkMap[$stnCode][$p] ?? 0;
+            }
+            if (array_sum($spark) === 0) {
+                $spark = array_fill(0, max(6, count($targetDates)), $cls);
+            }
+
+            $tableChart[] = [
+                'station' => (string) $stnCode,
+                'total' => $tot,
+                'closed' => $cls,
+                'open' => $op,
+                'rate' => $rate,
+                'spark' => $spark,
+                'status' => $rate >= 80 ? 'Optimal' : ($rate >= 60 ? 'Warning' : 'Kritis'),
+                'tone' => $rate >= 80 ? '#10b981' : ($rate >= 60 ? '#f59e0b' : '#ef4444'),
+            ];
+        }
+
+        // 9. Sparklines for main KPI cards (100% real trend metrics)
+        $sparkDja = $trendDja;
+        $sparkUnplanned = $trendUnplanned;
+        $sparkHours = (array) ($stats['trendManHours'] ?? []);
+        $sparkAc = $trendAc;
+
+        // 10. Heatmap (7 Days x 3 Shifts cached intensity from aircraft_cleanings)
+        $heatmapDays = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+        $heatmapShifts = ['Pagi', 'Siang', 'Malam'];
+
+        $heatmapMatrix = [];
+        try {
+            $dowExpr = $isSqlite ? "strftime('%w', date)" : 'DAYOFWEEK(date)';
+            $hmRows = $this->applyStationFilter(DB::table('aircraft_cleanings'), 'aircraft_cleanings')
+                ->whereDate('date', '>=', $rangeFrom)->whereDate('date', '<=', $rangeTo)
+                ->whereNotNull('shift')
+                ->select(DB::raw("{$dowExpr} as dow"), 'shift', DB::raw('COUNT(*) as cnt'))
+                ->groupBy('dow', 'shift')->get();
+
+            $dayMap = $isSqlite
+                ? ['1' => 'Senin', '2' => 'Selasa', '3' => 'Rabu', '4' => 'Kamis', '5' => 'Jumat', '6' => 'Sabtu', '0' => 'Minggu']
+                : ['2' => 'Senin', '3' => 'Selasa', '4' => 'Rabu', '5' => 'Kamis', '6' => 'Jumat', '7' => 'Sabtu', '1' => 'Minggu'];
+            $raw = [];
+            foreach ($heatmapDays as $d) {
+                $raw[$d] = array_fill_keys($heatmapShifts, 0);
+            }
+            foreach ($hmRows as $r) {
+                $d = $dayMap[(string) $r->dow] ?? null;
+                $sh = ucfirst(strtolower(trim((string) $r->shift)));
+                if ($d && isset($raw[$d][$sh])) {
+                    $raw[$d][$sh] += (int) $r->cnt;
+                }
+            }
+            $maxLoad = max(array_map('max', $raw));
+            if ($maxLoad > 0) {
+                foreach ($raw as $d => $cells) {
+                    $heatmapMatrix[$d] = array_values(array_map(fn ($c) => (int) round($c / $maxLoad * 100), $cells));
+                }
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return [
+            'stacked_area' => $stackedArea,
+            'stacked_bar_100' => [
+                'labels' => $stnLabels,
+                'closed' => $stnClosedPct,
+                'open' => $stnOpenPct,
+                'raw' => $stnRaw,
+            ],
+            'stepped_area' => [
+                'labels' => $labels,
+                'inbound' => $cumInbound,
+                'closed' => $cumClosed,
+            ],
+            'bubble_chart' => $bubbleData,
+            'kpi_chart' => $kpiChart,
+            'candlestick' => $candlestick,
+            'annotated_timeline' => $timeline,
+            'table_chart' => $tableChart,
+            'sparklines' => [
+                'dja' => $sparkDja,
+                'unplanned' => $sparkUnplanned,
+                'hours' => $sparkHours,
+                'ac' => $sparkAc,
+            ],
+            'heatmap' => [
+                'days' => $heatmapDays,
+                'shifts' => $heatmapShifts,
+                'matrix' => $heatmapMatrix,
+            ],
+        ];
     }
 }

@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header :title="$def['label']" :subtitle="$def['subtitle'] ?? null" accent="blue" eyebrow="Data Master" :create-label="$canManage ? 'Tambah' : null" />
+    <x-master.page-header :title="$def['label']" :subtitle="$def['subtitle'] ?? null" accent="blue" eyebrow="Master Data" :create-label="$canManage ? 'Tambah' : null" />
 
     <x-flash />
 
@@ -18,10 +18,10 @@
             <table class="mod-table">
                 <thead>
                     <tr>
-                        <th>KODE</th><th>NAMA</th>
+                        <th>KODE</th><th>NAME</th>
                         @foreach($def['fields'] as [$label])<th>{{ strtoupper($label) }}</th>@endforeach
                         <th>STATUS</th>
-                        @if($canManage)<th style="text-align:right;">AKSI</th>@endif
+                        @if($canManage)<th style="text-align:right;">ACTION</th>@endif
                     </tr>
                 </thead>
                 <tbody>

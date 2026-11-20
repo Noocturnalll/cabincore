@@ -2,8 +2,8 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">Master Data</span>
-            <h1 class="mod-title">Kategori Barang</h1>
-            <p class="mod-subtitle">Kelola data Kategori Barang untuk sistem IMS.</p>
+            <h1 class="mod-title">Item Categories</h1>
+            <p class="mod-subtitle">Master kategori barang IMS.</p>
         </div>
         
         <div class="mod-actions">
@@ -29,10 +29,10 @@
                 <thead>
                     <tr>
                         <th>Kode</th>
-                        <th>Kategori</th>
+                        <th>CATEGORY</th>
                         <th>ATA Chapter</th>
                         <th>Status</th>
-                        <th style="text-align: right;">Aksi</th>
+                        <th style="text-align: right;">Action</th>
                     </tr>
                 </thead>
                 <tbody>

@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\Attendance\AttendanceScorer;
 use App\Services\Compliance\ComplianceReport;
 use App\Services\Dja\DjaPersister;
+use App\Support\CmlKind;
 use App\Support\ExpiryStatus;
 use App\Support\PlannedLogs;
 use App\Support\TaskStation;
@@ -33,12 +34,12 @@ use Illuminate\Support\Facades\DB;
 class ModuleTiles
 {
     public const GROUPS = [
-        'production' => 'Production',
+        'production' => 'Production Operations',
         'cleaning' => 'Cleaning & LGT',
-        'flight' => 'Capacity & Movement',
+        'flight' => 'Capacity & Material Support',
         'people' => 'People & Compliance',
         'assets' => 'Asset & Inventory',
-        'system' => 'Data & Sistem',
+        'system' => 'Data & System',
     ];
 
     /**
@@ -90,16 +91,16 @@ class ModuleTiles
                 $before = $pct(...$rate($period->previous()));
 
                 return [
-                    'title' => "$label DJA", 'value' => "$done / $total", 'sub' => $p !== null ? "$p% closed" : 'belum ada deploy', 'tone' => $tone($p), 'route' => $route,
+                    'title' => "$label DJA", 'value' => "$done / $total", 'sub' => $p !== null ? "$p% closed" : 'No deploy', 'tone' => $tone($p), 'route' => $route,
                     'delta' => ($p !== null && $before !== null) ? round($p - $before, 1) : null,
                 ];
             }, $key === 'nsrdi' ? 'menu.production|menu.painting' : 'menu.production');
         }
         $add('production', 'cml', function () use ($from, $to, $station) {
-            $q = $station(DB::table('cml_logs')->where('kind', 'CML')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'station');
+            $q = $station(DB::table('cml_logs')->whereIn('kind', CmlKind::CML_CALC_KINDS)->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'station');
             $open = (clone $q)->whereRaw("LOWER(status) <> 'closed'")->count();
 
-            return ['title' => 'CML', 'value' => number_format((clone $q)->count()), 'sub' => $open ? "$open masih open" : 'semua closed', 'tone' => $open ? 'yellow' : 'green', 'route' => 'modules.cml'];
+            return ['title' => 'CML', 'value' => number_format((clone $q)->count()), 'sub' => $open ? "$open open" : 'All closed', 'tone' => $open ? 'yellow' : 'green', 'route' => 'modules.cml'];
         }, 'menu.production');
         $add('production', 'unplanned', function () use ($from, $to, $station) {
             $n = $total = 0;
@@ -109,19 +110,19 @@ class ModuleTiles
                 $n += (clone $q)->whereRaw("LOWER(status) = 'closed'")->count();
             }
 
-            return ['title' => 'Unplanned', 'value' => "$n / $total", 'sub' => 'WO + DMI + NSRDI di luar DJA', 'tone' => 'blue', 'route' => 'modules.dja'];
+            return ['title' => 'Unplanned', 'value' => "$n / $total", 'sub' => 'Non-DJA WO, DMI, NSRDI', 'tone' => 'blue', 'route' => 'modules.dja'];
         }, 'menu.production');
         $add('production', 'dja', function () use ($from, $to, $station) {
             $q = $station(DB::table('daily_job_assignments')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'station');
             $review = DB::table('dja_sync_reviews')->whereNull('decision')->where('bucket', 'review')->count();
 
-            return ['title' => 'DJA review', 'value' => number_format($review), 'sub' => number_format((clone $q)->count()).' tugas pada periode ini', 'tone' => $review ? 'yellow' : 'green', 'route' => 'modules.dja'];
+            return ['title' => 'DJA Review', 'value' => number_format($review), 'sub' => number_format((clone $q)->count()).' tasks in period', 'tone' => $review ? 'yellow' : 'green', 'route' => 'modules.dja'];
         }, 'menu.production');
         $add('production', 'leader', function () {
             $pending = LeaderReportImport::where('status', 'preview')->count();
             $last = LeaderReportImport::where('status', 'applied')->latest('applied_at')->first();
 
-            return ['title' => 'Laporan Leader', 'value' => (string) $pending, 'sub' => $pending ? 'pratinjau menunggu Terapkan' : ($last ? 'terakhir '.$last->applied_at->diffForHumans() : 'belum ada impor'), 'tone' => $pending ? 'yellow' : 'green', 'route' => 'modules.leader-report'];
+            return ['title' => 'Leader Report', 'value' => (string) $pending, 'sub' => $pending ? 'Preview awaiting apply' : ($last ? 'Latest '.$last->applied_at->diffForHumans() : 'No imports'), 'tone' => $pending ? 'yellow' : 'green', 'route' => 'modules.leader-report'];
         }, 'leader.import');
 
         // ── Insights: man hours, DBI, ageing of open work (the pivots live in reports.insights) ──
@@ -135,15 +136,15 @@ class ModuleTiles
             }
 
             return [
-                'title' => 'Man-hour CML & DBI', 'value' => number_format($hours, 1).' jam',
-                'sub' => $timed.' dari '.$jobs.' pekerjaan punya jam mulai/selesai', 'tone' => $timed === $jobs ? 'green' : 'yellow', 'route' => 'reports.insights',
+                'title' => 'Man-hour CML & DBI', 'value' => number_format($hours, 1).' hrs',
+                'sub' => $timed.' of '.$jobs.' tasks timed', 'tone' => $timed === $jobs ? 'green' : 'yellow', 'route' => 'reports.insights',
             ];
         }, 'kpi.view');
         $add('production', 'dbi', function () use ($from, $to, $station) {
             $q = $station(DB::table('cml_logs')->where('kind', 'DBI')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'station');
             $open = (clone $q)->whereRaw("LOWER(status) <> 'closed'")->count();
 
-            return ['title' => 'DBI', 'value' => number_format((clone $q)->count()), 'sub' => $open ? "$open masih open" : 'semua closed', 'tone' => $open ? 'yellow' : 'green', 'route' => 'modules.cml'];
+            return ['title' => 'DBI', 'value' => number_format((clone $q)->count()), 'sub' => $open ? "$open open" : 'All closed', 'tone' => $open ? 'yellow' : 'green', 'route' => 'modules.cml'];
         }, 'menu.production');
         $add('production', 'aging', function () use ($station) {
             $old = 0;
@@ -151,7 +152,7 @@ class ModuleTiles
                 $old += $station(DB::table($t)->whereRaw("LOWER(status) <> 'closed'")->whereDate($c, '<', now()->subDays(7)->toDateString()), TaskStation::unplannedSql())->count();
             }
 
-            return ['title' => 'Open > 7 hari', 'value' => number_format($old), 'sub' => 'WO + DMI + NSRDI belum Closed', 'tone' => $old ? 'red' : 'green', 'route' => 'reports.insights'];
+            return ['title' => 'Open > 7 Days', 'value' => number_format($old), 'sub' => 'Unresolved WO, DMI & NSRDI', 'tone' => $old ? 'red' : 'green', 'route' => 'reports.insights'];
         }, 'kpi.view');
         $add('production', 'bank', function () use ($station) {
             $banked = 0;
@@ -161,7 +162,7 @@ class ModuleTiles
                 $held += $station(DB::table($t)->where('is_submitted', false)->whereDate($t === 'nsrdi_logs' ? 'plan_date' : 'date', '<', DjaPersister::activeDate()), TaskStation::unplannedSql())->count();
             }
 
-            return ['title' => 'Daily Report (bank)', 'value' => number_format($banked), 'sub' => $held ? number_format($held).' log hari lalu belum masuk bank' : 'semua log hari lalu sudah masuk', 'tone' => $held ? 'yellow' : 'green', 'route' => 'modules.daily-report'];
+            return ['title' => 'Daily Report (Bank)', 'value' => number_format($banked), 'sub' => $held ? number_format($held).' unsubmitted logs' : 'All logs submitted', 'tone' => $held ? 'yellow' : 'green', 'route' => 'modules.daily-report'];
         }, 'menu.production|menu.painting');
         $add('production', 'painting', function () use ($from, $to, $station, $pct, $tone) {
             $q = $station(DB::table('nsrdi_logs')->where('category', 'PAINTING')->whereDate('plan_date', '>=', $from)->whereDate('plan_date', '<=', $to), TaskStation::unplannedSql());
@@ -169,7 +170,7 @@ class ModuleTiles
             $done = (clone $q)->whereRaw("LOWER(status) = 'closed'")->count();
             $p = $pct($done, $total);
 
-            return ['title' => 'NSRDI Painting', 'value' => "$done / $total", 'sub' => $p !== null ? "$p% closed" : 'belum ada data', 'tone' => $tone($p), 'route' => 'modules.painting.nsrdi'];
+            return ['title' => 'NSRDI Painting', 'value' => "$done / $total", 'sub' => $p !== null ? "$p% closed" : 'No deploy', 'tone' => $tone($p), 'route' => 'modules.painting.nsrdi'];
         }, 'menu.painting|menu.production');
         // ── Cleaning & LGT ──
         $add('cleaning', 'cleaning', function () use ($from, $to, $station) {
@@ -179,7 +180,7 @@ class ModuleTiles
 
             return [
                 'title' => 'Aircraft Cleaning', 'value' => number_format($byType->sum()),
-                'sub' => $byType->take(4)->map(fn ($n, $t) => "$t $n")->implode(' · ').($hours ? ' · '.number_format($hours, 0).' jam' : ''),
+                'sub' => $byType->take(4)->map(fn ($n, $t) => "$t $n")->implode(' · ').($hours ? ' · '.number_format($hours, 0).' hrs' : ''),
                 'tone' => 'blue', 'route' => 'modules.cleaning.hub',
             ];
         }, 'menu.cleaning');
@@ -189,37 +190,67 @@ class ModuleTiles
             $aiec = $pct($rows->where('aiec_status', 'CLOSED')->count(), $rows->whereNotNull('aiec_status')->count());
             $worst = collect([$cbm, $aiec])->filter(fn ($v) => $v !== null)->min();
 
-            return ['title' => 'Long Ground Time', 'value' => $cbm !== null ? $cbm.'%' : '–', 'sub' => 'CBM · AIEC '.($aiec !== null ? $aiec.'%' : '–').' · '.$rows->count().' pekerjaan', 'tone' => $tone($worst), 'route' => 'modules.lgt'];
+            return ['title' => 'Long Ground Time', 'value' => $cbm !== null ? $cbm.'%' : '–', 'sub' => 'CBM · AIEC '.($aiec !== null ? $aiec.'%' : '–').' · '.$rows->count().' task', 'tone' => $tone($worst), 'route' => 'modules.lgt'];
         }, 'lgt.view');
 
-        // ── Capacity & movement ──
+        // ── Capacity & material support ──
         $add('flight', 'capacity', function () use ($period, $tone) {
             $sum = app(ManHourService::class)->summary($period);
 
-            return ['title' => 'Capacity (man hours)', 'value' => $sum['utilisation'] !== null ? $sum['utilisation'].'%' : '–', 'sub' => number_format($sum['total_used'], 0).' dari '.number_format($sum['capacity']['hours'], 0).' jam', 'tone' => $tone($sum['utilisation']), 'route' => 'modules.capacity'];
+            return ['title' => 'Capacity (Man Hours)', 'value' => $sum['utilisation'] !== null ? $sum['utilisation'].'%' : '–', 'sub' => number_format($sum['total_used'], 0).' / '.number_format($sum['capacity']['hours'], 0).' hrs', 'tone' => $tone($sum['utilisation']), 'route' => 'modules.capacity'];
         }, 'menu.capacity');
-        $add('flight', 'ron', function () {
-            $today = now()->toDateString();
-            $ron = DB::table('ac_rons')->whereDate('ron_date', $today)->count();
-            $latest = DB::table('ac_rons')->max('ron_date');
+        $add('flight', 'ims_stock', function () {
+            $low = DB::table('ims_items as i')
+                ->leftJoin('ims_stocks as s', 's.item_id', '=', 'i.id')
+                ->where('i.is_active', 1)
+                ->where('i.min_stock', '>', 0)
+                ->groupBy('i.id', 'i.min_stock')
+                ->havingRaw('COALESCE(SUM(s.qty_on_hand),0) < i.min_stock')
+                ->select('i.id')
+                ->get()
+                ->count();
 
-            return ['title' => 'A/C RON', 'value' => (string) ($ron ?: DB::table('ac_rons')->whereDate('ron_date', $latest)->count()), 'sub' => $ron ? 'malam ini' : ($latest ? 'data '.substr((string) $latest, 0, 10) : 'belum ada data'), 'tone' => 'blue', 'route' => 'modules.ac-movement'];
-        }, 'menu.capacity');
-        $add('flight', 'standby', fn () => ['title' => 'A/C Standby', 'value' => (string) DB::table('ac_standbies')->count(), 'sub' => 'pesawat standby', 'tone' => 'blue', 'route' => 'modules.ac-movement'], 'menu.capacity');
-        $add('flight', 'rotation', function () {
-            $latest = DB::table('rotations')->latest('id')->first();
+            return [
+                'title' => 'IMS Stock Alert',
+                'value' => (string) $low,
+                'sub' => $low > 0 ? "{$low} items below minimum" : 'Stock levels normal',
+                'tone' => $low > 0 ? 'red' : 'green',
+                'route' => 'ims.catalog',
+            ];
+        }, 'menu.inventory|menu.capacity');
+        $add('flight', 'ims_pending', function () {
+            $pending = DB::table('ims_transactions')->where('status', 'pending_approval')->count();
 
-            return ['title' => 'Aircraft Rotation', 'value' => (string) DB::table('rotations')->count(), 'sub' => $latest ? 'terbaru: '.mb_substr((string) $latest->title, 0, 30) : 'belum ada rotasi', 'tone' => 'none', 'route' => 'modules.aircraft-rotation'];
-        }, 'menu.capacity');
+            return [
+                'title' => 'IMS Pending Requests',
+                'value' => (string) $pending,
+                'sub' => $pending > 0 ? "{$pending} awaiting approval" : 'No pending approvals',
+                'tone' => $pending > 0 ? 'yellow' : 'green',
+                'route' => 'ims.approvals',
+            ];
+        }, 'menu.inventory|menu.capacity');
+        $add('flight', 'ims_repair', function () {
+            $waiting = DB::table('ims_repair_waiting')->whereNull('deleted_at')->count();
+            $inProgress = DB::table('ims_repair_in_progress')->whereNull('deleted_at')->count();
+            $totalRepair = $waiting + $inProgress;
+
+            return [
+                'title' => 'IMS In-Repair',
+                'value' => (string) $totalRepair,
+                'sub' => $totalRepair > 0 ? "{$waiting} waiting · {$inProgress} in progress" : 'No units in repair',
+                'tone' => $totalRepair > 0 ? 'blue' : 'green',
+                'route' => 'ims.repairs',
+            ];
+        }, 'menu.inventory|menu.capacity');
         $add('flight', 'ict', function () {
             $open = DB::table('ict_findings')->whereRaw("LOWER(status) <> 'closed'")->count();
 
-            return ['title' => 'ICT Findings', 'value' => (string) $open, 'sub' => 'masih open dari '.DB::table('ict_findings')->count(), 'tone' => $open ? 'yellow' : 'green', 'route' => 'modules.ict-pi'];
+            return ['title' => 'ICT Findings', 'value' => (string) $open, 'sub' => "{$open} open of ".DB::table('ict_findings')->count().' total', 'tone' => $open ? 'yellow' : 'green', 'route' => 'modules.inspection.ict-findings'];
         }, 'menu.ict');
         $add('flight', 'overdue', function () {
             $open = DB::table('nsrdi_overdues')->whereNull('closed_at')->count();
 
-            return ['title' => 'NSRDI overdue', 'value' => (string) $open, 'sub' => 'belum closed', 'tone' => $open ? 'red' : 'green', 'route' => 'modules.nsrdi-overdue'];
+            return ['title' => 'NSRDI Overdue', 'value' => (string) $open, 'sub' => $open ? "{$open} unresolved" : 'All closed', 'tone' => $open ? 'red' : 'green', 'route' => 'modules.nsrdi-overdue'];
         }, 'menu.nsrdi');
         $add('flight', 'stretcher', function () {
             $inUse = DB::table('stretchers')->where('status', 'IN_USE')->count();
@@ -229,7 +260,7 @@ class ModuleTiles
             return [
                 'title' => 'Stretcher Medevac',
                 'value' => (string) ($inUse + $requested),
-                'sub' => $requested ? "$requested request · $inUse in use dari $total unit" : "$inUse in use dari $total unit",
+                'sub' => $requested ? "$requested requested · $inUse / $total in use" : "$inUse / $total units in use",
                 'tone' => ($inUse || $requested) ? 'yellow' : 'green',
                 'route' => 'modules.stretcher.index',
             ];
@@ -239,7 +270,7 @@ class ModuleTiles
         $add('people', 'compliance', function () use ($period, $stations, $tone) {
             $r = app(ComplianceReport::class)->build($period->from, $period->to, $stations)['total'];
 
-            return ['title' => 'Briefing · Attlist · 5R', 'value' => $r['percent'] !== null ? $r['percent'].'%' : '–', 'sub' => "{$r['complete']} dari {$r['expected']} laporan lengkap", 'tone' => $tone($r['percent']), 'route' => 'compliance.daily'];
+            return ['title' => 'Briefing · Attlist · 5R', 'value' => $r['percent'] !== null ? $r['percent'].'%' : '–', 'sub' => "{$r['complete']} / {$r['expected']} reports complete", 'tone' => $tone($r['percent']), 'route' => 'compliance.daily'];
         }, 'compliance.view');
         $add('people', 'accuracy', function () use ($from, $to, $station, $tone) {
             $q = $station(DB::table('document_accuracy')->whereDate('work_date', '>=', $from)->whereDate('work_date', '<=', $to), 'station');
@@ -247,14 +278,14 @@ class ModuleTiles
             $miss = (int) (clone $q)->selectRaw('COALESCE(SUM(cml_missed + nsrdi_missed),0) n')->value('n');
             $p = $rep ? round(($rep - $miss) / $rep * 100, 1) : null;
 
-            return ['title' => 'Document Accuracy', 'value' => $p !== null ? $p.'%' : '–', 'sub' => $miss ? "$miss dokumen terlewat" : 'tidak ada yang terlewat', 'tone' => $tone($p), 'route' => 'reports.document-accuracy'];
+            return ['title' => 'Document Accuracy', 'value' => $p !== null ? $p.'%' : '–', 'sub' => $miss ? "$miss missed documents" : 'All documented', 'tone' => $tone($p), 'route' => 'reports.document-accuracy'];
         }, 'kpi.view');
         $add('people', 'attendance', function () use ($period, $stations) {
             $r = app(AttendanceScorer::class)->build($period->from->copy()->startOfMonth(), $period->from->copy()->endOfMonth(), $stations);
             $s = $r['summary'];
             $attention = ($s['flags']['sering_terlambat'] ?? 0) + ($s['flags']['banyak_sakit'] ?? 0) + ($s['flags']['banyak_cuti'] ?? 0) + ($s['flags']['alpa'] ?? 0);
 
-            return ['title' => 'Presensi & Disiplin', 'value' => (string) $attention, 'sub' => 'perlu perhatian · '.($s['flags']['rajin'] ?? 0).' rajin · '.$s['people'].' karyawan', 'tone' => $attention ? 'yellow' : 'green', 'route' => 'attendance.index'];
+            return ['title' => 'Attendance & Discipline', 'value' => (string) $attention, 'sub' => $attention ? "$attention attention · {$s['people']} employees" : "Normal · {$s['people']} employees", 'tone' => $attention ? 'yellow' : 'green', 'route' => 'attendance.index'];
         }, 'attendance.view');
         $add('people', 'employees', function () use ($stations) {
             $e = Employee::query()->when($stations, fn ($q) => $q->whereIn('station', $stations))->get();
@@ -263,7 +294,7 @@ class ModuleTiles
             $pas = RegistryRecord::where('module', 'pas')->whereNotNull('due_date')->get()->filter(fn ($r) => in_array($r->expiryStatus(), [ExpiryStatus::YELLOW, ExpiryStatus::RED, ExpiryStatus::EXPIRED], true))->count();
             $total = $contract + $passport + $pas;
 
-            return ['title' => 'Karyawan', 'value' => number_format($e->count()), 'sub' => $total ? "$contract kontrak · $passport paspor · $pas PAS segera habis" : 'tidak ada dokumen mendekati habis', 'tone' => $total ? 'yellow' : 'green', 'route' => 'hr.employees'];
+            return ['title' => 'Employees & Documents', 'value' => number_format($e->count()), 'sub' => $total ? "$contract contract · $passport passport · $pas PAS expiring" : 'All documents valid', 'tone' => $total ? 'yellow' : 'green', 'route' => 'hr.employees'];
         }, 'hr.view');
         $add('people', 'training', function () use ($stations) {
             $q = EmployeeTraining::query()->when($stations, fn ($sq) => $sq->whereIn('station', $stations));
@@ -275,11 +306,11 @@ class ModuleTiles
             $attn = $expired + $expiring;
 
             return [
-                'title' => 'Training & Kualifikasi',
+                'title' => 'Training & Qualification',
                 'value' => $rate !== null ? "{$rate}%" : '–',
                 'sub' => $attn > 0
-                    ? "{$expired} expired · {$expiring} segera habis"
-                    : ($total > 0 ? "{$valid} dari {$total} valid" : 'belum ada data'),
+                    ? "{$expired} expired · {$expiring} expiring"
+                    : ($total > 0 ? "{$valid} of {$total} valid" : 'No data'),
                 'tone' => $expired > 0 ? 'red' : ($expiring > 0 ? 'yellow' : ($total > 0 ? 'green' : 'none')),
                 'route' => 'hr.training',
             ];
@@ -292,18 +323,16 @@ class ModuleTiles
             $late = $out->filter(fn ($a) => $a->isOverdue())->count();
             $available = $assets->sum(fn ($a) => $a->unitsAvailable((int) $out->where('asset_id', $a->id)->sum('qty')));
 
-            return ['title' => 'Data Asset', 'value' => number_format($available), 'sub' => 'unit tersedia dari '.number_format($assets->sum('qty_total')).($late ? " · $late lewat jatuh tempo" : ''), 'tone' => $late ? 'red' : 'green', 'route' => 'assets.index'];
+            return ['title' => 'Asset Management', 'value' => number_format($available), 'sub' => number_format($available).' / '.number_format($assets->sum('qty_total')).' available'.($late ? " · $late overdue" : ''), 'tone' => $late ? 'red' : 'green', 'route' => 'assets.index'];
         }, 'asset.view');
         $add('assets', 'ims', function () {
-            $pending = DB::table('ims_transactions')->where('status', 'pending_approval')->count();
-            $repair = DB::table('ims_repair_waiting')->whereNull('deleted_at')->count() + DB::table('ims_repair_in_progress')->whereNull('deleted_at')->count();
-            $low = DB::table('ims_items as i')->leftJoin('ims_stocks as s', 's.item_id', '=', 'i.id')->where('i.is_active', 1)->where('i.min_stock', '>', 0)
-                ->groupBy('i.id', 'i.min_stock')->havingRaw('COALESCE(SUM(s.qty_on_hand),0) < i.min_stock')->select('i.id')->get()->count();
+            $items = DB::table('ims_items')->where('is_active', 1)->count();
+            $totalQty = (float) DB::table('ims_stocks')->sum('qty_on_hand');
 
-            return ['title' => 'Inventory (IMS)', 'value' => (string) $pending, 'sub' => "menunggu approval · $repair di repair · $low di bawah stok minimum", 'tone' => ($pending || $low) ? 'yellow' : 'green', 'route' => 'ims.catalog'];
+            return ['title' => 'Inventory (IMS)', 'value' => number_format($items), 'sub' => number_format($totalQty).' warehouse stock units', 'tone' => 'none', 'route' => 'ims.catalog'];
         }, 'menu.inventory');
-        $add('assets', 'documents', fn () => ['title' => 'Pusat Dokumen', 'value' => number_format(Document::count()), 'sub' => 'CMPM, SOP, template, regulasi', 'tone' => 'none', 'route' => 'documents.index']);
-        $add('assets', 'aircraft', fn () => ['title' => 'Master pesawat', 'value' => number_format(Aircraft::count()), 'sub' => number_format(Aircraft::whereNotNull('wg')->count()).' sudah punya WG', 'tone' => 'none', 'route' => 'master.aircraft']);
+        $add('assets', 'documents', fn () => ['title' => 'Document Center', 'value' => number_format(Document::count()), 'sub' => 'CMPM, SOP, templates, regulations', 'tone' => 'none', 'route' => 'documents.index']);
+        $add('assets', 'aircraft', fn () => ['title' => 'Aircraft Master', 'value' => number_format(Aircraft::count()), 'sub' => number_format(Aircraft::whereNotNull('wg')->count()).' assigned to WG', 'tone' => 'none', 'route' => 'master.aircraft']);
 
         // ── Data & system ──
         $add('system', 'synclog', function () use ($user) {
@@ -313,7 +342,7 @@ class ModuleTiles
             $open = SheetSyncLog::whereIn('event', ['failed', 'conflict'])->whereNull('resolved_at')->count();
             $healed = SheetSyncLog::where('event', 'healed')->where('resolved_at', '>=', now()->subDay())->count();
 
-            return ['title' => 'Sinkron GSS', 'value' => (string) $open, 'sub' => $open ? 'konflik / gagal tulis perlu dilihat' : ($healed ? "$healed pulih otomatis hari ini" : 'semua normal'), 'tone' => $open ? 'yellow' : 'green', 'route' => 'sync.log'];
+            return ['title' => 'GSS Sync', 'value' => (string) $open, 'sub' => $open ? 'Conflicts / write failures pending' : ($healed ? "$healed healed today" : 'All normal'), 'tone' => $open ? 'yellow' : 'green', 'route' => 'sync.log'];
         });
         $add('system', 'sources', function () {
             $keys = collect(config('sources.sources'))->filter(fn ($s) => isset($s['handler']))->keys();
@@ -322,7 +351,7 @@ class ModuleTiles
             $never = $keys->count() - $rows->whereNotNull('last_synced_at')->count();
             $oldest = $rows->whereNotNull('last_synced_at')->min('last_synced_at');
 
-            return ['title' => 'Sumber Data', 'value' => $failed ? "$failed gagal" : 'Sehat', 'sub' => $never ? "$never sumber belum pernah disinkron" : ($oldest ? 'terlama '.Carbon::parse($oldest)->diffForHumans() : ''), 'tone' => $failed ? 'red' : ($never ? 'yellow' : 'green'), 'route' => 'sources.index'];
+            return ['title' => 'Data Sources', 'value' => $failed ? "$failed failed" : 'Healthy', 'sub' => $never ? "$never unsynced sources" : ($oldest ? 'Oldest '.Carbon::parse($oldest)->diffForHumans() : 'All synced'), 'tone' => $failed ? 'red' : ($never ? 'yellow' : 'green'), 'route' => 'sources.index'];
         }, 'sources.view');
 
         return collect(self::GROUPS)->mapWithKeys(fn ($label, $g) => [$g => $tiles[$g] ?? []])->filter()->all();

@@ -2,8 +2,8 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">Master Data</span>
-            <h1 class="mod-title">Data Supplier</h1>
-            <p class="mod-subtitle">Kelola data Data Supplier untuk sistem IMS.</p>
+            <h1 class="mod-title">Suppliers</h1>
+            <p class="mod-subtitle">Master supplier IMS.</p>
         </div>
         
         <div class="mod-actions">
@@ -33,7 +33,7 @@
                         <th>Kontak</th>
                         <th>Telepon</th>
                         <th>Status</th>
-                        <th style="text-align: right;">Aksi</th>
+                        <th style="text-align: right;">Action</th>
                     </tr>
                 </thead>
                 <tbody>

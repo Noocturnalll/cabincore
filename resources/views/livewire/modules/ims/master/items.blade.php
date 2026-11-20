@@ -2,8 +2,8 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">Master Data</span>
-            <h1 class="mod-title">Data Barang (Items)</h1>
-            <p class="mod-subtitle">Kelola database spare part, tools, dan barang lainnya untuk sistem IMS.</p>
+            <h1 class="mod-title">Items</h1>
+            <p class="mod-subtitle">Master spare part, tools, dan barang IMS.</p>
         </div>
         
         <div class="mod-actions">
@@ -29,11 +29,11 @@
                 <thead>
                     <tr>
                         <th>Part Number</th>
-                        <th>Nama Barang</th>
-                        <th>Kategori</th>
+                        <th>Item Name</th>
+                        <th>CATEGORY</th>
                         <th>Satuan</th>
                         <th>Status</th>
-                        <th style="text-align: right;">Aksi</th>
+                        <th style="text-align: right;">Action</th>
                     </tr>
                 </thead>
                 <tbody>

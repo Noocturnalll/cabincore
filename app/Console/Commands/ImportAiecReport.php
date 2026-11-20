@@ -32,7 +32,7 @@ class ImportAiecReport extends Command
 
         $this->info(($this->option('dry-run') ? '[DRY RUN] ' : '').'Selesai.');
         foreach ($stats['sheets'] as $sheet => $n) {
-            $this->line("  sheet {$sheet}: {$n} pekerjaan");
+            $this->line("  sheet {$sheet}: {$n} task");
         }
         $this->line("tersimpan: {$stats['saved']}   periode: {$stats['from']} .. {$stats['to']}");
         if ($stats['skipped']) {

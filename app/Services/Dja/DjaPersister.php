@@ -3,6 +3,7 @@
 namespace App\Services\Dja;
 
 use App\Models\DailyJobAssignment;
+use App\Models\DjaSyncReview;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\WoLog;
@@ -43,6 +44,71 @@ class DjaPersister
         }
 
         return 'AUTO-'.strtoupper(substr(md5($mapped['tab'].'|'.$mapped['ac_reg'].'|'.$mapped['description']), 0, 12));
+    }
+
+    /**
+     * Auto-Recovery: If a document (WO / DMI / NSRDI) exists in DJA R01 (`dja_sync_reviews`)
+     * because it was unchecked/forgotten the night before, and the morning report says it is Closed,
+     * automatically pull/promote it into `DailyJobAssignment` and its planned log.
+     */
+    public function promoteFromReviewIfClosed(string $kind, string $docNo, string $status): ?DailyJobAssignment
+    {
+        if (strcasecmp(trim($status), 'Closed') !== 0) {
+            return null;
+        }
+
+        $cleanDoc = trim($docNo);
+        if ($cleanDoc === '') {
+            return null;
+        }
+
+        $normKind = strtolower(trim($kind));
+        $review = DjaSyncReview::where('kind', $normKind)
+            ->whereRaw('UPPER(TRIM(task_id)) = ?', [strtoupper($cleanDoc)])
+            ->orderByDesc('last_seen_at')
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $review || empty($review->payload) || ! is_array($review->payload)) {
+            return null;
+        }
+
+        $payload = $review->payload;
+        $payload['kind'] = $payload['kind'] ?? $normKind;
+        $payload['task_id'] = $payload['task_id'] ?? $review->task_id;
+        $payload['ac_reg'] = $payload['ac_reg'] ?? $review->aircraft_registration;
+        $payload['description'] = $payload['description'] ?? $review->description;
+        $payload['job_type'] = $payload['job_type'] ?? match ($normKind) {
+            'wo' => 'R01/WO',
+            'dmi' => 'DMI',
+            'nsrdi' => 'AOC/NSRDI',
+            default => 'R01/WO',
+        };
+        $payload['log'] = ($payload['log'] ?? []) + [
+            'aircraft_registration' => $payload['ac_reg'],
+            'description' => $payload['description'],
+            match ($normKind) {
+                'wo' => 'wo_number',
+                'dmi' => 'dmi_number',
+                'nsrdi' => 'nsrdi_number',
+                default => 'wo_number',
+            } => $review->task_id,
+        ];
+
+        $this->store($payload, $review->spreadsheet_id);
+
+        $review->update([
+            'decision' => 'accepted',
+            'rule' => 'auto.morning_closed',
+            'reason' => 'Otomatis ditarik ke DJA karena dilaporkan Closed pada laporan pagi.',
+            'decided_at' => now(),
+        ]);
+
+        if (in_array($normKind, ['wo', 'dmi'], true) && ! empty($review->description)) {
+            app(ClassificationMemory::class)->remember($normKind, $review->ata, $review->description, ClassificationMemory::CBM);
+        }
+
+        return DailyJobAssignment::where('task_id', $review->task_id)->latest('id')->first();
     }
 
     /**

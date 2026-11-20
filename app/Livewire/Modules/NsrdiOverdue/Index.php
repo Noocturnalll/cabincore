@@ -44,6 +44,12 @@ class Index extends Component
 
     public $filterOperator = '';
 
+    public $filterMonthDue = '';
+
+    public $filterStatusFinal = '';
+
+    public bool $showPivotMatrix = true;
+
     public $sortBy = 'due_date_asc';
 
     // IMS Integration State
@@ -76,12 +82,41 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function togglePivotMatrix(): void
+    {
+        $this->showPivotMatrix = ! $this->showPivotMatrix;
+    }
+
+    public function filterByPivot(string $type, string $aoc, string $value): void
+    {
+        if ($aoc !== 'GRAND TOTAL' && $aoc !== 'TOTAL' && $aoc !== 'OTHER') {
+            $this->filterOperator = $aoc;
+        }
+        if ($type === 'month') {
+            $this->filterMonthDue = $value !== 'Total' ? $value : '';
+        } elseif ($type === 'status') {
+            $this->filterStatusFinal = $value !== 'Total' ? $value : '';
+        }
+        $this->activeTab = 'open';
+        $this->resetPage();
+    }
+
     public function updatingSearch()
     {
         $this->resetPage();
     }
 
     public function updatingFilterOperator()
+    {
+        $this->resetPage();
+    }
+
+    public function updatingFilterMonthDue()
+    {
+        $this->resetPage();
+    }
+
+    public function updatingFilterStatusFinal()
     {
         $this->resetPage();
     }
@@ -314,8 +349,8 @@ class Index extends Component
     public function render()
     {
         $openCount = NsrdiOverdue::whereRaw('LOWER(status) != ?', ['closed'])->count();
-        $closedCount = NsrdiOverdue::whereRaw('LOWER(status) = ?', ['closed'])->count();
-        $allCount = NsrdiOverdue::count();
+        $closedCount = NsrdiOverdue::visibleInTable()->whereRaw('LOWER(status) = ?', ['closed'])->count();
+        $allCount = NsrdiOverdue::visibleInTable()->count();
 
         // Count yang lewat due date (overdue) dan masih status open
         $overduePassCount = NsrdiOverdue::whereRaw('LOWER(status) != ?', ['closed'])
@@ -330,7 +365,109 @@ class Index extends Component
             ->sort()
             ->values();
 
-        $query = NsrdiOverdue::query();
+        $availableMonthDues = NsrdiOverdue::whereNotNull('month_due')
+            ->where('month_due', '!=', '')
+            ->distinct()
+            ->orderBy('month_due')
+            ->pluck('month_due')
+            ->values();
+
+        $availableStatusFinals = NsrdiOverdue::whereNotNull('status_final')
+            ->where('status_final', '!=', '')
+            ->distinct()
+            ->orderBy('status_final')
+            ->pluck('status_final')
+            ->values();
+
+        // ── Sheet1 Pivot Calculation: Active Open Overdue distribution (SQL Aggregated) ──
+        $pivotMonthCols = ['10. OCT', '11. NOV', '12. DEC', 'X1. JAN'];
+        foreach ($availableMonthDues as $md) {
+            if (! in_array($md, $pivotMonthCols, true)) {
+                $pivotMonthCols[] = $md;
+            }
+        }
+
+        $pivotStatusCols = ['WAITING PARTS PMA', 'WAITING PARTS PO/RO', 'WAITING PERFORM'];
+        foreach ($availableStatusFinals as $sf) {
+            $upperSf = strtoupper(trim((string) $sf));
+            if (! in_array($upperSf, $pivotStatusCols, true) && $upperSf !== '') {
+                $pivotStatusCols[] = $upperSf;
+            }
+        }
+
+        $standardAocs = ['JT', 'ID', 'IU', 'IW'];
+
+        // 1. Pivot Month-Due Matrix (Count of Open Overdue by Month)
+        $monthMatrix = [];
+        $monthColTotals = array_fill_keys($pivotMonthCols, 0);
+        foreach ($standardAocs as $aoc) {
+            $monthMatrix[$aoc] = array_fill_keys($pivotMonthCols, 0);
+            $monthMatrix[$aoc]['total'] = 0;
+        }
+        $monthGrandTotal = 0;
+
+        $monthAggRows = NsrdiOverdue::whereRaw('LOWER(status) != ?', ['closed'])
+            ->whereNotNull('month_due')
+            ->where('month_due', '!=', '')
+            ->selectRaw('operator, month_due, COUNT(*) as cnt')
+            ->groupBy('operator', 'month_due')
+            ->get();
+
+        foreach ($monthAggRows as $row) {
+            $aoc = strtoupper(trim((string) $row->operator));
+            if (! in_array($aoc, $standardAocs, true)) {
+                $aoc = 'OTHER';
+                if (! isset($monthMatrix['OTHER'])) {
+                    $monthMatrix['OTHER'] = array_fill_keys($pivotMonthCols, 0);
+                    $monthMatrix['OTHER']['total'] = 0;
+                }
+            }
+            $md = trim((string) $row->month_due);
+            $cnt = (int) $row->cnt;
+            if ($md && isset($monthMatrix[$aoc][$md])) {
+                $monthMatrix[$aoc][$md] += $cnt;
+                $monthMatrix[$aoc]['total'] += $cnt;
+                $monthColTotals[$md] += $cnt;
+                $monthGrandTotal += $cnt;
+            }
+        }
+
+        // 2. Pivot Status-Final Matrix (Count by Holding/Action Category)
+        $statusMatrix = [];
+        $statusColTotals = array_fill_keys($pivotStatusCols, 0);
+        foreach ($standardAocs as $aoc) {
+            $statusMatrix[$aoc] = array_fill_keys($pivotStatusCols, 0);
+            $statusMatrix[$aoc]['total'] = 0;
+        }
+        $statusGrandTotal = 0;
+
+        $statusAggRows = NsrdiOverdue::whereRaw('LOWER(status) != ?', ['closed'])
+            ->whereNotNull('status_final')
+            ->where('status_final', '!=', '')
+            ->selectRaw('operator, status_final, COUNT(*) as cnt')
+            ->groupBy('operator', 'status_final')
+            ->get();
+
+        foreach ($statusAggRows as $row) {
+            $aoc = strtoupper(trim((string) $row->operator));
+            if (! in_array($aoc, $standardAocs, true)) {
+                $aoc = 'OTHER';
+                if (! isset($statusMatrix['OTHER'])) {
+                    $statusMatrix['OTHER'] = array_fill_keys($pivotStatusCols, 0);
+                    $statusMatrix['OTHER']['total'] = 0;
+                }
+            }
+            $sf = strtoupper(trim((string) $row->status_final));
+            $cnt = (int) $row->cnt;
+            if ($sf && isset($statusMatrix[$aoc][$sf])) {
+                $statusMatrix[$aoc][$sf] += $cnt;
+                $statusMatrix[$aoc]['total'] += $cnt;
+                $statusColTotals[$sf] += $cnt;
+                $statusGrandTotal += $cnt;
+            }
+        }
+
+        $query = NsrdiOverdue::visibleInTable();
 
         if ($this->activeTab === 'open') {
             $query->whereRaw('LOWER(status) != ?', ['closed']);
@@ -340,6 +477,14 @@ class Index extends Component
 
         if ($this->filterOperator) {
             $query->where('operator', $this->filterOperator);
+        }
+
+        if ($this->filterMonthDue) {
+            $query->where('month_due', $this->filterMonthDue);
+        }
+
+        if ($this->filterStatusFinal) {
+            $query->where('status_final', $this->filterStatusFinal);
         }
 
         if ($this->search) {
@@ -385,6 +530,17 @@ class Index extends Component
             'allCount' => $allCount,
             'overduePassCount' => $overduePassCount,
             'operators' => $operators,
+            'availableMonthDues' => $availableMonthDues,
+            'availableStatusFinals' => $availableStatusFinals,
+            'monthMatrix' => $monthMatrix,
+            'monthColTotals' => $monthColTotals,
+            'monthGrandTotal' => $monthGrandTotal,
+            'pivotMonthCols' => $pivotMonthCols,
+            'statusMatrix' => $statusMatrix,
+            'statusColTotals' => $statusColTotals,
+            'statusGrandTotal' => $statusGrandTotal,
+            'pivotStatusCols' => $pivotStatusCols,
+            'standardAocs' => $standardAocs,
         ])->layout('components.layouts.app', ['title' => 'NSRDI Overdue']);
     }
 }

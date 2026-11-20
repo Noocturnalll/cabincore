@@ -8,14 +8,15 @@
     <link rel="icon" type="image/png" href="{{ asset('images/lion-logo.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet">
     @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     @endif
     @livewireStyles
     @stack('styles')
     <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: none !important; -ms-overflow-style: none !important; }
+    *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
     :root {
         --g-bg:      #0a0e1a;
         --g-card:    rgba(15,20,35,.90);
@@ -24,12 +25,13 @@
         --g-muted:   rgba(255,255,255,.50);
         --g-input:   rgba(255,255,255,.07);
         --g-input-b: rgba(255,255,255,.12);
-        --g-blue:    #3b82f6;
-        --g-indigo:  #6366f1;
-        --g-purple:  #a78bfa;
+        --g-blue:    #5B7FFF;
+        --g-indigo:  #38366B;
+        --g-purple:  #DAD9FB;
     }
     html, body { height: 100%; }
-    body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--g-bg); color: var(--g-text); display: flex; min-height: 100vh; overflow-x: hidden; }
+    body { font-family: 'Helvetica Neue', Helvetica, Arial, -apple-system, BlinkMacSystemFont, sans-serif; background: var(--g-bg); color: var(--g-text); display: flex; min-height: 100vh; overflow-x: hidden; }
+    h1, h2, h3, .g-brand-name { font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif; }
     .g-bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
     .g-bg::before { content:''; position:absolute; width:50rem; height:50rem; background:radial-gradient(circle,rgba(99,102,241,.18) 0%,transparent 65%); top:-200px; left:-200px; animation:g-float 12s ease-in-out infinite; }
     .g-bg::after  { content:''; position:absolute; width:43.75rem; height:43.75rem; background:radial-gradient(circle,rgba(59,130,246,.14) 0%,transparent 65%); bottom:-200px; right:-150px; animation:g-float 16s ease-in-out infinite reverse; }

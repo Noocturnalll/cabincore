@@ -10,6 +10,8 @@ class SyncSetting extends Model
 
     public const Dja = 'dja';
 
+    public const DjaR00 = 'dja_r00';
+
     public const Cleaning = 'cleaning';
 
     protected $fillable = [

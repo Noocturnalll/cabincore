@@ -21,7 +21,7 @@
 
     <div class="kd-skel" aria-hidden="true"></div>
 
-    <x-master.page-header title="Long Ground Time" subtitle="Alur: Admin COD membuat draft pesawat LGT (station, STA, STD), lalu tim Finishing, CBM dan AIEC mengisi pekerjaannya. Hasilnya (closed / batal) masuk ke LGT Monitoring." accent="blue" eyebrow="Production" :create-label="$canManage ? 'Tambah LGT' : ($canPlan ? 'Buat Draft LGT' : null)" />
+    <x-master.page-header title="Long Ground Time" subtitle="Draft awal jadwal LGT dibuat oleh COD (A/C Reg, Station, STA, STD, Durasi Ground Time). Team Supporting menginput laporan pekerjaan dari AIEC & CBM (laporan via WhatsApp)." accent="blue" eyebrow="Production" :create-label="$canManage ? 'Tambah LGT' : ($canPlan ? 'Buat Draft LGT' : null)" />
 
     <x-flash />
 
@@ -38,24 +38,24 @@
         <div class="kd-group">
             @if($seesAll)
                 <select wire:model.live="station" aria-label="Station">
-                    <option value="">Semua station</option>
+                    <option value="">All stations</option>
                     @foreach($stations as $s)<option value="{{ $s }}">{{ $s }}</option>@endforeach
                 </select>
             @else
                 <span class="kd-sub">Station {{ $ownStation ?? 'semua' }}</span>
             @endif
             <select wire:model.live="statusFilter" aria-label="Status">
-                <option value="">Semua status</option>
+                <option value="">All status</option>
                 @foreach($statuses as $s)<option value="{{ $s }}">{{ $s }}</option>@endforeach
             </select>
             <button type="button" wire:click="exportExcel" class="kd-act-btn" style="background:#107c41;color:#fff;border-color:#107c41;padding:.4rem .8rem;border-radius:6px;font-size:.8rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;" title="Unduh data LGT dengan rekapitulasi sheet Pivot Excel">
-                <span>📊</span> Ekspor Excel (Pivot)
+                Ekspor Excel (Pivot)
             </button>
         </div>
     </div>
 
     <div class="kd-cards">
-        <div class="kd-card" style="--tone: {{ $tones['blue'] }}"><div class="t">Pesawat LGT</div><div class="v">{{ $summary['aircraft'] }}</div><div class="s">{{ $summary['tasks'] }} pekerjaan</div></div>
+        <div class="kd-card" style="--tone: {{ $tones['blue'] }}"><div class="t">A/C LGT</div><div class="v">{{ $summary['aircraft'] }}</div><div class="s">{{ $summary['tasks'] }} task</div></div>
         <div class="kd-card" style="--tone: {{ $tones[$st($summary['cbm'])] }}"><div class="t">CBM terlaksana</div><div class="v">{{ $summary['cbm'] !== null ? $summary['cbm'].'%' : '–' }}</div></div>
         <div class="kd-card" style="--tone: {{ $tones[$st($summary['aiec'])] }}"><div class="t">AIEC terlaksana</div><div class="v">{{ $summary['aiec'] !== null ? $summary['aiec'].'%' : '–' }}</div></div>
         <div class="kd-card" style="--tone: {{ $summary['open'] ? $tones['yellow'] : $tones['none'] }}"><div class="t">Masih open</div><div class="v">{{ $summary['open'] }}</div><div class="s">{{ $summary['cancel'] }} batal</div></div>
@@ -64,13 +64,13 @@
     <section class="kd-panel">
         <div class="kd-wrap">
             @if($rows->isEmpty())
-                <div class="kd-empty">Belum ada LGT pada tanggal ini.<br><span class="kd-sub">{{ $canManage || $canPlan ? 'Klik tombol di kanan atas untuk mendata pesawat LGT.' : 'Data diisi oleh yang menyusun rencana LGT.' }}</span></div>
+                <div class="kd-empty">Belum ada LGT pada tanggal ini.<br><span class="kd-sub">{{ $canManage || $canPlan ? 'Klik tombol di kanan atas untuk mendata A/C LGT.' : 'Data diisi oleh yang menyusun rencana LGT.' }}</span></div>
             @else
                 <table class="kd-table lg-table">
                     <thead>
                         <tr>
-                            <th style="cursor:default;">Pesawat</th><th style="cursor:default;" class="lg-hide-sm">STA – STD</th><th style="cursor:default;">Ground time</th>
-                            <th style="cursor:default;text-align:left;">CBM</th><th style="cursor:default;text-align:left;">AIEC</th><th style="cursor:default;"></th>
+                            <th style="cursor:default;">A/C Reg</th><th style="cursor:default;" class="lg-hide-sm">STA – STD</th><th style="cursor:default;">Ground Time</th>
+                            <th style="cursor:default;text-align:left;">CBM Task</th><th style="cursor:default;text-align:left;">AIEC Task</th><th style="cursor:default;"></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -93,7 +93,7 @@
                                             @if($canManage)
                                             @if($r->cbm_action && $r->cbm_status !== 'CLOSED')<button type="button" wire:click="close_({{ $r->id }}, 'cbm')" class="mod-action-btn">CBM Closed</button>@endif
                                             @if($r->aiec_action && $r->aiec_status !== 'CLOSED')<button type="button" wire:click="close_({{ $r->id }}, 'aiec')" class="mod-action-btn">AIEC Closed</button>@endif
-                                            <button type="button" wire:click="create({{ $r->id }})" class="mod-action-btn" title="Pekerjaan lain di pesawat yang sama">+ Pekerjaan</button>
+                                            <button type="button" wire:click="create({{ $r->id }})" class="mod-action-btn" title="Task lain di A/C yang sama">+ Task</button>
                                             @endif
                                             <button type="button" wire:click="edit({{ $r->id }})" class="mod-action-btn">{{ $canManage && ! $r->cbm_action && ! $r->aiec_action ? 'Isi' : 'Edit' }}</button>
                                             <button type="button" wire:click="delete({{ $r->id }})" wire:confirm="Hapus baris ini?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
@@ -113,15 +113,30 @@
         <div class="lg-grid">
             <div class="cbm-form-group"><label class="cbm-form-label" for="lg-date">Tanggal *</label><input id="lg-date" type="date" wire:model="form_date" class="cbm-form-input">@error('form_date')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
             <div class="cbm-form-group"><label class="cbm-form-label" for="lg-sta">Station *</label><input id="lg-sta" type="text" wire:model="form_station" class="cbm-form-input" maxlength="10" style="text-transform:uppercase;" list="lg-stations" @disabled($ownStation)><datalist id="lg-stations">@foreach($stations as $s)<option value="{{ $s }}"></option>@endforeach</datalist>@error('form_station')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
-            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-reg">Registrasi pesawat *</label><input id="lg-reg" type="text" wire:model="aircraft_registration" class="cbm-form-input" maxlength="20" style="text-transform:uppercase;" list="lg-aircraft" autocomplete="off">@error('aircraft_registration')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
-            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-in">Jam STA (tiba)</label><input id="lg-in" type="time" wire:model="sta_time" class="cbm-form-input">@error('sta_time')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
-            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-out">Jam STD (berangkat)</label><input id="lg-out" type="time" wire:model="std_time" class="cbm-form-input">@error('std_time')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
+            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-reg">A/C Reg *</label><input id="lg-reg" type="text" wire:model="aircraft_registration" class="cbm-form-input" maxlength="20" style="text-transform:uppercase;" list="lg-aircraft" autocomplete="off">@error('aircraft_registration')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
+            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-in">Jam STA (tiba)</label><input id="lg-in" type="time" wire:model.live="sta_time" class="cbm-form-input">@error('sta_time')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
+            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-out">Jam STD (berangkat)</label><input id="lg-out" type="time" wire:model.live="std_time" class="cbm-form-input">@error('std_time')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
+            
+            @php
+                $modalGt = \App\Livewire\Modules\Lgt\Index::groundMinutes($sta_time, $std_time);
+            @endphp
+            <div style="grid-column: 1 / -1; background: rgba(59,130,246,0.08); border: 1px dashed rgba(59,130,246,0.3); border-radius: .6rem; padding: .65rem .95rem; display: flex; align-items: center; justify-content: space-between;">
+                <div>
+                    <div style="font-size: .72rem; font-weight: 700; color: var(--cbm-text-muted); text-transform: uppercase;">Total Durasi Ground Time</div>
+                    <div style="font-size: 1.15rem; font-weight: 900; color: var(--cbm-blue);">
+                        {{ $modalGt !== null ? intdiv($modalGt, 60).' jam '.($modalGt % 60).' menit' : 'Isi STA & STD' }}
+                    </div>
+                </div>
+                <div style="font-size: .75rem; color: var(--cbm-text-muted); text-align: right;">
+                    {{ $modalGt !== null && $modalGt >= 240 ? 'Long Ground Time (≥ 4 Jam)' : 'Ground Time Standby' }}
+                </div>
+            </div>
         </div>
 
         @unless($draftMode)
         <div class="lg-team">
             <h4>Tim CBM</h4>
-            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-cbm">Pekerjaan</label><input id="lg-cbm" type="text" wire:model="cbm_action" class="cbm-form-input" maxlength="250">@error('cbm_action')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
+            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-cbm">Task Action</label><input id="lg-cbm" type="text" wire:model="cbm_action" class="cbm-form-input" maxlength="250">@error('cbm_action')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
             <div class="lg-grid">
                 <div class="cbm-form-group" style="margin:0;"><label class="cbm-form-label" for="lg-cbm-mp">Pelaksana (ID / nama)</label><input id="lg-cbm-mp" type="text" wire:model="cbm_mp" class="cbm-form-input" maxlength="250"></div>
                 <div class="cbm-form-group" style="margin:0;"><label class="cbm-form-label" for="lg-cbm-st">Status</label><div class="cbm-select-wrap"><select id="lg-cbm-st" wire:model="cbm_status" class="cbm-form-select">@foreach($statuses as $s)<option value="{{ $s }}">{{ $s }}</option>@endforeach</select></div></div>
@@ -129,7 +144,7 @@
         </div>
         <div class="lg-team">
             <h4>Tim AIEC (cleaning)</h4>
-            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-aiec">Pekerjaan</label><input id="lg-aiec" type="text" wire:model="aiec_action" class="cbm-form-input" maxlength="250"></div>
+            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-aiec">Task Action</label><input id="lg-aiec" type="text" wire:model="aiec_action" class="cbm-form-input" maxlength="250"></div>
             <div class="lg-grid">
                 <div class="cbm-form-group" style="margin:0;"><label class="cbm-form-label" for="lg-aiec-mp">Pelaksana (ID / nama)</label><input id="lg-aiec-mp" type="text" wire:model="aiec_mp" class="cbm-form-input" maxlength="250"></div>
                 <div class="cbm-form-group" style="margin:0;"><label class="cbm-form-label" for="lg-aiec-st">Status</label><div class="cbm-select-wrap"><select id="lg-aiec-st" wire:model="aiec_status" class="cbm-form-select">@foreach($statuses as $s)<option value="{{ $s }}">{{ $s }}</option>@endforeach</select></div></div>

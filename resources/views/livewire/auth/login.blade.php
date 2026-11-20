@@ -1,391 +1,1330 @@
 @push('styles')
 <style>
 /* ============================================================
-   CLUSTER CABIN MAINTENANCE LOGIN — Calm, Clean, Colorful
-   All selectors scoped under .cl to avoid Tailwind conflicts
+   CLUSTER CABIN MAINTENANCE LOGIN — Frosted Overlapping Sheet
+   Inspired by clean mobile hero + frosted card, adaptive for
+   Mobile (HP), Tablet, and Desktop. Scoped under .cl
 ============================================================ */
 
 .cl {
-    --bg: #070b19;
-    --panel: #0b1022;
-    --card-bg: rgba(255,255,255,0.04);
-    --card-border: rgba(255,255,255,0.08);
-    --txt: #f1f5f9;
-    --muted: rgba(255,255,255,0.42);
-    --input-bg: rgba(255,255,255,0.06);
-    --input-bd: rgba(255,255,255,0.10);
-    --blue: #3b82f6;
-    --indigo: #6366f1;
-    --red: #f87171;
+    --canvas: #131218;
+    --sheet-top: rgba(29, 28, 36, 0.84);
+    --sheet-mid: rgba(27, 26, 34, 0.95);
+    --sheet-solid: #1B1A22;
+    --sheet-border: rgba(218, 217, 251, 0.16);
+    --sheet-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    --sheet-grid: rgba(218, 217, 251, 0.055);
+    --orb-a: rgba(91, 127, 255, 0.22);
+    --orb-b: rgba(198, 196, 247, 0.12);
+    --orb-c: rgba(210, 252, 89, 0.14);
+    --ring-bd: rgba(218, 217, 251, 0.08);
+    --card-bg: rgba(34, 33, 43, 0.72);
+    --card-bd: rgba(218, 217, 251, 0.12);
+    --card-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.42);
+    --badge-bg: rgba(91, 127, 255, 0.14);
+    --badge-bd: rgba(198, 196, 247, 0.22);
+    --badge-txt: #DAD9FB;
+    --txt: #F5F5F7;
+    --muted: #A09FAB;
+    --subtle: #6B6A75;
+    --input-bg: rgba(19, 18, 24, 0.78);
+    --input-bd: #34333F;
+    --input-hover: #525068;
+    --blue: #5B7FFF;
+    --blue-glow: rgba(91, 127, 255, 0.20);
+    --lavender: #DAD9FB;
+    --cta-bg: #D2FC59;
+    --cta-bg-hover: #C6F347;
+    --cta-txt: #17161B;
+    --cta-arrow-bg: #17161B;
+    --cta-arrow-txt: #D2FC59;
+    --cta-shadow: 0 10px 26px rgba(210, 252, 89, 0.22);
+    --red: #FF7B7B;
+    --note-bg: rgba(91, 127, 255, 0.11);
+    --note-bd: rgba(91, 127, 255, 0.24);
+    --note-txt: #C8D4FF;
+    --skel-a: #2C2B33;
+    --skel-b: #3A3945;
 
-    position: fixed; inset: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    width: 100%;
     display: flex;
-    background: var(--bg);
+    flex-direction: column;
+    background-color: var(--canvas);
+    background-image:
+        radial-gradient(circle at 14% 18%, var(--orb-a) 0%, transparent 42%),
+        radial-gradient(circle at 88% 14%, var(--orb-b) 0%, transparent 38%),
+        radial-gradient(circle at 82% 86%, var(--orb-c) 0%, transparent 40%),
+        radial-gradient(var(--sheet-grid) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
     color: var(--txt);
-    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-    overflow: hidden;
+    font-family: 'Helvetica Neue', Helvetica, Arial, -apple-system, BlinkMacSystemFont, sans-serif;
+    line-height: 1.55;
+    position: relative;
+    overflow-x: hidden;
 }
 
-/* --- Blobs --- */
-.cl-blob { position: absolute; border-radius: 50%; filter: blur(100px); pointer-events: none; animation: clFloat 12s ease-in-out infinite; }
-.cl-b1 { width: 32.5rem; height: 32.5rem; opacity: .12; background: radial-gradient(circle,#3b82f6,#1e40af); top: -140px; left: -140px; }
-.cl-b2 { width: 25rem; height: 25rem; opacity: .09; background: radial-gradient(circle,#8b5cf6,#5b21b6); bottom: -80px; right: 20%; animation-delay: -4s; }
-.cl-b3 { width: 18.75rem; height: 18.75rem; opacity: .07; background: radial-gradient(circle,#06b6d4,#0e7490); top: 42%; right: -60px; animation-delay: -7s; }
-@keyframes clFloat { 0%,100%{transform:translateY(0) scale(1)} 50%{transform:translateY(-24px) scale(1.04)} }
+/* --- LIGHT MODE (FocusFlow Calibrated Porcelain, Periwinkle, Cobalt & Soft Lime) --- */
+.cl.lt {
+    --canvas: #E8ECF8;
+    --sheet-top: rgba(246, 247, 253, 0.86);
+    --sheet-mid: rgba(248, 249, 254, 0.95);
+    --sheet-solid: #F4F6FC;
+    --sheet-border: rgba(255, 255, 255, 0.92);
+    --sheet-shadow: 0 24px 64px rgba(37, 41, 67, 0.14), 0 4px 16px rgba(37, 41, 67, 0.06);
+    --sheet-grid: rgba(53, 91, 245, 0.075);
+    --orb-a: rgba(53, 91, 245, 0.15);
+    --orb-b: rgba(198, 196, 247, 0.42);
+    --orb-c: rgba(210, 252, 89, 0.28);
+    --ring-bd: rgba(53, 91, 245, 0.10);
+    --card-bg: rgba(255, 255, 255, 0.86);
+    --card-bd: rgba(207, 212, 238, 0.85);
+    --card-shadow: 0 20px 44px -14px rgba(37, 41, 67, 0.10), 0 2px 10px -2px rgba(37, 41, 67, 0.04);
+    --badge-bg: #E6E7FB;
+    --badge-bd: #CFCFF8;
+    --badge-txt: #2E2D5E;
+    --txt: #17161B;
+    --muted: #5A607F;
+    --subtle: #7E85A6;
+    --input-bg: #F8F9FD;
+    --input-bd: #CFD5EA;
+    --input-hover: #8E99C0;
+    --blue: #355BF5;
+    --blue-glow: rgba(53, 91, 245, 0.13);
+    --lavender: #38366B;
+    --cta-bg: #17161B;
+    --cta-bg-hover: #26252E;
+    --cta-txt: #FFFFFF;
+    --cta-arrow-bg: #D2FC59;
+    --cta-arrow-txt: #17161B;
+    --cta-shadow: 0 12px 28px rgba(23, 22, 27, 0.20);
+    --red: #DC2626;
+    --note-bg: #ECEEFA;
+    --note-bd: #D5D8F2;
+    --note-txt: #3F466B;
+    --skel-a: #E5E8F5;
+    --skel-b: #F7F8FD;
+}
 
-/* --- Theme toggle --- */
+/* --- Theme Toggle Button --- */
 .cl-theme {
-    position: fixed; top: 1.25rem; right: 1.25rem; z-index: 999;
-    width: 2.5rem; height: 2.5rem;
-    display: flex; align-items: center; justify-content: center;
-    border: 1px solid rgba(255,255,255,.12); border-radius: 50%;
-    background: rgba(255,255,255,.07); color: rgba(255,255,255,.6);
-    backdrop-filter: blur(10px); cursor: pointer;
-    transition: background .2s, color .2s; padding: 0;
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    z-index: 40;
+    width: 2.5rem;
+    height: 2.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(23, 22, 27, 0.45);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: #F5F5F7;
+    cursor: pointer;
+    padding: 0;
+    transition: transform .18s ease, background .2s ease, border-color .2s ease;
 }
-.cl-theme:hover { background: rgba(255,255,255,.14); color: #fff; }
-
-/* --- Layout --- */
-.cl-wrap { position: relative; z-index: 1; display: flex; width: 100%; height: 100%; }
-
-/* --- Left --- */
-.cl-left {
-    display: none; flex-direction: column; width: 50%; position: relative; overflow: hidden;
-    background-color: #0f1d3d; background-size: cover; background-position: center;
+.cl-theme:hover {
+    transform: translateY(-1px);
+    background: rgba(23, 22, 27, 0.68);
+    border-color: rgba(255, 255, 255, 0.45);
 }
-.cl-left::before {
-    content: ''; position: absolute; inset: 0; z-index: 0;
-    background: linear-gradient(160deg, rgba(8,11,25,.92), rgba(30,64,175,.55) 50%, rgba(8,11,25,.95));
+@media (min-width: 640px) {
+    .cl.lt .cl-theme {
+        background: rgba(255, 255, 255, 0.85);
+        border-color: #DEE0ED;
+        color: #17161B;
+        box-shadow: 0 4px 12px rgba(37, 41, 67, 0.08);
+    }
+    .cl.lt .cl-theme:hover {
+        background: #FFFFFF;
+        border-color: #3760F9;
+    }
 }
-@media(min-width:992px) { .cl-left { display: flex; } }
-.cl-left-in { display: flex; flex-direction: column; justify-content: space-between; height: 100%; padding: 2rem; position: relative; z-index: 1; overflow-y: auto; overflow-x: hidden; }
 
-/* Brand */
-.cl-brand { display: flex; align-items: center; gap: .625rem; }
+/* --- Outer Stage (Mobile Full-Bleed -> Tablet Card -> Desktop Split Showcase) --- */
+.cl-stage {
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+}
+
+.cl-shell {
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+/* --- Visual Hero Panel (Cabin Photo) --- */
+.cl-visual {
+    position: relative;
+    width: 100%;
+    height: 39dvh;
+    min-height: 14.5rem;
+    max-height: 22rem;
+    background-color: #0D1628;
+    background-size: cover;
+    background-position: center 42%;
+    overflow: hidden;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 1.25rem 1.35rem 3.5rem;
+}
+.cl-visual::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: linear-gradient(
+        180deg,
+        rgba(10, 14, 26, 0.62) 0%,
+        rgba(12, 18, 34, 0.24) 48%,
+        rgba(12, 18, 34, 0.52) 100%
+    );
+}
+/* Subtle atmospheric glow near overlap edge (echoing reference glow) */
+.cl-visual::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -2.2rem;
+    transform: translateX(-50%);
+    width: 13rem;
+    height: 6.5rem;
+    border-radius: 999px;
+    background: radial-gradient(circle, rgba(91, 127, 255, 0.58) 0%, rgba(218, 217, 251, 0.14) 55%, transparent 75%);
+    filter: blur(18px);
+    z-index: 1;
+    pointer-events: none;
+}
+
+.cl-visual-top,
+.cl-visual-body,
+.cl-visual-foot {
+    position: relative;
+    z-index: 2;
+}
+
+/* Brand inside visual */
+.cl-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+}
 .cl-brand-logo {
-    width: 3rem; height: 3rem; flex-shrink: 0;
-    background: transparent;
-    display: flex; align-items: center; justify-content: center;
-    overflow: visible; filter: drop-shadow(0 4px 14px rgba(0,0,0,.45));
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.75rem;
+    background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    padding: 0.3rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
 }
-.cl-brand-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.cl-brand-name { font-size: .9375rem; font-weight: 800; color: #fff; }
-.cl-brand-sub { font-size: .625rem; color: rgba(255,255,255,.45); font-weight: 500; }
-
-/* Hero */
-.cl-hero { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 2rem 0; }
-.cl-pill {
-    display: inline-flex; align-items: center; gap: .4375rem;
-    background: rgba(255,255,255,.1); backdrop-filter: blur(6px);
-    border: 1px solid rgba(255,255,255,.16);
-    color: rgba(255,255,255,.85); font-size: .625rem; font-weight: 700;
-    padding: .3125rem .75rem; border-radius: 62.4375rem; margin-bottom: 1.25rem;
-    letter-spacing: .06em; text-transform: uppercase; width: fit-content;
+.cl-brand-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
 }
-.cl-pill-dot { width: 6px; height: 6px; background: #4ade80; border-radius: 50%; flex-shrink: 0; animation: clPulse 2s ease-in-out infinite; }
-@keyframes clPulse { 0%,100%{opacity:1} 50%{opacity:.4} }
-
-.cl-h1 { font-size: clamp(1.75rem, 3.2vw, 3rem); font-weight: 800; color: #fff; line-height: 1.15; letter-spacing: -.02em; margin: 0 0 1rem; }
-.cl-h1-g { background: linear-gradient(90deg,#60a5fa,#a78bfa,#38bdf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-.cl-hero-p { color: rgba(255,255,255,.55); font-size: .875rem; line-height: 1.7; max-width: 28rem; margin: 0 0 2rem; }
-
-/* Stats */
-.cl-stats { display: flex; align-items: center; gap: 1.25rem; }
-.cl-sn { font-size: 1.25rem; font-weight: 800; color: #fff; }
-.cl-sl { font-size: .5625rem; color: rgba(255,255,255,.45); margin-top: .15rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
-.cl-sd { width: 1px; height: 2rem; background: rgba(255,255,255,.15); }
-.cl-foot { font-size: .625rem; color: rgba(255,255,255,.28); }
-
-/* --- Right --- */
-.cl-right {
-    flex: 1; display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    padding: 2rem 1.25rem; background: var(--panel); overflow-y: auto;
+.cl-brand-name {
+    font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #FFFFFF;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+}
+.cl-brand-sub {
+    font-size: 0.7rem;
+    color: rgba(245, 245, 247, 0.78);
+    font-weight: 400;
+    margin-top: 0.1rem;
 }
 
-/* Mobile brand */
-.cl-mob { display: flex; flex-direction: column; align-items: center; margin-bottom: 1.75rem; }
-@media(min-width:1024px) { .cl-mob { display: none; } }
-.cl-mob-logo {
-    width: 3.5rem; height: 3.5rem; margin-bottom: .625rem;
-    background: transparent;
-    display: flex; align-items: center; justify-content: center;
-    overflow: visible; filter: drop-shadow(0 4px 14px rgba(0,0,0,.45));
+/* Hero Copy (Desktop visible, compact on mobile) */
+.cl-visual-body {
+    display: none;
 }
-.cl-mob-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.cl-mob-name { font-size: .9375rem; font-weight: 800; color: var(--txt); text-align: center; }
-.cl-mob-sub { font-size: .6875rem; color: var(--muted); text-align: center; }
+.cl-visual-foot {
+    display: none;
+}
 
-/* --- Card --- */
-.cl-card {
-    width: 100%; max-width: 24rem;
-    background: var(--card-bg); border: 1px solid var(--card-border);
-    border-radius: 1.25rem; padding: 2rem 1.75rem;
-    backdrop-filter: blur(20px);
-    box-shadow: 0 1.25rem 3.125rem rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.04);
-    animation: clUp .45s cubic-bezier(.16,1,.3,1) both;
+/* --- Frosted Overlapping Login Sheet with FocusFlow Atmospheric Accents --- */
+.cl-sheet {
+    position: relative;
+    z-index: 3;
+    flex: 1;
+    margin-top: -2.35rem;
+    border-radius: 2.1rem 2.1rem 0 0;
+    background-color: var(--sheet-solid);
+    background-image:
+        radial-gradient(circle at 92% 10%, var(--orb-a) 0%, transparent 45%),
+        radial-gradient(circle at 12% 88%, var(--orb-c) 0%, transparent 46%),
+        radial-gradient(circle at 78% 76%, var(--orb-b) 0%, transparent 48%),
+        radial-gradient(var(--sheet-grid) 1px, transparent 1px),
+        linear-gradient(180deg, var(--sheet-top) 0%, var(--sheet-mid) 24%, var(--sheet-solid) 100%);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 22px 22px, 100% 100%;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border-top: 1px solid var(--sheet-border);
+    box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.16);
+    padding: 1.1rem 1.35rem 1.85rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    animation: clRise .4s cubic-bezier(.16, 1, .3, 1) both;
 }
-@media(min-width:480px) { .cl-card { padding: 2.25rem 2rem; } }
-@keyframes clUp { from{opacity:0;transform:translateY(18px)} to{opacity:1;transform:translateY(0)} }
+.cl-sheet::before {
+    content: '';
+    position: absolute;
+    top: -5.5rem;
+    right: -4.5rem;
+    width: 17rem;
+    height: 17rem;
+    border-radius: 999px;
+    background: radial-gradient(circle, var(--orb-b) 0%, var(--orb-a) 45%, transparent 72%);
+    filter: blur(26px);
+    pointer-events: none;
+    z-index: 0;
+}
+.cl-sheet::after {
+    content: '';
+    position: absolute;
+    bottom: -5rem;
+    left: -4rem;
+    width: 15rem;
+    height: 15rem;
+    border-radius: 999px;
+    background: radial-gradient(circle, var(--orb-c) 0%, var(--orb-b) 48%, transparent 74%);
+    filter: blur(28px);
+    pointer-events: none;
+    z-index: 0;
+}
+.cl-sheet > * {
+    position: relative;
+    z-index: 1;
+}
 
-/* Card header */
-.cl-hdr { display: flex; align-items: center; gap: .75rem; margin-bottom: 1.75rem; }
-.cl-hdr-icon {
-    width: 2.5rem; height: 2.5rem; flex-shrink: 0;
-    display: flex; align-items: center; justify-content: center;
-    background: linear-gradient(135deg,#3b82f6,#6366f1);
-    border-radius: .75rem; color: #fff;
-    box-shadow: 0 6px 1.125rem rgba(59,130,246,.3);
+/* Decorative Concentric FocusFlow Orbital Rings inside Sheet */
+.cl-sheet-rings {
+    position: absolute;
+    top: -3.5rem;
+    right: -3.5rem;
+    width: 15.5rem;
+    height: 15.5rem;
+    border-radius: 999px;
+    border: 1px solid var(--ring-bd);
+    pointer-events: none;
+    z-index: 0;
 }
-.cl-hdr-t { font-size: 1.375rem; font-weight: 800; color: var(--txt); letter-spacing: -.02em; margin: 0; line-height: 1.2; }
-.cl-hdr-s { font-size: .8125rem; color: var(--muted); margin: .125rem 0 0; }
+.cl-sheet-rings::before {
+    content: '';
+    position: absolute;
+    inset: 2.1rem;
+    border-radius: 999px;
+    border: 1px dashed var(--ring-bd);
+}
+.cl-sheet-rings::after {
+    content: '';
+    position: absolute;
+    inset: 4.2rem;
+    border-radius: 999px;
+    background: radial-gradient(circle, var(--orb-a) 0%, transparent 70%);
+}
+
+@keyframes clRise {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Handle dots (signature detail from reference mockup) */
+.cl-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    margin-bottom: 1.25rem;
+}
+.cl-handle-bar {
+    width: 1.85rem;
+    height: 0.25rem;
+    border-radius: 999px;
+    background: var(--muted);
+    opacity: 0.45;
+}
+.cl-handle-dot {
+    width: 0.25rem;
+    height: 0.25rem;
+    border-radius: 999px;
+    background: var(--muted);
+    opacity: 0.22;
+}
+
+.cl-sheet-inner {
+    width: 100%;
+    max-width: 24.5rem;
+    margin: 0 auto;
+    position: relative;
+}
+
+/* FocusFlow Bento Card Container inside Sheet */
+.cl-card-box {
+    background: var(--card-bg);
+    border: 1px solid var(--card-bd);
+    border-radius: 1.65rem;
+    padding: clamp(1.25rem, 2.2vw, 1.75rem);
+    box-shadow: var(--card-shadow);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    position: relative;
+}
+
+/* FocusFlow Header Pill Badge */
+.cl-hdr-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    padding: 0.26rem 0.72rem;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    border: 1px solid var(--badge-bd);
+    color: var(--badge-txt);
+    font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 0.85rem;
+}
+.cl-hdr-badge-dot {
+    width: 0.42rem;
+    height: 0.42rem;
+    border-radius: 999px;
+    background: #355BF5;
+    box-shadow: 0 0 0 2px rgba(210, 252, 89, 0.85);
+}
+
+/* Sheet Heading */
+.cl-hdr {
+    margin-bottom: 1.4rem;
+}
+.cl-hdr-t {
+    font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-size: clamp(1.42rem, 1.8vw, 1.65rem);
+    font-weight: 700;
+    color: var(--txt);
+    letter-spacing: -0.025em;
+    line-height: 1.22;
+    margin: 0;
+}
+.cl-hdr-s {
+    font-size: 0.84rem;
+    color: var(--muted);
+    margin: 0.35rem 0 0;
+    line-height: 1.55;
+    font-weight: 400;
+}
 
 /* Form */
-.cl-form { display: flex; flex-direction: column; gap: 1.125rem; }
-.cl-fld { display: flex; flex-direction: column; gap: .375rem; }
-.cl-lbl { font-size: .625rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: block; }
-.cl-lbl-row { display: flex; align-items: center; justify-content: space-between; }
-.cl-forgot { font-size: .75rem; font-weight: 600; color: var(--blue); text-decoration: none; transition: color .15s; }
-.cl-forgot:hover { color: #93c5fd; }
+.cl-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    position: relative;
+}
+.cl-fld {
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+}
+.cl-lbl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.35rem;
+}
+.cl-lbl {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.01em;
+}
+.cl-forgot {
+    font-size: 0.73rem;
+    color: var(--subtle);
+    font-weight: 500;
+}
 
-/* Input wrapper */
+/* Pill Input Wrapper (matching reference rounded pill fields) */
 .cl-iw {
-    position: relative; display: flex; align-items: center;
-    background: var(--input-bg); border: 1.5px solid var(--input-bd);
-    border-radius: .75rem; transition: border-color .2s, background .2s, box-shadow .2s;
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 3.1rem;
+    background: var(--input-bg);
+    border: 1px solid var(--input-bd);
+    border-radius: 999px;
+    overflow: hidden;
+    transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
 }
-.cl-iw:hover { border-color: rgba(255,255,255,.16); background: rgba(255,255,255,.08); }
-.cl-iw.f { border-color: var(--blue) !important; background: rgba(59,130,246,.07) !important; box-shadow: 0 0 0 3px rgba(59,130,246,.15) !important; }
-.cl-iw-ic { position: absolute; left: .75rem; display: flex; align-items: center; pointer-events: none; color: rgba(255,255,255,.25); transition: color .2s; }
-.cl-iw.f .cl-iw-ic { color: #60a5fa; }
-
+.cl-iw:hover {
+    border-color: var(--input-hover);
+}
+.cl-iw.f {
+    border-color: var(--blue) !important;
+    box-shadow: 0 0 0 3.5px var(--blue-glow) !important;
+}
+.cl-iw-ic {
+    position: absolute;
+    left: 1.05rem;
+    display: flex;
+    align-items: center;
+    pointer-events: none;
+    color: var(--subtle);
+    transition: color .2s ease;
+    z-index: 2;
+}
+.cl-iw.f .cl-iw-ic {
+    color: var(--blue);
+}
 .cl-inp {
-    width: 100%; background: transparent !important; border: none !important; outline: none !important;
-    padding: .8125rem .875rem .8125rem 2.5rem;
-    font-size: .875rem; font-family: inherit; color: var(--txt); font-weight: 500;
-    -webkit-appearance: none; appearance: none;
-    box-shadow: none !important; --tw-ring-shadow: none !important;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: transparent !important;
+    border: none !important;
+    outline: none !important;
+    border-radius: inherit;
+    padding: 0 1.2rem 0 2.75rem;
+    font-size: 0.88rem;
+    font-family: inherit;
+    color: var(--txt);
+    font-weight: 500;
+    -webkit-appearance: none;
+    appearance: none;
+    box-shadow: none !important;
+    --tw-ring-shadow: none !important;
+    z-index: 1;
 }
-.cl-inp::placeholder { color: rgba(255,255,255,.2); font-weight: 400; }
+#clPw .cl-inp {
+    padding-right: 3rem;
+}
+.cl-inp::placeholder {
+    color: var(--subtle);
+    font-weight: 400;
+}
+@media (hover: none) and (pointer: coarse) {
+    .cl-inp { font-size: 16px; }
+}
 
-/* Eye toggle */
+/* Autofill */
+.cl-inp:-webkit-autofill,
+.cl-inp:-webkit-autofill:hover,
+.cl-inp:-webkit-autofill:focus,
+.cl-inp:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px var(--sheet-solid) inset !important;
+    -webkit-text-fill-color: var(--txt) !important;
+    caret-color: var(--txt) !important;
+    transition: background-color 99999s ease-in-out 0s !important;
+    border-radius: inherit !important;
+}
+
+/* Password Eye Button */
 .cl-eye {
-    position: absolute; right: .625rem;
-    display: flex; align-items: center; justify-content: center;
-    width: 1.75rem; height: 1.75rem;
-    border: none; background: transparent; cursor: pointer;
-    color: rgba(255,255,255,.25); border-radius: .375rem;
-    transition: color .15s, background .15s; padding: 0;
+    position: absolute;
+    right: 0.7rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    color: var(--subtle);
+    border-radius: 999px;
+    transition: color .15s ease, background .15s ease;
+    padding: 0;
+    z-index: 2;
 }
-.cl-eye:hover { color: rgba(255,255,255,.6); background: rgba(255,255,255,.06); }
+.cl-eye:hover {
+    color: var(--txt);
+    background: rgba(148, 163, 184, 0.12);
+}
 
-/* Error */
-.cl-err { display: flex; align-items: center; gap: .3125rem; color: var(--red); font-size: .75rem; font-weight: 500; animation: clShake .3s ease; }
-@keyframes clShake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-3px)} 75%{transform:translateX(3px)} }
+/* Validation Error */
+.cl-err {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0 0.4rem;
+    color: var(--red);
+    font-size: 0.76rem;
+    font-weight: 500;
+}
 
-/* Submit */
+/* Pill CTA Button with FocusFlow Soft Lime Circular Arrow Accent */
 .cl-btn {
-    width: 100%; margin-top: .25rem;
-    display: flex; align-items: center; justify-content: center;
-    padding: .8125rem 1.25rem; gap: .4375rem;
-    background: linear-gradient(135deg,#2563eb,#4f46e5);
-    color: #fff; font-family: inherit; font-size: .875rem; font-weight: 700;
-    border: none; border-radius: .75rem; cursor: pointer;
-    box-shadow: 0 4px 1rem rgba(37,99,235,.35);
-    transition: opacity .2s, transform .15s, box-shadow .2s;
-    letter-spacing: .01em; position: relative; overflow: hidden;
+    position: relative;
+    width: 100%;
+    height: 3.2rem;
+    margin-top: 0.45rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0 3.25rem 0 1.5rem;
+    background: var(--cta-bg);
+    color: var(--cta-txt);
+    font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-size: 0.88rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: var(--cta-shadow);
+    transition: background .18s ease, transform .18s cubic-bezier(.22, 1, .36, 1), box-shadow .18s ease;
 }
-.cl-btn::before { content:''; position:absolute; inset:0; background:linear-gradient(135deg,rgba(255,255,255,.12),transparent 55%); }
-.cl-btn:hover { opacity: .92; transform: translateY(-1px); box-shadow: 0 8px 1.5rem rgba(37,99,235,.45); }
-.cl-btn:active { transform: translateY(0) scale(.98); }
-@keyframes clSpin { to{transform:rotate(360deg)} }
-.cl-spin { animation: clSpin .7s linear infinite; }
+.cl-btn-arrow {
+    position: absolute;
+    right: 0.42rem;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 2.36rem;
+    height: 2.36rem;
+    border-radius: 999px;
+    background: var(--cta-arrow-bg);
+    color: var(--cta-arrow-txt);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+.cl-btn:hover {
+    background: var(--cta-bg-hover);
+    transform: translateY(-1px);
+}
+.cl-btn:hover .cl-btn-arrow {
+    transform: translateY(-50%) translateX(2px);
+}
+.cl-btn:active {
+    transform: translateY(0);
+}
+.cl-btn:disabled {
+    opacity: 0.85;
+    cursor: wait;
+}
 
-/* Info note */
+/* Skeleton Mask Loading State (No Spinners!) */
+@keyframes clSkelShimmer {
+    0%   { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+}
+.cl-skel-bar {
+    display: inline-block;
+    width: 6.5rem;
+    height: 0.7rem;
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(255,255,255,0.22) 25%, rgba(255,255,255,0.62) 50%, rgba(255,255,255,0.22) 75%);
+    background-size: 200% 100%;
+    animation: clSkelShimmer 1.3s ease-in-out infinite;
+}
+.cl:not(.lt) .cl-skel-bar {
+    background: linear-gradient(90deg, rgba(23,22,27,0.18) 25%, rgba(23,22,27,0.48) 50%, rgba(23,22,27,0.18) 75%);
+    background-size: 200% 100%;
+}
+.cl-form-skel {
+    position: absolute;
+    inset: -0.25rem;
+    z-index: 10;
+    background: var(--sheet-solid);
+    border-radius: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    padding: 0.25rem;
+}
+.cl-skel-line {
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--skel-a) 25%, var(--skel-b) 50%, var(--skel-a) 75%);
+    background-size: 200% 100%;
+    animation: clSkelShimmer 1.4s ease-in-out infinite;
+}
+
+/* First-Login Info Note */
 .cl-note {
-    display: flex; align-items: flex-start; gap: .4375rem;
-    margin-top: 1.25rem; padding: .75rem .875rem;
-    background: rgba(59,130,246,.06); border: 1px solid rgba(59,130,246,.12);
-    border-radius: .625rem; color: rgba(148,163,184,.75);
+    margin-top: 1.25rem;
+    padding: 0.75rem 0.95rem;
+    border-radius: 1rem;
+    background: var(--note-bg);
+    border: 1px solid var(--note-bd);
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    color: var(--note-txt);
 }
-.cl-note p { font-size: .75rem; line-height: 1.55; margin: 0; }
-
-.cl-pw { margin-top: 1.25rem; font-size: .6875rem; color: rgba(255,255,255,.18); text-align: center; }
-.cl-pw strong { color: rgba(255,255,255,.3); font-weight: 600; }
-
-/* --- LIGHT MODE --- */
-.cl.lt {
-    --bg: #f0f4f8; --panel: #f7f9fc;
-    --card-bg: #ffffff; --card-border: rgba(100,116,139,.2);
-    --txt: #1e293b; --muted: #475569;
-    --input-bg: #f8fafc; --input-bd: #cbd5e1;
-    --blue: #1d4ed8; --red: #dc2626;
+.cl-note p {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.5;
 }
-.cl.lt .cl-blob { opacity: .05; }
-.cl.lt .cl-card {
-    box-shadow: 0 8px 2rem rgba(30,58,138,.10), 0 1px 4px rgba(0,0,0,.06);
-    border-color: rgba(100,116,139,.18);
-}
-.cl.lt .cl-hdr-t { color: #1e293b; }
-.cl.lt .cl-iw { border-color: #cbd5e1; }
-.cl.lt .cl-iw:hover { background: #f1f5f9; border-color: #94a3b8; }
-.cl.lt .cl-iw.f { background: #eff6ff !important; border-color: #1d4ed8 !important; box-shadow: 0 0 0 3px rgba(29,78,216,.12) !important; }
-.cl.lt .cl-iw-ic { color: #94a3b8; }
-.cl.lt .cl-iw.f .cl-iw-ic { color: #1d4ed8; }
-.cl.lt .cl-inp { color: #1e293b; }
-.cl.lt .cl-inp::placeholder { color: #94a3b8; }
-.cl.lt .cl-eye { color: #94a3b8; }
-.cl.lt .cl-eye:hover { color: #475569; background: rgba(0,0,0,.04); }
-.cl.lt .cl-forgot { color: #1d4ed8; }
-.cl.lt .cl-forgot:hover { color: #1e40af; }
-.cl.lt .cl-note { background: #eff6ff; border-color: rgba(29,78,216,.15); color: #1e40af; }
-.cl.lt .cl-pw { color: #64748b; }
-.cl.lt .cl-pw strong { color: #475569; }
 
-/* Transitions */
-.cl, .cl-right, .cl-card, .cl-iw, .cl-inp, .cl-note, .cl-theme { transition: background .3s, color .3s, border-color .3s, box-shadow .3s; }
+/* Footer */
+.cl-pw {
+    margin-top: 1.35rem;
+    text-align: center;
+    font-size: 0.72rem;
+    color: var(--subtle);
+}
+.cl-pw strong {
+    color: var(--muted);
+    font-weight: 600;
+}
+
+/* ============================================================
+   SMALL PHONES (<= 380px): Compact Fluid Spacing & Zero Clipping
+============================================================ */
+@media (max-width: 380px) {
+    .cl-visual {
+        height: 30dvh;
+        min-height: 10.75rem;
+        padding: 1rem 1.05rem 2.65rem;
+    }
+    .cl-brand-logo {
+        width: 2.2rem;
+        height: 2.2rem;
+    }
+    .cl-brand-name {
+        font-size: 0.82rem;
+    }
+    .cl-sheet {
+        padding: 0.9rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+        border-radius: 1.75rem 1.75rem 0 0;
+    }
+    .cl-card-box {
+        padding: 1.1rem;
+        border-radius: 1.35rem;
+    }
+    .cl-handle {
+        margin-bottom: 0.95rem;
+    }
+    .cl-hdr {
+        margin-bottom: 1.1rem;
+    }
+    .cl-hdr-t {
+        font-size: 1.3rem;
+    }
+    .cl-hdr-s {
+        font-size: 0.79rem;
+    }
+    .cl-form {
+        gap: 0.9rem;
+    }
+    .cl-lbl-row {
+        flex-wrap: wrap;
+        gap: 0.25rem;
+    }
+    .cl-iw,
+    .cl-btn {
+        height: 2.9rem;
+    }
+    .cl-btn-arrow {
+        width: 2.15rem;
+        height: 2.15rem;
+    }
+    .cl-note {
+        margin-top: 1rem;
+        padding: 0.65rem 0.8rem;
+    }
+}
+
+/* ============================================================
+   MOBILE LANDSCAPE (Short Viewport Height <= 560px on Mobile/Phablet)
+   Switches to an ergonomic full-screen side-by-side layout
+============================================================ */
+@media (max-height: 560px) and (max-width: 859px) {
+    .cl-stage {
+        padding: 0;
+    }
+    .cl-shell {
+        flex-direction: row;
+        min-height: 100dvh;
+        border-radius: 0;
+        max-width: 100%;
+    }
+    .cl-visual {
+        width: 38%;
+        height: auto;
+        min-height: 100dvh;
+        max-height: none;
+        padding: 1rem 1.5rem 1rem 1.15rem;
+    }
+    .cl-sheet {
+        width: 65%;
+        margin-top: 0;
+        margin-left: -1.35rem;
+        border-radius: 1.65rem 0 0 1.65rem;
+        border-top: none;
+        border-left: 1px solid var(--sheet-border);
+        padding: 0.85rem 1.25rem;
+        justify-content: center;
+    }
+    .cl-card-box {
+        padding: 1rem 1.15rem;
+    }
+    .cl-handle {
+        display: none;
+    }
+    .cl-hdr {
+        margin-bottom: 0.75rem;
+    }
+    .cl-hdr-t {
+        font-size: 1.2rem;
+    }
+    .cl-form {
+        gap: 0.7rem;
+    }
+    .cl-iw,
+    .cl-btn {
+        height: 2.65rem;
+    }
+    .cl-btn-arrow {
+        width: 1.95rem;
+        height: 1.95rem;
+    }
+    .cl-note {
+        margin-top: 0.7rem;
+        padding: 0.5rem 0.75rem;
+    }
+    .cl-pw {
+        margin-top: 0.65rem;
+    }
+}
+
+/* ============================================================
+   TABLET PORTRAIT (640px – 859px): Centered Elevated Showcase Card
+   Sitting over the FocusFlow Ambient Mesh & Architectural Grid Canvas
+============================================================ */
+@media (min-width: 640px) and (min-height: 561px) {
+    .cl-stage {
+        align-items: center;
+        justify-content: center;
+        padding: clamp(1.25rem, 3vw, 2.25rem) clamp(1rem, 2.5vw, 1.75rem);
+    }
+    .cl-shell {
+        width: 100%;
+        max-width: min(31rem, 92vw);
+        min-height: auto;
+        border-radius: 2.25rem;
+        overflow: hidden;
+        background: var(--sheet-solid);
+        box-shadow: var(--sheet-shadow);
+        border: 1px solid var(--sheet-border);
+    }
+    .cl-visual {
+        height: clamp(14.5rem, 28dvh, 17rem);
+        max-height: none;
+        padding: 1.5rem 1.75rem 3.5rem;
+    }
+    .cl-sheet {
+        padding: 1.2rem 2rem 1.85rem;
+    }
+    .cl-sheet-inner {
+        max-width: 25rem;
+    }
+}
+
+/* ============================================================
+   TABLET LANDSCAPE, LAPTOP & DESKTOP (>= 860px):
+   FULL-SCREEN FLEXIBLE SPLIT SHOWCASE (100vw x 100dvh)
+   With Overlapping Frosted-Glass Accented Sheet
+============================================================ */
+@media (min-width: 860px) {
+    .cl-stage {
+        align-items: stretch;
+        justify-content: stretch;
+        padding: 0;
+    }
+    .cl-shell {
+        width: 100%;
+        max-width: 100%;
+        min-height: 100vh;
+        min-height: 100dvh;
+        flex-direction: row;
+        border-radius: 0;
+        overflow: hidden;
+        background: #0D1628;
+        box-shadow: none;
+        border: none;
+    }
+    .cl-visual {
+        width: 56%;
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+        max-height: none;
+        padding: clamp(2rem, 4.2vh, 3.5rem) clamp(4.75rem, 6vw, 7rem) clamp(2rem, 4.2vh, 3.25rem) clamp(2.25rem, 4.5vw, 4.75rem);
+        background-position: center center;
+    }
+    .cl-visual::before {
+        background:
+            radial-gradient(circle at 18% 22%, rgba(53, 91, 245, 0.34) 0%, transparent 48%),
+            radial-gradient(circle at 75% 82%, rgba(210, 252, 89, 0.14) 0%, transparent 44%),
+            linear-gradient(
+                160deg,
+                rgba(9, 13, 25, 0.76) 0%,
+                rgba(12, 18, 34, 0.36) 48%,
+                rgba(9, 13, 25, 0.84) 100%
+            );
+    }
+    .cl-visual::after {
+        left: auto;
+        right: -1.5rem;
+        top: 50%;
+        bottom: auto;
+        transform: translateY(-50%);
+        width: 10rem;
+        height: 22rem;
+    }
+    .cl-brand-logo {
+        width: 2.85rem;
+        height: 2.85rem;
+        border-radius: 0.9rem;
+    }
+    .cl-brand-name {
+        font-size: clamp(0.96rem, 1.1vw, 1.08rem);
+    }
+    .cl-brand-sub {
+        font-size: 0.76rem;
+    }
+    .cl-visual-body {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        flex: 1;
+        padding: clamp(1.5rem, 3vh, 2.75rem) 0;
+        max-width: 34rem;
+    }
+    .cl-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        width: fit-content;
+        padding: 0.38rem 0.95rem;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.11);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.20);
+        color: #E4E3FC;
+        font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        margin-bottom: 1.25rem;
+    }
+    .cl-pill-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: #D2FC59;
+        box-shadow: 0 0 10px rgba(210, 252, 89, 0.85);
+    }
+    .cl-h1 {
+        font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: clamp(2rem, 3.1vw, 2.95rem);
+        font-weight: 700;
+        color: #FFFFFF;
+        line-height: 1.16;
+        letter-spacing: -0.028em;
+        margin: 0 0 1rem;
+    }
+    .cl-h1 span {
+        color: #D2FC59;
+    }
+    .cl-hero-p {
+        color: rgba(245, 245, 247, 0.82);
+        font-size: clamp(0.88rem, 1.05vw, 0.98rem);
+        line-height: 1.66;
+        max-width: 28rem;
+        margin: 0 0 2rem;
+    }
+    .cl-stats {
+        display: flex;
+        align-items: stretch;
+        gap: clamp(0.75rem, 1.3vw, 1.15rem);
+        flex-wrap: wrap;
+    }
+    .cl-stats > div:not(.cl-sd) {
+        background: rgba(255, 255, 255, 0.09);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 1.1rem;
+        padding: 0.75rem 1.15rem;
+        min-width: 6.25rem;
+    }
+    .cl-sd {
+        display: none;
+    }
+    .cl-sn {
+        font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+        font-size: clamp(1.15rem, 1.5vw, 1.4rem);
+        font-weight: 700;
+        color: #FFFFFF;
+        line-height: 1.15;
+    }
+    .cl-sl {
+        font-size: 0.66rem;
+        color: rgba(245, 245, 247, 0.74);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-top: 0.22rem;
+    }
+    .cl-visual-foot {
+        display: block;
+        font-size: 0.73rem;
+        color: rgba(245, 245, 247, 0.60);
+    }
+
+    .cl-sheet {
+        width: calc(44% + 3.25rem);
+        min-height: 100vh;
+        min-height: 100dvh;
+        margin-top: 0;
+        margin-left: -3.25rem;
+        border-radius: 2.85rem 0 0 2.85rem;
+        border-top: none;
+        border-left: 1px solid var(--sheet-border);
+        box-shadow: -20px 0 54px rgba(10, 14, 26, 0.26);
+        padding: clamp(2rem, 4.2vh, 3.5rem) clamp(2rem, 3.8vw, 3.75rem);
+        justify-content: center;
+    }
+    .cl-sheet-inner {
+        max-width: min(26.5rem, 100%);
+    }
+    .cl-handle {
+        display: none;
+    }
+    .cl-pw {
+        margin-top: 1.5rem;
+    }
+}
+
+/* ============================================================
+   LARGE DESKTOP & ULTRAWIDE (>= 1440px)
+============================================================ */
+@media (min-width: 1440px) {
+    .cl-visual {
+        width: 58%;
+        padding-left: clamp(3.5rem, 5.5vw, 6.25rem);
+    }
+    .cl-sheet {
+        width: calc(42% + 3.5rem);
+        margin-left: -3.5rem;
+        border-radius: 3.25rem 0 0 3.25rem;
+    }
+    .cl-sheet-inner {
+        max-width: 27.5rem;
+    }
+    .cl-card-box {
+        padding: 2rem 2.1rem;
+    }
+}
+
+/* Short Laptop Screens (>= 860px wide but height <= 700px) */
+@media (min-width: 860px) and (max-height: 700px) {
+    .cl-visual {
+        padding-top: 1.35rem;
+        padding-bottom: 1.35rem;
+    }
+    .cl-visual-body {
+        padding: 0.75rem 0;
+    }
+    .cl-h1 {
+        font-size: clamp(1.65rem, 2.4vw, 2.15rem);
+        margin-bottom: 0.65rem;
+    }
+    .cl-hero-p {
+        margin-bottom: 1.25rem;
+    }
+    .cl-sheet {
+        padding-top: 1.25rem;
+        padding-bottom: 1.25rem;
+    }
+    .cl-card-box {
+        padding: 1.25rem 1.45rem;
+    }
+    .cl-hdr {
+        margin-bottom: 1rem;
+    }
+    .cl-form {
+        gap: 0.85rem;
+    }
+    .cl-note {
+        margin-top: 0.95rem;
+    }
+    .cl-pw {
+        margin-top: 1rem;
+    }
+}
+
+/* Zero-delay Instant Theme Switch + Fluid Motion on Login */
+.cl.cl-no-trans,
+.cl.cl-no-trans *,
+.cl.cl-no-trans *::before,
+.cl.cl-no-trans *::after {
+    transition: none !important;
+    transition-duration: 0s !important;
+}
+
+@keyframes clThemeIconPop {
+    0%   { opacity: 0; transform: scale(.6) rotate(-42deg); }
+    65%  { opacity: 1; transform: scale(1.1) rotate(6deg); }
+    100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+.cl-icon-pop {
+    animation: clThemeIconPop .26s cubic-bezier(.16, 1, .3, 1) both !important;
+}
+
+@keyframes clEnterUp {
+    from { opacity: 0; transform: translate3d(0, 14px, 0); }
+    to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes clOrbDriftA {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50%      { transform: translate3d(-14px, 12px, 0) scale(1.06); }
+}
+@keyframes clOrbDriftB {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+    50%      { transform: translate3d(16px, -14px, 0) scale(1.05); }
+}
+@keyframes clRingFloat {
+    0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+    50%      { transform: translate3d(-6px, 6px, 0) rotate(8deg); }
+}
+.cl-sheet::before {
+    animation: clOrbDriftA 22s ease-in-out infinite;
+    will-change: transform;
+}
+.cl-sheet::after {
+    animation: clOrbDriftB 26s ease-in-out infinite;
+    will-change: transform;
+}
+.cl-sheet-rings {
+    animation: clRingFloat 24s ease-in-out infinite;
+    will-change: transform;
+}
+.cl-visual-body {
+    animation: clEnterUp .4s cubic-bezier(.16, 1, .3, 1) both;
+}
+.cl-card-box {
+    animation: clEnterUp .38s cubic-bezier(.16, 1, .3, 1) .06s both;
+}
+
+/* Interactive transitions only (theme flip uses .cl-no-trans for 0ms instant switch) */
+.cl-iw {
+    transition: border-color .16s ease, box-shadow .18s ease, background-color .16s ease;
+}
+.cl-theme {
+    transition: transform .16s cubic-bezier(.16, 1, .3, 1), border-color .16s ease, background-color .16s ease;
+}
+.cl-theme:active {
+    transform: scale(.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cl-sheet::before,
+    .cl-sheet::after,
+    .cl-sheet-rings,
+    .cl-visual-body,
+    .cl-card-box {
+        animation: none !important;
+    }
+}
 </style>
 @endpush
 
 <div class="cl" id="clRoot">
-
-    {{-- Blobs --}}
-    <div class="cl-blob cl-b1"></div>
-    <div class="cl-blob cl-b2"></div>
-    <div class="cl-blob cl-b3"></div>
-
-    {{-- Theme toggle --}}
-    <button class="cl-theme" aria-label="Toggle theme" onclick="clToggle()">
-        <svg id="clSun" style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.772 17.303a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.59-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 5.106a.75.75 0 011.06 1.06L5.636 7.756a.75.75 0 01-1.061-1.06l1.59-1.59z"/></svg>
-        <svg id="clMoon" style="width:1rem;height:1rem;display:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M9.528 1.718a.75.75 0 01.162.819A8.97 8.97 0 009 6a9 9 0 009 9 8.97 8.97 0 003.463-.69.75.75 0 01.981.98 10.503 10.503 0 01-9.694 6.46c-5.799 0-10.5-4.701-10.5-10.5 0-4.368 2.667-8.112 6.46-9.694a.75.75 0 01.818.162z" clip-rule="evenodd"/></svg>
+    {{-- Theme Toggle --}}
+    <button type="button" class="cl-theme" aria-label="Toggle theme" onclick="clToggle()">
+        <svg id="clSun" style="width:1.05rem;height:1.05rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.772 17.303a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.59-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 5.106a.75.75 0 011.06 1.06L5.636 7.756a.75.75 0 01-1.061-1.06l1.59-1.59z"/></svg>
+        <svg id="clMoon" style="width:1.05rem;height:1.05rem;display:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M9.528 1.718a.75.75 0 01.162.819A8.97 8.97 0 009 6a9 9 0 009 9 8.97 8.97 0 003.463-.69.75.75 0 01.981.98 10.503 10.503 0 01-9.694 6.46c-5.799 0-10.5-4.701-10.5-10.5 0-4.368 2.667-8.112 6.46-9.694a.75.75 0 01.818.162z" clip-rule="evenodd"/></svg>
     </button>
 
-    <div class="cl-wrap">
+    <div class="cl-stage">
+        <div class="cl-shell">
 
-        {{-- ===== LEFT ===== --}}
-        <div class="cl-left" style="background-image: url('{{ asset('images/cabin-bg.jpg') }}');">
-            <div class="cl-left-in">
-                <div class="cl-brand">
-                    <div class="cl-brand-logo"><img src="{{ asset('images/lion-logo.png') }}" alt="Cluster Cabin Maintenance"></div>
-                    <div>
-                        <div class="cl-brand-name">Cluster Cabin Maintenance</div>
-                        <div class="cl-brand-sub">Batam Aero Technic</div>
+            {{-- Visual Hero Panel (Existing Aircraft Cabin Photo) --}}
+            <div class="cl-visual" style="background-image: url('{{ asset('images/cabin-bg.jpg') }}');">
+                <div class="cl-visual-top">
+                    <div class="cl-brand">
+                        <div class="cl-brand-logo">
+                            <img src="{{ asset('images/lion-logo.png') }}" alt="Cluster Cabin Maintenance">
+                        </div>
+                        <div>
+                            <div class="cl-brand-name">Cluster Cabin Maintenance</div>
+                            <div class="cl-brand-sub">Batam Aero Technic</div>
+                        </div>
                     </div>
                 </div>
 
-                <div class="cl-hero">
-                    <div class="cl-pill"><span class="cl-pill-dot"></span>Cabin Maintenance System</div>
-                    <h1 class="cl-h1">Kelola Semua<br>Operasional <span class="cl-h1-g">cabin</span><br>dalam Satu Layar</h1>
-                    <p class="cl-hero-p">Platform terintegrasi untuk monitoring, pelaporan, dan pengelolaan pekerjaan perawatan kabin pesawat secara real-time di seluruh station.</p>
+                <div class="cl-visual-body">
+                    <div class="cl-pill">
+                        <span class="cl-pill-dot"></span>
+                        Cabin Maintenance Operations
+                    </div>
+                    <h1 class="cl-h1"><span>Cabin</span><br>Maintenance</h1>
+                    <p class="cl-hero-p">Sistem pencatatan dan pemantauan perawatan kabin pesawat secara terintegrasi di seluruh station dan Korhub.</p>
                     <div class="cl-stats">
-                        <div><div class="cl-sn">24/7</div><div class="cl-sl">Monitoring</div></div>
+                        <div>
+                            <div class="cl-sn">24/7</div>
+                            <div class="cl-sl">Monitoring</div>
+                        </div>
                         <div class="cl-sd"></div>
-                        <div><div class="cl-sn">18+</div><div class="cl-sl">Airports</div></div>
+                        <div>
+                            <div class="cl-sn">24</div>
+                            <div class="cl-sl">Station</div>
+                        </div>
                         <div class="cl-sd"></div>
-                        <div><div class="cl-sn">7</div><div class="cl-sl">Modules</div></div>
+                        <div>
+                            <div class="cl-sn">8</div>
+                            <div class="cl-sl">Korhub</div>
+                        </div>
                     </div>
                 </div>
 
-                <div class="cl-foot">&copy; {{ date('Y') }} Cluster Cabin Maintenance &mdash; All rights reserved.</div>
-            </div>
-        </div>
-
-        {{-- ===== RIGHT ===== --}}
-        <div class="cl-right">
-
-            <div class="cl-mob">
-                <div class="cl-mob-logo"><img src="{{ asset('images/lion-logo.png') }}" alt="Cluster Cabin Maintenance"></div>
-                <div class="cl-mob-name">Cluster Cabin Maintenance</div>
-                <div class="cl-mob-sub">Batam Aero Technic</div>
-            </div>
-
-            <div class="cl-card">
-                {{-- Header --}}
-                <div class="cl-hdr">
-                    <div class="cl-hdr-icon">
-                        <svg style="width:1.125rem;height:1.125rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M18.685 19.097A9.723 9.723 0 0021.75 12c0-5.385-4.365-9.75-9.75-9.75S2.25 6.615 2.25 12a9.723 9.723 0 003.065 7.097A9.716 9.716 0 0012 21.75a9.716 9.716 0 006.685-2.653zm-12.54-1.285A7.486 7.486 0 0112 15a7.486 7.486 0 015.855 2.812A8.224 8.224 0 0112 20.25a8.224 8.224 0 01-5.855-2.438zM15.75 9a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" clip-rule="evenodd"/></svg>
-                    </div>
-                    <div>
-                        <div class="cl-hdr-t">Selamat Datang</div>
-                        <div class="cl-hdr-s">Masuk ke akun karyawan Anda</div>
-                    </div>
+                <div class="cl-visual-foot">
+                    &copy; {{ date('Y') }} Cluster Cabin Maintenance &mdash; Batam Aero Technic.
                 </div>
+            </div>
 
-                <form wire:submit="login" class="cl-form" novalidate>
+            {{-- Overlapping Frosted-Glass Login Sheet --}}
+            <div class="cl-sheet">
+                <div class="cl-sheet-rings" aria-hidden="true"></div>
 
-                    {{-- ID --}}
-                    <div class="cl-fld">
-                        <label for="nik" class="cl-lbl">ID Karyawan</label>
-                        <div class="cl-iw" id="clNik">
-                            <div class="cl-iw-ic">
-                                <svg style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7.5 6a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM3.751 20.105a8.25 8.25 0 0116.498 0 .75.75 0 01-.437.695A18.683 18.683 0 0112 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 01-.437-.695z" clip-rule="evenodd"/></svg>
+                <div>
+                    <div class="cl-handle" aria-hidden="true">
+                        <span class="cl-handle-bar"></span>
+                        <span class="cl-handle-dot"></span>
+                        <span class="cl-handle-dot"></span>
+                    </div>
+
+                    <div class="cl-sheet-inner">
+                        <div class="cl-card-box">
+                            <div class="cl-hdr">
+                                <div class="cl-hdr-badge">
+                                    <span class="cl-hdr-badge-dot"></span>
+                                    Portal Akses Karyawan
+                                </div>
+                                <h2 class="cl-hdr-t">Selamat Datang</h2>
+                                <p class="cl-hdr-s">Masuk ke akun karyawan Anda untuk melanjutkan.</p>
                             </div>
-                            <input wire:model="nik" type="text" id="nik" class="cl-inp"
-                                placeholder="Masukkan ID karyawan Anda" autocomplete="username"
-                                onfocus="this.closest('.cl-iw').classList.add('f')"
-                                onblur="this.closest('.cl-iw').classList.remove('f')">
-                        </div>
-                        @error('nik')
-                        <div class="cl-err">
-                            <svg style="width:.875rem;height:.875rem;flex-shrink:0;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-5a.75.75 0 01.75.75v4.5a.75.75 0 01-1.5 0v-4.5A.75.75 0 0110 5zm0 10a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
-                            <span>{{ $message }}</span>
-                        </div>
-                        @enderror
-                    </div>
 
-                    {{-- Password --}}
-                    <div class="cl-fld">
-                        <div class="cl-lbl-row">
-                            <label for="password" class="cl-lbl">Password</label>
-                            <span class="cl-forgot" style="cursor:default;text-align:right;" title="Administrator akan mengatur ulang password Anda ke default">Lupa? Hubungi administrator</span>
-                        </div>
-                        <div class="cl-iw" id="clPw">
-                            <div class="cl-iw-ic">
-                                <svg style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 1.5a5.25 5.25 0 00-5.25 5.25v3a3 3 0 00-3 3v6.75a3 3 0 003 3h10.5a3 3 0 003-3v-6.75a3 3 0 00-3-3v-3c0-2.9-2.35-5.25-5.25-5.25zm3.75 8.25v-3a3.75 3.75 0 10-7.5 0v3h7.5z" clip-rule="evenodd"/></svg>
+                            <form wire:submit="login" class="cl-form" novalidate>
+                                {{-- Skeleton Mask while Authenticating --}}
+                                <div wire:loading.flex wire:target="login" class="cl-form-skel" aria-hidden="true">
+                                    <div style="display:flex;flex-direction:column;gap:.5rem;">
+                                        <div class="cl-skel-line" style="width:5.5rem;height:.75rem;"></div>
+                                        <div class="cl-skel-line" style="width:100%;height:3.1rem;"></div>
+                                    </div>
+                                    <div style="display:flex;flex-direction:column;gap:.5rem;">
+                                        <div class="cl-skel-line" style="width:4.5rem;height:.75rem;"></div>
+                                        <div class="cl-skel-line" style="width:100%;height:3.1rem;"></div>
+                                    </div>
+                                    <div class="cl-skel-line" style="width:100%;height:3.2rem;margin-top:.45rem;"></div>
+                                </div>
+
+                                {{-- ID Karyawan --}}
+                                <div class="cl-fld">
+                                    <div class="cl-lbl-row">
+                                        <label for="nik" class="cl-lbl">ID Karyawan</label>
+                                    </div>
+                                    <div class="cl-iw" id="clNik">
+                                        <div class="cl-iw-ic">
+                                            <svg style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7.5 6a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM3.751 20.105a8.25 8.25 0 0116.498 0 .75.75 0 01-.437.695A18.683 18.683 0 0112 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 01-.437-.695z" clip-rule="evenodd"/></svg>
+                                        </div>
+                                        <input wire:model="nik" type="text" id="nik" class="cl-inp"
+                                            placeholder="Masukkan ID karyawan Anda" autocomplete="username"
+                                            onfocus="this.closest('.cl-iw').classList.add('f')"
+                                            onblur="this.closest('.cl-iw').classList.remove('f')">
+                                    </div>
+                                    @error('nik')
+                                    <div class="cl-err">
+                                        <svg style="width:.875rem;height:.875rem;flex-shrink:0;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-5a.75.75 0 01.75.75v4.5a.75.75 0 01-1.5 0v-4.5A.75.75 0 0110 5zm0 10a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
+                                        <span>{{ $message }}</span>
+                                    </div>
+                                    @enderror
+                                </div>
+
+                                {{-- Password --}}
+                                <div class="cl-fld">
+                                    <div class="cl-lbl-row">
+                                        <label for="password" class="cl-lbl">Password</label>
+                                        <span class="cl-forgot" title="Hubungi administrator untuk reset password">Lupa? Hubungi admin</span>
+                                    </div>
+                                    <div class="cl-iw" id="clPw">
+                                        <div class="cl-iw-ic">
+                                            <svg style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 1.5a5.25 5.25 0 00-5.25 5.25v3a3 3 0 00-3 3v6.75a3 3 0 003 3h10.5a3 3 0 003-3v-6.75a3 3 0 00-3-3v-3c0-2.9-2.35-5.25-5.25-5.25zm3.75 8.25v-3a3.75 3.75 0 10-7.5 0v3h7.5z" clip-rule="evenodd"/></svg>
+                                        </div>
+                                        <input wire:model="password" type="password" id="password" class="cl-inp"
+                                            placeholder="Masukkan password Anda" autocomplete="current-password"
+                                            onfocus="this.closest('.cl-iw').classList.add('f')"
+                                            onblur="this.closest('.cl-iw').classList.remove('f')">
+                                        <button type="button" class="cl-eye" aria-label="Toggle password"
+                                            onclick="var i=document.getElementById('password'),a=document.getElementById('clEyeS'),b=document.getElementById('clEyeH');if(i.type==='password'){i.type='text';a.style.display='none';b.style.display='block'}else{i.type='password';a.style.display='block';b.style.display='none'}">
+                                            <svg id="clEyeS" style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path fill-rule="evenodd" d="M1.323 11.447C2.811 6.976 7.028 3.75 12.001 3.75c4.97 0 9.185 3.223 10.675 7.69.12.362.12.752 0 1.113-1.487 4.471-5.705 7.697-10.677 7.697-4.97 0-9.186-3.223-10.675-7.69a1.762 1.762 0 010-1.113zM17.25 12a5.25 5.25 0 11-10.5 0 5.25 5.25 0 0110.5 0z" clip-rule="evenodd"/></svg>
+                                            <svg id="clEyeH" style="width:1rem;height:1rem;display:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M3.53 2.47a.75.75 0 00-1.06 1.06l18 18a.75.75 0 101.06-1.06l-18-18zM22.676 12.553a11.249 11.249 0 01-2.631 4.31l-3.099-3.099a5.25 5.25 0 00-6.71-6.71L7.759 4.577a11.217 11.217 0 014.242-.827c4.97 0 9.185 3.223 10.675 7.69.12.362.12.752 0 1.113z"/><path d="M15.75 12c0 .18-.013.357-.037.53l-4.244-4.243A3.75 3.75 0 0115.75 12zM12.22 15.713l-4.243-4.244a3.75 3.75 0 004.243 4.243z"/></svg>
+                                        </button>
+                                    </div>
+                                    @error('password')
+                                    <div class="cl-err">
+                                        <svg style="width:.875rem;height:.875rem;flex-shrink:0;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-5a.75.75 0 01.75.75v4.5a.75.75 0 01-1.5 0v-4.5A.75.75 0 0110 5zm0 10a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
+                                        <span>{{ $message }}</span>
+                                    </div>
+                                    @enderror
+                                </div>
+
+                                {{-- Pill Submit Button with FocusFlow Soft Lime Circular Arrow --}}
+                                <button type="submit" class="cl-btn" id="clSubmit" wire:loading.attr="disabled" wire:target="login">
+                                    <span wire:loading.remove wire:target="login">Masuk</span>
+                                    <span wire:loading wire:target="login" class="cl-skel-bar" aria-label="Memproses"></span>
+                                    <span class="cl-btn-arrow" aria-hidden="true">
+                                        <svg style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd"/></svg>
+                                    </span>
+                                </button>
+                            </form>
+
+                            <div class="cl-note">
+                                <svg style="width:.9rem;height:.9rem;flex-shrink:0;display:block;color:var(--blue);margin-top:.1rem" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clip-rule="evenodd"/></svg>
+                                <p>Login pertama kali akan diarahkan untuk mengganti password default sebelum mengakses sistem.</p>
                             </div>
-                            <input wire:model="password" type="password" id="password" class="cl-inp"
-                                placeholder="Masukkan password Anda" autocomplete="current-password"
-                                onfocus="this.closest('.cl-iw').classList.add('f')"
-                                onblur="this.closest('.cl-iw').classList.remove('f')">
-                            <button type="button" class="cl-eye" aria-label="Toggle password"
-                                onclick="var i=document.getElementById('password'),a=document.getElementById('clEyeS'),b=document.getElementById('clEyeH');if(i.type==='password'){i.type='text';a.style.display='none';b.style.display='block'}else{i.type='password';a.style.display='block';b.style.display='none'}">
-                                <svg id="clEyeS" style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path fill-rule="evenodd" d="M1.323 11.447C2.811 6.976 7.028 3.75 12.001 3.75c4.97 0 9.185 3.223 10.675 7.69.12.362.12.752 0 1.113-1.487 4.471-5.705 7.697-10.677 7.697-4.97 0-9.186-3.223-10.675-7.69a1.762 1.762 0 010-1.113zM17.25 12a5.25 5.25 0 11-10.5 0 5.25 5.25 0 0110.5 0z" clip-rule="evenodd"/></svg>
-                                <svg id="clEyeH" style="width:1rem;height:1rem;display:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M3.53 2.47a.75.75 0 00-1.06 1.06l18 18a.75.75 0 101.06-1.06l-18-18zM22.676 12.553a11.249 11.249 0 01-2.631 4.31l-3.099-3.099a5.25 5.25 0 00-6.71-6.71L7.759 4.577a11.217 11.217 0 014.242-.827c4.97 0 9.185 3.223 10.675 7.69.12.362.12.752 0 1.113z"/><path d="M15.75 12c0 .18-.013.357-.037.53l-4.244-4.243A3.75 3.75 0 0115.75 12zM12.22 15.713l-4.243-4.244a3.75 3.75 0 004.243 4.243z"/></svg>
-                            </button>
                         </div>
-                        @error('password')
-                        <div class="cl-err">
-                            <svg style="width:.875rem;height:.875rem;flex-shrink:0;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-5a.75.75 0 01.75.75v4.5a.75.75 0 01-1.5 0v-4.5A.75.75 0 0110 5zm0 10a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
-                            <span>{{ $message }}</span>
-                        </div>
-                        @enderror
                     </div>
-
-                    {{-- Submit --}}
-                    <button type="submit" class="cl-btn" id="clSubmit">
-                        <span wire:loading.remove wire:target="login">
-                            <span style="display:flex;align-items:center;gap:.4375rem">
-                                <svg style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M15.75 1.5a6.75 6.75 0 00-6.651 7.906c.067.39-.032.717-.221.906l-6.5 6.499a3 3 0 00-.878 2.121v2.818c0 .414.336.75.75.75H6a.75.75 0 00.75-.75v-1.5h1.5A.75.75 0 009 19.5V18h1.5a.75.75 0 00.53-.22l2.658-2.658c.19-.189.517-.288.906-.22A6.75 6.75 0 1015.75 1.5zm0 3a.75.75 0 000 1.5A2.25 2.25 0 0118 8.25a.75.75 0 001.5 0 3.75 3.75 0 00-3.75-3.75z" clip-rule="evenodd"/></svg>
-                                Masuk ke Sistem
-                            </span>
-                        </span>
-                        <span wire:loading wire:target="login">
-                            <span style="display:flex;align-items:center;gap:.4375rem">
-                                <svg class="cl-spin" style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle style="opacity:.25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path style="opacity:.75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
-                                Memproses...
-                            </span>
-                        </span>
-                    </button>
-
-                </form>
-
-                <div class="cl-note">
-                    <svg style="width:.875rem;height:.875rem;flex-shrink:0;display:block;color:#60a5fa;margin-top:.0625rem" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clip-rule="evenodd"/></svg>
-                    <p>Login pertama kali? Anda akan diminta mengganti password default sebelum mengakses sistem.</p>
                 </div>
+
+                <p class="cl-pw">&copy; {{ date('Y') }} <strong>Batam Aero Technic</strong> &middot; Lion Air Group</p>
             </div>
 
-            <p class="cl-pw">&copy; {{ date('Y') }} <strong>Batam Aero Technic</strong>. Powered by Lion Air Group.</p>
         </div>
     </div>
 </div>
@@ -393,11 +1332,28 @@
 @push('scripts')
 <script>
 (function(){
-    var r=document.getElementById('clRoot'),s=document.getElementById('clSun'),m=document.getElementById('clMoon');
-    function set(t){if(t==='light'){r.classList.add('lt');s.style.display='none';m.style.display='block'}else{r.classList.remove('lt');s.style.display='block';m.style.display='none'}}
+    var r=document.getElementById('clRoot'),s=document.getElementById('clSun'),m=document.getElementById('clMoon'),raf=null;
+    function pop(el){
+        if(!el)return;
+        el.classList.remove('cl-icon-pop');
+        void el.offsetWidth;
+        el.classList.add('cl-icon-pop');
+    }
+    function set(t,animateIcon){
+        if(raf){cancelAnimationFrame(raf);raf=null;}
+        r.classList.add('cl-no-trans');
+        if(t==='light'){r.classList.add('lt');if(s)s.style.display='none';if(m)m.style.display='block';}
+        else{r.classList.remove('lt');if(s)s.style.display='block';if(m)m.style.display='none';}
+        void r.offsetHeight;
+        raf=requestAnimationFrame(function(){
+            r.classList.remove('cl-no-trans');
+            raf=null;
+            if(animateIcon){pop(t==='light'?m:s);}
+        });
+    }
     var sv=localStorage.getItem('cbm-theme');
-    if(sv){set(sv)}else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme:light)').matches){set('light')}else{set('dark')}
-    window.clToggle=function(){var n=r.classList.contains('lt')?'dark':'light';localStorage.setItem('cbm-theme',n);set(n)};
+    if(sv){set(sv,false);}else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme:light)').matches){set('light',false);}else{set('dark',false);}
+    window.clToggle=function(){var n=r.classList.contains('lt')?'dark':'light';try{localStorage.setItem('cbm-theme',n);}catch(e){}set(n,true);};
 })();
 </script>
 @endpush

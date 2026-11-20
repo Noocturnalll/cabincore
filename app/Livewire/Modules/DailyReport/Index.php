@@ -3,31 +3,34 @@
 namespace App\Livewire\Modules\DailyReport;
 
 use App\Exports\DailyReportDayExport;
-use App\Imports\DailyReportImport;
 use App\Livewire\Traits\WithLogTable;
 use App\Models\AircraftCleaning;
 use App\Models\Airport;
+use App\Models\CbmStation;
 use App\Models\CmlLog;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
+use App\Models\SheetSyncLog;
 use App\Models\WoLog;
-use App\Notifications\SystemNotification;
 use App\Services\Dja\CodReportService;
 use App\Services\Dja\DailyReportArchiver;
 use App\Services\TelegramService;
 use App\Services\WhatsAppService;
 use Livewire\Component;
-use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
 
 class Index extends Component
 {
-    use WithFileUploads, WithLogTable, WithPagination;
+    use WithLogTable, WithPagination;
 
-    public $activeTab = 'dja-wo';
+    public $activeTab = 'summary';
 
-    public $importFile;
+    public string $sourceFilter = 'all';
+
+    public string $cmlKindFilter = 'all';
+
+    public string $anomalyFilter = 'all';
 
     public $search = '';
 
@@ -88,6 +91,57 @@ class Index extends Component
         } elseif ($preset === 'today') {
             $this->feedbackDate = now()->format('Y-m-d');
         }
+    }
+
+    public function setTab($tab): void
+    {
+        $map = [
+            'dja-wo' => ['tab' => 'wo', 'source' => 'dja'],
+            'unplanned-wo' => ['tab' => 'wo', 'source' => 'unplanned'],
+            'dja-dmi' => ['tab' => 'dmi', 'source' => 'dja'],
+            'unplanned-dmi' => ['tab' => 'dmi', 'source' => 'unplanned'],
+            'dja-nsrdi' => ['tab' => 'nsrdi', 'source' => 'dja'],
+            'unplanned-nsrdi' => ['tab' => 'nsrdi', 'source' => 'unplanned'],
+            'cml' => ['tab' => 'cml', 'kind' => 'CML'],
+            'dbi' => ['tab' => 'cml', 'kind' => 'DBI'],
+        ];
+
+        if (isset($map[$tab])) {
+            $this->activeTab = $map[$tab]['tab'];
+            if (isset($map[$tab]['source'])) {
+                $this->sourceFilter = $map[$tab]['source'];
+            }
+            if (isset($map[$tab]['kind'])) {
+                $this->cmlKindFilter = $map[$tab]['kind'];
+            }
+        } else {
+            $this->activeTab = $tab;
+        }
+
+        $this->resetPage();
+    }
+
+    public function setSourceFilter(string $source): void
+    {
+        $this->sourceFilter = in_array($source, ['all', 'dja', 'unplanned'], true) ? $source : 'all';
+        $this->resetPage();
+    }
+
+    public function setCmlKindFilter(string $kind): void
+    {
+        $this->cmlKindFilter = in_array($kind, ['all', 'CML', 'DBI'], true) ? $kind : 'all';
+        $this->resetPage();
+    }
+
+    public function setAnomalyFilter(string $filter): void
+    {
+        $this->anomalyFilter = in_array($filter, ['all', 'duplicate', 'open_held'], true) ? $filter : 'all';
+        $this->resetPage();
+    }
+
+    public function dismissAnomaly(int $id): void
+    {
+        SheetSyncLog::where('id', $id)->where('direction', 'import')->update(['resolved_at' => now()]);
     }
 
     public function updatedFeedbackFilter(): void
@@ -248,23 +302,6 @@ class Index extends Component
         }
     }
 
-    public function importExcel()
-    {
-        $this->validate([
-            'importFile' => 'required|mimes:xlsx,xls,csv|max:10240',
-        ]);
-
-        try {
-            Excel::import(new DailyReportImport, $this->importFile);
-            $this->importFile = null;
-            $this->dispatch('notify', ['icon' => 'success', 'message' => 'Data Daily Report berhasil diimport.']);
-            auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => 'Data Daily Report berhasil diimport.']));
-        } catch (\Exception $e) {
-            $this->dispatch('notify', ['icon' => 'error', 'message' => 'Terjadi kesalahan saat mengimport data: '.$e->getMessage()]);
-            auth()->user()->notify(new SystemNotification(['type' => 'error', 'title' => 'Sistem', 'message' => 'Terjadi kesalahan saat mengimport data: '.$e->getMessage()]));
-        }
-    }
-
     public function exportExcel()
     {
         $search = property_exists($this, 'search') ? $this->search : '';
@@ -279,97 +316,130 @@ class Index extends Component
 
     public function render()
     {
+        $user = auth()->user();
+        $allowedStations = CbmStation::operationalStationsForUser($user);
         $logs = [];
+        $cmlBreakdown = [
+            'transit_check' => 0,
+            'dbi' => 0,
+            'defect_cml' => 0,
+            'total' => 0,
+        ];
         $activeDate = now()->hour >= 18 ? now()->format('Y-m-d') : now()->subDays(1)->format('Y-m-d');
+        $maxReportDate = now()->format('Y-m-d');
 
         switch ($this->activeTab) {
+            case 'wo':
             case 'dja-wo':
-                $query = WoLog::whereNotNull('dja_id')->where('is_submitted', true)->whereHas('dailyJobAssignment', function ($q) use ($activeDate) {
-                    $q->whereDate('date', '<', $activeDate);
-                });
-                if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('wo_number', 'like', '%'.$this->search.'%')
-                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('operator', 'like', '%'.$this->search.'%')
-                            ->orWhere('work_group', 'like', '%'.$this->search.'%');
-                    });
-                }
-                if ($this->dateFilter) {
-                    $query->whereHas('dailyJobAssignment', function ($q) {
-                        $q->whereDate('date', $this->dateFilter);
-                    });
-                }
-                $logs = $query->latest()->paginate($this->perPage);
-                break;
             case 'unplanned-wo':
-                $query = WoLog::whereNull('dja_id')->where('is_submitted', true)->whereDate('date', '<', $activeDate);
-                if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('wo_number', 'like', '%'.$this->search.'%')
-                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('operator', 'like', '%'.$this->search.'%')
-                            ->orWhere('work_group', 'like', '%'.$this->search.'%');
-                    });
-                }
-                if ($this->dateFilter) {
-                    $query->whereDate('date', $this->dateFilter);
-                }
-                $logs = $query->orderBy('date', 'desc')->orderByDesc('id')->paginate($this->perPage);
-                break;
-            case 'dja-dmi':
-                $query = DmiLog::whereNotNull('dja_id')->where('is_submitted', true)->whereHas('dailyJobAssignment', function ($q) use ($activeDate) {
-                    $q->whereDate('date', '<', $activeDate);
-                });
-                if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('dmi_number', 'like', '%'.$this->search.'%')
-                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('category', 'like', '%'.$this->search.'%');
-                    });
-                }
-                if ($this->dateFilter) {
-                    $query->whereHas('dailyJobAssignment', function ($q) {
-                        $q->whereDate('date', $this->dateFilter);
-                    });
-                }
-                $logs = $query->latest()->paginate($this->perPage);
-                break;
-            case 'unplanned-dmi':
-                $query = DmiLog::whereNull('dja_id')->where('is_submitted', true)->whereDate('date', '<', $activeDate);
-                if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('dmi_number', 'like', '%'.$this->search.'%')
-                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('category', 'like', '%'.$this->search.'%');
-                    });
-                }
-                if ($this->dateFilter) {
-                    $query->whereDate('date', $this->dateFilter);
-                }
-                $logs = $query->orderBy('date', 'desc')->orderByDesc('id')->paginate($this->perPage);
-                break;
-            case 'dja-nsrdi':
-                // Data dari modul DJA (dja_id terisi) ATAU hasil import sheet DJA (import_source = 'dja') khusus CBM.
-                $query = NsrdiLog::where('is_submitted', true)
-                    ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'))
-                    ->where(function ($q) use ($activeDate) {
-                        $q->where(function ($x) use ($activeDate) {
-                            $x->whereNotNull('dja_id')->whereHas('dailyJobAssignment', function ($d) use ($activeDate) {
-                                $d->whereDate('date', '<', $activeDate);
-                            });
-                        })->orWhere(function ($x) use ($activeDate) {
-                            $x->whereNull('dja_id')->where('import_source', 'dja')->whereDate('plan_date', '<', $activeDate);
+                $effectiveSource = $this->activeTab === 'dja-wo' ? 'dja' : ($this->activeTab === 'unplanned-wo' ? 'unplanned' : $this->sourceFilter);
+                $query = WoLog::where('is_submitted', true);
+                CbmStation::applyOperationalStationScope($query, $user, ['act_station', 'plan_station'], true);
+
+                if ($effectiveSource === 'dja') {
+                    $query->whereNotNull('dja_id')->when(! $this->dateFilter, fn ($q) => $q->whereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '<=', $maxReportDate)));
+                } elseif ($effectiveSource === 'unplanned') {
+                    $query->whereNull('dja_id')->when(! $this->dateFilter, fn ($q) => $q->whereDate('date', '<=', $maxReportDate));
+                } elseif (! $this->dateFilter) {
+                    $query->where(function ($q) use ($maxReportDate) {
+                        $q->where(function ($x) use ($maxReportDate) {
+                            $x->whereNotNull('dja_id')->whereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '<=', $maxReportDate));
+                        })->orWhere(function ($x) use ($maxReportDate) {
+                            $x->whereNull('dja_id')->whereDate('date', '<=', $maxReportDate);
                         });
                     });
+                }
+
+                if ($this->search) {
+                    $query->where(function ($q) {
+                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
+                            ->orWhere('wo_number', 'like', '%'.$this->search.'%')
+                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
+                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
+                            ->orWhere('operator', 'like', '%'.$this->search.'%')
+                            ->orWhere('work_group', 'like', '%'.$this->search.'%');
+                    });
+                }
+                if ($this->dateFilter) {
+                    $query->where(function ($q) {
+                        $q->whereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $this->dateFilter))
+                            ->orWhereDate('date', $this->dateFilter);
+                    });
+                }
+                $logs = $query->orderByRaw('COALESCE(date, created_at) DESC')->orderByDesc('id')->paginate($this->perPage);
+                break;
+
+            case 'dmi':
+            case 'dja-dmi':
+            case 'unplanned-dmi':
+                $effectiveSource = $this->activeTab === 'dja-dmi' ? 'dja' : ($this->activeTab === 'unplanned-dmi' ? 'unplanned' : $this->sourceFilter);
+                $query = DmiLog::where('is_submitted', true);
+                CbmStation::applyOperationalStationScope($query, $user, ['act_station', 'plan_station'], true);
+
+                if ($effectiveSource === 'dja') {
+                    $query->whereNotNull('dja_id')->when(! $this->dateFilter, fn ($q) => $q->whereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '<=', $maxReportDate)));
+                } elseif ($effectiveSource === 'unplanned') {
+                    $query->whereNull('dja_id')->when(! $this->dateFilter, fn ($q) => $q->whereDate('date', '<=', $maxReportDate));
+                } elseif (! $this->dateFilter) {
+                    $query->where(function ($q) use ($maxReportDate) {
+                        $q->where(function ($x) use ($maxReportDate) {
+                            $x->whereNotNull('dja_id')->whereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '<=', $maxReportDate));
+                        })->orWhere(function ($x) use ($maxReportDate) {
+                            $x->whereNull('dja_id')->whereDate('date', '<=', $maxReportDate);
+                        });
+                    });
+                }
+
+                if ($this->search) {
+                    $query->where(function ($q) {
+                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
+                            ->orWhere('dmi_number', 'like', '%'.$this->search.'%')
+                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
+                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
+                            ->orWhere('category', 'like', '%'.$this->search.'%');
+                    });
+                }
+                if ($this->dateFilter) {
+                    $query->where(function ($q) {
+                        $q->whereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $this->dateFilter))
+                            ->orWhereDate('date', $this->dateFilter);
+                    });
+                }
+                $logs = $query->orderByRaw('COALESCE(date, created_at) DESC')->orderByDesc('id')->paginate($this->perPage);
+                break;
+
+            case 'nsrdi':
+            case 'dja-nsrdi':
+            case 'unplanned-nsrdi':
+                $effectiveSource = $this->activeTab === 'dja-nsrdi' ? 'dja' : ($this->activeTab === 'unplanned-nsrdi' ? 'unplanned' : $this->sourceFilter);
+                $query = NsrdiLog::where('is_submitted', true)
+                    ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'));
+                CbmStation::applyOperationalStationScope($query, $user, ['act_station', 'plan_station'], true);
+
+                if ($effectiveSource === 'dja') {
+                    $query->where(function ($q) use ($maxReportDate) {
+                        $q->where(function ($x) use ($maxReportDate) {
+                            $x->whereNotNull('dja_id')->when(! $this->dateFilter, fn ($d) => $d->whereHas('dailyJobAssignment', fn ($j) => $j->whereDate('date', '<=', $maxReportDate)));
+                        })->orWhere(function ($x) use ($maxReportDate) {
+                            $x->whereNull('dja_id')->where('import_source', 'dja')->when(! $this->dateFilter, fn ($d) => $d->whereDate('plan_date', '<=', $maxReportDate));
+                        });
+                    });
+                } elseif ($effectiveSource === 'unplanned') {
+                    $query->whereNull('dja_id')
+                        ->where(function ($q) {
+                            $q->whereNull('import_source')->orWhereIn('import_source', ['unplanned', 'reporting']);
+                        })
+                        ->when(! $this->dateFilter, fn ($q) => $q->whereRaw('DATE(COALESCE(plan_date, report_date)) <= ?', [$maxReportDate]));
+                } elseif (! $this->dateFilter) {
+                    $query->where(function ($q) use ($maxReportDate) {
+                        $q->where(function ($x) use ($maxReportDate) {
+                            $x->whereNotNull('dja_id')->whereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '<=', $maxReportDate));
+                        })->orWhere(function ($x) use ($maxReportDate) {
+                            $x->whereNull('dja_id')->whereRaw('DATE(COALESCE(plan_date, report_date)) <= ?', [$maxReportDate]);
+                        });
+                    });
+                }
+
                 if ($this->search) {
                     $query->where(function ($q) {
                         $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
@@ -384,39 +454,20 @@ class Index extends Component
                     $query->where(function ($q) {
                         $q->whereHas('dailyJobAssignment', function ($d) {
                             $d->whereDate('date', $this->dateFilter);
-                        })->orWhere(function ($x) {
-                            $x->whereNull('dja_id')->where('import_source', 'dja')->whereDate('plan_date', $this->dateFilter);
-                        });
+                        })->orWhereRaw('DATE(COALESCE(plan_date, report_date)) = ?', [$this->dateFilter]);
                     });
                 }
-                $logs = $query->orderByRaw('COALESCE(plan_date, created_at) DESC')->orderBy('id')->paginate($this->perPage);
+                $logs = $query->orderByRaw('COALESCE(plan_date, report_date, created_at) DESC')->orderBy('id')->paginate($this->perPage);
                 break;
-            case 'unplanned-nsrdi':
-                // Tanggal unplanned = plan_date (hasil import) atau report_date (data manual lama) khusus CBM.
-                $query = NsrdiLog::whereNull('dja_id')->where('is_submitted', true)
-                    ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'))
-                    ->where(function ($q) {
-                        $q->whereNull('import_source')->orWhere('import_source', 'unplanned');
-                    })
-                    ->whereRaw('DATE(COALESCE(plan_date, report_date)) < ?', [$activeDate]);
-                if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('nsrdi_number', 'like', '%'.$this->search.'%')
-                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('category', 'like', '%'.$this->search.'%')
-                            ->orWhere('aoc', 'like', '%'.$this->search.'%');
-                    });
-                }
-                if ($this->dateFilter) {
-                    $query->whereRaw('DATE(COALESCE(plan_date, report_date)) = ?', [$this->dateFilter]);
-                }
-                $logs = $query->orderByRaw('COALESCE(plan_date, report_date) DESC')->orderBy('id')->paginate($this->perPage);
-                break;
+
             case 'cml':
             case 'dbi':
-                $query = CmlLog::where('kind', $this->activeTab === 'dbi' ? 'DBI' : 'CML')->whereDate('date', '<', $activeDate);
+                $effectiveKind = $this->activeTab === 'dbi' ? 'DBI' : $this->cmlKindFilter;
+                $query = CmlLog::query()->when(! $this->dateFilter, fn ($q) => $q->whereDate('date', '<=', $maxReportDate));
+                CbmStation::applyOperationalStationScope($query, $user, 'station');
+                if (in_array($effectiveKind, ['CML', 'DBI'], true)) {
+                    $query->where('kind', $effectiveKind);
+                }
                 if ($this->search) {
                     $query->where(function ($q) {
                         $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
@@ -432,12 +483,34 @@ class Index extends Component
                 }
                 $logs = $query->orderBy('date', 'desc')->orderByDesc('id')->paginate($this->perPage);
                 break;
+
+            case 'anomalies':
+                $query = SheetSyncLog::where('direction', 'import')->whereNull('resolved_at');
+                if (in_array($this->anomalyFilter, ['duplicate', 'open_held'], true)) {
+                    $query->where('event', $this->anomalyFilter);
+                } else {
+                    $query->whereIn('event', ['duplicate', 'open_held']);
+                }
+                if ($this->search) {
+                    $query->where(function ($q) {
+                        $q->where('doc_no', 'like', '%'.$this->search.'%')
+                            ->orWhere('kind', 'like', '%'.$this->search.'%')
+                            ->orWhere('message', 'like', '%'.$this->search.'%');
+                    });
+                }
+                $logs = $query->orderByDesc('updated_at')->paginate($this->perPage);
+                break;
+
             case 'summary':
                 // Base filter logic matching other tabs
                 $woQuery = WoLog::where('is_submitted', true);
                 $dmiQuery = DmiLog::where('is_submitted', true);
                 $nsrdiQuery = NsrdiLog::where('is_submitted', true)->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'));
-                $cmlQuery = CmlLog::where('kind', 'CML');
+                $cmlQuery = CmlLog::query();
+                CbmStation::applyOperationalStationScope($woQuery, $user, ['act_station', 'plan_station'], true);
+                CbmStation::applyOperationalStationScope($dmiQuery, $user, ['act_station', 'plan_station'], true);
+                CbmStation::applyOperationalStationScope($nsrdiQuery, $user, ['act_station', 'plan_station'], true);
+                CbmStation::applyOperationalStationScope($cmlQuery, $user, 'station');
 
                 // Adjust for date boundaries (same as other tabs: before activeDate, or exact dateFilter)
                 if ($this->dateFilter) {
@@ -489,12 +562,28 @@ class Index extends Component
                 $nsrdis = $nsrdiQuery->get();
                 $cmls = $cmlQuery->get();
 
+                foreach ($cmls as $cmlItem) {
+                    $cmlBreakdown['total']++;
+                    $kindUpper = strtoupper((string) $cmlItem->kind);
+                    $descUpper = strtoupper((string) ($cmlItem->description ?? $cmlItem->task_type ?? ''));
+                    if ($kindUpper === 'DBI' || str_contains($descUpper, 'BEAUTIFICATION') || str_contains($descUpper, 'DBI')) {
+                        $cmlBreakdown['dbi']++;
+                    } elseif (str_contains($descUpper, 'TRANSIT CHECK') || str_contains($descUpper, 'TRANSIT')) {
+                        $cmlBreakdown['transit_check']++;
+                    } else {
+                        $cmlBreakdown['defect_cml']++;
+                    }
+                }
+
                 $summaryData = [];
-                $other = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'TOTAL' => 0];
+                $other = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'DBI' => 0, 'TOTAL' => 0];
                 // Initialize with Master Data Airports
-                $airports = Airport::where('status', 'Aktif')->orderBy('kode')->pluck('kode');
+                $airports = Airport::where('status', 'Aktif')
+                    ->when($allowedStations !== null, fn ($q) => $q->whereIn('kode', $allowedStations))
+                    ->orderBy('kode')
+                    ->pluck('kode');
                 foreach ($airports as $airportCode) {
-                    $summaryData[strtoupper($airportCode)] = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'TOTAL' => 0];
+                    $summaryData[strtoupper($airportCode)] = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'DBI' => 0, 'TOTAL' => 0];
                 }
 
                 foreach ($wos as $wo) {
@@ -529,11 +618,12 @@ class Index extends Component
                 }
                 foreach ($cmls as $cml) {
                     $sta = strtoupper(trim($cml->station ?? ''));
+                    $col = strtoupper((string) $cml->kind) === 'DBI' ? 'DBI' : 'CML';
                     if (isset($summaryData[$sta])) {
-                        $summaryData[$sta]['CML']++;
+                        $summaryData[$sta][$col]++;
                         $summaryData[$sta]['TOTAL']++;
                     } else {
-                        $other['CML']++;
+                        $other[$col]++;
                         $other['TOTAL']++;
                     }
                 }
@@ -551,7 +641,10 @@ class Index extends Component
                 break;
             case 'station-feedback':
                 $targetDate = $this->feedbackDate ?: ($this->dateFilter ?: (now()->hour >= 18 ? now()->format('Y-m-d') : now()->subDay()->format('Y-m-d')));
-                $airports = Airport::where('status', 'Aktif')->orderBy('kode')->get();
+                $airports = Airport::where('status', 'Aktif')
+                    ->when($allowedStations !== null, fn ($q) => $q->whereIn('kode', $allowedStations))
+                    ->orderBy('kode')
+                    ->get();
 
                 $feedbackRows = [];
                 $submittedCount = 0;
@@ -627,8 +720,15 @@ class Index extends Component
                 break;
         }
 
+        $anomalyCount = SheetSyncLog::where('direction', 'import')
+            ->whereIn('event', ['duplicate', 'open_held'])
+            ->whereNull('resolved_at')
+            ->count();
+
         return view('livewire.modules.daily-report.index', [
             'logs' => $logs,
+            'cmlBreakdown' => $cmlBreakdown,
+            'anomalyCount' => $anomalyCount,
             'cutoffDate' => $activeDate,
             'held' => app(DailyReportArchiver::class)->held(),
         ])->layout('components.layouts.app', ['title' => 'Daily Report']);

@@ -90,7 +90,9 @@ class Index extends Component
 
             $approved = Transaction::find($transactionId);
             app(ImsNotifier::class)->toUser($approved?->requested_by, 'Permintaan barang disetujui', "{$approved?->code} disetujui, stok sudah dikurangi. Silakan ambil barang.", 'success');
-            session()->flash('success', 'Transaksi berhasil disetujui.');
+            $msg = 'Transaksi '.($approved?->code ? $approved->code.' ' : '').'berhasil disetujui.';
+            session()->flash('success', $msg);
+            $this->dispatch('cbm-approved', ['title' => 'Approved', 'message' => $msg]);
         } catch (\Exception $e) {
             session()->flash('error', 'Gagal menyetujui transaksi: '.$e->getMessage());
         }

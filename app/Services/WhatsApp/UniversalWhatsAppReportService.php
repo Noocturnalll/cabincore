@@ -58,7 +58,7 @@ class UniversalWhatsAppReportService
             ? Carbon::parse($startDate)->isoFormat('dddd, D MMMM Y')
             : Carbon::parse($startDate)->format('d/m/Y').' - '.Carbon::parse($endDate)->format('d/m/Y');
 
-        $stationStr = $station ?: 'Nasional (Semua Stasiun)';
+        $stationStr = $station ?: 'Nasional (Semua Station)';
         $nowStr = Carbon::now()->format('H:i').' WIB';
 
         $cbm = $data['kpis']['cbm'];
@@ -85,7 +85,7 @@ class UniversalWhatsAppReportService
 
         // Pilar 2: Painting
         $out[] = '🎨 *2. AIRCRAFT PAINTING*';
-        $out[] = "• Total Job    : *{$painting['total']}* pekerjaan";
+        $out[] = "• Total Job    : *{$painting['total']}* task";
         $out[] = "• Planned (DJA): *{$painting['planned']}* | Unplanned: *{$painting['unplanned']}*";
         $out[] = "• Closed       : *{$painting['closed']}* ({$painting['rate']}%)";
         $out[] = '';
@@ -207,11 +207,11 @@ class UniversalWhatsAppReportService
         $out[] = '*LION GROUP AIRCRAFT CABIN TECHNICIAN*';
         $out[] = '*AIRCRAFT PAINTING PRODUCTION REPORT*';
         $out[] = "📅 Periode  : {$dateFormatted}";
-        $out[] = '📍 Stasiun  : '.($station ?: 'All Stations (Nasional)');
+        $out[] = '📍 Station  : '.($station ?: 'All Stations (Nasional)');
         $out[] = '🕒 Waktu    : '.Carbon::now()->format('H:i').' WIB';
         $out[] = '========================================';
         $out[] = '';
-        $out[] = "🎨 *TOTAL PEKERJAAN : {$totalJobs} JOB*";
+        $out[] = "🎨 *TOTAL TASK : {$totalJobs}*";
         $out[] = "• Planned (Sesuai DJA) : *{$plannedCount}*";
         $out[] = "• Unplanned (Ad-hoc)   : *{$unplannedCount}*";
         $out[] = '';
@@ -276,7 +276,7 @@ class UniversalWhatsAppReportService
         $out[] = '*LION GROUP AIRCRAFT CABIN TECHNICIAN*';
         $out[] = '*AIRCRAFT CLEANING (AIEC) PRODUCTION REPORT*';
         $out[] = "📅 Periode  : {$dateFormatted}";
-        $out[] = '📍 Stasiun  : '.($station ?: 'All Stations (Nasional)');
+        $out[] = '📍 Station  : '.($station ?: 'All Stations (Nasional)');
         $out[] = '🕒 Waktu    : '.Carbon::now()->format('H:i').' WIB';
         $out[] = '========================================';
         $out[] = '';
@@ -287,15 +287,15 @@ class UniversalWhatsAppReportService
         $out[] = '';
 
         if (! empty($warnings)) {
-            $out[] = '⚠️ *PERINGATAN STASIUN DI LUAR HUB CAPABILITY:*';
-            $out[] = '• Terdeteksi pekerjaan di: '.implode(', ', $warnings);
+            $out[] = '⚠️ *PERINGATAN STATION DI LUAR HUB CAPABILITY:*';
+            $out[] = '• Terdeteksi task di: '.implode(', ', $warnings);
             $out[] = '';
         }
 
         // Top Stations
         $topStations = $records->groupBy('station')->sortByDesc(fn ($g) => $g->count())->take(5);
         if ($topStations->isNotEmpty()) {
-            $out[] = '📍 *STASIUN TERBANYAK:*';
+            $out[] = '📍 *STATION TERBANYAK:*';
             foreach ($topStations as $sName => $sList) {
                 $out[] = "• {$sName}: {$sList->count()} pesawat";
             }
@@ -344,7 +344,7 @@ class UniversalWhatsAppReportService
         $out[] = '*LION GROUP AIRCRAFT CABIN TECHNICIAN*';
         $out[] = '*REKAPITULASI DEFECT CML & NSRDI*';
         $out[] = "📅 Periode : {$dateFormatted}";
-        $out[] = '📍 Stasiun : '.($station ?: 'All Stations (Nasional)');
+        $out[] = '📍 Station : '.($station ?: 'All Stations (Nasional)');
         $out[] = '🕒 Waktu   : '.Carbon::now()->format('H:i').' WIB';
         $out[] = '========================================';
         $out[] = '';

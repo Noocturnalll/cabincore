@@ -24,6 +24,7 @@
         .kd-act-btn-primary { background:var(--cbm-blue); color:#fff; border-color:var(--cbm-blue); }
         .kd-act-btn-primary:hover { opacity:.92; }
         .kd-cell-alert { color:#ef4444; font-weight:700; }
+        .kd-pager { padding:.75rem 1rem; border-top:1px solid var(--cbm-border-subtle); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.5rem; }
     </style>
 
     @php
@@ -34,159 +35,176 @@
         $chip = fn ($v) => '<span class="kd-chip" style="color:'.$tones[$st($v)].';background:'.$bgs[$st($v)].';">'.($v !== null ? rtrim(rtrim(number_format($v, 1), '0'), '.').'%' : '–').'</span>';
         $arrow = fn ($k) => $sort === $k ? '<span class="arrow">'.($dir === 'asc' ? '▲' : '▼').'</span>' : '';
         $periodLabel = match ($kind) {
-            'week' => 'Minggu '.$from->isoWeek().' ('.$from->format('d M').' - '.$to->format('d M Y').')',
+            'week' => 'Week '.$from->isoWeek().' ('.$from->format('d M').' - '.$to->format('d M Y').')',
             'year' => $from->format('Y'),
             'quarter' => 'Q'.$from->quarter.' '.$from->format('Y'),
-            default => $from->translatedFormat('F Y'),
+            default => $from->format('F Y'),
         };
         $dayTone = ['hadir' => 'green', 'sakit' => 'red', 'cuti' => 'yellow', 'izin' => 'blue', 'alpa' => 'red', 'libur' => 'none', 'training' => 'blue'];
     @endphp
 
     <div class="kd-skel" aria-hidden="true"></div>
 
-    <x-master.page-header title="Presensi & Disiplin" subtitle="Rekap kehadiran staf, kalkulasi mingguan & bulanan, pemantauan sakit, cuti, alpa, dan daftar staf resign." accent="blue" eyebrow="Development & GA" />
+    <x-master.page-header title="Attendance & Discipline" subtitle="Punctuality, sick leave, annual leave, absence, and resigned personnel tracking." accent="blue" eyebrow="Development & GA" />
 
     <x-flash />
 
     <div class="kd-bar">
         <div class="kd-group">
-            <div class="kd-seg" role="tablist" aria-label="Periode">
-                @foreach(['week' => 'Minggu', 'month' => 'Bulan', 'quarter' => 'Kuartal', 'year' => 'Tahun'] as $k => $l)
+            <div class="kd-seg" role="tablist" aria-label="Period">
+                @foreach(['week' => 'Week', 'month' => 'Month', 'quarter' => 'Quarter', 'year' => 'Year'] as $k => $l)
                     <button type="button" role="tab" aria-selected="{{ $kind === $k ? 'true' : 'false' }}" wire:click="setKind('{{ $k }}')" class="{{ $kind === $k ? 'on' : '' }}">{{ $l }}</button>
                 @endforeach
             </div>
             <div class="kd-nav">
-                <button type="button" wire:click="move(-1)" aria-label="Periode sebelumnya">‹</button>
+                <button type="button" wire:click="move(-1)" aria-label="Previous period">‹</button>
                 <span class="kd-label">{{ $periodLabel }}</span>
-                <button type="button" wire:click="move(1)" aria-label="Periode berikutnya">›</button>
+                <button type="button" wire:click="move(1)" aria-label="Next period">›</button>
             </div>
         </div>
         <div class="kd-group">
             @if($seesAll)
-                <select wire:model.live="station" aria-label="Station">
-                    <option value="">Semua station</option>
+                <select wire:model.live="station" aria-label="Filter station">
+                    <option value="">All Stations</option>
                     @foreach($stationOptions as $s)<option value="{{ $s }}">{{ $s }}</option>@endforeach
                 </select>
             @endif
-            <input type="search" wire:model.live.debounce.250ms="search" placeholder="Cari nama / ID..." aria-label="Cari karyawan" style="min-width:9rem;">
 
-            <button type="button" wire:click="exportExcel" class="kd-act-btn" title="Unduh rekapitulasi lengkap dengan sheet Pivot Excel" style="background: #107c41; color: #fff; border-color: #107c41;">
-                <span>📊</span> Ekspor Excel (Pivot)
+            <select wire:model.live="divisionFilter" aria-label="Filter division">
+                <option value="">All Divisions</option>
+                @foreach($divisions as $d)
+                    <option value="{{ $d->id }}">{{ $d->name }}</option>
+                @endforeach
+            </select>
+
+            <select wire:model.live="supervisorFilter" aria-label="Filter supervisor">
+                <option value="">All Atasan Langsung</option>
+                @foreach($supervisorOptions as $spv)
+                    <option value="{{ $spv }}">{{ $spv }}</option>
+                @endforeach
+            </select>
+
+            <input type="search" wire:model.live.debounce.250ms="search" placeholder="Search name, ID, division..." aria-label="Search employee" style="min-width:10.5rem;">
+
+            @if(($seesAll && $station !== '') || $divisionFilter !== '' || $supervisorFilter !== '' || $flag !== '' || $search !== '')
+                <button type="button" wire:click="resetFilters" class="kd-act-btn" title="Clear active filters">
+                    ✕ Reset
+                </button>
+            @endif
+
+            <button type="button" wire:click="exportExcel" class="kd-act-btn" title="Download full attendance & discipline workbook with Pivot sheets" style="background:#107c41;color:#fff;border-color:#107c41;">
+                Export Excel
             </button>
-            <button type="button" wire:click="exportCsv" class="kd-act-btn" title="Unduh data dalam format CSV">
-                <span>📥</span> Ekspor CSV
+            <button type="button" wire:click="exportCsv" class="kd-act-btn" title="Download current tab as CSV">
+                Export CSV
             </button>
+
+            @if($canImport)
+                <button type="button" wire:click="openImportModal" class="kd-act-btn" style="background:#5B7FFF;color:#fff;border-color:#5B7FFF;font-weight:600;" title="Import file spreadsheet attendance (.xlsx, .xls, .csv)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    Import Attendance
+                </button>
+            @endif
 
             @if($canManage)
-                <button type="button" wire:click="openRecordModal" class="kd-act-btn" title="Catat sakit, cuti, izin, atau alpa manual">
-                    <span>+</span> Catat Presensi
+                <button type="button" wire:click="openRecordModal" class="kd-act-btn" title="Record manual sick, leave, permit, or absent status">
+                    <span>+</span> Record Attendance
                 </button>
-                <button type="button" wire:click="openResignModal" class="kd-act-btn" title="Catat staf yang resign">
-                    <span>🚪</span> Catat Resign
+                <button type="button" wire:click="openResignModal" class="kd-act-btn" title="Record resigned staff">
+                    Record Resignation
                 </button>
             @endif
         </div>
     </div>
 
     {{-- Main Subnavigation Tabs --}}
-    <nav class="kd-main-tabs" role="tablist" aria-label="Navigasi Presensi & Disiplin">
+    <nav class="kd-main-tabs" role="tablist" aria-label="Attendance & Discipline tabs">
         <button type="button" role="tab" aria-selected="{{ $tab === 'overview' ? 'true' : 'false' }}" wire:click="setTab('overview')" class="kd-main-tab {{ $tab === 'overview' ? 'on' : '' }}">
-            <span>📊</span> Rekap Presensi <span class="kd-badge">{{ $summary['people'] }}</span>
+            Attendance Overview <span class="kd-badge">{{ $rows->count() }}</span>
+        </button>
+        <button type="button" role="tab" aria-selected="{{ $tab === 'summary' ? 'true' : 'false' }}" wire:click="setTab('summary')" class="kd-main-tab {{ $tab === 'summary' ? 'on' : '' }}">
+            Ringkasan Summary (Atasan &amp; STA) <span class="kd-badge">{{ $bySupervisor->count() }} Spv · {{ $byStation->count() }} STA</span>
         </button>
         <button type="button" role="tab" aria-selected="{{ $tab === 'sakit' ? 'true' : 'false' }}" wire:click="setTab('sakit')" class="kd-main-tab {{ $tab === 'sakit' ? 'on' : '' }}">
-            <span>🏥</span> Staff Sakit <span class="kd-badge">{{ count($sakitList) }}</span>
+            Sick Leave <span class="kd-badge">{{ count($sakitList) }}</span>
         </button>
         <button type="button" role="tab" aria-selected="{{ $tab === 'cuti' ? 'true' : 'false' }}" wire:click="setTab('cuti')" class="kd-main-tab {{ $tab === 'cuti' ? 'on' : '' }}">
-            <span>🏖️</span> Staff Cuti <span class="kd-badge">{{ count($cutiList) }}</span>
+            Annual Leave <span class="kd-badge">{{ count($cutiList) }}</span>
         </button>
         <button type="button" role="tab" aria-selected="{{ $tab === 'alpa' ? 'true' : 'false' }}" wire:click="setTab('alpa')" class="kd-main-tab {{ $tab === 'alpa' ? 'on' : '' }}">
-            <span>⚠️</span> Staff Alpa <span class="kd-badge">{{ count($alpaList) }}</span>
+            Absent (Alpa) <span class="kd-badge">{{ count($alpaList) }}</span>
         </button>
         <button type="button" role="tab" aria-selected="{{ $tab === 'resign' ? 'true' : 'false' }}" wire:click="setTab('resign')" class="kd-main-tab {{ $tab === 'resign' ? 'on' : '' }}">
-            <span>🚪</span> Staff Resign <span class="kd-badge">{{ count($resignList) }}</span>
+            Resigned Staff <span class="kd-badge">{{ count($resignList) }}</span>
         </button>
     </nav>
 
-    {{-- TAB 1: REKAP PRESENSI & DISIPLIN --}}
+    {{-- TAB 1: ATTENDANCE OVERVIEW --}}
     @if($tab === 'overview')
-        @if($canImport)
-            <div class="kd-panel">
-                <form wire:submit="importFile" class="kd-upload">
-                    <input type="file" wire:model="file" accept=".xlsx,.xls,.csv" aria-label="File presensi">
-                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importFile,file" @disabled(! $file)>
-                        <span wire:loading.remove wire:target="importFile">Impor presensi</span>
-                        <span wire:loading wire:target="importFile"><span class="cbm-spinner"></span> Membaca...</span>
-                    </button>
-                    <span class="kd-sub">Daftar (ID, tanggal, status, jam masuk/pulang) atau matriks (baris karyawan, kolom tanggal). Keterlambatan dihitung dari shift di roster.</span>
-                    @error('file') <span class="mod-field-error" style="width:100%;">{{ $message }}</span> @enderror
-                </form>
-            </div>
-        @endif
-
         <div class="kd-cards">
             @php $allAssumed = $summary['people'] > 0 && $summary['assumed'] === $summary['people']; @endphp
             <div class="kd-card" style="--tone: {{ $allAssumed ? $tones['none'] : $tones[$st($summary['on_time'])] }}">
-                <div class="t">Hadir tepat waktu</div>
+                <div class="t">On-Time Arrival</div>
                 <div class="v">{{ $summary['on_time'] !== null && ! $allAssumed ? $summary['on_time'].'%' : '–' }}</div>
-                <div class="s">{{ $allAssumed ? 'belum ada data presensi' : 'rata-rata '.$summary['people'].' karyawan' }}</div>
+                <div class="s">{{ $allAssumed ? 'no imported attendance yet' : 'avg across '.$summary['people'].' personnel' }}</div>
             </div>
             <div class="kd-card" style="--tone: {{ $tones['green'] }}">
-                <div class="t">Rajin</div>
+                <div class="t">Diligent</div>
                 <div class="v">{{ $summary['flags']['rajin'] }}</div>
-                <div class="s">hadir tepat waktu & tanpa catatan</div>
+                <div class="s">punctual with zero discipline flags</div>
             </div>
             <div class="kd-card" style="--tone: {{ $tones['yellow'] }}">
-                <div class="t">Sering terlambat</div>
+                <div class="t">Often Late</div>
                 <div class="v">{{ $summary['flags']['sering_terlambat'] }}</div>
-                <div class="s">{{ $summary['late'] }} kali terlambat</div>
+                <div class="s">{{ $summary['late'] }} late event(s)</div>
             </div>
             <div class="kd-card" style="--tone: {{ $tones['red'] }}">
-                <div class="t">Terlalu banyak sakit</div>
+                <div class="t">Excessive Sick Leave</div>
                 <div class="v">{{ $summary['flags']['banyak_sakit'] }}</div>
-                <div class="s">{{ $summary['sick'] }} hari ({{ $summary['sick_people'] }} staff)</div>
+                <div class="s">{{ $summary['sick'] }} days ({{ $summary['sick_people'] }} staff)</div>
             </div>
             <div class="kd-card" style="--tone: {{ $tones['yellow'] }}">
-                <div class="t">Terlalu banyak cuti</div>
+                <div class="t">Excessive Leave</div>
                 <div class="v">{{ $summary['flags']['banyak_cuti'] }}</div>
-                <div class="s">{{ $summary['leave'] }} hari ({{ $summary['leave_people'] }} staff)</div>
+                <div class="s">{{ $summary['leave'] }} days ({{ $summary['leave_people'] }} staff)</div>
             </div>
             <div class="kd-card" style="--tone: {{ $tones['red'] }}">
-                <div class="t">Alpa / Mangkir</div>
+                <div class="t">Absent (Alpa)</div>
                 <div class="v">{{ $summary['absent'] }}</div>
-                <div class="s">{{ $summary['absent_people'] }} staff tercatat alpa</div>
+                <div class="s">{{ $summary['absent_people'] }} staff recorded absent</div>
             </div>
             <div class="kd-card" style="--tone: {{ $tones['none'] }}">
-                <div class="t">Resign di periode ini</div>
+                <div class="t">Resigned in Period</div>
                 <div class="v">{{ $summary['period_resign'] }}</div>
-                <div class="s">total {{ $summary['total_resigned'] }} staff terdata resign</div>
+                <div class="s">{{ $summary['total_resigned'] }} total resigned recorded</div>
             </div>
         </div>
 
         @if($summary['assumed'] > 0)
             <div class="kd-sub" style="margin:-.25rem 0 1rem;color:#f59e0b;">
-                {{ $summary['assumed'] }} karyawan belum punya data presensi pada periode ini: dianggap hadir sesuai roster, hanya sakit dan cuti dari roster yang terhitung. Impor presensi agar keterlambatan terbaca.
+                {{ $summary['assumed'] }} employee(s) have no imported attendance in this period: presence is assumed from the roster, with only roster sick/leave codes counted. Import an attendance file to track lateness accurately.
             </div>
         @endif
 
-        {{-- Kalkulasi Mingguan / Harian Breakdown --}}
+        {{-- Periodic Trend Breakdown --}}
         @if(!empty($weeklyBreakdown))
-            <section class="kd-panel" aria-label="Kalkulasi & Tren Mingguan">
+            <section class="kd-panel" aria-label="Weekly and periodic attendance trends">
                 <h2>
-                    <span>Kalkulasi & Tren {{ $kind === 'week' ? 'Harian (Day-by-Day)' : ($kind === 'month' ? 'Mingguan (Weekly Breakdown)' : 'Bulanan') }}</span>
-                    <span class="kd-sub">Perincian kehadiran, ketepatan waktu, dan man hours</span>
+                    <span>Attendance Trends ({{ $kind === 'week' ? 'Daily' : ($kind === 'month' ? 'Weekly' : 'Monthly') }})</span>
+                    <span class="kd-sub">Attendance, punctuality, and man hours breakdown</span>
                 </h2>
                 <div class="kd-wrap">
                     <table class="kd-table">
                         <thead>
                             <tr>
-                                <th style="cursor:default;">Periode</th>
-                                <th style="cursor:default;">Hari Kerja</th>
-                                <th style="cursor:default;">Tingkat Hadir</th>
-                                <th style="cursor:default;">Tepat Waktu</th>
-                                <th style="cursor:default;">Terlambat</th>
-                                <th style="cursor:default;">Sakit</th>
-                                <th style="cursor:default;">Cuti</th>
-                                <th style="cursor:default;">Alpa</th>
+                                <th style="cursor:default;">Period</th>
+                                <th style="cursor:default;">Working Days</th>
+                                <th style="cursor:default;">Attendance Rate</th>
+                                <th style="cursor:default;">On Time</th>
+                                <th style="cursor:default;">Late</th>
+                                <th style="cursor:default;">Sick</th>
+                                <th style="cursor:default;">Leave</th>
+                                <th style="cursor:default;">Absent</th>
                                 <th style="cursor:default;">Man Hours</th>
                             </tr>
                         </thead>
@@ -210,61 +228,208 @@
             </section>
         @endif
 
-        @if($byStation->count() > 1)
-            <section class="kd-panel" aria-label="Pivot per station">
-                <h2><span>Per station</span><span class="kd-sub">semua karyawan dalam cakupan Anda</span></h2>
+        {{-- Rekapitulasi Presensi per Atasan Langsung --}}
+        @if($bySupervisor->isNotEmpty())
+            <section class="kd-panel" aria-label="Staff attendance by direct supervisor">
+                <h2>
+                    <span>Ringkasan Kehadiran per Atasan Langsung</span>
+                    <span class="kd-sub">Tracking ringkasan kehadiran & ketidakhadiran (Sakit, Cuti, Izin, Alpa, TR, ASM) under Atasan Langsung</span>
+                </h2>
                 <div class="kd-wrap">
                     <table class="kd-table">
-                        <thead><tr><th style="cursor:default;">Station</th><th style="cursor:default;">Karyawan</th><th style="cursor:default;">Tepat waktu</th><th style="cursor:default;">Rajin</th><th style="cursor:default;">Perlu perhatian</th><th style="cursor:default;">Terlambat</th><th style="cursor:default;">Sakit</th><th style="cursor:default;">Cuti</th><th style="cursor:default;">Alpa</th></tr></thead>
+                        <thead>
+                            <tr>
+                                <th style="text-align:left;cursor:default;">ATASAN LANGSUNG</th>
+                                <th style="text-align:center;cursor:default;">ANGGOTA</th>
+                                <th style="text-align:center;cursor:default;">MASUK / HADIR</th>
+                                <th style="text-align:center;cursor:default;">TIDAK HADIR</th>
+                                <th style="text-align:center;cursor:default;">SAKIT (S)</th>
+                                <th style="text-align:center;cursor:default;">CUTI (C)</th>
+                                <th style="text-align:center;cursor:default;">IZIN (I)</th>
+                                <th style="text-align:center;cursor:default;">ALPA (A)</th>
+                                <th style="text-align:center;cursor:default;">TRAINING (TR)</th>
+                                <th style="text-align:center;cursor:default;">ASSESSMENT (ASM)</th>
+                                <th style="text-align:center;cursor:default;">ON TIME (%)</th>
+                                <th style="text-align:center;cursor:default;">FILTER</th>
+                            </tr>
+                        </thead>
                         <tbody>
-                            @foreach($byStation as $b)
-                                <tr wire:key="bs-{{ $b['station'] }}">
-                                    <td><strong>{{ $b['station'] }}</strong></td><td>{{ $b['people'] }}</td><td>{!! $chip($b['on_time']) !!}</td><td>{{ $b['diligent'] }}</td>
-                                    <td style="{{ $b['flagged'] ? 'color:#f59e0b;font-weight:700;' : '' }}">{{ $b['flagged'] }}</td><td>{{ $b['late'] }}</td><td>{{ $b['sick'] }}</td><td>{{ $b['leave'] }}</td><td>{{ $b['absent'] }}</td>
+                            @foreach($bySupervisor as $bs)
+                                <tr wire:key="spv-{{ md5($bs['supervisor']) }}" style="{{ $supervisorFilter === $bs['supervisor'] ? 'background:rgba(59,130,246,.08);' : '' }}">
+                                    <td style="text-align:left;">
+                                        <strong>{{ $bs['supervisor'] === 'TANPA ATASAN' ? 'TANPA ATASAN' : 'Under ' . $bs['supervisor'] }}</strong>
+                                    </td>
+                                    <td style="text-align:center;"><span class="kd-badge" style="font-size:.8rem;">{{ $bs['people'] ?? 0 }}</span></td>
+                                    <td style="text-align:center;color:#059669;font-weight:700;">{{ $bs['present'] ?? 0 }}</td>
+                                    <td style="text-align:center;font-weight:700;color:{{ ($bs['not_present'] ?? ($bs['total_not_present'] ?? 0)) > 0 ? '#ef4444' : '#64748b' }};">
+                                        {{ $bs['not_present'] ?? ($bs['total_not_present'] ?? 0) }}
+                                    </td>
+                                    <td style="text-align:center;color:{{ ($bs['sick'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};font-weight:{{ ($bs['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['sick'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($bs['leave'] ?? 0) > 0 ? '#d97706' : 'inherit' }};font-weight:{{ ($bs['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['leave'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($bs['permit'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};">{{ $bs['permit'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($bs['absent'] ?? 0) > 0 ? '#dc2626' : 'inherit' }};font-weight:{{ ($bs['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $bs['absent'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($bs['training'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};font-weight:{{ ($bs['training'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['training'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($bs['assessment'] ?? 0) > 0 ? '#7c3aed' : 'inherit' }};font-weight:{{ ($bs['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['assessment'] ?? 0 }}</td>
+                                    <td style="text-align:center;">{!! $chip($bs['on_time'] ?? null) !!}</td>
+                                    <td style="text-align:center;">
+                                        @if($supervisorFilter === $bs['supervisor'])
+                                            <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#ef4444;color:#fff;border-color:#ef4444;">
+                                                ✕ Reset
+                                            </button>
+                                        @else
+                                            <button type="button" wire:click="$set('supervisorFilter', '{{ $bs['supervisor'] === 'TANPA ATASAN' ? '' : $bs['supervisor'] }}')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;">
+                                                Filter
+                                            </button>
+                                        @endif
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>
+                        <tfoot>
+                            <tr style="font-weight:800;background:var(--cbm-input-bg);border-top:2px solid var(--cbm-card-border);">
+                                <td style="text-align:left;">TOTAL</td>
+                                <td style="text-align:center;">{{ $bySupervisor->sum('people') }}</td>
+                                <td style="text-align:center;color:#059669;">{{ $bySupervisor->sum('present') }}</td>
+                                <td style="text-align:center;color:{{ $bySupervisor->sum('not_present') > 0 ? '#ef4444' : 'inherit' }};">{{ $bySupervisor->sum('not_present') }}</td>
+                                <td style="text-align:center;">{{ $bySupervisor->sum('sick') }}</td>
+                                <td style="text-align:center;">{{ $bySupervisor->sum('leave') }}</td>
+                                <td style="text-align:center;">{{ $bySupervisor->sum('permit') }}</td>
+                                <td style="text-align:center;">{{ $bySupervisor->sum('absent') }}</td>
+                                <td style="text-align:center;">{{ $bySupervisor->sum('training') }}</td>
+                                <td style="text-align:center;">{{ $bySupervisor->sum('assessment') }}</td>
+                                <td style="text-align:center;">{!! $chip($bySupervisor->whereNotNull('on_time')->avg('on_time')) !!}</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
                     </table>
                 </div>
             </section>
         @endif
 
-        <div class="kd-tabs" role="tablist" aria-label="Filter">
-            <button type="button" wire:click="$set('flag','')" class="kd-tab {{ $flag === '' ? 'on' : '' }}">Semua ({{ $summary['people'] }})</button>
+        {{-- Rekapitulasi Presensi per Station (STA) --}}
+        @if($byStation->isNotEmpty())
+            <section class="kd-panel" aria-label="Staff attendance by station">
+                <h2>
+                    <span>Ringkasan Kehadiran per Station (STA)</span>
+                    <span class="kd-sub">Tracking kehadiran & ketidakhadiran tim per station (CGK, DPS, SUB, UPG, KNO, dll.)</span>
+                </h2>
+                <div class="kd-wrap">
+                    <table class="kd-table">
+                        <thead>
+                            <tr>
+                                <th style="text-align:left;cursor:default;">STATION (STA)</th>
+                                <th style="text-align:center;cursor:default;">TOTAL PERSONEL</th>
+                                <th style="text-align:center;cursor:default;">MASUK / HADIR</th>
+                                <th style="text-align:center;cursor:default;">TIDAK HADIR</th>
+                                <th style="text-align:center;cursor:default;">SAKIT (S)</th>
+                                <th style="text-align:center;cursor:default;">CUTI (C)</th>
+                                <th style="text-align:center;cursor:default;">IZIN (I)</th>
+                                <th style="text-align:center;cursor:default;">ALPA (A)</th>
+                                <th style="text-align:center;cursor:default;">TRAINING (TR)</th>
+                                <th style="text-align:center;cursor:default;">ASSESSMENT (ASM)</th>
+                                <th style="text-align:center;cursor:default;">ON TIME (%)</th>
+                                <th style="text-align:center;cursor:default;">FILTER</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($byStation as $b)
+                                <tr wire:key="bs-{{ $b['station'] }}" style="{{ $station === $b['station'] ? 'background:rgba(59,130,246,.08);' : '' }}">
+                                    <td style="text-align:left;">
+                                        <strong style="color:var(--cbm-accent);font-size:.9rem;">{{ $b['station'] }}</strong>
+                                    </td>
+                                    <td style="text-align:center;"><span class="kd-badge" style="font-size:.8rem;">{{ $b['people'] ?? 0 }}</span></td>
+                                    <td style="text-align:center;color:#059669;font-weight:700;">{{ $b['present'] ?? 0 }}</td>
+                                    <td style="text-align:center;font-weight:700;color:{{ ($b['not_present'] ?? ($b['total_not_present'] ?? 0)) > 0 ? '#ef4444' : '#64748b' }};">
+                                        {{ $b['not_present'] ?? ($b['total_not_present'] ?? 0) }}
+                                    </td>
+                                    <td style="text-align:center;color:{{ ($b['sick'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};font-weight:{{ ($b['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['sick'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($b['leave'] ?? 0) > 0 ? '#d97706' : 'inherit' }};font-weight:{{ ($b['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['leave'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($b['permit'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};">{{ $b['permit'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($b['absent'] ?? 0) > 0 ? '#dc2626' : 'inherit' }};font-weight:{{ ($b['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $b['absent'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($b['training'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};font-weight:{{ ($b['training'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['training'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($b['assessment'] ?? 0) > 0 ? '#7c3aed' : 'inherit' }};font-weight:{{ ($b['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['assessment'] ?? 0 }}</td>
+                                    <td style="text-align:center;">{!! $chip($b['on_time'] ?? null) !!}</td>
+                                    <td style="text-align:center;">
+                                        @if($station === $b['station'])
+                                            <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#ef4444;color:#fff;border-color:#ef4444;">
+                                                ✕ Reset
+                                            </button>
+                                        @else
+                                            <button type="button" wire:click="$set('station', '{{ $b['station'] }}')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;">
+                                                Filter
+                                            </button>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot>
+                            <tr style="font-weight:800;background:var(--cbm-input-bg);border-top:2px solid var(--cbm-card-border);">
+                                <td style="text-align:left;">TOTAL</td>
+                                <td style="text-align:center;">{{ $byStation->sum('people') }}</td>
+                                <td style="text-align:center;color:#059669;">{{ $byStation->sum('present') }}</td>
+                                <td style="text-align:center;color:{{ $byStation->sum('not_present') > 0 ? '#ef4444' : 'inherit' }};">{{ $byStation->sum('not_present') }}</td>
+                                <td style="text-align:center;">{{ $byStation->sum('sick') }}</td>
+                                <td style="text-align:center;">{{ $byStation->sum('leave') }}</td>
+                                <td style="text-align:center;">{{ $byStation->sum('permit') }}</td>
+                                <td style="text-align:center;">{{ $byStation->sum('absent') }}</td>
+                                <td style="text-align:center;">{{ $byStation->sum('training') }}</td>
+                                <td style="text-align:center;">{{ $byStation->sum('assessment') }}</td>
+                                <td style="text-align:center;">{!! $chip($byStation->whereNotNull('on_time')->avg('on_time')) !!}</td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </section>
+        @endif
+
+        <div class="kd-tabs" role="tablist" aria-label="Discipline flag filters">
+            <button type="button" wire:click="$set('flag','')" class="kd-tab {{ $flag === '' ? 'on' : '' }}">All ({{ $summary['people'] }})</button>
             @foreach($flags as $key => $label)
                 <button type="button" wire:click="$set('flag','{{ $key }}')" class="kd-tab {{ $flag === $key ? 'on' : '' }}">{{ $label }} ({{ $summary['flags'][$key] }})</button>
             @endforeach
         </div>
 
-        <section class="kd-panel" aria-label="Daftar karyawan">
-            <h2><span>{{ $rows->count() }} karyawan</span><span class="kd-sub">klik baris untuk profil</span></h2>
+        <section class="kd-panel" aria-label="Employee attendance list">
+            <h2><span>{{ $rows->count() }} Employees</span><span class="kd-sub">click a row to inspect profile</span></h2>
             <div class="kd-wrap">
                 @if($rows->isEmpty())
-                    <div class="kd-empty">Belum ada data roster atau presensi pada periode ini.<br><span class="kd-sub">Impor roster (php artisan roster:import) dan presensi.</span></div>
+                    <div class="kd-empty">No roster or attendance records match the current period or filters.<br><span class="kd-sub">Import a roster schedule and attendance spreadsheet first.</span></div>
                 @else
                     <table class="kd-table">
                         <thead>
                             <tr>
-                                <th wire:click="sortBy('name')">Karyawan {!! $arrow('name') !!}</th>
-                                <th wire:click="sortBy('station')">Sta {!! $arrow('station') !!}</th>
-                                <th wire:click="sortBy('working')">Hari kerja {!! $arrow('working') !!}</th>
-                                <th wire:click="sortBy('on_time')">Tepat waktu {!! $arrow('on_time') !!}</th>
-                                <th wire:click="sortBy('late')">Terlambat {!! $arrow('late') !!}</th>
-                                <th wire:click="sortBy('sick')">Sakit {!! $arrow('sick') !!}</th>
-                                <th wire:click="sortBy('leave')">Cuti {!! $arrow('leave') !!}</th>
-                                <th wire:click="sortBy('absent')">Alpa {!! $arrow('absent') !!}</th>
-                                <th wire:click="sortBy('man_hours')" title="Man hours pada pekerjaan yang tercatat (kru laporan)">Man hours {!! $arrow('man_hours') !!}</th>
-                                <th style="text-align:left;cursor:default;">Catatan</th>
+                                <th wire:click="sortBy('nik')">ID {!! $arrow('nik') !!}</th>
+                                <th wire:click="sortBy('name')">NAME {!! $arrow('name') !!}</th>
+                                <th wire:click="sortBy('supervisor')">ATASAN LANGSUNG {!! $arrow('supervisor') !!}</th>
+                                <th wire:click="sortBy('division')">DIVISION {!! $arrow('division') !!}</th>
+                                <th wire:click="sortBy('station')">STATION {!! $arrow('station') !!}</th>
+                                <th wire:click="sortBy('position')">POSITION {!! $arrow('position') !!}</th>
+                                <th style="cursor:default;">TEAM</th>
+                                <th wire:click="sortBy('working')">WORK DAYS {!! $arrow('working') !!}</th>
+                                <th wire:click="sortBy('on_time')">ON TIME {!! $arrow('on_time') !!}</th>
+                                <th wire:click="sortBy('late')">LATE {!! $arrow('late') !!}</th>
+                                <th wire:click="sortBy('sick')">SICK {!! $arrow('sick') !!}</th>
+                                <th wire:click="sortBy('leave')">LEAVE {!! $arrow('leave') !!}</th>
+                                <th wire:click="sortBy('absent')">ABSENT {!! $arrow('absent') !!}</th>
+                                <th wire:click="sortBy('man_hours')" title="Man hours recorded in Daily Report Job Crew">MAN HOURS {!! $arrow('man_hours') !!}</th>
+                                <th style="text-align:left;cursor:default;">FLAGS / NOTES</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($rows->take(300) as $r)
+                            @foreach($pagedRows as $r)
                                 <tr wire:key="at-{{ $r['nik'] }}" wire:click="pick('{{ $r['nik'] }}')" class="kd-click" style="{{ $selected === $r['nik'] ? 'background:rgba(59,130,246,.08);' : '' }}">
-                                    <td><strong>{{ $r['name'] }}</strong><div class="kd-sub">{{ $r['nik'] }} · {{ $r['team'] }}</div></td>
-                                    <td>{{ $r['station'] }}</td>
+                                    <td><code>{{ $r['nik'] }}</code></td>
+                                    <td><strong>{{ $r['name'] }}</strong></td>
+                                    <td><span style="font-weight:600;font-size:.8rem;color:var(--cbm-text);">{{ $r['supervisor'] ?? '–' }}</span></td>
+                                    <td>{{ $r['division'] }}</td>
+                                    <td><strong style="color:var(--cbm-accent);">{{ $r['station'] }}</strong></td>
+                                    <td class="kd-sub">{{ $r['position'] }}</td>
+                                    <td class="kd-sub">{{ $r['team'] }}</td>
                                     <td>{{ $r['working'] }}</td>
                                     <td>{!! $chip($r['on_time']) !!}</td>
-                                    <td>{{ $r['late'] }}@if($r['late_minutes']) <span class="kd-sub">({{ $r['late_minutes'] }} mnt)</span>@endif</td>
+                                    <td>{{ $r['late'] }}@if($r['late_minutes']) <span class="kd-sub">({{ $r['late_minutes'] }}m)</span>@endif</td>
                                     <td>{{ $r['sick'] }}</td>
                                     <td>{{ $r['leave'] }}</td>
                                     <td style="{{ $r['absent'] ? 'color:#ef4444;font-weight:700;' : '' }}">{{ $r['absent'] }}</td>
@@ -273,73 +438,334 @@
                                         @foreach($r['flags'] as $f)
                                             <span class="kd-flag" style="color:{{ $tones[$flagTone[$f]] }};background:{{ $bgs[$flagTone[$f]] }};">{{ $flags[$f] }}</span>
                                         @endforeach
-                                        @if($r['assumed'])<span class="kd-sub">dari roster</span>@endif
-                                        @if($r['unrecorded'])<span class="kd-sub">{{ $r['unrecorded'] }} hari tak tercatat</span>@endif
+                                        @if($r['assumed'])<span class="kd-sub">from roster</span>@endif
+                                        @if($r['unrecorded'])<span class="kd-sub">{{ $r['unrecorded'] }} unrecorded day(s)</span>@endif
                                     </td>
                                 </tr>
                             @endforeach
                         </tbody>
                     </table>
-                    @if($rows->count() > 300)<div class="kd-sub" style="padding:.6rem 1rem;">Menampilkan 300 teratas dari {{ $rows->count() }}. Persempit dengan pencarian atau filter.</div>@endif
+
+                    <div class="kd-pager">
+                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
+                            <span>Rows per page:</span>
+                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
+                                <option value="15">15</option>
+                                <option value="25">25</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                            </select>
+                            <span>· Total {{ number_format($pagedRows->total()) }}</span>
+                        </div>
+                        <div>{{ $pagedRows->links() }}</div>
+                    </div>
                 @endif
             </div>
         </section>
 
-    {{-- TAB 2: STAFF SAKIT --}}
-    @elseif($tab === 'sakit')
+    {{-- TAB: RINGKASAN SUMMARY (ATASAN & STATION) --}}
+    @elseif($tab === 'summary')
         <div class="kd-cards">
+            <div class="kd-card" style="--tone: {{ $tones['blue'] }}">
+                <div class="t">Total Personel</div>
+                <div class="v">{{ $rows->count() }}</div>
+                <div class="s">{{ $bySupervisor->count() }} atasan · {{ $byStation->count() }} station</div>
+            </div>
+            <div class="kd-card" style="--tone: {{ $tones['green'] }}">
+                <div class="t">Total Hadir / Masuk</div>
+                <div class="v">{{ $bySupervisor->sum('present') }}</div>
+                <div class="s">kehadiran on-site & working shift</div>
+            </div>
             <div class="kd-card" style="--tone: {{ $tones['red'] }}">
-                <div class="t">Total Hari Sakit</div>
-                <div class="v">{{ $summary['sick'] }}</div>
-                <div class="s">hari sakit tercatat di periode ini</div>
+                <div class="t">Total Tidak Hadir</div>
+                <div class="v">{{ $bySupervisor->sum('not_present') }}</div>
+                <div class="s">Sakit, Cuti, Izin, & Alpa</div>
             </div>
             <div class="kd-card" style="--tone: {{ $tones['yellow'] }}">
-                <div class="t">Staff Mengalami Sakit</div>
-                <div class="v">{{ count($sakitList) }}</div>
-                <div class="s">karyawan yang tercatat izin sakit</div>
+                <div class="t">Sakit &amp; Cuti</div>
+                <div class="v">{{ $bySupervisor->sum('sick') }} / {{ $bySupervisor->sum('leave') }}</div>
+                <div class="s">Sakit: {{ $bySupervisor->sum('sick') }}d · Cuti: {{ $bySupervisor->sum('leave') }}d</div>
             </div>
-            <div class="kd-card" style="--tone: {{ $tones['red'] }}">
-                <div class="t">Melebihi Batas Disiplin</div>
-                <div class="v">{{ $sakitList->where('exceeded_limit', true)->count() }}</div>
-                <div class="s">batas maksimal {{ $limits['sick'] }} hari</div>
+            <div class="kd-card" style="--tone: #8b5cf6">
+                <div class="t">Training &amp; Assessment</div>
+                <div class="v">{{ $bySupervisor->sum('training') }} / {{ $bySupervisor->sum('assessment') }}</div>
+                <div class="s">TR: {{ $bySupervisor->sum('training') }} · ASM: {{ $bySupervisor->sum('assessment') }}</div>
+            </div>
+            <div class="kd-card" style="--tone: {{ $tones['green'] }}">
+                <div class="t">Average On-Time</div>
+                <div class="v">{{ round((float) ($bySupervisor->whereNotNull('on_time')->avg('on_time') ?? 0), 1) }}%</div>
+                <div class="s">Across all reporting personnel</div>
             </div>
         </div>
 
-        <section class="kd-panel" aria-label="Daftar Staff Sakit">
+        {{-- TABEL 1: RINGKASAN PER ATASAN LANGSUNG --}}
+        <section class="kd-panel" aria-label="Ringkasan Kehadiran per Atasan Langsung">
             <h2>
-                <span>Daftar Staff Sakit ({{ count($sakitList) }} orang)</span>
+                <span>Ringkasan Summary per Atasan Langsung</span>
+                <span class="kd-sub">Rekapitulasi total personel, hadir, tidak hadir (Sakit, Cuti, Izin, Alpa), serta Training &amp; Assessment</span>
+            </h2>
+            <div class="kd-wrap">
+                <table class="kd-table">
+                    <thead>
+                        <tr>
+                            <th style="text-align:left;cursor:default;">ATASAN LANGSUNG</th>
+                            <th style="text-align:center;cursor:default;">ANGGOTA</th>
+                            <th style="text-align:center;cursor:default;">MASUK / HADIR</th>
+                            <th style="text-align:center;cursor:default;">TIDAK HADIR</th>
+                            <th style="text-align:center;cursor:default;">SAKIT (S)</th>
+                            <th style="text-align:center;cursor:default;">CUTI (C)</th>
+                            <th style="text-align:center;cursor:default;">IZIN (I)</th>
+                            <th style="text-align:center;cursor:default;">ALPA (A)</th>
+                            <th style="text-align:center;cursor:default;">TRAINING (TR)</th>
+                            <th style="text-align:center;cursor:default;">ASSESSMENT (ASM)</th>
+                            <th style="text-align:center;cursor:default;">ON TIME (%)</th>
+                            <th style="text-align:center;cursor:default;">AKSI</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($bySupervisor as $bs)
+                            <tr wire:key="sum-spv-{{ md5($bs['supervisor']) }}" style="{{ $supervisorFilter === $bs['supervisor'] ? 'background:rgba(59,130,246,.08);' : '' }}">
+                                <td style="text-align:left;">
+                                    <strong style="font-size:.88rem;">{{ $bs['supervisor'] === 'TANPA ATASAN' ? 'TANPA ATASAN' : 'Under ' . $bs['supervisor'] }}</strong>
+                                </td>
+                                <td style="text-align:center;"><span class="kd-badge" style="font-size:.82rem;">{{ $bs['people'] ?? 0 }}</span></td>
+                                <td style="text-align:center;color:#059669;font-weight:700;">{{ $bs['present'] ?? 0 }}</td>
+                                <td style="text-align:center;font-weight:700;color:{{ ($bs['not_present'] ?? ($bs['total_not_present'] ?? 0)) > 0 ? '#ef4444' : '#64748b' }};">
+                                    {{ $bs['not_present'] ?? ($bs['total_not_present'] ?? 0) }}
+                                </td>
+                                <td style="text-align:center;color:{{ ($bs['sick'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};font-weight:{{ ($bs['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['sick'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($bs['leave'] ?? 0) > 0 ? '#d97706' : 'inherit' }};font-weight:{{ ($bs['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['leave'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($bs['permit'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};">{{ $bs['permit'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($bs['absent'] ?? 0) > 0 ? '#dc2626' : 'inherit' }};font-weight:{{ ($bs['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $bs['absent'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($bs['training'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};font-weight:{{ ($bs['training'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['training'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($bs['assessment'] ?? 0) > 0 ? '#7c3aed' : 'inherit' }};font-weight:{{ ($bs['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['assessment'] ?? 0 }}</td>
+                                <td style="text-align:center;">{!! $chip($bs['on_time'] ?? null) !!}</td>
+                                <td style="text-align:center;">
+                                    @if($supervisorFilter === $bs['supervisor'])
+                                        <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#ef4444;color:#fff;border-color:#ef4444;">
+                                            ✕ Reset
+                                        </button>
+                                    @else
+                                        <button type="button" wire:click="$set('supervisorFilter', '{{ $bs['supervisor'] === 'TANPA ATASAN' ? '' : $bs['supervisor'] }}')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;">
+                                            Filter
+                                        </button>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="12" style="text-align:center;padding:1.5rem;color:var(--cbm-text-muted);">Tidak ada data atasan langsung untuk periode ini.</td></tr>
+                        @endforelse
+                    </tbody>
+                    <tfoot>
+                        <tr style="font-weight:800;background:var(--cbm-input-bg);border-top:2px solid var(--cbm-card-border);">
+                            <td style="text-align:left;">TOTAL</td>
+                            <td style="text-align:center;">{{ $bySupervisor->sum('people') }}</td>
+                            <td style="text-align:center;color:#059669;">{{ $bySupervisor->sum('present') }}</td>
+                            <td style="text-align:center;color:{{ $bySupervisor->sum('not_present') > 0 ? '#ef4444' : 'inherit' }};">{{ $bySupervisor->sum('not_present') }}</td>
+                            <td style="text-align:center;">{{ $bySupervisor->sum('sick') }}</td>
+                            <td style="text-align:center;">{{ $bySupervisor->sum('leave') }}</td>
+                            <td style="text-align:center;">{{ $bySupervisor->sum('permit') }}</td>
+                            <td style="text-align:center;">{{ $bySupervisor->sum('absent') }}</td>
+                            <td style="text-align:center;">{{ $bySupervisor->sum('training') }}</td>
+                            <td style="text-align:center;">{{ $bySupervisor->sum('assessment') }}</td>
+                            <td style="text-align:center;">{!! $chip($bySupervisor->whereNotNull('on_time')->avg('on_time')) !!}</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </section>
+
+        {{-- TABEL 2: RINGKASAN PER STATION (STA) --}}
+        <section class="kd-panel" aria-label="Ringkasan Kehadiran per Station">
+            <h2>
+                <span>Ringkasan Summary per Station (STA)</span>
+                <span class="kd-sub">Rekapitulasi total personel, hadir, tidak hadir (Sakit, Cuti, Izin, Alpa), serta Training &amp; Assessment per station</span>
+            </h2>
+            <div class="kd-wrap">
+                <table class="kd-table">
+                    <thead>
+                        <tr>
+                            <th style="text-align:left;cursor:default;">STATION (STA)</th>
+                            <th style="text-align:center;cursor:default;">TOTAL PERSONEL</th>
+                            <th style="text-align:center;cursor:default;">MASUK / HADIR</th>
+                            <th style="text-align:center;cursor:default;">TIDAK HADIR</th>
+                            <th style="text-align:center;cursor:default;">SAKIT (S)</th>
+                            <th style="text-align:center;cursor:default;">CUTI (C)</th>
+                            <th style="text-align:center;cursor:default;">IZIN (I)</th>
+                            <th style="text-align:center;cursor:default;">ALPA (A)</th>
+                            <th style="text-align:center;cursor:default;">TRAINING (TR)</th>
+                            <th style="text-align:center;cursor:default;">ASSESSMENT (ASM)</th>
+                            <th style="text-align:center;cursor:default;">ON TIME (%)</th>
+                            <th style="text-align:center;cursor:default;">AKSI</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($byStation as $b)
+                            <tr wire:key="sum-bs-{{ $b['station'] }}" style="{{ $station === $b['station'] ? 'background:rgba(59,130,246,.08);' : '' }}">
+                                <td style="text-align:left;">
+                                    <strong style="color:var(--cbm-accent);font-size:.95rem;">{{ $b['station'] }}</strong>
+                                </td>
+                                <td style="text-align:center;"><span class="kd-badge" style="font-size:.82rem;">{{ $b['people'] ?? 0 }}</span></td>
+                                <td style="text-align:center;color:#059669;font-weight:700;">{{ $b['present'] ?? 0 }}</td>
+                                <td style="text-align:center;font-weight:700;color:{{ ($b['not_present'] ?? ($b['total_not_present'] ?? 0)) > 0 ? '#ef4444' : '#64748b' }};">
+                                    {{ $b['not_present'] ?? ($b['total_not_present'] ?? 0) }}
+                                </td>
+                                <td style="text-align:center;color:{{ ($b['sick'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};font-weight:{{ ($b['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['sick'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($b['leave'] ?? 0) > 0 ? '#d97706' : 'inherit' }};font-weight:{{ ($b['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['leave'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($b['permit'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};">{{ $b['permit'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($b['absent'] ?? 0) > 0 ? '#dc2626' : 'inherit' }};font-weight:{{ ($b['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $b['absent'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($b['training'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};font-weight:{{ ($b['training'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['training'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($b['assessment'] ?? 0) > 0 ? '#7c3aed' : 'inherit' }};font-weight:{{ ($b['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['assessment'] ?? 0 }}</td>
+                                <td style="text-align:center;">{!! $chip($b['on_time'] ?? null) !!}</td>
+                                <td style="text-align:center;">
+                                    @if($station === $b['station'])
+                                        <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#ef4444;color:#fff;border-color:#ef4444;">
+                                            ✕ Reset
+                                        </button>
+                                    @else
+                                        <button type="button" wire:click="$set('station', '{{ $b['station'] }}')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;">
+                                            Filter
+                                        </button>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="12" style="text-align:center;padding:1.5rem;color:var(--cbm-text-muted);">Tidak ada data station untuk periode ini.</td></tr>
+                        @endforelse
+                    </tbody>
+                    <tfoot>
+                        <tr style="font-weight:800;background:var(--cbm-input-bg);border-top:2px solid var(--cbm-card-border);">
+                            <td style="text-align:left;">TOTAL</td>
+                            <td style="text-align:center;">{{ $byStation->sum('people') }}</td>
+                            <td style="text-align:center;color:#059669;">{{ $byStation->sum('present') }}</td>
+                            <td style="text-align:center;color:{{ $byStation->sum('not_present') > 0 ? '#ef4444' : 'inherit' }};">{{ $byStation->sum('not_present') }}</td>
+                            <td style="text-align:center;">{{ $byStation->sum('sick') }}</td>
+                            <td style="text-align:center;">{{ $byStation->sum('leave') }}</td>
+                            <td style="text-align:center;">{{ $byStation->sum('permit') }}</td>
+                            <td style="text-align:center;">{{ $byStation->sum('absent') }}</td>
+                            <td style="text-align:center;">{{ $byStation->sum('training') }}</td>
+                            <td style="text-align:center;">{{ $byStation->sum('assessment') }}</td>
+                            <td style="text-align:center;">{!! $chip($byStation->whereNotNull('on_time')->avg('on_time')) !!}</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </section>
+
+        {{-- TABEL 3: MATRIKS SILANG ATASAN LANGSUNG X STATION --}}
+        <section class="kd-panel" aria-label="Matriks Atasan Langsung per Station">
+            <h2>
+                <span>Detail Matriks: Atasan Langsung &times; Station (STA)</span>
+                <span class="kd-sub">Pemetaan persebaran tim atasan langsung di masing-masing station penugasan</span>
+            </h2>
+            <div class="kd-wrap">
+                <table class="kd-table">
+                    <thead>
+                        <tr>
+                            <th style="text-align:left;cursor:default;">ATASAN LANGSUNG</th>
+                            <th style="text-align:left;cursor:default;">STATION</th>
+                            <th style="text-align:center;cursor:default;">ANGGOTA</th>
+                            <th style="text-align:center;cursor:default;">HADIR / MASUK</th>
+                            <th style="text-align:center;cursor:default;">TIDAK HADIR</th>
+                            <th style="text-align:center;cursor:default;">SAKIT</th>
+                            <th style="text-align:center;cursor:default;">CUTI</th>
+                            <th style="text-align:center;cursor:default;">IZIN</th>
+                            <th style="text-align:center;cursor:default;">ALPA</th>
+                            <th style="text-align:center;cursor:default;">TRAINING</th>
+                            <th style="text-align:center;cursor:default;">ASSESSMENT</th>
+                            <th style="text-align:center;cursor:default;">ON TIME (%)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($bySupervisorStation as $bss)
+                            <tr wire:key="bss-{{ md5($bss['supervisor'].$bss['station']) }}">
+                                <td style="text-align:left;">
+                                    <strong>{{ $bss['supervisor'] === 'TANPA ATASAN' ? 'TANPA ATASAN' : 'Under ' . $bss['supervisor'] }}</strong>
+                                </td>
+                                <td style="text-align:left;"><strong style="color:var(--cbm-accent);">{{ $bss['station'] }}</strong></td>
+                                <td style="text-align:center;"><span class="kd-badge">{{ $bss['people'] }}</span></td>
+                                <td style="text-align:center;color:#059669;font-weight:700;">{{ $bss['present'] }}</td>
+                                <td style="text-align:center;font-weight:700;color:{{ ($bss['not_present'] ?? 0) > 0 ? '#ef4444' : '#64748b' }};">{{ $bss['not_present'] ?? 0 }}</td>
+                                <td style="text-align:center;">{{ $bss['sick'] }}</td>
+                                <td style="text-align:center;">{{ $bss['leave'] }}</td>
+                                <td style="text-align:center;">{{ $bss['permit'] }}</td>
+                                <td style="text-align:center;color:{{ $bss['absent'] > 0 ? '#ef4444' : 'inherit' }};">{{ $bss['absent'] }}</td>
+                                <td style="text-align:center;">{{ $bss['training'] }}</td>
+                                <td style="text-align:center;">{{ $bss['assessment'] }}</td>
+                                <td style="text-align:center;">{!! $chip($bss['on_time']) !!}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="12" style="text-align:center;padding:1.5rem;color:var(--cbm-text-muted);">Tidak ada data matriks.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    {{-- TAB 2: SICK LEAVE --}}
+    @elseif($tab === 'sakit')
+        <div class="kd-cards">
+            <div class="kd-card" style="--tone: {{ $tones['red'] }}">
+                <div class="t">Total Sick Days</div>
+                <div class="v">{{ $summary['sick'] }}</div>
+                <div class="s">sick days recorded in period</div>
+            </div>
+            <div class="kd-card" style="--tone: {{ $tones['yellow'] }}">
+                <div class="t">Staff on Sick Leave</div>
+                <div class="v">{{ count($sakitList) }}</div>
+                <div class="s">personnel with sick leave records</div>
+            </div>
+            <div class="kd-card" style="--tone: {{ $tones['red'] }}">
+                <div class="t">Exceeded Threshold</div>
+                <div class="v">{{ $sakitList->where('exceeded_limit', true)->count() }}</div>
+                <div class="s">threshold max {{ $limits['sick'] }} days</div>
+            </div>
+        </div>
+
+        <section class="kd-panel" aria-label="Sick Leave Staff List">
+            <h2>
+                <span>Sick Leave Staff ({{ count($sakitList) }})</span>
                 @if($canManage)
                     <button type="button" wire:click="openRecordModal(null, 'sakit')" class="kd-act-btn">
-                        <span>+</span> Catat Surat Sakit
+                        <span>+</span> Record Sick Leave
                     </button>
                 @endif
             </h2>
             <div class="kd-wrap">
                 @if($sakitList->isEmpty())
-                    <div class="kd-empty">Tidak ada data staf sakit pada periode ini.</div>
+                    <div class="kd-empty">No sick leave records found for this period.</div>
                 @else
                     <table class="kd-table">
                         <thead>
                             <tr>
-                                <th style="text-align:left;">Karyawan</th>
-                                <th style="text-align:left;">Station & Tim</th>
-                                <th>Total Hari</th>
-                                <th style="text-align:left;">Tanggal Sakit</th>
-                                <th style="text-align:left;">Keterangan / Notes</th>
-                                <th style="text-align:center;">Status Batas</th>
-                                @if($canManage)<th style="text-align:right;">Aksi</th>@endif
+                                <th style="text-align:left;">ID</th>
+                                <th style="text-align:left;">NAME</th>
+                                <th style="text-align:left;">ATASAN LANGSUNG</th>
+                                <th style="text-align:left;">DIVISION</th>
+                                <th style="text-align:left;">STATION</th>
+                                <th style="text-align:left;">POSITION</th>
+                                <th style="text-align:left;">TEAM</th>
+                                <th>TOTAL DAYS</th>
+                                <th style="text-align:left;">SICK DATES</th>
+                                <th style="text-align:left;">NOTES</th>
+                                <th style="text-align:center;">STATUS</th>
+                                @if($canManage)<th style="text-align:right;">ACTION</th>@endif
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($sakitList as $s)
+                            @foreach($pagedSakit as $s)
                                 <tr wire:key="sakit-{{ $s['nik'] }}">
-                                    <td style="text-align:left;">
-                                        <strong>{{ $s['name'] }}</strong>
-                                        <div class="kd-sub">{{ $s['nik'] }}</div>
-                                    </td>
-                                    <td style="text-align:left;">{{ $s['station'] }} · {{ $s['team'] }}</td>
+                                    <td style="text-align:left;"><code>{{ $s['nik'] }}</code></td>
+                                    <td style="text-align:left;"><strong>{{ $s['name'] }}</strong></td>
+                                    <td style="text-align:left;"><span style="font-weight:600;font-size:.8rem;color:var(--cbm-text);">{{ $s['supervisor'] ?? '-' }}</span></td>
+                                    <td style="text-align:left;">{{ $s['division'] }}</td>
+                                    <td style="text-align:left;"><strong style="color:var(--cbm-accent);">{{ $s['station'] }}</strong></td>
+                                    <td style="text-align:left;" class="kd-sub">{{ $s['position'] }}</td>
+                                    <td style="text-align:left;" class="kd-sub">{{ $s['team'] }}</td>
                                     <td style="font-weight:700;color:{{ $s['exceeded_limit'] ? '#ef4444' : 'inherit' }};">
-                                        {{ $s['count'] }} hari
+                                        {{ $s['count'] }} day(s)
                                     </td>
                                     <td style="text-align:left;max-width:20rem;white-space:normal;">
                                         @foreach($s['dates'] as $dt)
@@ -356,18 +782,18 @@
                                     <td style="text-align:center;">
                                         @if($s['exceeded_limit'])
                                             <span class="kd-flag" style="color:{{ $tones['red'] }};background:{{ $bgs['red'] }};">
-                                                Melebihi Batas (>{{ $limits['sick'] }} hari)
+                                                Exceeded (&gt;{{ $limits['sick'] }}d)
                                             </span>
                                         @else
                                             <span class="kd-flag" style="color:{{ $tones['green'] }};background:{{ $bgs['green'] }};">
-                                                Wajar (≤{{ $limits['sick'] }} hari)
+                                                Within Limit (&le;{{ $limits['sick'] }}d)
                                             </span>
                                         @endif
                                     </td>
                                     @if($canManage)
                                         <td style="text-align:right;">
                                             <button type="button" wire:click="openRecordModal('{{ $s['nik'] }}', 'sakit')" class="kd-act-btn" style="padding:.25rem .55rem;font-size:.75rem;">
-                                                + Tambah
+                                                + Add
                                             </button>
                                         </td>
                                     @endif
@@ -375,65 +801,86 @@
                             @endforeach
                         </tbody>
                     </table>
+
+                    <div class="kd-pager">
+                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
+                            <span>Rows per page:</span>
+                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
+                                <option value="15">15</option>
+                                <option value="25">25</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                            </select>
+                            <span>· Total {{ number_format($pagedSakit->total()) }}</span>
+                        </div>
+                        <div>{{ $pagedSakit->links() }}</div>
+                    </div>
                 @endif
             </div>
         </section>
 
-    {{-- TAB 3: STAFF CUTI --}}
+    {{-- TAB 3: ANNUAL LEAVE --}}
     @elseif($tab === 'cuti')
         <div class="kd-cards">
             <div class="kd-card" style="--tone: {{ $tones['yellow'] }}">
-                <div class="t">Total Hari Cuti</div>
+                <div class="t">Total Leave Days</div>
                 <div class="v">{{ $summary['leave'] }}</div>
-                <div class="s">hari cuti tercatat di periode ini</div>
+                <div class="s">leave days recorded in period</div>
             </div>
             <div class="kd-card" style="--tone: {{ $tones['blue'] }}">
-                <div class="t">Staff Mengambil Cuti</div>
+                <div class="t">Staff on Leave</div>
                 <div class="v">{{ count($cutiList) }}</div>
-                <div class="s">karyawan yang mengambil hak cuti</div>
+                <div class="s">personnel taking leave in period</div>
             </div>
             <div class="kd-card" style="--tone: {{ $tones['yellow'] }}">
-                <div class="t">Melebihi Batas Disiplin</div>
+                <div class="t">Exceeded Threshold</div>
                 <div class="v">{{ $cutiList->where('exceeded_limit', true)->count() }}</div>
-                <div class="s">batas maksimal {{ $limits['leave'] }} hari</div>
+                <div class="s">threshold max {{ $limits['leave'] }} days</div>
             </div>
         </div>
 
-        <section class="kd-panel" aria-label="Daftar Staff Cuti">
+        <section class="kd-panel" aria-label="Staff on Leave List">
             <h2>
-                <span>Daftar Staff Cuti ({{ count($cutiList) }} orang)</span>
+                <span>Staff on Leave ({{ count($cutiList) }})</span>
                 @if($canManage)
                     <button type="button" wire:click="openRecordModal(null, 'cuti')" class="kd-act-btn">
-                        <span>+</span> Catat Cuti
+                        <span>+</span> Record Leave
                     </button>
                 @endif
             </h2>
             <div class="kd-wrap">
                 @if($cutiList->isEmpty())
-                    <div class="kd-empty">Tidak ada data staf cuti pada periode ini.</div>
+                    <div class="kd-empty">No leave records found for this period.</div>
                 @else
                     <table class="kd-table">
                         <thead>
                             <tr>
-                                <th style="text-align:left;">Karyawan</th>
-                                <th style="text-align:left;">Station & Tim</th>
-                                <th>Total Hari</th>
-                                <th style="text-align:left;">Tanggal Cuti</th>
-                                <th style="text-align:left;">Keterangan / Notes</th>
-                                <th style="text-align:center;">Status Batas</th>
-                                @if($canManage)<th style="text-align:right;">Aksi</th>@endif
+                                <th style="text-align:left;">ID</th>
+                                <th style="text-align:left;">NAME</th>
+                                <th style="text-align:left;">ATASAN LANGSUNG</th>
+                                <th style="text-align:left;">DIVISION</th>
+                                <th style="text-align:left;">STATION</th>
+                                <th style="text-align:left;">POSITION</th>
+                                <th style="text-align:left;">TEAM</th>
+                                <th>TOTAL DAYS</th>
+                                <th style="text-align:left;">LEAVE DATES</th>
+                                <th style="text-align:left;">NOTES</th>
+                                <th style="text-align:center;">STATUS</th>
+                                @if($canManage)<th style="text-align:right;">ACTION</th>@endif
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($cutiList as $c)
+                            @foreach($pagedCuti as $c)
                                 <tr wire:key="cuti-{{ $c['nik'] }}">
-                                    <td style="text-align:left;">
-                                        <strong>{{ $c['name'] }}</strong>
-                                        <div class="kd-sub">{{ $c['nik'] }}</div>
-                                    </td>
-                                    <td style="text-align:left;">{{ $c['station'] }} · {{ $c['team'] }}</td>
+                                    <td style="text-align:left;"><code>{{ $c['nik'] }}</code></td>
+                                    <td style="text-align:left;"><strong>{{ $c['name'] }}</strong></td>
+                                    <td style="text-align:left;"><span style="font-weight:600;font-size:.8rem;color:var(--cbm-text);">{{ $c['supervisor'] ?? '-' }}</span></td>
+                                    <td style="text-align:left;">{{ $c['division'] }}</td>
+                                    <td style="text-align:left;"><strong style="color:var(--cbm-accent);">{{ $c['station'] }}</strong></td>
+                                    <td style="text-align:left;" class="kd-sub">{{ $c['position'] }}</td>
+                                    <td style="text-align:left;" class="kd-sub">{{ $c['team'] }}</td>
                                     <td style="font-weight:700;color:{{ $c['exceeded_limit'] ? '#f59e0b' : 'inherit' }};">
-                                        {{ $c['count'] }} hari
+                                        {{ $c['count'] }} day(s)
                                     </td>
                                     <td style="text-align:left;max-width:20rem;white-space:normal;">
                                         @foreach($c['dates'] as $dt)
@@ -444,24 +891,24 @@
                                         @if(!empty($c['notes']))
                                             {{ implode(', ', $c['notes']) }}
                                         @else
-                                            <span class="kd-sub">Cuti Tahunan</span>
+                                            <span class="kd-sub">Annual Leave</span>
                                         @endif
                                     </td>
                                     <td style="text-align:center;">
                                         @if($c['exceeded_limit'])
                                             <span class="kd-flag" style="color:{{ $tones['yellow'] }};background:{{ $bgs['yellow'] }};">
-                                                Melebihi Batas (>{{ $limits['leave'] }} hari)
+                                                Exceeded (&gt;{{ $limits['leave'] }}d)
                                             </span>
                                         @else
                                             <span class="kd-flag" style="color:{{ $tones['green'] }};background:{{ $bgs['green'] }};">
-                                                Dalam Kuota
+                                                Within Quota
                                             </span>
                                         @endif
                                     </td>
                                     @if($canManage)
                                         <td style="text-align:right;">
                                             <button type="button" wire:click="openRecordModal('{{ $c['nik'] }}', 'cuti')" class="kd-act-btn" style="padding:.25rem .55rem;font-size:.75rem;">
-                                                + Tambah
+                                                + Add
                                             </button>
                                         </td>
                                     @endif
@@ -469,60 +916,81 @@
                             @endforeach
                         </tbody>
                     </table>
+
+                    <div class="kd-pager">
+                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
+                            <span>Rows per page:</span>
+                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
+                                <option value="15">15</option>
+                                <option value="25">25</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                            </select>
+                            <span>· Total {{ number_format($pagedCuti->total()) }}</span>
+                        </div>
+                        <div>{{ $pagedCuti->links() }}</div>
+                    </div>
                 @endif
             </div>
         </section>
 
-    {{-- TAB 4: STAFF ALPA --}}
+    {{-- TAB 4: ABSENT (ALPA) --}}
     @elseif($tab === 'alpa')
         <div class="kd-cards">
             <div class="kd-card" style="--tone: {{ $tones['red'] }}">
-                <div class="t">Total Hari Alpa / Mangkir</div>
+                <div class="t">Total Absent Days</div>
                 <div class="v">{{ $summary['absent'] }}</div>
-                <div class="s">hari alpa tercatat di periode ini</div>
+                <div class="s">unexcused absences recorded</div>
             </div>
             <div class="kd-card" style="--tone: {{ $tones['red'] }}">
-                <div class="t">Staff Tercatat Alpa</div>
+                <div class="t">Absent Personnel</div>
                 <div class="v">{{ count($alpaList) }}</div>
-                <div class="s">karyawan tanpa keterangan hadir</div>
+                <div class="s">staff without attendance note</div>
             </div>
         </div>
 
-        <section class="kd-panel" aria-label="Daftar Staff Alpa">
+        <section class="kd-panel" aria-label="Absent Staff List">
             <h2>
-                <span>Daftar Staff Alpa / Mangkir ({{ count($alpaList) }} orang)</span>
+                <span>Absent Staff ({{ count($alpaList) }})</span>
                 @if($canManage)
                     <button type="button" wire:click="openRecordModal(null, 'alpa')" class="kd-act-btn">
-                        <span>+</span> Catat Alpa
+                        <span>+</span> Record Absent
                     </button>
                 @endif
             </h2>
             <div class="kd-wrap">
                 @if($alpaList->isEmpty())
-                    <div class="kd-empty">Bagus! Tidak ada staf yang tercatat alpa pada periode ini.</div>
+                    <div class="kd-empty">No unexcused absences recorded in this period.</div>
                 @else
                     <table class="kd-table">
                         <thead>
                             <tr>
-                                <th style="text-align:left;">Karyawan</th>
-                                <th style="text-align:left;">Station & Tim</th>
-                                <th>Total Hari Alpa</th>
-                                <th style="text-align:left;">Tanggal Alpa</th>
-                                <th style="text-align:left;">Keterangan / Notes</th>
-                                <th style="text-align:center;">Status Disiplin</th>
-                                @if($canManage)<th style="text-align:right;">Aksi</th>@endif
+                                <th style="text-align:left;">ID</th>
+                                <th style="text-align:left;">NAME</th>
+                                <th style="text-align:left;">ATASAN LANGSUNG</th>
+                                <th style="text-align:left;">DIVISION</th>
+                                <th style="text-align:left;">STATION</th>
+                                <th style="text-align:left;">POSITION</th>
+                                <th style="text-align:left;">TEAM</th>
+                                <th>TOTAL DAYS</th>
+                                <th style="text-align:left;">DATE</th>
+                                <th style="text-align:left;">NOTES</th>
+                                <th style="text-align:center;">DISCIPLINE STATUS</th>
+                                @if($canManage)<th style="text-align:right;">ACTION</th>@endif
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($alpaList as $a)
+                            @foreach($pagedAlpa as $a)
                                 <tr wire:key="alpa-{{ $a['nik'] }}">
-                                    <td style="text-align:left;">
-                                        <strong>{{ $a['name'] }}</strong>
-                                        <div class="kd-sub">{{ $a['nik'] }}</div>
-                                    </td>
-                                    <td style="text-align:left;">{{ $a['station'] }} · {{ $a['team'] }}</td>
+                                    <td style="text-align:left;"><code>{{ $a['nik'] }}</code></td>
+                                    <td style="text-align:left;"><strong>{{ $a['name'] }}</strong></td>
+                                    <td style="text-align:left;"><span style="font-weight:600;font-size:.8rem;color:var(--cbm-text);">{{ $a['supervisor'] ?? '-' }}</span></td>
+                                    <td style="text-align:left;">{{ $a['division'] }}</td>
+                                    <td style="text-align:left;"><strong style="color:var(--cbm-accent);">{{ $a['station'] }}</strong></td>
+                                    <td style="text-align:left;" class="kd-sub">{{ $a['position'] }}</td>
+                                    <td style="text-align:left;" class="kd-sub">{{ $a['team'] }}</td>
                                     <td style="font-weight:700;color:#ef4444;">
-                                        {{ $a['count'] }} hari
+                                        {{ $a['count'] }} day(s)
                                     </td>
                                     <td style="text-align:left;max-width:20rem;white-space:normal;">
                                         @foreach($a['dates'] as $dt)
@@ -533,18 +1001,18 @@
                                         @if(!empty($a['notes']))
                                             {{ implode(', ', $a['notes']) }}
                                         @else
-                                            <span class="kd-sub">Tidak ada keterangan</span>
+                                            <span class="kd-sub">No explanation provided</span>
                                         @endif
                                     </td>
                                     <td style="text-align:center;">
                                         <span class="kd-flag" style="color:{{ $tones['red'] }};background:{{ $bgs['red'] }};">
-                                            ⚠️ Perlu Tindakan / SP
+                                            Action Required / Warning
                                         </span>
                                     </td>
                                     @if($canManage)
                                         <td style="text-align:right;">
-                                            <button type="button" wire:click="openRecordModal('{{ $a['nik'] }}', 'sakit')" class="kd-act-btn" style="padding:.25rem .55rem;font-size:.75rem;" title="Ubah status jika ada surat susulan">
-                                                Klarifikasi
+                                            <button type="button" wire:click="openRecordModal('{{ $a['nik'] }}', 'sakit')" class="kd-act-btn" style="padding:.25rem .55rem;font-size:.75rem;" title="Clarify status if supporting letter arrived">
+                                                Clarify
                                             </button>
                                         </td>
                                     @endif
@@ -552,69 +1020,81 @@
                             @endforeach
                         </tbody>
                     </table>
+
+                    <div class="kd-pager">
+                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
+                            <span>Rows per page:</span>
+                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
+                                <option value="15">15</option>
+                                <option value="25">25</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                            </select>
+                            <span>· Total {{ number_format($pagedAlpa->total()) }}</span>
+                        </div>
+                        <div>{{ $pagedAlpa->links() }}</div>
+                    </div>
                 @endif
             </div>
         </section>
 
-    {{-- TAB 5: STAFF RESIGN --}}
+    {{-- TAB 5: RESIGNED STAFF --}}
     @elseif($tab === 'resign')
         <div class="kd-cards">
             <div class="kd-card" style="--tone: {{ $tones['red'] }}">
-                <div class="t">Resign di Periode Ini</div>
+                <div class="t">Resigned in Period</div>
                 <div class="v">{{ $summary['period_resign'] }}</div>
-                <div class="s">staf efektif berhenti kerja pada rentang tanggal ini</div>
+                <div class="s">staff separated within selected dates</div>
             </div>
             <div class="kd-card" style="--tone: {{ $tones['none'] }}">
-                <div class="t">Total Terdata Resign</div>
+                <div class="t">Total Resigned</div>
                 <div class="v">{{ count($resignList) }}</div>
-                <div class="s">seluruh riwayat karyawan resign</div>
+                <div class="s">all recorded resignations</div>
             </div>
         </div>
 
-        <section class="kd-panel" aria-label="Daftar Staff Resign">
+        <section class="kd-panel" aria-label="Resigned Staff List">
             <h2>
-                <span>Daftar Staff Resign ({{ count($resignList) }} orang)</span>
+                <span>Resigned Staff ({{ count($resignList) }})</span>
                 @if($canManage)
                     <button type="button" wire:click="openResignModal" class="kd-act-btn">
-                        <span>🚪</span> Catat Staff Resign
+                        Record Resignation
                     </button>
                 @endif
             </h2>
             <div class="kd-wrap">
                 @if($resignList->isEmpty())
-                    <div class="kd-empty">Belum ada catatan staf resign.</div>
+                    <div class="kd-empty">No resigned staff records found.</div>
                 @else
                     <table class="kd-table">
                         <thead>
                             <tr>
-                                <th style="text-align:left;">Karyawan</th>
-                                <th style="text-align:left;">Station</th>
-                                <th style="text-align:left;">Jabatan & Divisi</th>
-                                <th style="text-align:left;">Tanggal Masuk</th>
-                                <th style="text-align:left;">Tanggal Resign</th>
-                                <th style="text-align:left;">Masa Kerja</th>
-                                <th style="text-align:left;">Alasan Resign</th>
-                                <th style="text-align:left;">Catatan</th>
-                                @if($canManage)<th style="text-align:right;">Aksi</th>@endif
+                                <th style="text-align:left;">ID</th>
+                                <th style="text-align:left;">NAME</th>
+                                <th style="text-align:left;">DIVISION</th>
+                                <th style="text-align:left;">STATION</th>
+                                <th style="text-align:left;">POSITION</th>
+                                <th style="text-align:left;">JOIN DATE</th>
+                                <th style="text-align:left;">RESIGN DATE</th>
+                                <th style="text-align:left;">TENURE</th>
+                                <th style="text-align:left;">REASON</th>
+                                <th style="text-align:left;">NOTES</th>
+                                @if($canManage)<th style="text-align:right;">ACTION</th>@endif
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($resignList as $r)
+                            @foreach($pagedResign as $r)
                                 <tr wire:key="resign-{{ $r['id'] }}" style="{{ $r['is_period_resign'] ? 'background:rgba(239,68,68,.06);' : '' }}">
-                                    <td style="text-align:left;">
-                                        <strong>{{ $r['name'] }}</strong>
-                                        <div class="kd-sub">{{ $r['nik'] }}</div>
-                                    </td>
-                                    <td style="text-align:left;">{{ $r['station'] }}</td>
-                                    <td style="text-align:left;">
-                                        {{ $r['job_title'] }}
-                                        <div class="kd-sub">{{ $r['department'] }}</div>
-                                    </td>
+                                    <td style="text-align:left;"><code>{{ $r['nik'] }}</code></td>
+                                    <td style="text-align:left;"><strong>{{ $r['name'] }}</strong></td>
+                                    <td style="text-align:left;">{{ $r['division'] ?? $r['department'] }}</td>
+                                    <td style="text-align:left;"><strong style="color:var(--cbm-accent);">{{ $r['station'] }}</strong></td>
+                                    <td style="text-align:left;" class="kd-sub">{{ $r['job_title'] }}</td>
                                     <td style="text-align:left;">{{ $r['join_date'] ?? '–' }}</td>
                                     <td style="text-align:left;">
                                         <strong>{{ $r['resign_date'] ?? '–' }}</strong>
                                         @if($r['is_period_resign'])
-                                            <span class="kd-flag" style="color:{{ $tones['red'] }};background:{{ $bgs['red'] }};">Periode ini</span>
+                                            <span class="kd-flag" style="color:{{ $tones['red'] }};background:{{ $bgs['red'] }};">In Period</span>
                                         @endif
                                     </td>
                                     <td style="text-align:left;">{{ $r['tenure'] }}</td>
@@ -627,8 +1107,8 @@
                                             <button type="button" wire:click="openResignModal({{ $r['id'] }})" class="kd-act-btn" style="padding:.25rem .55rem;font-size:.75rem;">
                                                 Edit
                                             </button>
-                                            <button type="button" wire:click="revertResign({{ $r['id'] }})" wire:confirm="Kembalikan status karyawan ini menjadi Aktif?" class="kd-act-btn" style="padding:.25rem .55rem;font-size:.75rem;color:#34d399;">
-                                                Aktifkan
+                                            <button type="button" wire:click="revertResign({{ $r['id'] }})" wire:confirm="Restore this employee status back to Active?" class="kd-act-btn" style="padding:.25rem .55rem;font-size:.75rem;color:#34d399;">
+                                                Reactivate
                                             </button>
                                         </td>
                                     @endif
@@ -636,6 +1116,20 @@
                             @endforeach
                         </tbody>
                     </table>
+
+                    <div class="kd-pager">
+                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
+                            <span>Rows per page:</span>
+                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
+                                <option value="15">15</option>
+                                <option value="25">25</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                            </select>
+                            <span>· Total {{ number_format($pagedResign->total()) }}</span>
+                        </div>
+                        <div>{{ $pagedResign->links() }}</div>
+                    </div>
                 @endif
             </div>
         </section>
@@ -643,20 +1137,20 @@
 
     {{-- Detail Profile Drawer / Card --}}
     @if($profile)
-        <section class="kd-panel" aria-label="Profil karyawan">
+        <section class="kd-panel" aria-label="Employee attendance profile">
             <h2>
-                <span>{{ $profile['name'] }} <span class="kd-sub">· {{ $profile['nik'] }}{{ $profile['job_title'] ? ' · '.$profile['job_title'] : '' }}</span></span>
-                <button type="button" wire:click="pick(null)" class="mod-action-btn">Tutup</button>
+                <span>{{ $profile['name'] }} <span class="kd-sub">· {{ $profile['nik'] }}{{ $profile['division'] ? ' · '.$profile['division'] : '' }}{{ $profile['job_title'] ? ' · '.$profile['job_title'] : '' }}</span></span>
+                <button type="button" wire:click="pick(null)" class="mod-action-btn">Close</button>
             </h2>
             <div class="kd-cards" style="padding:1rem 1rem 0;">
-                <div class="kd-card" style="--tone: {{ $tones['blue'] }}"><div class="t">Man hours dikerjakan</div><div class="v">{{ number_format($profile['hours'], 1) }}</div><div class="s">{{ $profile['jobs'] }} pekerjaan (dari kru laporan)</div></div>
-                <div class="kd-card" style="--tone: {{ $tones['none'] }}"><div class="t">Asset dipegang</div><div class="v">{{ $profile['assets']->sum('qty') }}</div><div class="s">{{ $profile['assets']->count() }} jenis</div></div>
+                <div class="kd-card" style="--tone: {{ $tones['blue'] }}"><div class="t">Man hours dikerjakan</div><div class="v">{{ number_format($profile['hours'], 1) }}</div><div class="s">{{ $profile['jobs'] }} task(s) from Daily Report Crew</div></div>
+                <div class="kd-card" style="--tone: {{ $tones['none'] }}"><div class="t">Assigned Assets</div><div class="v">{{ $profile['assets']->sum('qty') }}</div><div class="s">{{ $profile['assets']->count() }} item type(s)</div></div>
             </div>
 
             @if($profile['assets']->isNotEmpty())
                 <div style="padding:0 1rem;">
                     @foreach($profile['assets'] as $a)
-                        <span class="kd-flag" style="color:{{ $tones[$a->isOverdue() ? 'red' : 'blue'] }};background:{{ $bgs[$a->isOverdue() ? 'red' : 'blue'] }};">{{ $a->asset?->name }} ×{{ $a->qty }}{{ $a->isOverdue() ? ' · lewat jatuh tempo' : '' }}</span>
+                        <span class="kd-flag" style="color:{{ $tones[$a->isOverdue() ? 'red' : 'blue'] }};background:{{ $bgs[$a->isOverdue() ? 'red' : 'blue'] }};">{{ $a->asset?->name }} ×{{ $a->qty }}{{ $a->isOverdue() ? ' · overdue' : '' }}</span>
                     @endforeach
                 </div>
             @endif
@@ -669,25 +1163,25 @@
                             <b>{{ $rec->work_date->format('d M') }}</b>
                             <span style="color:{{ $tones[$tone] }};font-weight:700;">{{ $rec->status_code }}</span>
                             @if($rec->clock_in)<span class="kd-sub"> {{ $rec->clock_in }}{{ $rec->clock_out ? '–'.$rec->clock_out : '' }}</span>@endif
-                            @if($rec->late_minutes)<div style="color:#f59e0b;">+{{ $rec->late_minutes }} mnt</div>@endif
+                            @if($rec->late_minutes)<div style="color:#f59e0b;">+{{ $rec->late_minutes }}m</div>@endif
                             @if($rec->notes)<div class="kd-sub" style="font-size:.68rem;">{{ $rec->notes }}</div>@endif
                         </div>
                     @endforeach
                 </div>
             @else
-                <div class="kd-empty">Belum ada data presensi untuk orang ini pada periode ini.</div>
+                <div class="kd-empty">No attendance records found for this employee in the selected period.</div>
             @endif
         </section>
     @endif
 
-    {{-- MODAL: CATAT PRESENSI / IZIN / SAKIT / CUTI / ALPA --}}
-    <x-master.modal :show="$showRecordModal" title="Catat Presensi / Izin / Sakit / Cuti" close="closeRecordModal" submit="saveRecord" max-width="34rem">
+    {{-- MODAL: RECORD ATTENDANCE / LEAVE / SICK / ABSENT --}}
+    <x-master.modal :show="$showRecordModal" title="Record Attendance / Leave / Sick / Absent" close="closeRecordModal" submit="saveRecord" max-width="34rem">
         <div style="display:flex;flex-direction:column;gap:.75rem;">
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="rc-nik">Pilih Karyawan *</label>
+                <label class="cbm-form-label" for="rc-nik">Select Employee *</label>
                 <div class="cbm-select-wrap">
                     <select id="rc-nik" wire:model="recordNik" class="cbm-form-select">
-                        <option value="">-- Pilih Karyawan --</option>
+                        <option value="">-- Select Employee --</option>
                         @foreach($employeesList as $emp)
                             <option value="{{ $emp->nik }}">{{ $emp->name }} ({{ $emp->nik }} - {{ $emp->station }})</option>
                         @endforeach
@@ -697,14 +1191,14 @@
             </div>
 
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="rc-status">Status Presensi *</label>
+                <label class="cbm-form-label" for="rc-status">Attendance Status *</label>
                 <div class="cbm-select-wrap">
                     <select id="rc-status" wire:model="recordStatus" class="cbm-form-select">
-                        <option value="sakit">Sakit (S)</option>
-                        <option value="cuti">Cuti (C)</option>
-                        <option value="izin">Izin (I)</option>
-                        <option value="alpa">Alpa / Mangkir (A)</option>
-                        <option value="hadir">Hadir Manual (H)</option>
+                        <option value="sakit">Sick (S)</option>
+                        <option value="cuti">Leave (C)</option>
+                        <option value="izin">Permit (I)</option>
+                        <option value="alpa">Absent (A)</option>
+                        <option value="hadir">Manual Present (H)</option>
                     </select>
                 </div>
                 @error('recordStatus') <span class="mod-field-error">{{ $message }}</span> @enderror
@@ -712,34 +1206,34 @@
 
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;">
                 <div class="cbm-form-group">
-                    <label class="cbm-form-label" for="rc-dfrom">Tanggal Mulai *</label>
+                    <label class="cbm-form-label" for="rc-dfrom">Start Date *</label>
                     <input id="rc-dfrom" type="date" wire:model="recordDateFrom" class="cbm-form-input">
                     @error('recordDateFrom') <span class="mod-field-error">{{ $message }}</span> @enderror
                 </div>
                 <div class="cbm-form-group">
-                    <label class="cbm-form-label" for="rc-dto">Tanggal Selesai *</label>
+                    <label class="cbm-form-label" for="rc-dto">End Date *</label>
                     <input id="rc-dto" type="date" wire:model="recordDateTo" class="cbm-form-input">
                     @error('recordDateTo') <span class="mod-field-error">{{ $message }}</span> @enderror
                 </div>
             </div>
 
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="rc-notes">Keterangan / Notes</label>
-                <textarea id="rc-notes" wire:model="recordNotes" class="cbm-form-input" rows="2" placeholder="Contoh: Surat Dokter RS Siloam, Cuti Tahunan, keperluan keluarga..." maxlength="500"></textarea>
+                <label class="cbm-form-label" for="rc-notes">Notes</label>
+                <textarea id="rc-notes" wire:model="recordNotes" class="cbm-form-input" rows="2" placeholder="e.g. Medical certificate, Annual leave, family matter..." maxlength="500"></textarea>
                 @error('recordNotes') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
         </div>
     </x-master.modal>
 
-    {{-- MODAL: CATAT STAFF RESIGN --}}
-    <x-master.modal :show="$showResignModal" title="Catat Staff Resign" close="closeResignModal" submit="saveResign" max-width="34rem">
+    {{-- MODAL: RECORD STAFF RESIGNATION --}}
+    <x-master.modal :show="$showResignModal" title="Record Staff Resignation" close="closeResignModal" submit="saveResign" max-width="34rem">
         <div style="display:flex;flex-direction:column;gap:.75rem;">
             @if(!$resignEmployeeId)
                 <div class="cbm-form-group">
-                    <label class="cbm-form-label" for="rs-nik">Pilih Karyawan *</label>
+                    <label class="cbm-form-label" for="rs-nik">Select Employee *</label>
                     <div class="cbm-select-wrap">
                         <select id="rs-nik" wire:model="resignNik" class="cbm-form-select">
-                            <option value="">-- Pilih Karyawan --</option>
+                            <option value="">-- Select Employee --</option>
                             @foreach($employeesList->where('status', '!=', 'Resign') as $emp)
                                 <option value="{{ $emp->nik }}">{{ $emp->name }} ({{ $emp->nik }} - {{ $emp->station }})</option>
                             @endforeach
@@ -750,31 +1244,50 @@
             @endif
 
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="rs-date">Tanggal Efektif Resign *</label>
+                <label class="cbm-form-label" for="rs-date">Effective Resign Date *</label>
                 <input id="rs-date" type="date" wire:model="resignDate" class="cbm-form-input">
                 @error('resignDate') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
 
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="rs-reason">Alasan Resign *</label>
-                <input id="rs-reason" type="text" wire:model="resignReason" class="cbm-form-input" list="common-reasons" placeholder="Alasan pengunduran diri...">
+                <label class="cbm-form-label" for="rs-reason">Resignation Reason *</label>
+                <input id="rs-reason" type="text" wire:model="resignReason" class="cbm-form-input" list="common-reasons" placeholder="Reason for resignation...">
                 <datalist id="common-reasons">
-                    <option value="Mendapat pekerjaan lain">
-                    <option value="Pindah domisili">
-                    <option value="Melanjutkan studi / pendidikan">
-                    <option value="Alasan pribadi / keluarga">
-                    <option value="Kondisi kesehatan">
-                    <option value="Kontrak kerja berakhir">
-                    <option value="Pensiun">
+                    <option value="New employment opportunity">
+                    <option value="Relocation">
+                    <option value="Continuing education">
+                    <option value="Personal / family reason">
+                    <option value="Health reason">
+                    <option value="Contract ended">
+                    <option value="Retirement">
                 </datalist>
                 @error('resignReason') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
 
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="rs-notes">Catatan Tambahan</label>
-                <textarea id="rs-notes" wire:model="resignNotes" class="cbm-form-input" rows="2" placeholder="Catatan serah terima tugas / aset / info tambahan..." maxlength="1000"></textarea>
+                <label class="cbm-form-label" for="rs-notes">Additional Notes</label>
+                <textarea id="rs-notes" wire:model="resignNotes" class="cbm-form-input" rows="2" placeholder="Handover status, returned assets, or additional remarks..." maxlength="1000"></textarea>
                 @error('resignNotes') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
+        </div>
+    </x-master.modal>
+
+    {{-- Import Attendance Modal --}}
+    <x-master.modal :show="$isImportModalOpen" title="Import Presensi / Attendance" subtitle="Upload file spreadsheet attendance (.xlsx, .xls, .csv)" close="closeImportModal" submit="importFile" submit-label="Mulai Import" max-width="36rem">
+        <div style="display:flex;flex-direction:column;gap:1rem;">
+            <div x-data="{ fileName: '' }" style="border:2px dashed var(--cbm-input-border, #cbd5e1); border-radius:.75rem; padding:1.75rem 1.25rem; text-align:center; background:var(--cbm-input-bg, #f8fafc); position:relative; cursor:pointer;">
+                <input type="file" wire:model="file" accept=".xlsx,.xls,.csv" @change="fileName = $event.target.files[0]?.name || ''" style="position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer;" aria-label="Attendance spreadsheet">
+                <div style="pointer-events:none;">
+                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" style="margin:0 auto .5rem; color:var(--cbm-blue, #5B7FFF);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <div style="font-weight:700; font-size:.9rem; color:var(--cbm-text);" x-text="fileName ? fileName : 'Klik atau seret file spreadsheet ke sini'">Klik atau seret file spreadsheet ke sini</div>
+                    <div style="font-size:.78rem; color:var(--cbm-text-muted); margin-top:.35rem;">Format didukung: .xlsx, .xls, .csv (Maks. 20MB)</div>
+                </div>
+            </div>
+            <div style="font-size:.78rem; color:var(--cbm-text-muted); line-height:1.45; background:rgba(58,78,251,0.06); padding:.75rem 1rem; border-radius:.5rem; border-left:3px solid #5B7FFF;">
+                <strong>Ketentuan format data:</strong><br>
+                Mendukung format list (NIK/ID, Tanggal, Status, Jam Masuk/Pulang) atau format matriks karyawan & tanggal. Keterlambatan dihitung otomatis terhadap shift roster terjadwal.
+            </div>
+            @error('file') <span class="mod-field-error">{{ $message }}</span> @enderror
         </div>
     </x-master.modal>
 </div>

@@ -7,6 +7,7 @@ use App\Livewire\Traits\WithLogTable;
 use App\Models\Document;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -23,6 +24,7 @@ class Master extends Component
     public $activeTab = '';
 
     // Form attributes
+    #[Locked]
     public $documentId;
 
     public $title;
@@ -81,6 +83,7 @@ class Master extends Component
                 'file',
                 'max:'.Document::MAX_KB,
                 'extensions:'.implode(',', Document::ALLOWED_EXTENSIONS),
+                'mimes:'.implode(',', Document::ALLOWED_EXTENSIONS),
             ],
         ];
     }

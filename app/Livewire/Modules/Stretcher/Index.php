@@ -55,6 +55,8 @@ class Index extends Component
 
     public string $medical_notes = '';
 
+    public ?int $pob_unit = null;
+
     public string $status = 'COMPLETED';
 
     public string $pic_name = '';
@@ -179,6 +181,7 @@ class Index extends Component
         $this->route = $t->route;
         $this->passenger_name = $t->passenger_name;
         $this->medical_notes = (string) $t->medical_notes;
+        $this->pob_unit = $t->pob_unit;
         $this->status = $t->status;
         $this->pic_name = (string) $t->pic_name;
         $this->notes = (string) $t->notes;
@@ -204,6 +207,7 @@ class Index extends Component
         $this->route = '';
         $this->passenger_name = '';
         $this->medical_notes = '';
+        $this->pob_unit = null;
         $this->status = 'COMPLETED';
         $this->pic_name = '';
         $this->notes = '';
@@ -222,15 +226,18 @@ class Index extends Component
                 'destination_station' => 'required|string|max:10',
                 'route' => 'required|string|max:40',
                 'passenger_name' => 'required|string|max:255',
+                'pob_unit' => 'nullable|integer|min:0|max:50',
                 'status' => 'required|in:REQUESTED,COMPLETED,IN_TRANSIT,CANCELLED',
             ], [
-                'stretcher_id.required' => 'Pilih unit stretcher terlebih dahulu.',
+                'stretcher_id.required' => 'Pilih unit stretcher.',
                 'date.required' => 'Tanggal penerbangan wajib diisi.',
-                'aircraft_registration.required' => 'Registrasi pesawat (A/C Reg) wajib diisi.',
+                'aircraft_registration.required' => 'Registrasi pesawat wajib diisi.',
                 'flight_number.required' => 'Nomor penerbangan wajib diisi.',
-                'origin_station.required' => 'Titik asal wajib diisi.',
-                'destination_station.required' => 'Titik akhir / tujuan (End Point) wajib diisi.',
-                'passenger_name.required' => 'Nama penumpang / pasien yang naik wajib diisi.',
+                'origin_station.required' => 'Origin station wajib diisi.',
+                'destination_station.required' => 'Destination station wajib diisi.',
+                'passenger_name.required' => 'Nama penumpang / pasien wajib diisi.',
+                'pob_unit.integer' => 'POB harus berupa angka.',
+                'pob_unit.min' => 'POB minimal 0 unit.',
             ]);
         } catch (ValidationException $e) {
             $this->dispatch('swal:error', [
@@ -257,6 +264,7 @@ class Index extends Component
                 'route' => $routeStr,
                 'passenger_name' => trim($this->passenger_name),
                 'medical_notes' => trim($this->medical_notes) ?: null,
+                'pob_unit' => filled($this->pob_unit) ? (int) $this->pob_unit : null,
                 'status' => $this->status,
                 'pic_name' => trim($this->pic_name) ?: null,
                 'notes' => trim($this->notes) ?: null,
@@ -292,7 +300,7 @@ class Index extends Component
         $this->closeTransactionModal();
         $this->dispatch('notify', [
             'icon' => 'success',
-            'message' => "Transaksi berhasil disimpan. Titik posisi stretcher kini berada di {$destStation}.",
+            'message' => "Transaksi berhasil disimpan. Posisi unit saat ini di {$destStation}.",
         ]);
     }
 
@@ -309,7 +317,7 @@ class Index extends Component
 
         $this->dispatch('notify', [
             'icon' => 'success',
-            'message' => 'Transaksi berhasil dihapus dan titik posisi stretcher telah diselaraskan.',
+            'message' => 'Transaksi berhasil dihapus.',
         ]);
     }
 
@@ -372,10 +380,10 @@ class Index extends Component
                 'unit_status' => 'required|in:AVAILABLE,IN_USE,MAINTENANCE',
                 'unit_condition' => 'required|in:GOOD,FAIR,DAMAGED',
             ], [
-                'unit_code.required' => 'Kode stretcher wajib diisi (misal STR-01).',
-                'unit_code.unique' => 'Kode stretcher sudah digunakan.',
-                'unit_name.required' => 'Nama stretcher wajib diisi.',
-                'unit_current_station.required' => 'Lokasi / stasiun saat ini wajib diisi.',
+                'unit_code.required' => 'Kode unit wajib diisi.',
+                'unit_code.unique' => 'Kode unit sudah digunakan.',
+                'unit_name.required' => 'Nama unit wajib diisi.',
+                'unit_current_station.required' => 'Lokasi station saat ini wajib diisi.',
             ]);
         } catch (ValidationException $e) {
             $this->dispatch('swal:error', [
@@ -399,10 +407,10 @@ class Index extends Component
 
         if ($this->editingUnitId) {
             Stretcher::findOrFail($this->editingUnitId)->update($data);
-            $msg = 'Data unit stretcher berhasil diperbarui.';
+            $msg = 'Data unit berhasil diperbarui.';
         } else {
             Stretcher::create($data);
-            $msg = 'Unit stretcher baru berhasil ditambahkan.';
+            $msg = 'Unit baru berhasil ditambahkan.';
         }
 
         $this->closeUnitModal();
@@ -415,7 +423,7 @@ class Index extends Component
         if ($s->transactions_count > 0) {
             $this->dispatch('notify', [
                 'icon' => 'error',
-                'message' => "Stretcher {$s->code} memiliki riwayat penerbangan dan tidak dapat dihapus.",
+                'message' => "Unit {$s->code} memiliki riwayat transaksi dan tidak dapat dihapus.",
             ]);
 
             return;
@@ -424,7 +432,7 @@ class Index extends Component
         $s->delete();
         $this->dispatch('notify', [
             'icon' => 'success',
-            'message' => "Unit stretcher {$s->code} berhasil dihapus.",
+            'message' => "Unit {$s->code} berhasil dihapus.",
         ]);
     }
 

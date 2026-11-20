@@ -18,9 +18,9 @@
 
     <div class="mod-header">
         <div class="mod-title-block">
-            <div class="mod-title-accent mod-title-accent-blue">Lainnya</div>
+            <div class="mod-title-accent mod-title-accent-blue">Others</div>
             <h1 class="mod-title">Document Center</h1>
-            <p class="mod-subtitle">Unduh template laporan, SOP, dan regulasi terbaru.</p>
+            <p class="mod-subtitle">Template laporan, SOP, dan regulasi.</p>
         </div>
         <div class="mod-actions">
             @hasrole(\App\Helpers\RoleHelper::SUPER_ADMIN)
@@ -30,7 +30,7 @@
     </div>
 
     <div class="cbm-tabs" style="margin-bottom:1rem;border:1px solid var(--cbm-card-border);border-radius:1rem;background:var(--cbm-card-bg);padding-top:.25rem;">
-        <button type="button" wire:click="setCategory('all')" class="cbm-tab {{ $category === 'all' ? 'active' : '' }}">Semua <span class="cbm-tab-count">{{ $counts->sum() }}</span></button>
+        <button type="button" wire:click="setCategory('all')" class="cbm-tab {{ $category === 'all' ? 'active' : '' }}">All <span class="cbm-tab-count">{{ $counts->sum() }}</span></button>
         @foreach($categories as $value => $label)
             <button type="button" wire:click="setCategory('{{ $value }}')" class="cbm-tab {{ $category === $value ? 'active' : '' }}">{{ $label }} <span class="cbm-tab-count">{{ $counts[$value] ?? 0 }}</span></button>
         @endforeach

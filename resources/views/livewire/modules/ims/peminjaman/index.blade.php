@@ -2,8 +2,8 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-orange">IMS Tracker</span>
-            <h1 class="mod-title">Pengeluaran Barang</h1>
-            <p class="mod-subtitle">Ajukan permintaan pengeluaran barang dari picklist dan pantau statusnya.</p>
+            <h1 class="mod-title">Goods Issue</h1>
+            <p class="mod-subtitle">Request pengeluaran dari picklist dan pantau statusnya.</p>
         </div>
     </div>
     <x-flash />
@@ -18,7 +18,7 @@
         
         <!-- Left: Items -->
         <div class="mod-card" style="padding: 1.5rem;">
-            <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 1rem;">Daftar Barang (Picklist)</h3>
+            <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 1rem;">Picklist</h3>
             
             @if(count($picklist) > 0)
                 <div class="mod-table-wrap">
@@ -26,9 +26,9 @@
                         <thead>
                             <tr>
                                 <th>Barang</th>
-                                <th>Lokasi Sumber</th>
+                                <th>Source Location</th>
                                 <th style="width: 6.25rem;">Qty</th>
-                                <th style="text-align: right;">Aksi</th>
+                                <th style="text-align: right;">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -71,7 +71,7 @@
 
         <!-- Right: Form -->
         <div class="mod-card" style="padding: 1.5rem; align-self: start;">
-            <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 1.5rem;">Form Pengajuan</h3>
+            <h3 style="font-size: 1.1rem; font-weight: 600; margin-bottom: 1.5rem;">Request Form</h3>
             
             <form wire:submit.prevent="submitRequest">
                 <div style="margin-bottom: 1rem;">
@@ -127,7 +127,7 @@
                         <th>Tgl Pengajuan</th>
                         <th>Tujuan</th>
                         <th>Status</th>
-                        <th style="text-align: right;">Aksi</th>
+                        <th style="text-align: right;">Action</th>
                     </tr>
                 </thead>
                 <tbody x-data="{ openId: null }">

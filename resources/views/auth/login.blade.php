@@ -17,7 +17,7 @@
 
     <div class="g-card">
         <div style="text-align:center; margin-bottom:1.75rem;">
-            <h1 class="g-form-title" style="text-align:center; margin-bottom:.375rem;">Selamat Datang</h1>
+            <h1 class="g-form-title" style="text-align:center; margin-bottom:.375rem;">Welcome</h1>
             <p class="g-form-sub" style="text-align:center; margin-bottom:0;">Masuk ke akun Cluster Cabin Maintenance Anda</p>
         </div>
 

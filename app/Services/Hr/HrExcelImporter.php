@@ -118,6 +118,22 @@ class HrExcelImporter
                 }
             }
 
+            // ID card: any column named like "nomor id card" / "tanggal exp id card" (masa berlaku)
+            $idCardNo = null;
+            $idCardExpiry = null;
+            foreach ($r as $k => $v) {
+                if (str_contains((string) $k, 'id_card')) {
+                    if (preg_match('/exp|berlaku|valid/', (string) $k)) {
+                        $idCardExpiry = $this->date($v);
+                    } elseif (preg_match('/nomor|no_|number/', (string) $k) && trim((string) $v) !== '') {
+                        $idCardNo = trim((string) $v);
+                    }
+                }
+            }
+            if ($employee && $idCardExpiry && ! $dryRun) {
+                $employee->update(['id_card_expiry' => $idCardExpiry] + ($idCardNo ? ['id_card_no' => $idCardNo] : []));
+            }
+
             $passportNo = trim((string) ($r['nomor_passport'] ?? ''));
             $passportExpiry = $this->date($r['tanggal_exp_passport'] ?? null);
             if ($employee && $passportNo !== '' && $passportExpiry) {
@@ -209,8 +225,99 @@ class HrExcelImporter
     }
 
     /**
+     * Imports ID Card, Passport, and Airport Pass (PAS Bandara) updates from the bulk completion workbook.
+     * Blank cells never clear previously saved data.
+     *
+     * @return array{read: int, updated: int, pas_updated: int, unknown_employees: int}
+     */
+    public function importIdCardPasTemplate(string $path, bool $dryRun = false): array
+    {
+        $ws = $this->sheet($path, ['ID Card & PAS Template']);
+        $rows = $this->table($ws, ['ID CARD NO', 'ID CARD EXPIRY']);
+
+        $stats = ['read' => 0, 'updated' => 0, 'pas_updated' => 0, 'unknown_employees' => 0];
+
+        foreach ($rows as $r) {
+            $id = $this->id($r['id_nik'] ?? $r['nik'] ?? $r['id'] ?? $r['no_id'] ?? $r['staff_id'] ?? null);
+            if (! $id) {
+                continue;
+            }
+            $stats['read']++;
+
+            $employee = Employee::whereRaw('UPPER(nik) = ?', [$id])->first();
+            if (! $employee) {
+                $stats['unknown_employees']++;
+            }
+
+            $idCardNo = trim((string) ($r['id_card_no'] ?? ''));
+            $idCardExp = $this->parseContractDate($r['id_card_expiry'] ?? null);
+            $passportNo = trim((string) ($r['passport_no'] ?? ''));
+            $passportExp = $this->parseContractDate($r['passport_expiry'] ?? null);
+
+            if ($employee) {
+                $empUpdate = [];
+                if ($idCardNo !== '') {
+                    $empUpdate['id_card_no'] = $idCardNo;
+                }
+                if ($idCardExp !== null) {
+                    $empUpdate['id_card_expiry'] = $idCardExp;
+                }
+                if ($passportNo !== '') {
+                    $empUpdate['passport_no'] = $passportNo;
+                }
+                if ($passportExp !== null) {
+                    $empUpdate['passport_expiry'] = $passportExp;
+                }
+
+                if ($empUpdate !== []) {
+                    $stats['updated']++;
+                    if (! $dryRun) {
+                        $employee->update($empUpdate);
+                    }
+                }
+            }
+
+            $pasNo = trim((string) ($r['airport_pass_no'] ?? $r['pas_no'] ?? ''));
+            $pasAirport = strtoupper(trim((string) ($r['airport_code'] ?? $r['airport'] ?? $r['station'] ?? ($employee?->station ?? ''))));
+            $pasCodes = $this->pasCodes($r['access_codes'] ?? $r['codes'] ?? null);
+            $pasExp = $this->parseContractDate($r['airport_pass_expiry'] ?? $r['pas_valid_until'] ?? $r['valid_until'] ?? null);
+
+            if ($pasNo !== '' || $pasCodes !== '' || $pasExp !== null) {
+                $stats['pas_updated']++;
+                if (! $dryRun) {
+                    $canonicalNik = $employee?->nik ?? $id;
+                    $record = RegistryRecord::query()
+                        ->where('module', 'pas')
+                        ->whereIn('data->nik', array_values(array_unique([$id, $canonicalNik, strtolower($id)])))
+                        ->first()
+                        ?? new RegistryRecord(['module' => 'pas']);
+
+                    $existingData = is_array($record->data) ? $record->data : [];
+                    $mergedData = array_merge($existingData, array_filter([
+                        'nik' => $canonicalNik,
+                        'holder' => $employee?->name ?: trim((string) ($r['employee_name'] ?? $r['nama'] ?? $canonicalNik)),
+                        'airport' => $pasAirport !== '' ? $pasAirport : ($existingData['airport'] ?? ''),
+                        'pas_no' => $pasNo !== '' ? $pasNo : ($existingData['pas_no'] ?? null),
+                        'codes' => $pasCodes !== '' ? $pasCodes : ($existingData['codes'] ?? null),
+                        'valid_until' => $pasExp ?? ($existingData['valid_until'] ?? $record->due_date?->toDateString()),
+                    ], static fn ($v): bool => $v !== null && $v !== ''));
+
+                    $record->fill([
+                        'division_id' => $employee?->division_id ?? $record->division_id,
+                        'title' => $mergedData['holder'] ?? ($record->title ?: $canonicalNik),
+                        'due_date' => $pasExp ?? $record->due_date,
+                        'data' => $mergedData,
+                    ])->save();
+                }
+            }
+        }
+
+        return $stats;
+    }
+
+    /**
      * Automatically detects whether an uploaded Excel file is an employee master list,
-     * an airport pass response file, or a contract list, and runs the appropriate import.
+     * an ID Card / PAS template, an airport pass response file, or a contract list, and runs the appropriate import.
      */
     public function autoImport(string $path, bool $dryRun = false, bool $preserveExisting = false): array
     {
@@ -228,6 +335,13 @@ class HrExcelImporter
         }
 
         $allHeaders = implode(' ', $headers);
+
+        if (str_contains($allHeaders, 'ID CARD NO') && str_contains($allHeaders, 'ID CARD EXPIRY')) {
+            $stats = $this->importIdCardPasTemplate($path, $dryRun);
+            $stats['type'] = 'id_card_pas';
+
+            return $stats;
+        }
 
         if (str_contains($allHeaders, 'CONTRACT END') || str_contains($allHeaders, 'STATUS LGES')) {
             $stats = $this->importContracts($path, $dryRun);

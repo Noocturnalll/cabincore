@@ -4,12 +4,12 @@ namespace App\Services\Reports;
 
 use App\Models\AircraftCleaning;
 use App\Models\Airport;
-use App\Models\CapacityTarget;
 use App\Models\CmlLog;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\WoLog;
 use App\Services\Aiec\StationCapabilityService;
+use App\Services\Kpi\NsrdiPivotService;
 use App\Support\TaskStation;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -80,40 +80,73 @@ class ProductionExecutiveService
     }
 
     /**
-     * The station filter lets a task through when either station matches; this keeps it only where the shared rule
-     * puts it (planned: plan station, unplanned: actual station), so one task is never counted at two stations.
+     * Filter logs strictly to the allowed standard operational stations using TaskStation.
+     *
+     * @param  array<int, string>  $allowedStations
      */
-    private function placedAt(Collection $logs, ?string $station): Collection
+    private function filterStandardStations(Collection $logs, array $allowedStations): Collection
     {
-        if (! $station) {
-            return $logs;
+        if ($allowedStations === []) {
+            return collect();
         }
-        $station = strtoupper($station);
 
-        return $logs->filter(fn ($r) => TaskStation::of($r) === $station)->values();
+        return $logs->filter(fn ($r) => in_array(TaskStation::of($r), $allowedStations, true))->values();
     }
 
     /**
      * Build full consolidated production statistics for executive meeting.
      *
+     * @param  string|array<int, string>|null  $filterStation
      * @return array<string, mixed>
      */
-    public function getProductionReport(string $startDate, string $endDate, ?string $filterStation = null): array
+    public function getProductionReport(string $startDate, string $endDate, string|array|null $filterStation = null): array
     {
         $start = Carbon::parse($startDate)->startOfDay();
         $end = Carbon::parse($endDate)->startOfDay();
         $startStr = $start->toDateString();
         $endStr = $end->toDateString();
-        $station = $filterStation ? strtoupper(trim($filterStation)) : null;
+
+        $filterStations = null;
+        if (is_array($filterStation)) {
+            $filterStations = array_values(array_unique(array_filter(array_map(
+                static fn ($s): string => strtoupper(trim((string) $s)),
+                $filterStation
+            ))));
+        } elseif (is_string($filterStation) && trim($filterStation) !== '') {
+            $filterStations = [strtoupper(trim($filterStation))];
+        }
+
+        $stationLabel = $filterStations === null
+            ? null
+            : (count($filterStations) === 1 ? $filterStations[0] : implode(', ', $filterStations));
+        $allowedStandardStations = NsrdiPivotService::masterStations($filterStations);
 
         $daysCount = max(1, (int) $start->diffInDays($end) + 1);
 
-        // Target capacity per day from CapacityTarget
-        $dailyTarget = (int) CapacityTarget::sum('target_nsrdi');
-        if ($dailyTarget <= 0) {
-            $dailyTarget = 55; // default fallback (JT: 10, ID: 15, IU: 18, IW: 12)
-        }
+        // Target capacity per day aligned with Core-4 AOC & 18 standard stations (55 when unscoped)
+        $dailyTarget = NsrdiPivotService::dailyGroupTarget($filterStations);
         $periodTarget = $dailyTarget * $daysCount;
+
+        $applyMultiStationFilter = static function ($query, ?array $stations, bool $hasDja = true): void {
+            if ($stations === null) {
+                return;
+            }
+            if ($stations === []) {
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+            if ($hasDja) {
+                $query->where(function ($q) use ($stations): void {
+                    $q->whereIn('act_station', $stations)
+                        ->orWhereIn('plan_station', $stations)
+                        ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereIn('station', $stations));
+                });
+
+                return;
+            }
+            $query->whereIn('station', $stations);
+        };
 
         // ----------------------------------------------------
         // 1. PILAR CABIN MAINTENANCE (CBM)
@@ -122,51 +155,64 @@ class ProductionExecutiveService
             ->where(function ($q) {
                 $q->where('category', 'CBM')->orWhereNull('category');
             })
+            ->where(function ($q) {
+                $q->whereNull('hold_reason_category')
+                    ->orWhereRaw("UPPER(TRIM(hold_reason_category)) <> 'IRR'");
+            })
+            ->where(function ($q) {
+                $q->whereNull('code_open')
+                    ->orWhereRaw("UPPER(TRIM(code_open)) <> 'IRR'");
+            })
             ->where(function ($q) use ($startStr, $endStr) {
                 $q->where(fn ($x) => $x->whereDate('plan_date', '>=', $startStr)->whereDate('plan_date', '<=', $endStr))
                     ->orWhere(fn ($x) => $x->whereDate('report_date', '>=', $startStr)->whereDate('report_date', '<=', $endStr))
                     ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr));
             });
-        if ($station) {
-            $nsrdiCbmQ->where(fn ($q) => $q->where('act_station', $station)->orWhere('plan_station', $station));
-        }
-        $nsrdiCbm = $this->placedAt($nsrdiCbmQ->with('dailyJobAssignment')->get(), $station);
+        $applyMultiStationFilter($nsrdiCbmQ, $filterStations, true);
+        $nsrdiCbm = $this->filterStandardStations($nsrdiCbmQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
         $woQ = WoLog::where('is_submitted', true)
+            ->where(function ($q) {
+                $q->whereNull('hold_reason_category')
+                    ->orWhereRaw("UPPER(TRIM(hold_reason_category)) <> 'IRR'");
+            })
+            ->where(function ($q) {
+                $q->whereNull('code_open')
+                    ->orWhereRaw("UPPER(TRIM(code_open)) <> 'IRR'");
+            })
             ->where(function ($q) use ($startStr, $endStr) {
                 $q->where(fn ($x) => $x->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr))
                     ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr));
             });
-        if ($station) {
-            $woQ->where(fn ($q) => $q->where('act_station', $station)->orWhere('plan_station', $station));
-        }
-        $wo = $this->placedAt($woQ->with('dailyJobAssignment')->get(), $station);
+        $applyMultiStationFilter($woQ, $filterStations, true);
+        $wo = $this->filterStandardStations($woQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
         $dmiQ = DmiLog::where('is_submitted', true)
+            ->where(function ($q) {
+                $q->whereNull('hold_reason_category')
+                    ->orWhereRaw("UPPER(TRIM(hold_reason_category)) <> 'IRR'");
+            })
             ->where(function ($q) use ($startStr, $endStr) {
                 $q->where(fn ($x) => $x->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr))
                     ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr));
             });
-        if ($station) {
-            $dmiQ->where(fn ($q) => $q->where('act_station', $station)->orWhere('plan_station', $station));
-        }
-        $dmi = $this->placedAt($dmiQ->with('dailyJobAssignment')->get(), $station);
+        $applyMultiStationFilter($dmiQ, $filterStations, true);
+        $dmi = $this->filterStandardStations($dmiQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
         $cmlQ = CmlLog::where('kind', 'CML')->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr);
-        if ($station) {
-            $cmlQ->where('station', $station);
-        }
+        $applyMultiStationFilter($cmlQ, $filterStations, false);
         $cml = $cmlQ->get();
 
         // Separate CML into Cabin vs Painting
         $cmlCabin = $cml->filter(fn ($r) => self::categorizeDefect($r->description ?? '') !== 'Painting & Placard');
         $cmlPainting = $cml->filter(fn ($r) => self::categorizeDefect($r->description ?? '') === 'Painting & Placard');
 
+        $isClosed = fn ($r) => strcasecmp((string) ($r->status ?? ''), 'Closed') === 0;
         $cbmTotal = $nsrdiCbm->count() + $wo->count() + $dmi->count() + $cmlCabin->count();
-        $cbmClosed = $nsrdiCbm->where('status', 'Closed')->count()
-            + $wo->where('status', 'Closed')->count()
-            + $dmi->where('status', 'Closed')->count()
-            + $cmlCabin->where('status', 'Closed')->count();
+        $cbmClosed = $nsrdiCbm->filter($isClosed)->count()
+            + $wo->filter($isClosed)->count()
+            + $dmi->filter($isClosed)->count()
+            + $cmlCabin->filter($isClosed)->count();
         $cbmOpen = $cbmTotal - $cbmClosed;
         $cbmClosureRate = $cbmTotal > 0 ? round(($cbmClosed / $cbmTotal) * 100, 1) : 0.0;
 
@@ -175,7 +221,7 @@ class ProductionExecutiveService
 
         // NSRDI Target vs Achievement
         $nsrdiDeployed = $nsrdiCbm->count();
-        $nsrdiClosed = $nsrdiCbm->where('status', 'Closed')->count();
+        $nsrdiClosed = $nsrdiCbm->filter($isClosed)->count();
         $targetAchievementRate = $periodTarget > 0 ? round(($nsrdiClosed / $periodTarget) * 100, 1) : 0.0;
 
         // ----------------------------------------------------
@@ -183,18 +229,24 @@ class ProductionExecutiveService
         // ----------------------------------------------------
         $nsrdiPaintQ = NsrdiLog::where('is_submitted', true)
             ->where('category', 'PAINTING')
+            ->where(function ($q) {
+                $q->whereNull('hold_reason_category')
+                    ->orWhereRaw("UPPER(TRIM(hold_reason_category)) <> 'IRR'");
+            })
+            ->where(function ($q) {
+                $q->whereNull('code_open')
+                    ->orWhereRaw("UPPER(TRIM(code_open)) <> 'IRR'");
+            })
             ->where(function ($q) use ($startStr, $endStr) {
                 $q->where(fn ($x) => $x->whereDate('plan_date', '>=', $startStr)->whereDate('plan_date', '<=', $endStr))
                     ->orWhere(fn ($x) => $x->whereDate('report_date', '>=', $startStr)->whereDate('report_date', '<=', $endStr))
                     ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr));
             });
-        if ($station) {
-            $nsrdiPaintQ->where(fn ($q) => $q->where('act_station', $station)->orWhere('plan_station', $station));
-        }
-        $nsrdiPaint = $this->placedAt($nsrdiPaintQ->with('dailyJobAssignment')->get(), $station);
+        $applyMultiStationFilter($nsrdiPaintQ, $filterStations, true);
+        $nsrdiPaint = $this->filterStandardStations($nsrdiPaintQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
         $paintingTotal = $nsrdiPaint->count() + $cmlPainting->count();
-        $paintingClosed = $nsrdiPaint->where('status', 'Closed')->count() + $cmlPainting->where('status', 'Closed')->count();
+        $paintingClosed = $nsrdiPaint->filter($isClosed)->count() + $cmlPainting->filter($isClosed)->count();
         $paintingOpen = $paintingTotal - $paintingClosed;
         $paintingClosureRate = $paintingTotal > 0 ? round(($paintingClosed / $paintingTotal) * 100, 1) : 0.0;
         $paintingPlanned = $nsrdiPaint->whereNotNull('dja_id')->count();
@@ -204,9 +256,7 @@ class ProductionExecutiveService
         // 3. PILAR AIRCRAFT CLEANING (AIEC)
         // ----------------------------------------------------
         $cleanQ = AircraftCleaning::whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr);
-        if ($station) {
-            $cleanQ->where('station', $station);
-        }
+        $applyMultiStationFilter($cleanQ, $filterStations, false);
         $cleanings = $cleanQ->get();
 
         $cleanTotal = $cleanings->count();
@@ -238,15 +288,21 @@ class ProductionExecutiveService
         // ----------------------------------------------------
         // 4. MATRIX STATIONS: CBM
         // ----------------------------------------------------
-        $airports = Airport::where('status', 'Aktif')->orderBy('kode')->pluck('kode')->all();
-        if ($station && ! in_array($station, $airports, true)) {
-            $airports[] = $station;
-        }
+        $activeAirports = Airport::where('status', 'Aktif')->orderBy('kode')->pluck('kode')
+            ->map(fn ($s) => strtoupper(trim((string) $s)))
+            ->filter()
+            ->all();
+        $airports = array_values(array_unique(array_merge(
+            NsrdiPivotService::STATION_ORDER,
+            $activeAirports,
+            $filterStations ?? []
+        )));
 
+        $isSingleStation = $filterStations !== null && count($filterStations) === 1;
         $cbmStationMatrix = [];
         foreach ($airports as $code) {
             $sta = strtoupper($code);
-            if ($station && $sta !== $station) {
+            if ($filterStations !== null && ! in_array($sta, $filterStations, true)) {
                 continue;
             }
 
@@ -256,25 +312,26 @@ class ProductionExecutiveService
             $sCml = $cmlCabin->filter(fn ($r) => strtoupper(trim($r->station ?: '')) === $sta);
 
             $sTotal = $sNsrdi->count() + $sWo->count() + $sDmi->count() + $sCml->count();
-            if ($sTotal === 0 && ! $station) {
+            if ($sTotal === 0 && ! $isSingleStation) {
                 continue; // Skip stations without activity to keep matrix concise
             }
 
-            $sClosed = $sNsrdi->where('status', 'Closed')->count() +
-                $sWo->where('status', 'Closed')->count() +
-                $sDmi->where('status', 'Closed')->count() +
-                $sCml->where('status', 'Closed')->count();
+            $sNsrdiClosed = $sNsrdi->filter($isClosed)->count();
+            $sWoClosed = $sWo->filter($isClosed)->count();
+            $sDmiClosed = $sDmi->filter($isClosed)->count();
+            $sCmlClosed = $sCml->filter($isClosed)->count();
+            $sClosed = $sNsrdiClosed + $sWoClosed + $sDmiClosed + $sCmlClosed;
 
             $cbmStationMatrix[$sta] = [
                 'station' => $sta,
                 'nsrdi' => $sNsrdi->count(),
-                'nsrdi_closed' => $sNsrdi->where('status', 'Closed')->count(),
+                'nsrdi_closed' => $sNsrdiClosed,
                 'wo' => $sWo->count(),
-                'wo_closed' => $sWo->where('status', 'Closed')->count(),
+                'wo_closed' => $sWoClosed,
                 'dmi' => $sDmi->count(),
-                'dmi_closed' => $sDmi->where('status', 'Closed')->count(),
+                'dmi_closed' => $sDmiClosed,
                 'cml' => $sCml->count(),
-                'cml_closed' => $sCml->where('status', 'Closed')->count(),
+                'cml_closed' => $sCmlClosed,
                 'total' => $sTotal,
                 'closed' => $sClosed,
                 'open' => $sTotal - $sClosed,
@@ -293,8 +350,10 @@ class ProductionExecutiveService
 
         $paintingMatrix = [];
         foreach ($allPaintItems as $p) {
-            $sta = strtoupper(trim($p->act_station ?: ($p->plan_station ?: ($p->station ?: 'CGK'))));
-            if ($station && $sta !== $station) {
+            $sta = $p instanceof NsrdiLog
+                ? TaskStation::of($p)
+                : strtoupper(trim((string) ($p->station ?: 'CGK')));
+            if ($sta === '' || ($filterStations !== null && ! in_array($sta, $filterStations, true))) {
                 continue;
             }
 
@@ -323,8 +382,10 @@ class ProductionExecutiveService
         // 6. MATRIX STATIONS: CLEANING CAPABILITY HUB
         // ----------------------------------------------------
         $cleaningHubMetrics = StationCapabilityService::getStationMetrics(null, $startStr, $endStr);
-        if ($station) {
-            $cleaningHubMetrics = $cleaningHubMetrics->filter(fn ($m) => $m['code'] === $station)->values();
+        if ($filterStations !== null) {
+            $cleaningHubMetrics = $cleaningHubMetrics
+                ->filter(fn ($m) => in_array(strtoupper((string) ($m['code'] ?? '')), $filterStations, true))
+                ->values();
         }
 
         // ----------------------------------------------------
@@ -349,11 +410,12 @@ class ProductionExecutiveService
 
         // Reason Open Pareto (Why items are not closed)
         $reasons = [];
+        $isOpen = fn ($r) => strcasecmp((string) ($r->status ?? ''), 'Open') === 0;
         $openItems = collect()
-            ->merge($nsrdiCbm->where('status', 'Open'))
-            ->merge($wo->where('status', 'Open'))
-            ->merge($dmi->where('status', 'Open'))
-            ->merge($nsrdiPaint->where('status', 'Open'));
+            ->merge($nsrdiCbm->filter($isOpen))
+            ->merge($wo->filter($isOpen))
+            ->merge($dmi->filter($isOpen))
+            ->merge($nsrdiPaint->filter($isOpen));
 
         foreach ($openItems as $item) {
             $r = trim($item->reason_open ?: ($item->hold_reason_category ?: ($item->code_reason ?: '')));
@@ -390,7 +452,8 @@ class ProductionExecutiveService
                 'days' => $daysCount,
                 'label' => $start->format('d M Y').($startStr !== $endStr ? ' - '.$end->format('d M Y') : ''),
             ],
-            'station' => $station,
+            'station' => $stationLabel,
+            'stations' => $filterStations,
             'kpis' => [
                 'cbm' => [
                     'total' => $cbmTotal,

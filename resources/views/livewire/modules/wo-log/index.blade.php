@@ -2,11 +2,18 @@
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
-            <div class="mod-title-accent mod-title-accent-green">Work Order</div>
+            <div class="mod-title-accent mod-title-accent-green">Cabin Maintenance</div>
             <div class="mod-title">WO</div>
-            <div class="mod-subtitle">Work Order — dokumen pekerjaan teknis cabin maintenance.</div>
+            <div class="mod-subtitle">Task teknis WO cabin maintenance.</div>
         </div>
-        <div class="mod-actions">
+        <div class="mod-actions" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+            @php
+                $unsortedWoCount = \App\Models\DjaSyncReview::whereNull('decision')->where('kind', 'wo')->count();
+            @endphp
+            <a href="{{ route('modules.dja', ['tab' => 'sortir', 'kind' => 'wo']) }}" wire:navigate class="mod-btn-outline" style="text-decoration:none;display:inline-flex;align-items:center;gap:.4rem;{{ $unsortedWoCount > 0 ? 'border-color:#0d9488;color:#14b8a6;' : '' }}">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clip-rule="evenodd" /></svg>
+                Sortir Checkbox WO @if($unsortedWoCount > 0)<span class="cbm-tab-count" style="background:#0d9488;color:#fff;border-color:transparent;">{{ $unsortedWoCount }}</span>@endif
+            </a>
             <button wire:click="exportExcel" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="exportExcel">
                 <span wire:loading.remove wire:target="exportExcel">
                     <span style="display:inline-flex;align-items:center;gap:.4rem;">
@@ -28,12 +35,44 @@
         </div>
     </div>
 
+    @if(($unsortedWoCount ?? 0) > 0)
+        <div role="alert" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;background:rgba(13,148,136,0.12);border:1px solid rgba(20,184,166,0.4);border-radius:.75rem;padding:.75rem 1.1rem;margin-bottom:1rem;flex-wrap:wrap;">
+            <span style="font-size:.85rem;color:var(--cbm-text);font-weight:600;">
+                Terdapat <strong>{{ number_format($unsortedWoCount) }}</strong> baris Task / WO Description baru dari DJA R01 yang belum disortir.
+            </span>
+            <a href="{{ route('modules.dja', ['tab' => 'sortir', 'kind' => 'wo']) }}" wire:navigate class="mod-btn-primary" style="text-decoration:none;background:#0d9488;border-color:#14b8a6;padding:.4rem .9rem;font-size:.8rem;">
+                Sortir Checkbox WO &rarr;
+            </a>
+        </div>
+    @endif
+
     <div class="mod-card mod-card-accent-green">
         <div class="cbm-tabs">
             <button type="button" wire:click="setTab('planned')" class="cbm-tab {{ $activeTab === 'planned' ? 'active' : '' }}">DJA (Planned)</button>
             <button type="button" wire:click="setTab('unplanned')" class="cbm-tab {{ $activeTab === 'unplanned' ? 'active' : '' }}">Unplanned</button>
         </div>
-        <x-log-toolbar :logs="$logs" mode="date" :active="(bool) ($search || $dateFilter)" />
+        {{-- WO Category Filter Bar (R5) --}}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;padding:.75rem 1.25rem;border-bottom:1px solid var(--cbm-card-border);background:var(--cbm-bg-subtle);">
+            <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                <label for="woCategoryFilter" style="font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--cbm-text-muted);">WO Category:</label>
+                <select id="woCategoryFilter" wire:model.live="woCategoryFilter" class="cbm-select-control" style="min-width:210px;font-size:.8rem;">
+                    <option value="">Semua WO Category</option>
+                    <option value="__UNASSIGNED__">Belum Dikategorikan</option>
+                    @foreach($woCategories as $catOpt)
+                        <option value="{{ $catOpt['code'] }}">{{ $catOpt['label'] }}</option>
+                    @endforeach
+                </select>
+                @if($woCategoryFilter !== '')
+                    <button type="button" wire:click="setWoCategoryFilter('')" class="mod-btn-outline" style="padding:.28rem .65rem;font-size:.74rem;">
+                        Reset Kategori
+                    </button>
+                @endif
+            </div>
+            <div style="font-size:.74rem;color:var(--cbm-text-muted);">
+                Klik kolom <strong>WO CAT</strong> pada baris tabel untuk mengatur kategori WO.
+            </div>
+        </div>
+        <x-log-toolbar :logs="$logs" mode="date" :active="(bool) ($search || $dateFilter || $woCategoryFilter)" />
         @if($carryOver > 0)
             <div class="mod-hint mod-hint-warn" style="margin:1rem 1.25rem 0;">
                 {{ $carryOver }} log dari hari sebelumnya masih tampil di sini karena belum Closed dan belum punya code reason + remarks. Setelah dilengkapi, otomatis masuk Daily Report.
@@ -73,7 +112,7 @@
                         <th>REASON OPEN</th>
                         <th>CODE OPEN</th>
                         <th>HIGHLIGHT</th>
-                        <th style="text-align:right;">AKSI</th>
+                        <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -92,7 +131,17 @@
                                 </div>
                             </td>
                             <td>{{ $log->wo_number ?? '' }}</td>
-                            <td>{{ $log->wo_category ?? '' }}</td>
+                            <td>
+                                <button
+                                    type="button"
+                                    wire:click="openCategoryModal({{ $log->id }})"
+                                    class="mod-btn-outline"
+                                    style="padding:.18rem .55rem;font-size:.74rem;font-weight:700;{{ $log->wo_category ? '' : 'color:var(--cbm-text-muted);border-style:dashed;' }}"
+                                    title="Atur WO Category"
+                                >
+                                    {{ $log->wo_category ?: '+ Set Category' }}
+                                </button>
+                            </td>
                             <td><x-text-popup :text="$log->description ?? ''" title="WO Description" /></td>
                             <td>{{ $log->task_card ?? '' }}</td>
                             <td><x-text-popup :text="$log->task_card_description ?? ''" title="Task Card Description" /></td>
@@ -112,29 +161,31 @@
                             <td>{{ $log->planner ?? '' }}</td>
                             <td>{{ $log->ppc_onduty ?? '' }}</td>
                             <td>
-                                @if(($log->status ?? '') === 'Closed')
+                                @if(empty($log->dja_id) || ($log->status ?? '') === 'Closed')
                                     <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>Closed</span>
                                 @else
                                     <span class="mod-badge-open"><span class="mod-badge-dot" style="background:#f87171;"></span>Open</span>
                                 @endif
-                                <div style="margin-top: 4px;">
-                                    @if($log->is_submitted)
-                                        <span style="font-size: 0.7rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
-                                            Sent to Daily Report
-                                        </span>
-                                    @else
-                                        <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                                            Pending Reason
-                                        </span>
-                                    @endif
-                                </div>
+                                @if(!empty($log->dja_id))
+                                    <div style="margin-top: 4px;">
+                                        @if($log->is_submitted)
+                                            <span style="font-size: 0.7rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                                                Sent to Daily Report
+                                            </span>
+                                        @else
+                                            <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                                Pending Reason
+                                            </span>
+                                        @endif
+                                    </div>
+                                @endif
                             </td>
                             <td>{{ $log->close_date?->format('d M Y') }}</td>
                             <td>{{ $log->act_station ?? '' }}</td>
-                            <td>{{ $log->hold_remarks ?: ($log->reason_open ?? '') }}</td>
-                            <td>{{ $log->hold_reason_category ?: ($log->code_open ?? '') }}</td>
+                            <td>{{ empty($log->dja_id) ? '—' : ($log->hold_remarks ?: ($log->reason_open ?? '—')) }}</td>
+                            <td>{{ empty($log->dja_id) ? '—' : ($log->hold_reason_category ?: ($log->code_open ?? '—')) }}</td>
                             <td>{{ $log->highlight ?? '' }}</td>
                             <td style="text-align:right;">
                                 <x-log-status-actions :log="$log" />
@@ -185,7 +236,7 @@
             <div class="cbm-modal-header">
                 <div>
                     <div class="cbm-modal-title">Import Data WO</div>
-                    <div class="cbm-modal-subtitle">Unggah file Excel untuk memuat data Work Order</div>
+                    <div class="cbm-modal-subtitle">Unggah file Excel untuk memuat data WO</div>
                 </div>
                 <button class="cbm-modal-close" wire:click="$set('isImportModalOpen', false)">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -238,6 +289,44 @@
                             </span>
                         </span>
                     </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
+
+    {{-- WO Category Modal (R5) --}}
+    @if($isCategoryModalOpen)
+    <div class="cbm-modal-backdrop" wire:click="closeCategoryModal">
+        <div class="cbm-modal-panel" @click.stop style="max-width: 480px;">
+            <div class="cbm-modal-header">
+                <div>
+                    <div class="cbm-modal-title">Atur WO Category</div>
+                    <div class="cbm-modal-subtitle">Pilih dari master kategori atau masukkan kode kategori WO.</div>
+                </div>
+                <button type="button" class="cbm-modal-close" wire:click="closeCategoryModal">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <form wire:submit="saveWoCategory">
+                <div class="cbm-modal-body" style="display:flex;flex-direction:column;gap:1rem;">
+                    <div>
+                        <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.35rem;color:var(--cbm-text);">Pilih WO Category (Master)</label>
+                        <select wire:model="editingWoCategory" class="cbm-select-control" style="width:100%;">
+                            <option value="">-- Kosongkan / Pilih Kategori --</option>
+                            @foreach($woCategories as $catOpt)
+                                <option value="{{ $catOpt['code'] }}">{{ $catOpt['label'] }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.35rem;color:var(--cbm-text);">Atau Kode Kategori Kustom</label>
+                        <input type="text" wire:model="customWoCategory" class="cbm-input" placeholder="Contoh: SEAT, GALLEY, LAV, SAFETY" style="width:100%;" />
+                    </div>
+                </div>
+                <div class="cbm-modal-footer">
+                    <button type="button" wire:click="closeCategoryModal" class="mod-btn-outline">Batal</button>
+                    <button type="submit" class="mod-btn-primary">Simpan Kategori</button>
                 </div>
             </form>
         </div>

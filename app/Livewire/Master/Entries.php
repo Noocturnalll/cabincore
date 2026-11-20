@@ -5,6 +5,7 @@ namespace App\Livewire\Master;
 use App\Models\MasterEntry;
 use App\Services\Master\MasterSettings;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
@@ -13,12 +14,14 @@ use Livewire\Component;
  */
 class Entries extends Component
 {
+    #[Locked]
     public string $type = '';
 
     public string $search = '';
 
     public bool $isOpen = false;
 
+    #[Locked]
     public ?int $entryId = null;
 
     public string $code = '';
@@ -38,6 +41,12 @@ class Entries extends Component
         abort_unless(auth()->user()?->can("master.$type.view"), 403);
 
         $this->type = $type;
+    }
+
+    public function hydrate(): void
+    {
+        abort_unless(array_key_exists($this->type, config('master.types')), 404);
+        abort_unless(auth()->user()?->can("master.{$this->type}.view"), 403);
     }
 
     private function def(): array

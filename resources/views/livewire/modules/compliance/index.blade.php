@@ -23,7 +23,7 @@
         .cp-cell { white-space:normal; min-width:11rem; }
     </style>
 
-    <x-master.page-header title="Daily Briefing, Attendant List & 5R" subtitle="Bukti harian per unit, station, dan shift: foto briefing, daftar hadir, dan 5R. Hari ini belum dihitung, tetapi buktinya sudah bisa diunggah." accent="blue" eyebrow="Compliance">
+    <x-master.page-header title="Daily Briefing, Attendant List & 5R" subtitle="Bukti harian per unit, station, dan shift: briefing, daftar hadir, dan 5R." accent="blue" eyebrow="Compliance">
         @if($canSync)
             <button type="button" wire:click="syncNow" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="syncNow">
                 <span wire:loading.remove wire:target="syncNow">Sinkron sheet AIEC</span>
@@ -43,7 +43,7 @@
 
     <div class="mod-card" style="padding:.9rem 1rem;margin-bottom:1rem;display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between;">
         <div style="display:flex;gap:.4rem;">
-            @foreach(['7' => '7 hari', '30' => '30 hari', '90' => '90 hari', 'all' => 'Semua'] as $k => $l)
+            @foreach(['7' => '7 hari', '30' => '30 hari', '90' => '90 hari', 'all' => 'All'] as $k => $l)
                 <button type="button" wire:click="setRange('{{ $k }}')" class="cbm-tab {{ $range === (string) $k ? 'active' : '' }}">{{ $l }}</button>
             @endforeach
         </div>
@@ -198,7 +198,7 @@
             <div class="mod-table-wrap">
                 @if($isExtra)
                     <table class="mod-table">
-                        <thead><tr><th>TANGGAL</th><th>SHIFT</th><th>KETERANGAN</th><th>BUKTI</th></tr></thead>
+                        <thead><tr><th>DATE</th><th>SHIFT</th><th>DESCRIPTION</th><th>BUKTI</th></tr></thead>
                         <tbody>
                             @forelse($entries as $e)
                                 <tr wire:key="ce-{{ $e->id }}">
@@ -218,7 +218,7 @@
                     </table>
                 @else
                     <table class="mod-table">
-                        <thead><tr><th>TANGGAL</th>@foreach($shiftCols as $shift)<th>{{ strtoupper($shift) }}</th>@endforeach</tr></thead>
+                        <thead><tr><th>DATE</th>@foreach($shiftCols as $shift)<th>{{ strtoupper($shift) }}</th>@endforeach</tr></thead>
                         <tbody>
                             @forelse($dates as $date)
                                 <tr wire:key="cd-{{ $unit }}-{{ $selected }}-{{ $date }}">

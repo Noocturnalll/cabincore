@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class AcscDefect extends Model
+{
+    use HasFactory;
+
+    public const STATUS_OPEN = 'Open';
+
+    public const STATUS_CLOSED = 'Closed';
+
+    protected $table = 'acsc_defects';
+
+    protected $fillable = [
+        'inspection_id',
+        'area',
+        'doc_type',
+        'no_doc',
+        'status',
+        'description',
+        'photos',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'photos' => 'array',
+        ];
+    }
+
+    public function inspection(): BelongsTo
+    {
+        return $this->belongsTo(AcscInspection::class, 'inspection_id');
+    }
+}

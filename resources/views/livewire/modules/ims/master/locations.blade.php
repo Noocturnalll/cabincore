@@ -2,8 +2,8 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">Master Data</span>
-            <h1 class="mod-title">Lokasi & Rak</h1>
-            <p class="mod-subtitle">Kelola data Lokasi & Rak untuk sistem IMS.</p>
+            <h1 class="mod-title">Locations & Racks</h1>
+            <p class="mod-subtitle">Master lokasi dan rak IMS.</p>
         </div>
         
         <div class="mod-actions">
@@ -29,10 +29,10 @@
                 <thead>
                     <tr>
                         <th>Kode</th>
-                        <th>Lokasi</th>
-                        <th>Tipe</th>
+                        <th>Location</th>
+                        <th>TYPE</th>
                         <th>Status</th>
-                        <th style="text-align: right;">Aksi</th>
+                        <th style="text-align: right;">Action</th>
                     </tr>
                 </thead>
                 <tbody>

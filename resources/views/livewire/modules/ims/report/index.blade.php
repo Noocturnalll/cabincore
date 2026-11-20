@@ -2,8 +2,8 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">IMS Tracker</span>
-            <h1 class="mod-title">Laporan & Analitik Stok</h1>
-            <p class="mod-subtitle">Lihat riwayat pergerakan dan tabel pivot matriks stok barang.</p>
+            <h1 class="mod-title">Stock Report</h1>
+            <p class="mod-subtitle">Riwayat pergerakan dan pivot stok.</p>
         </div>
     </div>
 
@@ -18,7 +18,7 @@
         <div class="mod-toolbar">
             <div style="display: flex; gap: 0.5rem; width: 100%; flex-wrap: wrap;">
                 <select wire:model.live="type" class="mod-search-input" style="padding-left: 0.5rem; min-width: 9.375rem;">
-                    <option value="">Semua Tipe</option>
+                    <option value="">All Types</option>
                     <option value="in">Barang Masuk (In)</option>
                     <option value="out">Barang Keluar (Out)</option>
                     <option value="transfer_out">Transfer Keluar</option>
@@ -31,7 +31,7 @@
                 <div style="margin-left: auto; display: flex; gap: .5rem;">
                     @can('ims.report.export')
                     <button type="button" class="mod-btn-primary" style="background:#107c41; border-color:#107c41;" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel">
-                        <span wire:loading.remove wire:target="exportExcel">📊 Ekspor Excel (Pivot)</span>
+                        <span wire:loading.remove wire:target="exportExcel">Ekspor Excel (Pivot)</span>
                         <span wire:loading wire:target="exportExcel"><span class="cbm-spinner"></span> Mengekspor...</span>
                     </button>
                     <button type="button" class="mod-btn-secondary" wire:click="exportMutasi" wire:loading.attr="disabled" wire:target="exportMutasi">
@@ -47,9 +47,9 @@
             <table class="mod-table">
                 <thead>
                     <tr>
-                        <th>Tanggal</th>
+                        <th>DATE</th>
                         <th>Barang</th>
-                        <th>Tipe / Lokasi</th>
+                        <th>Type / Location</th>
                         <th>Sblm -> Ssdh</th>
                         <th>Perubahan</th>
                     </tr>
@@ -111,7 +111,7 @@
                 <thead>
                     <tr>
                         <th style="position: sticky; left: 0; background: var(--cbm-card-bg); z-index: 10;">Part Number</th>
-                        <th style="position: sticky; left: 9.375rem; background: var(--cbm-card-bg); z-index: 10;">Nama Barang</th>
+                        <th style="position: sticky; left: 9.375rem; background: var(--cbm-card-bg); z-index: 10;">Item Name</th>
                         <th style="text-align: center;">Total Tersedia</th>
                         @foreach($locations as $loc)
                             <th style="text-align: center; border-left: 1px solid var(--cbm-border);">{{ $loc->name }}</th>
@@ -175,7 +175,7 @@
                 <thead>
                     <tr>
                         <th rowspan="2" style="position: sticky; left: 0; background: var(--cbm-card-bg); z-index: 10; border-bottom: 2px solid var(--cbm-border);">Part Number</th>
-                        <th rowspan="2" style="position: sticky; left: 9.375rem; background: var(--cbm-card-bg); z-index: 10; border-bottom: 2px solid var(--cbm-border);">Nama Barang</th>
+                        <th rowspan="2" style="position: sticky; left: 9.375rem; background: var(--cbm-card-bg); z-index: 10; border-bottom: 2px solid var(--cbm-border);">Item Name</th>
                         @foreach($months as $m)
                             <th colspan="2" style="text-align: center; border-left: 1px solid var(--cbm-border); color: var(--cbm-text-muted);">{{ \Carbon\Carbon::createFromFormat('Y-m', $m)->format('M Y') }}</th>
                         @endforeach

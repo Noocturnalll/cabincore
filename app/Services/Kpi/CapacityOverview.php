@@ -10,14 +10,14 @@ use Illuminate\Support\Facades\DB;
  *
  *  divisions  roster capacity (people x effective hours) against the man hours the logs carry:
  *             CBM = WO + DMI + CML + non-paint NSRDI, Painting = paint NSRDI, AIEC = cleaning time.
- *             IRREG and FINISHING have capacity but no job logs, so only their capacity is shown.
+ *             IRREG and SUPPORTING have capacity but no job logs, so only their capacity is shown.
  *  aiec       capability per station (DCI / DCE per day, from the AIEC master) against the real average and peak
  *             per day in the period.
  */
 class CapacityOverview
 {
     /** team => label */
-    public const DIVISIONS = ['CBM' => 'Cabin Maintenance', 'PAINTING' => 'Aircraft Painting', 'AIEC' => 'Aircraft Cleaning (AIEC)', 'IRREG' => 'Team Irreg', 'FINISHING' => 'Finishing'];
+    public const DIVISIONS = ['CBM' => 'Cabin Maintenance', 'PAINTING' => 'Aircraft Painting', 'AIEC' => 'Aircraft Cleaning (AIEC)', 'IRREG' => 'Team Irreg', 'SUPPORTING' => 'Supporting'];
 
     /**
      * @param  array<string, array{hours?: float, mp_avg?: float}>  $teams  the roster capacity per team (StationKpiService)
@@ -80,7 +80,7 @@ class CapacityOverview
             'PAINTING' => $nsrdi(true),
             'AIEC' => $cleaning,
             'IRREG' => null,
-            'FINISHING' => null,
+            'SUPPORTING' => null,
         ];
     }
 

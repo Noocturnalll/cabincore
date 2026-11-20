@@ -33,7 +33,7 @@ class DashboardHub extends Component
             return 'ops';
         }
 
-        return in_array($tab, ['kpi', 'ops'], true) ? $tab : 'kpi';
+        return in_array($tab, ['overview', 'kpi', 'ops'], true) ? $tab : 'overview';
     }
 
     public function render()

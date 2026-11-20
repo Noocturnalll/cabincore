@@ -11,11 +11,11 @@ class GeneralInterior extends CleaningLog
 
     protected function title(): string
     {
-        return 'General Cleaning Interior (GCI)';
+        return 'GCI General Interior Cleaning';
     }
 
     protected function subtitle(): string
     {
-        return 'Log dan laporan General Cleaning Interior pesawat';
+        return 'Log dan laporan GCI.';
     }
 }

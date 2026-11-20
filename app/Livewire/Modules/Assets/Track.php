@@ -1,0 +1,131 @@
+<?php
+
+namespace App\Livewire\Modules\Assets;
+
+use App\Models\Asset;
+use App\Models\AssetMaintenanceLog;
+use App\Services\Asset\QrCodeService;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
+use Livewire\Component;
+
+#[Layout('components.layouts.app')]
+class Track extends Component
+{
+    #[Locked]
+    public string $code;
+
+    public ?Asset $asset = null;
+
+    public string $qrSvg = '';
+
+    // Quick Maintenance Logging Modal state
+    public bool $isMaintenanceModalOpen = false;
+
+    public string $maintenanceType = 'CORRECTIVE';
+
+    public string $conditionBefore = 'GOOD';
+
+    public string $conditionAfter = 'UNDER REPAIR';
+
+    public string $issueDescription = '';
+
+    public string $actionTaken = '';
+
+    public string $technicianVendor = '';
+
+    public string $reporterName = '';
+
+    public ?string $startedAt = null;
+
+    public ?string $completedAt = null;
+
+    public string $status = 'IN_PROGRESS';
+
+    public ?float $cost = null;
+
+    public function mount(string $code): void
+    {
+        abort_unless(Auth::user()?->can('asset.view'), 403);
+        $this->code = $code;
+        $this->loadAsset();
+    }
+
+    public function loadAsset(): void
+    {
+        $this->asset = Asset::with(['division', 'assignments.employee', 'maintenanceLogs.reporter'])
+            ->where('code', $this->code)
+            ->orWhere('barcode', $this->code)
+            ->firstOrFail();
+
+        $trackUrl = route('assets.track', ['code' => $this->asset->code]);
+        $this->qrSvg = QrCodeService::svg($trackUrl, 200, 2);
+    }
+
+    public function openMaintenanceModal(): void
+    {
+        abort_unless(Auth::user()?->can('asset.manage'), 403);
+        $this->conditionBefore = $this->asset->condition ?? 'GOOD';
+        $this->conditionAfter = 'UNDER REPAIR';
+        $this->issueDescription = '';
+        $this->actionTaken = '';
+        $this->technicianVendor = '';
+        $this->reporterName = Auth::user()?->name ?? $this->asset->pic_name ?? '';
+        $this->startedAt = now()->format('Y-m-d');
+        $this->completedAt = null;
+        $this->status = 'IN_PROGRESS';
+        $this->cost = null;
+        $this->isMaintenanceModalOpen = true;
+    }
+
+    public function closeMaintenanceModal(): void
+    {
+        $this->isMaintenanceModalOpen = false;
+    }
+
+    public function saveMaintenance(): void
+    {
+        abort_unless(Auth::user()?->can('asset.manage'), 403);
+        $this->validate([
+            'issueDescription' => 'required|string|min:5|max:1000',
+            'conditionAfter' => 'required|in:GOOD,UNDER REPAIR,BAD,LOST',
+            'status' => 'required|in:IN_PROGRESS,COMPLETED,CANCELLED',
+        ]);
+
+        $ticketNo = 'MT-'.date('Y').'-'.str_pad((string) (AssetMaintenanceLog::count() + 1), 4, '0', STR_PAD_LEFT);
+
+        AssetMaintenanceLog::create([
+            'asset_id' => $this->asset->id,
+            'reported_by_id' => Auth::id(),
+            'ticket_no' => $ticketNo,
+            'reporter_name' => $this->reporterName ?: (Auth::user()?->name ?? 'User CBM'),
+            'maintenance_type' => $this->maintenanceType,
+            'condition_before' => $this->conditionBefore,
+            'condition_after' => $this->conditionAfter,
+            'issue_description' => $this->issueDescription,
+            'action_taken' => $this->actionTaken,
+            'technician_vendor' => $this->technicianVendor,
+            'cost' => $this->cost ?? 0,
+            'started_at' => $this->startedAt ?: now()->toDateString(),
+            'completed_at' => $this->status === 'COMPLETED' ? ($this->completedAt ?: now()->toDateString()) : null,
+            'status' => $this->status,
+        ]);
+
+        // Update asset condition
+        $this->asset->update([
+            'condition' => $this->conditionAfter,
+        ]);
+
+        session()->flash('success', "Tiket servis {$ticketNo} berhasil dicatat & kondisi aset diperbarui.");
+        $this->closeMaintenanceModal();
+        $this->loadAsset();
+    }
+
+    public function render(): View
+    {
+        return view('livewire.modules.assets.track')
+            ->layout('components.layouts.app', ['title' => 'Asset Passport · '.($this->asset->code ?? 'Tracking')]);
+    }
+}

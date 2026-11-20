@@ -12,6 +12,10 @@ class DocumentAccuracy extends Model
 
     protected function casts(): array
     {
-        return ['work_date' => 'date:Y-m-d'];
+        return [
+            'work_date' => 'date:Y-m-d',
+            'verified_docs' => 'array',
+            'missed_docs' => 'array',
+        ];
     }
 }

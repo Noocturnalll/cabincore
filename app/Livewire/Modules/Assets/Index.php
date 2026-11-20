@@ -2,44 +2,87 @@
 
 namespace App\Livewire\Modules\Assets;
 
+use App\Exports\AssetRequestsExport;
+use App\Exports\AssetRequestTemplateExport;
+use App\Exports\AssetsExport;
+use App\Exports\AssetTemplateExport;
 use App\Models\Asset;
 use App\Models\AssetAssignment;
+use App\Models\AssetMaintenanceLog;
+use App\Models\AssetRequest;
 use App\Models\Division;
 use App\Models\Employee;
+use App\Services\Asset\QrCodeService;
 use App\Services\Master\MasterSettings;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
 
-/**
- * Asset register: what exists, where it is kept, its condition, how many units are out and with whom (the history of
- * lending is the many-to-many between assets and people). Categories and conditions come from Data Master.
- * asset.view reads, asset.manage edits the register, asset.assign lends and takes back.
- */
+#[Layout('components.layouts.app')]
 class Index extends Component
 {
-    use WithPagination;
+    use WithFileUploads, WithPagination;
 
+    public string $activeTab = 'inventory'; // 'inventory' | 'requests'
+
+    // ==========================================
+    // TAB 1: DATABASE INVENTARIS ASET
+    // ==========================================
     public string $search = '';
 
-    public string $category = '';
+    public string $categoryFilter = '';
+
+    public string $conditionFilter = '';
+
+    public string $itemStateFilter = '';
+
+    public string $userTypeFilter = '';
 
     public string $stationFilter = '';
 
-    public bool $onlyAvailable = false;
-
-    // asset form
+    // Asset CRUD Form Modal
     public bool $isOpen = false;
 
+    #[Locked]
     public ?int $assetId = null;
 
     public string $code = '';
 
+    public ?string $barcode = null;
+
     public string $name = '';
+
+    public ?string $type = null;
+
+    public ?string $brand = null;
+
+    public ?string $color = null;
+
+    public ?string $year = null;
+
+    public string $user_type = 'PERSONAL'; // PERSONAL / PUBLIC
+
+    public ?string $pic_name = null;
+
+    public ?string $pic_id_number = null;
+
+    public ?string $room_name = null;
+
+    public ?string $room_code = null;
+
+    public string $category = 'IT';
 
     public string $asset_category = '';
 
-    public string $condition = 'BAIK';
+    public string $item_state = 'NEW'; // NEW / SECOND
+
+    public string $condition = 'GOOD'; // GOOD / UNDER REPAIR / BAD / LOST
 
     public ?string $station = null;
 
@@ -55,7 +98,28 @@ class Index extends Component
 
     public ?string $notes = null;
 
-    // lending form
+    // Asset Detail Modal ("Bentuk Dokumen" / Lembar Inventaris)
+    public bool $isDetailOpen = false;
+
+    public ?int $detailAssetId = null;
+
+    // Quick Update Condition Modal
+    public bool $isConditionModalOpen = false;
+
+    public ?int $updateConditionAssetId = null;
+
+    public string $newCondition = 'GOOD';
+
+    public string $newItemState = 'NEW';
+
+    public ?string $conditionRemarks = null;
+
+    // Asset Import Modal
+    public bool $isImportAssetOpen = false;
+
+    public $assetUploadFile;
+
+    // Lending / Assignment Modal
     public bool $lendOpen = false;
 
     public ?int $lendAssetId = null;
@@ -74,12 +138,158 @@ class Index extends Component
 
     public ?string $lendNotes = null;
 
-    // history panel
     public ?int $historyAssetId = null;
+
+    public $assetPhoto = null;
+
+    // Maintenance / Service Logging
+    public bool $isMaintenanceModalOpen = false;
+
+    public ?int $maintenanceAssetId = null;
+
+    public string $maintenanceType = 'CORRECTIVE';
+
+    public string $mConditionBefore = 'GOOD';
+
+    public string $mConditionAfter = 'UNDER REPAIR';
+
+    public string $issueDescription = '';
+
+    public string $actionTaken = '';
+
+    public string $technicianVendor = '';
+
+    public string $reporterName = '';
+
+    public ?string $startedAt = null;
+
+    public ?string $completedAt = null;
+
+    public string $maintenanceStatus = 'IN_PROGRESS';
+
+    public ?float $maintenanceCost = null;
+
+    // Asset Label Sticker Modal
+    public bool $isStickerModalOpen = false;
+
+    public ?int $stickerAssetId = null;
+
+    // BAST (Berita Acara Serah Terima) Modal
+    public bool $isBastModalOpen = false;
+
+    public ?int $bastAssignmentId = null;
+
+    // In-App QR/Barcode Camera Scanner
+    public bool $isScannerOpen = false;
+
+    // ==========================================
+    // TAB 2: PENGAJUAN ASET GENERAL
+    // ==========================================
+    public string $requestSearch = '';
+
+    public string $requestStatusFilter = '';
+
+    public string $requestUserTypeFilter = '';
+
+    // Request Form Modal
+    public bool $isRequestOpen = false;
+
+    public ?int $requestId = null;
+
+    public ?string $req_no = null;
+
+    public ?string $req_date = null;
+
+    public ?string $req_requester_name = null;
+
+    public ?string $req_requester_id = null;
+
+    public string $req_title = '';
+
+    public ?string $req_item_type = null;
+
+    public string $req_category = 'GENERAL';
+
+    public ?string $req_brand = null;
+
+    public ?string $req_color = null;
+
+    public ?string $req_year = null;
+
+    public ?string $req_room_name = null;
+
+    public ?string $req_room_code = null;
+
+    public string $req_user_type = 'PUBLIC';
+
+    public string $req_status = 'PROSES PENGAJUAN';
+
+    public ?string $req_remarks = null;
+
+    // Request Detail Modal
+    public bool $isRequestDetailOpen = false;
+
+    public ?int $detailRequestId = null;
+
+    // Request Import Modal
+    public bool $isImportRequestOpen = false;
+
+    public $requestUploadFile;
 
     public function mount(): void
     {
         abort_unless(auth()->user()?->can('asset.view'), 403);
+    }
+
+    public function updatingSearch(): void
+    {
+        $this->resetPage('assets_page');
+    }
+
+    public function updatingCategoryFilter(): void
+    {
+        $this->resetPage('assets_page');
+    }
+
+    public function updatingConditionFilter(): void
+    {
+        $this->resetPage('assets_page');
+    }
+
+    public function updatingItemStateFilter(): void
+    {
+        $this->resetPage('assets_page');
+    }
+
+    public function updatingUserTypeFilter(): void
+    {
+        $this->resetPage('assets_page');
+    }
+
+    public function updatingStationFilter(): void
+    {
+        $this->resetPage('assets_page');
+    }
+
+    public function updatingRequestSearch(): void
+    {
+        $this->resetPage('requests_page');
+    }
+
+    public function updatingRequestStatusFilter(): void
+    {
+        $this->resetPage('requests_page');
+    }
+
+    public function updatingRequestUserTypeFilter(): void
+    {
+        $this->resetPage('requests_page');
+    }
+
+    public function switchTab(string $tab): void
+    {
+        $this->activeTab = $tab;
+        $this->resetPage($tab === 'requests' ? 'requests_page' : 'assets_page');
     }
 
     private function seesAll(): bool
@@ -100,40 +310,59 @@ class Index extends Component
         }));
     }
 
-    public function updatingSearch(): void
-    {
-        $this->resetPage();
-    }
-
-    // ── Register ────────────────────────────────────────────────
-
+    // ==========================================
+    // TAB 1 METHODS: INVENTARIS ASET
+    // ==========================================
     public function create(): void
     {
+        $this->openCreate();
+    }
+
+    public function openCreate(): void
+    {
         abort_unless(auth()->user()->can('asset.manage'), 403);
-        $this->resetForm();
+        $this->resetAssetForm();
         $this->division_id = $this->seesAll() ? null : auth()->user()->division_id;
         $this->station = $this->seesAll() ? null : auth()->user()->station;
         $this->isOpen = true;
     }
 
+    public function close(): void
+    {
+        $this->isOpen = false;
+        $this->resetAssetForm();
+    }
+
     public function edit(int $id): void
     {
         abort_unless(auth()->user()->can('asset.manage'), 403);
-        $a = $this->scoped()->findOrFail($id);
+        $asset = $this->scoped()->findOrFail($id);
 
-        $this->resetForm();
-        $this->assetId = $a->id;
-        $this->code = $a->code;
-        $this->name = $a->name;
-        $this->asset_category = $a->category;
-        $this->condition = $a->condition;
-        $this->station = $a->station;
-        $this->division_id = $a->division_id;
-        $this->qty_total = $a->qty_total;
-        $this->unit = $a->unit;
-        $this->serial_no = $a->serial_no;
-        $this->acquired_at = $a->acquired_at?->format('Y-m-d');
-        $this->notes = $a->notes;
+        $this->assetId = $asset->id;
+        $this->code = $asset->code;
+        $this->barcode = $asset->barcode;
+        $this->name = $asset->name;
+        $this->type = $asset->type;
+        $this->brand = $asset->brand;
+        $this->color = $asset->color;
+        $this->year = $asset->year;
+        $this->user_type = $asset->user_type ?? 'PERSONAL';
+        $this->pic_name = $asset->pic_name;
+        $this->pic_id_number = $asset->pic_id_number;
+        $this->room_name = $asset->room_name;
+        $this->room_code = $asset->room_code;
+        $this->category = $asset->category ?? 'IT';
+        $this->asset_category = $this->category;
+        $this->item_state = $asset->item_state ?? 'NEW';
+        $this->condition = $asset->condition ?? 'GOOD';
+        $this->station = $asset->station;
+        $this->division_id = $asset->division_id;
+        $this->qty_total = $asset->qty_total ?? 1;
+        $this->unit = $asset->unit ?? 'unit';
+        $this->serial_no = $asset->serial_no;
+        $this->acquired_at = $asset->acquired_at?->format('Y-m-d');
+        $this->notes = $asset->notes;
+
         $this->isOpen = true;
     }
 
@@ -141,202 +370,997 @@ class Index extends Component
     {
         abort_unless(auth()->user()->can('asset.manage'), 403);
         $master = app(MasterSettings::class);
-        $this->code = strtoupper(trim($this->code));   // codes are stored upper case, so uniqueness must be checked that way
+        $this->code = strtoupper(trim($this->code));
+
+        $catEntries = $master->entries('asset_category');
+        if (! empty($this->asset_category) && ! empty($catEntries)) {
+            $this->validate([
+                'asset_category' => ['required', Rule::in(array_keys($catEntries))],
+            ]);
+        }
 
         $inUse = $this->assetId ? (int) AssetAssignment::where('asset_id', $this->assetId)->whereNull('returned_at')->sum('qty') : 0;
+
         $this->validate([
-            'code' => ['required', 'string', 'max:40', Rule::unique('assets', 'code')->ignore($this->assetId)->whereNull('deleted_at')],
+            'code' => ['required', 'string', 'max:60', Rule::unique('assets', 'code')->ignore($this->assetId)->whereNull('deleted_at')],
             'name' => ['required', 'string', 'max:255'],
-            'asset_category' => ['required', Rule::in(array_keys($master->entries('asset_category')))],
-            'condition' => ['required', Rule::in(array_keys($master->entries('asset_condition')))],
-            'station' => ['nullable', 'string', 'max:10'],
-            'division_id' => ['nullable', 'integer', 'exists:divisions,id'],
-            'qty_total' => ['required', 'integer', 'min:'.max(1, $inUse), 'max:100000'],
-            'unit' => ['required', 'string', 'max:20'],
-            'serial_no' => ['nullable', 'string', 'max:60'],
-            'acquired_at' => ['nullable', 'date'],
-            'notes' => ['nullable', 'string', 'max:1000'],
-        ], ['qty_total.min' => "Jumlah tidak boleh kurang dari unit yang sedang dipinjam ({$inUse})."], ['asset_category' => 'kategori', 'qty_total' => 'jumlah']);
+            'condition' => ['required', 'string', 'max:30'],
+            'item_state' => ['required', 'in:NEW,SECOND'],
+            'qty_total' => ['required', 'integer', 'min:'.max(1, $inUse)],
+            'user_type' => ['required', 'in:PERSONAL,PUBLIC'],
+        ]);
 
-        // someone outside view_all may only register assets inside their own scope
-        if (! $this->seesAll()) {
-            $user = auth()->user();
-            if ($this->division_id != $user->division_id && strtoupper((string) $this->station) !== strtoupper((string) $user->station)) {
-                $this->addError('division_id', 'Asset harus berada di divisi atau station Anda.');
+        $finalItemState = $this->item_state;
+        $handoverNotes = '';
+        $existing = null;
 
-                return;
+        if ($this->assetId) {
+            $existing = Asset::find($this->assetId);
+            if ($existing) {
+                $picChanged = ($existing->pic_name && $this->pic_name && trim((string) $existing->pic_name) !== trim((string) $this->pic_name))
+                    || ($existing->pic_id_number && $this->pic_id_number && trim((string) $existing->pic_id_number) !== trim((string) $this->pic_id_number));
+
+                if ($picChanged) {
+                    $finalItemState = 'SECOND';
+                    $this->item_state = 'SECOND';
+                    $date = now()->format('d/m/Y H:i');
+                    $oldHolder = $existing->pic_name ?: ($existing->room_name ?: 'Sebelumnya');
+                    $newHolder = $this->pic_name ?: ($this->room_name ?: 'Baru');
+                    $handoverNotes = "[{$date}] Handover alih kepemilikan dari {$oldHolder} ke {$newHolder}. Status unit dialihkan menjadi SECOND.";
+                }
             }
         }
 
-        $data = [
-            'code' => strtoupper(trim($this->code)), 'name' => trim($this->name), 'category' => $this->asset_category, 'condition' => $this->condition,
-            'station' => $this->station ? strtoupper($this->station) : null, 'division_id' => $this->division_id ?: null,
-            'qty_total' => $this->qty_total, 'unit' => $this->unit, 'serial_no' => $this->serial_no ?: null,
-            'acquired_at' => $this->acquired_at ?: null, 'notes' => $this->notes ?: null,
-        ];
-        $this->assetId ? $this->scoped()->findOrFail($this->assetId)->update($data) : Asset::create($data);
+        $allNotes = trim(($this->notes ? $this->notes."\n" : '').$handoverNotes);
+        $barcodeVal = $this->barcode ?: $this->code;
+        $categoryVal = $this->asset_category ?: $this->category;
 
-        $this->close();
-        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Asset disimpan.']);
+        $photoPath = $existing?->photo_path ?? null;
+        if ($this->assetPhoto) {
+            $this->validate([
+                'assetPhoto' => ['image', 'max:5120'],
+            ]);
+            $photoPath = $this->assetPhoto->store('assets/photos', 'public');
+        }
+
+        $asset = Asset::updateOrCreate(
+            ['id' => $this->assetId],
+            [
+                'code' => $this->code,
+                'barcode' => $barcodeVal,
+                'name' => $this->name,
+                'type' => $this->type,
+                'brand' => $this->brand,
+                'color' => $this->color,
+                'year' => $this->year,
+                'user_type' => $this->user_type,
+                'pic_name' => $this->pic_name,
+                'pic_id_number' => $this->pic_id_number,
+                'room_name' => $this->room_name,
+                'room_code' => $this->room_code,
+                'category' => $categoryVal ?: 'IT',
+                'item_state' => $finalItemState,
+                'condition' => $this->condition,
+                'station' => $this->station ? strtoupper($this->station) : null,
+                'division_id' => $this->division_id,
+                'qty_total' => $this->qty_total,
+                'unit' => $this->unit ?: 'unit',
+                'serial_no' => $this->serial_no,
+                'acquired_at' => $this->acquired_at ?: null,
+                'photo_path' => $photoPath,
+                'notes' => $allNotes ?: null,
+            ]
+        );
+
+        $this->isOpen = false;
+        $this->resetAssetForm();
+        session()->flash('success', "Aset {$asset->name} kode {$asset->code} berhasil disimpan.");
     }
 
     public function delete(int $id): void
     {
         abort_unless(auth()->user()->can('asset.manage'), 403);
         $asset = $this->scoped()->findOrFail($id);
-        if ($asset->unitsInUse() > 0) {
-            $this->dispatch('notify', ['icon' => 'error', 'message' => 'Asset masih dipinjam, kembalikan dulu.', 'timer' => 6000]);
+        $inUse = (int) AssetAssignment::where('asset_id', $asset->id)->whereNull('returned_at')->sum('qty');
+        if ($inUse > 0) {
+            session()->flash('error', "Aset tidak dapat dihapus karena masih ada {$inUse} unit yang sedang digunakan.");
 
             return;
         }
+
+        $name = $asset->name;
         $asset->delete();
-        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Asset dihapus.']);
+        session()->flash('success', "Aset {$name} berhasil dihapus.");
     }
 
-    public function close(): void
+    public function showDetail(int $id): void
     {
-        $this->isOpen = false;
-        $this->resetForm();
+        $this->detailAssetId = $id;
+        $this->isDetailOpen = true;
     }
 
-    private function resetForm(): void
+    public function closeDetail(): void
     {
-        $this->reset(['assetId', 'code', 'name', 'asset_category', 'station', 'division_id', 'serial_no', 'acquired_at', 'notes']);
-        $this->condition = 'BAIK';
-        $this->qty_total = 1;
-        $this->unit = 'unit';
-        $this->resetErrorBag();
+        $this->detailAssetId = null;
+        $this->isDetailOpen = false;
     }
 
-    // ── Lending ─────────────────────────────────────────────────
+    public function openUpdateCondition(int $id): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $asset = $this->scoped()->findOrFail($id);
+        $this->updateConditionAssetId = $asset->id;
+        $this->newCondition = $asset->condition ?? 'GOOD';
+        $this->newItemState = $asset->item_state ?? 'NEW';
+        $this->conditionRemarks = null;
+        $this->isConditionModalOpen = true;
+    }
 
+    public function closeUpdateCondition(): void
+    {
+        $this->isConditionModalOpen = false;
+        $this->updateConditionAssetId = null;
+        $this->conditionRemarks = null;
+    }
+
+    public function saveCondition(): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $asset = $this->scoped()->findOrFail($this->updateConditionAssetId);
+
+        $this->validate([
+            'newCondition' => ['required', 'string', 'max:30'],
+            'newItemState' => ['required', 'in:NEW,SECOND'],
+            'conditionRemarks' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $oldCondition = $asset->condition;
+        $oldState = $asset->item_state ?? 'NEW';
+        $date = now()->format('d/m/Y H:i');
+
+        $changes = [];
+        if ($oldCondition !== $this->newCondition) {
+            $changes[] = "Kondisi: {$oldCondition} -> {$this->newCondition}";
+        }
+        if ($oldState !== $this->newItemState) {
+            $changes[] = "Status: {$oldState} -> {$this->newItemState}";
+        }
+
+        $logNote = '';
+        if (! empty($changes) || $this->conditionRemarks) {
+            $changeStr = ! empty($changes) ? implode(', ', $changes) : 'Pembaruan status';
+            $rem = $this->conditionRemarks ? " - {$this->conditionRemarks}" : '';
+            $logNote = "[{$date}] {$changeStr}{$rem}";
+        }
+
+        $newNotes = trim(($asset->notes ? $asset->notes."\n" : '').$logNote);
+
+        $asset->update([
+            'condition' => $this->newCondition,
+            'item_state' => $this->newItemState,
+            'notes' => $newNotes ?: $asset->notes,
+        ]);
+
+        $this->closeUpdateCondition();
+        session()->flash('success', "Kondisi & status aset {$asset->name} kode {$asset->code} berhasil diperbarui.");
+    }
+
+    public function exportAssets()
+    {
+        $filename = 'Database_Asset_CBM_'.date('Ymd_His').'.xlsx';
+
+        return Excel::download(new AssetsExport(
+            search: $this->search,
+            categoryFilter: $this->categoryFilter,
+            stationFilter: $this->stationFilter,
+            userTypeFilter: $this->userTypeFilter,
+            conditionFilter: $this->conditionFilter,
+            itemStateFilter: $this->itemStateFilter
+        ), $filename);
+    }
+
+    public function downloadAssetTemplate()
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $filename = 'Template_Import_Asset_CBM.xlsx';
+
+        return Excel::download(new AssetTemplateExport, $filename);
+    }
+
+    public function downloadRequestTemplate()
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $filename = 'Template_Import_Pengajuan_Asset_General.xlsx';
+
+        return Excel::download(new AssetRequestTemplateExport, $filename);
+    }
+
+    public function openMaintenanceModal(int $assetId): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $asset = Asset::findOrFail($assetId);
+        $this->maintenanceAssetId = $asset->id;
+        $this->mConditionBefore = $asset->condition ?? 'GOOD';
+        $this->mConditionAfter = 'UNDER REPAIR';
+        $this->issueDescription = '';
+        $this->actionTaken = '';
+        $this->technicianVendor = '';
+        $this->reporterName = auth()->user()?->name ?? $asset->pic_name ?? '';
+        $this->startedAt = now()->format('Y-m-d');
+        $this->completedAt = null;
+        $this->maintenanceStatus = 'IN_PROGRESS';
+        $this->maintenanceCost = null;
+        $this->isMaintenanceModalOpen = true;
+    }
+
+    public function closeMaintenanceModal(): void
+    {
+        $this->isMaintenanceModalOpen = false;
+        $this->maintenanceAssetId = null;
+    }
+
+    public function saveMaintenance(): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $this->validate([
+            'issueDescription' => 'required|string|min:5|max:1000',
+            'mConditionAfter' => 'required|in:GOOD,UNDER REPAIR,BAD,LOST',
+            'maintenanceStatus' => 'required|in:IN_PROGRESS,COMPLETED,WAITING_PARTS,CANCELLED',
+        ]);
+
+        $asset = Asset::findOrFail($this->maintenanceAssetId);
+        $ticketNo = 'MT-'.date('Y').'-'.str_pad((string) (AssetMaintenanceLog::count() + 1), 4, '0', STR_PAD_LEFT);
+
+        AssetMaintenanceLog::create([
+            'asset_id' => $asset->id,
+            'reported_by_id' => auth()->id(),
+            'ticket_no' => $ticketNo,
+            'reporter_name' => $this->reporterName ?: auth()->user()->name,
+            'maintenance_type' => $this->maintenanceType,
+            'condition_before' => $this->mConditionBefore,
+            'condition_after' => $this->mConditionAfter,
+            'issue_description' => $this->issueDescription,
+            'action_taken' => $this->actionTaken,
+            'technician_vendor' => $this->technicianVendor,
+            'cost' => $this->maintenanceCost ?? 0,
+            'started_at' => $this->startedAt ?: now()->toDateString(),
+            'completed_at' => $this->maintenanceStatus === 'COMPLETED' ? ($this->completedAt ?: now()->toDateString()) : null,
+            'status' => $this->maintenanceStatus,
+        ]);
+
+        $date = now()->format('d/m/Y H:i');
+        $logNote = "[{$date}] Servis {$ticketNo} {$this->maintenanceStatus}: {$this->issueDescription}";
+        $newNotes = trim(($asset->notes ? $asset->notes."\n" : '').$logNote);
+
+        $asset->update([
+            'condition' => $this->mConditionAfter,
+            'notes' => $newNotes,
+        ]);
+
+        session()->flash('success', "Tiket servis {$ticketNo} dicatat & kondisi {$asset->name} diperbarui.");
+        $this->closeMaintenanceModal();
+    }
+
+    public function openSticker(int $assetId): void
+    {
+        $this->stickerAssetId = $assetId;
+        $this->isStickerModalOpen = true;
+    }
+
+    public function closeSticker(): void
+    {
+        $this->isStickerModalOpen = false;
+        $this->stickerAssetId = null;
+    }
+
+    public function openBast(int $assignmentId): void
+    {
+        $this->bastAssignmentId = $assignmentId;
+        $this->isBastModalOpen = true;
+    }
+
+    public function closeBast(): void
+    {
+        $this->isBastModalOpen = false;
+        $this->bastAssignmentId = null;
+    }
+
+    public function openScanner(): void
+    {
+        $this->isScannerOpen = true;
+    }
+
+    public function closeScanner(): void
+    {
+        $this->isScannerOpen = false;
+    }
+
+    public function scanCode(string $code): void
+    {
+        $code = trim($code);
+        if (empty($code)) {
+            return;
+        }
+
+        $this->isScannerOpen = false;
+
+        // If code is a full URL, e.g. https://.../assets/track/AST-2025-0001
+        if (preg_match('~/assets/track/([^/?#]+)~', $code, $matches)) {
+            $code = urldecode($matches[1]);
+        }
+
+        // 1. Search in Assets by code or barcode
+        $asset = Asset::where('code', $code)
+            ->orWhere('barcode', $code)
+            ->first();
+
+        if ($asset) {
+            $this->isDetailOpen = true;
+            $this->detailAssetId = $asset->id;
+            session()->flash('success', "Aset \"{$asset->name}\" kode {$asset->code} berhasil dipindai.");
+
+            return;
+        }
+
+        // 2. Search in Asset Requests by request_no or barcode
+        $request = AssetRequest::where('request_no', $code)
+            ->orWhere('barcode', $code)
+            ->first();
+
+        if ($request) {
+            $this->isRequestDetailOpen = true;
+            $this->detailRequestId = $request->id;
+            session()->flash('success', "Pengajuan \"{$request->title}\" nomor {$request->request_no} berhasil dipindai.");
+
+            return;
+        }
+
+        session()->flash('error', "Kode aset \"{$code}\" tidak ditemukan dalam sistem inventaris.");
+    }
+
+    public function resetFilters(): void
+    {
+        $this->search = '';
+        $this->categoryFilter = '';
+        $this->conditionFilter = '';
+        $this->itemStateFilter = '';
+        $this->userTypeFilter = '';
+        $this->stationFilter = '';
+        $this->resetPage('assets_page');
+    }
+
+    public function resetRequestFilters(): void
+    {
+        $this->requestSearch = '';
+        $this->requestStatusFilter = '';
+        $this->requestUserTypeFilter = '';
+        $this->resetPage('requests_page');
+    }
+
+    public function quickFilterCondition(string $condition): void
+    {
+        $this->conditionFilter = ($this->conditionFilter === $condition) ? '' : $condition;
+        $this->resetPage('assets_page');
+    }
+
+    public function quickFilterState(string $state): void
+    {
+        $this->itemStateFilter = ($this->itemStateFilter === $state) ? '' : $state;
+        $this->resetPage('assets_page');
+    }
+
+    public function quickFilterUserType(string $userType): void
+    {
+        $this->userTypeFilter = ($this->userTypeFilter === $userType) ? '' : $userType;
+        $this->resetPage('assets_page');
+    }
+
+    public function quickFilterRequestStatus(string $status): void
+    {
+        $this->requestStatusFilter = ($this->requestStatusFilter === $status) ? '' : $status;
+        $this->resetPage('requests_page');
+    }
+
+    public function openImportAsset(): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $this->assetUploadFile = null;
+        $this->isImportAssetOpen = true;
+    }
+
+    public function closeImportAsset(): void
+    {
+        $this->isImportAssetOpen = false;
+        $this->assetUploadFile = null;
+    }
+
+    public function processImportAsset(): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $this->validate([
+            'assetUploadFile' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:15360'],
+        ]);
+
+        $path = $this->assetUploadFile->getRealPath();
+        $spreadsheet = IOFactory::load($path);
+        $sheet = $spreadsheet->getActiveSheet();
+        $highestRow = $sheet->getHighestRow();
+
+        $imported = 0;
+        for ($r = 2; $r <= $highestRow; $r++) {
+            $ts = $sheet->getCell('A'.$r)->getValue();
+            $name = trim((string) $sheet->getCell('B'.$r)->getValue());
+            $idNum = trim((string) $sheet->getCell('C'.$r)->getValue());
+            $assetName = trim((string) $sheet->getCell('D'.$r)->getValue());
+            $barcode = trim((string) $sheet->getCell('E'.$r)->getValue());
+            $year = trim((string) $sheet->getCell('F'.$r)->getValue());
+            $roomName = trim((string) $sheet->getCell('G'.$r)->getValue());
+            $roomCode = trim((string) $sheet->getCell('H'.$r)->getValue());
+            $color = trim((string) $sheet->getCell('I'.$r)->getValue());
+            $brand = trim((string) $sheet->getCell('J'.$r)->getValue());
+            $userType = trim((string) $sheet->getCell('K'.$r)->getValue());
+            $type = trim((string) $sheet->getCell('L'.$r)->getValue());
+
+            if (empty($assetName) && empty($barcode)) {
+                continue;
+            }
+
+            $code = ! empty($barcode) && $barcode !== '-' ? $barcode : 'AST-'.($year ?: '2025').'-'.str_pad((string) $r, 4, '0', STR_PAD_LEFT);
+            $acquiredAt = is_numeric($ts) ? Date::excelToDateTimeObject($ts)->format('Y-m-d') : ($year ? "{$year}-01-01" : null);
+
+            Asset::updateOrCreate(
+                ['code' => $code],
+                [
+                    'barcode' => ! empty($barcode) && $barcode !== '-' ? $barcode : $code,
+                    'name' => $assetName ?: 'ASSET LAINNYA',
+                    'type' => $type !== 'NO' && $type !== '-' ? $type : null,
+                    'brand' => $brand !== 'NO' && $brand !== '-' ? $brand : null,
+                    'color' => $color !== 'NO' && $color !== '-' ? $color : null,
+                    'year' => $year ?: null,
+                    'user_type' => strtoupper($userType) === 'PUBLIC' ? 'PUBLIC' : 'PERSONAL',
+                    'pic_name' => $name ?: null,
+                    'pic_id_number' => $idNum ?: null,
+                    'room_name' => $roomName ?: null,
+                    'room_code' => $roomCode ?: null,
+                    'category' => 'IT',
+                    'item_state' => 'NEW',
+                    'condition' => 'GOOD',
+                    'station' => 'CGK',
+                    'qty_total' => 1,
+                    'unit' => 'unit',
+                    'acquired_at' => $acquiredAt,
+                ]
+            );
+            $imported++;
+        }
+
+        $this->isImportAssetOpen = false;
+        $this->assetUploadFile = null;
+        session()->flash('success', "Berhasil mengimpor {$imported} baris data inventaris aset.");
+    }
+
+    // ==========================================
+    // TAB 2 METHODS: PENGAJUAN ASET GENERAL
+    // ==========================================
+    public function openCreateRequest(): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $this->resetRequestForm();
+        $this->isRequestOpen = true;
+    }
+
+    public function closeRequest(): void
+    {
+        $this->isRequestOpen = false;
+        $this->resetRequestForm();
+    }
+
+    public function editRequest(int $id): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $req = AssetRequest::findOrFail($id);
+
+        $this->requestId = $req->id;
+        $this->req_no = $req->request_no;
+        $this->req_date = $req->request_date?->format('Y-m-d\TH:i');
+        $this->req_requester_name = $req->requester_name;
+        $this->req_requester_id = $req->requester_id_number;
+        $this->req_title = $req->title;
+        $this->req_item_type = $req->item_type;
+        $this->req_category = $req->category ?? 'GENERAL';
+        $this->req_brand = $req->brand;
+        $this->req_color = $req->color;
+        $this->req_year = $req->year;
+        $this->req_room_name = $req->room_name;
+        $this->req_room_code = $req->room_code;
+        $this->req_user_type = $req->user_type ?? 'PUBLIC';
+        $this->req_status = $req->status ?? 'PROSES PENGAJUAN';
+        $this->req_remarks = $req->remarks;
+
+        $this->isRequestOpen = true;
+    }
+
+    public function saveRequest(): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+
+        $this->validate([
+            'req_title' => ['required', 'string', 'max:500'],
+            'req_status' => ['required', 'string', 'max:50'],
+        ]);
+
+        $reqNo = $this->req_no ?: 'REQ-'.date('Ym').'-'.str_pad((string) (AssetRequest::count() + 1), 4, '0', STR_PAD_LEFT);
+
+        $req = AssetRequest::updateOrCreate(
+            ['id' => $this->requestId],
+            [
+                'request_no' => $reqNo,
+                'request_date' => $this->req_date ?: now(),
+                'requester_name' => $this->req_requester_name,
+                'requester_id_number' => $this->req_requester_id,
+                'title' => $this->req_title,
+                'item_type' => $this->req_item_type,
+                'category' => $this->req_category ?: 'GENERAL',
+                'brand' => $this->req_brand,
+                'color' => $this->req_color,
+                'year' => $this->req_year ?: date('Y'),
+                'room_name' => $this->req_room_name,
+                'room_code' => $this->req_room_code,
+                'user_type' => $this->req_user_type ?: 'PUBLIC',
+                'status' => $this->req_status,
+                'remarks' => $this->req_remarks,
+            ]
+        );
+
+        $this->isRequestOpen = false;
+        $this->resetRequestForm();
+        session()->flash('success', "Pengajuan {$req->request_no} berhasil disimpan.");
+    }
+
+    public function deleteRequest(int $id): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $req = AssetRequest::findOrFail($id);
+        $reqNo = $req->request_no;
+        $req->delete();
+        session()->flash('success', "Pengajuan {$reqNo} berhasil dihapus.");
+    }
+
+    public function showRequestDetail(int $id): void
+    {
+        $this->detailRequestId = $id;
+        $this->isRequestDetailOpen = true;
+    }
+
+    public function closeRequestDetail(): void
+    {
+        $this->detailRequestId = null;
+        $this->isRequestDetailOpen = false;
+    }
+
+    /**
+     * Konversi pengajuan yang sudah diterima menjadi data aset aktif di Database Aset.
+     */
+    public function convertToActiveAsset(int $id): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $req = AssetRequest::findOrFail($id);
+
+        if ($req->converted_asset_id) {
+            session()->flash('error', 'Pengajuan ini sudah pernah didaftarkan ke Database Aset.');
+
+            return;
+        }
+
+        $code = 'AST-'.($req->year ?: date('Y')).'-'.str_pad((string) (Asset::count() + 1), 4, '0', STR_PAD_LEFT);
+
+        $asset = Asset::create([
+            'code' => $code,
+            'barcode' => $req->request_no ?: $code,
+            'name' => $req->title,
+            'type' => $req->item_type,
+            'brand' => $req->brand,
+            'color' => $req->color,
+            'year' => $req->year ?: date('Y'),
+            'user_type' => $req->user_type,
+            'pic_name' => $req->requester_name,
+            'pic_id_number' => $req->requester_id_number,
+            'room_name' => $req->room_name,
+            'room_code' => $req->room_code,
+            'category' => $req->category === 'IT' ? 'IT' : 'GENERAL',
+            'item_state' => 'NEW',
+            'condition' => 'GOOD',
+            'station' => 'CGK',
+            'qty_total' => 1,
+            'unit' => 'unit',
+            'acquired_at' => now()->toDateString(),
+            'notes' => 'Didaftarkan dari pengajuan: '.$req->request_no.', '.$req->remarks,
+        ]);
+
+        $req->update([
+            'converted_asset_id' => $asset->id,
+            'status' => 'SUDAH DITERIMA',
+        ]);
+
+        session()->flash('success', "Berhasil mendaftarkan aset baru {$asset->name} kode {$asset->code} dari pengajuan {$req->request_no}!");
+    }
+
+    public function exportRequests()
+    {
+        $filename = 'Pengajuan_Asset_General_CBM_'.date('Ymd_His').'.xlsx';
+
+        return Excel::download(new AssetRequestsExport(
+            search: $this->requestSearch,
+            statusFilter: $this->requestStatusFilter,
+            userTypeFilter: $this->requestUserTypeFilter
+        ), $filename);
+    }
+
+    public function openImportRequest(): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $this->requestUploadFile = null;
+        $this->isImportRequestOpen = true;
+    }
+
+    public function closeImportRequest(): void
+    {
+        $this->isImportRequestOpen = false;
+        $this->requestUploadFile = null;
+    }
+
+    public function processImportRequest(): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+        $this->validate([
+            'requestUploadFile' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:15360'],
+        ]);
+
+        $path = $this->requestUploadFile->getRealPath();
+        $spreadsheet = IOFactory::load($path);
+        $sheet = $spreadsheet->getActiveSheet();
+        $highestRow = $sheet->getHighestRow();
+
+        $imported = 0;
+        for ($r = 2; $r <= $highestRow; $r++) {
+            $no = $sheet->getCell('A'.$r)->getValue();
+            $ts = $sheet->getCell('B'.$r)->getValue();
+            $name = trim((string) $sheet->getCell('C'.$r)->getValue());
+            $idNum = trim((string) $sheet->getCell('D'.$r)->getValue());
+            $assetName = trim((string) $sheet->getCell('E'.$r)->getValue());
+            $barcode = trim((string) $sheet->getCell('F'.$r)->getValue());
+            $barcode = ltrim($barcode, "'");
+            $rawYear = trim((string) $sheet->getCell('G'.$r)->getValue());
+            $year = preg_match('/^\d{4}$/', $rawYear) ? $rawYear : '2026';
+            $roomName = trim((string) $sheet->getCell('H'.$r)->getValue());
+            $roomCode = trim((string) $sheet->getCell('I'.$r)->getValue());
+            $color = trim((string) $sheet->getCell('J'.$r)->getValue());
+            $brand = trim((string) $sheet->getCell('K'.$r)->getValue());
+            $userType = trim((string) $sheet->getCell('L'.$r)->getValue());
+            $type = trim((string) $sheet->getCell('M'.$r)->getValue());
+            $remarks = trim((string) $sheet->getCell('N'.$r)->getValue());
+
+            if (empty($assetName) && empty($type)) {
+                continue;
+            }
+
+            $reqNo = ! empty($barcode) && $barcode !== '-' ? $barcode : 'REQ-'.$year.'-'.str_pad((string) $no, 3, '0', STR_PAD_LEFT);
+            $reqDate = is_numeric($ts) ? Date::excelToDateTimeObject($ts)->format('Y-m-d H:i:s') : "{$year}-01-01 00:00:00";
+
+            $status = 'PROSES PENGAJUAN';
+            $upperRem = strtoupper($remarks);
+            if (str_contains($upperRem, 'SUDAH DITERIMA') && ! str_contains($upperRem, 'BELUM')) {
+                $status = 'SUDAH DITERIMA';
+            } elseif (str_contains($upperRem, 'BELUM') || str_contains($upperRem, 'SEBAGIAN')) {
+                $status = 'SEBAGIAN DITERIMA';
+            }
+
+            AssetRequest::updateOrCreate(
+                [
+                    'request_no' => $reqNo,
+                    'title' => $assetName ?: $type,
+                ],
+                [
+                    'request_date' => $reqDate,
+                    'requester_name' => $name ?: null,
+                    'requester_id_number' => $idNum ?: null,
+                    'item_type' => $type ?: null,
+                    'category' => 'GENERAL',
+                    'brand' => $brand !== '-' && $brand !== 'NO' ? $brand : null,
+                    'color' => $color !== '-' && $color !== 'NO' ? $color : null,
+                    'year' => $year,
+                    'room_name' => $roomName ?: null,
+                    'room_code' => $roomCode ?: null,
+                    'user_type' => strtoupper($userType) === 'PERSONAL' || strtoupper($userType) === 'PERSONEL' ? 'PERSONAL' : 'PUBLIC',
+                    'status' => $status,
+                    'remarks' => $remarks ?: null,
+                ]
+            );
+            $imported++;
+        }
+
+        $this->isImportRequestOpen = false;
+        $this->requestUploadFile = null;
+        session()->flash('success', "Berhasil mengimpor {$imported} baris data pengajuan aset general.");
+    }
+
+    // ==========================================
+    // LENDING / ASSIGNMENT METHODS (EXISTING)
+    // ==========================================
     public function openLend(int $id): void
     {
         abort_unless(auth()->user()->can('asset.assign'), 403);
-        $asset = $this->scoped()->findOrFail($id);
-        if ($asset->unitsAvailable() < 1) {
-            $this->dispatch('notify', ['icon' => 'warning', 'message' => 'Tidak ada unit yang tersedia untuk dipinjamkan.']);
-
-            return;
-        }
-        $this->reset(['employeeSearch', 'employeeId', 'holderStation', 'dueBack', 'lendNotes']);
+        $this->lendAssetId = $id;
         $this->holderType = 'employee';
+        $this->employeeSearch = '';
+        $this->employeeId = null;
+        $this->holderStation = auth()->user()->station ?? null;
         $this->lendQty = 1;
-        $this->lendAssetId = $asset->id;
+        $this->dueBack = null;
+        $this->lendNotes = null;
         $this->lendOpen = true;
-        $this->resetErrorBag();
+    }
+
+    public function closeLend(): void
+    {
+        $this->lendOpen = false;
+        $this->lendAssetId = null;
     }
 
     public function chooseEmployee(int $id): void
     {
-        $e = Employee::findOrFail($id);
-        $this->employeeId = $e->id;
-        $this->employeeSearch = $e->name.' ('.$e->nik.')';
+        $e = Employee::find($id);
+        if ($e) {
+            $this->employeeId = $e->id;
+            $this->employeeSearch = "{$e->name} {$e->nik}";
+        }
     }
 
     public function lend(): void
     {
         abort_unless(auth()->user()->can('asset.assign'), 403);
         $asset = $this->scoped()->findOrFail($this->lendAssetId);
-        $available = $asset->unitsAvailable();
 
         $this->validate([
-            'holderType' => ['required', Rule::in(['employee', 'station'])],
-            'employeeId' => [$this->holderType === 'employee' ? 'required' : 'nullable', 'integer', 'exists:employees,id'],
-            'holderStation' => [$this->holderType === 'station' ? 'required' : 'nullable', 'string', 'max:10'],
-            'lendQty' => ['required', 'integer', 'min:1', 'max:'.max(1, $available)],
-            'dueBack' => ['nullable', 'date', 'after_or_equal:today'],
-            'lendNotes' => ['nullable', 'string', 'max:255'],
-        ], ['employeeId.required' => 'Pilih karyawan dari daftar.', 'lendQty.max' => "Hanya {$available} unit yang tersedia."], ['lendQty' => 'jumlah']);
-
-        $employee = $this->holderType === 'employee' ? Employee::find($this->employeeId) : null;
-        AssetAssignment::create([
-            'asset_id' => $asset->id, 'holder_type' => $this->holderType, 'employee_id' => $employee?->id,
-            'holder_name' => $employee?->name ?? strtoupper((string) $this->holderStation),
-            'qty' => $this->lendQty, 'assigned_at' => now()->toDateString(), 'due_back' => $this->dueBack ?: null,
-            'assigned_by' => auth()->id(), 'notes' => $this->lendNotes ?: null,
+            'holderType' => ['required', 'in:employee,station'],
+            'employeeId' => [Rule::requiredIf($this->holderType === 'employee'), 'nullable', 'exists:employees,id'],
+            'holderStation' => [Rule::requiredIf($this->holderType === 'station'), 'nullable', 'string', 'max:10'],
+            'lendQty' => ['required', 'integer', 'min:1', 'max:'.max(1, $asset->unitsAvailable())],
+            'dueBack' => ['nullable', 'date'],
         ]);
 
-        $this->lendOpen = false;
-        $this->historyAssetId = $asset->id;
-        $this->dispatch('notify', ['icon' => 'success', 'message' => "{$this->lendQty} {$asset->unit} {$asset->name} dipinjamkan."]);
-    }
+        $holderName = null;
+        if ($this->holderType === 'employee') {
+            $emp = Employee::find($this->employeeId);
+            $holderName = $emp?->name;
+        } else {
+            $holderName = 'Station '.strtoupper((string) $this->holderStation);
+        }
 
-    public function closeLend(): void
-    {
-        $this->lendOpen = false;
+        AssetAssignment::create([
+            'asset_id' => $asset->id,
+            'holder_type' => $this->holderType,
+            'employee_id' => $this->holderType === 'employee' ? $this->employeeId : null,
+            'holder_name' => $holderName,
+            'qty' => $this->lendQty,
+            'assigned_at' => now()->toDateString(),
+            'due_back' => $this->dueBack ?: null,
+            'assigned_by' => auth()->id(),
+            'notes' => $this->lendNotes,
+        ]);
+
+        $this->closeLend();
+        $this->historyAssetId = $asset->id;
+        session()->flash('success', "Aset berhasil diserahkan ke {$holderName}.");
     }
 
     public function giveBack(int $assignmentId): void
     {
         abort_unless(auth()->user()->can('asset.assign'), 403);
         $a = AssetAssignment::whereNull('returned_at')->findOrFail($assignmentId);
-        $this->scoped()->findOrFail($a->asset_id);   // only assets inside the user's scope
-
+        $this->scoped()->findOrFail($a->asset_id);
         $a->update(['returned_at' => now()->toDateString()]);
-        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Asset dikembalikan.']);
+        session()->flash('success', 'Aset telah dikembalikan.');
     }
 
     public function showHistory(?int $id): void
     {
-        $this->historyAssetId = $this->historyAssetId === $id ? null : $id;
+        $this->historyAssetId = $id === $this->historyAssetId ? null : $id;
+    }
+
+    private function resetAssetForm(): void
+    {
+        $this->assetId = null;
+        $this->code = '';
+        $this->barcode = null;
+        $this->name = '';
+        $this->type = null;
+        $this->brand = null;
+        $this->color = null;
+        $this->year = date('Y');
+        $this->user_type = 'PERSONAL';
+        $this->pic_name = null;
+        $this->pic_id_number = null;
+        $this->room_name = null;
+        $this->room_code = null;
+        $this->category = 'IT';
+        $this->item_state = 'NEW';
+        $this->condition = 'GOOD';
+        $this->station = auth()->user()->station ?? 'CGK';
+        $this->division_id = auth()->user()->division_id ?? null;
+        $this->qty_total = 1;
+        $this->unit = 'unit';
+        $this->serial_no = null;
+        $this->acquired_at = null;
+        $this->notes = null;
+    }
+
+    private function resetRequestForm(): void
+    {
+        $this->requestId = null;
+        $this->req_no = null;
+        $this->req_date = now()->format('Y-m-d\TH:i');
+        $this->req_requester_name = auth()->user()->name ?? null;
+        $this->req_requester_id = auth()->user()->nik ?? null;
+        $this->req_title = '';
+        $this->req_item_type = null;
+        $this->req_category = 'GENERAL';
+        $this->req_brand = null;
+        $this->req_color = null;
+        $this->req_year = date('Y');
+        $this->req_room_name = null;
+        $this->req_room_code = null;
+        $this->req_user_type = 'PUBLIC';
+        $this->req_status = 'PROSES PENGAJUAN';
+        $this->req_remarks = null;
     }
 
     public function render()
     {
-        $master = app(MasterSettings::class);
-        $query = $this->scoped()
-            ->when($this->search !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', "%{$this->search}%")->orWhere('code', 'like', "%{$this->search}%")->orWhere('serial_no', 'like', "%{$this->search}%")))
-            ->when($this->category !== '', fn ($q) => $q->where('category', $this->category))
-            ->when($this->stationFilter !== '', fn ($q) => $q->where('station', $this->stationFilter))
-            ->orderBy('name');
+        $user = auth()->user();
+        $seesAll = $this->seesAll();
 
-        $inUse = AssetAssignment::whereNull('returned_at')->selectRaw('asset_id, SUM(qty) as n')->groupBy('asset_id')->pluck('n', 'asset_id');
-        $all = $this->scoped()->get();
-        $lendable = $master->lendableConditions();
-        $summary = [
-            'types' => $all->count(),
-            'units' => (int) $all->sum('qty_total'),
-            'in_use' => (int) $all->sum(fn ($a) => (int) ($inUse[$a->id] ?? 0)),
-            'available' => (int) $all->sum(fn ($a) => $a->unitsAvailable((int) ($inUse[$a->id] ?? 0))),
-            'unfit' => (int) $all->filter(fn ($a) => ! in_array($a->condition, $lendable, true))->sum('qty_total'),
-        ];
-
-        $byStation = $all->groupBy(fn ($x) => $x->station ?: '-')->map(fn ($g, $sta) => [
-            'station' => $sta, 'types' => $g->count(), 'units' => (int) $g->sum('qty_total'),
-            'in_use' => (int) $g->sum(fn ($x) => (int) ($inUse[$x->id] ?? 0)),
-            'available' => (int) $g->sum(fn ($x) => $x->unitsAvailable((int) ($inUse[$x->id] ?? 0))),
-            'unfit' => (int) $g->filter(fn ($x) => ! in_array($x->condition, $lendable, true))->sum('qty_total'),
-        ])->sortBy('station')->values();
-
-        if ($this->onlyAvailable) {
-            $ids = $all->filter(fn ($a) => $a->unitsAvailable((int) ($inUse[$a->id] ?? 0)) > 0)->pluck('id');
-            $query->whereIn('id', $ids);
+        // Query Tab 1: Assets
+        $assetQuery = $this->scoped();
+        if ($this->search) {
+            $s = trim($this->search);
+            $assetQuery->where(function ($q) use ($s) {
+                $q->where('code', 'like', "%{$s}%")
+                    ->orWhere('barcode', 'like', "%{$s}%")
+                    ->orWhere('name', 'like', "%{$s}%")
+                    ->orWhere('type', 'like', "%{$s}%")
+                    ->orWhere('brand', 'like', "%{$s}%")
+                    ->orWhere('pic_name', 'like', "%{$s}%")
+                    ->orWhere('pic_id_number', 'like', "%{$s}%")
+                    ->orWhere('room_name', 'like', "%{$s}%")
+                    ->orWhere('room_code', 'like', "%{$s}%")
+                    ->orWhere('serial_no', 'like', "%{$s}%");
+            });
+        }
+        if ($this->categoryFilter) {
+            $assetQuery->where('category', $this->categoryFilter);
+        }
+        if ($this->conditionFilter) {
+            $assetQuery->where('condition', $this->conditionFilter);
+        }
+        if ($this->itemStateFilter) {
+            $assetQuery->where('item_state', $this->itemStateFilter);
+        }
+        if ($this->userTypeFilter) {
+            $assetQuery->where('user_type', $this->userTypeFilter);
+        }
+        if ($this->stationFilter) {
+            $assetQuery->where('station', $this->stationFilter);
         }
 
-        $employees = $this->lendOpen && $this->holderType === 'employee' && strlen($this->employeeSearch) >= 2 && ! $this->employeeId
-            ? Employee::where('status', 'Aktif')->where(fn ($q) => $q->where('name', 'like', "%{$this->employeeSearch}%")->orWhere('nik', 'like', "%{$this->employeeSearch}%"))->orderBy('name')->limit(8)->get()
-            : collect();
+        $assets = $assetQuery->orderByDesc('id')->paginate(15, ['*'], 'assets_page');
 
-        $history = $this->historyAssetId ? AssetAssignment::with('employee')->where('asset_id', $this->historyAssetId)->orderByRaw('returned_at is not null')->orderByDesc('assigned_at')->limit(50)->get() : collect();
+        // Query Tab 2: Requests
+        $requestQuery = AssetRequest::query();
+        if ($this->requestSearch) {
+            $rs = trim($this->requestSearch);
+            $requestQuery->where(function ($q) use ($rs) {
+                $q->where('request_no', 'like', "%{$rs}%")
+                    ->orWhere('title', 'like', "%{$rs}%")
+                    ->orWhere('item_type', 'like', "%{$rs}%")
+                    ->orWhere('requester_name', 'like', "%{$rs}%")
+                    ->orWhere('requester_id_number', 'like', "%{$rs}%")
+                    ->orWhere('room_name', 'like', "%{$rs}%")
+                    ->orWhere('remarks', 'like', "%{$rs}%");
+            });
+        }
+        if ($this->requestStatusFilter) {
+            $requestQuery->where('status', $this->requestStatusFilter);
+        }
+        if ($this->requestUserTypeFilter) {
+            $requestQuery->where('user_type', $this->requestUserTypeFilter);
+        }
+
+        $requests = $requestQuery->orderByDesc('id')->paginate(15, ['*'], 'requests_page');
+
+        // Summary KPI Metrics
+        $totalAssets = Asset::count();
+        $totalConditionGood = Asset::whereIn('condition', ['GOOD', 'BAIK'])->count();
+        $totalConditionRepair = Asset::whereIn('condition', ['UNDER REPAIR', 'PERBAIKAN'])->count();
+        $totalConditionBad = Asset::whereIn('condition', ['BAD', 'RUSAK', 'LOST', 'HILANG'])->count();
+        $totalStateNew = Asset::where('item_state', 'NEW')->count();
+        $totalStateSecond = Asset::where('item_state', 'SECOND')->count();
+        $totalPersonal = Asset::where('user_type', 'PERSONAL')->count();
+        $totalPublic = Asset::where('user_type', 'PUBLIC')->count();
+
+        $totalRequests = AssetRequest::count();
+        $totalReqDiterima = AssetRequest::where('status', 'SUDAH DITERIMA')->count();
+        $totalReqSebagian = AssetRequest::where('status', 'SEBAGIAN DITERIMA')->count();
+        $totalReqPending = AssetRequest::where('status', 'PROSES PENGAJUAN')->count();
+        $totalActiveLoans = AssetAssignment::whereNull('returned_at')->count();
+        $totalMaintenanceLogs = AssetMaintenanceLog::count();
+
+        // Detail asset
+        $detailAsset = $this->detailAssetId ? Asset::with(['assignments.employee', 'maintenanceLogs.reporter'])->find($this->detailAssetId) : null;
+        $detailQrSvg = $detailAsset ? QrCodeService::svg(route('assets.track', ['code' => $detailAsset->code]), 180, 2) : '';
+        $stickerAsset = $this->stickerAssetId ? Asset::find($this->stickerAssetId) : null;
+        $stickerQrSvg = $stickerAsset ? QrCodeService::svg(route('assets.track', ['code' => $stickerAsset->code]), 120, 1) : '';
+        $bastAssignment = $this->bastAssignmentId ? AssetAssignment::with(['asset', 'employee'])->find($this->bastAssignmentId) : null;
+        $detailRequest = $this->detailRequestId ? AssetRequest::find($this->detailRequestId) : null;
+
+        // Employee suggestions for lending
+        $employees = collect();
+        if ($this->lendOpen && $this->holderType === 'employee' && strlen($this->employeeSearch) >= 2) {
+            $employees = Employee::query()
+                ->where('name', 'like', "%{$this->employeeSearch}%")
+                ->orWhere('nik', 'like', "%{$this->employeeSearch}%")
+                ->limit(6)
+                ->get();
+        }
+
+        $settings = app(MasterSettings::class);
+        $categories = $settings->entries('asset_category');
+        $conditions = $settings->entries('asset_condition');
+        $lendable = $settings->lendableConditions();
+        $divisions = Division::orderBy('name')->get();
+        $stations = Asset::query()->whereNotNull('station')->distinct()->pluck('station')->filter()->values();
+
+        $history = $this->historyAssetId
+            ? AssetAssignment::with('employee')->where('asset_id', $this->historyAssetId)->orderByRaw('returned_at is not null')->orderByDesc('assigned_at')->limit(50)->get()
+            : collect();
+        $historyAsset = $this->historyAssetId ? Asset::find($this->historyAssetId) : null;
 
         return view('livewire.modules.assets.index', [
-            'assets' => $query->paginate(15),
-            'inUse' => $inUse,
-            'summary' => $summary,
-            'byStation' => $byStation,
-            'categories' => $master->entries('asset_category'),
-            'conditions' => $master->entries('asset_condition'),
-            'lendable' => $lendable,
-            'divisions' => Division::where('status', 'Aktif')->orderBy('name')->get(),
-            'stations' => Asset::query()->whereNotNull('station')->distinct()->orderBy('station')->pluck('station'),
+            'assets' => $assets,
+            'requests' => $requests,
+            'totalAssets' => $totalAssets,
+            'totalConditionGood' => $totalConditionGood,
+            'totalConditionRepair' => $totalConditionRepair,
+            'totalConditionBad' => $totalConditionBad,
+            'totalConditionBaik' => $totalConditionGood,
+            'totalConditionPerbaikan' => $totalConditionRepair + $totalConditionBad,
+            'totalStateNew' => $totalStateNew,
+            'totalStateSecond' => $totalStateSecond,
+            'totalPersonal' => $totalPersonal,
+            'totalPublic' => $totalPublic,
+            'totalRequests' => $totalRequests,
+            'totalReqDiterima' => $totalReqDiterima,
+            'totalReqSebagian' => $totalReqSebagian,
+            'totalReqPending' => $totalReqPending,
+            'totalActiveLoans' => $totalActiveLoans,
+            'totalMaintenanceLogs' => $totalMaintenanceLogs,
+            'detailAsset' => $detailAsset,
+            'detailQrSvg' => $detailQrSvg,
+            'stickerAsset' => $stickerAsset,
+            'stickerQrSvg' => $stickerQrSvg,
+            'bastAssignment' => $bastAssignment,
+            'detailRequest' => $detailRequest,
             'employees' => $employees,
+            'categories' => $categories,
+            'conditions' => $conditions,
+            'lendable' => $lendable,
+            'divisions' => $divisions,
+            'stations' => $stations,
             'history' => $history,
-            'historyAsset' => $this->historyAssetId ? Asset::find($this->historyAssetId) : null,
-            'lendAsset' => $this->lendAssetId ? Asset::find($this->lendAssetId) : null,
-            'canManage' => auth()->user()->can('asset.manage'),
-            'canAssign' => auth()->user()->can('asset.assign'),
-            'seesAll' => $this->seesAll(),
-        ])->layout('components.layouts.app', ['title' => 'Data Asset']);
+            'historyAsset' => $historyAsset,
+            'seesAll' => $seesAll,
+            'canManage' => $user->can('asset.manage'),
+            'canAssign' => $user->can('asset.assign'),
+        ])->layout('components.layouts.app', ['title' => 'Asset Data']);
     }
 }

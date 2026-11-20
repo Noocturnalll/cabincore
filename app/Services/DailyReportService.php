@@ -72,8 +72,8 @@ class DailyReportService
                 ->where('date', $date)
                 ->where('status', 'Closed')->count();
 
-            // 7. CML CLOSED (Created on this date, regardless of DJA, status closed)
-            $cmlClosed = CmlLog::where('kind', 'CML')->where('station', $station)
+            // 7. CML CLOSED (Created on this date, all CBM CML sub-types included)
+            $cmlClosed = CmlLog::where('station', $station)
                 ->whereDate('created_at', $date)
                 ->where('status', 'Closed')->count();
 

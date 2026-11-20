@@ -4,9 +4,16 @@
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-blue">Planner</div>
             <div class="mod-title">Daily Job Assignment</div>
-            <div class="mod-subtitle">Tugas terencana dari Google Sheets Planner yang menjadi dasar WO, DMI, NSRDI, dan CML.</div>
+            <div class="mod-subtitle">Monitoring dan sinkronisasi penugasan kerja harian.</div>
         </div>
-        <div class="mod-actions">
+        <div class="mod-actions" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+            <button type="button" wire:click="collectAndPushR01" wire:loading.attr="disabled" wire:target="collectAndPushR01" class="mod-btn-primary" style="background:#0d9488;border-color:#14b8a6;display:inline-flex;align-items:center;gap:.45rem;box-shadow:0 3px 10px rgba(13,148,136,.25);">
+                <span wire:loading.remove wire:target="collectAndPushR01" style="display:inline-flex;align-items:center;gap:.4rem;">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z" clip-rule="evenodd"/></svg>
+                    Collect &amp; Push R01
+                </span>
+                <span wire:loading wire:target="collectAndPushR01"><span class="cbm-spinner"></span> Memproses R01...</span>
+            </button>
             @if($activeTab === 'data')
                 <button type="button" wire:click="exportExcel" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="exportExcel">
                     <span wire:loading.remove wire:target="exportExcel">
@@ -22,16 +29,33 @@
     </div>
 
     <div class="cbm-seg" role="tablist" aria-label="Tampilan DJA">
-        <button type="button" role="tab" wire:click="setTab('data')" class="cbm-seg-btn {{ $activeTab === 'data' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'data' ? 'true' : 'false' }}">Data DJA</button>
+        <button type="button" role="tab" wire:click="setTab('data')" class="cbm-seg-btn {{ $activeTab === 'data' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'data' ? 'true' : 'false' }}">DJA Data</button>
         @if($canReview)
+            <button type="button" role="tab" wire:click="setTab('sortir')" class="cbm-seg-btn {{ $activeTab === 'sortir' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'sortir' ? 'true' : 'false' }}">
+                Sortir Checkbox (WO &amp; DMI) @if(($newSortirCounts['total'] ?? 0) > 0)<span class="cbm-tab-count" style="background:#0d9488;color:#fff;border-color:transparent;">{{ $newSortirCounts['total'] }}</span>@endif
+            </button>
             <button type="button" role="tab" wire:click="setTab('review')" class="cbm-seg-btn {{ $activeTab === 'review' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'review' ? 'true' : 'false' }}">
                 Review Sync @if($reviewCounts['review'] > 0)<span class="cbm-tab-count" style="background:#f59e0b;color:#fff;border-color:transparent;">{{ $reviewCounts['review'] }}</span>@endif
             </button>
         @endif
-        <button type="button" role="tab" wire:click="setTab('sync')" class="cbm-seg-btn {{ $activeTab === 'sync' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'sync' ? 'true' : 'false' }}">Import &amp; Sinkronisasi</button>
+        <button type="button" role="tab" wire:click="setTab('sync')" class="cbm-seg-btn {{ $activeTab === 'sync' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'sync' ? 'true' : 'false' }}">Import &amp; Sync</button>
     </div>
 
     <x-flash />
+
+    @if(($newSortirCounts['total'] ?? 0) > 0 && $canReview && $activeTab !== 'sortir')
+        <div role="alert" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;background:rgba(13,148,136,0.12);border:1px solid rgba(20,184,166,0.4);border-radius:.75rem;padding:.85rem 1.15rem;margin-bottom:1rem;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:.65rem;">
+                <span style="background:#0d9488;color:#fff;border-radius:999px;padding:.2rem .65rem;font-size:.78rem;font-weight:800;">BARU</span>
+                <span style="font-size:.875rem;color:var(--cbm-text);font-weight:600;">
+                    Terdapat <strong>{{ number_format($newSortirCounts['total']) }}</strong> baris deskripsi baru dari DJA R01 (WO: {{ $newSortirCounts['wo'] }}, DMI: {{ $newSortirCounts['dmi'] }}) yang belum disortir.
+                </span>
+            </div>
+            <button type="button" wire:click="setTab('sortir')" class="mod-btn-primary" style="background:#0d9488;border-color:#14b8a6;padding:.45rem .95rem;font-size:.8125rem;">
+                Buka Sortir Checkbox &rarr;
+            </button>
+        </div>
+    @endif
 
     @if($syncSetting->spreadsheet_id)
         @if($freshness['failed'])
@@ -62,7 +86,7 @@
     @if($activeTab === 'data')
         {{-- Summary --}}
         <div class="mod-stats">
-            <div class="mod-stat"><div class="mod-stat-label">Total tugas</div><div class="mod-stat-value">{{ number_format($stats['total']) }}</div><div class="mod-stat-sub">{{ ($search || $dateFilter) ? 'sesuai filter' : 'semua tanggal' }}</div></div>
+            <div class="mod-stat"><div class="mod-stat-label">Total Tasks</div><div class="mod-stat-value">{{ number_format($stats['total']) }}</div><div class="mod-stat-sub">{{ ($search || $dateFilter) ? 'sesuai filter' : 'semua tanggal' }}</div></div>
             <div class="mod-stat"><div class="mod-stat-label">Pesawat</div><div class="mod-stat-value">{{ number_format($stats['aircraft']) }}</div><div class="mod-stat-sub">registrasi unik</div></div>
             <div class="mod-stat"><div class="mod-stat-label">Station</div><div class="mod-stat-value">{{ number_format($stats['stations']) }}</div><div class="mod-stat-sub">station terlibat</div></div>
             <div class="mod-stat"><div class="mod-stat-label">Tanggal terbaru</div><div class="mod-stat-value">{{ $stats['latest'] ? \Carbon\Carbon::parse($stats['latest'])->format('d M Y') : '-' }}</div><div class="mod-stat-sub">data DJA terakhir</div></div>
@@ -101,13 +125,13 @@
                                     <input type="checkbox" wire:model.live="selectAllDjas" style="width:1.05rem;height:1.05rem;accent-color:var(--cbm-blue,#3b82f6);cursor:pointer;border-radius:.25rem;" title="Pilih Semua">
                                 </th>
                             @endif
-                            <th>TANGGAL</th>
+                            <th>DATE</th>
                             <th>REG A/C</th>
                             <th>TASK ID</th>
                             <th>JOB TYPE</th>
                             <th>STATION</th>
                             <th>DESKRIPSI</th>
-                            <th>LAPORAN TERKAIT</th>
+                            <th>RELATED REPORT</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -165,6 +189,186 @@
                 <div class="mod-pagination">{{ $rows->links('pagination::tailwind') }}</div>
             @endif
         </div>
+    @elseif($activeTab === 'sortir')
+        <div class="mod-hint" style="background:var(--cbm-nav-hover);color:var(--cbm-text-muted);border-color:var(--cbm-card-border);">
+            <strong>Sortir Checkbox Deskripsi (DJA WO &amp; DJA DMI):</strong> Centang baris berdasarkan <strong>Task Description / WO Description</strong> (untuk WO) atau <strong>DMI Description</strong> (untuk DMI) yang termasuk pekerjaan CBM, lalu klik <strong>Masukkan ke DJA CBM</strong>. Semua baris dengan deskripsi yang sama otomatis ikut tersortir dan diingat pada sync berikutnya.
+        </div>
+
+        <div class="mod-card mod-card-accent-blue">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;">
+                <div class="cbm-tabs" style="margin-bottom:0;">
+                    <button type="button" wire:click="setSortirKind('wo')" class="cbm-tab {{ $sortirKind === 'wo' ? 'active' : '' }}">
+                        DJA WO (Task &amp; WO Description) <span class="cbm-tab-count">{{ number_format($newSortirCounts['wo'] ?? 0) }}</span>
+                    </button>
+                    <button type="button" wire:click="setSortirKind('dmi')" class="cbm-tab {{ $sortirKind === 'dmi' ? 'active' : '' }}">
+                        DJA DMI (DMI Description) <span class="cbm-tab-count">{{ number_format($newSortirCounts['dmi'] ?? 0) }}</span>
+                    </button>
+                    <button type="button" wire:click="setSortirKind('unplanned_collect')" class="cbm-tab {{ $sortirKind === 'unplanned_collect' ? 'active' : '' }}">
+                        Collect Unplanned R01 (WO &amp; DMI) <span class="cbm-tab-count">{{ number_format($newSortirCounts['unplanned_collect'] ?? 0) }}</span>
+                    </button>
+                </div>
+
+                @if($sortirKind !== 'unplanned_collect')
+                    <div style="display:flex;gap:.35rem;flex-wrap:wrap;">
+                        @foreach(['pending' => 'Belum Disortir (Baru)', 'accepted' => 'CBM (Diterima)', 'rejected' => 'Bukan CBM (Ditolak)', 'all' => 'Semua'] as $sVal => $sLabel)
+                            <button type="button" wire:click="setSortirStatus('{{ $sVal }}')" class="mod-btn-outline" style="padding:.35rem .75rem;font-size:.78rem;{{ $sortirStatus === $sVal ? 'background:#0d9488;color:#fff;border-color:#0d9488;' : '' }}">
+                                {{ $sLabel }}
+                            </button>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
+            @if($sortirKind === 'unplanned_collect')
+                @if(count($selectedUnplannedCollect) > 0)
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;background:rgba(13,148,136,0.1);border:1px solid rgba(20,184,166,0.35);border-radius:.65rem;padding:.75rem 1rem;margin-bottom:1rem;flex-wrap:wrap;">
+                        <span style="font-weight:700;color:var(--cbm-text);font-size:.875rem;">
+                            {{ count($selectedUnplannedCollect) }} Unplanned WO/DMI dipilih untuk dikoleksi ke Laporan Harian
+                        </span>
+                        <button type="button" wire:click="collectSelectedUnplanned" class="mod-btn-primary" style="background:#0d9488;border-color:#14b8a6;padding:.45rem .95rem;font-size:.8125rem;">
+                            Koleksi ke Laporan Harian ({{ count($selectedUnplannedCollect) }})
+                        </button>
+                    </div>
+                @endif
+
+                <div class="mod-table-wrap">
+                    <table class="mod-table">
+                        <thead>
+                            <tr>
+                                <th style="width:2.75rem;text-align:center;">PILIH</th>
+                                <th>JENIS</th>
+                                <th>NO. DOC</th>
+                                <th>AC REG</th>
+                                <th>STATION</th>
+                                <th style="min-width:28rem;">DESKRIPSI PEKERJAAN</th>
+                                <th>STATUS</th>
+                                <th>TANGGAL</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($unplannedCollectRows as $uRow)
+                                <tr wire:key="ucol-{{ $uRow->token }}">
+                                    <td style="text-align:center;">
+                                        <input type="checkbox" wire:model.live="selectedUnplannedCollect" value="{{ $uRow->token }}" style="width:1.1rem;height:1.1rem;accent-color:#0d9488;cursor:pointer;">
+                                    </td>
+                                    <td><span class="mod-badge-progress">{{ $uRow->kind }}</span></td>
+                                    <td style="font-weight:700;">{{ $uRow->doc_no ?: '-' }}</td>
+                                    <td><div class="mod-aircraft-name">{{ $uRow->ac_reg ?: '-' }}</div></td>
+                                    <td>{{ $uRow->station ?: '-' }}</td>
+                                    <td style="white-space:normal;line-height:1.5;font-size:.875rem;">{{ $uRow->description ?: '-' }}</td>
+                                    <td><span class="mod-badge-closed">{{ $uRow->status ?: 'Closed' }}</span></td>
+                                    <td>{{ $uRow->date ?: '-' }}</td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="8">
+                                        <div class="mod-empty">
+                                            <div class="mod-empty-title">Semua data Unplanned WO &amp; DMI sudah dikoleksi</div>
+                                            <div class="mod-empty-sub">Data Unplanned WO &amp; DMI dari R01 yang belum dikoleksi akan muncul di sini.</div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                @if(count($selectedSortIds) > 0 && $canReview)
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;background:rgba(13,148,136,0.1);border:1px solid rgba(20,184,166,0.35);border-radius:.65rem;padding:.8rem 1rem;margin-bottom:1rem;flex-wrap:wrap;">
+                        <div style="display:flex;align-items:center;gap:.6rem;">
+                            <span style="font-weight:700;color:var(--cbm-text);font-size:.875rem;">
+                                <span style="background:#0d9488;color:#fff;border-radius:999px;padding:.15rem .65rem;font-size:.78rem;font-weight:800;">{{ count($selectedSortIds) }}</span>
+                                baris deskripsi dipilih
+                            </span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                            <button type="button" wire:click="$set('selectedSortIds', []); $set('selectAllSort', false)" class="mod-btn-outline" style="padding:.4rem .85rem;font-size:.8125rem;">
+                                Batal
+                            </button>
+                            <button type="button" wire:click="acceptSelectedSort" wire:loading.attr="disabled" style="display:inline-flex;align-items:center;gap:.4rem;padding:.45rem 1rem;font-size:.8125rem;background:#0d9488;color:#fff;border:none;border-radius:.5rem;cursor:pointer;font-weight:700;">
+                                <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" /></svg>
+                                Masukkan ke DJA CBM ({{ count($selectedSortIds) }})
+                            </button>
+                            <button type="button" wire:click="rejectSelectedSort" wire:loading.attr="disabled" style="display:inline-flex;align-items:center;gap:.4rem;padding:.45rem 1rem;font-size:.8125rem;background:#ef4444;color:#fff;border:none;border-radius:.5rem;cursor:pointer;font-weight:700;">
+                                <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
+                                Tandai Bukan CBM ({{ count($selectedSortIds) }})
+                            </button>
+                        </div>
+                    </div>
+                @endif
+
+                <x-log-toolbar :logs="$sortirRows" mode="none" :active="(bool) $search" placeholder="Filter teks deskripsi (Task Description / WO Description / DMI Description), No. Doc, ATA, atau Reg A/C..." />
+
+                <div class="mod-table-wrap">
+                    <table class="mod-table">
+                        <thead>
+                            <tr>
+                                @if($canReview)
+                                    <th style="width:2.75rem;text-align:center;">
+                                        <input type="checkbox" wire:model.live="selectAllSort" style="width:1.1rem;height:1.1rem;accent-color:#0d9488;cursor:pointer;border-radius:.25rem;" title="Pilih Semua">
+                                    </th>
+                                @endif
+                                <th style="width:6rem;">NO. DOC</th>
+                                <th style="width:6rem;">AC REG</th>
+                                <th style="min-width:34rem;">{{ $sortirKind === 'wo' ? 'TASK CARD DESCRIPTION & WO DESCRIPTION' : 'DMI DESCRIPTION' }}</th>
+                                <th style="width:8rem;">ATA / CAT</th>
+                                <th style="width:10rem;">STATUS SORTIR</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($sortirRows as $sRow)
+                                @php
+                                    $tcDesc = $sRow->payload['log']['task_card_description'] ?? null;
+                                    $tcCode = $sRow->payload['log']['task_card'] ?? ($sRow->payload['task_card'] ?? null);
+                                @endphp
+                                <tr wire:key="sortir-{{ $sRow->id }}">
+                                    @if($canReview)
+                                        <td style="text-align:center;vertical-align:top;padding-top:.85rem;">
+                                            <input type="checkbox" wire:model.live="selectedSortIds" value="{{ $sRow->id }}" style="width:1.15rem;height:1.15rem;accent-color:#0d9488;cursor:pointer;border-radius:.25rem;">
+                                        </td>
+                                    @endif
+                                    <td style="vertical-align:top;font-weight:700;white-space:nowrap;">{{ $sRow->task_id ?: '-' }}</td>
+                                    <td style="vertical-align:top;"><div class="mod-aircraft-name">{{ $sRow->aircraft_registration ?: '-' }}</div></td>
+                                    <td style="white-space:normal;line-height:1.55;font-size:.875rem;padding:.75rem 1rem;">
+                                        @if($tcDesc && $tcDesc !== $sRow->description)
+                                            <div style="font-weight:700;color:var(--cbm-text);margin-bottom:.25rem;">
+                                                @if($tcCode)<span style="color:#0d9488;font-family:monospace;">[{{ $tcCode }}]</span> @endif{{ $tcDesc }}
+                                            </div>
+                                        @endif
+                                        <div style="color:var(--cbm-text);font-weight:{{ $tcDesc ? '500' : '600' }};">{{ $sRow->description ?: '-' }}</div>
+                                    </td>
+                                    <td style="vertical-align:top;">
+                                        <div>{{ $sRow->ata ?: '-' }}</div>
+                                        @if($sRow->category)<div class="mod-aircraft-sub">{{ $sRow->category }}</div>@endif
+                                    </td>
+                                    <td style="vertical-align:top;">
+                                        @if($sRow->decision === 'accepted')
+                                            <span class="mod-badge-closed">CBM (DJA)</span>
+                                        @elseif($sRow->decision === 'rejected')
+                                            <span class="mod-badge-open">Bukan CBM</span>
+                                        @else
+                                            <span class="mod-badge-progress" style="background:rgba(245,158,11,.15);color:#fbbf24;">Belum Disortir</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="{{ $canReview ? 6 : 5 }}">
+                                        <div class="mod-empty">
+                                            <div class="mod-empty-title">Tidak ada baris deskripsi pada filter ini</div>
+                                            <div class="mod-empty-sub">Ubah filter status di kanan atas atau jalankan sinkronisasi DJA R01.</div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+                @if($sortirRows && $sortirRows->hasPages())
+                    <div class="mod-pagination">{{ $sortirRows->links('pagination::tailwind') }}</div>
+                @endif
+            @endif
+        </div>
     @elseif($activeTab === 'review')
         <div class="mod-hint" style="background:var(--cbm-nav-hover);color:var(--cbm-text-muted);border-color:var(--cbm-card-border);">
             Baris dari sheet planner yang <strong>tidak diterima otomatis</strong> ditampung di sini, tidak dibuang diam-diam.
@@ -216,7 +420,7 @@
                                     <input type="checkbox" wire:model.live="selectAllReviews" style="width:1.05rem;height:1.05rem;accent-color:var(--cbm-blue,#3b82f6);cursor:pointer;border-radius:.25rem;" title="Pilih Semua">
                                 </th>
                             @endif
-                            <th>JENIS</th><th>TASK ID</th><th>REG A/C</th><th>DESKRIPSI</th><th>ATA / KATEGORI</th><th>ALASAN SISTEM</th><th>TERAKHIR TERLIHAT</th><th style="text-align:right;">AKSI</th>
+                            <th>JENIS</th><th>TASK ID</th><th>REG A/C</th><th>DESKRIPSI</th><th>ATA / CATEGORY</th><th>ALASAN SISTEM</th><th>LAST SEEN</th><th style="text-align:right;">ACTION</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -317,7 +521,7 @@
                     <div style="width:2rem;height:2rem;border-radius:.5rem;background:rgba(59,130,246,0.12);display:flex;align-items:center;justify-content:center;color:#60a5fa;">
                         <svg xmlns="http://www.w3.org/2000/svg" style="width:1.2rem;height:1.2rem;" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" /></svg>
                     </div>
-                    <h3 style="font-size:1.05rem;font-weight:800;color:var(--cbm-text);">Import dari File Excel</h3>
+                    <h3 style="font-size:1.05rem;font-weight:800;color:var(--cbm-text);">Import from Excel</h3>
                 </div>
                 <p style="font-size:.8125rem;color:var(--cbm-text-muted);margin-bottom:1rem;line-height:1.5;">
                     Gunakan jika Google Sheets belum tersedia. Header kolom: <code>date, aircraft_registration, task_id, description, station</code>.

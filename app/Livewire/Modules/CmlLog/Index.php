@@ -6,9 +6,9 @@ use App\Exports\CmlExport;
 use App\Imports\CmlImport;
 use App\Livewire\Traits\WithAdvancedFilter;
 use App\Livewire\Traits\WithLogTable;
+use App\Models\CbmStation;
 use App\Models\CmlLog;
 use App\Notifications\SystemNotification;
-use App\Services\Reports\ProductionExecutiveService;
 use App\Support\CmlKind;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -23,17 +23,73 @@ class Index extends Component
 
     public $isImportModalOpen = false;
 
-    public string $activeTab = 'logs'; // 'logs' | 'dbi' | 'pivot'
+    public string $activeTab = 'logs'; // 'logs' | 'transit' | 'dbi' | 'other' | 'all' | 'pivot'
+
+    public array $selectedLogs = [];
+
+    public bool $selectAllLogs = false;
 
     public function mount()
     {
+        if (request('tab') === 'pivot') {
+            $this->activeTab = 'pivot';
+        }
+
         $this->mountWithAdvancedFilter();
     }
 
     public function setTab(string $tab): void
     {
-        $this->activeTab = in_array($tab, ['logs', 'dbi', 'pivot'], true) ? $tab : 'logs';
+        $this->activeTab = in_array($tab, ['logs', 'transit', 'dbi', 'other', 'all', 'pivot'], true) ? $tab : 'logs';
+        $this->selectedLogs = [];
+        $this->selectAllLogs = false;
         $this->resetPage();
+    }
+
+    public function updatedSelectAllLogs($value): void
+    {
+        if ($value) {
+            $this->selectedLogs = $this->baseQuery()
+                ->pluck('id')
+                ->map(fn ($id) => (string) $id)
+                ->toArray();
+        } else {
+            $this->selectedLogs = [];
+        }
+    }
+
+    /**
+     * Move / reclassify checked CML rows to another CBM CML sub-type tab
+     * ('CML', 'TRANSIT', 'DBI', 'OTHER') while keeping them in total CML calculations.
+     */
+    public function moveSelectedToKind(string $targetKind): void
+    {
+        $targetKind = strtoupper(trim($targetKind));
+        if (! in_array($targetKind, CmlKind::ALL_KINDS, true) || empty($this->selectedLogs)) {
+            return;
+        }
+
+        $taskTypeLabel = match ($targetKind) {
+            CmlKind::CML => 'CML DEFECT',
+            CmlKind::TRANSIT => 'TRANSIT CHECK',
+            CmlKind::DBI => 'DBI',
+            CmlKind::OTHER => 'OTHER',
+        };
+
+        $updateQuery = CmlLog::whereIn('id', $this->selectedLogs);
+        CbmStation::applyOperationalStationScope($updateQuery, auth()->user(), 'station');
+        $count = $updateQuery->update([
+            'kind' => $targetKind,
+            'task_type' => $taskTypeLabel,
+        ]);
+
+        $this->selectedLogs = [];
+        $this->selectAllLogs = false;
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "{$count} baris CML berhasil dipindahkan ke tab {$taskTypeLabel}.",
+        ]);
     }
 
     public function openWaModal(): void
@@ -77,97 +133,37 @@ class Index extends Component
         );
     }
 
+    private function baseQuery()
+    {
+        $query = CmlLog::query()->with('dailyJobAssignment');
+        CbmStation::applyOperationalStationScope($query, auth()->user(), 'station');
+        if ($this->activeTab !== 'all') {
+            $kind = match ($this->activeTab) {
+                'transit' => CmlKind::TRANSIT,
+                'dbi' => CmlKind::DBI,
+                'other' => CmlKind::OTHER,
+                default => CmlKind::CML,
+            };
+            $query->where('kind', $kind);
+        }
+        $searchFields = ['aircraft_registration', 'status', 'doc_type', 'no_doc', 'station', 'operator', 'ac_status', 'description', 'task_type'];
+
+        return $this->scopeAdvancedFilter($query, $searchFields);
+    }
+
     public function render()
     {
-        // normal CML and DBI are separate lists; the pivot is about CML
-        $kind = $this->activeTab === 'dbi' ? CmlKind::DBI : CmlKind::CML;
-        $query = CmlLog::query()->with('dailyJobAssignment')->where('kind', $kind);
-        $searchFields = ['aircraft_registration', 'status', 'doc_type', 'no_doc', 'station', 'operator', 'ac_status', 'description'];
-        $query = $this->scopeAdvancedFilter($query, $searchFields);
-
-        $pivotData = [];
-        if ($this->activeTab === 'pivot') {
-            $allRows = (clone $query)->get();
-
-            $total = $allRows->count();
-            $closed = $allRows->where('status', 'Closed')->count();
-            $open = $total - $closed;
-            $rate = $total > 0 ? round(($closed / $total) * 100, 1) : 0;
-
-            // 1. Pivot Station vs Operator
-            $operators = $allRows->pluck('operator')->filter()->unique()->sort()->values()->all();
-            if (empty($operators)) {
-                $operators = ['LION AIR', 'BATIK AIR', 'SUPER AIR JET', 'WINGS AIR'];
-            }
-
-            $stationMatrix = [];
-            foreach ($allRows as $r) {
-                $sta = strtoupper(trim($r->station ?: 'N/A'));
-                $op = strtoupper(trim($r->operator ?: 'OTHER'));
-
-                if (! isset($stationMatrix[$sta])) {
-                    $stationMatrix[$sta] = [
-                        'station' => $sta,
-                        'operators' => array_fill_keys($operators, 0),
-                        'total' => 0,
-                        'closed' => 0,
-                        'open' => 0,
-                    ];
-                }
-
-                if (isset($stationMatrix[$sta]['operators'][$op])) {
-                    $stationMatrix[$sta]['operators'][$op]++;
-                }
-                $stationMatrix[$sta]['total']++;
-                if (($r->status ?? '') === 'Closed') {
-                    $stationMatrix[$sta]['closed']++;
-                } else {
-                    $stationMatrix[$sta]['open']++;
-                }
-            }
-            uasort($stationMatrix, fn ($a, $b) => $b['total'] <=> $a['total']);
-
-            // 2. Pivot Defect Category
-            $categoryCounts = [];
-            foreach ($allRows as $r) {
-                $cat = ProductionExecutiveService::categorizeDefect($r->description ?? '');
-                if (! isset($categoryCounts[$cat])) {
-                    $categoryCounts[$cat] = ['total' => 0, 'closed' => 0, 'open' => 0];
-                }
-                $categoryCounts[$cat]['total']++;
-                if (($r->status ?? '') === 'Closed') {
-                    $categoryCounts[$cat]['closed']++;
-                } else {
-                    $categoryCounts[$cat]['open']++;
-                }
-            }
-            uasort($categoryCounts, fn ($a, $b) => $b['total'] <=> $a['total']);
-
-            // 3. Top Aircraft Affected
-            $acCounts = $allRows->groupBy(fn ($r) => strtoupper(trim($r->aircraft_registration ?: 'N/A')))
-                ->map(fn ($grp, $reg) => [
-                    'reg' => $reg,
-                    'total' => $grp->count(),
-                    'closed' => $grp->where('status', 'Closed')->count(),
-                    'open' => $grp->count() - $grp->where('status', 'Closed')->count(),
-                ])->sortByDesc('total')->take(6)->values()->all();
-
-            $pivotData = [
-                'total' => $total,
-                'closed' => $closed,
-                'open' => $open,
-                'rate' => $rate,
-                'operators' => $operators,
-                'stationMatrix' => $stationMatrix,
-                'categories' => $categoryCounts,
-                'topAircraft' => $acCounts,
-            ];
-        }
+        $query = $this->baseQuery();
+        $countBase = CmlLog::query();
+        CbmStation::applyOperationalStationScope($countBase, auth()->user(), 'station');
 
         return view('livewire.modules.cml-log.index', [
             'logs' => $query->paginate($this->perPage),
-            'pivotData' => $pivotData,
-            'dbiCount' => CmlLog::where('kind', CmlKind::DBI)->count(),
-        ])->layout('components.layouts.app', ['title' => 'CML Logs & Pivot Defect']);
+            'cmlCount' => (clone $countBase)->where('kind', CmlKind::CML)->count(),
+            'transitCount' => (clone $countBase)->where('kind', CmlKind::TRANSIT)->count(),
+            'dbiCount' => (clone $countBase)->where('kind', CmlKind::DBI)->count(),
+            'otherCount' => (clone $countBase)->where('kind', CmlKind::OTHER)->count(),
+            'allCount' => (clone $countBase)->count(),
+        ])->layout('components.layouts.app', ['title' => 'Cabin Maintenance Log (CML)']);
     }
 }

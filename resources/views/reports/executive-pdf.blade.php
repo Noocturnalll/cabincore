@@ -271,7 +271,7 @@
                 <div class="sub-title">PRODUCTION SUMMARY &amp; DAILY EXECUTIVE REPORT</div>
                 <div class="meta-text">
                     Periode Laporan: <strong>{{ \Carbon\Carbon::parse($startDate)->isoFormat('D MMMM Y') }}</strong> s/d <strong>{{ \Carbon\Carbon::parse($endDate)->isoFormat('D MMMM Y') }}</strong>
-                    &bull; Stasiun: <strong>{{ $station ?: 'Nasional (Semua Stasiun)' }}</strong>
+                    &bull; Station: <strong>{{ $station ?: 'Nasional (All Stations)' }}</strong>
                 </div>
             </div>
             <div class="doc-badge">
@@ -322,13 +322,13 @@
             </div>
         </div>
 
-        {{-- Matriks Stasiun --}}
-        <div class="section-header">Matriks Hasil Produksi per Stasiun Kerja</div>
+        {{-- Matriks Station --}}
+        <div class="section-header">Matriks Hasil Produksi per Station Kerja</div>
         <table class="pdf-table">
             <thead>
                 <tr>
                     <th style="width:35px;" class="text-center">No</th>
-                    <th style="width:70px;">Stasiun</th>
+                    <th style="width:70px;">Station</th>
                     <th class="text-center">NSRDI (Cl/Tot)</th>
                     <th class="text-center">WO (Cl/Tot)</th>
                     <th class="text-center">DMI (Cl/Tot)</th>
@@ -364,11 +364,11 @@
         {{-- Analisis Pareto & Top Issues --}}
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
             <div>
-                <div class="section-header">Top Kategori Defect Temuan Kabin</div>
+                <div class="section-header">Top Kategori Defect Temuan Cabin</div>
                 <table class="pdf-table">
                     <thead>
                         <tr>
-                            <th>Kategori / Sistem</th>
+                            <th>Category / System</th>
                             <th class="text-center" style="width:70px;">Kasus</th>
                             <th class="text-center" style="width:70px;">Persentase</th>
                         </tr>
@@ -388,7 +388,7 @@
             </div>
 
             <div>
-                <div class="section-header">Top 5 Kendala Status Pekerjaan Open</div>
+                <div class="section-header">Top 5 Kendala Status Task Open</div>
                 <table class="pdf-table">
                     <thead>
                         <tr>
@@ -403,7 +403,7 @@
                                 <td class="text-center font-bold" style="color:#dc2626;">{{ $rea['count'] }} job</td>
                             </tr>
                         @empty
-                            <tr><td colspan="2" class="text-center" style="color:#16a34a;font-weight:600;">Semua pekerjaan berstatus Closed ✓</td></tr>
+                            <tr><td colspan="2" class="text-center" style="color:#16a34a;font-weight:600;">Semua task berstatus Closed ✓</td></tr>
                         @endforelse
                     </tbody>
                 </table>

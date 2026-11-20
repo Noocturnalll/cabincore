@@ -2,44 +2,71 @@
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
-            <div class="mod-title-accent mod-title-accent-purple">Non-Safety Referred Deferral Item</div>
+            <div class="mod-title-accent mod-title-accent-purple">{{ $isPainting ? 'Aircraft Painting' : 'Cabin Maintenance' }}</div>
             <div class="mod-title">NSRDI {{ $isPainting ? 'Aircraft Painting' : 'Cabin Maintenance' }}</div>
             <div class="mod-subtitle">
                 @if($isPainting)
-                    Item penundaan terkait pengecatan & paint peel-off (PPO) pesawat.
+                    Item deferral pengecatan dan PPO.
                 @else
-                    Item penundaan terkait cabin maintenance pesawat.
+                    Item deferral cabin maintenance.
                 @endif
             </div>
         </div>
         <div class="mod-actions">
-                        <button wire:click="exportExcel" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="exportExcel">
+            <button wire:click="exportExcel" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="exportExcel">
                 <span wire:loading.remove wire:target="exportExcel">
-                    <span style="display:inline-flex;align-items:center;gap:.4rem;">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.25rem;height:1.25rem;"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
-                        Export Excel
-                    </span>
+                    Export Excel
                 </span>
                 <span wire:loading wire:target="exportExcel">
-                    <span style="display:inline-flex;align-items:center;gap:.4rem;">
-                        <svg style="width:1.25rem;height:1.25rem;animation:spin 1s linear infinite;" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" opacity="0.25"></circle><path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" opacity="0.75"></path></svg>
-                        Mengexport...
-                    </span>
+                    Mengexport...
                 </span>
             </button>
             <button wire:click="$set('isImportModalOpen', true)" class="mod-btn-primary">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
                 Import NSRDI
             </button>
         </div>
     </div>
 
     <div class="mod-card mod-card-accent-purple">
+        {{-- Category Filter Tabs: CBM vs Painting (R4) --}}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.85rem 1.25rem;border-bottom:1px solid var(--cbm-card-border);">
+            <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;" role="tablist" aria-label="Filter Kategori NSRDI">
+                <span style="font-size:.74rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--cbm-text-muted);margin-right:.25rem;">Kategori:</span>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected="{{ $category === 'CBM' ? 'true' : 'false' }}"
+                    wire:click="setCategory('CBM')"
+                    class="cbm-tab {{ $category === 'CBM' ? 'active' : '' }}"
+                    style="border-radius:999px;padding:.38rem .95rem;border:1px solid {{ $category === 'CBM' ? 'var(--cbm-blue, #355BF5)' : 'var(--cbm-card-border)' }};"
+                >
+                    CBM
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected="{{ $category === 'PAINTING' ? 'true' : 'false' }}"
+                    wire:click="setCategory('PAINTING')"
+                    class="cbm-tab {{ $category === 'PAINTING' ? 'active' : '' }}"
+                    style="border-radius:999px;padding:.38rem .95rem;border:1px solid {{ $category === 'PAINTING' ? 'var(--cbm-blue, #355BF5)' : 'var(--cbm-card-border)' }};"
+                >
+                    Painting
+                </button>
+            </div>
+        </div>
         <div class="cbm-tabs">
             <button type="button" wire:click="setTab('planned')" class="cbm-tab {{ $activeTab === 'planned' ? 'active' : '' }}">DJA (Planned)</button>
             <button type="button" wire:click="setTab('unplanned')" class="cbm-tab {{ $activeTab === 'unplanned' ? 'active' : '' }}">Unplanned</button>
             <button type="button" wire:click="setTab('nospare')" class="cbm-tab {{ $activeTab === 'nospare' ? 'active' : '' }}">No Spare (NS)</button>
+            @if($isPainting)
+                <button type="button" wire:click="setTab('ppo')" class="cbm-tab {{ $activeTab === 'ppo' ? 'active' : '' }}">PPO (Touch-up &amp; Defect)</button>
+            @endif
         </div>
+        @if($isPainting && $activeTab === 'ppo')
+            <div style="padding: 1rem 1.25rem;">
+                <livewire:modules.ppo.index :wire:key="'painting-ppo-tab'" />
+            </div>
+        @else
         <x-log-toolbar :logs="$logs" mode="date" :active="(bool) ($search || $dateFilter)" />
         @if($carryOver > 0)
             <div class="mod-hint mod-hint-warn" style="margin:1rem 1.25rem 0;">
@@ -72,7 +99,7 @@
                         <th>ACT STA</th>
                         <th>REASON OPEN</th>
                         <th>CODE OPEN</th>
-                        <th style="text-align:right;">AKSI</th>
+                        <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -104,29 +131,29 @@
                             <td>{{ $log->plan_date ? \Carbon\Carbon::parse($log->plan_date)->format('d M Y') : '' }}</td>
                             <td><x-text-popup :text="$log->remarks ?? ''" title="Remarks" /></td>
                             <td>
-                                @if(($log->status ?? '') === 'Closed')
+                                @if(empty($log->dja_id) || ($log->status ?? '') === 'Closed')
                                     <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>Closed</span>
                                 @else
                                     <span class="mod-badge-open"><span class="mod-badge-dot" style="background:#f87171;"></span>Open</span>
                                 @endif
-                                <div style="margin-top: 4px;">
-                                    @if($log->is_submitted)
-                                        <span style="font-size: 0.7rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
-                                            Sent to Daily Report
-                                        </span>
-                                    @else
-                                        <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                                            Pending Reason
-                                        </span>
-                                    @endif
-                                </div>
+                                @if(!empty($log->dja_id))
+                                    <div style="margin-top: 4px;">
+                                        @if($log->is_submitted)
+                                            <span style="font-size: 0.7rem; color: #10b981; font-weight: 600;">
+                                                Sent to Daily Report
+                                            </span>
+                                        @else
+                                            <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600;">
+                                                Pending Reason
+                                            </span>
+                                        @endif
+                                    </div>
+                                @endif
                             </td>
                             <td>{{ $log->close_date ? \Carbon\Carbon::parse($log->close_date)->format('d M Y') : '' }}</td>
                             <td>{{ $log->act_station ?? '' }}</td>
-                            <td><x-text-popup :text="$log->reason_open ?? $log->hold_remarks ?? ''" title="Reason Open" /></td>
-                            <td>{{ $log->code_open ?? $log->hold_reason_category ?? '' }}</td>
+                            <td>@if(empty($log->dja_id)) — @else <x-text-popup :text="$log->reason_open ?? $log->hold_remarks ?? ''" title="Reason Open" /> @endif</td>
+                            <td>{{ empty($log->dja_id) ? '—' : ($log->code_open ?? $log->hold_reason_category ?? '—') }}</td>
                             <td style="text-align:right;">
                                 <x-log-status-actions :log="$log" />
                             </td>
@@ -135,9 +162,6 @@
                         <tr>
                             <td colspan="22">
                                 <div class="mod-empty">
-                                    <div class="mod-empty-icon">
-                                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25zM6.75 12h.008v.008H6.75V12zm0 3h.008v.008H6.75V15zm0 3h.008v.008H6.75V18z"/></svg>
-                                    </div>
                                     <div class="mod-empty-title">{{ ($search || $dateFilter) ? 'Tidak ada data yang cocok' : 'Belum ada data NSRDI' }}</div>
                                     <div class="mod-empty-sub">{{ ($search || $dateFilter) ? 'Ubah kata kunci atau tanggal, atau reset filter.' : 'Klik "Import NSRDI" untuk mengunggah data.' }}</div>
                                 </div>
@@ -149,6 +173,7 @@
         </div>
         @if($logs->hasPages())
             <div class="mod-pagination">{{ $logs->links('pagination::tailwind') }}</div>
+        @endif
         @endif
     </div>
 
@@ -177,21 +202,17 @@
                     <div class="cbm-modal-title">Import Data NSRDI</div>
                     <div class="cbm-modal-subtitle">Unggah file Excel untuk memuat data NSRDI</div>
                 </div>
-                <button class="cbm-modal-close" wire:click="$set('isImportModalOpen', false)">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-                </button>
+                <button class="cbm-modal-close" wire:click="$set('isImportModalOpen', false)" aria-label="Tutup">&times;</button>
             </div>
 
             <div class="cbm-modal-body" style="padding-bottom:0;">
                 @if(session()->has('success'))
                 <div class="cbm-flash cbm-flash-success" x-data x-init="setTimeout(() => $el.remove(), 4000)">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     {{ session('success') }}
                 </div>
                 @endif
                 @if(session()->has('error'))
                 <div class="cbm-flash cbm-flash-error" x-data x-init="setTimeout(() => $el.remove(), 5000)">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/></svg>
                     {{ session('error') }}
                 </div>
                 @endif
@@ -201,9 +222,6 @@
                 <div class="cbm-modal-body">
                     <div class="cbm-upload-zone">
                         <input type="file" wire:model="file" accept=".xlsx,.xls,.csv">
-                        <div class="cbm-upload-icon">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
-                        </div>
                         <div class="cbm-upload-title">{{ $file ? $file->getClientOriginalName() : 'Klik untuk pilih file' }}</div>
                         <div class="cbm-upload-sub">atau drag & drop ke sini</div>
                         <div class="cbm-upload-badge">
@@ -217,15 +235,10 @@
                     <button type="button" wire:click="$set('isImportModalOpen', false)" class="mod-btn-outline">Batal</button>
                     <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled">
                         <span wire:loading.remove wire:target="importNsrdi">
-                            <span style="display:inline-flex;align-items:center;gap:.4rem;">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:.875rem;height:.875rem;"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
-                                Upload & Import
-                            </span>
+                            Upload & Import
                         </span>
                         <span wire:loading wire:target="importNsrdi">
-                            <span style="display:inline-flex;align-items:center;gap:.4rem;">
-                                <span class="cbm-spinner"></span> Mengimport...
-                            </span>
+                            <span class="cbm-spinner"></span> Mengimport...
                         </span>
                     </button>
                 </div>

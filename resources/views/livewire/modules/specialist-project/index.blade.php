@@ -1,0 +1,783 @@
+@use('App\Models\SpecialistProject')
+<div class="cbm-page-container">
+    {{-- Autocomplete Datalist for Aircraft Registrations --}}
+    <datalist id="aircraft-reg-list">
+        @foreach($aircraftList as $reg)
+            <option value="{{ $reg }}"></option>
+        @endforeach
+    </datalist>
+
+    {{-- Page Header --}}
+    <div class="mod-header" style="margin-bottom: 1.25rem;">
+        <div class="mod-title-block">
+            <span class="mod-title-accent mod-title-accent-lavender">
+                PRODUCTION &bull; SPECIALIST WORKSHOP
+            </span>
+            <h1 class="mod-title">
+                Specialist Project &bull; Workshop Component Repair
+            </h1>
+            <p class="mod-subtitle">
+                Tracking incoming unserviceable part, workshop repair, part robbing, dan ready stock.
+            </p>
+        </div>
+        <div class="mod-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+            <button type="button" wire:click="openIncomingModal" class="mod-btn-primary">
+                <svg style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z"/></svg>
+                Incoming Repair
+            </button>
+            <button type="button" wire:click="openRobbingModal" class="mod-btn-outline">
+                <svg style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M13.2 2.24a.75.75 0 00.04 1.06l2.1 1.95H6.75a.75.75 0 000 1.5h8.59l-2.1 1.95a.75.75 0 101.02 1.1l3.5-3.25a.75.75 0 000-1.1l-3.5-3.25a.75.75 0 00-1.06.04zm-6.4 8a.75.75 0 00-1.06-.04l-3.5 3.25a.75.75 0 000 1.1l3.5 3.25a.75.75 0 101.02-1.1l-2.1-1.95h8.59a.75.75 0 000-1.5H4.66l2.1-1.95a.75.75 0 00.04-1.06z" clip-rule="evenodd"/></svg>
+                Part Robbing
+            </button>
+        </div>
+    </div>
+
+    {{-- Stats Cards Banner (FocusFlow Bento Palette) --}}
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr)); gap: 0.95rem; margin-bottom: 1.25rem;">
+        {{-- Stat 1: Incoming Queue --}}
+        <div wire:click="setTab('incoming')" class="mod-card" style="cursor: pointer; padding: 1.1rem 1.2rem; border-color: {{ $activeTab === 'incoming' ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }};">
+            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-status-warning-text);">
+                Incoming Queue
+            </div>
+            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
+                {{ $stats['incoming'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-text-muted);">Items</span>
+            </div>
+            <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">
+                Unserviceable waiting repair
+            </div>
+        </div>
+
+        {{-- Stat 2: Workshop Repair (Cobalt Hero Card) --}}
+        <div wire:click="setTab('in_repair')" class="mod-card mod-card-blue" style="cursor: pointer; padding: 1.1rem 1.2rem;">
+            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.85);">
+                Workshop Repair
+            </div>
+            <div style="font-size: 1.75rem; font-weight: 800; color: #FFFFFF; margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
+                {{ $stats['in_repair'] }} <span style="font-size: 0.8rem; font-weight: 600; color: rgba(255, 255, 255, 0.82);">Projects</span>
+            </div>
+            <div style="font-size: 0.72rem; color: rgba(255, 255, 255, 0.82); margin-top: 0.25rem;">
+                Active workshop repair
+            </div>
+        </div>
+
+        {{-- Stat 3: Part Robbing (Periwinkle Lavender Card) --}}
+        <div wire:click="setTab('robbing')" class="mod-card mod-card-lavender" style="cursor: pointer; padding: 1.1rem 1.2rem;">
+            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-lavender-text);">
+                Part Robbing
+            </div>
+            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
+                {{ $stats['robbing'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-lavender-text);">Parts</span>
+            </div>
+            <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">
+                Donor &rarr; recipient transfer
+            </div>
+        </div>
+
+        {{-- Stat 4: Ready Stock --}}
+        <div wire:click="setTab('ready')" class="mod-card" style="cursor: pointer; padding: 1.1rem 1.2rem; border-color: {{ $activeTab === 'ready' ? 'var(--cbm-status-success)' : 'var(--cbm-card-border)' }};">
+            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-status-success-text);">
+                Ready Stock
+            </div>
+            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
+                {{ $stats['ready'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-text-muted);">Serviceable</span>
+            </div>
+            <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">
+                Ready to install / warehouse
+            </div>
+        </div>
+
+        {{-- Stat 5: AOG Priority --}}
+        <div class="mod-card" style="padding: 1.1rem 1.2rem;">
+            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-status-danger-text);">
+                AOG / Urgent
+            </div>
+            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-status-danger-text); margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
+                {{ $stats['aog_active'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-text-muted);">Active</span>
+            </div>
+            <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">
+                High priority queue
+            </div>
+        </div>
+    </div>
+
+    {{-- Tabs Navigation --}}
+    <div class="wf-tabs" role="tablist" style="margin-bottom: 1.25rem;">
+        <button type="button" role="tab" wire:click="setTab('incoming')" class="wf-tab {{ $activeTab === 'incoming' ? 'on' : '' }}">
+            Incoming Queue
+            @if($stats['incoming'] > 0)
+                <span class="wf-tab-count">{{ $stats['incoming'] }}</span>
+            @endif
+        </button>
+        <button type="button" role="tab" wire:click="setTab('in_repair')" class="wf-tab {{ $activeTab === 'in_repair' ? 'on' : '' }}">
+            Workshop Repair
+            @if($stats['in_repair'] > 0)
+                <span class="wf-tab-count">{{ $stats['in_repair'] }}</span>
+            @endif
+        </button>
+        <button type="button" role="tab" wire:click="setTab('robbing')" class="wf-tab {{ $activeTab === 'robbing' ? 'on' : '' }}">
+            Part Robbing
+            @if($stats['robbing'] > 0)
+                <span class="wf-tab-count">{{ $stats['robbing'] }}</span>
+            @endif
+        </button>
+        <button type="button" role="tab" wire:click="setTab('ready')" class="wf-tab {{ $activeTab === 'ready' ? 'on' : '' }}">
+            Ready Stock
+            @if($stats['ready'] > 0)
+                <span class="wf-tab-count">{{ $stats['ready'] }}</span>
+            @endif
+        </button>
+    </div>
+
+    {{-- Main Table Container --}}
+    <div class="mod-card">
+        {{-- Toolbar Filters --}}
+        <div class="mod-toolbar">
+            <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
+                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari part, P/N, S/N, A/C Reg, kode..." class="cbm-input-control" style="min-width: 240px;">
+                <select wire:model.live="stationFilter" class="cbm-select-control">
+                    <option value="">All Station / Hangar</option>
+                    <option value="BTH">BTH &mdash; Hangar 2</option>
+                    <option value="CGK">CGK &mdash; Soekarno-Hatta</option>
+                    <option value="SUB">SUB &mdash; Juanda</option>
+                    <option value="DPS">DPS &mdash; Ngurah Rai</option>
+                    <option value="UPG">UPG &mdash; Hasanuddin</option>
+                </select>
+                <select wire:model.live="priorityFilter" class="cbm-select-control">
+                    <option value="">All Priority</option>
+                    <option value="AOG">AOG</option>
+                    <option value="URGENT">URGENT</option>
+                    <option value="NORMAL">NORMAL</option>
+                </select>
+            </div>
+            <div style="font-size: 0.78rem; color: var(--cbm-text-muted);">
+                @if($activeTab === 'incoming')
+                    Antrean part unserviceable masuk workshop.
+                @elseif($activeTab === 'in_repair')
+                    Part kabin dalam pengerjaan workshop.
+                @elseif($activeTab === 'robbing')
+                    Pencatatan transfer part robbing donor &rarr; recipient.
+                @else
+                    Part hasil perbaikan berstatus <strong>SERVICEABLE</strong> siap alokasi.
+                @endif
+            </div>
+        </div>
+
+        {{-- Table Content --}}
+        <div class="mod-table-wrap">
+            <table class="mod-table">
+                <thead>
+                    <tr>
+                        <th style="width: 50px;">NO</th>
+                        <th>CODE / WO</th>
+                        <th>PART NAME &amp; SPEC</th>
+                        @if($activeTab === 'robbing')
+                            <th>DONOR &rarr; RECIPIENT</th>
+                        @else
+                            <th>SOURCE A/C REG</th>
+                        @endif
+                        <th>QTY</th>
+                        <th>STATION</th>
+                        @if($activeTab === 'incoming')
+                            <th>STAGING RACK</th>
+                            <th>DEFECT DESCRIPTION</th>
+                            <th>PRIORITY</th>
+                            <th style="text-align: right;">ACTION</th>
+                        @elseif($activeTab === 'in_repair')
+                            <th>TARGET DATE</th>
+                            <th style="width: 170px;">PROGRESS</th>
+                            <th>PIC / LEAD</th>
+                            <th>REPAIR ACTION</th>
+                            <th style="text-align: right;">ACTION</th>
+                        @elseif($activeTab === 'robbing')
+                            <th>STATUS</th>
+                            <th>PRIORITY</th>
+                            <th>JUSTIFICATION</th>
+                            <th>PIC / LEAD</th>
+                        @else
+                            <th>READY RACK</th>
+                            <th>CONDITION</th>
+                            <th>COMPLETED</th>
+                            <th>ALLOCATION</th>
+                            <th style="text-align: right;">ACTION</th>
+                        @endif
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($items as $index => $item)
+                        @php
+                            $pBadge = $item->priorityBadge();
+                            $cBadge = $item->conditionBadge();
+                        @endphp
+                        <tr wire:key="sp-item-{{ $item->id }}">
+                            <td>{{ $items->firstItem() + $index }}</td>
+                            <td>
+                                <div style="font-weight: 700; font-family: monospace; font-size: 0.82rem; color: var(--cbm-blue);">
+                                    {{ $item->code }}
+                                </div>
+                                @if($item->wo_number)
+                                    <div style="margin-top: 0.2rem;">
+                                        <span class="wf-badge wf-badge-info" style="font-size: 0.66rem; font-family: monospace;">
+                                            WO: {{ $item->wo_number }}
+                                        </span>
+                                    </div>
+                                @endif
+                            </td>
+                            <td style="white-space: normal; min-width: 14rem;">
+                                <div style="font-weight: 700; color: var(--cbm-text); font-size: 0.85rem;">
+                                    {{ $item->part_name ?: $item->title }}
+                                </div>
+                                <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.15rem;">
+                                    @if($item->part_number)
+                                        <span style="color: var(--cbm-blue); font-weight: 600;">P/N: {{ $item->part_number }}</span>
+                                    @endif
+                                    @if($item->serial_number)
+                                        &bull; <span>S/N: {{ $item->serial_number }}</span>
+                                    @endif
+                                </div>
+                            </td>
+
+                            {{-- Registration Column --}}
+                            @if($activeTab === 'robbing')
+                                <td>
+                                    <div style="display: flex; align-items: center; gap: 0.35rem;">
+                                        <span class="wf-badge wf-badge-warning" style="font-weight: 800;">
+                                            {{ $item->donor_reg ?: '-' }}
+                                        </span>
+                                        <span style="color: var(--cbm-text-muted); font-weight: 700;">&rarr;</span>
+                                        <span class="wf-badge wf-badge-info" style="font-weight: 800;">
+                                            {{ $item->recipient_reg ?: '-' }}
+                                        </span>
+                                    </div>
+                                </td>
+                            @else
+                                <td>
+                                    <strong style="color: var(--cbm-blue);">
+                                        {{ $item->donor_reg ?: ($item->reg ?: '-') }}
+                                    </strong>
+                                </td>
+                            @endif
+
+                            <td><strong>{{ $item->quantity }}</strong></td>
+                            <td>{{ $item->station }}</td>
+
+                            {{-- TAB 1: INCOMING COLUMNS --}}
+                            @if($activeTab === 'incoming')
+                                <td>
+                                    <span class="wf-badge wf-badge-warning">
+                                        {{ $item->rack_location ?: 'Staging Area' }}
+                                    </span>
+                                </td>
+                                <td style="white-space: normal; max-width: 18rem; font-size: 0.78rem; color: var(--cbm-text-muted);">
+                                    {{ Str::limit($item->damage_description ?: $item->description, 65) }}
+                                </td>
+                                <td>
+                                    <span class="wf-badge" style="{{ $pBadge['style'] }}">
+                                        {{ $pBadge['label'] }}
+                                    </span>
+                                </td>
+                                <td style="text-align: right;">
+                                    <button type="button" wire:click="startRepair({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">
+                                        Mulai Repair
+                                    </button>
+                                </td>
+
+                            {{-- TAB 2: IN REPAIR COLUMNS --}}
+                            @elseif($activeTab === 'in_repair')
+                                <td>{{ $item->target_date ? $item->target_date->format('d M Y') : '-' }}</td>
+                                <td>
+                                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                        <div style="flex: 1; height: 7px; background: var(--cbm-bg-subtle); border-radius: 999px; overflow: hidden;">
+                                            <div style="width: {{ $item->progress }}%; height: 100%; background: {{ $item->progress >= 80 ? '#10b981' : 'var(--cbm-blue)' }}; border-radius: 999px;"></div>
+                                        </div>
+                                        <span style="font-size: 0.75rem; font-weight: 800; min-width: 36px; color: var(--cbm-text);">
+                                            {{ $item->progress }}%
+                                        </span>
+                                    </div>
+                                </td>
+                                <td>{{ $item->lead ?: '-' }}</td>
+                                <td style="white-space: normal; max-width: 16rem; font-size: 0.78rem; color: var(--cbm-text-muted);">
+                                    {{ Str::limit($item->repair_action ?: $item->description, 60) }}
+                                </td>
+                                <td style="text-align: right;">
+                                    <button type="button" wire:click="openProgressModal({{ $item->id }})" class="wf-btn wf-btn-xs">
+                                        Update Progress
+                                    </button>
+                                </td>
+
+                            {{-- TAB 3: ROBBING COLUMNS --}}
+                            @elseif($activeTab === 'robbing')
+                                <td>
+                                    @if($item->status === SpecialistProject::STATUS_INSTALLED)
+                                        <span class="mod-badge-closed">
+                                            Installed &bull; {{ $item->recipient_reg }}
+                                        </span>
+                                    @else
+                                        <span class="mod-badge-info">
+                                            In Progress
+                                        </span>
+                                    @endif
+                                </td>
+                                <td>
+                                    <span class="wf-badge" style="{{ $pBadge['style'] }}">
+                                        {{ $pBadge['label'] }}
+                                    </span>
+                                </td>
+                                <td style="white-space: normal; max-width: 18rem; font-size: 0.78rem; color: var(--cbm-text-muted);">
+                                    {{ Str::limit($item->description ?: $item->repair_action, 70) }}
+                                </td>
+                                <td>{{ $item->lead ?: '-' }}</td>
+
+                            {{-- TAB 4: READY STOCK COLUMNS --}}
+                            @else
+                                <td>
+                                    <span class="mod-badge-closed">
+                                        {{ $item->rack_location ?: 'Ready Rack' }}
+                                    </span>
+                                    @if($item->asset)
+                                        <div style="margin-top: 0.25rem;">
+                                            <span class="wf-badge wf-badge-info" style="font-size: 0.66rem;">
+                                                Asset: {{ $item->asset->code }}
+                                            </span>
+                                        </div>
+                                    @endif
+                                </td>
+                                <td>
+                                    <span class="wf-badge" style="{{ $cBadge['style'] }}">
+                                        {{ $cBadge['label'] }}
+                                    </span>
+                                </td>
+                                <td style="font-size: 0.78rem; color: var(--cbm-text-muted);">
+                                    {{ $item->completed_at ? $item->completed_at->format('d M Y H:i') : ($item->target_date ? $item->target_date->format('d M Y') : '-') }}
+                                </td>
+                                <td>
+                                    @if($item->status === SpecialistProject::STATUS_INSTALLED)
+                                        <span class="mod-badge-info">Installed &bull; {{ $item->recipient_reg }}</span>
+                                    @else
+                                        <span class="mod-badge-closed">Available</span>
+                                    @endif
+                                </td>
+                                <td style="text-align: right;">
+                                    <button type="button" wire:click="openDispatchModal({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">
+                                        Alokasi Part
+                                    </button>
+                                </td>
+                            @endif
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="11">
+                                <div class="mod-empty">
+                                    <div class="mod-empty-icon">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"/></svg>
+                                    </div>
+                                    <div class="mod-empty-title">Belum ada data pada tab ini</div>
+                                    <div class="mod-empty-sub">Tambahkan catatan baru melalui tombol di kanan atas atau ubah filter pencarian.</div>
+                                </div>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        {{-- Pagination --}}
+        @if($items->hasPages())
+            <div class="mod-pagination">
+                {{ $items->links() }}
+            </div>
+        @endif
+    </div>
+
+    {{-- ========================================================== --}}
+    {{-- MODAL 1: INCOMING REPAIR                                   --}}
+    {{-- ========================================================== --}}
+    @if($showIncomingModal)
+        <div class="cbm-modal-overlay" wire:click.self="closeIncomingModal">
+            <div class="cbm-modal-panel" style="max-width: 39rem;">
+                <div class="cbm-modal-header">
+                    <div>
+                        <div class="cbm-modal-title">Catat Incoming Repair</div>
+                        <div class="cbm-modal-subtitle">Input part unserviceable ke antrean perbaikan workshop</div>
+                    </div>
+                    <button type="button" class="cbm-modal-close" wire:click="closeIncomingModal" aria-label="Close">
+                        <svg viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"/></svg>
+                    </button>
+                </div>
+
+                <form wire:submit.prevent="saveIncomingItem">
+                    <div class="cbm-modal-body" style="display: flex; flex-direction: column; gap: 0.9rem;">
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Project Title *</label>
+                                <input type="text" wire:model="m_title" placeholder="Overhaul Passenger Triple Seat Row 12" class="cbm-form-input" required>
+                                @error('m_title') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">WO Number (Optional)</label>
+                                <input type="text" wire:model="m_wo_number" placeholder="WO-2026-1180" class="cbm-form-input" style="text-transform: uppercase;">
+                            </div>
+                        </div>
+
+                        <div style="background: var(--cbm-lavender-surface); border: 1px solid var(--cbm-lavender-border); border-radius: 0.85rem; padding: 0.8rem;">
+                            <label class="cbm-form-label" style="color: var(--cbm-lavender-text);">Master Component Catalog (Auto-Fill)</label>
+                            <select wire:model.live="selected_catalog_id" class="cbm-form-select">
+                                <option value="">Pilih dari Master Katalog (atau isi manual)</option>
+                                @foreach($catalogItems->groupBy('category') as $category => $itemsInCat)
+                                    <optgroup label="{{ $category }}">
+                                        @foreach($itemsInCat as $cItem)
+                                            <option value="{{ $cItem->id }}">
+                                                [{{ $cItem->ata_chapter }}] {{ $cItem->part_name }} &bull; P/N: {{ $cItem->part_number ?: '-' }}
+                                            </option>
+                                        @endforeach
+                                    </optgroup>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Part Name *</label>
+                                <input type="text" wire:model="m_part_name" placeholder="Triple Passenger Seat" class="cbm-form-input" required>
+                                @error('m_part_name') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Qty *</label>
+                                <input type="number" wire:model="m_quantity" min="1" max="500" class="cbm-form-input" required>
+                                @error('m_quantity') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Part Number (P/N)</label>
+                                <input type="text" wire:model="m_part_number" placeholder="184500-11" class="cbm-form-input">
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Serial Number (S/N)</label>
+                                <input type="text" wire:model="m_serial_number" placeholder="SN-88291" class="cbm-form-input">
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Source A/C Reg *</label>
+                                <input type="text" wire:model="m_donor_reg" list="aircraft-reg-list" placeholder="PK-LFF" class="cbm-form-input" style="text-transform: uppercase;" required>
+                                @error('m_donor_reg') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Hangar / Station *</label>
+                                <select wire:model="m_station" class="cbm-form-select" required>
+                                    <option value="BTH (Hanggar 2)">BTH &mdash; Hangar 2 Specialist</option>
+                                    <option value="CGK (Line Maintenance)">CGK &mdash; Line Maintenance</option>
+                                    <option value="SUB (Surabaya Juanda)">SUB &mdash; Juanda</option>
+                                    <option value="DPS (Bali Ngurah Rai)">DPS &mdash; Ngurah Rai</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Staging Rack *</label>
+                                <select wire:model="m_rack_location" class="cbm-form-select">
+                                    <option value="">Pilih Rak / Staging Area</option>
+                                    @foreach($workshopRacks->groupBy('zone') as $zone => $racksInZone)
+                                        <optgroup label="{{ $zone }}">
+                                            @foreach($racksInZone as $rack)
+                                                <option value="{{ $rack->rack_name }} ({{ $rack->rack_code }})">
+                                                    [{{ $rack->station }}] {{ $rack->rack_code }} - {{ $rack->rack_name }}
+                                                </option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Priority *</label>
+                                <select wire:model="m_priority" class="cbm-form-select" required>
+                                    <option value="NORMAL">NORMAL</option>
+                                    <option value="URGENT">URGENT</option>
+                                    <option value="AOG">AOG</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="cbm-form-label">Defect Description *</label>
+                            <textarea wire:model="m_damage_description" rows="3" placeholder="Detail kerusakan komponen..." class="cbm-form-textarea" required></textarea>
+                            @error('m_damage_description') <span class="mod-field-error">{{ $message }}</span> @enderror
+                        </div>
+                    </div>
+
+                    <div class="cbm-modal-footer">
+                        <button type="button" wire:click="closeIncomingModal" class="mod-btn-outline">Batal</button>
+                        <button type="submit" class="mod-btn-primary">Simpan ke Antrean</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    {{-- ========================================================== --}}
+    {{-- MODAL 2: PART ROBBING                                      --}}
+    {{-- ========================================================== --}}
+    @if($showRobbingModal)
+        <div class="cbm-modal-overlay" wire:click.self="closeRobbingModal">
+            <div class="cbm-modal-panel" style="max-width: 39rem;">
+                <div class="cbm-modal-header">
+                    <div>
+                        <div class="cbm-modal-title">Catat Part Robbing</div>
+                        <div class="cbm-modal-subtitle">Transfer komponen serviceable dari pesawat donor ke penerima</div>
+                    </div>
+                    <button type="button" class="cbm-modal-close" wire:click="closeRobbingModal" aria-label="Close">
+                        <svg viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"/></svg>
+                    </button>
+                </div>
+
+                <form wire:submit.prevent="saveRobbingProject">
+                    <div class="cbm-modal-body" style="display: flex; flex-direction: column; gap: 0.9rem;">
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">WO Number *</label>
+                                <input type="text" wire:model="m_wo_number" placeholder="WO-ROB-2026-098" class="cbm-form-input" style="text-transform: uppercase;" required>
+                                @error('m_wo_number') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Project Title *</label>
+                                <input type="text" wire:model="m_title" placeholder="Robbing Pax Oxygen Box untuk PK-LGF" class="cbm-form-input" required>
+                                @error('m_title') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                        </div>
+
+                        <div style="background: var(--cbm-lavender-surface); border: 1px solid var(--cbm-lavender-border); border-radius: 0.85rem; padding: 0.8rem;">
+                            <label class="cbm-form-label" style="color: var(--cbm-lavender-text);">Master Component Catalog</label>
+                            <select wire:model.live="selected_catalog_id" class="cbm-form-select">
+                                <option value="">Pilih dari Master Komponen</option>
+                                @foreach($catalogItems->groupBy('category') as $category => $itemsInCat)
+                                    <optgroup label="{{ $category }}">
+                                        @foreach($itemsInCat as $cItem)
+                                            <option value="{{ $cItem->id }}">
+                                                [{{ $cItem->ata_chapter }}] {{ $cItem->part_name }} &bull; P/N: {{ $cItem->part_number ?: '-' }}
+                                            </option>
+                                        @endforeach
+                                    </optgroup>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Part Name *</label>
+                                <input type="text" wire:model="m_part_name" placeholder="Overhead Bin Latch Assembly" class="cbm-form-input" required>
+                                @error('m_part_name') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Qty *</label>
+                                <input type="number" wire:model="m_quantity" min="1" max="100" class="cbm-form-input" required>
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Part Number (P/N)</label>
+                                <input type="text" wire:model="m_part_number" placeholder="C-8841-01" class="cbm-form-input">
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Serial Number (S/N)</label>
+                                <input type="text" wire:model="m_serial_number" placeholder="SN-4991" class="cbm-form-input">
+                            </div>
+                        </div>
+
+                        <div style="background: var(--cbm-bg-subtle); border: 1px solid var(--cbm-card-border); border-radius: 0.85rem; padding: 0.85rem;">
+                            <div style="font-size: 0.72rem; font-weight: 800; color: var(--cbm-blue); margin-bottom: 0.5rem; text-transform: uppercase; letter-spacing: 0.05em;">
+                                Aircraft Transfer Flow
+                            </div>
+                            <div class="cbm-grid-2">
+                                <div>
+                                    <label class="cbm-form-label">Donor A/C Reg *</label>
+                                    <input type="text" wire:model="m_donor_reg" list="aircraft-reg-list" placeholder="PK-LFH" class="cbm-form-input" style="text-transform: uppercase;" required>
+                                    @error('m_donor_reg') <span class="mod-field-error">{{ $message }}</span> @enderror
+                                </div>
+                                <div>
+                                    <label class="cbm-form-label">Recipient A/C Reg *</label>
+                                    <input type="text" wire:model="m_recipient_reg" list="aircraft-reg-list" placeholder="PK-LGI" class="cbm-form-input" style="text-transform: uppercase;" required>
+                                    @error('m_recipient_reg') <span class="mod-field-error">{{ $message }}</span> @enderror
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Station *</label>
+                                <select wire:model="m_station" class="cbm-form-select" required>
+                                    <option value="CGK (Line Maintenance)">CGK &mdash; Line Maintenance</option>
+                                    <option value="SUB (Surabaya Juanda)">SUB &mdash; Juanda</option>
+                                    <option value="BTH (Hanggar 2)">BTH &mdash; Hangar 2</option>
+                                    <option value="DPS (Bali Ngurah Rai)">DPS &mdash; Ngurah Rai</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Status *</label>
+                                <select wire:model="m_status" class="cbm-form-select" required>
+                                    <option value="Installed">Installed</option>
+                                    <option value="In Progress">In Progress</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="cbm-form-label">Justification &amp; Remarks *</label>
+                            <textarea wire:model="m_description" rows="3" placeholder="Alasan robbing / justifikasi AOG..." class="cbm-form-textarea" required></textarea>
+                            @error('m_description') <span class="mod-field-error">{{ $message }}</span> @enderror
+                        </div>
+                    </div>
+
+                    <div class="cbm-modal-footer">
+                        <button type="button" wire:click="closeRobbingModal" class="mod-btn-outline">Batal</button>
+                        <button type="submit" class="mod-btn-primary">Simpan Part Robbing</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    {{-- ========================================================== --}}
+    {{-- MODAL 3: UPDATE PROGRESS WORKSHOP REPAIR                   --}}
+    {{-- ========================================================== --}}
+    @if($showProgressModal)
+        <div class="cbm-modal-overlay" wire:click.self="closeProgressModal">
+            <div class="cbm-modal-panel" style="max-width: 34rem;">
+                <div class="cbm-modal-header">
+                    <div>
+                        <div class="cbm-modal-title">Update Progress Repair</div>
+                        <div class="cbm-modal-subtitle">{{ $m_part_name }}</div>
+                    </div>
+                    <button type="button" class="cbm-modal-close" wire:click="closeProgressModal" aria-label="Close">
+                        <svg viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"/></svg>
+                    </button>
+                </div>
+
+                <form wire:submit.prevent="saveProgress">
+                    <div class="cbm-modal-body" style="display: flex; flex-direction: column; gap: 0.9rem;">
+                        <div>
+                            <label class="cbm-form-label">Progress (%) *</label>
+                            <div style="display: flex; align-items: center; gap: 0.75rem;">
+                                <input type="range" wire:model.live="m_progress" min="0" max="100" step="5" style="flex: 1; accent-color: var(--cbm-blue);">
+                                <div style="font-size: 1.05rem; font-weight: 800; color: {{ $m_progress == 100 ? '#10b981' : 'var(--cbm-blue)' }}; width: 52px; text-align: right;">
+                                    {{ $m_progress }}%
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="cbm-form-label">Status *</label>
+                            <select wire:model="m_status" class="cbm-form-select" required>
+                                <option value="In Progress">In Progress</option>
+                                <option value="QC Inspection">QC Inspection</option>
+                                <option value="Awaiting Parts">Awaiting Parts</option>
+                                <option value="Completed">Completed (Serviceable)</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="cbm-form-label">Repair Action</label>
+                            <textarea wire:model="m_repair_action" rows="3" placeholder="Rincian tindakan perbaikan..." class="cbm-form-textarea"></textarea>
+                        </div>
+
+                        @if($m_progress == 100 || $m_status === 'Completed')
+                            <div class="mod-hint mod-hint-ok" style="margin-bottom: 0;">
+                                <div style="font-weight: 800; margin-bottom: 0.35rem;">Ready Stock &mdash; Serviceable</div>
+                                <div style="font-size: 0.74rem; margin-bottom: 0.5rem;">Pilih rak penyimpanan untuk part yang telah selesai:</div>
+                                <select wire:model="m_rack_location" class="cbm-form-select">
+                                    <option value="">Pilih Rak Penyimpanan</option>
+                                    @foreach($workshopRacks->whereIn('zone', [\App\Models\WorkshopRack::ZONE_READY_SERVICEABLE, \App\Models\WorkshopRack::ZONE_MAIN_WAREHOUSE]) as $rack)
+                                        <option value="{{ $rack->rack_name }} ({{ $rack->rack_code }})">
+                                            [{{ $rack->station }}] {{ $rack->rack_code }} - {{ $rack->rack_name }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endif
+                    </div>
+
+                    <div class="cbm-modal-footer">
+                        <button type="button" wire:click="closeProgressModal" class="mod-btn-outline">Batal</button>
+                        <button type="submit" class="mod-btn-primary">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    {{-- ========================================================== --}}
+    {{-- MODAL 4: ALOKASI / DISPATCH KOMPONEN SERVICEABLE           --}}
+    {{-- ========================================================== --}}
+    @if($showDispatchModal)
+        <div class="cbm-modal-overlay" wire:click.self="closeDispatchModal">
+            <div class="cbm-modal-panel" style="max-width: 34rem;">
+                <div class="cbm-modal-header">
+                    <div>
+                        <div class="cbm-modal-title">Alokasi Komponen Serviceable</div>
+                        <div class="cbm-modal-subtitle">{{ $m_part_name }}</div>
+                    </div>
+                    <button type="button" class="cbm-modal-close" wire:click="closeDispatchModal" aria-label="Close">
+                        <svg viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"/></svg>
+                    </button>
+                </div>
+
+                <form wire:submit.prevent="saveDispatch">
+                    <div class="cbm-modal-body" style="display: flex; flex-direction: column; gap: 0.9rem;">
+                        <div>
+                            <label class="cbm-form-label">Tujuan Alokasi *</label>
+                            <div class="cbm-grid-2">
+                                <label style="cursor: pointer; display: flex; align-items: center; gap: 0.55rem; padding: 0.7rem; border-radius: 0.75rem; border: 1.5px solid {{ $dispatch_action === 'INSTALL' ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }}; background: {{ $dispatch_action === 'INSTALL' ? 'rgba(53, 91, 245, 0.08)' : 'var(--cbm-input-bg)' }};">
+                                    <input type="radio" wire:model.live="dispatch_action" value="INSTALL" style="accent-color: var(--cbm-blue);">
+                                    <div>
+                                        <div style="font-size: 0.82rem; font-weight: 700; color: var(--cbm-text);">Pasang ke Pesawat</div>
+                                        <div style="font-size: 0.7rem; color: var(--cbm-text-muted);">Line / Hangar installation</div>
+                                    </div>
+                                </label>
+                                <label style="cursor: pointer; display: flex; align-items: center; gap: 0.55rem; padding: 0.7rem; border-radius: 0.75rem; border: 1.5px solid {{ $dispatch_action === 'WAREHOUSE' ? '#10b981' : 'var(--cbm-card-border)' }}; background: {{ $dispatch_action === 'WAREHOUSE' ? 'rgba(16, 185, 129, 0.08)' : 'var(--cbm-input-bg)' }};">
+                                    <input type="radio" wire:model.live="dispatch_action" value="WAREHOUSE" style="accent-color: #10b981;">
+                                    <div>
+                                        <div style="font-size: 0.82rem; font-weight: 700; color: var(--cbm-text);">Warehouse Stock</div>
+                                        <div style="font-size: 0.7rem; color: var(--cbm-text-muted);">Simpan di rak inventory</div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+
+                        @if($dispatch_action === 'INSTALL')
+                            <div>
+                                <label class="cbm-form-label">Target A/C Reg *</label>
+                                <input type="text" wire:model="dispatch_target_reg" list="aircraft-reg-list" placeholder="PK-LGH" class="cbm-form-input" style="text-transform: uppercase;" required>
+                                @error('dispatch_target_reg') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                        @else
+                            <div>
+                                <label class="cbm-form-label">Warehouse Rack *</label>
+                                <select wire:model="dispatch_rack" class="cbm-form-select" required>
+                                    <option value="">Pilih Rak Gudang</option>
+                                    @foreach($workshopRacks->where('zone', \App\Models\WorkshopRack::ZONE_MAIN_WAREHOUSE) as $rack)
+                                        <option value="{{ $rack->rack_name }} ({{ $rack->rack_code }})">
+                                            [{{ $rack->station }}] {{ $rack->rack_code }} - {{ $rack->rack_name }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endif
+
+                        <div>
+                            <label class="cbm-form-label">WO Number / Remarks</label>
+                            <input type="text" wire:model="dispatch_notes" placeholder="WO-2026-0981 serah terima ke CGK..." class="cbm-form-input">
+                        </div>
+                    </div>
+
+                    <div class="cbm-modal-footer">
+                        <button type="button" wire:click="closeDispatchModal" class="mod-btn-outline">Batal</button>
+                        <button type="submit" class="mod-btn-primary">Konfirmasi Alokasi</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+</div>

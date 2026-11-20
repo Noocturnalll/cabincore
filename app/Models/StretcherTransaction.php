@@ -13,6 +13,7 @@ class StretcherTransaction extends Model
     {
         return [
             'date' => 'date',
+            'pob_unit' => 'integer',
         ];
     }
 

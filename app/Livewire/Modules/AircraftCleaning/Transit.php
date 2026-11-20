@@ -16,6 +16,6 @@ class Transit extends CleaningLog
 
     protected function subtitle(): string
     {
-        return 'Log dan laporan pembersihan pesawat saat transit';
+        return 'Log dan laporan cleaning saat transit.';
     }
 }

@@ -15,16 +15,49 @@ class CmlKind
 {
     public const CML = 'CML';
 
+    public const TRANSIT = 'TRANSIT';
+
     public const DBI = 'DBI';
 
-    /** A line is DBI when its TASK TYPE says DBI, or its description does. */
+    public const OTHER = 'OTHER';
+
+    public const ALL_KINDS = [self::CML, self::TRANSIT, self::DBI, self::OTHER];
+
+    /** Kinds included in the CML block when DBI is shown on its own tile/column. */
+    public const CML_CALC_KINDS = [self::CML, self::TRANSIT, self::OTHER];
+
+    /**
+     * Detects the CML sub-type for Cabin Maintenance (CBM):
+     * - DBI (Daily Beautification Inspection)
+     * - TRANSIT (Transit Check CBM)
+     * - OTHER (Other CBM CML)
+     * - CML (Standard Cabin Defect Log)
+     */
     public static function detect(?string $description, ?string $taskType = null): string
     {
-        if (strtoupper(trim((string) $taskType)) === 'DBI') {
+        $normTask = strtoupper(trim((string) $taskType));
+        if ($normTask === 'CML DEFECT') {
+            return self::CML;
+        }
+        if ($normTask === 'DBI') {
             return self::DBI;
         }
+        if (in_array($normTask, ['TRANSIT', 'TRANSIT CHECK', 'TRANSIT CHECK CBM'], true)) {
+            return self::TRANSIT;
+        }
+        if (in_array($normTask, ['OTHER', 'LAINNYA'], true)) {
+            return self::OTHER;
+        }
 
-        return preg_match('/\bDBI\b|BEAUTIFICATION/i', (string) $description) ? self::DBI : self::CML;
+        $desc = (string) $description;
+        if (preg_match('/\bDBI\b|BEAUTIFICATION/i', $desc)) {
+            return self::DBI;
+        }
+        if (preg_match('/\bTRANSIT\s+CHECK\b|\bTRANSIT\s+INSPECTION\b/i', $desc)) {
+            return self::TRANSIT;
+        }
+
+        return self::CML;
     }
 
     /**

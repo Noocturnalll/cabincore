@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Master Jabatan" subtitle="Jabatan yang dipakai pada data pengguna." accent="green" create-label="Tambah Jabatan" />
+    <x-master.page-header title="Position Master" subtitle="Jabatan untuk data pengguna." accent="green" create-label="Tambah Jabatan" />
 
     <x-flash />
 
@@ -17,7 +17,7 @@
         <div class="mod-table-wrap">
             <table class="mod-table">
                 <thead>
-                    <tr><th>NAMA JABATAN</th><th style="text-align:center;">PENGGUNA</th><th>STATUS</th><th style="text-align:right;">AKSI</th></tr>
+                    <tr><th>POSITION NAME</th><th style="text-align:center;">PENGGUNA</th><th>STATUS</th><th style="text-align:right;">ACTION</th></tr>
                 </thead>
                 <tbody>
                     @forelse($positions as $position)

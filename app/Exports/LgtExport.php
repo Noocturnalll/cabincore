@@ -98,13 +98,13 @@ class LgtExport implements Export, WithMultipleSheets
 
         $tables = [
             [
-                'title' => '1. Rekapitulasi Station vs Status Pekerjaan CBM',
+                'title' => '1. Rekapitulasi Station vs Status Task CBM',
                 'headers' => $matrixStationCbm['headers'],
                 'rows' => $matrixStationCbm['rows'],
                 'totalRow' => $matrixStationCbm['totalRow'],
             ],
             [
-                'title' => '2. Rekapitulasi Station vs Status Pekerjaan AIEC Cleaning',
+                'title' => '2. Rekapitulasi Station vs Status Task AIEC Cleaning',
                 'headers' => $matrixStationAiec['headers'],
                 'rows' => $matrixStationAiec['rows'],
                 'totalRow' => $matrixStationAiec['totalRow'],
@@ -136,10 +136,10 @@ class LgtExport implements Export, WithMultipleSheets
             'AOC',
             'STA (Waktu Tiba)',
             'STD (Waktu Berangkat)',
-            'Pekerjaan CBM',
+            'Task CBM',
             'Man Power CBM',
             'Status CBM',
-            'Pekerjaan AIEC',
+            'Task AIEC',
             'Man Power AIEC',
             'Status AIEC',
             'Keterangan / Alasan',

@@ -104,9 +104,9 @@ class DjaIngestor
         }
 
         return match ($memory['category']) {
-            ClassificationMemory::CBM => ['action' => DjaClassifier::ACCEPT, 'rule' => 'memory.cbm', 'reason' => "Pekerjaan serupa sebelumnya diputuskan CBM ({$memory['hits']}x)."],
-            ClassificationMemory::LINE => ['action' => DjaClassifier::REJECT, 'rule' => 'memory.line', 'reason' => "Pekerjaan serupa sebelumnya diputuskan line maintenance ({$memory['hits']}x)."],
-            default => ['action' => DjaClassifier::REVIEW, 'rule' => 'memory.conflict', 'reason' => 'Pekerjaan serupa pernah diputuskan CBM dan juga line: perlu dilihat lagi.'],
+            ClassificationMemory::CBM => ['action' => DjaClassifier::ACCEPT, 'rule' => 'memory.cbm', 'reason' => "Task serupa sebelumnya diputuskan CBM ({$memory['hits']}x)."],
+            ClassificationMemory::LINE => ['action' => DjaClassifier::REJECT, 'rule' => 'memory.line', 'reason' => "Task serupa sebelumnya diputuskan line maintenance ({$memory['hits']}x)."],
+            default => ['action' => DjaClassifier::REVIEW, 'rule' => 'memory.conflict', 'reason' => 'Task serupa pernah diputuskan CBM dan juga line: perlu dilihat lagi.'],
         };
     }
 

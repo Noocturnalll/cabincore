@@ -3,7 +3,7 @@
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-orange">IMS Tracker</span>
             <h1 class="mod-title">Stock Opname</h1>
-            <p class="mod-subtitle">Sesuaikan stok sistem dengan hasil hitung fisik.</p>
+            <p class="mod-subtitle">Sesuaikan stok sistem dengan hitungan fisik.</p>
         </div>
     </div>
 

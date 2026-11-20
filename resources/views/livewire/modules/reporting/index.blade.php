@@ -1,0 +1,714 @@
+<div class="cbm-page-container">
+    @php
+        $dailyReportLink = match ($activeDivision) {
+            'painting' => Route::has('modules.painting.daily-report') ? route('modules.painting.daily-report') : route('modules.daily-report'),
+            'aiec' => Route::has('modules.cleaning.daily-report') ? route('modules.cleaning.daily-report') : route('modules.daily-report'),
+            default => route('modules.daily-report'),
+        };
+        $dailyReportLabel = match ($activeDivision) {
+            'painting' => 'Buka Daily Report Painting',
+            'aiec' => 'Buka Daily Report AIEC',
+            default => 'Buka Daily Report CBM',
+        };
+        $accentClass = match ($activeDivision) {
+            'painting' => 'mod-card-accent-purple',
+            'aiec' => 'mod-card-accent-green',
+            default => 'mod-card-accent-blue',
+        };
+    @endphp
+
+    {{-- Header --}}
+    <div class="mod-header">
+        <div class="mod-title-block">
+            <div class="mod-title-accent mod-title-accent-blue">Satu Pintu Pelaporan Harian</div>
+            <div class="mod-title">Reporting Hub</div>
+            <div class="mod-subtitle">Input dan import laporan harian terpusat untuk CBM, Painting, dan AIEC lengkap dengan status STA per divisi.</div>
+        </div>
+        <div class="mod-actions" style="display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:.45rem;font-size:.78rem;font-weight:700;color:var(--cbm-text-muted);">
+                <span>Tanggal Laporan:</span>
+                <input type="date" wire:model.live="reportDate" class="cbm-input" style="padding:.38rem .65rem;font-size:.82rem;" />
+            </label>
+            <a href="{{ $dailyReportLink }}" wire:navigate class="mod-btn-outline" style="text-decoration:none;">
+                {{ $dailyReportLabel }} &rarr;
+            </a>
+        </div>
+    </div>
+
+    {{-- Division Main Tabs (CBM | Painting | AIEC) --}}
+    <div class="ch-tabs" role="tablist" aria-label="Pilih Divisi Reporting" style="margin-bottom:1.15rem;">
+        @foreach(['cbm' => 'CBM (Cabin Maintenance)', 'painting' => 'Painting (Aircraft Painting)', 'aiec' => 'AIEC (Aircraft Cleaning)'] as $divKey => $divLabel)
+            @php
+                $sum = $divisionSummaries[$divKey] ?? ['reported' => 0, 'total' => 0, 'missing' => 0];
+                $allReported = $sum['total'] > 0 && $sum['missing'] === 0;
+            @endphp
+            <button
+                type="button"
+                role="tab"
+                aria-selected="{{ $activeDivision === $divKey ? 'true' : 'false' }}"
+                wire:click="setDivision('{{ $divKey }}')"
+                class="ch-tab {{ $activeDivision === $divKey ? 'on' : '' }}"
+                style="display:inline-flex;align-items:center;gap:.5rem;"
+            >
+                <span>{{ $divLabel }}</span>
+                <span style="font-size:.7rem;font-weight:800;padding:.12rem .45rem;border-radius:999px;{{ $allReported ? 'background:rgba(16,185,129,0.18);color:#10b981;border:1px solid rgba(16,185,129,0.35);' : 'background:rgba(239,68,68,0.15);color:#f87171;border:1px solid rgba(239,68,68,0.32);' }}">
+                    {{ $sum['reported'] }}/{{ $sum['total'] }} STA
+                </span>
+            </button>
+        @endforeach
+    </div>
+
+    @if($successMessage !== '')
+        <div class="cbm-flash cbm-flash-success" style="margin-bottom:1rem;">
+            {{ $successMessage }}
+        </div>
+    @endif
+
+    @if($errorMessage !== '')
+        <div class="cbm-flash cbm-flash-error" style="margin-bottom:1rem;">
+            {{ $errorMessage }}
+        </div>
+    @endif
+
+    {{-- STA Status Checklist Panel (Only STA with active MP for this division) --}}
+    <div class="mod-card {{ $accentClass }}" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.75rem;margin-bottom:.9rem;">
+            <div>
+                <div style="font-weight:800;font-size:.95rem;color:var(--cbm-text);display:flex;align-items:center;gap:.5rem;">
+                    <span>Status Laporan STA &mdash; {{ strtoupper($activeDivision) }}</span>
+                    <span style="font-size:.74rem;font-weight:700;color:var(--cbm-text-muted);">({{ $divisionStatus['date'] }})</span>
+                </div>
+                <div style="font-size:.76rem;color:var(--cbm-text-muted);margin-top:.15rem;">
+                    Hanya menampilkan <strong>{{ $divisionStatus['total_stations'] }} STA</strong> yang memiliki MP aktif pada divisi {{ strtoupper($activeDivision) }}. Klik STA untuk mengisi form secara langsung.
+                </div>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+                <button type="button" wire:click="setStationStatusFilter('all')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;{{ $stationStatusFilter === 'all' ? 'border-color:#38bdf8;color:#38bdf8;' : '' }}">
+                    Semua ({{ $divisionStatus['total_stations'] }})
+                </button>
+                <button type="button" wire:click="setStationStatusFilter('reported')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;display:inline-flex;align-items:center;gap:.35rem;{{ $stationStatusFilter === 'reported' ? 'border-color:#10b981;color:#10b981;background:rgba(16,185,129,0.1);' : '' }}">
+                    <span style="width:.55rem;height:.55rem;border-radius:999px;background:#10b981;display:inline-block;"></span>
+                    Sudah Masuk ({{ $divisionStatus['reported_count'] }})
+                </button>
+                <button type="button" wire:click="setStationStatusFilter('missing')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;display:inline-flex;align-items:center;gap:.35rem;{{ $stationStatusFilter === 'missing' ? 'border-color:#ef4444;color:#f87171;background:rgba(239,68,68,0.1);' : '' }}">
+                    <span style="width:.55rem;height:.55rem;border-radius:999px;background:#ef4444;display:inline-block;"></span>
+                    Belum Masuk ({{ $divisionStatus['missing_count'] }})
+                </button>
+            </div>
+        </div>
+
+        @if(empty($filteredStations))
+            <div style="padding:1rem;text-align:center;color:var(--cbm-text-muted);font-size:.82rem;border:1px dashed var(--cbm-card-border);border-radius:.5rem;">
+                Tidak ada STA pada filter yang dipilih.
+            </div>
+        @else
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:.55rem;">
+                @foreach($filteredStations as $staRow)
+                    @php
+                        $isGreen = $staRow['has_data'];
+                        $dotColor = $isGreen ? '#10b981' : '#ef4444';
+                        $bgStyle = $isGreen
+                            ? 'background:rgba(16,185,129,0.10);border:1px solid rgba(16,185,129,0.38);'
+                            : 'background:rgba(239,68,68,0.09);border:1px solid rgba(239,68,68,0.34);';
+                        $statusTextColor = $isGreen ? '#10b981' : '#f87171';
+                        $breakdownTitle = collect($staRow['breakdown'])
+                            ->except('total')
+                            ->map(fn ($v, $k) => strtoupper($k).': '.$v)
+                            ->implode(', ');
+                    @endphp
+                    <button
+                        type="button"
+                        wire:key="sta-chip-{{ $activeDivision }}-{{ $staRow['code'] }}"
+                        wire:click="selectStation('{{ $staRow['code'] }}')"
+                        title="{{ $staRow['name'] }} ({{ $staRow['mp_count'] }} MP) — {{ $breakdownTitle }}"
+                        data-sta-code="{{ $staRow['code'] }}"
+                        data-sta-status="{{ $isGreen ? 'green' : 'red' }}"
+                        style="{{ $bgStyle }} border-radius:.55rem;padding:.55rem .7rem;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:.2rem;transition:transform .12s ease;"
+                    >
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:.35rem;width:100%;">
+                            <span style="display:inline-flex;align-items:center;gap:.4rem;font-weight:800;font-size:.88rem;color:var(--cbm-text);">
+                                <span style="width:.6rem;height:.6rem;border-radius:999px;background:{{ $dotColor }};display:inline-block;flex-shrink:0;"></span>
+                                {{ $staRow['code'] }}
+                            </span>
+                            @if($staRow['mp_count'] > 0)
+                                <span style="font-size:.68rem;font-weight:700;color:var(--cbm-text-muted);">{{ $staRow['mp_count'] }} MP</span>
+                            @endif
+                        </div>
+                        <div style="font-size:.71rem;font-weight:700;color:{{ $statusTextColor }};">
+                            @if($isGreen)
+                                &#10003; {{ $staRow['total'] }} data masuk
+                            @else
+                                &#10007; Belum ada data
+                            @endif
+                        </div>
+                    </button>
+                @endforeach
+            </div>
+        @endif
+    </div>
+
+    {{-- ===================================================================== --}}
+    {{-- TAB 1: CBM (Cabin Maintenance)                                        --}}
+    {{-- ===================================================================== --}}
+    @if($activeDivision === 'cbm')
+        {{-- Import Excel CBM --}}
+        <div class="mod-card mod-card-accent-blue" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
+                <div>
+                    <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; CBM (WO, DMI, NSRDI, CML, DBI)</div>
+                    <div style="font-size:.76rem;color:var(--cbm-text-muted);margin-top:.2rem;">
+                        Header CBM: <code>DATE / PLAN_DATE</code>, <code>AC_REG</code>, <code>WO / DMI_NO / NSRDI / NO_DOC</code>, <code>PLAN_STA / ACT_STA / STA</code>, <code>DESCRIPTION</code>, <code>STATUS</code>.
+                    </div>
+                </div>
+                <form wire:submit="importCbmExcel" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
+                    <input type="file" wire:model="cbmImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
+                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importCbmExcel,cbmImportFile">
+                        <span wire:loading.remove wire:target="importCbmExcel">Import Excel CBM</span>
+                        <span wire:loading wire:target="importCbmExcel">Mengimport...</span>
+                    </button>
+                </form>
+            </div>
+            @error('cbmImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
+        </div>
+
+        {{-- Input Manual CBM --}}
+        <div class="mod-card mod-card-accent-blue" style="margin-bottom:1.25rem;">
+            <div class="cbm-tabs" role="tablist" aria-label="Pilih Jenis Laporan CBM">
+                <button type="button" wire:click="$set('reportType', 'wo')" class="cbm-tab {{ $reportType === 'wo' ? 'active' : '' }}">Work Order (WO)</button>
+                <button type="button" wire:click="$set('reportType', 'dmi')" class="cbm-tab {{ $reportType === 'dmi' ? 'active' : '' }}">DMI</button>
+                <button type="button" wire:click="$set('reportType', 'nsrdi')" class="cbm-tab {{ $reportType === 'nsrdi' ? 'active' : '' }}">NSRDI</button>
+                <button type="button" wire:click="$set('reportType', 'cml')" class="cbm-tab {{ $reportType === 'cml' ? 'active' : '' }}">CML / DBI</button>
+            </div>
+
+            <form wire:submit="submitReport" style="padding:1.25rem;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem;">
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Tanggal Laporan *</label>
+                        <input type="date" wire:model.live="reportDate" class="cbm-input" style="width:100%;" required />
+                        @error('reportDate') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">A/C Registration *</label>
+                        <input type="text" wire:model="aircraftRegistration" class="cbm-input" placeholder="Contoh: PK-LUV" style="width:100%;text-transform:uppercase;" required />
+                        @error('aircraftRegistration') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">
+                            No. Dokumen ({{ strtoupper($reportType) }}) *
+                        </label>
+                        <input type="text" wire:model="docNumber" class="cbm-input" placeholder="Contoh: WO-2026-001" style="width:100%;text-transform:uppercase;" required />
+                        @error('docNumber') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Station (STA CBM) *</label>
+                        <input type="text" wire:model="station" list="reportingCbmStationsList" class="cbm-input" placeholder="Contoh: CGK" style="width:100%;text-transform:uppercase;" required />
+                        <datalist id="reportingCbmStationsList">
+                            @foreach($stations as $staCode)
+                                <option value="{{ $staCode }}"></option>
+                            @endforeach
+                        </datalist>
+                        @error('station') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    @if($reportType === 'wo')
+                        <div>
+                            <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">WO Category</label>
+                            <select wire:model="category" class="cbm-select-control" style="width:100%;">
+                                <option value="">-- Pilih WO Category --</option>
+                                @foreach($woCategories as $cat)
+                                    <option value="{{ $cat->kode }}">{{ $cat->kode }} &mdash; {{ $cat->nama }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @elseif($reportType === 'nsrdi')
+                        <div>
+                            <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Kategori NSRDI</label>
+                            <select wire:model="nsrdiCategory" class="cbm-select-control" style="width:100%;">
+                                <option value="CBM">CBM</option>
+                                <option value="PAINTING">Painting</option>
+                            </select>
+                        </div>
+                    @elseif($reportType === 'cml')
+                        <div>
+                            <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Jenis CML</label>
+                            <select wire:model="cmlDocType" class="cbm-select-control" style="width:100%;">
+                                <option value="CML">CML</option>
+                                <option value="DBI">DBI</option>
+                            </select>
+                        </div>
+                    @else
+                        <div>
+                            <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Kategori DMI</label>
+                            <input type="text" wire:model="category" class="cbm-input" placeholder="Contoh: CAT C / CABIN" style="width:100%;" />
+                        </div>
+                    @endif
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Status *</label>
+                        <select wire:model="status" class="cbm-select-control" style="width:100%;">
+                            <option value="Closed">Closed</option>
+                            <option value="Open">Open</option>
+                        </select>
+                    </div>
+
+                    @if(in_array($reportType, ['dmi', 'nsrdi'], true))
+                        <div>
+                            <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Part Number</label>
+                            <input type="text" wire:model="partNumber" class="cbm-input" placeholder="Opsional" style="width:100%;" />
+                        </div>
+                    @endif
+
+                    @if(in_array($reportType, ['wo', 'nsrdi', 'cml'], true))
+                        <div>
+                            <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Man Hours</label>
+                            <input type="number" step="0.1" min="0" wire:model="manHour" class="cbm-input" placeholder="0.5" style="width:100%;" />
+                        </div>
+                    @endif
+                </div>
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;margin-top:1rem;">
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Deskripsi Pekerjaan / Temuan *</label>
+                        <textarea wire:model="description" rows="3" class="cbm-input" style="width:100%;" placeholder="Uraikan pekerjaan atau temuan..." required></textarea>
+                        @error('description') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Catatan / Remarks</label>
+                        <textarea wire:model="remarks" rows="3" class="cbm-input" style="width:100%;" placeholder="Opsional..."></textarea>
+                    </div>
+                </div>
+
+                <div style="margin-top:1.15rem;display:flex;justify-content:flex-end;gap:.65rem;">
+                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled">
+                        <span wire:loading.remove wire:target="submitReport">Kirim ke Daily Report CBM</span>
+                        <span wire:loading wire:target="submitReport">Menyimpan...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        {{-- Recent Submitted CBM Entries --}}
+        <div class="mod-card">
+            <div class="mod-toolbar">
+                <strong>Entri Reporting CBM Terbaru (Masuk ke Daily Report CBM)</strong>
+                <span class="mod-subtitle">Menampilkan 5 entri terakhir per kategori</span>
+            </div>
+            <div class="mod-table-wrap">
+                <table class="mod-table">
+                    <thead>
+                        <tr>
+                            <th>MODUL</th>
+                            <th>TANGGAL</th>
+                            <th>AC REG</th>
+                            <th>NO. DOKUMEN</th>
+                            <th>STA</th>
+                            <th>DESKRIPSI</th>
+                            <th>STATUS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($recentWo as $r)
+                            <tr>
+                                <td><strong>WO</strong> @if($r->wo_category)<span class="mod-subtitle">({{ $r->wo_category }})</span>@endif</td>
+                                <td>{{ $r->date }}</td>
+                                <td><strong>{{ $r->aircraft_registration }}</strong></td>
+                                <td>{{ $r->wo_number }}</td>
+                                <td>{{ $r->act_station ?: $r->plan_station }}</td>
+                                <td>{{ \Illuminate\Support\Str::limit($r->description, 70) }}</td>
+                                <td><span class="{{ $r->status === 'Closed' ? 'mod-badge-closed' : 'mod-badge-open' }}">{{ $r->status }}</span></td>
+                            </tr>
+                        @endforeach
+                        @foreach($recentDmi as $r)
+                            <tr>
+                                <td><strong>DMI</strong></td>
+                                <td>{{ $r->date }}</td>
+                                <td><strong>{{ $r->aircraft_registration }}</strong></td>
+                                <td>{{ $r->dmi_number }}</td>
+                                <td>{{ $r->act_station ?: $r->plan_station }}</td>
+                                <td>{{ \Illuminate\Support\Str::limit($r->description, 70) }}</td>
+                                <td><span class="{{ $r->status === 'Closed' ? 'mod-badge-closed' : 'mod-badge-open' }}">{{ $r->status }}</span></td>
+                            </tr>
+                        @endforeach
+                        @foreach($recentNsrdi as $r)
+                            <tr>
+                                <td><strong>NSRDI</strong> <span class="mod-subtitle">({{ $r->category ?: 'CBM' }})</span></td>
+                                <td>{{ $r->plan_date ?: $r->report_date }}</td>
+                                <td><strong>{{ $r->aircraft_registration }}</strong></td>
+                                <td>{{ $r->nsrdi_number }}</td>
+                                <td>{{ $r->act_station ?: $r->plan_station }}</td>
+                                <td>{{ \Illuminate\Support\Str::limit($r->description, 70) }}</td>
+                                <td><span class="{{ $r->status === 'Closed' ? 'mod-badge-closed' : 'mod-badge-open' }}">{{ $r->status }}</span></td>
+                            </tr>
+                        @endforeach
+                        @foreach($recentCml as $r)
+                            <tr>
+                                <td><strong>{{ $r->kind ?: 'CML' }}</strong></td>
+                                <td>{{ $r->date }}</td>
+                                <td><strong>{{ $r->aircraft_registration }}</strong></td>
+                                <td>{{ $r->no_doc }}</td>
+                                <td>{{ $r->station }}</td>
+                                <td>{{ \Illuminate\Support\Str::limit($r->description, 70) }}</td>
+                                <td><span class="{{ $r->status === 'Closed' ? 'mod-badge-closed' : 'mod-badge-open' }}">{{ $r->status }}</span></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+
+    {{-- ===================================================================== --}}
+    {{-- TAB 2: PAINTING (Aircraft Painting)                                   --}}
+    {{-- ===================================================================== --}}
+    @if($activeDivision === 'painting')
+        {{-- Import Excel Painting --}}
+        <div class="mod-card mod-card-accent-purple" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
+                <div>
+                    <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; Aircraft Painting (NSRDI Painting)</div>
+                    <div style="font-size:.76rem;color:var(--cbm-text-muted);margin-top:.2rem;">
+                        Header Painting: <code>PLAN_DATE</code>, <code>AC_REG</code>, <code>NSRDI_NUMBER</code>, <code>FINDING_DESCRIPTION</code>, <code>PLAN_STATION</code>, <code>ACT_STATION</code>, <code>AOC</code>, <code>STATUS</code>, <code>CODE_REASON</code>, <code>REASON_OPEN</code>.
+                    </div>
+                </div>
+                <form wire:submit="importPaintingExcel" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
+                    <input type="file" wire:model="paintingImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
+                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importPaintingExcel,paintingImportFile">
+                        <span wire:loading.remove wire:target="importPaintingExcel">Import Excel Painting</span>
+                        <span wire:loading wire:target="importPaintingExcel">Mengimport...</span>
+                    </button>
+                </form>
+            </div>
+            @error('paintingImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
+        </div>
+
+        {{-- Input Manual Painting --}}
+        <div class="mod-card mod-card-accent-purple" style="margin-bottom:1.25rem;">
+            <div class="mod-toolbar">
+                <strong>Input Laporan Harian Painting</strong>
+                <span class="mod-subtitle">Tersimpan sebagai NSRDI kategori PAINTING &amp; langsung tampil di Daily Report Painting</span>
+            </div>
+
+            <form wire:submit="submitPaintingReport" style="padding:1.25rem;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem;">
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Plan / Report Date *</label>
+                        <input type="date" wire:model.live="reportDate" class="cbm-input" style="width:100%;" required />
+                        @error('reportDate') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">A/C Registration *</label>
+                        <input type="text" wire:model="paintingAircraftRegistration" class="cbm-input" placeholder="Contoh: PK-LUV" style="width:100%;text-transform:uppercase;" required />
+                        @error('paintingAircraftRegistration') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">NSRDI / Ref Number *</label>
+                        <input type="text" wire:model="paintingDocNumber" class="cbm-input" placeholder="Contoh: NSRDI-PNT-001" style="width:100%;text-transform:uppercase;" required />
+                        @error('paintingDocNumber') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Station (STA Painting) *</label>
+                        <input type="text" wire:model="paintingStation" list="reportingPaintingStationsList" class="cbm-input" placeholder="Contoh: CGK" style="width:100%;text-transform:uppercase;" required />
+                        <datalist id="reportingPaintingStationsList">
+                            @foreach($stations as $staCode)
+                                <option value="{{ $staCode }}"></option>
+                            @endforeach
+                        </datalist>
+                        @error('paintingStation') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Jenis Pekerjaan Painting *</label>
+                        <select wire:model="paintingJobType" class="cbm-select-control" style="width:100%;">
+                            <option value="Paint Peel Off (PPO)">Paint Peel Off (PPO)</option>
+                            <option value="Livery & Exterior Marking">Livery &amp; Exterior Marking</option>
+                            <option value="Placards & Signage">Placards &amp; Signage</option>
+                            <option value="Paint Touch Up">Paint Touch Up</option>
+                            <option value="Interior Painting">Interior Painting</option>
+                            <option value="Repaint / General Paint">Repaint / General Paint</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Status *</label>
+                        <select wire:model="paintingStatus" class="cbm-select-control" style="width:100%;">
+                            <option value="Closed">Closed</option>
+                            <option value="Open">Open</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Man Power (MP)</label>
+                        <input type="number" min="1" max="50" wire:model="paintingManPower" class="cbm-input" style="width:100%;" />
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Man Hours</label>
+                        <input type="number" step="0.1" min="0" wire:model="paintingManHour" class="cbm-input" placeholder="1.5" style="width:100%;" />
+                    </div>
+                </div>
+
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem;margin-top:1rem;">
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Finding / Work Description *</label>
+                        <textarea wire:model="paintingDescription" rows="3" class="cbm-input" style="width:100%;" placeholder="Contoh: Repaint radome & engine cowling #1 peel off..." required></textarea>
+                        @error('paintingDescription') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Remarks / Reason</label>
+                        <textarea wire:model="paintingRemarks" rows="3" class="cbm-input" style="width:100%;" placeholder="Opsional..."></textarea>
+                    </div>
+                </div>
+
+                <div style="margin-top:1.15rem;display:flex;justify-content:flex-end;">
+                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled">
+                        <span wire:loading.remove wire:target="submitPaintingReport">Kirim ke Daily Report Painting</span>
+                        <span wire:loading wire:target="submitPaintingReport">Menyimpan...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        {{-- Recent Painting Entries --}}
+        <div class="mod-card">
+            <div class="mod-toolbar">
+                <strong>Entri Reporting Painting Terbaru</strong>
+                <span class="mod-subtitle">Menampilkan 15 entri NSRDI Painting terakhir</span>
+            </div>
+            <div class="mod-table-wrap">
+                <table class="mod-table">
+                    <thead>
+                        <tr>
+                            <th>PLAN DATE</th>
+                            <th>AC REG</th>
+                            <th>NSRDI NUMBER</th>
+                            <th>STA</th>
+                            <th>AOC</th>
+                            <th>FINDING DESCRIPTION</th>
+                            <th>STATUS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($recentPainting as $r)
+                            <tr>
+                                <td>{{ $r->plan_date ? $r->plan_date->format('Y-m-d') : ($r->report_date ? $r->report_date->format('Y-m-d') : '-') }}</td>
+                                <td><strong>{{ $r->aircraft_registration }}</strong></td>
+                                <td>{{ $r->nsrdi_number ?: '-' }}</td>
+                                <td>{{ $r->act_station ?: $r->plan_station }}</td>
+                                <td>{{ $r->aoc ?: '-' }}</td>
+                                <td>{{ \Illuminate\Support\Str::limit($r->description, 75) }}</td>
+                                <td><span class="{{ $r->status === 'Closed' ? 'mod-badge-closed' : 'mod-badge-open' }}">{{ $r->status }}</span></td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" style="text-align:center;padding:1.5rem;color:var(--cbm-text-muted);">Belum ada entri Painting terbaru.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+
+    {{-- ===================================================================== --}}
+    {{-- TAB 3: AIEC (Aircraft Interior & Exterior Cleaning)                   --}}
+    {{-- ===================================================================== --}}
+    @if($activeDivision === 'aiec')
+        {{-- Import Excel AIEC (dipusatkan dari Daily Report AIEC ke Reporting) --}}
+        <div class="mod-card mod-card-accent-green" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;">
+            <div style="margin-bottom:.85rem;">
+                <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; AIEC Report 2026</div>
+                <div style="font-size:.76rem;color:var(--cbm-text-muted);margin-top:.2rem;">
+                    Header AIEC: <code>DATE</code>, <code>A/C REG</code>, <code>A/C TYPE</code>, <code>OPERATOR</code>, <code>STA</code>, <code>SHIFT</code>, <code>ACTION TAKEN / TYPE</code>, <code>A/C STATUS</code>, <code>TASK TYPE</code>, <code>NO. DOC</code>, <code>STATUS</code>, <code>TOTAL MP</code>, <code>ACTUAL MHRS</code>.
+                </div>
+            </div>
+
+            <form wire:submit="importAiecExcel" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.85rem;align-items:end;">
+                <div>
+                    <label style="display:block;font-size:.75rem;font-weight:700;margin-bottom:.3rem;">Target Sheet Excel</label>
+                    <select wire:model="aiecImportTargetSheet" class="cbm-select-control" style="width:100%;">
+                        <option value="ALL">All Monthly Sheets</option>
+                        <option value="DATABASE">Sheet: DATABASE (Berjalan)</option>
+                        <option value="SEP">Sheet: SEP (September 2026)</option>
+                        <option value="AUG 26">Sheet: AUG 26 (Agustus 2026)</option>
+                        <option value="JUL 26">Sheet: JUL 26 (Juli 2026)</option>
+                        <option value="JUN 26">Sheet: JUN 26 (Juni 2026)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label style="display:block;font-size:.75rem;font-weight:700;margin-bottom:.3rem;">File Excel / CSV AIEC *</label>
+                    <input type="file" wire:model="aiecImportFile" accept=".xlsx,.xls,.csv" class="cbm-input" style="width:100%;font-size:.8rem;padding:.38rem .55rem;" />
+                    @error('aiecImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                </div>
+
+                <div style="display:flex;justify-content:flex-end;">
+                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importAiecExcel,aiecImportFile" style="width:100%;">
+                        <span wire:loading.remove wire:target="importAiecExcel">Import Excel AIEC</span>
+                        <span wire:loading wire:target="importAiecExcel">Memproses Data AIEC...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        {{-- Input Manual AIEC --}}
+        <div class="mod-card mod-card-accent-green" style="margin-bottom:1.25rem;">
+            <div class="mod-toolbar">
+                <strong>Input Laporan Harian AIEC</strong>
+                <span class="mod-subtitle">Langsung masuk ke Daily Report AIEC &amp; memperbarui indikator STA</span>
+            </div>
+
+            <form wire:submit="submitAiecReport" style="padding:1.25rem;">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;">
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Date *</label>
+                        <input type="date" wire:model.live="reportDate" class="cbm-input" style="width:100%;" required />
+                        @error('reportDate') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">A/C Reg *</label>
+                        <input type="text" wire:model="aiecAircraftRegistration" class="cbm-input" placeholder="Contoh: PK-LUV" style="width:100%;text-transform:uppercase;" required />
+                        @error('aiecAircraftRegistration') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">A/C Type</label>
+                        <input type="text" wire:model="aiecAircraftType" class="cbm-input" placeholder="Opsional (otomatis dari master)" style="width:100%;text-transform:uppercase;" />
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Operator / AOC</label>
+                        <input type="text" wire:model="aiecOperator" class="cbm-input" placeholder="Opsional (contoh: Lion Air)" style="width:100%;" />
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Station (STA AIEC) *</label>
+                        <input type="text" wire:model="aiecStation" list="reportingAiecStationsList" class="cbm-input" placeholder="Contoh: CGK" style="width:100%;text-transform:uppercase;" required />
+                        <datalist id="reportingAiecStationsList">
+                            @foreach($stations as $staCode)
+                                <option value="{{ $staCode }}"></option>
+                            @endforeach
+                        </datalist>
+                        @error('aiecStation') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Shift *</label>
+                        <select wire:model="aiecShift" class="cbm-select-control" style="width:100%;">
+                            <option value="Pagi">Pagi</option>
+                            <option value="Siang">Siang</option>
+                            <option value="Malam">Malam</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Tipe Cleaning *</label>
+                        <select wire:model="aiecCleaningType" class="cbm-select-control" style="width:100%;">
+                            <option value="Transit">Transit</option>
+                            <option value="General">General</option>
+                            <option value="GCI">GCI (General Interior)</option>
+                            <option value="GCE">GCE (General Exterior)</option>
+                            <option value="DCI">DCI (Deep Interior)</option>
+                            <option value="DCE">DCE (Deep Exterior)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">A/C Status</label>
+                        <select wire:model="aiecAcStatus" class="cbm-select-control" style="width:100%;">
+                            <option value="RON">RON</option>
+                            <option value="TRANSIT">TRANSIT</option>
+                            <option value="MAINTENANCE">MAINTENANCE</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">No. Doc / Ref</label>
+                        <input type="text" wire:model="aiecRefNo" class="cbm-input" placeholder="Opsional" style="width:100%;text-transform:uppercase;" />
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Status *</label>
+                        <select wire:model="aiecStatus" class="cbm-select-control" style="width:100%;">
+                            <option value="Closed">Closed</option>
+                            <option value="Open">Open</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Total MP</label>
+                        <input type="number" min="1" max="50" wire:model="aiecManPower" class="cbm-input" style="width:100%;" />
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Actual MHRS</label>
+                        <input type="number" step="0.1" min="0" wire:model="aiecManHour" class="cbm-input" placeholder="2.0" style="width:100%;" />
+                    </div>
+                </div>
+
+                <div style="margin-top:1rem;">
+                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Remarks</label>
+                    <textarea wire:model="aiecRemarks" rows="2" class="cbm-input" style="width:100%;" placeholder="Catatan tambahan (opsional)..."></textarea>
+                </div>
+
+                <div style="margin-top:1.15rem;display:flex;justify-content:flex-end;">
+                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled">
+                        <span wire:loading.remove wire:target="submitAiecReport">Kirim ke Daily Report AIEC</span>
+                        <span wire:loading wire:target="submitAiecReport">Menyimpan...</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        {{-- Recent AIEC Entries --}}
+        <div class="mod-card">
+            <div class="mod-toolbar">
+                <strong>Entri Reporting AIEC Terbaru</strong>
+                <span class="mod-subtitle">Menampilkan 15 entri Aircraft Cleaning terakhir</span>
+            </div>
+            <div class="mod-table-wrap">
+                <table class="mod-table">
+                    <thead>
+                        <tr>
+                            <th>DATE</th>
+                            <th>AC REG</th>
+                            <th>OPERATOR</th>
+                            <th>STA</th>
+                            <th>SHIFT</th>
+                            <th>TIPE</th>
+                            <th>MP / MHRS</th>
+                            <th>STATUS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($recentAiec as $r)
+                            <tr>
+                                <td>{{ $r->date }}</td>
+                                <td><strong>{{ $r->aircraft_registration }}</strong></td>
+                                <td>{{ $r->operator ?: '-' }}</td>
+                                <td>{{ $r->station }}</td>
+                                <td>{{ $r->shift ?: '-' }}</td>
+                                <td><strong>{{ $r->type }}</strong></td>
+                                <td>{{ $r->man_power ?: '-' }} MP / {{ $r->man_hour !== null ? number_format((float) $r->man_hour, 1) : '-' }}h</td>
+                                <td><span class="{{ $r->status === 'Closed' ? 'mod-badge-closed' : 'mod-badge-open' }}">{{ $r->status }}</span></td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="8" style="text-align:center;padding:1.5rem;color:var(--cbm-text-muted);">Belum ada entri AIEC terbaru.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+</div>

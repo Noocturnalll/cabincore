@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Rak Perbaikan (Repair)" subtitle="Barang rusak dari lapangan: form COD, ACC tim repair, Rak Repair 1 (antrian), Rak 2 (proses), Rak 3 (selesai), lalu kembali ke rak gudang." accent="red" eyebrow="IMS Tracker">
+    <x-master.page-header title="Repair Rack" subtitle="Form COD, ACC repair, Rak 1 antrian, Rak 2 proses, Rak 3 selesai, lalu kembali ke gudang." accent="red" eyebrow="IMS Tracker">
         @can('ims.repair.request')
             <button type="button" wire:click="openReceive" class="mod-btn-primary">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z"/></svg>
@@ -42,8 +42,8 @@
                         <th>KERUSAKAN</th>
                         @if(in_array($activeTab, ['intake', 'waiting'], true))<th>PRIORITAS</th><th>{{ $activeTab === 'intake' ? 'DIAJUKAN' : 'DI-ACC' }}</th>@endif
                         @if($activeTab === 'process')<th>WO / VENDOR</th><th>TEKNISI</th><th>ESTIMASI</th>@endif
-                        @if($activeTab === 'completed')<th>HASIL</th><th>SELESAI</th>@endif
-                        <th style="text-align:right;">AKSI</th>
+                        @if($activeTab === 'completed')<th>RESULT</th><th>SELESAI</th>@endif
+                        <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -180,7 +180,7 @@
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:1rem;">
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="st-wo">No. Work Order</label>
+                <label class="cbm-form-label" for="st-wo">No. WO</label>
                 <input id="st-wo" type="text" wire:model="work_order_no" class="cbm-form-input" maxlength="50">
                 @error('work_order_no') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>

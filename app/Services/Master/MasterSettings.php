@@ -69,7 +69,7 @@ class MasterSettings
     {
         $rows = $this->entries('team');
 
-        return $rows ? array_map(fn ($r) => $r['label'], $rows) : ['CBM' => 'CBM', 'AIEC' => 'AIEC', 'PAINTING' => 'Painting', 'IRREG' => 'Irreg', 'FINISHING' => 'Finishing', 'PI' => 'PI', 'COD' => 'COD'];
+        return $rows ? array_map(fn ($r) => $r['label'], $rows) : ['CBM' => 'CBM', 'AIEC' => 'AIEC', 'PAINTING' => 'Painting', 'IRREG' => 'Irreg', 'SUPPORTING' => 'Supporting', 'PI' => 'PI', 'COD' => 'COD'];
     }
 
     /** The roster team a division belongs to, e.g. "Cabin" => CBM; null when the division is not a roster team. */
@@ -121,9 +121,14 @@ class MasterSettings
     {
         $rows = $this->entries('asset_condition');
         if (! $rows) {
-            return ['BAIK'];
+            return ['BAIK', 'GOOD'];
         }
 
-        return array_keys(array_filter($rows, fn ($r) => ($r['attrs']['available'] ?? 'Ya') === 'Ya'));
+        $lendable = array_keys(array_filter($rows, fn ($r) => ($r['attrs']['available'] ?? 'Ya') === 'Ya'));
+        if (in_array('BAIK', $lendable, true) && ! in_array('GOOD', $lendable, true)) {
+            $lendable[] = 'GOOD';
+        }
+
+        return $lendable;
     }
 }

@@ -2,8 +2,8 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">IMS Tracker</span>
-            <h1 class="mod-title">Transfer Stok</h1>
-            <p class="mod-subtitle">Pindahkan stok barang antar lokasi / gudang.</p>
+            <h1 class="mod-title">Stock Transfer</h1>
+            <p class="mod-subtitle">Pindah stok antar lokasi atau gudang.</p>
         </div>
     </div>
 

@@ -43,8 +43,11 @@ class UnplannedSheetPuller
         $this->writer ??= new UnplannedSheetWriter($this->reader);
     }
 
-    /** @return array{created: int, updated: int, skipped: int, conflicts: int} */
-    public function pull(string $spreadsheetId): array
+    /**
+     * @param  array<int, string>|null  $onlyTypes  optional filter e.g. ['NSRDI']
+     * @return array{created: int, updated: int, skipped: int, conflicts: int}
+     */
+    public function pull(string $spreadsheetId, ?array $onlyTypes = null): array
     {
         $stats = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'conflicts' => 0];
         if (! $this->reader->isReady()) {
@@ -53,6 +56,9 @@ class UnplannedSheetPuller
 
         $titles = $this->reader->tabTitles($spreadsheetId);
         foreach (UnplannedSheetWriter::TABS as $type => $names) {
+            if ($onlyTypes !== null && ! in_array($type, $onlyTypes, true)) {
+                continue;
+            }
             // the reader matches tab names loosely; only a tab really named Unplanned/Unplaned may be read here
             $tab = collect($this->reader->resolveTabs($names, $titles))->first(fn ($t) => str_contains(strtoupper((string) $t), 'UNPLAN'));
             if (! $tab) {

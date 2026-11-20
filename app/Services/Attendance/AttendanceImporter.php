@@ -42,6 +42,7 @@ class AttendanceImporter
         'A' => ['ALPA', 'ALPHA', 'ABSEN', 'ABSENT', 'MANGKIR', 'TANPA KETERANGAN'],
         'OFF' => ['LIBUR', 'OFF DAY', 'DAY OFF'],
         'P00' => ['TRAINING', 'DIKLAT', 'PELATIHAN'],
+        'ASM' => ['ASSESSMENT', 'ASESMEN', 'UJIAN', 'KOMPETENSI', 'ASM'],
     ];
 
     /** @var array<string, array{start: ?string, end: ?string}> shift code => time range parts */
@@ -54,6 +55,20 @@ class AttendanceImporter
 
         $reader = IOFactory::createReaderForFile($path);
         $reader->setReadDataOnly(true);
+
+        $sheetNames = $reader->listWorksheetNames($path);
+        $kehadiranSheet = null;
+        foreach ($sheetNames as $sn) {
+            if (trim($sn) === 'KEHADIRAN') {
+                $kehadiranSheet = $sn;
+                break;
+            }
+        }
+
+        if ($kehadiranSheet !== null) {
+            return $this->importKehadiranSheet($reader, $path, $kehadiranSheet, in_array('SETTING', $sheetNames, true), $dryRun);
+        }
+
         $ws = $reader->load($path)->getSheet(0);
 
         foreach (ShiftCode::all() as $c) {
@@ -116,6 +131,192 @@ class AttendanceImporter
                 );
             }
         }
+        arsort($stats['unknown_status']);
+
+        return $stats;
+    }
+
+    /** @return array{read: int, saved: int, skipped: int, unknown_status: array<string, int>, from: ?string, to: ?string, late: int} */
+    private function importKehadiranSheet($reader, string $path, string $kehadiranSheet, bool $hasSetting, bool $dryRun): array
+    {
+        $sheetsToLoad = [$kehadiranSheet];
+        if ($hasSetting) {
+            $sheetsToLoad[] = 'SETTING';
+        }
+        $reader->setLoadSheetsOnly($sheetsToLoad);
+        $wb = $reader->load($path);
+        $ws = $wb->getSheetByName($kehadiranSheet);
+
+        $year = (int) date('Y');
+        $month = (int) date('n');
+        if ($hasSetting && $wb->sheetNameExists('SETTING')) {
+            $sWs = $wb->getSheetByName('SETTING');
+            $mVal = (int) $sWs->getCell('C3')->getValue();
+            $yVal = (int) $sWs->getCell('C4')->getValue();
+            if ($mVal >= 1 && $mVal <= 12) {
+                $month = $mVal;
+            }
+            if ($yVal >= 2020 && $yVal <= 2040) {
+                $year = $yVal;
+            }
+        } else {
+            [$detMonth, $detYear] = $this->detectMonthYearFromSheet($ws);
+            if ($detMonth) {
+                $month = $detMonth;
+            }
+            if ($detYear) {
+                $year = $detYear;
+            }
+        }
+
+        $highestCol = Coordinate::columnIndexFromString($ws->getHighestDataColumn());
+        $highestRow = $ws->getHighestDataRow();
+
+        // Find header row (row 5) and day columns
+        $idCol = 2; // Col B
+        $nameCol = 3; // Col C
+        $staCol = 4; // Col D
+        $dates = [];
+
+        for ($c = 5; $c <= $highestCol; $c++) {
+            $cell = $ws->getCell([$c, 5]);
+            $val = $cell->getOldCalculatedValue() ?: $cell->getValue();
+            if (is_numeric($val) && (int) $val >= 1 && (int) $val <= 31) {
+                $d = (int) $val;
+                if (checkdate($month, $d, $year)) {
+                    $dates[$c] = sprintf('%04d-%02d-%02d', $year, $month, $d);
+                }
+            }
+        }
+
+        if (empty($dates)) {
+            throw new \RuntimeException('Kolom tanggal 1-31 tidak ditemukan pada baris 5 sheet KEHADIRAN.');
+        }
+
+        $groups = app(MasterSettings::class)->attendanceGroups();
+        $stats = ['read' => 0, 'saved' => 0, 'skipped' => 0, 'unknown_status' => [], 'from' => min($dates), 'to' => max($dates), 'late' => 0];
+        $out = [];
+        $seen = [];
+
+        for ($r = 6; $r <= $highestRow; $r++) {
+            $idCell = $ws->getCell([$idCol, $r]);
+            $nikVal = $idCell->getOldCalculatedValue() ?: $idCell->getValue();
+            $nik = $this->id($nikVal);
+            if (! $nik) {
+                continue;
+            }
+
+            $nameCell = $ws->getCell([$nameCol, $r]);
+            $name = trim((string) ($nameCell->getOldCalculatedValue() ?: $nameCell->getValue())) ?: null;
+
+            $staCell = $ws->getCell([$staCol, $r]);
+            $staRaw = strtoupper(trim((string) ($staCell->getOldCalculatedValue() ?: $staCell->getValue())));
+            $station = $staRaw !== '' ? $staRaw : 'CGK';
+            if (str_contains($station, ':') || preg_match('/^[A-Z]{3}[A-Z]\d+/', $station)) {
+                $station = substr($station, 0, 3);
+            }
+
+            foreach ($dates as $c => $date) {
+                $statusCell = $ws->getCell([$c, $r]);
+                $val = $statusCell->getOldCalculatedValue();
+                if ($val === null || $val === '') {
+                    continue; // unreached future days or empty
+                }
+
+                $text = strtoupper(trim((string) $val));
+                if (str_starts_with($text, '=')) {
+                    continue; // uncalculated / future formula
+                }
+
+                $stats['read']++;
+                $key = $nik.'|'.$date;
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+
+                $code = null;
+                $group = null;
+                $note = null;
+
+                if ($text === '?' || $text === 'H') {
+                    $code = 'H';
+                    $group = 'hadir';
+                    $note = $text === '?' ? 'Jadwal Roster (Masuk Kerja)' : null;
+                } elseif ($text === 'OFF') {
+                    $code = 'OFF';
+                    $group = 'libur';
+                    $note = 'Libur Roster';
+                } elseif ($text === 'SPD') {
+                    $code = 'SPD';
+                    $group = 'hadir';
+                    $note = 'Dinas Luar (SPD)';
+                } elseif ($text === 'TR' || $text === 'P00') {
+                    $code = 'TR';
+                    $group = 'training';
+                    $note = 'Training';
+                } elseif ($text === 'ASM' || $text === 'ASSESSMENT' || str_starts_with($text, 'ASM')) {
+                    $code = 'ASM';
+                    $group = 'training';
+                    $note = 'Assessment';
+                } elseif ($text === 'S') {
+                    $code = 'S';
+                    $group = 'sakit';
+                    $note = 'Sakit';
+                } elseif ($text === 'C') {
+                    $code = 'C';
+                    $group = 'cuti';
+                    $note = 'Cuti';
+                } elseif ($text === 'I') {
+                    $code = 'I';
+                    $group = 'izin';
+                    $note = 'Izin';
+                } elseif ($text === 'A') {
+                    $code = 'A';
+                    $group = 'alpa';
+                    $note = 'Alpa (Tanpa Keterangan)';
+                } else {
+                    $code = $this->statusCode($text, null, $groups);
+                    $group = $code ? ($groups[$code] ?? 'hadir') : null;
+                }
+
+                if ($code === null) {
+                    $stats['skipped']++;
+                    $stats['unknown_status'][$text] = ($stats['unknown_status'][$text] ?? 0) + 1;
+
+                    continue;
+                }
+
+                $out[] = [
+                    'employee_nik' => $nik,
+                    'employee_name' => $name,
+                    'station' => $station,
+                    'work_date' => $date,
+                    'status_code' => $code,
+                    'status_group' => $group,
+                    'scheduled_start' => null,
+                    'clock_in' => null,
+                    'clock_out' => null,
+                    'late_minutes' => 0,
+                    'early_leave_minutes' => 0,
+                    'source' => 'import',
+                    'notes' => $note,
+                ];
+                $stats['saved']++;
+            }
+        }
+
+        if (! $dryRun && $out) {
+            $now = now();
+            foreach (array_chunk($out, 400) as $chunk) {
+                AttendanceRecord::upsert(
+                    array_map(fn ($o) => $o + ['created_at' => $now, 'updated_at' => $now], $chunk),
+                    ['employee_nik', 'work_date'],
+                    ['employee_name', 'station', 'status_code', 'status_group', 'scheduled_start', 'clock_in', 'clock_out', 'late_minutes', 'early_leave_minutes', 'source', 'notes', 'updated_at']
+                );
+            }
+        }
+
         arsort($stats['unknown_status']);
 
         return $stats;
@@ -334,5 +535,32 @@ class AttendanceImporter
         }
 
         return null;
+    }
+
+    /** @return array{0: ?int, 1: ?int} */
+    private function detectMonthYearFromSheet(Worksheet $ws): array
+    {
+        $text = (string) ($ws->getCell('A2')->getOldCalculatedValue() ?: $ws->getCell('A2')->getValue());
+        $text .= ' '.(string) ($ws->getCell('A3')->getOldCalculatedValue() ?: $ws->getCell('A3')->getValue());
+
+        $months = [
+            'JANUARI' => 1, 'FEBRUARI' => 2, 'MARET' => 3, 'APRIL' => 4,
+            'MEI' => 5, 'JUNI' => 6, 'JULI' => 7, 'AGUSTUS' => 8,
+            'SEPTEMBER' => 9, 'OKTOBER' => 10, 'NOVEMBER' => 11, 'DESEMBER' => 12,
+        ];
+
+        $foundMonth = null;
+        $foundYear = null;
+        foreach ($months as $name => $num) {
+            if (stripos($text, $name) !== false) {
+                $foundMonth = $num;
+                break;
+            }
+        }
+        if (preg_match('/\b(202\d)\b/', $text, $m)) {
+            $foundYear = (int) $m[1];
+        }
+
+        return [$foundMonth, $foundYear];
     }
 }

@@ -6,7 +6,13 @@ use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('sync:daily-dja')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('training:notify-expiring')->dailyAt('07:30');
+Schedule::command('hr:notify-expiring')->dailyAt('07:35');
+Schedule::command('workforce:notify-pending-and-alerts')->dailyAt('07:40');
+Schedule::command('tools:notify-alerts')->dailyAt('07:45');
 Schedule::command('sync:ac-movement')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('acsc:sync-photos')->everyTenMinutes()->withoutOverlapping();
+Schedule::command('ict:match-findings')->everyThirtyMinutes()->withoutOverlapping();
+Schedule::command('acsc:sync-defect-status')->everyThirtyMinutes()->withoutOverlapping();
 Schedule::command('sources:sync --every=hourly')->hourly()->withoutOverlapping();   // briefing evidence, CBM closing
 Schedule::command('sources:sync --every=daily')->dailyAt('05:30')->withoutOverlapping();   // AMM working groups, targets
 Schedule::command('dailyreport:auto-submit')->everyFifteenMinutes();

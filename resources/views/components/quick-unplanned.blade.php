@@ -26,7 +26,38 @@
                             <strong>{{ implode('  |  ', $columns) }}</strong><br>
                             WG, operator, dan tipe pesawat diisi otomatis dari master pesawat. Dokumen yang sudah ada dilewati.
                         </div>
-                        <textarea wire:model="quickText" rows="10" class="mod-input" style="width:100%; font-family:monospace;"
+
+                        @php
+                            $defectCodes = \App\Models\StandardDefectCode::orderBy('ata_chapter')->orderBy('code')->get();
+                        @endphp
+                        <div x-data="{ showDefects: false }" style="margin-bottom: 0.75rem;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                <button type="button" @click="showDefects = !showDefects" class="mod-btn-outline" style="font-size: 0.76rem; padding: 0.28rem 0.7rem; display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;">
+                                    <span>Master Kode Defect Standar (ATA 25)</span>
+                                    <span x-text="showDefects ? 'Tutup' : 'Pilih'" style="color: var(--cbm-blue, #5B7FFF); font-weight: 700;"></span>
+                                </button>
+                                <span style="font-size: 0.72rem; color: var(--cbm-text-muted, #A09FAB);">
+                                    Kode cacat pada kolom Description otomatis terisi deskripsi standar.
+                                </span>
+                            </div>
+
+                            <div x-show="showDefects" x-cloak style="margin-top: 0.5rem; background: var(--cbm-input-bg, #17161B); border: 1px solid var(--cbm-border, #34333C); border-radius: 0.65rem; padding: 0.65rem; max-height: 180px; overflow-y: auto;">
+                                <div style="font-size: 0.72rem; color: var(--cbm-text-muted, #A09FAB); margin-bottom: 0.45rem;">
+                                    Klik kode di bawah untuk menambahkan baris ke area input:
+                                </div>
+                                <div style="display: flex; flex-wrap: wrap; gap: 0.35rem;">
+                                    @foreach($defectCodes as $dc)
+                                        <button type="button"
+                                                @click="$wire.set('quickText', ($wire.quickText ? $wire.quickText + '\n' : '') + 'PK-LFF;DOC-001;{{ $dc->code }};CGK')"
+                                                style="cursor: pointer; background: var(--cbm-lavender-surface, #2E2D4D); color: var(--cbm-lavender-text, #DAD9FB); border: 1px solid var(--cbm-lavender-border, #423F73); font-size: 0.72rem; text-align: left; padding: 0.22rem 0.5rem; border-radius: 0.4rem;"
+                                                title="{{ $dc->item_group }} ({{ $dc->severity }}): {{ $dc->defect_title }}">
+                                            <span style="font-weight: 800; color: var(--cbm-blue, #5B7FFF);">{{ $dc->code }}</span>: {{ \Illuminate\Support\Str::limit($dc->defect_title, 36) }}
+                                        </button>
+                                    @endforeach
+                                </div>
+                            </div>
+                        </div>
+                        <textarea wire:model="quickText" rows="10" class="cbm-form-textarea mod-input" style="width:100%; font-family:monospace;"
                                   placeholder="PK-LQA;DOC-12345;Replace seat cover;CGK"></textarea>
                     </div>
                     <div class="cbm-modal-footer">

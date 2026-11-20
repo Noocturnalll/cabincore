@@ -90,7 +90,7 @@ class NotifyMissingReasons extends Command
             })->implode("\n");
 
             $groupMessage = "⚠️ *PENGINGAT DJA OPEN TANPA REASON (07:00 - 09:00)*\n"
-                ."Terdapat log pekerjaan Open yang belum dilengkapi kode reason / remarks:\n\n"
+                ."Terdapat log task Open yang belum dilengkapi kode reason / remarks:\n\n"
                 .$summaryLines."\n\n"
                 .'Mohon tim station/COD terkait segera melengkapi data sebelum batas waktu operasional.';
 

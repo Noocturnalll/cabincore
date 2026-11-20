@@ -1,0 +1,854 @@
+<?php
+
+namespace App\Livewire\Modules\Inspection;
+
+use App\Models\AcscCalendarOverride;
+use App\Models\AcscDefect;
+use App\Models\AcscInspection;
+use App\Models\Aircraft;
+use App\Models\IctFinding;
+use App\Services\Acsc\AcscCalendarPlanner;
+use App\Services\Acsc\AcscDefectAttachmentService;
+use App\Services\Acsc\AcscDefectPhotoService;
+use App\Services\Acsc\AcscDefectStatusResolver;
+use App\Services\Acsc\AcscFleetService;
+use App\Services\Acsc\AcscInspectionService;
+use App\Services\Acsc\AcscScoreCalculator;
+use App\Services\Acsc\AcscSummaryService;
+use App\Services\Ict\IctFindingMatcher;
+use Carbon\Carbon;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Validator;
+use InvalidArgumentException;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+use Livewire\WithPagination;
+
+class AcSurveillance extends Component
+{
+    use WithFileUploads;
+    use WithPagination;
+
+    public string $activeTab = 'ringkasan';
+
+    // Filters for Ringkasan & Dashboard
+    public int $year;
+
+    public ?int $quarter;
+
+    public string $leaderboardAoc = 'BATIK AIR';
+
+    public string $leaderboardMode = 'latest';
+
+    // Filters for Calendar
+    public int $calYear;
+
+    public int $calMonth;
+
+    public bool $editManual = false;
+
+    public string $statusSearch = '';
+
+    // Filters for Riwayat
+    public string $historySearch = '';
+
+    public string $historyAoc = '';
+
+    // Filters for ICT Tab
+    public string $ictSearch = '';
+
+    public string $ictCategory = '';
+
+    public string $ictOperator = '';
+
+    public string $ictPhysicalStatus = '';
+
+    // Input Form state
+    public string $f_acreg = '';
+
+    public string $f_operator = '';
+
+    public string $f_actype = '';
+
+    public string $f_sta = 'CGK';
+
+    public string $f_date = '';
+
+    public string $f_surveyor = '';
+
+    public string $f_remarks = '';
+
+    public bool $f_has_biz = false;
+
+    /** @var array<string, array{area: string, item: string, func: int, appearance: int}> */
+    public array $ratingState = [];
+
+    /** @var array<int, array{id: int, area: string, docType: string, noDoc: string, status: string, description: string, photos: array}> */
+    public array $defects = [];
+
+    public int $defectIdSeq = 0;
+
+    /** @var array<int, mixed> */
+    public array $photoUploads = [];
+
+    public ?int $editingInspectionId = null;
+
+    // Detail Modal state
+    public bool $showDetailModal = false;
+
+    public ?int $selectedInspectionId = null;
+
+    // Add Aircraft to Plan Modal state
+    public bool $showAddPlanModal = false;
+
+    public ?string $addPlanDate = null;
+
+    public string $addPlanReg = '';
+
+    // Fleet Status Modal state (Aktif / AOG / Maintenance)
+    public bool $showFleetStatusModal = false;
+
+    public ?string $fleetStatusReg = null;
+
+    public string $fleetStatusVal = 'Aktif';
+
+    public ?string $fleetStatusOperator = null;
+
+    public ?string $fleetStatusType = null;
+
+    public function mount(): void
+    {
+        $now = now();
+        $this->year = $now->year;
+        $this->quarter = (int) ceil($now->month / 3);
+
+        $this->calYear = $now->year;
+        $this->calMonth = $now->month;
+
+        $this->f_date = $now->toDateString();
+        $this->f_surveyor = 'Deni';
+    }
+
+    public function updatedFACreg(string $val): void
+    {
+        $val = strtoupper(trim($val));
+        $ac = Aircraft::where('registration', $val)->first();
+        if ($ac) {
+            $this->f_operator = $ac->maskapai ?? '';
+            $this->f_actype = $ac->tipe ?? $ac->type_raw ?? '';
+            $this->f_has_biz = str_starts_with(strtoupper($this->f_operator), 'BATIK');
+        } else {
+            $this->f_operator = '';
+            $this->f_actype = '';
+            $this->f_has_biz = false;
+        }
+    }
+
+    public function setRating(string $area, string $item, string $dim, int $val): void
+    {
+        $key = "{$area}|{$item}";
+        if (! isset($this->ratingState[$key])) {
+            $this->ratingState[$key] = [
+                'area' => $area,
+                'item' => $item,
+                'func' => 5,
+                'appearance' => 5,
+            ];
+        }
+
+        // Toggle or set
+        if (($this->ratingState[$key][$dim] ?? null) === $val) {
+            // Unset or reset to null
+            $this->ratingState[$key][$dim] = 0;
+        } else {
+            $this->ratingState[$key][$dim] = $val;
+        }
+    }
+
+    public function setAreaAllGood(string $areaName): void
+    {
+        $checklist = config('acsc.checklist', []);
+        foreach ($checklist as $area) {
+            if ($area['name'] !== $areaName) {
+                continue;
+            }
+            foreach ($area['groups'] as $group) {
+                if ($group['label'] === 'C CLASS SEAT' && ! $this->f_has_biz) {
+                    continue;
+                }
+                foreach ($group['items'] as $item) {
+                    $key = "{$areaName}|{$item}";
+                    $this->ratingState[$key] = [
+                        'area' => $areaName,
+                        'item' => $item,
+                        'func' => 5,
+                        'appearance' => 5,
+                    ];
+                }
+            }
+        }
+    }
+
+    public function resetAreaRating(string $areaName): void
+    {
+        $checklist = config('acsc.checklist', []);
+        foreach ($checklist as $area) {
+            if ($area['name'] !== $areaName) {
+                continue;
+            }
+            foreach ($area['groups'] as $group) {
+                foreach ($group['items'] as $item) {
+                    $key = "{$areaName}|{$item}";
+                    unset($this->ratingState[$key]);
+                }
+            }
+        }
+    }
+
+    public function addDefect(): void
+    {
+        $this->defectIdSeq++;
+        $this->defects[] = [
+            'id' => $this->defectIdSeq,
+            'area' => 'CABIN',
+            'docType' => 'NSRDI',
+            'noDoc' => '',
+            'status' => AcscDefect::STATUS_OPEN,
+            'description' => '',
+            'photos' => [],
+        ];
+    }
+
+    public function removeDefect(int $id): void
+    {
+        $this->defects = array_values(array_filter($this->defects, fn ($d) => $d['id'] !== $id));
+    }
+
+    /**
+     * Livewire hook: shrink and keep the photos as soon as they are picked in the form.
+     */
+    public function updatedPhotoUploads(mixed $value, string $key): void
+    {
+        $defectId = (int) strtok($key, '.');
+        $files = Arr::wrap($this->photoUploads[$defectId] ?? []);
+        unset($this->photoUploads[$defectId]);
+
+        $index = array_search($defectId, array_column($this->defects, 'id'), true);
+        if ($index === false) {
+            return;
+        }
+
+        $maxPhotos = (int) config('acsc.max_photos_per_defect', 3);
+        $photoService = app(AcscDefectPhotoService::class);
+
+        foreach ($files as $file) {
+            if (count($this->defects[$index]['photos']) >= $maxPhotos) {
+                $this->warnAboutPhoto("Maksimal {$maxPhotos} foto per defect.");
+                break;
+            }
+
+            $isValid = Validator::make(['photo' => $file], ['photo' => 'required|image|mimes:jpeg,jpg,png,webp|max:10240'])->passes();
+            if (! $isValid) {
+                $this->warnAboutPhoto('Foto harus JPG, PNG, atau WEBP, maksimal 10 MB.');
+
+                continue;
+            }
+
+            try {
+                $this->defects[$index]['photos'][] = $photoService->store($file);
+            } catch (InvalidArgumentException $e) {
+                $this->warnAboutPhoto($e->getMessage());
+            }
+        }
+    }
+
+    public function removeDefectPhoto(int $defectId, string $photoId): void
+    {
+        foreach ($this->defects as $index => $defect) {
+            if ($defect['id'] === $defectId) {
+                $this->defects[$index]['photos'] = array_values(array_filter($defect['photos'], fn ($p) => ($p['id'] ?? null) !== $photoId));
+            }
+        }
+    }
+
+    private function warnAboutPhoto(string $message): void
+    {
+        $this->dispatch('swal:modal', [
+            'title' => 'Foto tidak disimpan',
+            'text' => $message,
+            'icon' => 'warning',
+        ]);
+    }
+
+    public function submitInspection(AcscInspectionService $inspectionService): void
+    {
+        if (empty(trim($this->f_acreg))) {
+            $this->dispatch('swal:modal', [
+                'title' => 'Validation Error',
+                'text' => 'Please enter an Aircraft Registration first.',
+                'icon' => 'warning',
+            ]);
+
+            return;
+        }
+
+        if (empty($this->ratingState)) {
+            $this->dispatch('swal:modal', [
+                'title' => 'Validation Error',
+                'text' => 'At least 1 checklist item must be rated.',
+                'icon' => 'warning',
+            ]);
+
+            return;
+        }
+
+        $items = array_values(array_filter($this->ratingState, fn ($it) => ($it['func'] ?? 0) > 0 && ($it['appearance'] ?? 0) > 0));
+
+        $payload = [
+            'acReg' => $this->f_acreg,
+            'operator' => $this->f_operator,
+            'type' => $this->f_actype,
+            'staSector' => $this->f_sta,
+            'date' => $this->f_date,
+            'surveyor' => $this->f_surveyor,
+            'remarks' => $this->f_remarks,
+            'items' => $items,
+            'defects' => $this->defects,
+        ];
+
+        $saved = $inspectionService->saveInspection($payload, $this->editingInspectionId);
+
+        $this->resetInputForm();
+        $this->activeTab = 'riwayat';
+
+        $this->dispatch('swal:modal', [
+            'title' => 'Successfully Saved!',
+            'text' => "Inspection {$saved->ac_reg} saved with Score: {$saved->score_total} (Grade {$saved->grade}).",
+            'icon' => 'success',
+        ]);
+    }
+
+    public function editInspection(int $id): void
+    {
+        $insp = AcscInspection::with(['items', 'defects'])->find($id);
+        if (! $insp) {
+            return;
+        }
+
+        $this->editingInspectionId = $insp->id;
+        $this->f_acreg = $insp->ac_reg;
+        $this->f_operator = $insp->operator ?? '';
+        $this->f_actype = $insp->type ?? '';
+        $this->f_sta = $insp->sta_sector ?? 'CGK';
+        $this->f_date = $insp->date->toDateString();
+        $this->f_surveyor = $insp->surveyor ?? 'Deni';
+        $this->f_remarks = $insp->remarks ?? '';
+        $this->f_has_biz = str_starts_with(strtoupper($this->f_operator), 'BATIK');
+
+        $this->ratingState = [];
+        foreach ($insp->items as $it) {
+            $key = "{$it->area}|{$it->item}";
+            $this->ratingState[$key] = [
+                'area' => $it->area,
+                'item' => $it->item,
+                'func' => $it->func,
+                'appearance' => $it->appearance,
+            ];
+        }
+
+        $this->defects = [];
+        $seq = 0;
+        foreach ($insp->defects as $df) {
+            $seq++;
+            $this->defects[] = [
+                'id' => $seq,
+                'area' => $df->area,
+                'docType' => $df->doc_type,
+                'noDoc' => $df->no_doc ?? '',
+                'status' => $df->status,
+                'description' => $df->description ?? '',
+                'photos' => $df->photos ?? [],
+            ];
+        }
+        $this->defectIdSeq = $seq;
+
+        $this->showDetailModal = false;
+        $this->activeTab = 'input';
+    }
+
+    public function openNewInspection(): void
+    {
+        $this->resetInputForm();
+        $this->activeTab = 'input';
+    }
+
+    public function resetInputForm(): void
+    {
+        $this->editingInspectionId = null;
+        $this->f_acreg = '';
+        $this->f_operator = '';
+        $this->f_actype = '';
+        $this->f_sta = 'CGK';
+        $this->f_date = now()->toDateString();
+        $this->f_surveyor = 'Deni';
+        $this->f_remarks = '';
+        $this->f_has_biz = false;
+        $this->ratingState = [];
+        $this->defects = [];
+        $this->defectIdSeq = 0;
+    }
+
+    public function openDetail(int $id): void
+    {
+        $this->selectedInspectionId = $id;
+        $this->showDetailModal = true;
+    }
+
+    public function openDetailByReg(string $reg): void
+    {
+        $reg = trim($reg);
+        $insp = AcscInspection::where('ac_reg', $reg)
+            ->when($this->quarter, function ($q) {
+                $range = app(AcscSummaryService::class)->getQuarterRange($this->year, $this->quarter);
+                $q->whereBetween('date', [$range['from'], $range['to']]);
+            })
+            ->orderByDesc('date')
+            ->orderByDesc('id')
+            ->first();
+
+        if (! $insp) {
+            $insp = AcscInspection::where('ac_reg', $reg)
+                ->orderByDesc('date')
+                ->orderByDesc('id')
+                ->first();
+        }
+
+        if ($insp) {
+            $this->openDetail($insp->id);
+        } else {
+            $this->openFleetStatusModal($reg);
+        }
+    }
+
+    public function closeDetail(): void
+    {
+        $this->showDetailModal = false;
+        $this->selectedInspectionId = null;
+    }
+
+    public function openAddPlanModal(string $date): void
+    {
+        $this->addPlanDate = $date;
+        $this->addPlanReg = '';
+        $this->showAddPlanModal = true;
+    }
+
+    public function closeAddPlanModal(): void
+    {
+        $this->showAddPlanModal = false;
+        $this->addPlanDate = null;
+        $this->addPlanReg = '';
+    }
+
+    public function saveAddPlan(): void
+    {
+        $reg = strtoupper(trim($this->addPlanReg));
+        if (! $reg || ! $this->addPlanDate) {
+            $this->dispatch('swal:modal', [
+                'title' => 'Pilih Pesawat',
+                'text' => 'Silakan pilih atau masukkan registrasi pesawat terlebih dahulu.',
+                'icon' => 'warning',
+            ]);
+
+            return;
+        }
+
+        $date = Carbon::parse($this->addPlanDate);
+        $year = $date->year;
+        $quarter = (int) ceil($date->month / 3);
+
+        AcscCalendarOverride::updateOrCreate(
+            ['year' => $year, 'quarter' => $quarter, 'reg' => $reg],
+            ['date' => $this->addPlanDate]
+        );
+
+        $this->closeAddPlanModal();
+        $this->dispatch('swal:modal', [
+            'title' => 'Pesawat Ditambahkan',
+            'text' => "Pesawat {$reg} berhasil ditambahkan ke jadwal {$date->format('D, d-M-Y')}.",
+            'icon' => 'success',
+        ]);
+    }
+
+    public function removeAircraftFromDate(string $reg, string $date): void
+    {
+        $reg = strtoupper(trim($reg));
+        $d = Carbon::parse($date);
+        $year = $d->year;
+        $quarter = (int) ceil($d->month / 3);
+
+        AcscCalendarOverride::where('year', $year)
+            ->where('quarter', $quarter)
+            ->where('reg', $reg)
+            ->delete();
+
+        $this->dispatch('swal:modal', [
+            'title' => 'Jadwal Dihapus',
+            'text' => "Pengaturan jadwal manual untuk pesawat {$reg} telah dihapus.",
+            'icon' => 'info',
+        ]);
+    }
+
+    public function openFleetStatusModal(string $reg): void
+    {
+        $reg = strtoupper(trim($reg));
+        $ac = Aircraft::where('registration', $reg)->first();
+        $this->fleetStatusReg = $reg;
+        $this->fleetStatusVal = $ac?->status ?? 'Aktif';
+        $this->fleetStatusOperator = $ac?->maskapai ?? 'Unknown';
+        $this->fleetStatusType = $ac?->tipe ?? $ac?->type_raw ?? '-';
+        $this->showFleetStatusModal = true;
+    }
+
+    public function closeFleetStatusModal(): void
+    {
+        $this->showFleetStatusModal = false;
+        $this->fleetStatusReg = null;
+    }
+
+    public function saveFleetStatus(): void
+    {
+        if (! $this->fleetStatusReg) {
+            return;
+        }
+
+        $ac = Aircraft::where('registration', $this->fleetStatusReg)->first();
+        if ($ac) {
+            $ac->status = $this->fleetStatusVal;
+            $ac->save();
+        }
+
+        $reg = $this->fleetStatusReg;
+        $st = $this->fleetStatusVal;
+        $this->closeFleetStatusModal();
+
+        $this->dispatch('swal:modal', [
+            'title' => 'Status Pesawat Diperbarui',
+            'text' => "Status operasional pesawat {$reg} berhasil diubah menjadi {$st}.",
+            'icon' => 'success',
+        ]);
+    }
+
+    public function deleteInspection(int $id, AcscInspectionService $inspectionService): void
+    {
+        $inspectionService->deleteInspection($id);
+        $this->closeDetail();
+        $this->dispatch('swal:modal', [
+            'title' => 'Deleted',
+            'text' => 'Inspection record deleted successfully.',
+            'icon' => 'info',
+        ]);
+    }
+
+    public function resetCalendarOverrides(): void
+    {
+        $quarter = (int) ceil($this->calMonth / 3);
+        AcscCalendarOverride::where('year', $this->calYear)
+            ->where('quarter', $quarter)
+            ->delete();
+
+        $this->dispatch('swal:modal', [
+            'title' => 'Reset Berhasil',
+            'text' => "Semua pengaturan manual kuartal Q{$quarter} {$this->calYear} telah dihapus dan dikembalikan ke pembagian rata.",
+            'icon' => 'success',
+        ]);
+    }
+
+    public function toggleEditManual(): void
+    {
+        $this->editManual = ! $this->editManual;
+    }
+
+    public function moveAircraftSchedule(string $reg, string $targetDate): void
+    {
+        $reg = strtoupper(trim($reg));
+        $targetDate = trim($targetDate);
+        if (! $reg || ! $targetDate) {
+            return;
+        }
+
+        $date = Carbon::parse($targetDate);
+        $year = $date->year;
+        $quarter = (int) ceil($date->month / 3);
+
+        AcscCalendarOverride::updateOrCreate(
+            ['year' => $year, 'quarter' => $quarter, 'reg' => $reg],
+            ['date' => $targetDate]
+        );
+
+        $this->dispatch('swal:modal', [
+            'title' => 'Jadwal Diperbarui',
+            'text' => "Pesawat {$reg} dipindahkan ke {$date->format('D, d-M-Y')}.",
+            'icon' => 'success',
+        ]);
+    }
+
+    public function swapAircraftSchedule(string $regA, string $regB, string $dateA, string $dateB): void
+    {
+        $regA = strtoupper(trim($regA));
+        $regB = strtoupper(trim($regB));
+        if (! $regA || ! $regB || $regA === $regB) {
+            return;
+        }
+
+        $dA = Carbon::parse($dateA);
+        $dB = Carbon::parse($dateB);
+
+        AcscCalendarOverride::updateOrCreate(
+            ['year' => $dB->year, 'quarter' => (int) ceil($dB->month / 3), 'reg' => $regA],
+            ['date' => $dateB]
+        );
+
+        AcscCalendarOverride::updateOrCreate(
+            ['year' => $dA->year, 'quarter' => (int) ceil($dA->month / 3), 'reg' => $regB],
+            ['date' => $dateA]
+        );
+
+        $this->dispatch('swal:modal', [
+            'title' => 'Jadwal Ditukar',
+            'text' => "Jadwal {$regA} ({$dB->format('d-M')}) dan {$regB} ({$dA->format('d-M')}) berhasil ditukar.",
+            'icon' => 'success',
+        ]);
+    }
+
+    public function updatedIctSearch(): void
+    {
+        $this->resetPage('ictPage');
+    }
+
+    public function updatedIctCategory(): void
+    {
+        $this->resetPage('ictPage');
+    }
+
+    public function updatedIctOperator(): void
+    {
+        $this->resetPage('ictPage');
+    }
+
+    public function updatedIctPhysicalStatus(): void
+    {
+        $this->resetPage('ictPage');
+    }
+
+    public function resetIctFilters(): void
+    {
+        $this->reset(['ictSearch', 'ictCategory', 'ictOperator', 'ictPhysicalStatus']);
+        $this->resetPage('ictPage');
+    }
+
+    public function syncIctDocs(): void
+    {
+        $matcher = app(IctFindingMatcher::class);
+        $stats = $matcher->run();
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "ICT Sync completed: {$stats['matched']} matched, {$stats['refreshed']} refreshed, {$stats['promoted']} promoted to NSRDI.",
+        ]);
+        session()->flash('message', "ICT Document Sync finished: {$stats['matched']} matched, {$stats['refreshed']} refreshed, {$stats['promoted']} promoted to NSRDI peak document.");
+    }
+
+    public function render(
+        AcscSummaryService $summaryService,
+        AcscCalendarPlanner $calendarPlanner,
+        AcscFleetService $fleetService
+    ) {
+        $checklistStructure = config('acsc.checklist', []);
+        $surveyorsList = config('acsc.surveyors', ['Dila', 'Dina', 'Fajar', 'Dodi', 'Arfi', 'Iqbal', 'Deni', 'Jihan']);
+
+        // Data for Ringkasan
+        $dashboardData = $summaryService->getDashboardData($this->year, $this->quarter);
+        $leaderboardData = $summaryService->getLeaderboard($this->leaderboardMode, $this->leaderboardAoc, $this->year, $this->quarter);
+        $yearlyOverview = $summaryService->getYearlyOverview($this->year);
+        $insights = $summaryService->getInsights($this->year, $this->quarter);
+
+        // Data for Calendar
+        $calendarPlan = $calendarPlanner->getCalendarPlan($this->calYear, $this->calMonth);
+        $fleetSurveillanceStatus = $calendarPlanner->getFleetSurveillanceStatus($this->calYear, (int) ceil($this->calMonth / 3));
+        $aircraftStatus = $summaryService->getSummarySource($this->calYear, null);
+
+        // Data for Riwayat
+        $historyQuery = AcscInspection::query()
+            ->with(['defects'])
+            ->when($this->historySearch !== '', function ($q) {
+                $s = $this->historySearch;
+                $q->where(fn ($sub) => $sub->where('ac_reg', 'like', "%{$s}%")
+                    ->orWhere('surveyor', 'like', "%{$s}%")
+                    ->orWhere('sta_sector', 'like', "%{$s}%"));
+            })
+            ->when($this->historyAoc !== '', fn ($q) => $q->where('aoc', $this->historyAoc))
+            ->orderByDesc('date')
+            ->orderByDesc('id');
+
+        $inspectionsList = $historyQuery->paginate(15);
+
+        // Detail Inspection Data if open
+        $detailData = null;
+        if ($this->showDetailModal && $this->selectedInspectionId) {
+            $insp = AcscInspection::with(['items', 'defects'])->find($this->selectedInspectionId);
+            if ($insp) {
+                $acscService = app(AcscInspectionService::class);
+
+                // Keep status and score current with CBM & ICT before showing them
+                $acscService->refreshDefectStatuses($insp, null, true);
+                $insp->refresh();
+
+                $defectsWithStatus = [];
+                $knownDocKeys = [];
+                $attachments = app(AcscDefectAttachmentService::class)->forInspection($insp);
+                foreach ($insp->defects->values() as $index => $df) {
+                    $docKey = AcscDefectStatusResolver::canonicalDocNo($df->no_doc);
+                    if ($docKey !== '') {
+                        $knownDocKeys[$docKey] = true;
+                    }
+                    $defectsWithStatus[] = [
+                        'area' => $df->area,
+                        'doc_type' => $df->doc_type,
+                        'no_doc' => $df->no_doc,
+                        'description' => $df->description,
+                        'photos' => $attachments[$index] ?? [],
+                        'status' => $df->status,
+                        'is_ict' => false,
+                    ];
+                }
+
+                // Include ICT Findings (Self Audit, PI, QAA) related to this registration only
+                $ictFindings = $acscService->getIctFindingsForRegistration($insp->ac_reg);
+                foreach ($ictFindings as $ict) {
+                    $docKey = AcscDefectStatusResolver::canonicalDocNo($ict->no_doc);
+                    if ($docKey !== '' && isset($knownDocKeys[$docKey])) {
+                        continue;
+                    }
+
+                    $hasPeakDoc = $ict->hasPeakDocument();
+                    $docLabel = $hasPeakDoc
+                        ? e($ict->doc_source).' &mdash; '.e($ict->no_doc).($ict->defer ? ' (Defer: '.e($ict->defer).')' : '')
+                        : 'ICT ('.e($ict->category).') &mdash; '.e($ict->no_finding);
+
+                    $physicalStatus = $ict->isPhysicallyOpenOnAircraft() ? 'Open' : 'Closed';
+
+                    $defectsWithStatus[] = [
+                        'area' => $ict->resolveAcscArea(),
+                        'doc_type' => $hasPeakDoc ? $ict->doc_source : "ICT {$ict->category}",
+                        'no_doc' => $hasPeakDoc ? $ict->no_doc : $ict->no_finding,
+                        'doc_label' => $docLabel,
+                        'ict_no_finding' => $ict->no_finding,
+                        'ict_status' => $ict->status,
+                        'defer' => $ict->defer,
+                        'description' => $ict->defect_description,
+                        'photos' => [],
+                        'status' => $physicalStatus,
+                        'is_ict' => true,
+                    ];
+                }
+
+                $detailData = [
+                    'inspection' => $insp,
+                    'defects' => $defectsWithStatus,
+                ];
+            }
+        }
+
+        // Live estimate score for Input Tab
+        $currentEstimateScore = null;
+        if ($this->activeTab === 'input' && ! empty($this->ratingState)) {
+            $calc = app(AcscScoreCalculator::class);
+            $currentEstimateScore = $calc->computeScore(
+                array_values($this->ratingState),
+                app(AcscDefectStatusResolver::class)->applyToPayload($this->defects)
+            );
+        }
+
+        // Data for ICT Findings Tab
+        $ictList = null;
+        $ictStats = [
+            'total' => 0,
+            'open_ict' => 0,
+            'physically_open' => 0,
+            'closed_resolved' => 0,
+        ];
+
+        if ($this->activeTab === 'ict') {
+            $ictQuery = IctFinding::query();
+
+            if ($this->ictCategory) {
+                $ictQuery->where('category', $this->ictCategory);
+            }
+
+            if ($this->ictOperator) {
+                $ictQuery->where('operator', $this->ictOperator);
+            }
+
+            if ($this->ictSearch) {
+                $s = trim($this->ictSearch);
+                $ictQuery->where(function ($q) use ($s) {
+                    $q->where('no_finding', 'like', "%{$s}%")
+                        ->orWhere('aircraft_registration', 'like', "%{$s}%")
+                        ->orWhere('defect_description', 'like', "%{$s}%")
+                        ->orWhere('no_doc', 'like', "%{$s}%")
+                        ->orWhere('defer', 'like', "%{$s}%")
+                        ->orWhere('station', 'like', "%{$s}%");
+                });
+            }
+
+            if ($this->ictPhysicalStatus === 'Open') {
+                $ictQuery->where(function ($q) {
+                    $q->where(function ($sq) {
+                        $sq->whereNull('no_doc')->where('status', 'Open');
+                    })->orWhere(function ($sq) {
+                        $sq->whereNotNull('no_doc')->where('doc_status', 'Open');
+                    });
+                });
+            } elseif ($this->ictPhysicalStatus === 'Closed') {
+                $ictQuery->where(function ($q) {
+                    $q->where(function ($sq) {
+                        $sq->whereNull('no_doc')->where('status', 'Closed');
+                    })->orWhere(function ($sq) {
+                        $sq->whereNotNull('no_doc')->where('doc_status', 'Closed');
+                    });
+                });
+            }
+
+            $allIct = IctFinding::get(['status', 'no_doc', 'doc_status']);
+            $ictStats['total'] = $allIct->count();
+            $ictStats['open_ict'] = $allIct->where('status', 'Open')->count();
+            $ictStats['physically_open'] = $allIct->filter(fn ($r) => ($r->no_doc === null && $r->status === 'Open') || ($r->no_doc !== null && $r->doc_status === 'Open'))->count();
+            $ictStats['closed_resolved'] = $ictStats['total'] - $ictStats['physically_open'];
+
+            $ictList = $ictQuery
+                ->orderByRaw("CASE WHEN status = 'Open' THEN 0 ELSE 1 END")
+                ->orderBy('date', 'desc')
+                ->orderByDesc('id')
+                ->paginate(15, ['*'], 'ictPage');
+        }
+
+        return view('livewire.modules.inspection.ac-surveillance', [
+            'checklistStructure' => $checklistStructure,
+            'surveyorsList' => $surveyorsList,
+            'dashboardData' => $dashboardData,
+            'leaderboardData' => $leaderboardData,
+            'yearlyOverview' => $yearlyOverview,
+            'insights' => $insights,
+            'calendarPlan' => $calendarPlan,
+            'fleetSurveillanceStatus' => $fleetSurveillanceStatus,
+            'aircraftStatus' => $aircraftStatus,
+            'inspectionsList' => $inspectionsList,
+            'detailData' => $detailData,
+            'currentEstimateScore' => $currentEstimateScore,
+            'aircraftOptions' => Aircraft::orderBy('registration')->pluck('registration')->all(),
+            'ictList' => $ictList,
+            'ictStats' => $ictStats,
+        ])->layout('components.layouts.app', ['title' => 'AC Surveillance']);
+    }
+}

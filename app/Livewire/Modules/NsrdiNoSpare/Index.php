@@ -5,6 +5,7 @@ namespace App\Livewire\Modules\NsrdiNoSpare;
 use App\Exports\NsrdiExport;
 use App\Imports\NsrdiImport;
 use App\Livewire\Traits\ManagesLogStatus;
+use App\Models\CbmStation;
 use App\Models\NsrdiLog;
 use App\Notifications\SystemNotification;
 use Illuminate\Database\Eloquent\Model;
@@ -77,6 +78,7 @@ class Index extends Component
     public function render()
     {
         $query = NsrdiLog::query();
+        CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
         if ($this->dateFilter) {
             $query->where(function ($q) {
                 $q->whereHas('dailyJobAssignment', function ($q2) {

@@ -3,7 +3,7 @@
     <div class="mod-header">
         <div class="mod-title-block">
             <div class="mod-title">Cleaning Sync</div>
-            <div class="mod-subtitle">Sinkronisasi data operasional Aircraft Cleaning dari Google Sheets.</div>
+            <div class="mod-subtitle">Sinkron data Aircraft Cleaning dari Google Sheets.</div>
         </div>
     </div>
 

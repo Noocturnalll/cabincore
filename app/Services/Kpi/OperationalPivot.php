@@ -3,6 +3,7 @@
 namespace App\Services\Kpi;
 
 use App\Models\User;
+use App\Support\CmlKind;
 use App\Support\PlannedLogs;
 use App\Support\TaskStation;
 use Illuminate\Support\Facades\DB;
@@ -85,9 +86,9 @@ class OperationalPivot
 
         // ── CML and DBI (Daily Beautification Inspection, Cabin Maintenance): two lists of the same log
         if ($can('menu.production')) {
-            foreach (['cml' => ['CML', 'CML'], 'dbi' => ['DBI', 'DBI']] as $key => [$kind, $label]) {
+            foreach (['cml' => [CmlKind::CML_CALC_KINDS, 'CML'], 'dbi' => [[CmlKind::DBI], 'DBI']] as $key => [$kinds, $label]) {
                 try {
-                    $q = $stationFilter(DB::table('cml_logs')->where('kind', $kind)->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'station');
+                    $q = $stationFilter(DB::table('cml_logs')->whereIn('kind', $kinds)->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'station');
                     $put($key, $q->selectRaw("station as st, DATE(date) as day, COUNT(*) as total, {$closedSum('status')} as closed")->groupBy('st', 'day')->get());
                     $blocks[$key] = $label;
                 } catch (\Throwable $e) {

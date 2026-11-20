@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class NsrdiOverdue extends Model
@@ -15,5 +17,22 @@ class NsrdiOverdue extends Model
             'due_date' => 'date',
             'closed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Show Open items always, and show Closed items during the month they were closed
+     * plus the following month (e.g. Oct closed items stay visible through Oct & Nov,
+     * and are hidden from the Overdue table starting Dec without being deleted from DB).
+     */
+    public function scopeVisibleInTable(Builder $query, ?Carbon $referenceDate = null): Builder
+    {
+        $ref = $referenceDate ? $referenceDate->copy() : now();
+        $cutoff = $ref->startOfMonth()->subMonth()->startOfDay();
+
+        return $query->where(function (Builder $q) use ($cutoff) {
+            $q->whereRaw('LOWER(status) != ?', ['closed'])
+                ->orWhereNull('closed_at')
+                ->orWhere('closed_at', '>=', $cutoff);
+        });
     }
 }

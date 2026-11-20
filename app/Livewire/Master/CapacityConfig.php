@@ -42,6 +42,17 @@ class CapacityConfig extends Component
 
     public $target_id;
 
+    public $target_iw;
+
+    // For ACSC surveillance monthly targets
+    public $target_surv_id;
+
+    public $target_surv_jt;
+
+    public $target_surv_iu;
+
+    public $target_surv_iw;
+
     public $isModalOpen = false;
 
     public function mount()
@@ -54,14 +65,20 @@ class CapacityConfig extends Component
         $this->stations = CapacityStation::orderBy('order_no')->get();
         $this->targets = CapacityTarget::all()->keyBy('aoc');
 
-        $this->target_jt = $this->targets['JT']->target_nsrdi ?? 15;
+        $this->target_jt = $this->targets['JT']->target_nsrdi ?? 10;
         $this->target_iu = $this->targets['IU']->target_nsrdi ?? 18;
         $this->target_id = $this->targets['ID']->target_nsrdi ?? 15;
+        $this->target_iw = $this->targets['IW']->target_nsrdi ?? 12;
+
+        $this->target_surv_id = $this->targets['ID']->target_surveillance_monthly ?? 17;
+        $this->target_surv_jt = $this->targets['JT']->target_surveillance_monthly ?? 17;
+        $this->target_surv_iu = $this->targets['IU']->target_surveillance_monthly ?? 17;
+        $this->target_surv_iw = $this->targets['IW']->target_surveillance_monthly ?? 14;
     }
 
     public function setTab($tab)
     {
-        $this->activeTab = in_array($tab, ['stations', 'targets'], true) ? $tab : 'stations';
+        $this->activeTab = in_array($tab, ['stations', 'targets', 'surveillance'], true) ? $tab : 'stations';
     }
 
     public function closeModal()
@@ -155,13 +172,43 @@ class CapacityConfig extends Component
             'target_jt' => 'required|integer|min:0|max:9999',
             'target_iu' => 'required|integer|min:0|max:9999',
             'target_id' => 'required|integer|min:0|max:9999',
-        ], [], ['target_jt' => 'target JT', 'target_iu' => 'target IU', 'target_id' => 'target ID']);
+            'target_iw' => 'required|integer|min:0|max:9999',
+        ], [], [
+            'target_jt' => 'target JT',
+            'target_iu' => 'target IU',
+            'target_id' => 'target ID',
+            'target_iw' => 'target IW',
+        ]);
 
         CapacityTarget::updateOrCreate(['aoc' => 'JT'], ['target_nsrdi' => $this->target_jt]);
         CapacityTarget::updateOrCreate(['aoc' => 'IU'], ['target_nsrdi' => $this->target_iu]);
         CapacityTarget::updateOrCreate(['aoc' => 'ID'], ['target_nsrdi' => $this->target_id]);
+        CapacityTarget::updateOrCreate(['aoc' => 'IW'], ['target_nsrdi' => $this->target_iw]);
 
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Targets updated successfully.']);
+        $this->loadData();
+    }
+
+    public function updateSurveillanceTargets()
+    {
+        $this->validate([
+            'target_surv_id' => 'required|integer|min:0|max:9999',
+            'target_surv_jt' => 'required|integer|min:0|max:9999',
+            'target_surv_iu' => 'required|integer|min:0|max:9999',
+            'target_surv_iw' => 'required|integer|min:0|max:9999',
+        ], [], [
+            'target_surv_id' => 'target Batik Air',
+            'target_surv_jt' => 'target Lion Air',
+            'target_surv_iu' => 'target Super Air Jet',
+            'target_surv_iw' => 'target Wings Air',
+        ]);
+
+        CapacityTarget::updateOrCreate(['aoc' => 'ID'], ['target_surveillance_monthly' => $this->target_surv_id]);
+        CapacityTarget::updateOrCreate(['aoc' => 'JT'], ['target_surveillance_monthly' => $this->target_surv_jt]);
+        CapacityTarget::updateOrCreate(['aoc' => 'IU'], ['target_surveillance_monthly' => $this->target_surv_iu]);
+        CapacityTarget::updateOrCreate(['aoc' => 'IW'], ['target_surveillance_monthly' => $this->target_surv_iw]);
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Target surveillance bulanan berhasil disimpan.']);
         $this->loadData();
     }
 

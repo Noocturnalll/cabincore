@@ -16,7 +16,7 @@
 
     <div class="kd-skel" aria-hidden="true"></div>
 
-    <x-master.page-header title="Sumber Data" subtitle="Semua Google Sheet yang dibaca sistem. Hanya DJA dan AC Movement yang berasal dari planner; sisanya hasil pekerjaan harian dan data acuan." accent="blue" eyebrow="Sistem" />
+    <x-master.page-header title="Data Sources" subtitle="Google Sheet yang dibaca sistem. Hanya DJA dan AC Movement dari planner." accent="blue" eyebrow="System" />
 
     <x-flash />
 

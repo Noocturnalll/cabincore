@@ -8,8 +8,12 @@ use App\Livewire\Traits\ManagesLogStatus;
 use App\Livewire\Traits\QuickUnplannedEntry;
 use App\Livewire\Traits\ShowsCarryOver;
 use App\Livewire\Traits\WithLogTable;
+use App\Models\CbmStation;
+use App\Models\JobCategory;
 use App\Models\WoLog;
 use App\Notifications\SystemNotification;
+use App\Services\Auth\RbacTierService;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -29,8 +33,80 @@ class Index extends Component
 
     public $dateFilter = '';
 
+    #[Url(as: 'wo_cat')]
+    public string $woCategoryFilter = '';
+
+    public bool $isCategoryModalOpen = false;
+
+    public ?int $editingCategoryLogId = null;
+
+    public string $editingWoCategory = '';
+
+    public string $customWoCategory = '';
+
+    public function setWoCategoryFilter(string $category): void
+    {
+        $this->woCategoryFilter = trim($category);
+        $this->resetPage();
+    }
+
+    public function updatedWoCategoryFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function openCategoryModal(int $logId): void
+    {
+        $log = WoLog::findOrFail($logId);
+        $this->editingCategoryLogId = $log->id;
+        $this->editingWoCategory = (string) ($log->wo_category ?? '');
+        $this->customWoCategory = '';
+        $this->isCategoryModalOpen = true;
+    }
+
+    public function closeCategoryModal(): void
+    {
+        $this->isCategoryModalOpen = false;
+        $this->editingCategoryLogId = null;
+        $this->editingWoCategory = '';
+        $this->customWoCategory = '';
+    }
+
+    public function saveWoCategory(): void
+    {
+        RbacTierService::authorizeWrite();
+
+        if (! $this->editingCategoryLogId) {
+            return;
+        }
+
+        $value = trim($this->customWoCategory !== '' ? $this->customWoCategory : $this->editingWoCategory);
+
+        $log = WoLog::findOrFail($this->editingCategoryLogId);
+        $log->update([
+            'wo_category' => $value !== '' ? strtoupper($value) : null,
+        ]);
+
+        $this->closeCategoryModal();
+        $this->dispatch('notify', ['icon' => 'success', 'message' => 'WO Category berhasil diperbarui.']);
+    }
+
+    public function updateWoCategory(int $logId, string $category): void
+    {
+        RbacTierService::authorizeWrite();
+
+        $value = trim($category);
+        $log = WoLog::findOrFail($logId);
+        $log->update([
+            'wo_category' => $value !== '' ? strtoupper($value) : null,
+        ]);
+        $this->dispatch('notify', ['icon' => 'success', 'message' => 'WO Category berhasil disimpan.']);
+    }
+
     public function importWo()
     {
+        RbacTierService::authorizeWrite();
+
         $this->validate([
             'file' => 'required|mimes:xlsx,xls,csv|max:10240',
         ]);
@@ -64,12 +140,52 @@ class Index extends Component
         $dateFilter = property_exists($this, 'dateFilter') ? $this->dateFilter : '';
         $activeTab = property_exists($this, 'activeTab') ? $this->activeTab : '';
 
-        return Excel::download(new WoExport($search, $dateFilter, $activeTab), 'WoExport-'.date('Y-m-d').'.xlsx');
+        return Excel::download(
+            new WoExport($search, $dateFilter, $activeTab, $this->woCategoryFilter),
+            'WoExport-'.date('Y-m-d').'.xlsx'
+        );
+    }
+
+    /**
+     * @return array<int, array{code: string, label: string}>
+     */
+    private function availableWoCategories(): array
+    {
+        $options = [];
+
+        foreach (JobCategory::where('aktif', true)->orderBy('kode')->get(['kode', 'nama']) as $cat) {
+            $code = strtoupper(trim((string) $cat->kode));
+            if ($code !== '') {
+                $options[$code] = [
+                    'code' => $code,
+                    'label' => $cat->nama ? "{$code} — {$cat->nama}" : $code,
+                ];
+            }
+        }
+
+        $existing = WoLog::query()
+            ->whereNotNull('wo_category')
+            ->where('wo_category', '!=', '')
+            ->distinct()
+            ->orderBy('wo_category')
+            ->pluck('wo_category');
+
+        foreach ($existing as $raw) {
+            $code = strtoupper(trim((string) $raw));
+            if ($code !== '' && ! isset($options[$code])) {
+                $options[$code] = ['code' => $code, 'label' => $code];
+            }
+        }
+
+        ksort($options);
+
+        return array_values($options);
     }
 
     public function render()
     {
         $query = WoLog::query();
+        CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
         // A chosen date replaces the default "active date" (otherwise other dates could never be viewed)
         $activeDate = $this->dateFilter
             ?: (now()->hour >= 18 ? now()->format('Y-m-d') : now()->subDays(1)->format('Y-m-d'));
@@ -89,6 +205,16 @@ class Index extends Component
                 $this->addCarryOver($q, $activeDate, 'DATE(date)');
             }
         });
+
+        if ($this->woCategoryFilter !== '') {
+            if ($this->woCategoryFilter === '__UNASSIGNED__') {
+                $query->where(function ($q) {
+                    $q->whereNull('wo_category')->orWhere('wo_category', '');
+                });
+            } else {
+                $query->whereRaw('UPPER(TRIM(wo_category)) = ?', [strtoupper(trim($this->woCategoryFilter))]);
+            }
+        }
 
         if ($this->search) {
             $query->where(function ($q) {
@@ -116,6 +242,7 @@ class Index extends Component
         return view('livewire.modules.wo-log.index', [
             'carryOver' => $this->dateFilter ? 0 : $this->carryOverCount(WoLog::class, 'DATE(date)'),
             'logs' => $query->with('dailyJobAssignment')->paginate($this->perPage),
+            'woCategories' => $this->availableWoCategories(),
         ])->layout('components.layouts.app', ['title' => 'WO Logs']);
     }
 }

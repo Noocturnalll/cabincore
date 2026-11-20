@@ -10,6 +10,7 @@ use App\Models\Position;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Role;
@@ -27,6 +28,7 @@ class Index extends Component
 
     public $statusFilter = '';
 
+    #[Locked]
     public $user_id;
 
     public $nik;
@@ -42,6 +44,9 @@ class Index extends Component
     public $station;
 
     public $role;
+
+    /** @var array<int, string> */
+    public array $selectedRoles = [];
 
     public $status = 'active';
 
@@ -104,6 +109,12 @@ class Index extends Component
         $this->isEditMode = false;
     }
 
+    public function updatedRole($value): void
+    {
+        $val = trim((string) $value);
+        $this->selectedRoles = $val !== '' ? [$val] : [];
+    }
+
     public function edit($id)
     {
         $this->resetInputFields();
@@ -116,7 +127,8 @@ class Index extends Component
         $this->division_id = $user->division_id;
         $this->station = $user->station;
         $this->status = $user->status;
-        $this->role = $user->roles->first()?->name ?? '';
+        $this->selectedRoles = $user->roles->pluck('name')->values()->all();
+        $this->role = $this->selectedRoles[0] ?? '';
 
         $this->isOpen = true;
         $this->isEditMode = true;
@@ -132,13 +144,15 @@ class Index extends Component
             'division_id' => ['nullable', 'exists:divisions,id'],
             'station' => ['nullable', 'string', 'max:10', Rule::exists('airports', 'kode')],
             'role' => ['required', 'string', Rule::exists('roles', 'name')],
+            'selectedRoles' => ['required', 'array', 'min:1'],
+            'selectedRoles.*' => ['string', Rule::exists('roles', 'name')],
             'status' => ['required', Rule::in(['active', 'inactive'])],
         ];
     }
 
     protected function validationAttributes(): array
     {
-        return ['nik' => 'ID', 'name' => 'nama', 'position_id' => 'jabatan', 'division_id' => 'divisi', 'station' => 'station'];
+        return ['nik' => 'ID', 'name' => 'nama', 'position_id' => 'jabatan', 'division_id' => 'divisi', 'station' => 'station', 'selectedRoles' => 'role'];
     }
 
     private function normalise(): void
@@ -148,6 +162,11 @@ class Index extends Component
         $this->email = strtolower(trim((string) $this->email));
         $this->division_id = $this->division_id ?: null;
         $this->station = $this->station ?: null;
+        $this->selectedRoles = array_values(array_unique(array_filter(array_map('trim', $this->selectedRoles))));
+        if (empty($this->selectedRoles) && trim((string) $this->role) !== '') {
+            $this->selectedRoles = [trim((string) $this->role)];
+        }
+        $this->role = $this->selectedRoles[0] ?? trim((string) $this->role);
     }
 
     public function store()
@@ -167,8 +186,9 @@ class Index extends Component
             'status' => $this->status,
             'is_default_password' => true,
         ]);
-        $user->assignRole($this->role);
-        AuditLog::create(['user_id' => auth()->id(), 'action' => 'Beri role', 'description' => "{$user->nik} ({$user->name}) -> {$this->role}", 'ip_address' => request()->ip()]);
+        $user->syncRoles($this->selectedRoles);
+        $roleList = implode(', ', $this->selectedRoles);
+        AuditLog::create(['user_id' => auth()->id(), 'action' => 'Beri role', 'description' => "{$user->nik} ({$user->name}) -> {$roleList}", 'ip_address' => request()->ip()]);
 
         $this->close();
         $this->dispatch('notify', ['icon' => 'success', 'message' => "Pengguna {$user->name} berhasil ditambahkan."]);
@@ -183,7 +203,7 @@ class Index extends Component
         $user = User::findOrFail($this->user_id);
         $isSelf = $user->id === auth()->id();
         $losesAdmin = $user->hasRole(RoleHelper::SUPER_ADMIN)
-            && ($this->role !== RoleHelper::SUPER_ADMIN || $this->status !== 'active');
+            && (! in_array(RoleHelper::SUPER_ADMIN, $this->selectedRoles, true) || $this->status !== 'active');
 
         if ($losesAdmin && $isSelf) {
             $this->addError('role', 'Anda tidak dapat menurunkan role atau menonaktifkan akun Anda sendiri.');
@@ -206,9 +226,10 @@ class Index extends Component
             'status' => $this->status,
         ]);
         $before = $user->getRoleNames()->implode(', ');
-        $user->syncRoles([$this->role]);
-        if ($before !== $this->role) {
-            AuditLog::create(['user_id' => auth()->id(), 'action' => 'Ubah role', 'description' => "{$user->nik} ({$user->name}): {$before} -> {$this->role}", 'ip_address' => request()->ip()]);
+        $user->syncRoles($this->selectedRoles);
+        $after = implode(', ', $this->selectedRoles);
+        if ($before !== $after) {
+            AuditLog::create(['user_id' => auth()->id(), 'action' => 'Ubah role', 'description' => "{$user->nik} ({$user->name}): {$before} -> {$after}", 'ip_address' => request()->ip()]);
         }
 
         $this->close();
@@ -271,6 +292,7 @@ class Index extends Component
         $this->division_id = null;
         $this->station = '';
         $this->role = '';
+        $this->selectedRoles = [];
         $this->status = 'active';
         $this->resetValidation();
     }

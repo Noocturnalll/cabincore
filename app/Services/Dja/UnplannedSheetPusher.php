@@ -2,10 +2,8 @@
 
 namespace App\Services\Dja;
 
-use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\SheetSyncLog;
-use App\Models\WoLog;
 use App\Services\Leader\UnplannedSheetWriter;
 use Illuminate\Database\Eloquent\Model;
 
@@ -16,7 +14,11 @@ use Illuminate\Database\Eloquent\Model;
  */
 class UnplannedSheetPusher
 {
-    private const TYPE = [WoLog::class => 'WO', DmiLog::class => 'DMI', NsrdiLog::class => 'NSRDI'];
+    /**
+     * Aturan mutlak: Unplanned WO dan Unplanned DMI HANYA disimpan di database lokal CBM,
+     * TIDAK BOLEH dimasukkan ke dalam Sync Google Sheet DJA R01. Hanya Unplanned NSRDI yang di-sync.
+     */
+    private const TYPE = [NsrdiLog::class => 'NSRDI'];
 
     public function __construct(private ?UnplannedSheetWriter $writer = null)
     {
@@ -48,7 +50,7 @@ class UnplannedSheetPusher
         foreach ($entries as $e) {
             $type = strtoupper((string) $e->kind);
             $payload = $e->payload;
-            if (! isset(UnplannedSheetWriter::TABS[$type]) || ! is_array($payload)) {
+            if ($type !== 'NSRDI' || ! isset(UnplannedSheetWriter::TABS[$type]) || ! is_array($payload)) {
                 continue;
             }
             $ok = $this->writer->upsert($type, $payload);

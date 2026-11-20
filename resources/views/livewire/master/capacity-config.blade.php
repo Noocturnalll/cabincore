@@ -1,11 +1,12 @@
 <div>
-    <x-master.page-header title="Capacity Settings" subtitle="Daftar station untuk tabel Capacity dan target NSRDI per maskapai." accent="purple" eyebrow="Master Data" />
+    <x-master.page-header title="Capacity Settings" subtitle="Station tabel Capacity, target NSRDI harian, dan target surveillance ACSC per maskapai." accent="purple" eyebrow="Master Data" />
 
     <x-flash />
 
     <div class="cbm-seg" role="tablist" aria-label="Pengaturan capacity">
         <button type="button" role="tab" wire:click="setTab('stations')" class="cbm-seg-btn {{ $activeTab === 'stations' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'stations' ? 'true' : 'false' }}">Station <span class="cbm-tab-count">{{ $stations->count() }}</span></button>
         <button type="button" role="tab" wire:click="setTab('targets')" class="cbm-seg-btn {{ $activeTab === 'targets' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'targets' ? 'true' : 'false' }}">Target NSRDI</button>
+        <button type="button" role="tab" wire:click="setTab('surveillance')" class="cbm-seg-btn {{ $activeTab === 'surveillance' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'surveillance' ? 'true' : 'false' }}">Target Surveillance</button>
     </div>
 
     @if($activeTab === 'stations')
@@ -23,7 +24,7 @@
             <div class="mod-table-wrap">
                 <table class="mod-table">
                     <thead>
-                        <tr><th>NO</th><th>KH REGION</th><th>GROUP</th><th>STA</th><th>CODE STORE</th><th>HOURS</th><th style="text-align:center;">DAY</th><th style="text-align:center;">NIGHT</th><th style="text-align:right;">AKSI</th></tr>
+                        <tr><th>NO</th><th>KH REGION</th><th>GROUP</th><th>STA</th><th>CODE STORE</th><th>HOURS</th><th style="text-align:center;">DAY</th><th style="text-align:center;">NIGHT</th><th style="text-align:right;">ACTION</th></tr>
                     </thead>
                     <tbody>
                         @forelse($stations as $s)
@@ -103,13 +104,13 @@
                 </div>
             </div>
         </x-master.modal>
-    @else
+    @elseif($activeTab === 'targets')
         <div class="mod-card mod-card-accent-purple" style="max-width:36rem;padding:1.5rem;">
-            <h3 style="font-size:1rem;font-weight:800;color:var(--cbm-text);margin-bottom:.25rem;">Target NSRDI closed per maskapai</h3>
+            <h3 style="font-size:1rem;font-weight:800;color:var(--cbm-text);margin-bottom:.25rem;">NSRDI Closed Target per Airline</h3>
             <p style="font-size:.8125rem;color:var(--cbm-text-muted);margin-bottom:1.25rem;line-height:1.6;">Jumlah NSRDI yang harus ditutup per hari. Dipakai oleh kartu target di halaman Capacity Management.</p>
             <form wire:submit="updateTargets">
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:1rem;">
-                    @foreach(['jt' => 'JT (Lion)', 'iu' => 'IU (Super Air Jet)', 'id' => 'ID (Batik)'] as $key => $label)
+                    @foreach(['jt' => 'JT (Lion)', 'iu' => 'IU (Super Air Jet)', 'id' => 'ID (Batik)', 'iw' => 'IW (Wings Air)'] as $key => $label)
                         <div class="cbm-form-group">
                             <label class="cbm-form-label" for="tg-{{ $key }}">{{ $label }}</label>
                             <input id="tg-{{ $key }}" type="number" min="0" wire:model="target_{{ $key }}" class="cbm-form-input">
@@ -120,6 +121,62 @@
                 <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="updateTargets">
                     <span wire:loading.remove wire:target="updateTargets">Simpan Target</span>
                     <span wire:loading wire:target="updateTargets"><span class="cbm-spinner"></span> Menyimpan...</span>
+                </button>
+            </form>
+        </div>
+    @elseif($activeTab === 'surveillance')
+        <div class="mod-card mod-card-accent-purple" style="max-width:40rem;padding:1.5rem;">
+            <h3 style="font-size:1rem;font-weight:800;color:var(--cbm-text);margin-bottom:.25rem;">Target AC Surveillance per Bulan (ACSC)</h3>
+            <p style="font-size:.8125rem;color:var(--cbm-text-muted);margin-bottom:1.25rem;line-height:1.6;">Target jumlah pesawat yang harus disurvei (ACSC) per bulan untuk masing-masing operator (AOC). Nilai ini dipakai di modul AC Surveillance untuk menghitung capaian bulanan dan kuartalan.</p>
+            
+            <form wire:submit="updateSurveillanceTargets">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr));gap:1rem;margin-bottom:1.25rem;">
+                    <div class="cbm-form-group">
+                        <label class="cbm-form-label" for="surv-id">ID (Batik Air)</label>
+                        <input id="surv-id" type="number" min="0" wire:model="target_surv_id" class="cbm-form-input">
+                        @error('target_surv_id') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                    <div class="cbm-form-group">
+                        <label class="cbm-form-label" for="surv-jt">JT (Lion Air)</label>
+                        <input id="surv-jt" type="number" min="0" wire:model="target_surv_jt" class="cbm-form-input">
+                        @error('target_surv_jt') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                    <div class="cbm-form-group">
+                        <label class="cbm-form-label" for="surv-iu">IU (Super Air Jet)</label>
+                        <input id="surv-iu" type="number" min="0" wire:model="target_surv_iu" class="cbm-form-input">
+                        @error('target_surv_iu') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                    <div class="cbm-form-group">
+                        <label class="cbm-form-label" for="surv-iw">IW (Wings Air)</label>
+                        <input id="surv-iw" type="number" min="0" wire:model="target_surv_iw" class="cbm-form-input">
+                        @error('target_surv_iw') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                </div>
+
+                {{-- Summary Metrics --}}
+                @php
+                    $totMonth = (int)$target_surv_id + (int)$target_surv_jt + (int)$target_surv_iu + (int)$target_surv_iw;
+                    $totQuarter = $totMonth * 3;
+                    $totYear = $totMonth * 12;
+                @endphp
+                <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:0.75rem;background:var(--cbm-input-bg, #1e2a40);border:1px solid var(--cbm-card-border);border-radius:0.5rem;padding:0.85rem;margin-bottom:1.25rem;text-align:center;">
+                    <div>
+                        <div style="font-size:0.68rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;">TOTAL PER BULAN</div>
+                        <div style="font-size:1.35rem;font-weight:800;color:#10b981;margin-top:0.2rem;">{{ $totMonth }} <span style="font-size:0.75rem;color:var(--cbm-text-muted);">A/C</span></div>
+                    </div>
+                    <div>
+                        <div style="font-size:0.68rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;">TOTAL PER KUARTAL</div>
+                        <div style="font-size:1.35rem;font-weight:800;color:#38bdf8;margin-top:0.2rem;">{{ $totQuarter }} <span style="font-size:0.75rem;color:var(--cbm-text-muted);">A/C</span></div>
+                    </div>
+                    <div>
+                        <div style="font-size:0.68rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;">TOTAL PER TAHUN</div>
+                        <div style="font-size:1.35rem;font-weight:800;color:#f59e0b;margin-top:0.2rem;">{{ $totYear }} <span style="font-size:0.75rem;color:var(--cbm-text-muted);">A/C</span></div>
+                    </div>
+                </div>
+
+                <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="updateSurveillanceTargets">
+                    <span wire:loading.remove wire:target="updateSurveillanceTargets">Simpan Target Surveillance</span>
+                    <span wire:loading wire:target="updateSurveillanceTargets"><span class="cbm-spinner"></span> Menyimpan...</span>
                 </button>
             </form>
         </div>

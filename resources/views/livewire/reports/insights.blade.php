@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Pivot Lanjutan" subtitle="WG, operator, umur pekerjaan Open, alasan Open, planned vs unplanned, dan man-hour CML / DBI." accent="blue" eyebrow="Reporting" />
+    <x-master.page-header title="Advanced Pivot" subtitle="WG, operator, umur task Open, reason Open, planned vs unplanned, dan man-hour." accent="blue" eyebrow="Reporting" />
 
     <div class="mod-card" style="padding:.9rem 1rem;margin-bottom:1rem;display:flex;gap:.5rem;align-items:center;justify-content:flex-end;flex-wrap:wrap;">
         <select wire:model.live="kind" class="cbm-form-input" style="width:auto;" aria-label="Periode">
@@ -21,8 +21,8 @@
     {{-- Man hours (CML + DBI) --}}
     <div class="mod-card mod-card-accent-blue" style="margin-bottom:1rem;">
         <div style="padding:1rem 1.25rem .25rem;"><strong>Man-hour CML &amp; DBI</strong>
-            <span class="mod-subtitle"> · {{ number_format($data['manHours']['hours'], 1) }} jam dari {{ number_format($data['manHours']['timed']) }} dari {{ number_format($data['manHours']['jobs']) }} pekerjaan berjam
-                @if($data['manHours']['avgPerJob'] !== null) · rata-rata {{ $data['manHours']['avgPerJob'] }} jam/pekerjaan @endif
+            <span class="mod-subtitle"> · {{ number_format($data['manHours']['hours'], 1) }} jam dari {{ number_format($data['manHours']['timed']) }} dari {{ number_format($data['manHours']['jobs']) }} task
+                @if($data['manHours']['avgPerJob'] !== null) · rata-rata {{ $data['manHours']['avgPerJob'] }} jam/task @endif
                 @if($data['manHours']['coverage'] !== null) · {{ $data['manHours']['coverage'] }}% punya jam mulai &amp; selesai @endif</span>
         </div>
         <div class="mod-table-wrap">
@@ -98,7 +98,7 @@
 
     {{-- Aging of open work --}}
     <div class="mod-card mod-card-accent-yellow" style="margin-bottom:1rem;">
-        <div style="padding:1rem 1.25rem .25rem;"><strong>Umur pekerjaan yang masih Open</strong> <span class="mod-subtitle">· sampai hari ini, tidak dibatasi periode</span></div>
+        <div style="padding:1rem 1.25rem .25rem;"><strong>Umur task yang masih Open</strong> <span class="mod-subtitle">· sampai hari ini, tidak dibatasi periode</span></div>
         <div class="mod-table-wrap">
             <table class="mod-table">
                 <thead><tr><th>UMUR</th>@foreach($mods as $label)<th style="text-align:right;">{{ $label }}</th>@endforeach<th style="text-align:right;">TOTAL</th></tr></thead>
@@ -117,15 +117,15 @@
 
     {{-- Reasons --}}
     <div class="mod-card mod-card-accent-red" style="margin-bottom:1rem;">
-        <div style="padding:1rem 1.25rem .25rem;"><strong>Alasan pekerjaan Open</strong> <span class="mod-subtitle">· 10 terbanyak (WO + DMI + NSRDI)</span></div>
+        <div style="padding:1rem 1.25rem .25rem;"><strong>Alasan task Open</strong> <span class="mod-subtitle">· 10 terbanyak (WO + DMI + NSRDI)</span></div>
         <div class="mod-table-wrap">
             <table class="mod-table">
-                <thead><tr><th>CODE REASON</th><th style="text-align:right;">JUMLAH</th></tr></thead>
+                <thead><tr><th>CODE REASON</th><th style="text-align:right;">QTY</th></tr></thead>
                 <tbody>
                     @forelse($data['reasons'] as $reason => $n)
                         <tr wire:key="rs-{{ $reason }}"><td>{{ $reason }}</td><td style="text-align:right;"><strong>{{ $n }}</strong></td></tr>
                     @empty
-                        <tr><td colspan="2"><div class="mod-empty"><div class="mod-empty-title">Tidak ada pekerjaan Open</div></div></td></tr>
+                        <tr><td colspan="2"><div class="mod-empty"><div class="mod-empty-title">Tidak ada task Open</div></div></td></tr>
                     @endforelse
                 </tbody>
             </table>

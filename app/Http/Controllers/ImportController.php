@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Imports\DailyReportImport;
 use App\Models\Rotation;
+use App\Models\SystemSetting;
 use App\Notifications\SystemNotification;
+use App\Services\Dja\UnplannedSheetPuller;
 use App\Services\ExcelHtmlRenderer;
+use App\Services\GoogleSheetsReader;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -51,6 +54,8 @@ class ImportController extends Controller
             DB::transaction(function () use ($file) {
                 Excel::import(new DailyReportImport, $file);
             });
+
+            $this->pullUnplannedNsrdiFromSheet();
 
             $msg = 'Data Daily Report berhasil diimport.';
             auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => $msg]));
@@ -154,6 +159,8 @@ class ImportController extends Controller
                 Excel::import(new DailyReportImport, $path, 'local');
             });
 
+            $this->pullUnplannedNsrdiFromSheet();
+
             $msg = 'Data Daily Report berhasil diimport.';
             auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => $msg]));
 
@@ -162,6 +169,24 @@ class ImportController extends Controller
             Log::error('Import raw gagal: '.$e->getMessage(), ['trace' => $e->getTraceAsString()]);
 
             return response()->json(['message' => 'Terjadi kesalahan saat mengimport data: '.$e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * Fix & Match: Setelah Unplanned NSRDI dari Daily Report di-push ke Sheet R01,
+     * tarik kembali Unplanned NSRDI dari Sheet R01 (jika ada station yang mengisi langsung di Google Sheet)
+     * agar database lokal CBM dan Google Sheet DJA R01 100% sinkron tanpa duplikat.
+     */
+    private function pullUnplannedNsrdiFromSheet(): void
+    {
+        try {
+            $url = SystemSetting::get('dja_sync_url');
+            $sheetId = GoogleSheetsReader::extractSpreadsheetId($url);
+            if ($sheetId) {
+                app(UnplannedSheetPuller::class)->pull($sheetId, ['NSRDI']);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Unplanned NSRDI pull-back pasca import gagal: '.$e->getMessage());
         }
     }
 }

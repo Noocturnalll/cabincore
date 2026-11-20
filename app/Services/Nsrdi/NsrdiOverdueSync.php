@@ -40,7 +40,7 @@ class NsrdiOverdueSync
 
         $this->bank = [];
         NsrdiLog::query()->whereNotNull('nsrdi_number')->whereRaw('LOWER(status) = ?', ['closed'])
-            ->orderBy('id')->get(['nsrdi_number', 'close_date', 'is_submitted', 'updated_at'])
+            ->orderBy('id')->get(['nsrdi_number', 'close_date', 'remarks', 'is_submitted', 'updated_at'])
             ->each(function ($log) {
                 $key = self::normalize($log->nsrdi_number);
                 if ($key === '') {
@@ -49,6 +49,7 @@ class NsrdiOverdueSync
                 $record = [
                     'number' => strtoupper(trim($log->nsrdi_number)),
                     'date' => $log->close_date ? Carbon::parse($log->close_date)->toDateString() : ($log->updated_at?->toDateString()),
+                    'remarks' => $log->remarks,
                     'source' => $log->is_submitted ? 'daily_report' : 'bank',
                 ];
                 $kept = $this->bank[$key] ?? null;
@@ -179,16 +180,52 @@ class NsrdiOverdueSync
             if (! $hit) {
                 return;
             }
-            $row->update([
+            $updates = [
                 'status' => 'Closed',
                 'closed_at' => $hit['date'] ? Carbon::parse($hit['date'])->startOfDay() : ($row->closed_at ?: now()),
                 'closed_via' => $hit['source'],
                 'bank_ref' => $hit['number'],
-            ]);
+            ];
+            if (! empty($hit['remarks'])) {
+                $updates['remarks'] = $hit['remarks'];
+            }
+            $row->update($updates);
             $closed[] = ['doc' => $row->nsrdi_number, 'mddr' => $row->mddr, 'aircraft' => $row->aircraft_registration, 'bank_ref' => $hit['number'], 'date' => $hit['date'], 'source' => $hit['source']];
         });
 
         return $closed;
+    }
+
+    /**
+     * Immediately cross-check and close matching NSRDI Overdue records when an NSRDI is imported as Closed in Daily Report.
+     */
+    public static function closeMatchingNumber(string $nsrdiNumber, ?string $closeDate = null, ?string $remarks = null): int
+    {
+        $key = self::normalize($nsrdiNumber);
+        if ($key === '') {
+            return 0;
+        }
+
+        $closedCount = 0;
+        NsrdiOverdue::whereRaw('LOWER(status) != ?', ['closed'])->orderBy('id')->each(function (NsrdiOverdue $row) use ($key, $nsrdiNumber, $closeDate, $remarks, &$closedCount) {
+            if (self::normalize($row->nsrdi_number) !== $key && self::normalize($row->mddr) !== $key) {
+                return;
+            }
+
+            $updates = [
+                'status' => 'Closed',
+                'closed_at' => $closeDate ? Carbon::parse($closeDate)->startOfDay() : ($row->closed_at ?: now()),
+                'closed_via' => 'daily_report',
+                'bank_ref' => strtoupper(trim($nsrdiNumber)),
+            ];
+            if (! empty($remarks)) {
+                $updates['remarks'] = $remarks;
+            }
+            $row->update($updates);
+            $closedCount++;
+        });
+
+        return $closedCount;
     }
 
     /**

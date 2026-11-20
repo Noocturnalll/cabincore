@@ -258,13 +258,13 @@ class NsrdiExcelImporter
             $cat = $forcedCategory ?: $this->cleanStr($sheet->getCell('F'.$r)->getValue());
             $category = NsrdiLog::determineCategory($cat, $desc, $wg);
 
-            $statusRaw = strtoupper((string) ($sheet->getCell('Q'.$r)->getValue() ?? 'CLOSED'));
-            $status = str_contains($statusRaw, 'CLOSE') ? 'Closed' : 'Open';
+            // Unplanned NSRDI is always Closed upon field execution
+            $status = 'Closed';
             $rawClose = $sheet->getCell('R'.$r)->getValue();
-            $closeDate = $this->parseDate($rawClose) ?: ($status === 'Closed' ? ($planDate ?: $refreshDate) : null);
+            $closeDate = $this->parseDate($rawClose) ?: ($planDate ?: $refreshDate);
 
-            $codeOpen = $this->cleanStr($sheet->getCell('U'.$r)->getValue());
-            $reasonOpen = $this->cleanStr($sheet->getCell('T'.$r)->getValue());
+            $codeOpen = null;
+            $reasonOpen = null;
 
             $stats['unplanned_count']++;
             if ($category === 'PAINTING') {
@@ -273,11 +273,7 @@ class NsrdiExcelImporter
                 $stats['unplanned_cbm']++;
             }
 
-            if ($status === 'Closed') {
-                $stats['unplanned_closed']++;
-            } else {
-                $stats['unplanned_open']++;
-            }
+            $stats['unplanned_closed']++;
 
             $effectiveDate = $planDate ?: $refreshDate;
             if ($effectiveDate) {

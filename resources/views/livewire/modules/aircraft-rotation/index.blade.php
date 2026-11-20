@@ -22,9 +22,9 @@
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
-            <div class="mod-title-accent mod-title-accent-purple">Operasional</div>
+            <div class="mod-title-accent mod-title-accent-purple">Operations</div>
             <div class="mod-title">Aircraft Rotation</div>
-            <div class="mod-subtitle">Unggah, render, dan pratinjau jadwal rotasi pesawat dari file Excel.</div>
+            <div class="mod-subtitle">Upload dan preview jadwal rotasi dari Excel.</div>
         </div>
     </div>
 

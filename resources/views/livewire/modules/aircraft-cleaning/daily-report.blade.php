@@ -4,20 +4,19 @@
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">Aircraft Interior &amp; Exterior Cleaning</span>
             <h1 class="mod-title">AIEC Report &amp; Capacity Hub</h1>
-            <p class="mod-subtitle">Monitoring log aktivitas harian, matriks kapabilitas stasiun, dan rekapitulasi pivot 2026</p>
+            <p class="mod-subtitle">Log harian, kapabilitas station, dan pivot 2026.</p>
         </div>
         <div class="mod-actions" style="display:flex;gap:.5rem;align-items:center;">
+            @if(Route::has('modules.reporting'))
+                <a href="{{ route('modules.reporting', ['division' => 'aiec']) }}" wire:navigate class="mod-btn-primary" style="text-decoration:none;display:inline-flex;align-items:center;gap:.4rem;">
+                    + Input / Import Reporting
+                </a>
+            @endif
             <button type="button" wire:click="openWaModal" class="mod-btn-primary" style="background:#238636;border-color:#2ea043;display:inline-flex;align-items:center;gap:.4rem;box-shadow:0 3px 10px rgba(35,134,54,.25);">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:1.1rem;height:1.1rem;">
                     <path fill-rule="evenodd" d="M1.5 4.5a3 3 0 013-3h1.372c.86 0 1.61.586 1.819 1.42l1.105 4.423a1.875 1.875 0 01-.694 1.955l-1.293.97c-.135.101-.164.249-.126.352a11.285 11.285 0 006.697 6.697c.103.038.251.009.352-.126l.97-1.293a1.875 1.875 0 011.955-.694l4.423 1.105c.834.209 1.42.959 1.42 1.82V19.5a3 3 0 01-3 3h-2.25C8.552 22.5 1.5 15.448 1.5 6.75V4.5z" clip-rule="evenodd" />
                 </svg>
-                📲 Kirim Laporan WA
-            </button>
-            <button type="button" wire:click="$set('isImportModalOpen', true)" class="mod-btn-outline">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1.1rem;height:1.1rem;">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
-                </svg>
-                Import Data AIEC
+                Kirim Laporan WA
             </button>
             <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel" class="mod-btn-primary">
                 <span wire:loading.remove wire:target="exportExcel" style="display:flex;align-items:center;gap:.4rem;">
@@ -34,38 +33,217 @@
     </div>
 
     {{-- Main Tab Navigation --}}
-    <div style="display:flex; gap:.5rem; margin-bottom:1.25rem; flex-wrap:wrap; border-bottom:1px solid var(--cbm-card-border); padding-bottom:.75rem;">
-        <button type="button" wire:click="setMainTab('logs')" class="ch-tab {{ $mainTab === 'logs' ? 'on' : '' }}" style="display:flex;align-items:center;gap:.4rem;">
+    <div class="ch-tabs" style="margin-bottom:1.25rem;">
+        <button type="button" wire:click="setMainTab('daily_sta')" class="ch-tab {{ $mainTab === 'daily_sta' ? 'on' : '' }}">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clip-rule="evenodd" /></svg>
+            Summary AIEC (All Station)
+        </button>
+        <button type="button" wire:click="setMainTab('logs')" class="ch-tab {{ $mainTab === 'logs' ? 'on' : '' }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M2 4.75A.75.75 0 012.75 4h14.5a.75.75 0 010 1.5H2.75A.75.75 0 012 4.75zM2 10a.75.75 0 01.75-.75h14.5a.75.75 0 010 1.5H2.75A.75.75 0 012 10zm0 5.25a.75.75 0 01.75-.75h14.5a.75.75 0 010 1.5H2.75a.75.75 0 01-.75-.75z" clip-rule="evenodd" /></svg>
             Log Aktivitas Pembersihan
         </button>
-        <button type="button" wire:click="setMainTab('capability')" class="ch-tab {{ $mainTab === 'capability' ? 'on' : '' }}" style="display:flex;align-items:center;gap:.4rem;">
+        <button type="button" wire:click="setMainTab('capability')" class="ch-tab {{ $mainTab === 'capability' ? 'on' : '' }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path d="M10 2a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 2zM10 15a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 15zM10 7a3 3 0 100 6 3 3 0 000-6z" /></svg>
-            Kapasitas &amp; Kapabilitas Stasiun (DCIE)
+            Kapasitas &amp; Kapabilitas Station (DCIE)
         </button>
-        <button type="button" wire:click="setMainTab('pivots')" class="ch-tab {{ $mainTab === 'pivots' ? 'on' : '' }}" style="display:flex;align-items:center;gap:.4rem;">
+        <button type="button" wire:click="setMainTab('pivots')" class="ch-tab {{ $mainTab === 'pivots' ? 'on' : '' }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path d="M15.5 2A1.5 1.5 0 0014 3.5v13a1.5 1.5 0 001.5 1.5h1a1.5 1.5 0 001.5-1.5v-13A1.5 1.5 0 0016.5 2h-1zM9.5 6A1.5 1.5 0 008 7.5v9A1.5 1.5 0 009.5 18h1a1.5 1.5 0 001.5-1.5v-9A1.5 1.5 0 0010.5 6h-1zM3.5 10A1.5 1.5 0 002 11.5v5A1.5 1.5 0 003.5 18h1A1.5 1.5 0 006 16.5v-5A1.5 1.5 0 004.5 10h-1z" /></svg>
-            Pivot &amp; Rekapitulasi Matriks
+            Pivot &amp; Matrix
         </button>
-        <button type="button" wire:click="setMainTab('overdue')" class="ch-tab {{ $mainTab === 'overdue' ? 'on' : '' }}" style="display:flex;align-items:center;gap:.4rem;">
+        <button type="button" wire:click="setMainTab('overdue')" class="ch-tab {{ $mainTab === 'overdue' ? 'on' : '' }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" /></svg>
             Monitoring Overdue Batik OD (9M-)
         </button>
     </div>
+
+    {{-- TAB 0: DAILY REPORT AIEC ALL STA (Exact match with Sheet DAILY REPORT on AIEC Report 2026.xlsx) --}}
+    @if($mainTab === 'daily_sta')
+        <div class="mod-card mod-card-accent-green" style="margin-bottom:1.5rem;">
+            {{-- Toolbar: Title & Date Range Filter --}}
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1.25rem; padding-bottom:1rem; border-bottom:1px solid var(--cbm-divider, rgba(255,255,255,0.08));">
+                <div>
+                    <h2 style="font-size:1.15rem; font-weight:800; color:var(--cbm-text, #ffffff); margin:0; display:flex; align-items:center; gap:.5rem;">
+                        <span style="display:inline-block; width:.5rem; height:1.2rem; background:#10b981; border-radius:2px;"></span>
+                        DAILY REPORT AIEC ALL STA
+                    </h2>
+                    <p style="font-size:.78rem; color:var(--cbm-text-muted, #94a3b8); margin:.25rem 0 0 0;">
+                        Matriks pemantauan harian seluruh station: MP, RON, Transit, General, DCI, DCE vs Target &amp; Achievement.
+                    </p>
+                </div>
+                <div style="display:flex; align-items:center; gap:.75rem; flex-wrap:wrap;">
+                    <div style="display:flex; align-items:center; gap:.4rem;">
+                        <label style="font-size:.75rem; font-weight:700; color:var(--cbm-text-muted);">Start Date:</label>
+                        <input type="date" wire:model.live="dailyStaStartDate" style="font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);" />
+                    </div>
+                    <div style="display:flex; align-items:center; gap:.4rem;">
+                        <label style="font-size:.75rem; font-weight:700; color:var(--cbm-text-muted);">End Date:</label>
+                        <input type="date" wire:model.live="dailyStaEndDate" style="font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);" />
+                    </div>
+                    <button type="button" wire:click="$refresh" class="mod-btn-outline" style="padding:.35rem .75rem; font-size:.8rem;">
+                        Refresh
+                    </button>
+                </div>
+            </div>
+
+            {{-- Table Daily Report AIEC All STA --}}
+            <div class="mod-table-wrap">
+                <table class="mod-table" style="font-size:.82rem; text-align:center;">
+                    <thead>
+                        <tr style="background:var(--cbm-card-bg, #222127); color:var(--cbm-text-muted); font-size:.72rem; letter-spacing:.04em; text-transform:uppercase;">
+                            <th style="text-align:left; padding:.55rem .75rem; width:5.5rem;">STA</th>
+                            <th style="width:4.5rem;">MP</th>
+                            <th style="width:4.5rem;">RON</th>
+                            <th style="width:5.5rem;">TRANSIT</th>
+                            <th style="width:5.5rem;">GENERAL</th>
+                            <th style="width:7.5rem;">GENERAL EXTERIOR</th>
+                            <th style="width:5rem;">DCI</th>
+                            <th style="width:5rem;">DCE</th>
+                            <th style="width:5.5rem; font-weight:800; color:var(--cbm-accent, #38bdf8);">TOTAL</th>
+                            <th style="width:5.5rem;">TARGET</th>
+                            <th style="width:7rem;">ACHIEVEMENT</th>
+                            <th style="width:7.5rem;">STATUS</th>
+                            <th style="width:8rem; text-align:left;">REMARKS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($dailyReportAllSta['rows'] as $sta => $r)
+                            @php
+                                $ach = $r['achievement'];
+                                $isAchieved = $r['status'] === 'ACHIEVED';
+                                $hasTarget = $r['target'] > 0;
+                            @endphp
+                            <tr wire:key="daily-sta-{{ $sta }}" style="border-bottom:1px solid var(--cbm-divider, rgba(255,255,255,0.06));">
+                                <td style="text-align:left; font-weight:800; padding:.5rem .75rem; color:var(--cbm-text);">{{ $sta }}</td>
+                                <td style="color:var(--cbm-text-muted);">{{ $r['mp'] }}</td>
+                                <td style="color:var(--cbm-text-muted);">{{ $r['ron'] }}</td>
+                                <td>
+                                    @if($r['transit'] > 0)
+                                        <span class="np-cell np-green" style="background:#065f46 !important; color:#ecfdf5 !important;">{{ $r['transit'] }}</span>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted); opacity:.4;">-</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($r['general'] > 0)
+                                        <span class="np-cell np-green" style="background:#047857 !important; color:#ffffff !important;">{{ $r['general'] }}</span>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted); opacity:.4;">-</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($r['general_exterior'] > 0)
+                                        <span class="np-cell np-green" style="background:#059669 !important; color:#ffffff !important;">{{ $r['general_exterior'] }}</span>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted); opacity:.4;">-</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($r['dci'] > 0)
+                                        <span class="np-cell np-green" style="background:#10b981 !important; color:#ffffff !important;">{{ $r['dci'] }}</span>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted); opacity:.4;">-</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($r['dce'] > 0)
+                                        <span class="np-cell np-green" style="background:#10b981 !important; color:#ffffff !important;">{{ $r['dce'] }}</span>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted); opacity:.4;">-</span>
+                                    @endif
+                                </td>
+                                <td style="font-weight:800; color:var(--cbm-accent, #38bdf8); font-size:.9rem;">
+                                    {{ $r['total'] }}
+                                </td>
+                                <td style="font-weight:700; color:var(--cbm-text-muted);">
+                                    {{ $r['target'] > 0 ? $r['target'] : '-' }}
+                                </td>
+                                <td>
+                                    @if($ach !== null)
+                                        <span style="font-weight:800; font-size:.8rem; color:{{ $isAchieved ? '#34d399' : '#f87171' }};">
+                                            {{ $ach }}%
+                                        </span>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted); opacity:.4;">-</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($hasTarget)
+                                        <span class="cbm-badge" style="{{ $isAchieved ? 'background:rgba(16,185,129,0.15);color:#34d399;border:1px solid rgba(16,185,129,0.3);' : 'background:rgba(239,68,68,0.15);color:#f87171;border:1px solid rgba(239,68,68,0.3);' }} font-weight:800; font-size:.7rem; padding:.2rem .45rem; border-radius:.25rem;">
+                                            {{ $r['status'] }}
+                                        </span>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted); opacity:.4;">-</span>
+                                    @endif
+                                </td>
+                                <td style="text-align:left; font-size:.75rem;">
+                                    @if($r['remarks'] === 'COMPLETED')
+                                        <span style="color:#34d399; font-weight:700;">&#10003; COMPLETED</span>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted); opacity:.6;">NO REPORT</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="13" style="text-align:center; padding:2rem; color:var(--cbm-text-muted);">
+                                    Belum ada data aktivitas AIEC pada rentang tanggal yang dipilih.
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    @if(!empty($dailyReportAllSta['rows']))
+                        @php $gt = $dailyReportAllSta['grand_total']; @endphp
+                        <tfoot>
+                            <tr style="font-weight:800; background:rgba(56,189,248,0.08); border-top:2px solid var(--cbm-divider); font-size:.85rem;">
+                                <td style="text-align:left; padding:.6rem .75rem; color:var(--cbm-text);">GRAND TOTAL</td>
+                                <td>{{ $gt['mp'] }}</td>
+                                <td>{{ $gt['ron'] }}</td>
+                                <td>{{ $gt['transit'] }}</td>
+                                <td>{{ $gt['general'] }}</td>
+                                <td>{{ $gt['general_exterior'] }}</td>
+                                <td>{{ $gt['dci'] }}</td>
+                                <td>{{ $gt['dce'] }}</td>
+                                <td style="color:var(--cbm-accent, #38bdf8); font-size:.95rem;">{{ $gt['total'] }}</td>
+                                <td>{{ $gt['target'] }}</td>
+                                <td style="color:{{ ($gt['achievement'] ?? 0) >= 100 ? '#34d399' : '#f87171' }};">
+                                    {{ $gt['achievement'] !== null ? $gt['achievement'].'%' : '-' }}
+                                </td>
+                                <td>
+                                    <span class="cbm-badge" style="{{ ($gt['achievement'] ?? 0) >= 100 ? 'background:rgba(16,185,129,0.15);color:#34d399;border:1px solid rgba(16,185,129,0.3);' : 'background:rgba(239,68,68,0.15);color:#f87171;border:1px solid rgba(239,68,68,0.3);' }} font-weight:800; font-size:.7rem; padding:.2rem .45rem; border-radius:.25rem;">
+                                        {{ $gt['status'] }}
+                                    </span>
+                                </td>
+                                <td style="text-align:left; font-size:.75rem; color:#34d399;">
+                                    {{ $gt['remarks'] }}
+                                </td>
+                            </tr>
+                        </tfoot>
+                    @endif
+                </table>
+            </div>
+
+            {{-- Notes Section (Matches row 20 in Excel sheet) --}}
+            <div style="margin-top:1.25rem; padding:.75rem 1rem; border-radius:.5rem; background:rgba(255,255,255,0.03); border:1px solid var(--cbm-input-border); font-size:.8rem; display:flex; gap:.75rem; align-items:flex-start;">
+                <span style="font-weight:800; color:#fbbf24; white-space:nowrap;">CATATAN / REMARKS :</span>
+                <span style="color:var(--cbm-text-muted);">
+                    Data dihimpun otomatis dari database aktivitas AIEC per station. Perhitungan target &amp; achievement: <code>(DCI + DCE) / TARGET</code>. General Cleaning mencakup GCI &amp; GCE.
+                </span>
+            </div>
+        </div>
+    @endif
 
     {{-- TAB 1: LOG AKTIVITAS PEMBERSIHAN --}}
     @if($mainTab === 'logs')
         <div class="mod-card mod-card-accent-blue">
             {{-- Cleaning Type Filter Pills --}}
             <div style="display:flex; gap:.4rem; overflow-x:auto; padding-bottom:.5rem; margin-bottom:.9rem;">
-                <button type="button" wire:click="setCleaningType('')" class="ch-tab {{ $cleaningType === '' ? 'on' : '' }}">Semua Jenis (All)</button>
+                <button type="button" wire:click="setCleaningType('')" class="ch-tab {{ $cleaningType === '' ? 'on' : '' }}">All Types</button>
                 <button type="button" wire:click="setCleaningType('Transit')" class="ch-tab {{ $cleaningType === 'Transit' ? 'on' : '' }}">Transit</button>
                 <button type="button" wire:click="setCleaningType('General')" class="ch-tab {{ $cleaningType === 'General' ? 'on' : '' }}">General</button>
                 <button type="button" wire:click="setCleaningType('DCI')" class="ch-tab {{ $cleaningType === 'DCI' ? 'on' : '' }}">Deep Interior (DCI)</button>
                 <button type="button" wire:click="setCleaningType('DCE')" class="ch-tab {{ $cleaningType === 'DCE' ? 'on' : '' }}">Deep Exterior (DCE)</button>
                 <button type="button" wire:click="setCleaningType('GCI')" class="ch-tab {{ $cleaningType === 'GCI' ? 'on' : '' }}">GCI</button>
                 <button type="button" wire:click="setCleaningType('GCE')" class="ch-tab {{ $cleaningType === 'GCE' ? 'on' : '' }}">GCE</button>
-                <button type="button" wire:click="setCleaningType('LGT')" class="ch-tab {{ $cleaningType === 'LGT' ? 'on' : '' }}">LGT</button>
             </div>
 
             {{-- Multi-Criteria Filters Toolbar --}}
@@ -77,7 +255,7 @@
                 <div>
                     <label style="font-size:.7rem; color:var(--cbm-text-muted); display:block; margin-bottom:.2rem;">Periode Bulan</label>
                     <select wire:model.live="monthFilter" style="width:100%; font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);">
-                        <option value="">Semua Bulan</option>
+                        <option value="">All Months</option>
                         <option value="2026-10">Oktober 2026 (Berjalan)</option>
                         <option value="2026-09">September 2026</option>
                         <option value="2026-08">Agustus 2026</option>
@@ -86,9 +264,9 @@
                     </select>
                 </div>
                 <div>
-                    <label style="font-size:.7rem; color:var(--cbm-text-muted); display:block; margin-bottom:.2rem;">Stasiun / Bandara</label>
+                    <label style="font-size:.7rem; color:var(--cbm-text-muted); display:block; margin-bottom:.2rem;">Station / Bandara</label>
                     <select wire:model.live="stationFilter" style="width:100%; font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);">
-                        <option value="">Semua Stasiun</option>
+                        <option value="">All Stations</option>
                         @foreach($availableStations as $sta)
                             <option value="{{ $sta }}">{{ $sta }}</option>
                         @endforeach
@@ -97,7 +275,7 @@
                 <div>
                     <label style="font-size:.7rem; color:var(--cbm-text-muted); display:block; margin-bottom:.2rem;">Shift Kerja</label>
                     <select wire:model.live="shiftFilter" style="width:100%; font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);">
-                        <option value="">Semua Shift</option>
+                        <option value="">All Shifts</option>
                         <option value="Pagi">Pagi</option>
                         <option value="Siang">Siang (Normal)</option>
                         <option value="Malam">Malam</option>
@@ -106,16 +284,16 @@
                 <div>
                     <label style="font-size:.7rem; color:var(--cbm-text-muted); display:block; margin-bottom:.2rem;">Operator Maskapai</label>
                     <select wire:model.live="operatorFilter" style="width:100%; font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);">
-                        <option value="">Semua Operator</option>
+                        <option value="">All Operators</option>
                         @foreach($availableOperators as $op)
                             <option value="{{ $op }}">{{ $op }}</option>
                         @endforeach
                     </select>
                 </div>
                 <div>
-                    <label style="font-size:.7rem; color:var(--cbm-text-muted); display:block; margin-bottom:.2rem;">Status Pekerjaan</label>
+                    <label style="font-size:.7rem; color:var(--cbm-text-muted); display:block; margin-bottom:.2rem;">Status Task</label>
                     <select wire:model.live="statusFilter" style="width:100%; font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);">
-                        <option value="">Semua Status</option>
+                        <option value="">All Status</option>
                         <option value="Closed">Closed (Selesai)</option>
                         <option value="Open">Open (Aktif)</option>
                     </select>
@@ -132,9 +310,9 @@
                 <table class="mod-table">
                     <thead>
                         <tr>
-                            <th>Tanggal</th>
+                            <th>DATE</th>
                             <th>STA</th>
-                            <th>A/C Reg &amp; Tipe</th>
+                            <th>A/C Reg &amp; Type</th>
                             <th>Operator</th>
                             <th>Jenis Cleaning</th>
                             <th>A/C Status</th>
@@ -237,42 +415,62 @@
         </div>
     @endif
 
-    {{-- TAB 2: KAPASITAS & KAPABILITAS STASIUN (DCIE) --}}
+    {{-- TAB 2: KAPASITAS & KAPABILITAS STATION (DCIE) --}}
     @if($mainTab === 'capability')
         <div style="display:flex; flex-direction:column; gap:1.25rem;">
             {{-- KPI Summary Cards --}}
             <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:1rem;">
-                <div class="mod-card" style="border-left:4px solid #3b82f6;">
-                    <div style="font-size:.75rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Total Kapasitas Harian (Sheet24)</div>
-                    <div style="font-size:1.75rem; font-weight:800; color:var(--cbm-text); margin:.35rem 0;">12 DCI + 9 DCE</div>
-                    <div style="font-size:.75rem; color:var(--cbm-text-muted);">Akumulasi kapasitas per hari seluruh stasiun aktif</div>
+                <div class="cbm-kpi-card cbm-kpi-blue">
+                    <div class="cbm-kpi-header">
+                        <span class="cbm-kpi-label">Total Kapasitas Harian</span>
+                        <div class="cbm-kpi-icon-badge">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.15rem;height:1.15rem;"><path d="M10 2a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 2zM10 15a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 15zM10 7a3 3 0 100 6 3 3 0 000-6z" /></svg>
+                        </div>
+                    </div>
+                    <div class="cbm-kpi-value">12 DCI + 9 DCE</div>
+                    <div class="cbm-kpi-sub">Akumulasi kapasitas per hari seluruh station aktif</div>
                 </div>
-                <div class="mod-card" style="border-left:4px solid #10b981;">
-                    <div style="font-size:.75rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Stasiun Kapabilitas Aktif</div>
-                    <div style="font-size:1.75rem; font-weight:800; color:var(--cbm-text); margin:.35rem 0;">10 Stasiun</div>
-                    <div style="font-size:.75rem; color:var(--cbm-text-muted);">CGK, SUB, KNO, UPG, BPN, CBN, KOE, AMQ, MDC, DMK</div>
+                <div class="cbm-kpi-card cbm-kpi-green">
+                    <div class="cbm-kpi-header">
+                        <span class="cbm-kpi-label">Station Kapabilitas Aktif</span>
+                        <div class="cbm-kpi-icon-badge">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.15rem;height:1.15rem;"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd" /></svg>
+                        </div>
+                    </div>
+                    <div class="cbm-kpi-value">10 Station</div>
+                    <div class="cbm-kpi-sub">CGK, SUB, KNO, UPG, BPN, CBN, KOE, AMQ, MDC, DMK</div>
                 </div>
-                <div class="mod-card" style="border-left:4px solid #f59e0b;">
-                    <div style="font-size:.75rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Stasiun Beban Maksimal (Penuh)</div>
-                    <div style="font-size:1.75rem; font-weight:800; color:var(--cbm-text); margin:.35rem 0;">UPG, CBN, CGK</div>
-                    <div style="font-size:.75rem; color:var(--cbm-text-muted);">Berjalan tepat di limit 100% kapasitas setiap hari</div>
+                <div class="cbm-kpi-card cbm-kpi-orange">
+                    <div class="cbm-kpi-header">
+                        <span class="cbm-kpi-label">Station Beban Maksimal (Penuh)</span>
+                        <div class="cbm-kpi-icon-badge">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.15rem;height:1.15rem;"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" /></svg>
+                        </div>
+                    </div>
+                    <div class="cbm-kpi-value">UPG, CBN, CGK</div>
+                    <div class="cbm-kpi-sub">Berjalan tepat di limit 100% kapasitas setiap hari</div>
                 </div>
-                <div class="mod-card" style="border-left:4px solid #ef4444;">
-                    <div style="font-size:.75rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Pekerjaan di Stasiun Non-Kapabilitas</div>
-                    <div style="font-size:1.75rem; font-weight:800; color:#ef4444; margin:.35rem 0;">78 Open Job</div>
-                    <div style="font-size:.75rem; color:var(--cbm-text-muted);">Memerlukan rotasi RON segera ke hub utama</div>
+                <div class="cbm-kpi-card cbm-kpi-red">
+                    <div class="cbm-kpi-header">
+                        <span class="cbm-kpi-label">Station Non-Kapabilitas</span>
+                        <div class="cbm-kpi-icon-badge">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.15rem;height:1.15rem;"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.28 7.22a.75.75 0 00-1.06 1.06L8.94 10l-1.72 1.72a.75.75 0 101.06 1.06L10 11.06l1.72 1.72a.75.75 0 101.06-1.06L11.06 10l1.72-1.72a.75.75 0 00-1.06-1.06L10 8.94 8.28 7.22z" clip-rule="evenodd" /></svg>
+                        </div>
+                    </div>
+                    <div class="cbm-kpi-value">78 Open Job</div>
+                    <div class="cbm-kpi-sub">Memerlukan rotasi RON segera ke hub utama</div>
                 </div>
             </div>
 
             {{-- Non-Capability Warning Banner --}}
             @if($nonCapAlerts->isNotEmpty())
-                <div class="mod-card" style="background:rgba(239,68,68,.08); border:1px solid rgba(239,68,68,.25);">
+                <div class="mod-card mod-card-pad" style="background:rgba(239,68,68,.08); border:1px solid rgba(239,68,68,.25);">
                     <div style="display:flex; align-items:center; gap:.6rem; margin-bottom:.5rem;">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:1.35rem;height:1.35rem;color:#ef4444;"><path fill-rule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd" /></svg>
-                        <h3 style="font-size:1rem; font-weight:700; color:#ef4444; margin:0;">Peringatan Operasional: Jadwal DCIE di Stasiun Tanpa Kapabilitas</h3>
+                        <h3 style="font-size:1rem; font-weight:700; color:#ef4444; margin:0;">Operational Alert: DCIE Scheduled at Non-Capable Station</h3>
                     </div>
                     <p style="font-size:.8rem; color:var(--cbm-text); margin-bottom:.75rem;">
-                        Tercatat pekerjaan open DCIE dijadwalkan RON di bandara non-kapabilitas (misal BDJ, BTH, SRG, WGP, PLM, YIA, dll.). Pekerjaan ini tidak dapat diselesaikan di lokasi dan harus dipindahkan/dirotasi ke CGK, SUB, UPG, atau KNO.
+                        Tercatat task open DCIE dijadwalkan RON di bandara non-kapabilitas (misal BDJ, BTH, SRG, WGP, PLM, YIA, dll.). Task ini tidak dapat diselesaikan di lokasi dan harus dipindahkan/dirotasi ke CGK, SUB, UPG, atau KNO.
                     </p>
                     <div style="display:flex; gap:.4rem; flex-wrap:wrap;">
                         @foreach($nonCapAlerts->take(12) as $alert)
@@ -286,10 +484,10 @@
 
             {{-- 12 Station Capability Matrix Table --}}
             <div class="mod-card">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:.5rem;">
+                <div class="mod-card-header" style="flex-wrap:wrap; gap:.5rem;">
                     <div>
-                        <h3 style="font-size:1.1rem; font-weight:700; color:var(--cbm-text); margin:0;">Matriks Kapabilitas 12 Stasiun (DCI / DCE)</h3>
-                        <p style="font-size:.8rem; color:var(--cbm-text-muted); margin:0;">Berdasarkan acuan terverifikasi Sheet24 &amp; realisasi lapangan AIEC</p>
+                        <h3 class="mod-card-title">Station Capability Matrix (DCI / DCE)</h3>
+                        <p class="mod-card-subtitle">Berdasarkan acuan terverifikasi Sheet24 &amp; realisasi lapangan AIEC</p>
                     </div>
                     <span style="font-size:.75rem; padding:.25rem .6rem; border-radius:999px; background:rgba(59,130,246,.12); color:#3b82f6; font-weight:700;">
                         Acuan Resmi: Sheet24 (Single Source of Truth)
@@ -297,20 +495,20 @@
                 </div>
 
                 <div class="mod-table-wrap">
-                    <table class="mod-table">
+                    <table class="mod-table mod-table-pivot">
                         <thead>
                             <tr>
                                 <th>STA</th>
-                                <th>Nama Bandara / Wilayah</th>
+                                <th>Airport / Area</th>
                                 <th>Limit DCI</th>
                                 <th>Realisasi DCI</th>
                                 <th>Limit DCE</th>
                                 <th>Realisasi DCE</th>
                                 <th>General &amp; Transit</th>
                                 <th>MP Rencana</th>
-                                <th>Tipe Armada</th>
+                                <th>FLEET TYPE</th>
                                 <th>Status Beban</th>
-                                <th>Catatan Operasional</th>
+                                <th>OPERATIONAL NOTES</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -367,22 +565,22 @@
         <div style="display:flex; flex-direction:column; gap:1.25rem;">
             {{-- PIVOT 1: Station vs Jenis Cleaning --}}
             <div class="mod-card">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.85rem; flex-wrap:wrap; gap:.5rem;">
+                <div class="mod-card-header">
                     <div>
-                        <h3 style="font-size:1.1rem; font-weight:700; color:var(--cbm-text); margin:0;">Pivot 1: Matriks Stasiun vs Jenis Cleaning</h3>
-                        <p style="font-size:.8rem; color:var(--cbm-text-muted); margin:0;">Distribusi aktivitas per bandara dan jenis pekerjaan (Transit, General, DCI, DCE, DBI, LGT)</p>
+                        <h3 class="mod-card-title">Pivot 1: Station vs Cleaning Type</h3>
+                        <p class="mod-card-subtitle">Distribusi aktivitas per bandara dan jenis task (Transit, General, DCI, DCE, GCI, GCE)</p>
                     </div>
                 </div>
 
                 <div class="mod-table-wrap">
-                    <table class="mod-table" style="text-align:right;">
+                    <table class="mod-table mod-table-pivot" style="text-align:right;">
                         <thead>
                             <tr>
-                                <th style="text-align:left;">Stasiun / Bandara</th>
+                                <th style="text-align:left;">Station / Bandara</th>
                                 @foreach($stationTypePivot['types'] as $t)
                                     <th style="text-align:right;">{{ $t }}</th>
                                 @endforeach
-                                <th style="text-align:right; font-weight:800; background:rgba(255,255,255,.04);">Total</th>
+                                <th style="text-align:right; font-weight:800; color:var(--cbm-accent);">Total</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -394,18 +592,18 @@
                                             {{ $counts[$t] ?: '-' }}
                                         </td>
                                     @endforeach
-                                    <td style="font-weight:800; background:rgba(255,255,255,.04); color:#3b82f6;">
+                                    <td style="font-weight:800; color:var(--cbm-accent);">
                                         {{ number_format($counts['_total']) }}
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="8" style="text-align:center;">Belum ada data aktivitas untuk pivot.</td>
+                                    <td colspan="8" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">Belum ada data aktivitas untuk pivot.</td>
                                 </tr>
                             @endforelse
                         </tbody>
                         <tfoot>
-                            <tr style="font-weight:800; border-top:2px solid var(--cbm-card-border); background:rgba(255,255,255,.05);">
+                            <tr style="font-weight:800; border-top:2px solid var(--cbm-card-border); background:var(--cbm-bg-subtle);">
                                 <td style="text-align:left;">Total Sistem</td>
                                 @foreach($stationTypePivot['types'] as $t)
                                     <td>{{ number_format($stationTypePivot['totals'][$t]) }}</td>
@@ -421,20 +619,22 @@
 
             {{-- PIVOT 2: Station vs Shift --}}
             <div class="mod-card">
-                <div style="margin-bottom:.85rem;">
-                    <h3 style="font-size:1.1rem; font-weight:700; color:var(--cbm-text); margin:0;">Pivot 2: Matriks Stasiun vs Shift Kerja</h3>
-                    <p style="font-size:.8rem; color:var(--cbm-text-muted); margin:0;">Rekapitulasi shift Pagi, Siang (termasuk 179 data pulih), dan Malam</p>
+                <div class="mod-card-header">
+                    <div>
+                        <h3 class="mod-card-title">Pivot 2: Station vs Shift</h3>
+                        <p class="mod-card-subtitle">Rekapitulasi shift Pagi, Siang (termasuk 179 data pulih), dan Malam</p>
+                    </div>
                 </div>
 
                 <div class="mod-table-wrap">
-                    <table class="mod-table" style="text-align:right;">
+                    <table class="mod-table mod-table-pivot" style="text-align:right;">
                         <thead>
                             <tr>
-                                <th style="text-align:left;">Stasiun / Bandara</th>
+                                <th style="text-align:left;">Station / Bandara</th>
                                 @foreach($stationShiftPivot['shifts'] as $s)
                                     <th style="text-align:right;">{{ $s }}</th>
                                 @endforeach
-                                <th style="text-align:right; font-weight:800; background:rgba(255,255,255,.04);">Total</th>
+                                <th style="text-align:right; font-weight:800; color:var(--cbm-accent);">Total</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -444,18 +644,18 @@
                                     @foreach($stationShiftPivot['shifts'] as $s)
                                         <td>{{ $counts[$s] ?: '-' }}</td>
                                     @endforeach
-                                    <td style="font-weight:800; background:rgba(255,255,255,.04); color:#3b82f6;">
+                                    <td style="font-weight:800; color:var(--cbm-accent);">
                                         {{ number_format($counts['_total']) }}
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="5" style="text-align:center;">Belum ada data shift untuk pivot.</td>
+                                    <td colspan="5" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">Belum ada data shift untuk pivot.</td>
                                 </tr>
                             @endforelse
                         </tbody>
                         <tfoot>
-                            <tr style="font-weight:800; border-top:2px solid var(--cbm-card-border); background:rgba(255,255,255,.05);">
+                            <tr style="font-weight:800; border-top:2px solid var(--cbm-card-border); background:var(--cbm-bg-subtle);">
                                 <td style="text-align:left;">Total Sistem</td>
                                 @foreach($stationShiftPivot['shifts'] as $s)
                                     <td>{{ number_format($stationShiftPivot['totals'][$s]) }}</td>
@@ -471,16 +671,18 @@
 
             {{-- PIVOT 3: Tren Bulanan Historis (Juni s/d Oktober 2026) --}}
             <div class="mod-card">
-                <div style="margin-bottom:.85rem;">
-                    <h3 style="font-size:1.1rem; font-weight:700; color:var(--cbm-text); margin:0;">Pivot 3: Tren Bulanan Historis (Juni - Oktober 2026)</h3>
-                    <p style="font-size:.8rem; color:var(--cbm-text-muted); margin:0;">Perbandingan performa per bulan berdasarkan data sheet JUN 26, JUL 26, AUG 26, SEP, dan DATABASE</p>
+                <div class="mod-card-header">
+                    <div>
+                        <h3 class="mod-card-title">Pivot 3: Monthly Trend</h3>
+                        <p class="mod-card-subtitle">Perbandingan performa per bulan berdasarkan data sheet JUN 26, JUL 26, AUG 26, SEP, dan DATABASE</p>
+                    </div>
                 </div>
 
                 <div class="mod-table-wrap">
-                    <table class="mod-table" style="text-align:right;">
+                    <table class="mod-table mod-table-pivot" style="text-align:right;">
                         <thead>
                             <tr>
-                                <th style="text-align:left;">Periode Bulan</th>
+                                <th style="text-align:left;">Month Period</th>
                                 <th style="text-align:right;">Hari Aktif</th>
                                 <th style="text-align:right;">Total Aktivitas</th>
                                 <th style="text-align:right;">Rata-rata / Hari</th>
@@ -496,7 +698,7 @@
                                 <tr>
                                     <td style="text-align:left; font-weight:700;">{{ $t['label'] }}</td>
                                     <td>{{ $t['days'] }} hari</td>
-                                    <td style="font-weight:700; color:#3b82f6;">{{ number_format($t['total_jobs']) }}</td>
+                                    <td style="font-weight:700; color:var(--cbm-accent);">{{ number_format($t['total_jobs']) }}</td>
                                     <td>{{ $t['avg_daily'] }}/hari</td>
                                     <td>{{ number_format($t['transit']) }}</td>
                                     <td>{{ number_format($t['general']) }}</td>
@@ -515,32 +717,34 @@
     {{-- TAB 4: MONITORING OVERDUE BATIK OD (9M-) --}}
     @if($mainTab === 'overdue')
         <div style="display:flex; flex-direction:column; gap:1.25rem;">
-            <div class="mod-card" style="border-left:4px solid #ef4444;">
+            <div class="mod-card mod-card-pad" style="border-left:4px solid #ef4444;">
                 <div style="display:flex; align-items:center; gap:.6rem; margin-bottom:.5rem;">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:1.5rem;height:1.5rem;color:#ef4444;"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z" clip-rule="evenodd" /></svg>
-                    <h3 style="font-size:1.1rem; font-weight:700; color:#ef4444; margin:0;">Status Kepatuhan Deep Cleaning: 45 Pekerjaan Overdue Batik OD</h3>
+                    <h3 style="font-size:1.1rem; font-weight:700; color:#ef4444; margin:0;">Deep Cleaning Compliance: 45 Overdue Batik OD Tasks</h3>
                 </div>
                 <p style="font-size:.85rem; color:var(--cbm-text); margin:0;">
-                    Berdasarkan sheet <code>DCIE OD</code>, terdapat 45 pekerjaan deep cleaning (interior &amp; exterior) yang telah melampaui batas siklus 30/45 hari. <strong>22 pekerjaan di antaranya berstatus pesawat OPERATE</strong> yang sedang aktif terbang.
+                    Berdasarkan sheet <code>DCIE OD</code>, terdapat 45 task deep cleaning (interior &amp; exterior) yang telah melampaui batas siklus 30/45 hari. <strong>22 task di antaranya berstatus A/C OPERATE</strong> yang sedang aktif terbang.
                 </p>
             </div>
 
             <div class="mod-card">
-                <div style="margin-bottom:1rem;">
-                    <h3 style="font-size:1rem; font-weight:700; color:var(--cbm-text); margin:0;">Daftar Armada Batik OD Prioritas Penjadwalan</h3>
-                    <p style="font-size:.8rem; color:var(--cbm-text-muted); margin:0;">Prioritaskan pesawat dengan status OPERATE dan keterlambatan tertinggi</p>
+                <div class="mod-card-header">
+                    <div>
+                        <h3 class="mod-card-title">Batik OD Scheduling Priority</h3>
+                        <p class="mod-card-subtitle">Prioritaskan A/C dengan status OPERATE dan keterlambatan tertinggi</p>
+                    </div>
                 </div>
 
                 <div class="mod-table-wrap">
-                    <table class="mod-table">
+                    <table class="mod-table mod-table-pivot">
                         <thead>
                             <tr>
                                 <th>A/C Reg</th>
                                 <th>Jenis Deep Cleaning</th>
-                                <th>Status Pesawat</th>
+                                <th>Status A/C</th>
                                 <th>Keterlambatan (Hari)</th>
                                 <th>Tingkat Urgensi</th>
-                                <th>Catatan Operasional</th>
+                                <th>OPERATIONAL NOTES</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -589,66 +793,6 @@
                         </tbody>
                     </table>
                 </div>
-            </div>
-        </div>
-    @endif
-
-    {{-- MODAL IMPORT MULTI-SHEET AIEC --}}
-    @if($isImportModalOpen)
-        <div class="mod-modal-overlay" wire:click.self="$set('isImportModalOpen', false)">
-            <div class="mod-modal" style="max-width: 580px;">
-                <div class="mod-modal-header">
-                    <h3 class="mod-modal-title">Import Data AIEC Report 2026</h3>
-                    <button type="button" wire:click="$set('isImportModalOpen', false)" class="mod-modal-close">&times;</button>
-                </div>
-                <form wire:submit.prevent="importData">
-                    <div class="mod-modal-body" style="display:flex; flex-direction:column; gap:1rem;">
-                        {{-- Pilih Target Sheet --}}
-                        <div>
-                            <label style="font-size:.85rem; font-weight:700; color:var(--cbm-text); display:block; margin-bottom:.4rem;">
-                                Pilih Sheet / Periode Bulan yang Ingin Diimport
-                            </label>
-                            <select wire:model="importTargetSheet" style="width:100%; font-size:.85rem; padding:.5rem .75rem; border-radius:.375rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);">
-                                <option value="ALL">✨ Semua Sheet Bulanan (DATABASE + SEP + AUG + JUL + JUN)</option>
-                                <option value="DATABASE">Sheet: DATABASE (Oktober 2026 / Berjalan)</option>
-                                <option value="SEP">Sheet: SEP (September 2026)</option>
-                                <option value="AUG 26">Sheet: AUG 26 (Agustus 2026)</option>
-                                <option value="JUL 26">Sheet: JUL 26 (Juli 2026)</option>
-                                <option value="JUN 26">Sheet: JUN 26 (Juni 2026)</option>
-                            </select>
-                            <p style="font-size:.75rem; color:var(--cbm-text-muted); margin-top:.25rem;">
-                                Anda dapat mengimport seluruh 5 bulan sekaligus atau memilih sheet tertentu dari file <code>AIEC Report 2026.xlsx</code>.
-                            </p>
-                        </div>
-
-                        {{-- File Input --}}
-                        <div>
-                            <label style="font-size:.85rem; font-weight:700; color:var(--cbm-text); display:block; margin-bottom:.4rem;">
-                                File Excel / CSV
-                            </label>
-                            <input type="file" wire:model="file" accept=".xlsx,.xls,.csv" style="width:100%; font-size:.85rem; padding:.5rem; border-radius:.375rem; background:var(--cbm-input-bg); border:1px dashed var(--cbm-input-border); color:var(--cbm-text);" />
-                            @error('file') <span style="font-size:.75rem; color:#ef4444;">{{ $message }}</span> @enderror
-                        </div>
-
-                        {{-- Info Sanitasi Otomatis --}}
-                        <div style="background:rgba(59,130,246,.08); padding:.75rem; border-radius:.375rem; border:1px solid rgba(59,130,246,.2); font-size:.75rem; color:var(--cbm-text);">
-                            <div style="font-weight:700; color:#3b82f6; margin-bottom:.25rem;">Fitur Sanitasi Otomatis AIEC:</div>
-                            <ul style="margin:0; padding-left:1.2rem; display:flex; flex-direction:column; gap:.2rem;">
-                                <li>Membaca header di baris 2 secara otomatis (mengabaikan banner judul).</li>
-                                <li>Konversi serial date Excel (<code>46296.0</code> ➔ <code>2026-10-01</code>) &amp; jam desimal.</li>
-                                <li>Normalisasi shift <strong>SIANG</strong> (memulihkan data yang sebelumnya hilang di sheet manual).</li>
-                                <li>Proteksi manhours: mencegah anomali nilai negatif ekstrem.</li>
-                            </ul>
-                        </div>
-                    </div>
-                    <div class="mod-modal-footer">
-                        <button type="button" wire:click="$set('isImportModalOpen', false)" class="mod-btn-outline">Batal</button>
-                        <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importData">
-                            <span wire:loading.remove wire:target="importData">Mulai Import Data</span>
-                            <span wire:loading wire:target="importData">Memproses Data...</span>
-                        </button>
-                    </div>
-                </form>
             </div>
         </div>
     @endif

@@ -12,6 +12,7 @@ use Livewire\Component;
 class Hub extends Component
 {
     public const TYPES = [
+        'capacity' => [CapacityView::class, 'Kapasitas & Target'],
         'transit' => [Transit::class, 'Transit'],
         'general' => [General::class, 'General'],
         'dci' => [Interior::class, 'DCI'],

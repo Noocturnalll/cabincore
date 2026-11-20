@@ -108,7 +108,7 @@ class DailyReport extends Component
                 ->whereNull('dja_id')
                 ->where('is_submitted', true)
                 ->where(function ($q) {
-                    $q->whereNull('import_source')->orWhere('import_source', 'unplanned');
+                    $q->whereNull('import_source')->orWhereIn('import_source', ['unplanned', 'reporting']);
                 })
                 ->whereRaw('DATE(COALESCE(plan_date, report_date)) < ?', [$activeDate]);
 

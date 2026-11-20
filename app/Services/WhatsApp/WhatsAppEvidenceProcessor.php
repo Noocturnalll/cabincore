@@ -165,12 +165,17 @@ class WhatsAppEvidenceProcessor
         $mediaUrl = $payload['media_url'] ?? $payload['url'] ?? $payload['file_url'] ?? null;
         $mimeType = $payload['mime_type'] ?? $payload['mimetype'] ?? null;
 
-        // Base64 media payload
+        // Base64 media payload (enforce 15 MB decoded limit)
         if (! empty($payload['media_base64'])) {
-            $fileContents = base64_decode((string) $payload['media_base64']);
+            $raw = (string) $payload['media_base64'];
+            if (strlen($raw) <= 20 * 1024 * 1024) {
+                $fileContents = base64_decode($raw);
+            }
         } elseif (! empty($payload['base64'])) {
             $cleanBase64 = preg_replace('#^data:image/\w+;base64,#i', '', (string) $payload['base64']);
-            $fileContents = base64_decode($cleanBase64);
+            if (strlen($cleanBase64) <= 20 * 1024 * 1024) {
+                $fileContents = base64_decode($cleanBase64);
+            }
         }
 
         // 2. Baileys / W-API nested format: payload['data']['message']
@@ -204,14 +209,40 @@ class WhatsAppEvidenceProcessor
     }
 
     /**
-     * Download binary media from a URL or the internal WhatsApp service gateway.
+     * Download binary media from a URL or the internal WhatsApp service gateway (with SSRF protection).
      */
     private function downloadMedia(string $url): ?string
     {
+        if (! filter_var($url, FILTER_VALIDATE_URL)) {
+            return null;
+        }
+
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $host = (string) parse_url($url, PHP_URL_HOST);
+
+        if (! in_array($scheme, ['http', 'https'], true) || $host === '') {
+            return null;
+        }
+
+        // Prevent SSRF to loopback, private, link-local, or cloud metadata IP ranges
+        $resolvedIp = gethostbyname($host);
+        if (filter_var($resolvedIp, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+            Log::warning("Blocked potential SSRF media download from non-public host: {$host} ({$resolvedIp})");
+
+            return null;
+        }
+
         try {
-            $response = Http::timeout(25)->get($url);
+            $response = Http::timeout(25)->withoutRedirecting()->get($url);
             if ($response->successful()) {
-                return $response->body();
+                $body = $response->body();
+                if (strlen($body) > 15 * 1024 * 1024) {
+                    Log::warning("Rejected oversized media download from {$url}");
+
+                    return null;
+                }
+
+                return $body;
             }
 
             Log::error("Failed to download media from {$url}: HTTP ".$response->status());

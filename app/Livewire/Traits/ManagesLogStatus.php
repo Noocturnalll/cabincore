@@ -3,12 +3,15 @@
 namespace App\Livewire\Traits;
 
 use App\Models\DailyJobAssignment;
+use App\Models\NsrdiLog;
 use App\Models\SheetSyncLog;
+use App\Services\Dja\DailyReportArchiver;
 use App\Services\Dja\DjaPersister;
 use App\Services\Dja\UnplannedSheetPusher;
 use App\Services\GoogleSheetsSyncService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 
 /**
  * Closed / Open actions of the WO, DMI and NSRDI logs.
@@ -25,6 +28,7 @@ trait ManagesLogStatus
 
     public $isModalOpen = false;
 
+    #[Locked]
     public $selectedLogId = null;
 
     public $status = 'Open';
@@ -109,6 +113,8 @@ trait ManagesLogStatus
             'hold_remarks' => $remarks,
         ] + $this->statusSideEffects($log, $status))->save();
 
+        app(DailyReportArchiver::class)->run();
+
         $label = $log->aircraft_registration ?: 'Data';
         $pushed = $this->pushStatusToSheet($log, $status, $code, $remarks, $syncService);
 
@@ -128,6 +134,11 @@ trait ManagesLogStatus
     /** @return bool|null null when the item has no planner-sheet task, otherwise whether the write-back worked */
     private function pushStatusToSheet(Model $log, string $status, ?string $code, ?string $remarks, GoogleSheetsSyncService $syncService): ?bool
     {
+        // Only DJA NSRDI writes Closed/Open status back to Google Sheet R01; WO and DMI update local DB only.
+        if (! ($log instanceof NsrdiLog)) {
+            return true;
+        }
+
         if (! $log->dja_id) {
             return null;
         }

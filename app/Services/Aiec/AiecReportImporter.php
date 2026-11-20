@@ -3,7 +3,9 @@
 namespace App\Services\Aiec;
 
 use App\Models\AircraftCleaning;
+use App\Models\DailyJobAssignment;
 use App\Models\JobCrew;
+use App\Models\WoLog;
 use App\Services\Audit\AocResolver;
 use App\Services\Crew\CrewWriter;
 use Carbon\Carbon;
@@ -39,7 +41,6 @@ class AiecReportImporter
         'DCI' => 'DCI',
         'DCE' => 'DCE',
         'DBI' => 'DBI',
-        'LGT' => 'LGT',
     ];
 
     /** @return array{sheets: array<string, int>, saved: int, skipped: array<string, int>, from: ?string, to: ?string} */
@@ -140,7 +141,7 @@ class AiecReportImporter
                 'station' => strtoupper(trim((string) ($row[$ix['STA']] ?? ''))) ?: null,
                 'shift' => ucfirst(strtolower(trim((string) ($row[$ix['SHIFT']] ?? '')))) ?: 'Pagi',
                 'type' => $type,
-                'status' => $status === 'OPEN' ? 'Open' : 'Closed',
+                'status' => $type === 'Transit' ? 'Closed' : ($status === 'OPEN' ? 'Open' : 'Closed'),
                 'remarks' => null,
                 'operator' => $aocs->resolve($reg)?->name,
                 'start_at' => $start,
@@ -203,7 +204,10 @@ class AiecReportImporter
                 $pivot = [];
                 foreach ($chunk as $i => $r) {
                     if (isset($ids[$i]) && $r['mp_ids']) {
-                        array_push($pivot, ...$crew->rows('aircraft_cleaning', $ids[$i], CrewWriter::refs($r['mp_ids']), $r['man_hour'], $r['date'], $r['station']));
+                        array_push($pivot, ...$crew->rows('aircraft_cleaning', $ids[$i], CrewWriter::refs($r['mp_ids']), $r['man_hour'], $r['date'], $r['station'], $r['shift']));
+                    }
+                    if (in_array($r['type'], ['DCI', 'DCE'], true) && ! empty($r['ref_no']) && strtoupper((string) $r['ref_no']) !== 'N/A') {
+                        $this->syncDciDceWoLog($r);
                     }
                 }
                 foreach (array_chunk($pivot, 500) as $part) {
@@ -211,5 +215,92 @@ class AiecReportImporter
                 }
             }
         });
+    }
+
+    /**
+     * Routes AIEC DCI & DCE WO documents to DailyJobAssignment (Planned WoLog) if matched,
+     * or Unplanned WoLog (local database only, never pushed to Google Sheet DJA R01) if Closed.
+     *
+     * @param  array<string, mixed>  $r
+     */
+    private function syncDciDceWoLog(array $r): void
+    {
+        $woNumber = trim((string) $r['ref_no']);
+        if ($woNumber === '') {
+            return;
+        }
+
+        $dja = DailyJobAssignment::where('task_id', $woNumber)->first();
+        $existing = WoLog::where('wo_number', $woNumber)->first();
+        $status = $r['status'] ?? 'Closed';
+
+        if ($dja) {
+            if ($existing) {
+                $existing->update([
+                    'dja_id' => $dja->id,
+                    'status' => $status,
+                    'act_station' => $r['station'] ?? $existing->act_station ?? $dja->station,
+                    'close_date' => $status === 'Closed' ? ($existing->close_date ?? $r['date']) : $existing->close_date,
+                    'man_power' => $r['man_power'] ?? $existing->man_power,
+                    'man_hour' => $r['man_hour'] ?? $existing->man_hour,
+                    'wo_category' => $existing->wo_category ?? $r['type'],
+                    'is_submitted' => true,
+                ]);
+            } else {
+                WoLog::create([
+                    'dja_id' => $dja->id,
+                    'wo_number' => $woNumber,
+                    'aircraft_registration' => $r['aircraft_registration'] ?: $dja->aircraft_registration,
+                    'plan_station' => $dja->station,
+                    'act_station' => $r['station'] ?? $dja->station,
+                    'operator' => $r['operator'] ?? $dja->operator,
+                    'description' => $r['type'].' - '.($dja->description ?: $r['type']),
+                    'status' => $status,
+                    'date' => $r['date'] ?: $dja->date,
+                    'close_date' => $status === 'Closed' ? $r['date'] : null,
+                    'wo_category' => $r['type'],
+                    'man_power' => $r['man_power'],
+                    'man_hour' => $r['man_hour'],
+                    'is_submitted' => true,
+                ]);
+            }
+
+            return;
+        }
+
+        if ($status !== 'Closed') {
+            return;
+        }
+
+        if ($existing) {
+            if (strtolower((string) $existing->status) !== 'closed') {
+                $existing->update([
+                    'status' => 'Closed',
+                    'close_date' => $r['date'],
+                    'man_power' => $r['man_power'] ?? $existing->man_power,
+                    'man_hour' => $r['man_hour'] ?? $existing->man_hour,
+                    'is_submitted' => true,
+                ]);
+            }
+
+            return;
+        }
+
+        WoLog::create([
+            'dja_id' => null,
+            'wo_number' => $woNumber,
+            'aircraft_registration' => $r['aircraft_registration'],
+            'plan_station' => $r['station'],
+            'act_station' => $r['station'],
+            'operator' => $r['operator'],
+            'description' => $r['type'],
+            'status' => 'Closed',
+            'date' => $r['date'],
+            'close_date' => $r['date'],
+            'wo_category' => $r['type'],
+            'man_power' => $r['man_power'],
+            'man_hour' => $r['man_hour'],
+            'is_submitted' => true,
+        ]);
     }
 }

@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Persetujuan Transaksi" subtitle="Setujui permintaan barang, catat serah terima, dan terima pengembalian pinjaman." accent="red" eyebrow="IMS Tracker" />
+    <x-master.page-header title="Transaction Approval" subtitle="Approve permintaan, serah terima, dan pengembalian." accent="red" eyebrow="IMS Tracker" />
 
     <x-flash />
 
@@ -23,10 +23,10 @@
                     <tr>
                         <th>DOKUMEN</th>
                         <th>PEMOHON</th>
-                        <th>TIPE / TUJUAN</th>
+                        <th>TYPE / DESTINATION</th>
                         <th>ITEM</th>
                         <th>{{ $activeTab === 'loans' ? 'KEMBALI' : 'STATUS' }}</th>
-                        <th style="text-align:right;">AKSI</th>
+                        <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody x-data="{ openId: null }">

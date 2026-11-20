@@ -20,11 +20,14 @@ class WoExport implements Export, FromCollection, WithHeadings, WithMultipleShee
 
     protected $activeTab; // For planned/unplanned if applicable
 
-    public function __construct($search = '', $dateFilter = '', $activeTab = '')
+    protected string $woCategory;
+
+    public function __construct($search = '', $dateFilter = '', $activeTab = '', string $woCategory = '')
     {
         $this->search = $search;
         $this->dateFilter = $dateFilter;
         $this->activeTab = $activeTab;
+        $this->woCategory = trim($woCategory);
     }
 
     public function sheets(): array
@@ -35,6 +38,7 @@ class WoExport implements Export, FromCollection, WithHeadings, WithMultipleShee
             'Total Record' => number_format($data->count()).' Work Orders',
             'Filter Tanggal' => $this->dateFilter ?: 'Semua Periode',
             'Filter Tab' => $this->activeTab ? strtoupper($this->activeTab) : 'SEMUA',
+            'Filter WO Category' => $this->woCategory !== '' ? ($this->woCategory === '__UNASSIGNED__' ? 'Belum Dikategorikan' : $this->woCategory) : 'Semua Kategori',
             'Pencarian' => $this->search ?: 'Semua Data',
             'Waktu Ekspor' => now()->translatedFormat('d F Y H:i:s'),
         ];
@@ -65,7 +69,15 @@ class WoExport implements Export, FromCollection, WithHeadings, WithMultipleShee
             '3. Rekapitulasi per Work Group'
         );
 
-        $tables = [$matrixStation, $breakdownOperator, $breakdownWorkGroup];
+        // 4. Breakdown: WO Category
+        $breakdownCategory = PivotBuilder::buildBreakdown(
+            $data,
+            'wo_category',
+            'WO Category',
+            '4. Rekapitulasi per WO Category'
+        );
+
+        $tables = [$matrixStation, $breakdownOperator, $breakdownWorkGroup, $breakdownCategory];
 
         return [
             new PivotRekapSheet('Pivot Rekapitulasi', 'REKAPITULASI & PIVOT WORK ORDER (WO) LOGS', $metadata, $tables),
@@ -88,6 +100,16 @@ class WoExport implements Export, FromCollection, WithHeadings, WithMultipleShee
 
         if ($this->dateFilter) {
             $query->whereDate('date', $this->dateFilter);
+        }
+
+        if ($this->woCategory !== '') {
+            if ($this->woCategory === '__UNASSIGNED__') {
+                $query->where(function ($q) {
+                    $q->whereNull('wo_category')->orWhere('wo_category', '');
+                });
+            } else {
+                $query->whereRaw('UPPER(TRIM(wo_category)) = ?', [strtoupper($this->woCategory)]);
+            }
         }
 
         if ($this->activeTab) {

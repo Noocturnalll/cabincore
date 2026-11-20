@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Master Kategori Pekerjaan" subtitle="Kategori pekerjaan per divisi untuk pengelompokan laporan." accent="orange" create-label="Tambah Kategori" />
+    <x-master.page-header title="Task Category Master" subtitle="Kategori task per divisi." accent="orange" create-label="Tambah Kategori" />
 
     <x-flash />
 
@@ -17,7 +17,7 @@
         <div class="mod-table-wrap">
             <table class="mod-table">
                 <thead>
-                    <tr><th>KODE</th><th>NAMA KATEGORI</th><th>DIVISI</th><th>STATUS</th><th style="text-align:right;">AKSI</th></tr>
+                    <tr><th>KODE</th><th>CATEGORY NAME</th><th>DIVISI</th><th>STATUS</th><th style="text-align:right;">ACTION</th></tr>
                 </thead>
                 <tbody>
                     @forelse($categories as $category)

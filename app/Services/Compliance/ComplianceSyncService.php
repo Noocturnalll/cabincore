@@ -56,7 +56,14 @@ class ComplianceSyncService
     {
         $header = array_map(fn ($h) => strtolower(trim((string) $h)), array_shift($rows) ?? []);
         $ix = array_flip($header);
-        foreach (['entryid', 'stasiun', 'tanggal', 'shift'] as $required) {
+        $stationCol = isset($ix['station']) ? 'station' : (isset($ix['sta']) ? 'sta' : (isset($ix['stasiun']) ? 'stasiun' : null));
+        if (! $stationCol) {
+            $this->lastError = 'Kolom station tidak ada di tab Entries.';
+
+            return ['read' => 0, 'created' => 0, 'updated' => 0];
+        }
+
+        foreach (['entryid', 'tanggal', 'shift'] as $required) {
             if (! isset($ix[$required])) {
                 $this->lastError = "Kolom {$required} tidak ada di tab Entries.";
 
@@ -78,7 +85,7 @@ class ComplianceSyncService
             $entry = ComplianceEntry::firstOrNew(['entry_id' => $entryId]);
             $created = ! $entry->exists;
             $entry->fill([
-                'station' => strtoupper((string) $get($r, 'stasiun')),
+                'station' => strtoupper((string) $get($r, $stationCol)),
                 'work_date' => Carbon::parse($date)->toDateString(),
                 'shift' => ucfirst(strtolower((string) $get($r, 'shift'))),
                 'url_5r' => $get($r, 'url_5r'),

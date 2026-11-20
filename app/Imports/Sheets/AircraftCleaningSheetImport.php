@@ -3,6 +3,9 @@
 namespace App\Imports\Sheets;
 
 use App\Models\AircraftCleaning;
+use App\Models\DailyJobAssignment;
+use App\Models\WoLog;
+use App\Services\Crew\CrewWriter;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\ToCollection;
@@ -34,7 +37,8 @@ class AircraftCleaningSheetImport implements ToCollection, WithChunkReading
         $headerMap = [];
 
         foreach ($rows->take(3) as $idx => $row) {
-            $rowValues = array_map(fn ($val) => strtoupper(trim((string) $val)), $row->toArray());
+            $rowArray = is_array($row) ? $row : $row->toArray();
+            $rowValues = array_map(fn ($val) => strtoupper(trim((string) $val)), $rowArray);
             if (in_array('DATE', $rowValues, true) || in_array('A/C REG', $rowValues, true) || in_array('AIRCRAFT_REGISTRATION', $rowValues, true)) {
                 $headerIndex = $idx;
                 foreach ($rowValues as $colIdx => $colName) {
@@ -72,6 +76,7 @@ class AircraftCleaningSheetImport implements ToCollection, WithChunkReading
         $colStart = $this->findColIndex($headerMap, ['START PERFORM', 'START', 'MULAI']);
         $colFinish = $this->findColIndex($headerMap, ['FINISH PERFORM', 'FINISH', 'SELESAI']);
         $colMp = $this->findColIndex($headerMap, ['TOTAL MP', 'MAN POWER', 'MP']);
+        $colMpIds = $this->findColIndex($headerMap, ['MP IDS', 'MP_IDS', 'MP ID', 'ID MP', 'CREW', 'MAN POWER ID', 'TECHNICIAN', 'EXECUTED BY', 'NAMA MP']);
         $colMhrs = $this->findColIndex($headerMap, ['ACTUAL MHRS', 'MAN HOUR', 'MHRS', 'INDIVIDUAL MHRS']);
 
         $recordsToUpsert = [];
@@ -119,6 +124,17 @@ class AircraftCleaningSheetImport implements ToCollection, WithChunkReading
             $manPower = $colMp !== null && is_numeric($row[$colMp] ?? null) ? (int) $row[$colMp] : null;
             $rawMhrs = $colMhrs !== null && is_numeric($row[$colMhrs] ?? null) ? (float) $row[$colMhrs] : null;
 
+            $rawMpIds = $colMpIds !== null ? trim((string) ($row[$colMpIds] ?? '')) : '';
+            $crewRefs = [];
+            if ($rawMpIds !== '' && ! in_array(strtoupper($rawMpIds), ['N/A', 'NA', '-', 'NONE'], true)) {
+                $normalizedMpIds = preg_replace('/\s*[\/|]+\s*/', ', ', $rawMpIds);
+                $crewRefs = CrewWriter::refs($normalizedMpIds);
+            }
+            $mpIdsValue = $crewRefs !== [] ? implode(', ', $crewRefs) : null;
+            if ($manPower === null && $crewRefs !== []) {
+                $manPower = count($crewRefs);
+            }
+
             if ($rawMhrs !== null && $rawMhrs >= 0 && $rawMhrs <= 24) {
                 $manHour = round($rawMhrs, 2);
             } elseif ($calcHours !== null && $manPower) {
@@ -127,31 +143,153 @@ class AircraftCleaningSheetImport implements ToCollection, WithChunkReading
                 $manHour = 0.0;
             }
 
+            $attributes = [
+                'aircraft_type' => $acType,
+                'station' => $station,
+                'shift' => $shift,
+                'operator' => $operator,
+                'status' => $status,
+                'ac_status' => $acStatus,
+                'task_type' => $taskType,
+                'start_at' => $startAt,
+                'end_at' => $endAt,
+                'man_power' => $manPower,
+                'man_hour' => $manHour,
+                'import_source' => $this->sheetName,
+                'remarks' => $rawAction !== $type ? $rawAction : null,
+            ];
+            if ($mpIdsValue !== null) {
+                $attributes['mp_ids'] = $mpIdsValue;
+            }
+
             // Simpan / update record
-            AircraftCleaning::updateOrCreate(
+            $cleaning = AircraftCleaning::updateOrCreate(
                 [
                     'aircraft_registration' => $rawReg,
                     'date' => $parsedDate,
                     'type' => $type,
                     'ref_no' => $refNo ?: 'N/A',
                 ],
-                [
-                    'aircraft_type' => $acType,
-                    'station' => $station,
-                    'shift' => $shift,
-                    'operator' => $operator,
+                $attributes
+            );
+
+            if ($crewRefs !== []) {
+                app(CrewWriter::class)->replace(
+                    'aircraft_cleaning',
+                    $cleaning->id,
+                    $crewRefs,
+                    $manHour,
+                    $parsedDate,
+                    $station,
+                    $shift
+                );
+            }
+
+            // DCI & DCE punya No. Doc (WO): arahkan juga ke DJA (Planned WO) atau Unplanned WO lokal jika Closed
+            if (in_array($type, ['DCI', 'DCE'], true) && $refNo && strtoupper($refNo) !== 'N/A') {
+                $this->syncDciDceWoLog(
+                    $refNo,
+                    $rawReg,
+                    $parsedDate,
+                    $station,
+                    $operator,
+                    $type,
+                    $status,
+                    $manPower,
+                    $manHour,
+                    $rawAction !== '' ? $rawAction : $type
+                );
+            }
+        }
+    }
+
+    /**
+     * Routes DCI / DCE WO documents to DailyJobAssignment (Planned WoLog) if matched,
+     * or Unplanned WoLog (local database only, never pushed to Google Sheet DJA R01) if Closed.
+     */
+    private function syncDciDceWoLog(
+        string $woNumber,
+        string $acReg,
+        string $date,
+        ?string $station,
+        ?string $operator,
+        string $type,
+        string $status,
+        ?int $manPower,
+        ?float $manHour,
+        string $description
+    ): void {
+        $dja = DailyJobAssignment::where('task_id', $woNumber)->first();
+        $existing = WoLog::where('wo_number', $woNumber)->first();
+
+        if ($dja) {
+            if ($existing) {
+                $existing->update([
+                    'dja_id' => $dja->id,
                     'status' => $status,
-                    'ac_status' => $acStatus,
-                    'task_type' => $taskType,
-                    'start_at' => $startAt,
-                    'end_at' => $endAt,
+                    'act_station' => $station ?? $existing->act_station ?? $dja->station,
+                    'close_date' => $status === 'Closed' ? ($existing->close_date ?? $date) : $existing->close_date,
+                    'man_power' => $manPower ?? $existing->man_power,
+                    'man_hour' => $manHour ?? $existing->man_hour,
+                    'wo_category' => $existing->wo_category ?? $type,
+                    'is_submitted' => true,
+                ]);
+            } else {
+                WoLog::create([
+                    'dja_id' => $dja->id,
+                    'wo_number' => $woNumber,
+                    'aircraft_registration' => $acReg ?: $dja->aircraft_registration,
+                    'plan_station' => $dja->station,
+                    'act_station' => $station ?? $dja->station,
+                    'operator' => $operator ?? $dja->operator,
+                    'description' => $description ?: $dja->description,
+                    'status' => $status,
+                    'date' => $date ?: $dja->date,
+                    'close_date' => $status === 'Closed' ? $date : null,
+                    'wo_category' => $type,
                     'man_power' => $manPower,
                     'man_hour' => $manHour,
-                    'import_source' => $this->sheetName,
-                    'remarks' => $rawAction !== $type ? $rawAction : null,
-                ]
-            );
+                    'is_submitted' => true,
+                ]);
+            }
+
+            return;
         }
+
+        if ($status !== 'Closed') {
+            return;
+        }
+
+        if ($existing) {
+            if (strtolower((string) $existing->status) !== 'closed') {
+                $existing->update([
+                    'status' => 'Closed',
+                    'close_date' => $date,
+                    'man_power' => $manPower ?? $existing->man_power,
+                    'man_hour' => $manHour ?? $existing->man_hour,
+                    'is_submitted' => true,
+                ]);
+            }
+
+            return;
+        }
+
+        WoLog::create([
+            'dja_id' => null,
+            'wo_number' => $woNumber,
+            'aircraft_registration' => $acReg,
+            'plan_station' => $station,
+            'act_station' => $station,
+            'operator' => $operator,
+            'description' => $description,
+            'status' => 'Closed',
+            'date' => $date,
+            'close_date' => $date,
+            'wo_category' => $type,
+            'man_power' => $manPower,
+            'man_hour' => $manHour,
+            'is_submitted' => true,
+        ]);
     }
 
     private function findColIndex(array $headerMap, array $candidates): ?int
@@ -232,6 +370,11 @@ class AircraftCleaningSheetImport implements ToCollection, WithChunkReading
 
     private function normalizeStatus(string $raw, string $type): string
     {
+        // Transit Cleaning tidak ada open/closed: begitu dikerjakan otomatis Closed (Sudah Dikerjakan)
+        if ($type === 'Transit') {
+            return 'Closed';
+        }
+
         $u = strtoupper(trim($raw));
         if (str_contains($u, 'CLOSED') || str_contains($u, 'CLOSE') || str_contains($u, 'SELESAI')) {
             return 'Closed';
@@ -240,8 +383,7 @@ class AircraftCleaningSheetImport implements ToCollection, WithChunkReading
             return 'Open';
         }
 
-        // Default untuk Transit/General biasanya Closed
-        return in_array($type, ['Transit', 'General']) ? 'Closed' : 'Open';
+        return $type === 'General' ? 'Closed' : 'Open';
     }
 
     /**

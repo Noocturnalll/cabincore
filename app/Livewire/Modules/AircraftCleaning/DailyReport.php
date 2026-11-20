@@ -3,24 +3,26 @@
 namespace App\Livewire\Modules\AircraftCleaning;
 
 use App\Exports\AircraftCleaningExport;
-use App\Imports\AircraftCleaningImport;
 use App\Livewire\Traits\WithLogTable;
 use App\Models\AircraftCleaning;
-use App\Notifications\SystemNotification;
 use App\Services\Aiec\StationCapabilityService;
 use Livewire\Component;
-use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
 
 class DailyReport extends Component
 {
-    use WithFileUploads, WithLogTable, WithPagination;
+    use WithLogTable, WithPagination;
 
-    /** Tab Utama: logs, capability, pivots, overdue */
-    public string $mainTab = 'logs';
+    /** Tab Utama: daily_sta, logs, capability, pivots, overdue */
+    public string $mainTab = 'daily_sta';
 
-    /** Sub-filter jenis cleaning: '', Transit, General, DCI, DCE, GCI, GCE, LGT (DBI is Cabin Maintenance) */
+    /** Date range for Daily Report All Station (matches Sheet DAILY REPORT in Excel) */
+    public string $dailyStaStartDate = '';
+
+    public string $dailyStaEndDate = '';
+
+    /** Sub-filter jenis cleaning: '', Transit, General, DCI, DCE, GCI, GCE (DBI is Cabin Maintenance, LGT has its own module) */
     public string $cleaningType = '';
 
     /** Filter periode bulan: '', 2026-10, 2026-09, 2026-08, 2026-07, 2026-06 */
@@ -38,16 +40,10 @@ class DailyReport extends Component
 
     public string $search = '';
 
-    // Modal Import
-    public bool $isImportModalOpen = false;
-
-    public $file;
-
-    /** Target sheet import: ALL, DATABASE, SEP, AUG 26, JUL 26, JUN 26 */
-    public string $importTargetSheet = 'ALL';
-
     protected $queryString = [
-        'mainTab' => ['except' => 'logs'],
+        'mainTab' => ['except' => 'daily_sta'],
+        'dailyStaStartDate' => ['except' => ''],
+        'dailyStaEndDate' => ['except' => ''],
         'cleaningType' => ['except' => ''],
         'monthFilter' => ['except' => ''],
         'stationFilter' => ['except' => ''],
@@ -57,9 +53,15 @@ class DailyReport extends Component
         'search' => ['except' => ''],
     ];
 
+    public function mount(): void
+    {
+        $this->dailyStaStartDate = $this->dailyStaStartDate ?: now()->toDateString();
+        $this->dailyStaEndDate = $this->dailyStaEndDate ?: now()->toDateString();
+    }
+
     public function setMainTab(string $tab): void
     {
-        $this->mainTab = in_array($tab, ['logs', 'capability', 'pivots', 'overdue'], true) ? $tab : 'logs';
+        $this->mainTab = in_array($tab, ['daily_sta', 'logs', 'capability', 'pivots', 'overdue'], true) ? $tab : 'daily_sta';
         $this->resetPage();
     }
 
@@ -84,34 +86,6 @@ class DailyReport extends Component
     {
         $this->reset(['cleaningType', 'monthFilter', 'dateFilter', 'stationFilter', 'shiftFilter', 'operatorFilter', 'statusFilter', 'search']);
         $this->resetPage();
-    }
-
-    public function importData(): void
-    {
-        $this->validate([
-            'file' => 'required|mimes:xlsx,xls,csv|max:51200',
-        ]);
-
-        try {
-            ini_set('memory_limit', '1024M');
-            set_time_limit(300);
-
-            Excel::import(new AircraftCleaningImport($this->importTargetSheet), $this->file);
-
-            $this->isImportModalOpen = false;
-            $this->file = null;
-
-            $sheetLabel = $this->importTargetSheet === 'ALL' ? 'Semua Sheet Bulanan' : $this->importTargetSheet;
-            $msg = "Data Aircraft Cleaning dari sheet [{$sheetLabel}] berhasil diimport dan disanitasi.";
-
-            $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
-            auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Import AIEC Selesai', 'message' => $msg]));
-        } catch (\Exception $e) {
-            $err = 'Terjadi kesalahan saat mengimport data: '.$e->getMessage();
-            session()->flash('error', $err);
-            $this->dispatch('notify', ['icon' => 'error', 'message' => $err]);
-            auth()->user()->notify(new SystemNotification(['type' => 'error', 'title' => 'Import AIEC Gagal', 'message' => $err]));
-        }
     }
 
     public function exportExcel()
@@ -201,8 +175,15 @@ class DailyReport extends Component
         // Data Overdue Batik OD
         $overdueBatikOd = StationCapabilityService::getBatikOdOverdueMonitoring();
 
+        // Data Daily Report All Station (Sheet DAILY REPORT di Excel)
+        $dailyReportAllSta = StationCapabilityService::getDailyReportAllSta(
+            $this->dailyStaStartDate ?: now()->toDateString(),
+            $this->dailyStaEndDate ?: now()->toDateString()
+        );
+
         return view('livewire.modules.aircraft-cleaning.daily-report', [
             'logs' => $query->paginate($this->perPage),
+            'dailyReportAllSta' => $dailyReportAllSta,
             'availableStations' => $availableStations,
             'availableOperators' => $availableOperators,
             'capabilityMetrics' => $capabilityMetrics,

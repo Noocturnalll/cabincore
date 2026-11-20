@@ -1,11 +1,16 @@
 <div>
-    <x-master.page-header title="Manpower Harian" subtitle="Jumlah MP yang bekerja per station, tim, dan shift, dari roster yang diimpor. Tidak termasuk OFF, cuti, sakit, dan training." accent="blue" eyebrow="Reporting" />
+    <x-master.page-header title="Daily Manpower" subtitle="MP aktif per station, tim, dan shift dari roster. Tidak termasuk OFF, cuti, sakit, dan training." accent="blue" eyebrow="Reporting" />
 
-    <div class="mod-card" style="padding:.9rem 1rem;margin-bottom:1rem;display:flex;gap:.5rem;align-items:center;justify-content:flex-end;">
-        <button type="button" wire:click="shift(-1)" class="mod-action-btn" aria-label="Hari sebelumnya">‹</button>
-        <strong>{{ \Carbon\Carbon::parse($date)->translatedFormat('l, d M Y') }}</strong>
-        <button type="button" wire:click="shift(1)" class="mod-action-btn" aria-label="Hari berikutnya">›</button>
-        <input type="date" wire:model.live="date" class="cbm-form-input" style="width:auto;" aria-label="Tanggal">
+    <div class="mod-card" style="padding:.9rem 1rem;margin-bottom:1rem;display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap;">
+        <a href="{{ route('modules.roster') }}" wire:navigate class="mod-action-btn" style="text-decoration:none;">
+            Kelola Roster, Training / SPD / Assessment &amp; Import Export →
+        </a>
+        <div style="display:flex;gap:.5rem;align-items:center;">
+            <button type="button" wire:click="shift(-1)" class="mod-action-btn" aria-label="Hari sebelumnya">‹</button>
+            <strong>{{ \Carbon\Carbon::parse($date)->translatedFormat('l, d M Y') }}</strong>
+            <button type="button" wire:click="shift(1)" class="mod-action-btn" aria-label="Hari berikutnya">›</button>
+            <input type="date" wire:model.live="date" class="cbm-form-input" style="width:auto;" aria-label="Tanggal">
+        </div>
     </div>
 
     <div class="mod-card mod-card-accent-blue">

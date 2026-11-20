@@ -2,8 +2,8 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">Master Data</span>
-            <h1 class="mod-title">Satuan (UOM)</h1>
-            <p class="mod-subtitle">Kelola data Satuan (UOM) untuk sistem IMS.</p>
+            <h1 class="mod-title">Units of Measure</h1>
+            <p class="mod-subtitle">Master satuan IMS.</p>
         </div>
         
         <div class="mod-actions">
@@ -31,7 +31,7 @@
                         <th>Kode</th>
                         <th>Satuan</th>
                         <th>Status</th>
-                        <th style="text-align: right;">Aksi</th>
+                        <th style="text-align: right;">Action</th>
                     </tr>
                 </thead>
                 <tbody>

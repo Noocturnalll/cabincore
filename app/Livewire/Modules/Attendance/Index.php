@@ -5,6 +5,7 @@ namespace App\Livewire\Modules\Attendance;
 use App\Exports\AttendanceExport;
 use App\Models\AssetAssignment;
 use App\Models\AttendanceRecord;
+use App\Models\Division;
 use App\Models\Employee;
 use App\Models\JobCrew;
 use App\Models\RosterEntry;
@@ -12,19 +13,23 @@ use App\Services\Attendance\AttendanceImporter;
 use App\Services\Attendance\AttendanceScorer;
 use App\Services\Master\MasterSettings;
 use Carbon\Carbon;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Collection;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
- * Presensi & disiplin: who is diligent, punctual, often sick, on leave too much or late - per month, quarter or year.
+ * Attendance & Discipline: who is diligent, punctual, often sick, on leave too much or late - per week, month, quarter or year.
  * Everyone with attendance.view sees their own scope (station and team); registry.view_all sees all.
  * Clicking a person opens their profile: attendance days, man hours worked (from the job crew) and assets held.
  */
 class Index extends Component
 {
-    use WithFileUploads;
+    use WithFileUploads, WithPagination;
 
     #[Url(as: 'p')]
     public string $kind = 'month';        // week | month | quarter | year
@@ -38,10 +43,20 @@ class Index extends Component
     #[Url(as: 'sta')]
     public string $station = '';
 
+    #[Url(as: 'div')]
+    public string $divisionFilter = '';
+
+    #[Url(as: 'spv')]
+    public string $supervisorFilter = '';
+
     #[Url(as: 'f')]
     public string $flag = '';
 
+    #[Url(as: 'q')]
     public string $search = '';
+
+    #[Url]
+    public int $perPage = 25;
 
     public string $sort = 'on_time';
 
@@ -50,6 +65,8 @@ class Index extends Component
     public ?string $selected = null;
 
     public $file = null;
+
+    public bool $isImportModalOpen = false;
 
     // Quick Record Attendance Modal
     public bool $showRecordModal = false;
@@ -86,6 +103,51 @@ class Index extends Component
         $this->resignDate = now()->toDateString();
     }
 
+    public function updatingSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingStation(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingDivisionFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingSupervisorFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingFlag(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedPerPage(): void
+    {
+        $perPage = (int) $this->perPage;
+        $this->perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 25;
+        $this->resetPage();
+    }
+
+    public function resetFilters(): void
+    {
+        if ($this->seesAll()) {
+            $this->station = '';
+        }
+        $this->divisionFilter = '';
+        $this->supervisorFilter = '';
+        $this->flag = '';
+        $this->search = '';
+        $this->selected = null;
+        $this->resetPage();
+    }
+
     private function seesAll(): bool
     {
         return (bool) auth()->user()->can('registry.view_all');
@@ -118,12 +180,14 @@ class Index extends Component
     {
         $this->kind = in_array($kind, ['week', 'month', 'quarter', 'year'], true) ? $kind : 'month';
         $this->selected = null;
+        $this->resetPage();
     }
 
     public function setTab(string $tab): void
     {
-        $this->tab = in_array($tab, ['overview', 'sakit', 'cuti', 'alpa', 'resign'], true) ? $tab : 'overview';
+        $this->tab = in_array($tab, ['overview', 'summary', 'sakit', 'cuti', 'alpa', 'resign'], true) ? $tab : 'overview';
         $this->selected = null;
+        $this->resetPage();
     }
 
     public function move(int $steps): void
@@ -137,12 +201,14 @@ class Index extends Component
         };
         $this->date = $next->toDateString();
         $this->selected = null;
+        $this->resetPage();
     }
 
     public function sortBy(string $key): void
     {
         $this->dir = $this->sort === $key && $this->dir === 'asc' ? 'desc' : 'asc';
         $this->sort = $key;
+        $this->resetPage();
     }
 
     public function pick(?string $nik): void
@@ -177,11 +243,11 @@ class Index extends Component
             'recordStatus' => ['required', 'in:sakit,cuti,izin,alpa,hadir'],
             'recordNotes' => ['nullable', 'string', 'max:500'],
         ], [], [
-            'recordNik' => 'ID Karyawan',
-            'recordDateFrom' => 'Tanggal mulai',
-            'recordDateTo' => 'Tanggal selesai',
-            'recordStatus' => 'Status presensi',
-            'recordNotes' => 'Keterangan',
+            'recordNik' => 'Employee',
+            'recordDateFrom' => 'Start date',
+            'recordDateTo' => 'End date',
+            'recordStatus' => 'Attendance status',
+            'recordNotes' => 'Notes',
         ]);
 
         $employee = Employee::where('nik', $this->recordNik)->firstOrFail();
@@ -218,10 +284,18 @@ class Index extends Component
             $cur->addDay();
         }
 
+        $statusLabel = match ($this->recordStatus) {
+            'sakit' => 'sick leave',
+            'cuti' => 'leave',
+            'izin' => 'permit',
+            'alpa' => 'absent',
+            default => 'present',
+        };
+
         $this->showRecordModal = false;
         $this->dispatch('notify', [
             'icon' => 'success',
-            'message' => "Berhasil menyimpan {$saved} hari {$this->recordStatus} untuk {$employee->name}.",
+            'message' => "Saved {$saved} day(s) of {$statusLabel} for {$employee->name}.",
         ]);
     }
 
@@ -261,10 +335,10 @@ class Index extends Component
             'resignReason' => ['required', 'string', 'max:255'],
             'resignNotes' => ['nullable', 'string', 'max:1000'],
         ], [], [
-            'resignNik' => 'Karyawan',
-            'resignDate' => 'Tanggal resign',
-            'resignReason' => 'Alasan resign',
-            'resignNotes' => 'Catatan',
+            'resignNik' => 'Employee',
+            'resignDate' => 'Resign date',
+            'resignReason' => 'Resign reason',
+            'resignNotes' => 'Notes',
         ]);
 
         $employee = $this->resignEmployeeId
@@ -281,7 +355,7 @@ class Index extends Component
         $this->showResignModal = false;
         $this->dispatch('notify', [
             'icon' => 'success',
-            'message' => "Karyawan {$employee->name} telah dicatat sebagai Resign.",
+            'message' => "{$employee->name} has been marked as Resigned.",
         ]);
     }
 
@@ -297,7 +371,7 @@ class Index extends Component
 
         $this->dispatch('notify', [
             'icon' => 'success',
-            'message' => "Status {$employee->name} dikembalikan ke Aktif.",
+            'message' => "Restored {$employee->name} status to Active.",
         ]);
     }
 
@@ -305,9 +379,11 @@ class Index extends Component
     {
         [$from, $to] = $this->range();
         [$stations, $team] = $this->scope();
-        $filename = sprintf('presensi_pivot_%s_%s_%s.xlsx', $this->tab, $from->format('Ymd'), $to->format('Ymd'));
+        $divId = $this->divisionFilter !== '' ? (int) $this->divisionFilter : null;
+        $spv = $this->supervisorFilter !== '' ? $this->supervisorFilter : null;
+        $filename = sprintf('attendance_pivot_%s_%s_%s.xlsx', $this->tab, $from->format('Ymd'), $to->format('Ymd'));
 
-        return Excel::download(new AttendanceExport($from, $to, $stations, $team, $this->tab), $filename);
+        return Excel::download(new AttendanceExport($from, $to, $stations, $team, $this->tab, $divId, $spv), $filename);
     }
 
     public function exportCsv(AttendanceScorer $scorer)
@@ -315,48 +391,75 @@ class Index extends Component
         [$from, $to] = $this->range();
         [$stations, $team] = $this->scope();
         $result = $scorer->build($from, $to, $stations, $team);
+        $divId = $this->divisionFilter !== '' ? (int) $this->divisionFilter : null;
+        $spv = $this->supervisorFilter !== '' ? $this->supervisorFilter : null;
+
+        $filterDiv = function (Collection $col) use ($divId, $spv): Collection {
+            if ($divId !== null) {
+                $col = $col->filter(fn ($r): bool => (int) ($r['division_id'] ?? 0) === $divId);
+            }
+            if ($spv !== null && $spv !== '') {
+                $supFilter = strtoupper(trim($spv));
+                $col = $col->filter(function ($r) use ($supFilter): bool {
+                    $empSpv = strtoupper(trim((string) ($r['supervisor'] ?? '')));
+
+                    return $empSpv === $supFilter;
+                });
+            }
+
+            return $col->values();
+        };
 
         $filename = sprintf('presensi_%s_%s_%s.csv', $this->tab, $from->format('Ymd'), $to->format('Ymd'));
 
-        return response()->streamDownload(function () use ($result) {
+        return response()->streamDownload(function () use ($result, $filterDiv) {
             $handle = fopen('php://output', 'w');
-            fwrite($handle, "\xEF\xBB\xBF"); // BOM for UTF-8 Excel
+            fwrite($handle, "\xEF\xBB\xBF");
 
             if ($this->tab === 'sakit') {
-                fputcsv($handle, ['NIK', 'Nama', 'Station', 'Tim', 'Jumlah Hari Sakit', 'Tanggal Sakit', 'Keterangan/Catatan', 'Status Batas']);
-                foreach ($result['sakit_list'] as $s) {
+                fputcsv($handle, ['ID', 'Name', 'Atasan Langsung', 'Division', 'Station', 'Position', 'Team', 'Sick Days', 'Sick Dates', 'Notes', 'Limit Status']);
+                foreach ($filterDiv($result['sakit_list']) as $s) {
                     fputcsv($handle, [
                         $s['nik'],
                         $s['name'],
+                        $s['supervisor'] ?? '-',
+                        $s['division'] ?? '-',
                         $s['station'],
+                        $s['position'] ?? '-',
                         $s['team'],
                         $s['count'],
                         implode(', ', $s['dates']),
                         implode('; ', $s['notes']),
-                        $s['exceeded_limit'] ? 'Melebihi Batas' : 'Dalam Batas',
+                        $s['exceeded_limit'] ? 'Exceeded Limit' : 'Within Limit',
                     ]);
                 }
             } elseif ($this->tab === 'cuti') {
-                fputcsv($handle, ['NIK', 'Nama', 'Station', 'Tim', 'Jumlah Hari Cuti', 'Tanggal Cuti', 'Keterangan/Catatan', 'Status Batas']);
-                foreach ($result['cuti_list'] as $c) {
+                fputcsv($handle, ['ID', 'Name', 'Atasan Langsung', 'Division', 'Station', 'Position', 'Team', 'Leave Days', 'Leave Dates', 'Notes', 'Limit Status']);
+                foreach ($filterDiv($result['cuti_list']) as $c) {
                     fputcsv($handle, [
                         $c['nik'],
                         $c['name'],
+                        $c['supervisor'] ?? '-',
+                        $c['division'] ?? '-',
                         $c['station'],
+                        $c['position'] ?? '-',
                         $c['team'],
                         $c['count'],
                         implode(', ', $c['dates']),
                         implode('; ', $c['notes']),
-                        $c['exceeded_limit'] ? 'Melebihi Batas' : 'Dalam Batas',
+                        $c['exceeded_limit'] ? 'Exceeded Limit' : 'Within Limit',
                     ]);
                 }
             } elseif ($this->tab === 'alpa') {
-                fputcsv($handle, ['NIK', 'Nama', 'Station', 'Tim', 'Jumlah Hari Alpa', 'Tanggal Alpa', 'Keterangan/Catatan']);
-                foreach ($result['alpa_list'] as $a) {
+                fputcsv($handle, ['ID', 'Name', 'Atasan Langsung', 'Division', 'Station', 'Position', 'Team', 'Absent Days', 'Absent Dates', 'Notes']);
+                foreach ($filterDiv($result['alpa_list']) as $a) {
                     fputcsv($handle, [
                         $a['nik'],
                         $a['name'],
+                        $a['supervisor'] ?? '-',
+                        $a['division'] ?? '-',
                         $a['station'],
+                        $a['position'] ?? '-',
                         $a['team'],
                         $a['count'],
                         implode(', ', $a['dates']),
@@ -364,14 +467,14 @@ class Index extends Component
                     ]);
                 }
             } elseif ($this->tab === 'resign') {
-                fputcsv($handle, ['NIK', 'Nama', 'Station', 'Jabatan', 'Divisi', 'Tgl Masuk', 'Tgl Resign', 'Masa Kerja', 'Alasan Resign', 'Catatan']);
-                foreach ($result['resign_list'] as $r) {
+                fputcsv($handle, ['ID', 'Name', 'Division', 'Station', 'Position', 'Join Date', 'Resign Date', 'Tenure', 'Reason', 'Notes']);
+                foreach ($filterDiv($result['resign_list']) as $r) {
                     fputcsv($handle, [
                         $r['nik'],
                         $r['name'],
+                        $r['division'] ?? $r['department'],
                         $r['station'],
                         $r['job_title'],
-                        $r['department'],
                         $r['join_date'] ?? '–',
                         $r['resign_date'] ?? '–',
                         $r['tenure'],
@@ -380,13 +483,16 @@ class Index extends Component
                     ]);
                 }
             } else {
-                fputcsv($handle, ['NIK', 'Nama', 'Station', 'Tim', 'Hari Kerja', 'Hadir', 'Tepat Waktu (%)', 'Terlambat', 'Menit Terlambat', 'Sakit', 'Cuti', 'Alpa', 'Man Hours', 'Catatan/Flags']);
-                foreach ($result['rows'] as $r) {
+                fputcsv($handle, ['ID', 'Name', 'Atasan Langsung', 'Division', 'Station', 'Position', 'Team', 'Work Days', 'Present', 'On Time (%)', 'Late', 'Late (min)', 'Sick', 'Leave', 'Absent', 'Man Hours', 'Discipline Flags']);
+                foreach ($filterDiv($result['rows']) as $r) {
                     $flagNames = array_map(fn ($f) => AttendanceScorer::FLAGS[$f] ?? $f, $r['flags']);
                     fputcsv($handle, [
                         $r['nik'],
                         $r['name'],
+                        $r['supervisor'] ?? '-',
+                        $r['division'] ?? '-',
                         $r['station'],
+                        $r['position'] ?? '-',
                         $r['team'],
                         $r['working'],
                         $r['present'],
@@ -406,10 +512,24 @@ class Index extends Component
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    public function openImportModal(): void
+    {
+        $this->file = null;
+        $this->resetErrorBag();
+        $this->isImportModalOpen = true;
+    }
+
+    public function closeImportModal(): void
+    {
+        $this->file = null;
+        $this->resetErrorBag();
+        $this->isImportModalOpen = false;
+    }
+
     public function importFile(AttendanceImporter $importer): void
     {
         abort_unless(auth()->user()->can('attendance.manage'), 403);
-        $this->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:20480']], [], ['file' => 'file presensi']);
+        $this->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:20480']], [], ['file' => 'attendance file']);
 
         try {
             $stats = $importer->import($this->file->getRealPath());
@@ -419,9 +539,10 @@ class Index extends Component
             return;
         }
         $this->file = null;
-        $msg = "{$stats['saved']} hari presensi diimpor".($stats['late'] ? ", {$stats['late']} terlambat" : '').'.';
+        $this->isImportModalOpen = false;
+        $msg = "{$stats['saved']} attendance day(s) imported".($stats['late'] ? ", {$stats['late']} late arrival(s)" : '').'.';
         if ($stats['unknown_status']) {
-            $msg .= ' Status tidak dikenali: '.collect($stats['unknown_status'])->take(4)->map(fn ($n, $k) => "$k ($n)")->implode(', ').'.';
+            $msg .= ' Unrecognized status codes: '.collect($stats['unknown_status'])->take(4)->map(fn ($n, $k) => "$k ($n)")->implode(', ').'.';
         }
         $this->dispatch('notify', ['icon' => $stats['saved'] ? 'success' : 'warning', 'message' => $msg, 'timer' => 8000]);
     }
@@ -432,47 +553,124 @@ class Index extends Component
         [$stations, $team] = $this->scope();
         $result = $scorer->build($from, $to, $stations, $team);
 
+        $divFilter = $this->divisionFilter !== '' ? (int) $this->divisionFilter : null;
+        $spvFilter = trim($this->supervisorFilter);
+        $search = trim($this->search);
+
+        $matchesDiv = fn (array $r): bool => $divFilter === null || (int) ($r['division_id'] ?? 0) === $divFilter;
+        $matchesSpv = fn (array $r): bool => $spvFilter === '' || strtoupper(trim((string) ($r['supervisor'] ?? ''))) === strtoupper($spvFilter);
+        $matchesSearch = fn (array $r): bool => $search === ''
+            || stripos(($r['name'] ?? '').' '.($r['nik'] ?? '').' '.($r['division'] ?? '').' '.($r['position'] ?? '').' '.($r['supervisor'] ?? '').' '.($r['resign_reason'] ?? ''), $search) !== false;
+
         $rows = $result['rows']
+            ->filter($matchesDiv)
+            ->filter($matchesSpv)
             ->when($this->flag !== '', fn ($c) => $c->filter(fn ($r) => in_array($this->flag, $r['flags'], true)))
-            ->when($this->search !== '', fn ($c) => $c->filter(fn ($r) => stripos($r['name'].' '.$r['nik'], $this->search) !== false));
-        $key = in_array($this->sort, ['name', 'station', 'on_time', 'working', 'late', 'sick', 'leave', 'absent', 'man_hours'], true) ? $this->sort : 'on_time';
+            ->filter($matchesSearch);
+        $key = in_array($this->sort, ['nik', 'name', 'division', 'station', 'position', 'on_time', 'working', 'late', 'sick', 'leave', 'absent', 'man_hours'], true) ? $this->sort : 'on_time';
         $rows = $rows->sortBy(fn ($r) => $r[$key] ?? -1, SORT_NATURAL | SORT_FLAG_CASE, $this->dir === 'desc')->values();
 
-        // Filter Sakit, Cuti, Alpa lists by search
-        $sakitList = $result['sakit_list']
-            ->when($this->search !== '', fn ($c) => $c->filter(fn ($r) => stripos($r['name'].' '.$r['nik'], $this->search) !== false))
+        $sakitList = $result['sakit_list']->filter($matchesDiv)->filter($matchesSpv)->filter($matchesSearch)->values();
+        $cutiList = $result['cuti_list']->filter($matchesDiv)->filter($matchesSpv)->filter($matchesSearch)->values();
+        $alpaList = $result['alpa_list']->filter($matchesDiv)->filter($matchesSpv)->filter($matchesSearch)->values();
+        $resignList = $result['resign_list']->filter($matchesDiv)->filter($matchesSearch)->values();
+
+        $perPage = in_array((int) $this->perPage, [15, 25, 50, 100], true) ? (int) $this->perPage : 25;
+        $pagedRows = $this->paginateCollection($rows, $perPage);
+        $pagedSakit = $this->paginateCollection($sakitList, $perPage);
+        $pagedCuti = $this->paginateCollection($cutiList, $perPage);
+        $pagedAlpa = $this->paginateCollection($alpaList, $perPage);
+        $pagedResign = $this->paginateCollection($resignList, $perPage);
+
+        // Summary breakdowns over all staff in active division scope
+        $scopedRows = $result['rows']->filter($matchesDiv);
+
+        $buildGroupSummary = function (Collection $items, string $groupKey, string $labelField): Collection {
+            return $items
+                ->groupBy($groupKey)
+                ->map(function ($g, $val) use ($labelField) {
+                    return [
+                        $labelField => $val ?: '-',
+                        'people' => $g->count(),
+                        'working' => $g->sum('working'),
+                        'present' => $g->sum('present'),
+                        'on_time' => ($k = $g->where('assumed', false)->whereNotNull('on_time'))->isEmpty() ? null : round($k->avg('on_time'), 1),
+                        'late' => $g->sum('late'),
+                        'sick' => $g->sum('sick'),
+                        'leave' => $g->sum('leave'),
+                        'permit' => $g->sum('permit'),
+                        'absent' => $g->sum('absent'),
+                        'training' => $g->sum('training'),
+                        'assessment' => $g->sum('assessment'),
+                        'not_present' => $g->sum('sick') + $g->sum('leave') + $g->sum('permit') + $g->sum('absent'),
+                        'total_not_present' => $g->sum('sick') + $g->sum('leave') + $g->sum('permit') + $g->sum('absent') + $g->sum('training') + $g->sum('assessment'),
+                        'flagged' => $g->filter(fn ($r) => array_diff($r['flags'], ['rajin']))->count(),
+                        'diligent' => $g->filter(fn ($r) => in_array('rajin', $r['flags'], true))->count(),
+                    ];
+                })
+                ->sortByDesc('people')
+                ->values();
+        };
+
+        $bySupervisor = $buildGroupSummary($scopedRows, 'supervisor', 'supervisor');
+        $byStation = $buildGroupSummary($scopedRows, 'station', 'station');
+
+        $bySupervisorStation = $scopedRows
+            ->groupBy(fn ($r) => ($r['supervisor'] ?: 'TANPA ATASAN').'|||'.($r['station'] ?: 'Unassigned'))
+            ->map(function ($g, $key) {
+                [$spv, $sta] = explode('|||', $key, 2);
+
+                return [
+                    'supervisor' => $spv,
+                    'station' => $sta,
+                    'people' => $g->count(),
+                    'working' => $g->sum('working'),
+                    'present' => $g->sum('present'),
+                    'on_time' => ($k = $g->where('assumed', false)->whereNotNull('on_time'))->isEmpty() ? null : round($k->avg('on_time'), 1),
+                    'late' => $g->sum('late'),
+                    'sick' => $g->sum('sick'),
+                    'leave' => $g->sum('leave'),
+                    'permit' => $g->sum('permit'),
+                    'absent' => $g->sum('absent'),
+                    'training' => $g->sum('training'),
+                    'assessment' => $g->sum('assessment'),
+                    'not_present' => $g->sum('sick') + $g->sum('leave') + $g->sum('permit') + $g->sum('absent'),
+                    'total_not_present' => $g->sum('sick') + $g->sum('leave') + $g->sum('permit') + $g->sum('absent') + $g->sum('training') + $g->sum('assessment'),
+                ];
+            })
+            ->sortBy(fn ($r) => $r['supervisor'].' '.$r['station'])
             ->values();
 
-        $cutiList = $result['cuti_list']
-            ->when($this->search !== '', fn ($c) => $c->filter(fn ($r) => stripos($r['name'].' '.$r['nik'], $this->search) !== false))
-            ->values();
-
-        $alpaList = $result['alpa_list']
-            ->when($this->search !== '', fn ($c) => $c->filter(fn ($r) => stripos($r['name'].' '.$r['nik'], $this->search) !== false))
-            ->values();
-
-        $resignList = $result['resign_list']
-            ->when($this->search !== '', fn ($c) => $c->filter(fn ($r) => stripos($r['name'].' '.$r['nik'].' '.$r['resign_reason'], $this->search) !== false))
-            ->values();
-
-        // pivot per station over everyone in scope (before the flag / search filters)
-        $byStation = $result['rows']->groupBy('station')->map(fn ($g, $sta) => [
-            'station' => $sta, 'people' => $g->count(),
-            'on_time' => ($k = $g->where('assumed', false)->whereNotNull('on_time'))->isEmpty() ? null : round($k->avg('on_time'), 1),
-            'late' => $g->sum('late'), 'sick' => $g->sum('sick'), 'leave' => $g->sum('leave'), 'absent' => $g->sum('absent'),
-            'flagged' => $g->filter(fn ($r) => array_diff($r['flags'], ['rajin']))->count(),
-            'diligent' => $g->filter(fn ($r) => in_array('rajin', $r['flags'], true))->count(),
-        ])->sortBy('station')->values();
+        $supervisorOptions = Employee::query()
+            ->whereNotNull('supervisor_name')
+            ->where('supervisor_name', '!=', '')
+            ->distinct()
+            ->orderBy('supervisor_name')
+            ->pluck('supervisor_name')
+            ->map(fn (string $s): string => strtoupper(trim($s)))
+            ->unique()
+            ->values()
+            ->all();
 
         $employeesList = Employee::query()
             ->orderBy('name')
             ->get(['id', 'nik', 'name', 'station', 'status']);
 
+        $divisions = Division::where('status', 'Aktif')->orderBy('name')->get(['id', 'name']);
+
         return view('livewire.modules.attendance.index', [
             'byStation' => $byStation,
+            'bySupervisor' => $bySupervisor,
+            'bySupervisorStation' => $bySupervisorStation,
+            'supervisorOptions' => $supervisorOptions,
             'from' => $from,
             'to' => $to,
             'rows' => $rows,
+            'pagedRows' => $pagedRows,
+            'pagedSakit' => $pagedSakit,
+            'pagedCuti' => $pagedCuti,
+            'pagedAlpa' => $pagedAlpa,
+            'pagedResign' => $pagedResign,
             'summary' => $result['summary'],
             'months' => $result['months'],
             'flags' => AttendanceScorer::FLAGS,
@@ -483,29 +681,48 @@ class Index extends Component
             'weeklyBreakdown' => $result['weekly_breakdown'],
             'limits' => $result['limits'],
             'stationOptions' => RosterEntry::query()->distinct()->orderBy('station')->pluck('station'),
+            'divisions' => $divisions,
             'seesAll' => $this->seesAll(),
             'canManage' => auth()->user()->can('attendance.manage') || auth()->user()->can('hr.manage'),
             'canImport' => auth()->user()->can('attendance.manage'),
             'profile' => $this->selected ? $this->profile($this->selected, $from, $to) : null,
             'employeesList' => $employeesList,
-        ])->layout('components.layouts.app', ['title' => 'Presensi & Disiplin']);
+        ])->layout('components.layouts.app', ['title' => 'Attendance & Discipline']);
+    }
+
+    private function paginateCollection(Collection $items, int $perPage): LengthAwarePaginator
+    {
+        $page = Paginator::resolveCurrentPage();
+        $total = $items->count();
+        $results = $items->slice(($page - 1) * $perPage, $perPage)->values();
+
+        return new LengthAwarePaginator(
+            $results,
+            $total,
+            $perPage,
+            $page,
+            ['path' => Paginator::resolveCurrentPath()]
+        );
     }
 
     /** Attendance days, hours worked on jobs and assets held for one person. */
     private function profile(string $nik, Carbon $from, Carbon $to): array
     {
-        $employee = Employee::where('nik', $nik)->first();
+        $fromStr = $from->toDateString();
+        $toNextStr = $to->copy()->addDay()->toDateString();
+        $employee = Employee::with(['division:id,name', 'position:id,name'])->where('nik', $nik)->first();
         $records = AttendanceRecord::where('employee_nik', $nik)
-            ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())
+            ->where('work_date', '>=', $fromStr)->where('work_date', '<', $toNextStr)
             ->orderBy('work_date')->get();
 
         $crew = JobCrew::where('employee_ref', $nik)
-            ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString());
+            ->where('work_date', '>=', $fromStr)->where('work_date', '<', $toNextStr);
 
         return [
             'nik' => $nik,
             'name' => $employee?->name ?? $records->first()?->employee_name ?? $nik,
-            'job_title' => $employee?->job_title,
+            'division' => $employee?->division?->name,
+            'job_title' => $employee?->job_title ?: ($employee?->position?->name),
             'records' => $records,
             'hours' => round((float) (clone $crew)->sum('man_hour'), 1),
             'jobs' => (clone $crew)->count(),

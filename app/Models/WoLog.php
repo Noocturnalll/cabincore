@@ -45,6 +45,20 @@ class WoLog extends Model
         return $this->belongsTo(DailyJobAssignment::class, 'dja_id');
     }
 
+    protected static function booted(): void
+    {
+        static::saving(function (self $log) {
+            if (empty($log->dja_id)) {
+                $log->status = 'Closed';
+                $log->is_submitted = true;
+                $log->hold_reason_category = null;
+                $log->hold_remarks = null;
+                $log->code_open = null;
+                $log->reason_open = null;
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [

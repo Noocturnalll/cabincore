@@ -31,7 +31,7 @@
 
     <div class="mod-card mod-card-accent-{{ $meta['accent'] === 'green' ? 'green' : ($meta['accent'] === 'purple' ? 'purple' : 'blue') }}">
         <div class="cbm-tabs">
-            @foreach(['' => 'Semua', 'Open' => 'Open', 'Closed' => 'Closed'] as $value => $label)
+            @foreach(['' => 'All', 'Open' => 'Open', 'Closed' => 'Closed'] as $value => $label)
                 <button type="button" wire:click="$set('statusFilter', '{{ $value }}')" class="cbm-tab {{ $statusFilter === $value ? 'active' : '' }}">
                     {{ $label }} <span class="cbm-tab-count">{{ number_format($counts[$value]) }}</span>
                 </button>
@@ -45,13 +45,13 @@
                 <thead>
                     <tr>
                         <th>REGISTRASI</th>
-                        <th>TANGGAL</th>
+                        <th>DATE</th>
                         <th>STATION</th>
                         <th>{{ strtoupper($meta['teamLabel']) }}</th>
                         <th>OPERATOR</th>
                         <th>REMARKS</th>
                         <th>STATUS</th>
-                        <th style="text-align:right;">AKSI</th>
+                        <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -110,7 +110,7 @@
                 <div class="cbm-modal-body">
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:1rem;">
                         <div class="cbm-form-group">
-                            <label class="cbm-form-label" for="cln-reg">Registrasi Pesawat *</label>
+                            <label class="cbm-form-label" for="cln-reg">A/C Reg *</label>
                             <input id="cln-reg" type="text" wire:model="aircraft_registration" class="cbm-form-input" placeholder="PK-..." autocomplete="off" style="text-transform:uppercase;">
                             @error('aircraft_registration') <span style="color:#f87171;font-size:.75rem;font-weight:600;">{{ $message }}</span> @enderror
                         </div>

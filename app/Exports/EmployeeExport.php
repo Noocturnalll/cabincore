@@ -6,248 +6,375 @@ use App\Exports\Helpers\PivotBuilder;
 use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
 use App\Models\Employee;
+use App\Models\EmployeeTraining;
 use App\Models\RegistryRecord;
+use App\Models\TrainingCourse;
 use App\Support\ExpiryStatus;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 class EmployeeExport implements Export, WithMultipleSheets
 {
-    protected string $search;
-
-    protected string $divisionFilter;
-
-    protected string $expiryFilter;
-
-    protected ?array $allowedDivisionIds;
-
-    protected string $stationFilter;
-
+    /**
+     * @param  array<int, int>|null  $allowedDivisionIds
+     * @param  array<int, string>|null  $allowedStations
+     */
     public function __construct(
-        string $search = '',
-        string $divisionFilter = '',
-        string $expiryFilter = '',
-        ?array $allowedDivisionIds = null,
-        string $stationFilter = ''
-    ) {
-        $this->search = $search;
-        $this->divisionFilter = $divisionFilter;
-        $this->expiryFilter = $expiryFilter;
-        $this->allowedDivisionIds = $allowedDivisionIds;
-        $this->stationFilter = $stationFilter;
-    }
+        protected string $search = '',
+        protected string $divisionFilter = '',
+        protected string $expiryFilter = '',
+        protected ?array $allowedDivisionIds = null,
+        protected string $stationFilter = '',
+        protected string $tierFilter = '',
+        protected string $sortBy = 'attention',
+        protected string $statusFilter = '',
+        protected string $companyFilter = '',
+        protected ?array $allowedStations = null,
+    ) {}
 
     public function sheets(): array
     {
-        $query = Employee::query()->with(['division', 'position']);
+        $employees = Employee::query()
+            ->with(['division', 'position'])
+            ->when($this->allowedDivisionIds !== null, fn ($q) => $q->whereIn('division_id', $this->allowedDivisionIds))
+            ->when($this->allowedStations !== null, function ($q): void {
+                if ($this->allowedStations === []) {
+                    $q->whereRaw('1 = 0');
 
-        if ($this->allowedDivisionIds !== null) {
-            $query->whereIn('division_id', $this->allowedDivisionIds);
+                    return;
+                }
+                $placeholders = implode(', ', array_fill(0, count($this->allowedStations), '?'));
+                $q->whereRaw("UPPER(TRIM(COALESCE(station, ''))) IN ({$placeholders})", $this->allowedStations);
+            })
+            ->when($this->divisionFilter !== '', fn ($q) => $q->where('division_id', $this->divisionFilter))
+            ->when($this->stationFilter !== '', fn ($q) => $q->whereRaw('UPPER(station) = ?', [strtoupper(trim($this->stationFilter))]))
+            ->when(
+                $this->statusFilter === '',
+                fn ($q) => $q->active(),
+                function ($q) {
+                    $st = strtolower(trim($this->statusFilter));
+                    if ($st === 'resign') {
+                        return $q->where(fn ($sub) => $sub->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = ?", ['resign'])->orWhereNotNull('resign_date'));
+                    }
+                    if ($st === 'nonaktif') {
+                        return $q->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = ?", ['nonaktif'])->whereNull('resign_date');
+                    }
+                    if ($st === 'aktif') {
+                        return $q->active()->where(fn ($sub) => $sub->whereNull('status')->orWhereRaw("LOWER(TRIM(status)) <> 'cuti'"));
+                    }
+
+                    return $q->active()->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = ?", [$st]);
+                }
+            )
+            ->orderBy('name')
+            ->get()
+            ->when($this->companyFilter !== '', function ($c) {
+                $want = TrainingCourse::normalizeCompanyCode($this->companyFilter) ?? strtoupper(trim($this->companyFilter));
+
+                return $c->filter(fn (Employee $e): bool => ($e->resolvedCompany() ?? '') === $want)->values();
+            });
+
+        // Batch-load PAS Bandara records once
+        $rawNiks = $employees->pluck('nik')->filter()->map(static fn ($v): string => trim((string) $v))->all();
+        $upperNiks = $employees->pluck('nik')->filter()->map(static fn ($v): string => strtoupper(trim((string) $v)))->unique()->values()->all();
+        $lookupNiks = array_values(array_unique(array_merge($rawNiks, $upperNiks)));
+
+        $pasByNik = [];
+        foreach (array_chunk($lookupNiks, 400) as $chunk) {
+            RegistryRecord::query()
+                ->where('module', 'pas')
+                ->whereIn('data->nik', $chunk)
+                ->get()
+                ->each(function (RegistryRecord $r) use (&$pasByNik): void {
+                    $k = strtoupper(trim((string) ($r->data['nik'] ?? '')));
+                    if ($k !== '' && ! isset($pasByNik[$k])) {
+                        $pasByNik[$k] = $r;
+                    }
+                });
         }
 
-        if ($this->search !== '') {
-            $query->where(fn ($w) => $w
-                ->where('name', 'like', "%{$this->search}%")
-                ->orWhere('nik', 'like', "%{$this->search}%")
-                ->orWhere('job_title', 'like', "%{$this->search}%")
-                ->orWhere('station', 'like', "%{$this->search}%")
-                ->orWhere('passport_no', 'like', "%{$this->search}%"));
+        // Batch-load Training counts & nearest expiry once
+        $today = today()->startOfDay();
+        $todayStr = $today->toDateString();
+        $d30Str = $today->copy()->addMonthsNoOverflow(1)->toDateString();
+        $d60Str = $today->copy()->addMonthsNoOverflow(2)->toDateString();
+        $d90Str = $today->copy()->addMonthsNoOverflow(3)->toDateString();
+
+        $trainAgg = [];
+        foreach (array_chunk($upperNiks, 400) as $chunk) {
+            DB::table('employee_trainings')
+                ->whereIn(DB::raw('UPPER(employee_nik)'), $chunk)
+                ->selectRaw('
+                    UPPER(employee_nik) as nik_key,
+                    COUNT(*) as total_cnt,
+                    SUM(CASE WHEN status = ? AND (expiry_date IS NULL OR DATE(expiry_date) > ?) THEN 1 ELSE 0 END) as valid_cnt,
+                    SUM(CASE WHEN expiry_date IS NOT NULL AND DATE(expiry_date) < ? THEN 1 ELSE 0 END) as expired_cnt,
+                    SUM(CASE WHEN expiry_date IS NOT NULL AND DATE(expiry_date) <= ? THEN 1 ELSE 0 END) as urgent_cnt
+                ', ['valid', $d90Str, $todayStr, $d90Str])
+                ->groupBy('nik_key')
+                ->get()
+                ->each(function (object $r) use (&$trainAgg): void {
+                    $trainAgg[$r->nik_key] = [
+                        'total' => (int) $r->total_cnt,
+                        'valid' => (int) $r->valid_cnt,
+                        'expired' => (int) $r->expired_cnt,
+                        'urgent' => (int) $r->urgent_cnt,
+                    ];
+                });
         }
 
-        if ($this->divisionFilter !== '') {
-            $query->where('division_id', $this->divisionFilter);
+        $nearestTrainByNik = [];
+        foreach (array_chunk($upperNiks, 400) as $chunk) {
+            EmployeeTraining::query()
+                ->whereIn(DB::raw('UPPER(employee_nik)'), $chunk)
+                ->whereNotNull('expiry_date')
+                ->orderBy('expiry_date')
+                ->get(['employee_nik', 'course_name', 'expiry_date'])
+                ->each(function (EmployeeTraining $t) use (&$nearestTrainByNik): void {
+                    $k = strtoupper(trim((string) $t->employee_nik));
+                    if (! isset($nearestTrainByNik[$k])) {
+                        $nearestTrainByNik[$k] = $t;
+                    }
+                });
         }
 
-        if ($this->stationFilter !== '') {
-            $query->where('station', $this->stationFilter);
-        }
+        $enriched = $employees->map(function (Employee $e) use ($pasByNik, $trainAgg, $nearestTrainByNik, $today): array {
+            $k = strtoupper(trim((string) $e->nik));
+            $pas = $pasByNik[$k] ?? null;
+            $nearestTrain = $nearestTrainByNik[$k] ?? null;
+            $tSummary = $trainAgg[$k] ?? ['total' => 0, 'valid' => 0, 'expired' => 0, 'urgent' => 0];
 
-        $windows = fn (string $key) => now()->startOfDay()->addMonthsNoOverflow(config("hr.$key.yellow"))->toDateString();
-        if ($this->expiryFilter === 'contract') {
-            $query->where('contract_type', 'PKWT')->whereDate('contract_end', '<=', $windows('contract'));
-        } elseif ($this->expiryFilter === 'passport') {
-            $query->whereDate('passport_expiry', '<=', $windows('passport'));
-        } elseif ($this->expiryFilter === 'any') {
-            $query->where(fn ($w) => $w
-                ->where(fn ($c) => $c->where('contract_type', 'PKWT')->whereDate('contract_end', '<=', $windows('contract')))
-                ->orWhereDate('passport_expiry', '<=', $windows('passport')));
-        }
+            $pasTier = ExpiryStatus::tier(
+                $pas?->due_date,
+                (int) config('registry.modules.pas.early', 3),
+                (int) config('registry.modules.pas.yellow', 2),
+                (int) config('registry.modules.pas.red', 1),
+                $today,
+                treatNullAsMissing: false
+            );
+            $contractTier = $e->contractTier($today);
+            $idCardTier = $e->idCardTier($today);
+            $trainingTier = ExpiryStatus::tier(
+                $nearestTrain?->expiry_date,
+                (int) config('hr.training.early', 3),
+                (int) config('hr.training.yellow', 2),
+                (int) config('hr.training.red', 1),
+                $today,
+                treatNullAsMissing: false
+            );
+            $passportTier = $e->passportTier($today);
 
-        $employees = $query->orderBy('name')->get();
+            $overall = $e->overallAttentionMeta($pas?->due_date, $nearestTrain?->expiry_date, $today);
 
-        // PAS Bandara lookup
-        $pasRows = RegistryRecord::where('module', 'pas')
-            ->whereIn('data->nik', $employees->pluck('nik')->filter()->all())
-            ->get();
-        $pasByNik = $pasRows->keyBy(fn ($r) => (string) ($r->data['nik'] ?? ''));
+            return [
+                'emp' => $e,
+                'pas' => $pas,
+                'nearest_train' => $nearestTrain,
+                'train_summary' => $tSummary,
+                'pas_tier' => $pasTier,
+                'contract_tier' => $contractTier,
+                'id_card_tier' => $idCardTier,
+                'training_tier' => $trainingTier,
+                'passport_tier' => $passportTier,
+                'overall' => $overall,
+                'pas_days' => ExpiryStatus::daysRemaining($pas?->due_date, $today),
+                'contract_days' => $e->contract_type === 'PKWTT' ? null : ExpiryStatus::daysRemaining($e->contract_end, $today),
+                'id_card_days' => ExpiryStatus::daysRemaining($e->id_card_expiry, $today),
+                'training_days' => ExpiryStatus::daysRemaining($nearestTrain?->expiry_date, $today),
+            ];
+        })->filter(function (array $row) use ($today): bool {
+            $e = $row['emp'];
+            $pas = $row['pas'];
 
-        // Prepare mapped collection for Pivot and Detail
-        $mapped = $employees->map(function (Employee $e) use ($pasByNik) {
-            $pasRecord = $pasByNik->get($e->nik);
-            $pasStatus = $pasRecord ? $pasRecord->expiryStatus() : ExpiryStatus::NONE;
+            if ($this->search !== '') {
+                $needle = mb_strtolower(trim($this->search));
+                $hay = mb_strtolower(implode(' ', array_filter([
+                    $e->nik,
+                    $e->name,
+                    $e->job_title,
+                    $e->station,
+                    $e->passport_no,
+                    $e->id_card_no,
+                    $pas?->data['pas_no'] ?? null,
+                ])));
+                if (! str_contains($hay, $needle)) {
+                    return false;
+                }
+            }
+
+            if ($this->expiryFilter === 'contract' && ! ExpiryStatus::isUrgentTier($row['contract_tier'])) {
+                return false;
+            }
+            if ($this->expiryFilter === 'pas' && ! ExpiryStatus::isUrgentTier($row['pas_tier'])) {
+                return false;
+            }
+            if ($this->expiryFilter === 'id_card' && ! ExpiryStatus::isUrgentTier($row['id_card_tier'])) {
+                return false;
+            }
+            if ($this->expiryFilter === 'id_card_missing' && $e->id_card_expiry !== null) {
+                return false;
+            }
+            if ($this->expiryFilter === 'training' && ! ExpiryStatus::isUrgentTier($row['training_tier'])) {
+                return false;
+            }
+            if ($this->expiryFilter === 'passport' && ! ($e->passport_expiry && $e->passport_expiry->copy()->startOfDay()->lte($today->copy()->addMonthsNoOverflow((int) config('hr.passport.yellow', 6))))) {
+                return false;
+            }
+            if ($this->expiryFilter === 'any') {
+                $anyUrgent = ExpiryStatus::isUrgentTier($row['contract_tier'])
+                    || ExpiryStatus::isUrgentTier($row['pas_tier'])
+                    || ExpiryStatus::isUrgentTier($row['id_card_tier'])
+                    || ExpiryStatus::isUrgentTier($row['training_tier'])
+                    || ($e->passport_expiry && $e->passport_expiry->copy()->startOfDay()->lte($today->copy()->addMonthsNoOverflow((int) config('hr.passport.yellow', 6))));
+                if (! $anyUrgent) {
+                    return false;
+                }
+            }
+
+            if ($this->tierFilter !== '') {
+                $tierMatch = match ($this->tierFilter) {
+                    'urgent' => $row['overall']['urgent_domains'] > 0,
+                    'missing' => $row['id_card_tier'] === ExpiryStatus::TIER_MISSING || $row['contract_tier'] === ExpiryStatus::TIER_MISSING,
+                    default => in_array($this->tierFilter, [
+                        $row['pas_tier'],
+                        $row['contract_tier'],
+                        $row['id_card_tier'],
+                        $row['training_tier'],
+                    ], true),
+                };
+                if (! $tierMatch) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+
+        $enriched = (match ($this->sortBy) {
+            'nik' => $enriched->sortBy(fn (array $r): string => strtolower($r['emp']->nik)),
+            'station' => $enriched->sortBy(fn (array $r): array => [strtolower($r['emp']->station ?: 'zzz'), strtolower($r['emp']->name)]),
+            'name' => $enriched->sortBy(fn (array $r): string => strtolower($r['emp']->name)),
+            default => $enriched->sortBy(fn (array $r): array => [
+                -$r['overall']['score'],
+                $r['overall']['soonest_days'] ?? 999999,
+                strtolower($r['emp']->name),
+            ]),
+        })->values();
+
+        $mapped = $enriched->map(function (array $row): array {
+            /** @var Employee $e */
+            $e = $row['emp'];
+            $pas = $row['pas'];
+            $t = $row['nearest_train'];
+            $ts = $row['train_summary'];
 
             return [
                 'nik' => $e->nik,
                 'name' => $e->name,
-                'division_name' => $e->division?->name ?: 'Tanpa Divisi',
+                'company' => $e->resolvedCompany() ?: '-',
+                'division_name' => $e->division?->name ?: 'Unassigned Division',
                 'position_name' => $e->position?->name ?: ($e->job_title ?: '-'),
                 'station' => $e->station ?: '-',
                 'directorate' => $e->directorate ?: '-',
                 'supervisor_name' => $e->supervisor_name ?: '-',
-                'gender' => $e->gender === 'L' ? 'Laki-laki' : ($e->gender === 'P' ? 'Perempuan' : '-'),
-                'phone' => $e->phone ?: '-',
-                'join_date' => $e->join_date ? $e->join_date->format('Y-m-d') : '-',
                 'status' => $e->status ?: 'Aktif',
+                'overall_tier' => $row['overall']['meta']['label'],
+                'urgent_domains' => $row['overall']['urgent_domains'],
+                'pas_no' => $pas?->data['pas_no'] ?? '-',
+                'pas_airport' => $pas?->data['airport'] ?? '-',
+                'pas_codes' => $pas?->data['codes'] ?? '-',
+                'pas_expiry' => $pas?->due_date?->format('Y-m-d') ?? '-',
+                'pas_tier' => ExpiryStatus::tierMeta($row['pas_tier'], $row['pas_days'])['label'],
                 'contract_type' => $e->contract_type ?: 'PKWT',
-                'contract_start' => $e->contract_start ? $e->contract_start->format('Y-m-d') : '-',
-                'contract_end' => $e->contract_end ? $e->contract_end->format('Y-m-d') : '-',
-                'contract_status' => $e->contractStatus(),
+                'contract_start' => $e->contract_start?->format('Y-m-d') ?? '-',
+                'contract_end' => $e->contract_type === 'PKWTT' ? 'Permanent' : ($e->contract_end?->format('Y-m-d') ?? '-'),
+                'contract_tier' => ExpiryStatus::tierMeta($row['contract_tier'], $row['contract_days'])['label'],
+                'id_card_no' => $e->id_card_no ?: '-',
+                'id_card_expiry' => $e->id_card_expiry?->format('Y-m-d') ?? '-',
+                'id_card_tier' => ExpiryStatus::tierMeta($row['id_card_tier'], $row['id_card_days'])['label'],
+                'training_coverage' => $ts['total'] > 0 ? "{$ts['valid']}/{$ts['total']}" : '0/0',
+                'training_urgent_cnt' => $ts['urgent'],
+                'training_nearest_course' => $t?->course_name ?: '-',
+                'training_nearest_expiry' => $t?->expiry_date?->format('Y-m-d') ?? '-',
+                'training_tier' => ExpiryStatus::tierMeta($row['training_tier'], $row['training_days'])['label'],
                 'passport_no' => $e->passport_no ?: '-',
-                'passport_expiry' => $e->passport_expiry ? $e->passport_expiry->format('Y-m-d') : '-',
-                'passport_status' => $e->passportStatus(),
-                'pas_status' => $pasStatus,
-                'resign_date' => $e->resign_date ? $e->resign_date->format('Y-m-d') : '-',
-                'resign_reason' => $e->resign_reason ?: '-',
+                'passport_expiry' => $e->passport_expiry?->format('Y-m-d') ?? '-',
                 'notes' => $e->notes ?: '',
             ];
         });
 
-        // 1. Pivot Table: Divisi vs Status Karyawan
-        $matrixDivStatus = PivotBuilder::matrix(
-            $mapped,
-            'division_name',
-            'status',
-            null,
-            'count'
-        );
+        $matrixDivStatus = PivotBuilder::matrix($mapped, 'division_name', 'status', null, 'count', [], 'Division', '1. Division vs Employment Status');
+        $matrixStationStatus = PivotBuilder::matrix($mapped, 'station', 'status', null, 'count', [], 'Station', '2. Station vs Employment Status');
+        $matrixStationAttention = PivotBuilder::matrix($mapped, 'station', 'overall_tier', null, 'count', [], 'Station', '3. Station vs 4-Domain Attention Tier');
 
-        // 2. Pivot Table: Divisi vs Tipe Kontrak
-        $matrixDivContract = PivotBuilder::matrix(
-            $mapped,
-            'division_name',
-            'contract_type',
-            null,
-            'count'
-        );
+        $countTier = fn (string $field, string $tier): int => $enriched->where($field, $tier)->count();
 
-        // 3. Summary Expiry Documents
-        $contractYellow = $employees->filter(fn ($e) => $e->contractStatus() === ExpiryStatus::YELLOW)->count();
-        $contractRed = $employees->filter(fn ($e) => in_array($e->contractStatus(), [ExpiryStatus::RED, ExpiryStatus::EXPIRED]))->count();
-        $passportYellow = $employees->filter(fn ($e) => $e->passportStatus() === ExpiryStatus::YELLOW)->count();
-        $passportRed = $employees->filter(fn ($e) => in_array($e->passportStatus(), [ExpiryStatus::RED, ExpiryStatus::EXPIRED]))->count();
-        $pasYellow = $pasRows->filter(fn ($r) => $r->expiryStatus() === ExpiryStatus::YELLOW)->count();
-        $pasRed = $pasRows->filter(fn ($r) => in_array($r->expiryStatus(), [ExpiryStatus::RED, ExpiryStatus::EXPIRED]))->count();
-
-        $expirySummaryRows = [
-            ['Kontrak PKWT Segera Habis (Kuning)', $contractYellow, 'Mendekati masa akhir kontrak kerja'],
-            ['Kontrak PKWT Kritis / Habis (Merah)', $contractRed, 'Perlu perpanjangan atau penyelesaian'],
-            ['Paspor Segera Habis (Kuning)', $passportYellow, 'Mendekati masa kedaluwarsa paspor'],
-            ['Paspor Kritis / Habis (Merah)', $passportRed, 'Paspor telah habis / kritis'],
-            ['PAS Bandara Segera Habis (Kuning)', $pasYellow, 'Mendekati masa habis pass bandara'],
-            ['PAS Bandara Kritis / Habis (Merah)', $pasRed, 'Pass bandara telah habis / kritis'],
+        $domainRows = [
+            ['1. Airport Pass (PAS)', $countTier('pas_tier', ExpiryStatus::TIER_EXPIRED), $countTier('pas_tier', ExpiryStatus::TIER_CRITICAL), $countTier('pas_tier', ExpiryStatus::TIER_ATTENTION), $countTier('pas_tier', ExpiryStatus::TIER_EARLY), '3–2–1 month reminder before PAS expiry'],
+            ['2. Contract', $countTier('contract_tier', ExpiryStatus::TIER_EXPIRED), $countTier('contract_tier', ExpiryStatus::TIER_CRITICAL), $countTier('contract_tier', ExpiryStatus::TIER_ATTENTION), $countTier('contract_tier', ExpiryStatus::TIER_EARLY), '3–2–1 month notice before contract end'],
+            ['3. ID Card', $countTier('id_card_tier', ExpiryStatus::TIER_EXPIRED), $countTier('id_card_tier', ExpiryStatus::TIER_CRITICAL), $countTier('id_card_tier', ExpiryStatus::TIER_ATTENTION), $countTier('id_card_tier', ExpiryStatus::TIER_EARLY), 'Missing expiry dates: '.$enriched->where('id_card_tier', ExpiryStatus::TIER_MISSING)->count().' personnel'],
+            ['4. Training Certificates', $countTier('training_tier', ExpiryStatus::TIER_EXPIRED), $countTier('training_tier', ExpiryStatus::TIER_CRITICAL), $countTier('training_tier', ExpiryStatus::TIER_ATTENTION), $countTier('training_tier', ExpiryStatus::TIER_EARLY), 'Based on nearest expiring course per employee'],
         ];
 
-        // 3. Pivot Table: Station vs Status Karyawan
-        $matrixStationStatus = PivotBuilder::matrix(
-            $mapped,
-            'station',
-            'status',
-            null,
-            'count',
-            [],
-            'Station',
-            '3. Rekapitulasi Station vs Status Karyawan'
-        );
-
         $tables = [
-            [
-                'title' => '1. Rekapitulasi Divisi vs Status Karyawan',
-                'headers' => $matrixDivStatus['headers'],
-                'rows' => $matrixDivStatus['rows'],
-                'totalRow' => $matrixDivStatus['totalRow'],
-            ],
-            [
-                'title' => '2. Rekapitulasi Divisi vs Tipe Kontrak',
-                'headers' => $matrixDivContract['headers'],
-                'rows' => $matrixDivContract['rows'],
-                'totalRow' => $matrixDivContract['totalRow'],
-            ],
+            $matrixDivStatus,
             $matrixStationStatus,
+            $matrixStationAttention,
             [
-                'title' => '4. Ringkasan Status Kedaluwarsa Dokumen Personel',
-                'headers' => ['Indikator Dokumen', 'Jumlah Personel', 'Keterangan'],
-                'rows' => $expirySummaryRows,
+                'title' => '4. Mandatory 4-Domain Expiry Matrix (3–2–1 Months)',
+                'headers' => ['Document / Compliance Domain', 'Expired (<0d)', 'Critical (<=1m)', 'Need Attention (2–1m)', 'Early Notice (3–2m)', 'Notes'],
+                'rows' => $domainRows,
             ],
         ];
 
         $metadata = [
-            'Total Karyawan' => (string) $employees->count(),
-            'Filter Pencarian' => $this->search ?: 'Semua',
-            'Filter Divisi' => $this->divisionFilter ? ($employees->first()?->division?->name ?: $this->divisionFilter) : 'Semua Divisi',
-            'Filter Station' => $this->stationFilter ?: 'Semua Station',
-            'Filter Masa Berlaku' => $this->expiryFilter ?: 'Semua Dokumen',
-            'Tanggal Ekspor' => now()->translatedFormat('d F Y H:i'),
+            'Total Personnel Exported' => (string) $enriched->count(),
+            'Search Filter' => $this->search ?: 'None',
+            'Company Filter' => $this->companyFilter ?: 'All Companies',
+            'Division Filter' => $this->divisionFilter ? ($enriched->first()['emp']->division?->name ?: $this->divisionFilter) : 'All Divisions',
+            'Station Filter' => $this->stationFilter ?: 'All Stations',
+            'Employment Status Filter' => $this->statusFilter ?: 'Active Only',
+            'Document / Tier Filter' => trim(($this->expiryFilter ?: 'All').($this->tierFilter !== '' ? ' · Tier: '.$this->tierFilter : '')),
+            'Exported At' => Carbon::now()->format('d M Y H:i'),
         ];
 
-        $sheets = [
-            new PivotRekapSheet('Pivot Rekapitulasi', 'LAPORAN DATABASE KARYAWAN & MONITORING DOKUMEN', $metadata, $tables),
+        return [
+            new PivotRekapSheet('Summary Pivot', 'EMPLOYEE 4-DOMAIN EXPIRY & ATTENTION REPORT', $metadata, $tables),
+            new DetailDataSheet('Employee Database', [
+                'ID',
+                'Employee Name',
+                'Company',
+                'Division',
+                'Job Title',
+                'Station',
+                'Directorate',
+                'Supervisor',
+                'Status',
+                'Overall Attention Tier',
+                'Urgent Domains Count',
+                'Airport Pass No.',
+                'PAS Airport',
+                'PAS Codes',
+                'PAS Valid Until',
+                'PAS Attention Tier',
+                'Contract Type',
+                'Contract Start',
+                'Contract End',
+                'Contract Attention Tier',
+                'ID Card No.',
+                'ID Card Expiry',
+                'ID Card Attention Tier',
+                'Training Valid / Total',
+                'Training Due / Expired Count',
+                'Nearest Expiring Course',
+                'Nearest Training Expiry',
+                'Training Attention Tier',
+                'Passport No.',
+                'Passport Expiry',
+                'Notes',
+            ], $mapped->map(static fn (array $r): array => array_values($r))),
         ];
-
-        // Sheet 2: Data Detail Karyawan
-        $detailHeadings = [
-            'NIK',
-            'Nama Karyawan',
-            'Divisi',
-            'Jabatan / Posisi',
-            'Station',
-            'Direktorat',
-            'Atasan Langsung',
-            'Jenis Kelamin',
-            'No Telepon',
-            'Tanggal Masuk (TMT)',
-            'Status Karyawan',
-            'Tipe Kontrak',
-            'Kontrak Mulai',
-            'Kontrak Berakhir',
-            'Status Kontrak',
-            'No Paspor',
-            'Masa Berlaku Paspor',
-            'Status Paspor',
-            'Status PAS Bandara',
-            'Tanggal Resign',
-            'Alasan Resign',
-            'Catatan',
-        ];
-
-        $detailCollection = $mapped->map(function ($r) {
-            return [
-                $r['nik'],
-                $r['name'],
-                $r['division_name'],
-                $r['position_name'],
-                $r['station'],
-                $r['directorate'],
-                $r['supervisor_name'],
-                $r['gender'],
-                $r['phone'],
-                $r['join_date'],
-                $r['status'],
-                $r['contract_type'],
-                $r['contract_start'],
-                $r['contract_end'],
-                $r['contract_status'],
-                $r['passport_no'],
-                $r['passport_expiry'],
-                $r['passport_status'],
-                $r['pas_status'],
-                $r['resign_date'],
-                $r['resign_reason'],
-                $r['notes'],
-            ];
-        });
-
-        $sheets[] = new DetailDataSheet('Data Karyawan', $detailHeadings, $detailCollection);
-
-        return $sheets;
     }
 }

@@ -11,11 +11,11 @@ class GeneralExterior extends CleaningLog
 
     protected function title(): string
     {
-        return 'General Cleaning Exterior (GCE)';
+        return 'GCE General Exterior Cleaning';
     }
 
     protected function subtitle(): string
     {
-        return 'Log dan laporan General Cleaning Exterior pesawat';
+        return 'Log dan laporan GCE.';
     }
 }

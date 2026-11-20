@@ -10,7 +10,7 @@
         $chip = fn ($p) => '<span style="display:inline-block;padding:.15rem .55rem;border-radius:999px;font-size:.75rem;font-weight:600;color:'.$tone[$statusOf($p)][0].';background:'.$tone[$statusOf($p)][1].';">'.($p !== null ? $p.'%' : '-').'</span>';
     @endphp
 
-    <x-master.page-header title="LGT Monitoring" subtitle="Pekerjaan saat Long Ground Time: terlaksana (Closed) dan batal (Cancel) untuk tim CBM dan AIEC. Minggu Senin–Minggu, sama dengan workbook LGT." accent="blue" eyebrow="Reporting" />
+    <x-master.page-header title="LGT Monitoring" subtitle="Task LGT terlaksana dan batal untuk CBM dan AIEC. Minggu Senin–Minggu." accent="blue" eyebrow="Reporting" />
 
     <div class="mod-card" style="padding:.9rem 1rem;margin-bottom:1rem;display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between;">
         <div style="display:flex;gap:.4rem;">

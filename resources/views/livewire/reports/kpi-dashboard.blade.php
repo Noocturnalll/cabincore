@@ -27,13 +27,23 @@
                 <button type="button" wire:click="move(-1)" aria-label="Periode sebelumnya">‹</button>
                 <span class="kd-label">{{ $period->label() }}</span>
                 <button type="button" wire:click="move(1)" aria-label="Periode berikutnya">›</button>
-                <button type="button" wire:click="today" aria-label="Kembali ke periode ini" title="Hari ini" style="width:auto;padding:0 .7rem;font-size:.8rem;font-weight:700;">Kini</button>
+                <button type="button" wire:click="today" aria-label="Kembali ke hari ini" title="Hari ini" style="width:auto;padding:0 .7rem;font-size:.8rem;font-weight:700;">Today</button>
             </div>
         </div>
         <div class="kd-group">
+            @if($isGeneralScope ?? false)
+                <select wire:model.live="korhub" aria-label="Korhub">
+                    <option value="">General (All Korhubs)</option>
+                    @foreach(($korhubOptions ?? []) as $khName => $khStations)
+                        <option value="{{ $khName }}">{{ $khName }} ({{ implode(', ', $khStations) }})</option>
+                    @endforeach
+                </select>
+            @elseif(! empty($userKorhubs))
+                <span class="mod-badge-lavender" style="font-size:.74rem;">{{ implode(' + ', $userKorhubs) }}</span>
+            @endif
             @if($canPickStation)
                 <select wire:model.live="station" aria-label="Station">
-                    <option value="">Semua station</option>
+                    <option value="">{{ $korhub ? 'All ('.$korhub.')' : (! empty($userKorhubs) && ! ($isGeneralScope ?? false) ? 'All ('.implode(', ', $userKorhubs).')' : 'All Stations') }}</option>
                     @foreach($stationOptions as $s)<option value="{{ $s }}">{{ $s }}</option>@endforeach
                 </select>
             @endif
@@ -44,19 +54,19 @@
             @elseif($canPickStation)
                 <span class="kd-sub">{{ $teamLabel }}</span>
             @else
-                <span class="kd-sub">{{ $lockedStation ? 'Station '.$lockedStation : 'Semua station' }} · {{ $teamLabel }}</span>
+                <span class="kd-sub">{{ $lockedStation ? 'Station '.$lockedStation : 'All Stations' }} · {{ $teamLabel }}</span>
             @endif
             <input type="date" wire:model.live="date" aria-label="Tanggal acuan">
         </div>
         @php
             $sections = array_filter([
-                'sec-attention' => 'Perlu perhatian',
-                'sec-tiles' => 'Ringkasan modul',
-                'sec-charts' => collect($charts)->flatten(1)->isNotEmpty() ? 'Grafik' : null,
-                'sec-ops' => count($pivot['rows']) && collect($pivot['blocks'])->except('cleaning')->isNotEmpty() ? 'Open · Closed per station' : null,
-                'sec-cleaning' => isset($pivot['blocks']['cleaning']) && count($pivot['rows']) ? 'Cleaning per tipe' : null,
-                'sec-days' => ($period->days() > 1 && count($pivot['days'])) ? 'Per hari' : null,
-                'sec-kpi' => 'KPI man hours',
+                'sec-attention' => 'Attention List',
+                'sec-tiles' => 'Module Summary',
+                'sec-charts' => collect($charts)->flatten(1)->isNotEmpty() ? 'Charts' : null,
+                'sec-ops' => count($pivot['rows']) && collect($pivot['blocks'])->except('cleaning')->isNotEmpty() ? 'Station Operations' : null,
+                'sec-cleaning' => isset($pivot['blocks']['cleaning']) && count($pivot['rows']) ? 'Cleaning by Type' : null,
+                'sec-days' => ($period->days() > 1 && count($pivot['days'])) ? 'Daily Trend' : null,
+                'sec-kpi' => 'Man Hours KPI',
             ]);
         @endphp
         <nav class="kd-snav" aria-label="Bagian halaman"
@@ -71,7 +81,7 @@
     {{-- What needs chasing today --}}
     @if(count($attention))
         <section class="kd-panel" id="sec-attention" data-kd-sec aria-label="Perlu perhatian" style="margin-bottom:1rem;">
-            <h2><span>Perlu perhatian</span><span class="kd-sub">{{ count($attention) }} hal · klik untuk membuka</span></h2>
+            <h2><span>Attention Required</span><span class="kd-sub">{{ count($attention) }} items · klik untuk membuka</span></h2>
             <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:.5rem;padding:.75rem 1rem 1rem;">
                 @foreach($attention as $a)
                     @if(\Illuminate\Support\Facades\Route::has($a['route']))
@@ -112,8 +122,8 @@
 
     {{-- Charts: percentages first --}}
     @if(collect($charts)->flatten(1)->isNotEmpty())
-        <div class="kd-sec" id="sec-charts" data-kd-sec>Grafik · {{ $period->label() }}</div>
-        @foreach(['production' => 'Produksi', 'cleaning' => 'Aircraft Cleaning (AIEC)', 'kpi' => 'KPI man hours'] as $group => $groupLabel)
+        <div class="kd-sec" id="sec-charts" data-kd-sec>Performance Charts · {{ $period->label() }}</div>
+        @foreach(['production' => 'Production Operations', 'cleaning' => 'Aircraft Cleaning (AIEC)', 'kpi' => 'Station Man Hours KPI'] as $group => $groupLabel)
             @if(! empty($charts[$group]))
                 <div class="kd-sub" style="margin:.35rem 0 .45rem;font-weight:700;">{{ $groupLabel }}</div>
                 <div class="kd-chart-grid">
@@ -136,7 +146,7 @@
     {{-- Open / closed / rate per station: WO, DMI, NSRDI, unplanned, CML --}}
     @if($opsBlocks->isNotEmpty() && count($pivot['rows']))
         <section class="kd-panel" id="sec-ops" data-kd-sec aria-label="Open dan closed per station">
-            <h2><span>Open · Closed · Rate per station</span><span class="kd-sub">WO, DMI, NSRDI sesuai DJA · {{ $period->label() }}</span></h2>
+            <h2><span>Station Performance (Open, Closed &amp; Rate)</span><span class="kd-sub">WO, DMI, NSRDI from DJA · {{ $period->label() }}</span></h2>
             <div class="kd-wrap">
                 <table class="kd-table">
                     <thead><tr><th>Station</th>@foreach($opsBlocks as $label)<th>{{ $label }}</th>@endforeach</tr></thead>
@@ -156,7 +166,7 @@
     {{-- Aircraft Cleaning per type --}}
     @if(isset($pivot['blocks']['cleaning']) && count($pivot['rows']))
         <section class="kd-panel" id="sec-cleaning" data-kd-sec aria-label="Aircraft cleaning per station">
-            <h2><span>Aircraft Cleaning per station</span><span class="kd-sub">closed / total per tipe · {{ $period->label() }}</span></h2>
+            <h2><span>Aircraft Cleaning by Station</span><span class="kd-sub">Closed / total by type · {{ $period->label() }}</span></h2>
             <div class="kd-wrap">
                 <table class="kd-table">
                     <thead><tr><th>Station</th>@foreach($pivot['cleaning_types'] as $type)<th>{{ $type }}</th>@endforeach<th>Total</th></tr></thead>
@@ -176,10 +186,10 @@
     {{-- Day by day inside the week / month --}}
     @if($period->days() > 1 && count($pivot['days']))
         <section class="kd-panel" id="sec-days" data-kd-sec aria-label="Per hari">
-            <h2><span>Per hari</span><span class="kd-sub">closed rate dari semua station yang dipilih</span></h2>
+            <h2><span>Daily Trend &amp; Closed Rate</span><span class="kd-sub">Daily close rate across selected stations</span></h2>
             <div class="kd-wrap">
                 <table class="kd-table">
-                    <thead><tr><th>Tanggal</th>@foreach($pivot['blocks'] as $label)<th>{{ $label }}</th>@endforeach</tr></thead>
+                    <thead><tr><th>DATE</th>@foreach($pivot['blocks'] as $label)<th>{{ $label }}</th>@endforeach</tr></thead>
                     <tbody>
                         @foreach($pivot['days'] as $day => $cells)
                             <tr wire:key="dy-{{ $day }}"><td><strong>{{ \Carbon\Carbon::parse($day)->translatedFormat('D, d M') }}</strong></td>@foreach($pivot['blocks'] as $b => $label)<td>{!! $cellOf($cells[$b] ?? null) !!}</td>@endforeach</tr>
@@ -190,51 +200,51 @@
         </section>
     @endif
 
-    <div class="kd-sec" id="sec-kpi" data-kd-sec>KPI man hours per station</div>
+    <div class="kd-sec" id="sec-kpi" data-kd-sec>Station Man Hours KPI</div>
 
     {{-- Summary cards --}}
     <div class="kd-cards">
         <div class="kd-card" style="--tone: {{ $tones[$st($total['utilisation'])] }}">
-            <div class="t">Utilisasi man hours</div>
+            <div class="t">Man Hours Utilisation</div>
             <div class="v">{{ $total['utilisation'] !== null ? $num($total['utilisation'], 1).'%' : '–' }}</div>
-            <div class="s">{{ $num($total['used'], 1) }} dari {{ $num($total['capacity'], 1) }} jam</div>
+            <div class="s">{{ $num($total['used'], 1) }} / {{ $num($total['capacity'], 1) }} hrs</div>
         </div>
         <div class="kd-card" style="--tone: #60a5fa">
-            <div class="t">MP rata-rata / hari</div>
+            <div class="t">Average Daily Manpower</div>
             <div class="v">{{ $num($total['mp_avg'], 1) }}</div>
-            <div class="s">dari roster, tim {{ $teamLabel }}</div>
+            <div class="s">Active roster · {{ $teamLabel }}</div>
         </div>
         @if($showAccuracy)
             <div class="kd-card" style="--tone: {{ $tones[$st($total['accuracy'])] }}">
-                <div class="t">Document accuracy</div>
+                <div class="t">Document Accuracy</div>
                 <div class="v">{{ $total['accuracy'] !== null ? $num($total['accuracy'], 1).'%' : '–' }}</div>
-                <div class="s">CML + NSRDI tercatat di eMRO</div>
+                <div class="s">CML &amp; NSRDI recorded in eMRO</div>
             </div>
         @endif
         @if(in_array($team, ['ALL', 'CBM'], true))
             <div class="kd-card" style="--tone: {{ $tones[$st($total['lgt_cbm'])] }}">
                 <div class="t">LGT CBM</div>
                 <div class="v">{{ $total['lgt_cbm'] !== null ? $num($total['lgt_cbm'], 1).'%' : '–' }}</div>
-                <div class="s">terlaksana dari rencana</div>
+                <div class="s">Completed vs scheduled</div>
             </div>
         @endif
         @if(in_array($team, ['ALL', 'AIEC'], true))
             <div class="kd-card" style="--tone: {{ $tones[$st($total['lgt_aiec'])] }}">
                 <div class="t">LGT AIEC</div>
                 <div class="v">{{ $total['lgt_aiec'] !== null ? $num($total['lgt_aiec'], 1).'%' : '–' }}</div>
-                <div class="s">terlaksana dari rencana</div>
+                <div class="s">Completed vs scheduled</div>
             </div>
         @endif
         <div class="kd-card" style="--tone: {{ $tones[$st($total['compliance'])] }}">
-            <div class="t">Compliance harian</div>
+            <div class="t">Daily Compliance</div>
             <div class="v">{{ $total['compliance'] !== null ? $num($total['compliance'], 1).'%' : '–' }}</div>
-            <div class="s">briefing · attlist · 5R</div>
+            <div class="s">Briefing · Attlist · 5R</div>
         </div>
     </div>
 
     {{-- Pivot per station --}}
     <section class="kd-panel" aria-label="Pivot per station">
-        <h2><span>Pivot per station</span><span class="kd-sub">klik judul kolom untuk mengurutkan</span></h2>
+        <h2><span>Station Pivot Table</span><span class="kd-sub">Click column headers to sort</span></h2>
         <div class="kd-wrap">
             @if($rows->isEmpty())
                 <div class="kd-empty">Belum ada data pada periode ini.<br><span class="kd-sub">Impor roster, LGT, accuracy, dan laporan leader agar angka terisi.</span></div>
@@ -256,7 +266,7 @@
                     <tbody>
                         @foreach($rows as $r)
                             <tr wire:key="kd-{{ $r['station'] }}">
-                                <td><strong>{{ $r['station'] }}</strong>@if(! empty($r['no_mp'])) <span class="kd-sub" title="Ada pekerjaan di station ini tetapi tidak ada MP CBM di roster" style="font-weight:600;">· tanpa MP</span>@endif</td>
+                                <td><strong>{{ $r['station'] }}</strong>@if(! empty($r['no_mp'])) <span class="kd-sub" title="Ada task di station ini tetapi tidak ada MP CBM di roster" style="font-weight:600;">· tanpa MP</span>@endif</td>
                                 <td>{{ $num($r['mp_avg'], 1) }}</td>
                                 <td>{{ $num($r['capacity'], 0) }}</td>
                                 <td>{{ $num($r['used'], 1) }}</td>
@@ -291,12 +301,12 @@
 
     @if($team === 'ALL' && count($teamsData))
         <section class="kd-panel" aria-label="Ringkasan per tim">
-            <h2><span>Ringkasan per tim (roster)</span><span class="kd-sub">kapasitas dari roster, semua station yang dipilih</span></h2>
+            <h2><span>Team Roster Summary</span><span class="kd-sub">kapasitas roster seluruh station terpilih</span></h2>
             <div class="kd-wrap">
                 <table class="kd-table">
-                    <thead><tr><th>Tim</th><th>MP/hari</th><th>Kapasitas (jam)</th></tr></thead>
+                    <thead><tr><th>Team</th><th>MP/day</th><th>Capacity (hrs)</th></tr></thead>
                     <tbody>
-                        @foreach(['CBM', 'AIEC', 'PAINTING', 'IRREG', 'FINISHING'] as $t)
+                        @foreach(['CBM', 'AIEC', 'PAINTING', 'IRREG', 'SUPPORTING'] as $t)
                             @if(isset($teamsData[$t]))
                                 <tr wire:key="kt-{{ $t }}"><td><strong>{{ $teamOptions[$t] }}</strong></td><td>{{ $num($teamsData[$t]['mp_avg'], 1) }}</td><td>{{ $num($teamsData[$t]['hours'], 0) }}</td></tr>
                             @endif
@@ -310,10 +320,10 @@
     {{-- Where the hours come from, and how complete they are --}}
     @if(count($coverage))
         <section class="kd-panel" aria-label="Kelengkapan data jam">
-            <h2><span>Kelengkapan data man hours</span><span class="kd-sub">angka terpakai hanya dari catatan yang sudah berjam</span></h2>
+            <h2><span>Man Hours Data Completeness</span><span class="kd-sub">hanya dari catatan yang memiliki durasi</span></h2>
             <div class="kd-wrap">
                 <table class="kd-table">
-                    <thead><tr><th>Sumber</th><th>Catatan</th><th>Berjam</th><th>Lengkap</th></tr></thead>
+                    <thead><tr><th>Source</th><th>Records</th><th>With Hours</th><th>Coverage</th></tr></thead>
                     <tbody>
                         @foreach($coverage as $label => $c)
                             @php $pct = $c['records'] ? round($c['timed'] / $c['records'] * 100) : null; @endphp

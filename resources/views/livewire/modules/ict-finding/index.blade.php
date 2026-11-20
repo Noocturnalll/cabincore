@@ -3,10 +3,14 @@
     <div class="mod-header">
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-purple">Findings</div>
-            <div class="mod-title">ICT Findings (PI)</div>
-            <div class="mod-subtitle">Daftar temuan ICT, monitoring, dan tindak lanjutnya.</div>
+            <div class="mod-title">{{ $pageLabel }}</div>
+            <div class="mod-subtitle">Temuan ICT dan tindak lanjut.</div>
         </div>
         <div class="mod-actions">
+            <button wire:click="matchDocuments" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="matchDocuments" title="Cocokkan temuan dengan dokumen CML / NSRDI di Daily Report">
+                <span wire:loading.remove wire:target="matchDocuments">Cocokkan Dokumen</span>
+                <span wire:loading wire:target="matchDocuments"><span style="display:inline-flex;align-items:center;gap:.4rem;"><span class="cbm-spinner"></span>Mencocokkan...</span></span>
+            </button>
             <button wire:click="export" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="export">
                 <span wire:loading.remove wire:target="export">
                     <span style="display:inline-flex;align-items:center;gap:.4rem;">
@@ -25,7 +29,7 @@
 
     <div class="mod-card mod-card-accent-purple">
         <div class="cbm-tabs">
-            @foreach(['' => 'Semua', 'Open' => 'Open', 'Closed' => 'Closed'] as $value => $label)
+            @foreach(['' => 'All', 'Open' => 'Open', 'Closed' => 'Closed'] as $value => $label)
                 <button type="button" wire:click="$set('statusFilter', '{{ $value }}')" class="cbm-tab {{ $statusFilter === $value ? 'active' : '' }}">{{ $label }}</button>
             @endforeach
         </div>
@@ -41,10 +45,14 @@
                         <th>NO FINDING</th>
                         <th>OPERATOR</th>
                         <th>REG A/C</th>
+                        <th>STATION / AREA</th>
                         <th>DEFECT DESCRIPTION</th>
-                        <th>REMARKS</th>
                         <th>STATUS</th>
-                        <th style="text-align:right;">AKSI</th>
+                        <th>NO DOC</th>
+                        <th>DEFER</th>
+                        <th>CLOSED STA</th>
+                        <th>REMARKS</th>
+                        <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -55,22 +63,47 @@
                             <td>{{ $finding->no_finding }}</td>
                             <td>{{ $finding->operator ?? '-' }}</td>
                             <td><div class="mod-aircraft-name">{{ $finding->aircraft_registration }}</div></td>
+                            <td style="white-space:nowrap;">
+                                {{ $finding->station ?: '-' }}
+                                @if($finding->area_dept)
+                                    <div style="font-size:.7rem;color:var(--cbm-text-muted);">{{ $finding->area_dept }}</div>
+                                @endif
+                            </td>
                             <td><x-text-popup :text="$finding->defect_description ?? '-'" title="Defect Description" /></td>
-                            <td><x-text-popup :text="$finding->remarks ?? '-'" title="Remarks" /></td>
-                            <td>
+                            <td style="white-space:nowrap;">
                                 @if(($finding->status ?? 'Open') === 'Closed')
                                     <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>Closed</span>
                                 @else
                                     <span class="mod-badge-open"><span class="mod-badge-dot" style="background:#f87171;"></span>Open</span>
                                 @endif
+                                @if($finding->closed_date)
+                                    <div style="font-size:.7rem;color:var(--cbm-text-muted);">{{ $finding->closed_date->format('d M Y') }}</div>
+                                @elseif($finding->due_date)
+                                    <div style="font-size:.7rem;color:var(--cbm-text-muted);">Due {{ $finding->due_date->format('d M Y') }}</div>
+                                @endif
                             </td>
+                            <td style="white-space:nowrap;">
+                                @if($finding->no_doc)
+                                    <div class="mod-aircraft-name">{{ $finding->no_doc }}</div>
+                                    <div style="font-size:.7rem;color:var(--cbm-text-muted);">
+                                        {{ $finding->doc_source }} &middot; {{ $finding->doc_status }}@if($finding->closed_date_doc) &middot; {{ $finding->closed_date_doc->format('d M Y') }}@endif
+                                    </div>
+                                @elseif($finding->match_hint)
+                                    <span title="Mirip, tapi belum cukup untuk ditutup otomatis" style="font-size:.72rem;color:#f59e0b;font-weight:600;">Mirip: {{ $finding->match_hint }}</span>
+                                @else
+                                    -
+                                @endif
+                            </td>
+                            <td>{{ $finding->defer ?: '-' }}</td>
+                            <td>{{ $finding->closed_sta ?: '-' }}</td>
+                            <td><x-text-popup :text="$finding->remarks ?? '-'" title="Remarks" /></td>
                             <td style="text-align:right;">
                                 <button wire:click="editFinding({{ $finding->id }})" class="mod-btn-outline" style="padding:.25rem .625rem;font-size:.75rem;">Update</button>
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9">
+                            <td colspan="13">
                                 <div class="mod-empty">
                                     <div class="mod-empty-icon">
                                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z"/></svg>
@@ -137,7 +170,7 @@
             <div class="cbm-modal-header">
                 <div>
                     <div class="cbm-modal-title">Import ICT Findings</div>
-                    <div class="cbm-modal-subtitle">Kolom: date, no_finding, operator, aircraft_registration, defect_description, remarks, status</div>
+                    <div class="cbm-modal-subtitle">File export inspeksi (kolom dibaca dari nama header) atau format lama: date, no_finding, operator, aircraft_registration, defect_description, remarks, status</div>
                 </div>
                 <button class="cbm-modal-close" wire:click="$set('isImportModalOpen', false)" aria-label="Tutup">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>

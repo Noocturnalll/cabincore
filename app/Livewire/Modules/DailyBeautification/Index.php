@@ -13,12 +13,12 @@ class Index extends CleaningLog
 
     protected function title(): string
     {
-        return 'Daily Beautification (DBI)';
+        return 'DBI';
     }
 
     protected function subtitle(): string
     {
-        return 'Log dan laporan Daily Beautification Interior kabin pesawat';
+        return 'Log dan laporan DBI Cabin.';
     }
 
     protected function accent(): string

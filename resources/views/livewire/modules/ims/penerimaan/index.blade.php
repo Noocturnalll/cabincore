@@ -2,8 +2,8 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-green">IMS Tracker</span>
-            <h1 class="mod-title">Penerimaan Barang</h1>
-            <p class="mod-subtitle">Tambahkan stok baru ke gudang (Goods In).</p>
+            <h1 class="mod-title">Goods Receipt</h1>
+            <p class="mod-subtitle">Tambah stok baru ke gudang.</p>
         </div>
     </div>
 

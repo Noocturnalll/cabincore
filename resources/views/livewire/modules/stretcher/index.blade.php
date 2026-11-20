@@ -3,28 +3,28 @@
     <div class="mod-header">
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-blue">Cabin Equipment</div>
-            <div class="mod-title">Stretcher Tracking &amp; Management</div>
-            <div class="mod-subtitle">Pencatatan CRUD transaksi pemakaian tandu pesawat (stretcher), tracking lokasi titik akhir (end point), dan monitoring armada.</div>
+            <div class="mod-title">Stretcher Management</div>
+            <div class="mod-subtitle">Monitoring status dan pergerakan unit stretcher.</div>
         </div>
         <div class="mod-actions" style="display:flex;gap:.5rem;flex-wrap:wrap;">
-            <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" class="mod-btn-outline" style="display:inline-flex;align-items:center;gap:.4rem;" title="Download Excel dengan Pivot & Rekapitulasi">
+            <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" class="mod-btn-outline" style="display:inline-flex;align-items:center;gap:.4rem;" title="Download Excel">
                 <svg xmlns="http://www.w3.org/2000/svg" style="width:1.1rem;height:1.1rem;color:var(--cbm-green,#10b981);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
-                <span wire:loading.remove wire:target="exportExcel">Export Excel (Pivot)</span>
+                <span wire:loading.remove wire:target="exportExcel">Export Excel</span>
                 <span wire:loading wire:target="exportExcel">Mengekspor...</span>
             </button>
             <button type="button" wire:click="openCreateTransaction" class="mod-btn-primary" style="display:inline-flex;align-items:center;gap:.4rem;">
                 <svg xmlns="http://www.w3.org/2000/svg" style="width:1.1rem;height:1.1rem;" viewBox="0 0 20 20" fill="currentColor">
                     <path fill-rule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clip-rule="evenodd" />
                 </svg>
-                Catat Transaksi Stretcher
+                + Catat Transaksi
             </button>
             <button type="button" wire:click="openCreateUnit" class="mod-btn-outline" style="display:inline-flex;align-items:center;gap:.4rem;">
                 <svg xmlns="http://www.w3.org/2000/svg" style="width:1.1rem;height:1.1rem;" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
                 </svg>
-                Tambah Unit Stretcher
+                + Tambah Unit
             </button>
         </div>
     </div>
@@ -32,13 +32,13 @@
     {{-- Tabs --}}
     <div class="cbm-seg" role="tablist" style="margin-bottom:1.25rem;">
         <button type="button" wire:click="setTab('tracking')" class="cbm-seg-btn {{ $activeTab === 'tracking' ? 'active' : '' }}">
-            Status &amp; Titik Lokasi Unit ({{ $stats['total'] }})
+            Monitoring Unit ({{ $stats['total'] }})
         </button>
         <button type="button" wire:click="setTab('transactions')" class="cbm-seg-btn {{ $activeTab === 'transactions' ? 'active' : '' }}">
-            Riwayat Transaksi &amp; Penerbangan ({{ $transactions->total() }})
+            Riwayat Transaksi ({{ $transactions->total() }})
         </button>
         <button type="button" wire:click="setTab('units')" class="cbm-seg-btn {{ $activeTab === 'units' ? 'active' : '' }}">
-            Master Data Unit Stretcher
+            Master Unit
         </button>
     </div>
 
@@ -47,22 +47,22 @@
     {{-- Summary Cards --}}
     <div class="mod-stats" style="margin-bottom:1.5rem;">
         <div class="mod-stat">
-            <div class="mod-stat-label">Total Unit Stretcher</div>
+            <div class="mod-stat-label">Total Unit</div>
             <div class="mod-stat-value">{{ $stats['total'] }}</div>
-            <div class="mod-stat-sub">seluruh armada kabin</div>
+            <div class="mod-stat-sub">Unit terdaftar</div>
         </div>
         <div class="mod-stat">
-            <div class="mod-stat-label">Tersedia (Ready)</div>
+            <div class="mod-stat-label">Available</div>
             <div class="mod-stat-value" style="color:var(--cbm-green,#10b981);">{{ $stats['available'] }}</div>
-            <div class="mod-stat-sub">siap dipasang di pesawat</div>
+            <div class="mod-stat-sub">Siap pakai</div>
         </div>
         <div class="mod-stat">
-            <div class="mod-stat-label">Sedang Digunakan</div>
+            <div class="mod-stat-label">In Use</div>
             <div class="mod-stat-value" style="color:var(--cbm-blue,#3b82f6);">{{ $stats['in_use'] }}</div>
-            <div class="mod-stat-sub">dalam penerbangan / terpasang</div>
+            <div class="mod-stat-sub">Terpasang / on flight</div>
         </div>
         <div class="mod-stat">
-            <div class="mod-stat-label">Sebaran Stasiun Aktif</div>
+            <div class="mod-stat-label">Active Station</div>
             <div class="mod-stat-value" style="font-size:1.15rem;display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;">
                 @foreach($stats['station_counts'] as $stn => $cnt)
                     <span style="background:var(--cbm-card-bg);border:1px solid var(--cbm-card-border);padding:.15rem .5rem;border-radius:.4rem;font-size:.8rem;font-weight:700;">
@@ -70,7 +70,7 @@
                     </span>
                 @endforeach
             </div>
-            <div class="mod-stat-sub">titik lokasi terakhir</div>
+            <div class="mod-stat-sub">Sebaran station</div>
         </div>
     </div>
 
@@ -103,49 +103,56 @@
                             </span>
                         </div>
 
-                        {{-- Current Location Badge (End Point) --}}
-                        <div style="background:rgba(59,130,246,0.08);border:1px dashed rgba(59,130,246,0.3);border-radius:.6rem;padding:.65rem .85rem;margin:.75rem 0;display:flex;align-items:center;justify-content:space-between;">
+                        {{-- Current Location Badge --}}
+                        <div style="background:rgba(59,130,246,0.08);border:1px dashed rgba(59,130,246,0.3);border-radius:.6rem;padding:.75rem .95rem;margin:.75rem 0;display:flex;align-items:center;justify-content:space-between;">
                             <div>
-                                <div style="font-size:.7rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;">Titik Lokasi Saat Ini (End Point)</div>
-                                <div style="font-size:1.25rem;font-weight:900;color:var(--cbm-blue);display:flex;align-items:center;gap:.35rem;">
-                                    <span>📍</span> {{ $s->current_station }}
+                                <div style="font-size:.7rem;font-weight:800;color:var(--cbm-text-muted);text-transform:uppercase;letter-spacing:0.04em;">Current Station</div>
+                                <div style="font-size:1.3rem;font-weight:900;color:var(--cbm-blue);display:flex;align-items:center;gap:.35rem;">
+                                    {{ $s->current_station }}
                                 </div>
                             </div>
                             <div style="text-align:right;">
-                                <div style="font-size:.7rem;color:var(--cbm-text-muted);">Tipe Pesawat</div>
-                                <div style="font-size:.85rem;font-weight:700;color:var(--cbm-text);">{{ $s->aircraft_type ?: 'All Fleet' }}</div>
+                                <div style="font-size:.7rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;letter-spacing:0.04em;">A/C Type</div>
+                                <div style="font-size:.9rem;font-weight:800;color:var(--cbm-text);">{{ $s->aircraft_type ?: 'All Fleet' }}</div>
                             </div>
                         </div>
 
                         {{-- Latest Movement / Flight --}}
-                        <div style="font-size:.8rem;color:var(--cbm-text-muted);line-height:1.45;border-top:1px solid var(--cbm-card-border);padding-top:.65rem;">
+                        <div style="font-size:.8rem;color:var(--cbm-text-muted);line-height:1.5;border-top:1px solid var(--cbm-card-border);padding-top:.75rem;">
                             @if($latest)
-                                <div style="font-weight:700;color:var(--cbm-text);margin-bottom:.2rem;">
-                                    Penerbangan Terakhir:
+                                <div style="font-weight:800;color:var(--cbm-text);margin-bottom:.25rem;font-size:.8125rem;">
+                                    Last Flight:
                                 </div>
                                 <div><strong>{{ $latest->flight_number }}</strong> ({{ $latest->aircraft_registration }}) &bull; {{ $latest->route }}</div>
-                                <div>Pasien: <span style="color:var(--cbm-text);font-weight:600;">{{ $latest->passenger_name }}</span></div>
-                                <div style="font-size:.72rem;margin-top:.2rem;">{{ \Carbon\Carbon::parse($latest->date)->format('d M Y') }}</div>
+                                <div>Pax: <span style="color:var(--cbm-text);font-weight:700;">{{ $latest->passenger_name }}</span></div>
+                                @if($latest->pob_unit > 0)
+                                    <div style="font-size:.75rem;color:var(--cbm-blue);font-weight:800;margin-top:.2rem;">
+                                        POB 10 lbs: {{ $latest->pob_unit }} Unit
+                                    </div>
+                                @endif
+                                <div style="font-size:.72rem;margin-top:.25rem;color:var(--cbm-text-sub);">{{ \Carbon\Carbon::parse($latest->date)->format('d M Y') }}</div>
                             @else
-                                <div style="font-style:italic;">Belum ada riwayat pergerakan penerbangan.</div>
+                                <div style="font-style:italic;color:var(--cbm-text-muted);">Belum ada riwayat flight.</div>
                             @endif
                         </div>
                     </div>
 
                     {{-- Card Action --}}
-                    <div style="display:flex;gap:.5rem;border-top:1px solid var(--cbm-card-border);padding-top:.75rem;">
-                        <button type="button" wire:click="openCreateTransaction({{ $s->id }})" class="mod-btn-primary" style="flex:1;justify-content:center;padding:.45rem .75rem;font-size:.8rem;">
-                            🛫 Catat Terbang Baru
+                    <div style="display:flex;gap:.5rem;border-top:1px solid var(--cbm-card-border);padding-top:.85rem;align-items:center;">
+                        <button type="button" wire:click="openCreateTransaction({{ $s->id }})" class="mod-btn-primary" style="flex:1;justify-content:center;padding:.5rem .85rem;font-size:.8125rem;border-radius:.6rem;font-weight:700;">
+                            Catat Transaksi
                         </button>
-                        <button type="button" wire:click="openEditUnit({{ $s->id }})" class="mod-btn-outline" style="padding:.45rem .65rem;font-size:.8rem;" title="Edit Unit">
-                            ⚙️
+                        <button type="button" wire:click="openEditUnit({{ $s->id }})" class="mod-btn-outline" style="width:2.35rem;height:2.35rem;min-width:2.35rem;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:.6rem;flex-shrink:0;" title="Edit Unit">
+                            <svg xmlns="http://www.w3.org/2000/svg" style="width:1.05rem;height:1.05rem;color:var(--cbm-text-muted);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                            </svg>
                         </button>
                     </div>
                 </div>
             @empty
                 <div class="mod-empty" style="grid-column:1/-1;">
-                    <div class="mod-empty-title">Belum ada unit stretcher</div>
-                    <div class="mod-empty-sub">Klik "Tambah Unit Stretcher" untuk mendaftarkan tandu baru.</div>
+                    <div class="mod-empty-title">Belum ada data unit</div>
+                    <div class="mod-empty-sub">Klik "+ Tambah Unit" untuk mendaftarkan unit baru.</div>
                 </div>
             @endforelse
         </div>
@@ -156,23 +163,23 @@
         <div class="mod-card mod-card-accent-blue" style="margin-top:1.5rem;">
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1rem;">
                 <h3 style="font-size:1.1rem;font-weight:800;color:var(--cbm-text);">
-                    Data Transaksi &amp; Pergerakan Stretcher
+                    Riwayat Transaksi &amp; Pergerakan
                 </h3>
             </div>
 
             {{-- Filter Bar --}}
             <div style="display:flex;flex-wrap:wrap;gap:.65rem;align-items:center;margin-bottom:1rem;background:var(--cbm-nav-hover);padding:.75rem 1rem;border-radius:.65rem;">
                 <div style="flex:1;min-width:14rem;">
-                    <input type="search" wire:model.live.debounce.250ms="search" placeholder="Cari pesawat, flight no, penumpang, rute..." class="mod-search-input mod-input-plain" style="width:100%;text-align:left;">
+                    <input type="search" wire:model.live.debounce.250ms="search" placeholder="Cari A/C reg, flight no, pax, route..." class="mod-search-input mod-input-plain" style="width:100%;text-align:left;">
                 </div>
                 <select wire:model.live="stretcherFilter" class="mod-select" style="min-width:10rem;">
-                    <option value="">Semua Stretcher</option>
+                    <option value="">Semua Unit</option>
                     @foreach($stretchers as $st)
                         <option value="{{ $st->id }}">{{ $st->code }} - {{ $st->name }}</option>
                     @endforeach
                 </select>
                 <select wire:model.live="stationFilter" class="mod-select" style="min-width:9rem;">
-                    <option value="">Semua Stasiun</option>
+                    <option value="">Semua Station</option>
                     @foreach($commonStations as $cs)
                         <option value="{{ $cs }}">{{ $cs }}</option>
                     @endforeach
@@ -191,12 +198,13 @@
                     <thead>
                         <tr>
                             <th>TANGGAL</th>
-                            <th>STRETCHER</th>
-                            <th>PESAWAT (REG)</th>
+                            <th>UNIT</th>
+                            <th>A/C REG</th>
                             <th>FLIGHT NO</th>
-                            <th>RUTE (ORIGIN &rarr; END POINT)</th>
-                            <th>PENUMPANG (PASIEN)</th>
-                            <th>KONDISI / MEDIS</th>
+                            <th>RUTE</th>
+                            <th>POB 10 LBS</th>
+                            <th>PASIEN / PENUMPANG</th>
+                            <th>KETERANGAN / MEDIS</th>
                             <th>STATUS</th>
                             <th style="text-align:right;">AKSI</th>
                         </tr>
@@ -223,8 +231,17 @@
                                     <div style="display:inline-flex;align-items:center;gap:.35rem;font-weight:800;">
                                         <span style="background:rgba(59,130,246,0.12);color:var(--cbm-blue);padding:.15rem .45rem;border-radius:.3rem;">{{ $t->origin_station }}</span>
                                         <span style="color:var(--cbm-text-muted);">&rarr;</span>
-                                        <span style="background:rgba(16,185,129,0.15);color:var(--cbm-green,#10b981);padding:.15rem .45rem;border-radius:.3rem;" title="Titik Akhir (End Point)">📍 {{ $t->destination_station }}</span>
+                                        <span style="background:rgba(16,185,129,0.15);color:var(--cbm-green,#10b981);padding:.15rem .45rem;border-radius:.3rem;" title="Destination">{{ $t->destination_station }}</span>
                                     </div>
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    @if($t->pob_unit > 0)
+                                        <span style="display:inline-flex;align-items:center;gap:.25rem;background:rgba(59,130,246,0.12);color:var(--cbm-blue);font-weight:800;font-size:.78rem;padding:.15rem .5rem;border-radius:.35rem;">
+                                            {{ $t->pob_unit }} Unit
+                                        </span>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted);font-size:.75rem;">-</span>
+                                    @endif
                                 </td>
                                 <td>
                                     <strong style="color:var(--cbm-text);font-size:.875rem;">{{ $t->passenger_name }}</strong>
@@ -235,14 +252,14 @@
                                 <td>
                                     @if($t->status === 'REQUESTED')
                                         <span class="mod-badge-progress" style="background:rgba(139,92,246,0.15);color:#8b5cf6;border-color:rgba(139,92,246,0.3);">
-                                            <span class="mod-badge-dot" style="background:#8b5cf6;"></span> Req Stretcher
+                                            <span class="mod-badge-dot" style="background:#8b5cf6;"></span> Requested
                                         </span>
                                     @elseif($t->status === 'COMPLETED')
-                                        <span class="mod-badge-closed">Tiba / Selesai</span>
+                                        <span class="mod-badge-closed">Completed</span>
                                     @elseif($t->status === 'IN_TRANSIT')
-                                        <span class="mod-badge-progress">Dalam Penerbangan</span>
+                                        <span class="mod-badge-progress">In Transit</span>
                                     @else
-                                        <span class="mod-badge-open">Batal</span>
+                                        <span class="mod-badge-open">Cancelled</span>
                                     @endif
                                 </td>
                                 <td style="text-align:right;white-space:nowrap;">
@@ -258,10 +275,10 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="9">
+                                <td colspan="10">
                                     <div class="mod-empty">
-                                        <div class="mod-empty-title">Belum ada transaksi pergerakan stretcher</div>
-                                        <div class="mod-empty-sub">Klik tombol "Catat Transaksi Stretcher" untuk menambah pemakaian baru.</div>
+                                        <div class="mod-empty-title">Belum ada data transaksi</div>
+                                        <div class="mod-empty-sub">Klik "+ Catat Transaksi" untuk menambah pergerakan baru.</div>
                                     </div>
                                 </td>
                             </tr>
@@ -283,11 +300,11 @@
         <div class="mod-card mod-card-accent-blue" style="margin-top:1.5rem;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:1rem;">
                 <div>
-                    <h3 style="font-size:1.1rem;font-weight:800;color:var(--cbm-text);">Daftar Master Unit Stretcher</h3>
-                    <div style="font-size:.8rem;color:var(--cbm-text-muted);">Kelola unit fisik stretcher, nomor seri, dan penempatan station awal.</div>
+                    <h3 style="font-size:1.1rem;font-weight:800;color:var(--cbm-text);">Master Unit Stretcher</h3>
+                    <div style="font-size:.8rem;color:var(--cbm-text-muted);">Data master unit stretcher dan penempatan awal.</div>
                 </div>
                 <button type="button" wire:click="openCreateUnit" class="mod-btn-primary" style="font-size:.825rem;padding:.45rem .85rem;">
-                    + Tambah Unit Stretcher
+                    + Tambah Unit
                 </button>
             </div>
 
@@ -297,9 +314,9 @@
                         <tr>
                             <th>KODE</th>
                             <th>NAMA UNIT</th>
-                            <th>TIPE PESAWAT</th>
+                            <th>TIPE ARMADA</th>
                             <th>PART &amp; SERIAL NUMBER</th>
-                            <th>LOKASI TERKINI (END POINT)</th>
+                            <th>LOKASI SAAT INI</th>
                             <th>KONDISI</th>
                             <th>STATUS</th>
                             <th style="text-align:right;">AKSI</th>
@@ -324,7 +341,7 @@
                                 </td>
                                 <td>
                                     <span style="background:rgba(59,130,246,0.12);color:var(--cbm-blue);font-weight:800;padding:.2rem .6rem;border-radius:.4rem;display:inline-flex;align-items:center;gap:.25rem;">
-                                        📍 {{ $st->current_station }}
+                                        {{ $st->current_station }}
                                     </span>
                                 </td>
                                 <td>
@@ -359,7 +376,7 @@
                         @empty
                             <tr>
                                 <td colspan="8">
-                                    <div class="mod-empty"><div class="mod-empty-title">Belum ada unit stretcher</div></div>
+                                    <div class="mod-empty"><div class="mod-empty-title">Belum ada data unit</div></div>
                                 </td>
                             </tr>
                         @endforelse
@@ -376,11 +393,8 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;border-bottom:1px solid var(--cbm-card-border);padding-bottom:.85rem;">
                     <div>
                         <h3 style="font-size:1.15rem;font-weight:800;color:var(--cbm-text);">
-                            {{ $editingTransactionId ? 'Edit Transaksi Stretcher' : 'Catat Pemakaian & Pergerakan Stretcher' }}
+                            {{ $editingTransactionId ? 'Edit Transaksi' : 'Catat Transaksi' }}
                         </h3>
-                        <p style="font-size:.78rem;color:var(--cbm-text-muted);margin-top:.2rem;">
-                            Stretcher akan otomatis terlacak titik posisinya di stasiun tujuan (End Point).
-                        </p>
                     </div>
                     <button type="button" wire:click="closeTransactionModal" style="background:transparent;border:none;font-size:1.5rem;cursor:pointer;color:var(--cbm-text-muted);">&times;</button>
                 </div>
@@ -389,7 +403,7 @@
                     {{-- Row: Stretcher & Tanggal --}}
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:.85rem;">
                         <div>
-                            <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Pilih Unit Stretcher: *</label>
+                            <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Unit Stretcher: *</label>
                             <select wire:model.live="stretcher_id" class="mod-select" style="width:100%;margin-top:.3rem;">
                                 <option value="">-- Pilih Unit --</option>
                                 @foreach($stretchers as $s)
@@ -405,75 +419,82 @@
                         </div>
                     </div>
 
-                    {{-- Row: Pesawat & Flight Number --}}
+                    {{-- Row: A/C Reg & Flight Number --}}
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:.85rem;">
                         <div>
-                            <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Pesawat (A/C Reg): *</label>
-                            <input type="text" wire:model="aircraft_registration" placeholder="Misal: PK-LGF / PK-BTI" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;text-transform:uppercase;">
+                            <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">A/C Reg: *</label>
+                            <input type="text" wire:model="aircraft_registration" placeholder="PK-LGF" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;text-transform:uppercase;">
                             @error('aircraft_registration') <span class="mod-field-error">{{ $message }}</span> @enderror
                         </div>
                         <div>
                             <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">No. Penerbangan: *</label>
-                            <input type="text" wire:model="flight_number" placeholder="Misal: JT-380 / ID-6812" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;text-transform:uppercase;">
+                            <input type="text" wire:model="flight_number" placeholder="JT-380" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;text-transform:uppercase;">
                             @error('flight_number') <span class="mod-field-error">{{ $message }}</span> @enderror
                         </div>
                     </div>
 
-                    {{-- Row: Origin & Destination (End Point) --}}
+                    {{-- Row: Origin & Destination --}}
                     <div style="background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.2);border-radius:.65rem;padding:.85rem;display:grid;grid-template-columns:1fr auto 1fr;gap:.65rem;align-items:center;">
                         <div>
-                            <label style="font-size:.75rem;font-weight:700;color:var(--cbm-text);">Titik Awal (Origin Station): *</label>
+                            <label style="font-size:.75rem;font-weight:700;color:var(--cbm-text);">Origin Station: *</label>
                             <input type="text" wire:model.live="origin_station" placeholder="CGK" class="mod-search-input mod-input-plain" style="width:100%;text-align:center;font-weight:800;margin-top:.25rem;text-transform:uppercase;">
                             @error('origin_station') <span class="mod-field-error">{{ $message }}</span> @enderror
                         </div>
                         <div style="font-size:1.2rem;color:var(--cbm-blue);font-weight:900;padding-top:.85rem;">&rarr;</div>
                         <div>
-                            <label style="font-size:.75rem;font-weight:700;color:var(--cbm-text);">Titik Akhir (End Point Tujuan): *</label>
+                            <label style="font-size:.75rem;font-weight:700;color:var(--cbm-text);">Destination Station: *</label>
                             <input type="text" wire:model.live="destination_station" placeholder="KNO" class="mod-search-input mod-input-plain" style="width:100%;text-align:center;font-weight:800;color:var(--cbm-green,#10b981);margin-top:.25rem;text-transform:uppercase;">
                             @error('destination_station') <span class="mod-field-error">{{ $message }}</span> @enderror
                         </div>
                     </div>
 
-                    {{-- Row: Rute Generated --}}
-                    <div>
-                        <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Rute Penerbangan:</label>
-                        <input type="text" wire:model="route" placeholder="CGK - KNO" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;text-transform:uppercase;font-weight:700;">
-                        @error('route') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    {{-- Row: Rute & POB 10 lbs --}}
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.85rem;">
+                        <div>
+                            <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Rute Penerbangan:</label>
+                            <input type="text" wire:model="route" placeholder="CGK - KNO" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;text-transform:uppercase;font-weight:700;">
+                            @error('route') <span class="mod-field-error">{{ $message }}</span> @enderror
+                        </div>
+                        <div>
+                            <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">POB 10 lbs (Unit):</label>
+                            <input type="number" wire:model="pob_unit" min="0" max="20" placeholder="0" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;">
+                            @error('pob_unit') <span class="mod-field-error">{{ $message }}</span> @enderror
+                        </div>
                     </div>
 
                     {{-- Row: Penumpang / Pasien --}}
                     <div>
-                        <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Nama Penumpang / Pasien (Siapa yang naik): *</label>
-                        <input type="text" wire:model="passenger_name" placeholder="Misal: Budi Santoso / Siti Rahma" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;">
+                        <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Nama Penumpang / Pasien: *</label>
+                        <input type="text" wire:model="passenger_name" placeholder="Nama penumpang / pasien" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;">
                         @error('passenger_name') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>
 
                     {{-- Row: Kondisi / Catatan Medis --}}
                     <div>
                         <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Kondisi Medis / Catatan Khusus:</label>
-                        <input type="text" wire:model="medical_notes" placeholder="Misal: Medevac Stroke, butuh oksigen, didampingi dr. Agus" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;">
+                        <input type="text" wire:model="medical_notes" placeholder="Catatan kondisi medis / kebutuhan khusus" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;">
                     </div>
 
                     {{-- Row: PIC & Status --}}
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:.85rem;">
                         <div>
-                            <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Petugas / PIC CBM:</label>
+                            <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">PIC / Teknisi:</label>
                             <input type="text" wire:model="pic_name" placeholder="Nama teknisi" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;">
                         </div>
                         <div>
-                            <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Status Pergerakan:</label>
+                            <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Status:</label>
                             <select wire:model="status" class="mod-select" style="width:100%;margin-top:.3rem;">
-                                <option value="REQUESTED">REQUESTED (Permintaan / Booking Stretcher)</option>
-                                <option value="IN_TRANSIT">IN_TRANSIT (Dalam Penerbangan / Onboard)</option>
-                                <option value="COMPLETED">COMPLETED (Tiba / Selesai - Standby di End Point)</option>
-                                <option value="CANCELLED">CANCELLED (Dibatalkan)</option>
+                                <option value="REQUESTED">REQUESTED</option>
+                                <option value="IN_TRANSIT">IN TRANSIT</option>
+                                <option value="COMPLETED">COMPLETED</option>
+                                <option value="CANCELLED">CANCELLED</option>
                             </select>
                         </div>
                     </div>
 
                     <div>
-                        <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Keterangan Tambahan / Nomor Baris Seat:</label>
-                        <textarea wire:model="notes" rows="2" placeholder="Misal: Terpasang di seat 28-30 ABC. Bracket aman." class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;resize:vertical;"></textarea>
+                        <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Keterangan / Seat:</label>
+                        <textarea wire:model="notes" rows="2" placeholder="Nomor baris seat / catatan tambahan" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;resize:vertical;"></textarea>
                     </div>
 
                     {{-- Actions --}}
@@ -497,7 +518,7 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;border-bottom:1px solid var(--cbm-card-border);padding-bottom:.85rem;">
                     <div>
                         <h3 style="font-size:1.15rem;font-weight:800;color:var(--cbm-text);">
-                            {{ $editingUnitId ? 'Edit Unit Stretcher' : 'Tambah Unit Stretcher Baru' }}
+                            {{ $editingUnitId ? 'Edit Unit' : 'Tambah Unit Baru' }}
                         </h3>
                     </div>
                     <button type="button" wire:click="closeUnitModal" style="background:transparent;border:none;font-size:1.5rem;cursor:pointer;color:var(--cbm-text-muted);">&times;</button>
@@ -517,8 +538,8 @@
                     </div>
 
                     <div>
-                        <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Nama Stretcher: *</label>
-                        <input type="text" wire:model="unit_name" placeholder="Misal: Stretcher Boeing 737 Unit 1" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;">
+                        <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Nama Unit: *</label>
+                        <input type="text" wire:model="unit_name" placeholder="Stretcher B737 Unit 1" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;">
                         @error('unit_name') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>
 
@@ -535,7 +556,7 @@
 
                     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.75rem;">
                         <div>
-                            <label style="font-size:.75rem;font-weight:700;color:var(--cbm-text);">Lokasi / Station: *</label>
+                            <label style="font-size:.75rem;font-weight:700;color:var(--cbm-text);">Lokasi Saat Ini: *</label>
                             <input type="text" wire:model="unit_current_station" placeholder="CGK" class="mod-search-input mod-input-plain" style="width:100%;text-align:center;font-weight:800;margin-top:.3rem;text-transform:uppercase;">
                             @error('unit_current_station') <span class="mod-field-error">{{ $message }}</span> @enderror
                         </div>

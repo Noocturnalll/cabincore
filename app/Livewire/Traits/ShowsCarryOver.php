@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Traits;
 
+use App\Models\CbmStation;
 use App\Services\Dja\DjaPersister;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -12,22 +13,20 @@ use Illuminate\Database\Eloquent\Builder;
  */
 trait ShowsCarryOver
 {
-    /** Add "unfinished logs of earlier days" as an OR branch of the given group. */
-    protected function addCarryOver(Builder $group, string $activeDate, string $unplannedDateSql): void
+    /** Add "unfinished planned logs of earlier days" as an OR branch of the given group. */
+    protected function addCarryOver(Builder $group, string $activeDate, string $unplannedDateSql = ''): void
     {
-        $group->orWhere(function (Builder $c) use ($activeDate, $unplannedDateSql) {
+        $group->orWhere(function (Builder $c) use ($activeDate) {
             $c->where('is_submitted', false)
                 ->where('status', '!=', 'Closed')
-                ->where(function (Builder $d) use ($activeDate, $unplannedDateSql) {
-                    $d->whereHas('dailyJobAssignment', fn ($x) => $x->whereDate('date', '<', $activeDate))
-                        ->orWhere(fn (Builder $u) => $u->whereNull('dja_id')->whereRaw("{$unplannedDateSql} < ?", [$activeDate]));
-                });
+                ->whereHas('dailyJobAssignment', fn ($x) => $x->whereDate('date', '<', $activeDate));
         });
     }
 
-    protected function carryOverCount(string $model, string $unplannedDateSql): int
+    protected function carryOverCount(string $model, string $unplannedDateSql = ''): int
     {
         $query = $model::query();
+        CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
         $query->where(fn (Builder $q) => $this->addCarryOver($q, DjaPersister::activeDate(), $unplannedDateSql));
 
         return $query->count();

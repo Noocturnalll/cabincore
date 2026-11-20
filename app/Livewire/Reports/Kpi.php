@@ -3,6 +3,7 @@
 namespace App\Livewire\Reports;
 
 use App\Services\Kpi\ManHourService;
+use App\Services\Kpi\NsrdiPivotService;
 use App\Services\Kpi\ReportPeriod;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -48,11 +49,32 @@ class Kpi extends Component
             'Aircraft Cleaning' => ['aircraft_cleanings', 'date'],
         ];
 
+        $allowedStations = NsrdiPivotService::masterStations();
         $rows = [];
         foreach ($tables as $label => [$table, $col]) {
-            $base = DB::table($table)->whereBetween($col, [$from, $to]);
-            $total = (clone $base)->count();
-            $closed = (clone $base)->whereIn('status', ['Closed', 'Selesai'])->count();
+            if (in_array($table, ['wo_logs', 'dmi_logs', 'nsrdi_logs'], true)) {
+                $staExpr = "UPPER(COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), NULLIF(TRIM(d.station), '')))";
+                $base = DB::table($table)
+                    ->leftJoin('daily_job_assignments as d', 'd.id', '=', "{$table}.dja_id")
+                    ->whereBetween("{$table}.{$col}", [$from, $to])
+                    ->where(function ($q) use ($table) {
+                        $q->whereNull("{$table}.hold_reason_category")
+                            ->orWhereRaw("UPPER(TRIM({$table}.hold_reason_category)) <> 'IRR'");
+                    })
+                    ->when($table !== 'dmi_logs', function ($q) use ($table) {
+                        $q->where(function ($sq) use ($table) {
+                            $sq->whereNull("{$table}.code_open")
+                                ->orWhereRaw("UPPER(TRIM({$table}.code_open)) <> 'IRR'");
+                        });
+                    })
+                    ->whereIn(DB::raw($staExpr), $allowedStations);
+                $total = (clone $base)->count();
+                $closed = (clone $base)->whereIn("{$table}.status", ['Closed', 'Selesai'])->count();
+            } else {
+                $base = DB::table($table)->whereBetween($col, [$from, $to]);
+                $total = (clone $base)->count();
+                $closed = (clone $base)->whereIn('status', ['Closed', 'Selesai'])->count();
+            }
             $rows[] = ['label' => $label, 'total' => $total, 'closed' => $closed, 'open' => $total - $closed, 'rate' => $total ? round($closed / $total * 100) : null];
         }
 

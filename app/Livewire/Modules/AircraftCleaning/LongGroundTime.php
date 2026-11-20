@@ -11,11 +11,11 @@ class LongGroundTime extends CleaningLog
 
     protected function title(): string
     {
-        return 'Long Ground Time (LGT)';
+        return 'LGT Cleaning';
     }
 
     protected function subtitle(): string
     {
-        return 'Log dan laporan pembersihan pesawat saat Long Ground Time';
+        return 'Log dan laporan cleaning saat Long Ground Time.';
     }
 }

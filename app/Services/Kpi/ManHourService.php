@@ -75,23 +75,28 @@ class ManHourService
             'cml' => ['CML', 'cml_logs', 'date'],
         ];
         foreach ($logs as $key => [$label, $table, $dateColumn]) {
-            $base = DB::table($table)->whereDate($dateColumn, '>=', $from)->whereDate($dateColumn, '<=', $to);
-            $timed = (clone $base)->where('man_hour', '>', 0)->count();
+            $row = DB::table($table)->whereDate($dateColumn, '>=', $from)->whereDate($dateColumn, '<=', $to)
+                ->selectRaw('COUNT(*) AS records, SUM(CASE WHEN man_hour > 0 THEN 1 ELSE 0 END) AS timed, SUM(man_hour) AS hours')
+                ->first();
+            $timed = (int) ($row->timed ?? 0);
             $result[$key] = [
                 'label' => $label,
-                'hours' => $timed ? round((float) (clone $base)->sum('man_hour'), 1) : null,
-                'records' => (clone $base)->count(),
+                'hours' => $timed ? round((float) $row->hours, 1) : null,
+                'records' => (int) ($row->records ?? 0),
                 'timed' => $timed,
             ];
         }
 
         // Aircraft cleaning has no man power yet: its working time (finish - start) is counted
         $cleaning = DB::table('aircraft_cleanings')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to);
+        $counts = (clone $cleaning)
+            ->selectRaw('COUNT(*) AS records, SUM(CASE WHEN start_at IS NOT NULL AND end_at IS NOT NULL AND end_at > start_at THEN 1 ELSE 0 END) AS timed')
+            ->first();
         $result['cleaning'] = [
             'label' => 'Aircraft Cleaning',
             'hours' => round($this->durationHours(clone $cleaning), 1),
-            'records' => (clone $cleaning)->count(),
-            'timed' => (clone $cleaning)->whereNotNull('start_at')->whereNotNull('end_at')->whereColumn('end_at', '>', 'start_at')->count(),
+            'records' => (int) ($counts->records ?? 0),
+            'timed' => (int) ($counts->timed ?? 0),
         ];
 
         return $result;
@@ -101,13 +106,13 @@ class ManHourService
     private function durationHours($query): float
     {
         $seconds = 0;
-        $query->whereNotNull('start_at')->whereNotNull('end_at')->select('start_at', 'end_at')
-            ->orderBy('start_at')->each(function ($row) use (&$seconds) {
-                $diff = strtotime($row->end_at) - strtotime($row->start_at);
-                if ($diff > 0) {
-                    $seconds += $diff;
-                }
-            });
+        // one streamed query (chunking with OFFSET re-scans the table for every chunk)
+        foreach ($query->whereNotNull('start_at')->whereNotNull('end_at')->select('start_at', 'end_at')->cursor() as $row) {
+            $diff = strtotime($row->end_at) - strtotime($row->start_at);
+            if ($diff > 0) {
+                $seconds += $diff;
+            }
+        }
 
         return $seconds / 3600;
     }

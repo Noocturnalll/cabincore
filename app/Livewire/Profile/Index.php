@@ -3,7 +3,10 @@
 namespace App\Livewire\Profile;
 
 use App\Models\AuditLog;
+use App\Models\CbmStation;
+use App\Models\Employee;
 use App\Notifications\SystemNotification;
+use App\Services\Auth\RbacTierService;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Component;
 
@@ -52,6 +55,18 @@ class Index extends Component
 
     public function render()
     {
+        $user = auth()->user();
+        $activeTier = RbacTierService::activeTierFor($user);
+        $isViewOnly = RbacTierService::isViewOnly($user);
+        $allowedStations = CbmStation::hrStationsForUser($user);
+
+        $staEmployeesQuery = Employee::query()->with(['division:id,name', 'position:id,name'])->orderBy('name');
+        if ($allowedStations !== null) {
+            $staEmployeesQuery->whereIn('station', $allowedStations);
+        } elseif (! empty($user->station)) {
+            $staEmployeesQuery->where('station', strtoupper(trim((string) $user->station)));
+        }
+
         // Dummy data for Personal Audit Trail
         $auditLogs = [
             ['id' => 1, 'action' => 'Melakukan login ke sistem', 'created_at' => now()->subMinutes(5)],
@@ -60,7 +75,11 @@ class Index extends Component
         ];
 
         return view('livewire.profile.index', [
-            'user' => auth()->user(),
+            'user' => $user,
+            'activeTier' => $activeTier,
+            'isViewOnly' => $isViewOnly,
+            'allowedStations' => $allowedStations,
+            'staProfiles' => $staEmployeesQuery->limit(50)->get(),
             'auditLogs' => $auditLogs,
         ])->layout('components.layouts.app', ['title' => 'Profil Saya']);
     }

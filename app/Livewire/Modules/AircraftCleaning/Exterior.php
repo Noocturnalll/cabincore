@@ -11,12 +11,12 @@ class Exterior extends CleaningLog
 
     protected function title(): string
     {
-        return 'Exterior Cleaning (DCE)';
+        return 'DCE Exterior Cleaning';
     }
 
     protected function subtitle(): string
     {
-        return 'Log dan laporan Deep Cleaning Exterior pesawat';
+        return 'Log dan laporan DCE.';
     }
 
     protected function teamLabel(): string

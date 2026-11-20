@@ -185,9 +185,9 @@ class Index extends Component
             'aiec_status' => ['required', Rule::in(self::STATUSES)],
             'reason' => [($this->cbm_status === 'CANCEL' || $this->aiec_status === 'CANCEL') ? 'required' : 'nullable', 'string', 'max:250'],
         ], [
-            'cbm_action.required_without' => 'Isi pekerjaan CBM atau pekerjaan AIEC.',
+            'cbm_action.required_without' => 'Isi task CBM atau task AIEC.',
             'form_station.in' => 'Anda hanya dapat mengelola LGT di station Anda sendiri.',
-            'reason.required' => 'Alasan wajib diisi bila ada pekerjaan yang dibatalkan.',
+            'reason.required' => 'Alasan wajib diisi bila ada task yang dibatalkan.',
         ], ['form_date' => 'tanggal', 'form_station' => 'station', 'aircraft_registration' => 'registrasi pesawat', 'sta_time' => 'jam STA', 'std_time' => 'jam STD']);
 
         $aoc = app(AocResolver::class)->resolve($this->aircraft_registration)?->name;
@@ -211,7 +211,7 @@ class Index extends Component
             $record = LgtRecord::create($data + ['drafted_by' => $u->id] + (! $isDraft ? ['filled_by' => $u->id, 'filled_at' => now()] : []));
             if ($isDraft) {
                 $minutes = self::groundMinutes($record->sta_time, $record->std_time);
-                $msg = "{$record->aircraft_registration} di {$record->station} tgl {$record->work_date->format('d M')}".($minutes !== null ? ' · ground time '.intdiv($minutes, 60).'j '.($minutes % 60).'m' : '').'. Isi pekerjaan action taken / reason.';
+                $msg = "{$record->aircraft_registration} di {$record->station} tgl {$record->work_date->format('d M')}".($minutes !== null ? ' · ground time '.intdiv($minutes, 60).'j '.($minutes % 60).'m' : '').'. Isi task action taken / reason.';
                 app(ImsNotifier::class)->toRole(RoleHelper::PIC_FINISHING, 'LGT baru perlu diisi', $msg, 'warning');
                 app(ImsNotifier::class)->toRole(RoleHelper::PIC_SUPPORTING, 'LGT baru perlu diisi', $msg, 'warning');
             }

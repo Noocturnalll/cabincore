@@ -13,6 +13,7 @@ use App\Models\WoLog;
 use App\Services\Crew\CrewWriter;
 use App\Services\Dja\ClassificationMemory;
 use App\Services\Dja\DjaClassifier;
+use App\Services\Dja\DjaPersister;
 use App\Services\GoogleSheetsSyncService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -90,7 +91,7 @@ class LeaderReportReconciler
         $category = $extras['category'] ?? $row->category;
 
         if ($category === 'LINE' && in_array($row->doc_type, ['WO', 'DMI'], true) && in_array($outcome, ['unplanned_new', 'unplanned_update'], true)) {
-            return ['line_maintenance', 'Terbaca sebagai pekerjaan line maintenance, bukan CBM. Ubah ke CBM bila keliru.', null, $extras];
+            return ['line_maintenance', 'Terbaca sebagai task line maintenance, bukan CBM. Ubah ke CBM bila keliru.', null, $extras];
         }
 
         return [$outcome, $note, $target, $extras];
@@ -167,13 +168,13 @@ class LeaderReportReconciler
         return [];
     }
 
-    /** Appends / updates unplanned documents in the planner workbook. @return array{written: int, failed: int} */
+    /** Appends / updates unplanned NSRDI documents in the planner workbook (Unplanned WO & DMI stay in local DB only). @return array{written: int, failed: int} */
     private function pushUnplannedToSheet(LeaderReportImport $import): array
     {
         $result = ['written' => 0, 'failed' => 0];
         $writer = $this->unplanned ?? app(UnplannedSheetWriter::class);
 
-        foreach ($import->rows()->whereIn('outcome', ['unplanned_new', 'unplanned_update'])->whereIn('doc_type', ['WO', 'DMI', 'NSRDI'])->get() as $row) {
+        foreach ($import->rows()->whereIn('outcome', ['unplanned_new', 'unplanned_update'])->where('doc_type', 'NSRDI')->get() as $row) {
             $ok = $writer->upsert($row->doc_type, $row->toArray());
             if ($ok === true) {
                 $result['written']++;
@@ -185,14 +186,14 @@ class LeaderReportReconciler
         return $result;
     }
 
-    /** Writes the close back to the DJA planner sheet like the log pages do. @return int rows whose write-back failed */
+    /** Writes the close back to the DJA planner sheet (restricted to DJA NSRDI only). @return int rows whose write-back failed */
     private function pushClosedToSheet(LeaderReportImport $import): int
     {
         if (! $this->sheets) {
             return 0;
         }
         $failed = 0;
-        foreach ($import->rows()->where('outcome', 'closed_planned')->get() as $row) {
+        foreach ($import->rows()->where('outcome', 'closed_planned')->where('doc_type', 'NSRDI')->get() as $row) {
             [$model] = self::MODELS[$row->doc_type];
             $log = $model::find($row->target_id);
             $dja = $log?->dja_id ? DailyJobAssignment::find($log->dja_id) : null;
@@ -242,6 +243,14 @@ class LeaderReportReconciler
 
         $matches = $model::where($column, $row->doc_no)->orderByDesc('id')->get();
         $planned = $matches->whereNotNull('dja_id')->sortBy(fn ($l) => strcasecmp((string) $l->status, 'Closed') === 0 ? 1 : 0)->first();
+
+        if (! $planned && $row->status === 'Closed' && in_array($row->doc_type, ['WO', 'DMI', 'NSRDI'], true)) {
+            $promotedDja = app(DjaPersister::class)->promoteFromReviewIfClosed(strtolower($row->doc_type), (string) $row->doc_no, 'Closed');
+            if ($promotedDja) {
+                $matches = $model::where($column, $row->doc_no)->orderByDesc('id')->get();
+                $planned = $matches->whereNotNull('dja_id')->first();
+            }
+        }
 
         if ($planned) {
             $alreadyClosed = strcasecmp((string) $planned->status, 'Closed') === 0;

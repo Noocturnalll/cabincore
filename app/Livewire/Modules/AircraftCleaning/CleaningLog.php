@@ -107,7 +107,7 @@ abstract class CleaningLog extends Component
             'station' => ['required', 'string', Rule::in($stations)],
             'date' => ['required', 'date'],
             'shift' => ['required', Rule::in(self::SHIFTS)],
-            'status' => ['required', Rule::in(self::STATUSES)],
+            'status' => $this->type() === 'Transit' ? ['nullable'] : ['required', Rule::in(self::STATUSES)],
             'remarks' => ['nullable', 'string', 'max:2000'],
             'operator' => ['nullable', 'string', 'max:255'],
             'start_time' => ['nullable', 'date_format:H:i', 'required_with:end_time'],
@@ -134,6 +134,7 @@ abstract class CleaningLog extends Component
         $stations = $this->allowedStations();
         $this->station = $stations && count($stations) === 1 ? $stations[0] : '';
         $this->date = now()->format('Y-m-d');
+        $this->status = $this->type() === 'Transit' ? 'Closed' : 'Open';
         $this->isModalOpen = true;
     }
 
@@ -152,7 +153,7 @@ abstract class CleaningLog extends Component
         $this->station = (string) $record->station;
         $this->date = Carbon::parse($record->date)->format('Y-m-d');
         $this->shift = (string) $record->shift;
-        $this->status = in_array($record->status, ['Closed', 'Selesai'], true) ? 'Closed' : 'Open';
+        $this->status = $this->type() === 'Transit' ? 'Closed' : (in_array($record->status, ['Closed', 'Selesai'], true) ? 'Closed' : 'Open');
         $this->remarks = (string) $record->remarks;
         $this->operator = (string) $record->operator;
         $this->start_time = $record->start_at ? Carbon::parse($record->start_at)->format('H:i') : '';
@@ -195,7 +196,7 @@ abstract class CleaningLog extends Component
             'station' => $this->station,
             'date' => $this->date,
             'shift' => $this->shift,
-            'status' => $this->status,
+            'status' => $this->type() === 'Transit' ? 'Closed' : $this->status,
             'remarks' => $this->remarks ?: null,
             'operator' => $this->operator ?: null,
             'start_at' => $start,
@@ -291,10 +292,12 @@ abstract class CleaningLog extends Component
     {
         $base = $this->scopedQuery();
 
+        $isTransit = $this->type() === 'Transit';
+
         $counts = [
             '' => (clone $base)->count(),
-            'Open' => (clone $base)->whereIn('status', ['Open', 'Aktif'])->count(),
-            'Closed' => (clone $base)->whereIn('status', ['Closed', 'Selesai'])->count(),
+            'Open' => $isTransit ? 0 : (clone $base)->whereIn('status', ['Open', 'Aktif'])->count(),
+            'Closed' => $isTransit ? (clone $base)->count() : (clone $base)->whereIn('status', ['Closed', 'Selesai'])->count(),
         ];
 
         $query = (clone $base)

@@ -7,6 +7,7 @@ use App\Imports\IctFindingImport;
 use App\Livewire\Traits\WithLogTable;
 use App\Models\IctFinding;
 use App\Notifications\SystemNotification;
+use App\Services\Ict\IctFindingMatcher;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -15,6 +16,13 @@ use Maatwebsite\Excel\Facades\Excel;
 class Index extends Component
 {
     use WithFileUploads, WithLogTable, WithPagination;
+
+    /** Halaman PI dan QAA memakai tabel yang sama; kategori memisahkan datanya. */
+    protected string $category = 'PI';
+
+    protected string $pageLabel = 'ICT Findings (PI)';
+
+    protected string $pageTitle = 'Findings ICT PI';
 
     public $search = '';
 
@@ -47,9 +55,23 @@ class Index extends Component
         ]);
 
         try {
-            Excel::import(new IctFindingImport, $this->file);
-            $this->dispatch('notify', ['icon' => 'success', 'message' => 'Data ICT Finding berhasil diimport!']);
-            auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => 'Data ICT Finding berhasil diimport!']));
+            $import = new IctFindingImport($this->category);
+            Excel::import($import, $this->file);
+
+            if ($import->imported === 0) {
+                $message = 'Tidak ada baris yang terbaca. Pastikan ada kolom FINDING_NO dan DATE_FINDING (atau no_finding dan date).';
+                $this->dispatch('notify', ['icon' => 'error', 'message' => $message]);
+
+                return;
+            }
+
+            $stats = app(IctFindingMatcher::class)->run(IctFinding::whereIn('id', $import->ids)->get());
+
+            $message = "{$import->imported} temuan diimport, {$stats['matched']} cocok dengan dokumen CML / NSRDI";
+            $message .= $import->skipped > 0 ? ", {$import->skipped} baris dilewati (tanpa nomor atau tanggal temuan)." : '.';
+
+            $this->dispatch('notify', ['icon' => 'success', 'message' => $message]);
+            auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => $message]));
             $this->reset('file');
             $this->isImportModalOpen = false;
         } catch (\Exception $e) {
@@ -58,14 +80,27 @@ class Index extends Component
         }
     }
 
+    public function matchDocuments(IctFindingMatcher $matcher): void
+    {
+        $stats = $matcher->run();
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "Pencocokan selesai: {$stats['matched']} temuan baru cocok, {$stats['refreshed']} diperbarui, {$stats['hinted']} mirip tapi belum cukup.",
+        ]);
+    }
+
     public function export()
     {
-        return Excel::download(new IctFindingExport($this->search, $this->dateFilter, $this->statusFilter), 'ict-findings.xlsx');
+        return Excel::download(
+            new IctFindingExport($this->search, $this->dateFilter, $this->statusFilter, $this->category),
+            'ict-findings-'.strtolower($this->category).'.xlsx'
+        );
     }
 
     public function editFinding($id)
     {
-        $finding = IctFinding::find($id);
+        $finding = IctFinding::where('category', $this->category)->find($id);
         if ($finding) {
             $this->editingId = $id;
             $this->editRemarks = $finding->remarks;
@@ -86,7 +121,7 @@ class Index extends Component
             'editRemarks' => 'nullable|string|max:2000',
         ]);
 
-        $finding = IctFinding::find($this->editingId);
+        $finding = IctFinding::where('category', $this->category)->find($this->editingId);
         if ($finding) {
             $finding->update([
                 'remarks' => $this->editRemarks,
@@ -105,7 +140,7 @@ class Index extends Component
 
     public function render()
     {
-        $query = IctFinding::query();
+        $query = IctFinding::query()->where('category', $this->category);
 
         if ($this->search) {
             $query->where(function ($q) {
@@ -114,7 +149,10 @@ class Index extends Component
                     ->orWhere('defect_description', 'like', '%'.$this->search.'%')
                     ->orWhere('operator', 'like', '%'.$this->search.'%')
                     ->orWhere('remarks', 'like', '%'.$this->search.'%')
-                    ->orWhere('status', 'like', '%'.$this->search.'%');
+                    ->orWhere('status', 'like', '%'.$this->search.'%')
+                    ->orWhere('no_doc', 'like', '%'.$this->search.'%')
+                    ->orWhere('station', 'like', '%'.$this->search.'%')
+                    ->orWhere('area_dept', 'like', '%'.$this->search.'%');
             });
         }
 
@@ -135,6 +173,7 @@ class Index extends Component
 
         return view('livewire.modules.ict-finding.index', [
             'findings' => $findings,
-        ])->layout('components.layouts.app', ['title' => 'Findings ICT PI']);
+            'pageLabel' => $this->pageLabel,
+        ])->layout('components.layouts.app', ['title' => $this->pageTitle]);
     }
 }

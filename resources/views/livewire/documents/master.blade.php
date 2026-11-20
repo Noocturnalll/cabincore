@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Master Data Dokumen" subtitle="Kelola file template, SOP, dan regulasi yang tampil di Document Center." accent="green" eyebrow="Lainnya" create-label="Upload Dokumen" />
+    <x-master.page-header title="Document Master" subtitle="Template, SOP, dan regulasi untuk Document Center." accent="green" eyebrow="Others" create-label="Upload Dokumen" />
 
     <x-flash />
 
@@ -12,7 +12,7 @@
                 </div>
                 <label class="mod-field mod-field-labelled"><span>Kategori</span>
                     <select wire:model.live="categoryFilter" class="mod-search-input mod-input-plain">
-                        <option value="">Semua</option>
+                        <option value="">All</option>
                         @foreach($categories as $value => $label)<option value="{{ $value }}">{{ $label }}</option>@endforeach
                     </select>
                 </label>
@@ -26,7 +26,7 @@
         <div class="mod-table-wrap">
             <table class="mod-table">
                 <thead>
-                    <tr><th>JUDUL DOKUMEN</th><th>KATEGORI</th><th>TIPE &amp; UKURAN</th><th>DIPERBARUI</th><th style="text-align:right;">AKSI</th></tr>
+                    <tr><th>JUDUL DOKUMEN</th><th>CATEGORY</th><th>TYPE &amp; SIZE</th><th>DIPERBARUI</th><th style="text-align:right;">ACTION</th></tr>
                 </thead>
                 <tbody>
                     @forelse($documents as $doc)

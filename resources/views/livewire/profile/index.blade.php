@@ -2,8 +2,8 @@
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
-            <div class="mod-title">Profil Saya</div>
-            <div class="mod-subtitle">Kelola informasi akun dan preferensi keamanan Anda.</div>
+            <div class="mod-title">My Profile</div>
+            <div class="mod-subtitle">Akun dan keamanan.</div>
         </div>
     </div>
 
@@ -138,9 +138,58 @@
                 <label class="cbm-label">Role</label>
                 <input type="text" class="cbm-input" value="{{ $user->roles->first()->name ?? 'No Role' }}" disabled>
             </div>
+            <div class="cbm-input-group">
+                <label class="cbm-label">Station (STA)</label>
+                <input type="text" class="cbm-input" value="{{ $user->station ?: 'Semua Station' }}" disabled>
+            </div>
+            @if($activeTier)
+                <div class="cbm-input-group">
+                    <label class="cbm-label">Tingkatan RBAC</label>
+                    <input type="text" class="cbm-input" value="Tier {{ $activeTier->tier_level }} — {{ $activeTier->tier_name }} ({{ $activeTier->is_view_only ? 'View Only' : 'Read/Write' }})" disabled>
+                </div>
+            @endif
             <p style="font-size: 0.8125rem; color: var(--cbm-text-sub); margin-top: 1.5rem;">
                 * Informasi akun dikelola secara terpusat oleh Super Admin. Jika terdapat kesalahan data, harap hubungi administrator.
             </p>
+
+            {{-- STA-Scoped Personnel Profile Directory (R9) --}}
+            <div style="margin-top: 1.75rem; max-width: 100%;">
+                <div style="font-size: 0.85rem; font-weight: 800; margin-bottom: 0.65rem; color: var(--cbm-text);">
+                    Profil Personel Station ({{ $allowedStations !== null ? implode(', ', $allowedStations) : ($user->station ?: 'Semua STA') }})
+                </div>
+                <div class="mod-table-wrap">
+                    <table class="mod-table">
+                        <thead>
+                            <tr>
+                                <th>NIK</th>
+                                <th>NAMA</th>
+                                <th>STATION (STA)</th>
+                                <th>DIVISI</th>
+                                <th>POSISI</th>
+                                <th>STATUS</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($staProfiles as $emp)
+                                <tr>
+                                    <td><code>{{ $emp->nik }}</code></td>
+                                    <td><strong>{{ $emp->name }}</strong></td>
+                                    <td><strong>{{ $emp->station ?: '-' }}</strong></td>
+                                    <td>{{ $emp->division?->name ?? '-' }}</td>
+                                    <td>{{ $emp->position?->name ?? '-' }}</td>
+                                    <td>{{ $emp->status ?: 'Aktif' }}</td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="6" style="text-align:center;color:var(--cbm-text-sub);padding:1rem;">
+                                        Tidak ada data personel pada scope STA ini.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
 
         {{-- Tab: Keamanan (Ganti Password) --}}
@@ -173,12 +222,12 @@
 
         {{-- Tab: Aktivitas Saya (Audit Trail) --}}
         <div x-show="activeTab === 'audit'" style="display: none;">
-            <h3 style="font-size: 1.125rem; font-weight: 700; margin-bottom: 1rem;">Riwayat Aktivitas Terakhir</h3>
+            <h3 style="font-size: 1.125rem; font-weight: 700; margin-bottom: 1rem;">Recent Activity</h3>
             <div class="cbm-table-wrap">
                 <table class="cbm-table">
                     <thead>
                         <tr>
-                            <th style="padding: 1rem; text-align: left; font-size: 0.75rem; color: var(--cbm-text-sub); font-weight: 600;">WAKTU</th>
+                            <th style="padding: 1rem; text-align: left; font-size: 0.75rem; color: var(--cbm-text-sub); font-weight: 600;">TIME</th>
                             <th style="padding: 1rem; text-align: left; font-size: 0.75rem; color: var(--cbm-text-sub); font-weight: 600;">AKTIVITAS</th>
                         </tr>
                     </thead>
@@ -201,7 +250,7 @@
         {{-- Tab: FAQ --}}
         <div x-show="activeTab === 'faq'" style="display: none;">
         <div style="max-width: 43.75rem;" x-data="{ selected: 1 }">
-            <h3 style="font-size: 1.125rem; font-weight: 700; margin-bottom: 1.5rem;">Pertanyaan yang Sering Diajukan (FAQ)</h3>
+            <h3 style="font-size: 1.125rem; font-weight: 700; margin-bottom: 1.5rem;">FAQ</h3>
             
             <div class="faq-item">
                 <div class="faq-question" @click="selected !== 1 ? selected = 1 : selected = null">

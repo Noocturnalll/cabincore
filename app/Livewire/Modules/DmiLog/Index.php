@@ -8,6 +8,7 @@ use App\Livewire\Traits\ManagesLogStatus;
 use App\Livewire\Traits\QuickUnplannedEntry;
 use App\Livewire\Traits\ShowsCarryOver;
 use App\Livewire\Traits\WithLogTable;
+use App\Models\CbmStation;
 use App\Models\DmiLog;
 use App\Notifications\SystemNotification;
 use Livewire\Component;
@@ -70,6 +71,7 @@ class Index extends Component
     public function render()
     {
         $query = DmiLog::query();
+        CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
         // A chosen date replaces the default "active date" (otherwise other dates could never be viewed)
         $activeDate = $this->dateFilter
             ?: (now()->hour >= 18 ? now()->format('Y-m-d') : now()->subDays(1)->format('Y-m-d'));

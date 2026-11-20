@@ -2,11 +2,18 @@
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
-            <div class="mod-title-accent mod-title-accent-orange">Deferred Maintenance Item</div>
+            <div class="mod-title-accent mod-title-accent-orange">Cabin Maintenance</div>
             <div class="mod-title">DMI</div>
-            <div class="mod-subtitle">Perawatan yang ditangguhkan berdasarkan DJA.</div>
+            <div class="mod-subtitle">Task DMI berdasarkan DJA.</div>
         </div>
-        <div class="mod-actions">
+        <div class="mod-actions" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+            @php
+                $unsortedDmiCount = \App\Models\DjaSyncReview::whereNull('decision')->where('kind', 'dmi')->count();
+            @endphp
+            <a href="{{ route('modules.dja', ['tab' => 'sortir', 'kind' => 'dmi']) }}" wire:navigate class="mod-btn-outline" style="text-decoration:none;display:inline-flex;align-items:center;gap:.4rem;{{ $unsortedDmiCount > 0 ? 'border-color:#0d9488;color:#14b8a6;' : '' }}">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clip-rule="evenodd" /></svg>
+                Sortir Checkbox DMI @if($unsortedDmiCount > 0)<span class="cbm-tab-count" style="background:#0d9488;color:#fff;border-color:transparent;">{{ $unsortedDmiCount }}</span>@endif
+            </a>
             <button wire:click="exportExcel" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="exportExcel">
                 <span wire:loading.remove wire:target="exportExcel">
                     <span style="display:inline-flex;align-items:center;gap:.4rem;">
@@ -27,6 +34,17 @@
             </button>
         </div>
     </div>
+
+    @if(($unsortedDmiCount ?? 0) > 0)
+        <div role="alert" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;background:rgba(13,148,136,0.12);border:1px solid rgba(20,184,166,0.4);border-radius:.75rem;padding:.75rem 1.1rem;margin-bottom:1rem;flex-wrap:wrap;">
+            <span style="font-size:.85rem;color:var(--cbm-text);font-weight:600;">
+                Terdapat <strong>{{ number_format($unsortedDmiCount) }}</strong> baris DMI Description baru dari DJA R01 yang belum disortir.
+            </span>
+            <a href="{{ route('modules.dja', ['tab' => 'sortir', 'kind' => 'dmi']) }}" wire:navigate class="mod-btn-primary" style="text-decoration:none;background:#0d9488;border-color:#14b8a6;padding:.4rem .9rem;font-size:.8rem;">
+                Sortir Checkbox DMI &rarr;
+            </a>
+        </div>
+    @endif
 
     <div class="mod-card mod-card-accent-orange">
         <div class="cbm-tabs">
@@ -68,7 +86,7 @@
                         <th>REASON OPEN</th>
                         <th>CODE OPEN</th>
                         <th>HIGHLIGHT</th>
-                        <th style="text-align:right;">AKSI</th>
+                        <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -90,24 +108,26 @@
                             <td>{{ $log->dmi_category ?? '' }}</td>
                             <td>{{ $log->defer_type ?? '' }}</td>
                             <td>
-                                @if(($log->status ?? '') === 'Closed')
+                                @if(empty($log->dja_id) || ($log->status ?? '') === 'Closed')
                                     <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>Closed</span>
                                 @else
                                     <span class="mod-badge-open"><span class="mod-badge-dot" style="background:#f87171;"></span>{{ $log->status ?? 'Open' }}</span>
                                 @endif
-                                <div style="margin-top: 4px;">
-                                    @if($log->is_submitted)
-                                        <span style="font-size: 0.7rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
-                                            Sent to Daily Report
-                                        </span>
-                                    @else
-                                        <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                                            Pending Reason
-                                        </span>
-                                    @endif
-                                </div>
+                                @if(!empty($log->dja_id))
+                                    <div style="margin-top: 4px;">
+                                        @if($log->is_submitted)
+                                            <span style="font-size: 0.7rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                                                Sent to Daily Report
+                                            </span>
+                                        @else
+                                            <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                                Pending Reason
+                                            </span>
+                                        @endif
+                                    </div>
+                                @endif
                             </td>
                             <td>{{ $log->wo_number ?? '' }}</td>
                             <td><x-text-popup :text="$log->description ?? ''" title="DMI Description" /></td>
@@ -123,8 +143,8 @@
                             <td>{{ $log->status_wo ?? '' }}</td>
                             <td>{{ $log->close_date ? \Carbon\Carbon::parse($log->close_date)->format('d M Y') : '' }}</td>
                             <td>{{ $log->act_station ?? '' }}</td>
-                            <td><x-text-popup :text="$log->reason_open ?? $log->hold_remarks ?? ''" title="Reason Open" /></td>
-                            <td>{{ $log->code_open ?? $log->hold_reason_category ?? '' }}</td>
+                            <td>@if(empty($log->dja_id)) — @else <x-text-popup :text="$log->reason_open ?? $log->hold_remarks ?? ''" title="Reason Open" /> @endif</td>
+                            <td>{{ empty($log->dja_id) ? '—' : ($log->code_open ?? $log->hold_reason_category ?? '—') }}</td>
                             <td><x-text-popup :text="$log->highlight ?? ''" title="Highlight" /></td>
                             <td style="text-align:right;">
                                 <x-log-status-actions :log="$log" />

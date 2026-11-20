@@ -2,8 +2,8 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">Master Data</span>
-            <h1 class="mod-title">Tipe Pesawat</h1>
-            <p class="mod-subtitle">Kelola data Tipe Pesawat untuk sistem IMS.</p>
+            <h1 class="mod-title">Aircraft Types</h1>
+            <p class="mod-subtitle">Master tipe pesawat IMS.</p>
         </div>
         
         <div class="mod-actions">
@@ -32,7 +32,7 @@
                         <th>Pabrikan</th>
                         <th>Model</th>
                         <th>Status</th>
-                        <th style="text-align: right;">Aksi</th>
+                        <th style="text-align: right;">Action</th>
                     </tr>
                 </thead>
                 <tbody>

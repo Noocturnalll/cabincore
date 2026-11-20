@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Bandara / Station" subtitle="Kelola data bandara dan station operasional." accent="blue" create-label="Tambah Bandara" />
+    <x-master.page-header title="Airport & Station" subtitle="Data bandara dan station operasional." accent="blue" create-label="Tambah Bandara" />
 
     <x-flash />
 
@@ -12,7 +12,7 @@
                 </div>
                 <label class="mod-field mod-field-labelled"><span>Status</span>
                     <select wire:model.live="statusFilter" class="mod-search-input mod-input-plain">
-                        <option value="">Semua</option>
+                        <option value="">All</option>
                         <option value="Aktif">Aktif</option>
                         <option value="Tidak Aktif">Tidak Aktif</option>
                     </select>
@@ -26,10 +26,10 @@
                 <thead>
                     <tr>
                         <th>KODE IATA</th>
-                        <th>NAMA BANDARA</th>
+                        <th>AIRPORT NAME</th>
                         <th>KOTA</th>
                         <th>STATUS</th>
-                        <th style="text-align:right;">AKSI</th>
+                        <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>

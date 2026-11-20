@@ -22,7 +22,7 @@
             </label>
             <label class="mod-field mod-field-labelled"><span>Station</span>
                 <select wire:model.live="filterStation" class="mod-search-input mod-input-plain">
-                    <option value="">Semua</option>
+                    <option value="">All</option>
                     @foreach(\App\Models\Airport::orderBy('kode')->pluck('kode') as $kode)
                         <option value="{{ $kode }}">{{ $kode }}</option>
                     @endforeach

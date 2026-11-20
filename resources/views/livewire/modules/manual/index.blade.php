@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Referensi Manual" subtitle="Indeks AMM, CMM, dan part number. File PDF tetap di Google Drive dan dibuka dari sana." accent="blue" eyebrow="Supporting" />
+    <x-master.page-header title="Manual Reference" subtitle="Indeks AMM, CMM, dan P/N. PDF dibuka dari Google Drive." accent="blue" eyebrow="Supporting" />
 
     <div class="mod-card mod-card-accent-blue">
         <div class="cbm-tabs" style="flex-wrap:wrap;">

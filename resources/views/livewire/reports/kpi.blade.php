@@ -9,7 +9,7 @@
         $st = $manHours['status'];
     @endphp
 
-    <x-master.page-header title="KPI & Man Hours" subtitle="Output per modul dan pemakaian man hours terhadap kapasitas. Minggu berjalan Kamis–Rabu." accent="blue" eyebrow="Reporting" />
+    <x-master.page-header title="KPI & Man Hours" subtitle="Output modul dan man hours vs kapasitas. Minggu Kamis–Rabu." accent="blue" eyebrow="Reporting" />
 
     <div class="mod-card" style="padding:.9rem 1rem;margin-bottom:1rem;display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between;">
         <div style="display:flex;gap:.4rem;">

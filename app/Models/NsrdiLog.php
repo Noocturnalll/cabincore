@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Models\Concerns\NormalizesStations;
+use App\Services\Acsc\AcscInspectionService;
+use App\Services\Ict\IctFindingMatcher;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -46,6 +48,15 @@ class NsrdiLog extends Model
     protected static function booted(): void
     {
         static::saving(function (NsrdiLog $log) {
+            if (empty($log->dja_id)) {
+                $log->status = 'Closed';
+                $log->is_submitted = true;
+                $log->hold_reason_category = null;
+                $log->hold_remarks = null;
+                $log->code_open = null;
+                $log->reason_open = null;
+            }
+
             $log->category = static::determineCategory(
                 $log->category,
                 $log->description,
@@ -69,6 +80,34 @@ class NsrdiLog extends Model
                             'bank_ref' => $num,
                         ]);
                 }
+            }
+
+            if ($log->aircraft_registration) {
+                $regNorm = IctFindingMatcher::normalizeRegistration($log->aircraft_registration);
+                if ($regNorm !== '') {
+                    $findings = IctFinding::whereNotNull('aircraft_registration')
+                        ->get()
+                        ->filter(fn (IctFinding $f) => IctFindingMatcher::normalizeRegistration($f->aircraft_registration) === $regNorm);
+
+                    if ($findings->isNotEmpty()) {
+                        app(IctFindingMatcher::class)->run($findings);
+                    } else {
+                        app(AcscInspectionService::class)->recalculateAircraftFromIct($log->aircraft_registration);
+                    }
+                }
+            }
+
+            // Sync with P/N Investigation support tickets: when NSRDI is closed in daily report, mark the ticket as Solved
+            if (strcasecmp((string) $log->status, 'Closed') === 0 && ! empty($log->nsrdi_number)) {
+                PnInvestigation::where('nsrdi_number', $log->nsrdi_number)
+                    ->where('status', '!=', PnInvestigation::STATUS_SOLVED)
+                    ->get()
+                    ->each(function (PnInvestigation $ticket) {
+                        $ticket->update([
+                            'status' => PnInvestigation::STATUS_SOLVED,
+                            'investigation_remarks' => trim(($ticket->investigation_remarks ?? '').' [Solved following NSRDI completion in Daily Report]'),
+                        ]);
+                    });
             }
         });
     }

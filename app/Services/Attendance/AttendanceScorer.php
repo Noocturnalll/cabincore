@@ -25,11 +25,11 @@ use Illuminate\Support\Facades\DB;
 class AttendanceScorer
 {
     public const FLAGS = [
-        'rajin' => 'Rajin',
-        'sering_terlambat' => 'Sering terlambat',
-        'banyak_sakit' => 'Terlalu banyak sakit',
-        'banyak_cuti' => 'Terlalu banyak cuti',
-        'alpa' => 'Alpa',
+        'rajin' => 'Diligent',
+        'sering_terlambat' => 'Often Late',
+        'banyak_sakit' => 'Excessive Sick Leave',
+        'banyak_cuti' => 'Excessive Leave',
+        'alpa' => 'Absent',
     ];
 
     /**
@@ -69,14 +69,17 @@ class AttendanceScorer
             ];
         }
 
+        $fromStr = $from->toDateString();
+        $toNextStr = $to->copy()->addDay()->toDateString();
+
         $roster = RosterEntry::query()
-            ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())
+            ->where('work_date', '>=', $fromStr)->where('work_date', '<', $toNextStr)
             ->when($stations, fn ($q) => $q->whereIn('station', $stations))
             ->when($team, fn ($q) => $q->where('team', $team))
             ->get(['employee_id', 'employee_name', 'station', 'team', 'work_date', 'shift_code', 'shift']);
 
         $attendance = AttendanceRecord::query()
-            ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())
+            ->where('work_date', '>=', $fromStr)->where('work_date', '<', $toNextStr)
             ->when($stations, fn ($q) => $q->whereIn('station', $stations))
             ->get()->groupBy('employee_nik');
 
@@ -84,7 +87,7 @@ class AttendanceScorer
 
         // man hours each person worked on logged jobs (the job crew)
         $hours = DB::table('job_crew')
-            ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())
+            ->where('work_date', '>=', $fromStr)->where('work_date', '<', $toNextStr)
             ->whereIn('employee_ref', $people->keys()->map(fn ($k) => strtoupper((string) $k))->all())
             ->selectRaw('employee_ref, COALESCE(SUM(man_hour),0) as hours')
             ->groupBy('employee_ref')
@@ -92,13 +95,16 @@ class AttendanceScorer
 
         // man hours per date for weekly breakdown
         $hoursByDate = DB::table('job_crew')
-            ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $to->toDateString())
+            ->where('work_date', '>=', $fromStr)->where('work_date', '<', $toNextStr)
             ->when($stations, fn ($q) => $q->whereIn('station', $stations))
             ->selectRaw('DATE(work_date) as dt, COALESCE(SUM(man_hour),0) as hours')
             ->groupBy('dt')
             ->pluck('hours', 'dt');
 
-        $nameOf = Employee::whereIn('nik', $people->keys())->pluck('name', 'nik');
+        $employees = Employee::with(['division:id,name', 'position:id,name'])
+            ->get(['id', 'nik', 'name', 'division_id', 'position_id', 'job_title', 'station', 'supervisor_name'])
+            ->keyBy(fn (Employee $e): string => strtoupper(trim((string) $e->nik)));
+        $nameOf = $employees->mapWithKeys(fn (Employee $e): array => [$e->nik => $e->name]);
 
         $sakitEvents = [];
         $cutiEvents = [];
@@ -106,7 +112,7 @@ class AttendanceScorer
         $dailyBreakdown = [];
 
         $rows = $people->map(function (Collection $days, string $nik) use (
-            $attendance, $groups, $limits, $nameOf, $hours,
+            $attendance, $groups, $limits, $nameOf, $employees, $hours,
             &$sakitEvents, &$cutiEvents, &$alpaEvents, &$dailyBreakdown
         ) {
             $records = ($attendance[$nik] ?? collect())->keyBy(fn ($r) => $r->work_date->toDateString());
@@ -115,7 +121,7 @@ class AttendanceScorer
             $r = [
                 'working' => 0, 'present' => 0, 'late' => 0, 'late_minutes' => 0,
                 'sick' => 0, 'leave' => 0, 'permit' => 0, 'absent' => 0,
-                'training' => 0, 'unrecorded' => 0,
+                'training' => 0, 'assessment' => 0, 'unrecorded' => 0,
             ];
 
             foreach ($days as $day) {
@@ -135,6 +141,11 @@ class AttendanceScorer
                     continue;   // OFF / unknown code and no attendance: not a working day
                 }
                 if (in_array($group, ['libur'], true) && $rec === null) {
+                    continue;
+                }
+                if ($group === 'assessment' || $day->shift_code === 'ASM' || $rec?->status_code === 'ASM') {
+                    $r['assessment']++;
+
                     continue;
                 }
                 if ($group === 'training') {
@@ -211,6 +222,8 @@ class AttendanceScorer
                     $cutiEvents[$nik][] = ['date' => $date, 'note' => $rec->notes];
                 } elseif ($rec->status_group === 'alpa') {
                     $alpaEvents[$nik][] = ['date' => $date, 'note' => $rec->notes];
+                } elseif ($rec->status_group === 'training' || $rec->status_group === 'assessment' || $rec->status_code === 'ASM') {
+                    $r['training']++;
                 }
             }
 
@@ -234,9 +247,15 @@ class AttendanceScorer
                 $flags[] = 'rajin';
             }
 
+            $emp = $employees[strtoupper(trim($nik))] ?? null;
+
             return $r + [
                 'nik' => $nik,
-                'name' => $nameOf[$nik] ?? $first->employee_name ?? $nik,
+                'name' => $emp?->name ?? $nameOf[$nik] ?? $first->employee_name ?? $nik,
+                'division_id' => $emp?->division_id,
+                'division' => $emp?->division?->name ?? '-',
+                'position' => $emp?->job_title ?: ($emp?->position?->name ?? '-'),
+                'supervisor' => strtoupper(trim((string) ($emp?->supervisor_name ?: 'TANPA ATASAN'))),
                 'station' => $first->station,
                 'team' => $first->team,
                 'on_time' => $onTime,
@@ -244,12 +263,12 @@ class AttendanceScorer
                 'assumed' => $assumed,
                 'man_hours' => round((float) ($hours[strtoupper($nik)] ?? 0), 1),
             ];
-        })->filter(fn ($r) => $r['working'] > 0)->values();
+        })->filter(fn ($r) => ($r['working'] + $r['training'] + $r['assessment'] + $r['sick'] + $r['leave'] + $r['absent'] + $r['present']) > 0)->values();
 
         // Build structured Sakit, Cuti, Alpa lists
-        $sakitList = $this->buildStatusList($sakitEvents, $people, $nameOf, $limits['sick']);
-        $cutiList = $this->buildStatusList($cutiEvents, $people, $nameOf, $limits['leave']);
-        $alpaList = $this->buildStatusList($alpaEvents, $people, $nameOf, 0);
+        $sakitList = $this->buildStatusList($sakitEvents, $people, $nameOf, $employees, $limits['sick']);
+        $cutiList = $this->buildStatusList($cutiEvents, $people, $nameOf, $employees, $limits['leave']);
+        $alpaList = $this->buildStatusList($alpaEvents, $people, $nameOf, $employees, 0);
 
         // Build Resign list from Employee records
         $resignList = $this->buildResignList($from, $to, $stations, $team);
@@ -257,8 +276,90 @@ class AttendanceScorer
         // Build Weekly / Periodic Breakdown
         $weeklyBreakdown = $this->buildWeeklyBreakdown($from, $to, $dailyBreakdown, $hoursByDate);
 
+        // Build Breakdown by Direct Supervisor (Atasan Langsung)
+        $bySupervisor = $rows
+            ->groupBy('supervisor')
+            ->map(function ($g, $spv) {
+                return [
+                    'supervisor' => $spv,
+                    'people' => $g->count(),
+                    'working' => $g->sum('working'),
+                    'present' => $g->sum('present'),
+                    'on_time' => ($k = $g->where('assumed', false)->whereNotNull('on_time'))->isEmpty() ? null : round($k->avg('on_time'), 1),
+                    'late' => $g->sum('late'),
+                    'sick' => $g->sum('sick'),
+                    'leave' => $g->sum('leave'),
+                    'permit' => $g->sum('permit'),
+                    'absent' => $g->sum('absent'),
+                    'training' => $g->sum('training'),
+                    'assessment' => $g->sum('assessment'),
+                    'not_present' => $g->sum('sick') + $g->sum('leave') + $g->sum('permit') + $g->sum('absent'),
+                    'total_not_present' => $g->sum('sick') + $g->sum('leave') + $g->sum('permit') + $g->sum('absent') + $g->sum('training') + $g->sum('assessment'),
+                    'flagged' => $g->filter(fn ($r) => array_diff($r['flags'], ['rajin']))->count(),
+                    'diligent' => $g->filter(fn ($r) => in_array('rajin', $r['flags'], true))->count(),
+                ];
+            })
+            ->sortByDesc('people')
+            ->values();
+
+        // Build Breakdown by Station (STA)
+        $byStation = $rows
+            ->groupBy(fn ($r) => (string) ($r['station'] ?: 'Unassigned'))
+            ->map(function ($g, $sta) {
+                return [
+                    'station' => $sta,
+                    'people' => $g->count(),
+                    'working' => $g->sum('working'),
+                    'present' => $g->sum('present'),
+                    'on_time' => ($k = $g->where('assumed', false)->whereNotNull('on_time'))->isEmpty() ? null : round($k->avg('on_time'), 1),
+                    'late' => $g->sum('late'),
+                    'sick' => $g->sum('sick'),
+                    'leave' => $g->sum('leave'),
+                    'permit' => $g->sum('permit'),
+                    'absent' => $g->sum('absent'),
+                    'training' => $g->sum('training'),
+                    'assessment' => $g->sum('assessment'),
+                    'not_present' => $g->sum('sick') + $g->sum('leave') + $g->sum('permit') + $g->sum('absent'),
+                    'total_not_present' => $g->sum('sick') + $g->sum('leave') + $g->sum('permit') + $g->sum('absent') + $g->sum('training') + $g->sum('assessment'),
+                    'flagged' => $g->filter(fn ($r) => array_diff($r['flags'], ['rajin']))->count(),
+                    'diligent' => $g->filter(fn ($r) => in_array('rajin', $r['flags'], true))->count(),
+                ];
+            })
+            ->sortBy('station')
+            ->values();
+
+        // Build Breakdown by Supervisor & Station (Cross Matrix)
+        $bySupervisorStation = $rows
+            ->groupBy(fn ($r) => ($r['supervisor'] ?: 'TANPA ATASAN').'|||'.($r['station'] ?: 'Unassigned'))
+            ->map(function ($g, $key) {
+                [$spv, $sta] = explode('|||', $key, 2);
+
+                return [
+                    'supervisor' => $spv,
+                    'station' => $sta,
+                    'people' => $g->count(),
+                    'working' => $g->sum('working'),
+                    'present' => $g->sum('present'),
+                    'on_time' => ($k = $g->where('assumed', false)->whereNotNull('on_time'))->isEmpty() ? null : round($k->avg('on_time'), 1),
+                    'late' => $g->sum('late'),
+                    'sick' => $g->sum('sick'),
+                    'leave' => $g->sum('leave'),
+                    'permit' => $g->sum('permit'),
+                    'absent' => $g->sum('absent'),
+                    'training' => $g->sum('training'),
+                    'assessment' => $g->sum('assessment'),
+                    'not_present' => $g->sum('sick') + $g->sum('leave') + $g->sum('permit') + $g->sum('absent'),
+                    'total_not_present' => $g->sum('sick') + $g->sum('leave') + $g->sum('permit') + $g->sum('absent') + $g->sum('training') + $g->sum('assessment'),
+                ];
+            })
+            ->sortBy(fn ($r) => $r['supervisor'].' '.$r['station'])
+            ->values();
+
         return [
             'rows' => $rows,
+            'by_supervisor' => $bySupervisor,
+            'by_station' => $byStation,
+            'by_supervisor_station' => $bySupervisorStation,
             'summary' => $this->summary($rows, $sakitList, $cutiList, $alpaList, $resignList),
             'months' => $months,
             'sakit_list' => $sakitList,
@@ -274,19 +375,25 @@ class AttendanceScorer
      * @param  array<string, array<int, array{date: string, note: ?string}>>  $events
      * @param  Collection<string, Collection<int, RosterEntry>>  $people
      * @param  Collection<string, string>  $nameOf
+     * @param  Collection<string, Employee>  $employees
      * @return Collection<int, array<string, mixed>>
      */
-    private function buildStatusList(array $events, Collection $people, Collection $nameOf, int|float $limit): Collection
+    private function buildStatusList(array $events, Collection $people, Collection $nameOf, Collection $employees, int|float $limit): Collection
     {
-        return collect($events)->map(function (array $items, string $nik) use ($people, $nameOf, $limit) {
+        return collect($events)->map(function (array $items, string $nik) use ($people, $nameOf, $employees, $limit) {
             $first = $people[$nik]?->first();
+            $emp = $employees[strtoupper(trim($nik))] ?? null;
             $dates = collect($items)->pluck('date')->unique()->sort()->values()->all();
             $notes = collect($items)->pluck('note')->filter()->unique()->values()->all();
             $count = count($dates);
 
             return [
                 'nik' => $nik,
-                'name' => $nameOf[$nik] ?? $first?->employee_name ?? $nik,
+                'name' => $emp?->name ?? $nameOf[$nik] ?? $first?->employee_name ?? $nik,
+                'division_id' => $emp?->division_id,
+                'division' => $emp?->division?->name ?? '-',
+                'position' => $emp?->job_title ?: ($emp?->position?->name ?? '-'),
+                'supervisor' => strtoupper(trim((string) ($emp?->supervisor_name ?: 'TANPA ATASAN'))),
                 'station' => $first?->station ?? '–',
                 'team' => $first?->team ?? '–',
                 'count' => $count,
@@ -304,7 +411,7 @@ class AttendanceScorer
     private function buildResignList(CarbonInterface $from, CarbonInterface $to, ?array $stations = null, ?string $team = null): Collection
     {
         $resigned = Employee::query()
-            ->with('division')
+            ->with(['division:id,name', 'position:id,name'])
             ->where(function ($q) {
                 $q->where('status', 'Resign')
                     ->orWhereNotNull('resign_date');
@@ -322,18 +429,21 @@ class AttendanceScorer
                 $diff = $e->join_date->diff($e->resign_date);
                 $parts = [];
                 if ($diff->y > 0) {
-                    $parts[] = "{$diff->y} thn";
+                    $parts[] = "{$diff->y} yr";
                 }
                 if ($diff->m > 0) {
-                    $parts[] = "{$diff->m} bln";
+                    $parts[] = "{$diff->m} mo";
                 }
-                $tenure = implode(' ', $parts) ?: "{$diff->d} hari";
+                $tenure = implode(' ', $parts) ?: "{$diff->d} d";
             }
 
             return [
                 'id' => $e->id,
                 'nik' => $e->nik,
                 'name' => $e->name,
+                'division_id' => $e->division_id,
+                'division' => $e->division?->name ?? '–',
+                'position' => $e->job_title ?: ($e->position?->name ?? '–'),
                 'station' => $e->station ?? '–',
                 'job_title' => $e->job_title ?? '–',
                 'department' => $e->department ?? ($e->division?->name ?? '–'),
@@ -370,7 +480,7 @@ class AttendanceScorer
                 $items[] = [
                     'key' => $dt,
                     'date' => $dt,
-                    'label' => $cur->translatedFormat('l, d M'),
+                    'label' => $cur->format('l, d M'),
                     'start_date' => $dt,
                     'end_date' => $dt,
                     'working' => $working,
@@ -437,7 +547,7 @@ class AttendanceScorer
 
                 $items[] = [
                     'key' => $win['w'],
-                    'label' => sprintf('%s (%02d - %02d %s)', $win['w'], $wStart->day, $wEnd->day, $from->translatedFormat('M')),
+                    'label' => sprintf('%s (%02d - %02d %s)', $win['w'], $wStart->day, $wEnd->day, $from->format('M')),
                     'start_date' => $wStart->toDateString(),
                     'end_date' => $wEnd->toDateString(),
                     'working' => $wWorking,
@@ -485,7 +595,7 @@ class AttendanceScorer
 
             $items[] = [
                 'key' => $cur->format('Y-m'),
-                'label' => $cur->translatedFormat('F Y'),
+                'label' => $cur->format('F Y'),
                 'start_date' => $mStart->toDateString(),
                 'end_date' => $mEnd->toDateString(),
                 'working' => $mWorking,

@@ -2,15 +2,15 @@
     {{-- Header --}}
     <div class="mod-header" style="margin-bottom:1.25rem;">
         <div class="mod-title-block">
-            <span class="mod-title-accent mod-title-accent-blue">Hasil Produksi &amp; Rapat Koordinasi Operasional</span>
+            <span class="mod-title-accent mod-title-accent-blue">Production Meeting</span>
             <h1 class="mod-title" style="display:flex;align-items:center;gap:.6rem;">
                 Executive Production Meeting Dashboard
                 <span style="font-size:.75rem;padding:.2rem .6rem;border-radius:999px;background:rgba(59,130,246,.15);color:#3b82f6;font-weight:700;">
-                    3 Pilar Bank Data Terpadu
+                    3 Pillars
                 </span>
             </h1>
             <p class="mod-subtitle">
-                Konsolidasi hasil produksi Cabin Maintenance, Aircraft Painting, dan Aircraft Cleaning (AIEC) berbasis data DJA terverifikasi
+                Hasil produksi Cabin Maintenance, Aircraft Painting, dan Aircraft Cleaning (AIEC) dari data DJA.
             </p>
         </div>
         <div class="mod-actions" style="display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;">
@@ -19,15 +19,15 @@
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:1.1rem;height:1.1rem;">
                     <path fill-rule="evenodd" d="M1.5 4.5a3 3 0 013-3h1.372c.86 0 1.61.586 1.819 1.42l1.105 4.423a1.875 1.875 0 01-.694 1.955l-1.293.97c-.135.101-.164.249-.126.352a11.285 11.285 0 006.697 6.697c.103.038.251.009.352-.126l.97-1.293a1.875 1.875 0 011.955-.694l4.423 1.105c.834.209 1.42.959 1.42 1.82V19.5a3 3 0 01-3 3h-2.25C8.552 22.5 1.5 15.448 1.5 6.75V4.5z" clip-rule="evenodd" />
                 </svg>
-                📲 Kirim Laporan WA
+                Kirim Laporan WA
             </button>
 
             {{-- Official PDF Export --}}
-            <a href="{{ route('reports.executive.pdf', ['from' => $startDate, 'to' => $endDate, 'sta' => $station]) }}" target="_blank" class="mod-btn-outline" style="background:rgba(59,130,246,.12);border-color:rgba(59,130,246,.3);color:#60a5fa;text-decoration:none;display:inline-flex;align-items:center;gap:.4rem;">
+            <a href="{{ route('reports.executive.pdf', ['from' => $startDate, 'to' => $endDate, 'korhub' => $korhub, 'sta' => $station]) }}" target="_blank" class="mod-btn-outline" style="background:rgba(59,130,246,.12);border-color:rgba(59,130,246,.3);color:#60a5fa;text-decoration:none;display:inline-flex;align-items:center;gap:.4rem;">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1.1rem;height:1.1rem;">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
                 </svg>
-                📄 Export PDF Resmi
+                Export PDF Resmi
             </a>
 
             <button type="button" onclick="window.print()" class="mod-btn-outline" style="display:inline-flex;align-items:center;gap:.4rem;">
@@ -66,10 +66,26 @@
                     <input type="date" wire:model.live="endDate" style="font-size:.8rem; padding:.3rem .5rem; border-radius:.35rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);" />
                 </div>
 
+                @if($canSelectKorhub)
+                    <div style="display:flex; align-items:center; gap:.35rem;">
+                        <span style="font-size:.78rem; color:var(--cbm-text-muted);">Korhub:</span>
+                        <select wire:model.live="korhub" style="font-size:.8rem; padding:.3rem .6rem; border-radius:.35rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);">
+                            <option value="">General (All Stations)</option>
+                            @foreach($korhubOptions as $kh)
+                                <option value="{{ $kh }}">{{ $kh }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @else
+                    <span style="font-size:.75rem; font-weight:700; padding:.28rem .65rem; border-radius:999px; background:rgba(59,130,246,.14); color:#3b82f6; border:1px solid rgba(59,130,246,.28);">
+                        Scope: {{ $scopeBadgeLabel }}
+                    </span>
+                @endif
+
                 <div style="display:flex; align-items:center; gap:.35rem;">
-                    <span style="font-size:.78rem; color:var(--cbm-text-muted);">Stasiun:</span>
+                    <span style="font-size:.78rem; color:var(--cbm-text-muted);">Station:</span>
                     <select wire:model.live="station" style="font-size:.8rem; padding:.3rem .6rem; border-radius:.35rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);">
-                        <option value="">Semua Stasiun (Nasional)</option>
+                        <option value="">{{ $canSelectKorhub && $korhub === '' ? 'All Stations' : 'Semua Station ('.$scopeBadgeLabel.')' }}</option>
                         @foreach($stations as $s)
                             <option value="{{ $s }}">{{ $s }}</option>
                         @endforeach
@@ -83,136 +99,137 @@
         </div>
     </div>
 
-    {{-- TOP KPI CARDS (3 PILAR + MAN HOURS) --}}
-    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:1rem; margin-bottom:1.5rem;">
-        {{-- 1. CABIN MAINTENANCE --}}
-        <div class="mod-card" style="border-left:4px solid #3b82f6; position:relative; overflow:hidden;">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                <div>
-                    <span style="font-size:.72rem; font-weight:800; color:#3b82f6; text-transform:uppercase; letter-spacing:.05em;">Pilar 1: Cabin Maintenance</span>
-                    <h3 style="font-size:1.65rem; font-weight:800; color:var(--cbm-text); margin:.25rem 0 .15rem;">
-                        {{ number_format($report['kpis']['cbm']['closed']) }} <span style="font-size:.95rem; font-weight:600; color:var(--cbm-text-muted);">/ {{ number_format($report['kpis']['cbm']['total']) }} Closed</span>
-                    </h3>
-                </div>
-                <span style="padding:.2rem .5rem; border-radius:999px; font-size:.8rem; font-weight:800; background:rgba(59,130,246,.15); color:#3b82f6;">
+    {{-- TOP KPI CARDS (3 PILAR + MAN HOURS) — FocusFlow Calibrated Bento Quartet --}}
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15.5rem), 1fr)); gap:1rem; margin-bottom:1.5rem;">
+        {{-- 1. CABIN MAINTENANCE (Hero Cobalt Blue Card + Lime Micro-Pill) --}}
+        <div class="cbm-kpi-card mod-card-blue">
+            <div class="cbm-kpi-header" style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; position:relative; z-index:1;">
+                <span class="cbm-kpi-label" style="color:rgba(255,255,255,.88);">Pillar 1: Cabin Maintenance</span>
+                <span style="padding:.2rem .58rem; border-radius:999px; font-size:.73rem; font-weight:800; background:#D2FC59; color:#17161B;">
                     {{ $report['kpis']['cbm']['rate'] }}% Rate
                 </span>
             </div>
-            <div style="font-size:.78rem; color:var(--cbm-text-muted); margin-top:.5rem; display:flex; justify-content:space-between;">
-                <span>Target: <strong>{{ number_format($report['kpis']['cbm']['target_period']) }}</strong> ({{ $report['kpis']['cbm']['target_achievement'] }}%)</span>
-                <span>Open: <strong style="color:{{ $report['kpis']['cbm']['open'] > 0 ? '#ef4444' : '#10b981' }};">{{ number_format($report['kpis']['cbm']['open']) }}</strong></span>
+            <div class="cbm-kpi-value" style="display:flex; align-items:baseline; gap:.5rem; color:#FFFFFF; position:relative; z-index:1;">
+                {{ number_format($report['kpis']['cbm']['closed']) }}
+                <span style="font-size:.9rem; font-weight:600; color:rgba(255,255,255,.82);">/ {{ number_format($report['kpis']['cbm']['total']) }} Closed</span>
             </div>
-            <div style="font-size:.72rem; color:var(--cbm-text-muted); margin-top:.35rem;">
+            <div style="font-size:.78rem; color:rgba(255,255,255,.86); margin-top:.4rem; display:flex; justify-content:space-between; position:relative; z-index:1;">
+                <span>Target: <strong style="color:#FFFFFF;">{{ number_format($report['kpis']['cbm']['target_period']) }}</strong> ({{ $report['kpis']['cbm']['target_achievement'] }}%)</span>
+                <span>Open: <strong style="color:{{ $report['kpis']['cbm']['open'] > 0 ? '#FFD08A' : '#D2FC59' }};">{{ number_format($report['kpis']['cbm']['open']) }}</strong></span>
+            </div>
+            <div class="cbm-kpi-sub" style="margin-top:.35rem; color:rgba(255,255,255,.8); position:relative; z-index:1;">
                 Planned (DJA): {{ $report['kpis']['cbm']['planned'] }} &bull; Unplanned: {{ $report['kpis']['cbm']['unplanned'] }}
             </div>
         </div>
 
-        {{-- 2. AIRCRAFT PAINTING --}}
-        <div class="mod-card" style="border-left:4px solid #ec4899;">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                <div>
-                    <span style="font-size:.72rem; font-weight:800; color:#ec4899; text-transform:uppercase; letter-spacing:.05em;">Pilar 2: Aircraft Painting</span>
-                    <h3 style="font-size:1.65rem; font-weight:800; color:var(--cbm-text); margin:.25rem 0 .15rem;">
-                        {{ number_format($report['kpis']['painting']['closed']) }} <span style="font-size:.95rem; font-weight:600; color:var(--cbm-text-muted);">/ {{ number_format($report['kpis']['painting']['total']) }} Closed</span>
-                    </h3>
-                </div>
-                <span style="padding:.2rem .5rem; border-radius:999px; font-size:.8rem; font-weight:800; background:rgba(236,72,153,.15); color:#ec4899;">
+        {{-- 2. AIRCRAFT PAINTING (Clean Neutral Bento Card) --}}
+        <div class="cbm-kpi-card">
+            <div class="cbm-kpi-header" style="display:flex; justify-content:space-between; align-items:center; gap:.5rem;">
+                <span class="cbm-kpi-label">Pillar 2: Aircraft Painting</span>
+                <span style="padding:.2rem .58rem; border-radius:999px; font-size:.73rem; font-weight:800; background:rgba(54,92,245,.12); color:var(--cbm-blue, #365CF5);">
                     {{ $report['kpis']['painting']['rate'] }}% Rate
                 </span>
             </div>
-            <div style="font-size:.78rem; color:var(--cbm-text-muted); margin-top:.5rem; display:flex; justify-content:space-between;">
-                <span>Open: <strong style="color:{{ $report['kpis']['painting']['open'] > 0 ? '#ef4444' : '#10b981' }};">{{ number_format($report['kpis']['painting']['open']) }} job</strong></span>
+            <div class="cbm-kpi-value" style="display:flex; align-items:baseline; gap:.5rem;">
+                {{ number_format($report['kpis']['painting']['closed']) }}
+                <span style="font-size:.9rem; font-weight:600; color:var(--cbm-text-muted);">/ {{ number_format($report['kpis']['painting']['total']) }} Closed</span>
+            </div>
+            <div style="font-size:.78rem; color:var(--cbm-text-muted); margin-top:.4rem; display:flex; justify-content:space-between;">
+                <span>Open: <strong style="color:{{ $report['kpis']['painting']['open'] > 0 ? 'var(--cbm-status-danger)' : 'var(--cbm-status-success)' }};">{{ number_format($report['kpis']['painting']['open']) }} job</strong></span>
                 <span>Planned: <strong>{{ $report['kpis']['painting']['planned'] }}</strong></span>
             </div>
-            <div style="font-size:.72rem; color:var(--cbm-text-muted); margin-top:.35rem;">
+            <div class="cbm-kpi-sub" style="margin-top:.35rem;">
                 PPO &bull; Livery &bull; Exterior Placard &bull; Touch Up
             </div>
         </div>
 
-        {{-- 3. AIRCRAFT CLEANING (AIEC) --}}
-        <div class="mod-card" style="border-left:4px solid #10b981;">
-            <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                <div>
-                    <span style="font-size:.72rem; font-weight:800; color:#10b981; text-transform:uppercase; letter-spacing:.05em;">Pilar 3: Aircraft Cleaning (AIEC)</span>
-                    <h3 style="font-size:1.65rem; font-weight:800; color:var(--cbm-text); margin:.25rem 0 .15rem;">
-                        {{ number_format($report['kpis']['cleaning']['total']) }} <span style="font-size:.95rem; font-weight:600; color:var(--cbm-text-muted);">Aktivitas</span>
-                    </h3>
-                </div>
-                <span style="padding:.2rem .5rem; border-radius:999px; font-size:.8rem; font-weight:800; background:rgba(16,185,129,.15); color:#10b981;">
+        {{-- 3. AIRCRAFT CLEANING (Clean Neutral Bento Card + Lime/Emerald Micro-Pill) --}}
+        <div class="cbm-kpi-card">
+            <div class="cbm-kpi-header" style="display:flex; justify-content:space-between; align-items:center; gap:.5rem;">
+                <span class="cbm-kpi-label">Pillar 3: Aircraft Cleaning</span>
+                <span style="padding:.2rem .58rem; border-radius:999px; font-size:.73rem; font-weight:800; background:#D2FC59; color:#17161B;">
                     {{ $report['kpis']['cleaning']['rate'] }}% Closed
                 </span>
             </div>
-            <div style="font-size:.78rem; color:var(--cbm-text-muted); margin-top:.5rem; display:flex; justify-content:space-between;">
+            <div class="cbm-kpi-value" style="display:flex; align-items:baseline; gap:.5rem;">
+                {{ number_format($report['kpis']['cleaning']['total']) }}
+                <span style="font-size:.9rem; font-weight:600; color:var(--cbm-text-muted);">Aktivitas</span>
+            </div>
+            <div style="font-size:.78rem; color:var(--cbm-text-muted); margin-top:.4rem; display:flex; justify-content:space-between;">
                 <span>DCI: <strong>{{ $report['kpis']['cleaning']['dci'] }}</strong> (Target: {{ $report['kpis']['cleaning']['dci_target'] }})</span>
                 <span>DCE: <strong>{{ $report['kpis']['cleaning']['dce'] }}</strong> (Target: {{ $report['kpis']['cleaning']['dce_target'] }})</span>
             </div>
-            <div style="font-size:.72rem; color:var(--cbm-text-muted); margin-top:.35rem;">
+            <div class="cbm-kpi-sub" style="margin-top:.35rem;">
                 Transit: {{ number_format($report['kpis']['cleaning']['transit']) }} &bull; General: {{ number_format($report['kpis']['cleaning']['general']) }}
             </div>
         </div>
 
-        {{-- 4. MAN HOURS & TOTAL RECORD --}}
-        <div class="mod-card" style="border-left:4px solid #8b5cf6;">
-            <div>
-                <span style="font-size:.72rem; font-weight:800; color:#8b5cf6; text-transform:uppercase; letter-spacing:.05em;">Total Jam Kerja Produksi</span>
-                <h3 style="font-size:1.65rem; font-weight:800; color:var(--cbm-text); margin:.25rem 0 .15rem;">
-                    {{ number_format($report['kpis']['man_hours'], 1) }} <span style="font-size:.95rem; font-weight:600; color:var(--cbm-text-muted);">MHRS</span>
-                </h3>
+        {{-- 4. MAN HOURS & TOTAL RECORD (FocusFlow Soft Periwinkle Lavender Bento Card) --}}
+        <div class="cbm-kpi-card mod-card-lavender">
+            <div class="cbm-kpi-header" style="display:flex; justify-content:space-between; align-items:center; gap:.5rem;">
+                <span class="cbm-kpi-label" style="color:var(--cbm-lavender-text);">Total Jam Kerja Produksi</span>
+                <div class="cbm-kpi-icon-badge" style="background:#D2FC59; color:#17161B; border-radius:999px; width:1.95rem; height:1.95rem;">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-13a.75.75 0 00-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 000-1.5h-3.25V5z" clip-rule="evenodd"/></svg>
+                </div>
             </div>
-            <div style="font-size:.78rem; color:var(--cbm-text-muted); margin-top:.5rem;">
+            <div class="cbm-kpi-value" style="display:flex; align-items:baseline; gap:.5rem;">
+                {{ number_format($report['kpis']['man_hours'], 1) }}
+                <span style="font-size:.9rem; font-weight:600; color:var(--cbm-text-muted);">MHRS</span>
+            </div>
+            <div style="font-size:.78rem; color:var(--cbm-text-muted); margin-top:.4rem;">
                 Periode Evaluasi: <strong>{{ $report['period']['label'] }} ({{ $report['period']['days'] }} hari)</strong>
             </div>
-            <div style="font-size:.72rem; color:var(--cbm-text-muted); margin-top:.35rem;">
-                Cakupan Stasiun: <strong>{{ $report['station'] ?: 'Seluruh Stasiun Aktif' }}</strong>
+            <div class="cbm-kpi-sub" style="margin-top:.35rem;">
+                Cakupan Station: <strong>{{ $report['station'] ?: 'Seluruh Station Aktif' }}</strong>
             </div>
         </div>
     </div>
 
     {{-- PILLAR TABS NAV --}}
-    <div style="display:flex; gap:.4rem; margin-bottom:1.25rem; border-bottom:1px solid var(--cbm-card-border); padding-bottom:.75rem; overflow-x:auto;">
+    <div class="ch-tabs" style="margin-bottom:1.25rem;">
         <button type="button" wire:click="setPillar('all')" class="ch-tab {{ $activePillar === 'all' ? 'on' : '' }}">
-            Semua Pilar (Konsolidasi Produksi)
+            All Pillars
         </button>
         <button type="button" wire:click="setPillar('cbm')" class="ch-tab {{ $activePillar === 'cbm' ? 'on' : '' }}">
-            Pilar 1: Cabin Maintenance Matrix
+            Pillar 1: Cabin Maintenance Matrix
         </button>
         <button type="button" wire:click="setPillar('painting')" class="ch-tab {{ $activePillar === 'painting' ? 'on' : '' }}">
-            Pilar 2: Aircraft Painting Matrix
+            Pillar 2: Aircraft Painting Matrix
         </button>
         <button type="button" wire:click="setPillar('cleaning')" class="ch-tab {{ $activePillar === 'cleaning' ? 'on' : '' }}">
-            Pilar 3: Aircraft Cleaning Hub &amp; Kapabilitas
+            Pillar 3: Aircraft Cleaning Hub &amp; Capability
         </button>
     </div>
 
     {{-- SECTION 1: CBM MATRIX --}}
     @if(in_array($activePillar, ['all', 'cbm'], true))
         <div class="mod-card" style="margin-bottom:1.5rem;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:.5rem;">
+            <div class="mod-card-header" style="flex-wrap:wrap; gap:.5rem;">
                 <div>
-                    <h3 style="font-size:1.1rem; font-weight:700; color:var(--cbm-text); margin:0;">
-                        Matriks Hasil Produksi Cabin Maintenance (CBM) per Stasiun
+                    <h3 class="mod-card-title">
+                        Cabin Maintenance Production by Station
                     </h3>
-                    <p style="font-size:.8rem; color:var(--cbm-text-muted); margin:0;">
-                        Rincian perolehan pekerjaan WO, DMI, NSRDI, dan CML Log terverifikasi
+                    <p class="mod-card-subtitle">
+                        Task WO, DMI, NSRDI, dan CML terverifikasi.
                     </p>
                 </div>
                 <span style="font-size:.75rem; padding:.25rem .6rem; border-radius:999px; background:rgba(59,130,246,.12); color:#3b82f6; font-weight:700;">
-                    Single Source of Truth: DJA &amp; Daily Report
+                    Sumber Data: DJA &amp; Daily Report
                 </span>
             </div>
 
             <div class="mod-table-wrap">
-                <table class="mod-table" style="text-align:right;">
+                <table class="mod-table mod-table-pivot" style="text-align:right;">
                     <thead>
                         <tr>
-                            <th style="text-align:left;">Stasiun</th>
+                            <th style="text-align:left;">Station</th>
                             <th style="text-align:right;">NSRDI (Cls/Tot)</th>
                             <th style="text-align:right;">WO (Cls/Tot)</th>
                             <th style="text-align:right;">DMI (Cls/Tot)</th>
                             <th style="text-align:right;">CML (Cls/Tot)</th>
-                            <th style="text-align:right; font-weight:800; background:rgba(255,255,255,.04);">Total Produksi</th>
-                            <th style="text-align:right;">Closed</th>
-                            <th style="text-align:right;">Open</th>
+                            <th style="text-align:right; font-weight:800; color:var(--cbm-accent);">Total Produksi</th>
+                            <th style="text-align:right; color:#10b981;">Closed</th>
+                            <th style="text-align:right; color:#ef4444;">Open</th>
                             <th style="text-align:right;">Closure Rate</th>
                         </tr>
                     </thead>
@@ -224,18 +241,18 @@
                                 <td>{{ $m['wo_closed'] }} / {{ $m['wo'] }}</td>
                                 <td>{{ $m['dmi_closed'] }} / {{ $m['dmi'] }}</td>
                                 <td>{{ $m['cml_closed'] }} / {{ $m['cml'] }}</td>
-                                <td style="font-weight:800; background:rgba(255,255,255,.04); color:#3b82f6;">{{ $m['total'] }}</td>
+                                <td style="font-weight:800; color:var(--cbm-accent);">{{ $m['total'] }}</td>
                                 <td style="color:#10b981; font-weight:700;">{{ $m['closed'] }}</td>
                                 <td style="color:{{ $m['open'] > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }}; font-weight:700;">{{ $m['open'] }}</td>
                                 <td>
-                                    <span style="font-weight:700; padding:.15rem .45rem; border-radius:.25rem; font-size:.75rem; background:{{ $m['rate'] >= 80 ? 'rgba(16,185,129,.15)' : 'rgba(239,68,68,.15)' }}; color:{{ $m['rate'] >= 80 ? '#10b981' : '#ef4444' }};">
+                                    <span style="font-weight:700; padding:.2rem .55rem; border-radius:.375rem; font-size:.75rem; background:{{ $m['rate'] >= 80 ? 'rgba(16,185,129,.15)' : 'rgba(239,68,68,.15)' }}; color:{{ $m['rate'] >= 80 ? '#10b981' : '#ef4444' }}; display:inline-block;">
                                         {{ $m['rate'] }}%
                                     </span>
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="9" style="text-align:center; padding:1.5rem; color:var(--cbm-text-muted);">
+                                <td colspan="9" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">
                                     Tidak ada data aktivitas Cabin Maintenance pada periode ini.
                                 </td>
                             </tr>
@@ -243,13 +260,13 @@
                     </tbody>
                     @if(!empty($report['matrices']['cbm_stations']))
                         <tfoot>
-                            <tr style="font-weight:800; border-top:2px solid var(--cbm-card-border); background:rgba(255,255,255,.04);">
+                            <tr style="font-weight:800; border-top:2px solid var(--cbm-card-border); background:var(--cbm-bg-subtle);">
                                 <td style="text-align:left;">Total Sistem</td>
-                                <td>{{ $report['kpis']['cbm']['nsrdi_closed'] }} / {{ $report['kpis']['cbm']['total'] }}</td>
+                                <td>{{ collect($report['matrices']['cbm_stations'])->sum('nsrdi_closed') }} / {{ collect($report['matrices']['cbm_stations'])->sum('nsrdi') }}</td>
                                 <td>{{ collect($report['matrices']['cbm_stations'])->sum('wo_closed') }} / {{ collect($report['matrices']['cbm_stations'])->sum('wo') }}</td>
                                 <td>{{ collect($report['matrices']['cbm_stations'])->sum('dmi_closed') }} / {{ collect($report['matrices']['cbm_stations'])->sum('dmi') }}</td>
                                 <td>{{ collect($report['matrices']['cbm_stations'])->sum('cml_closed') }} / {{ collect($report['matrices']['cbm_stations'])->sum('cml') }}</td>
-                                <td style="color:#3b82f6; font-size:.95rem;">{{ $report['kpis']['cbm']['total'] }}</td>
+                                <td style="color:var(--cbm-accent); font-size:.95rem;">{{ $report['kpis']['cbm']['total'] }}</td>
                                 <td style="color:#10b981; font-size:.95rem;">{{ $report['kpis']['cbm']['closed'] }}</td>
                                 <td style="color:#ef4444; font-size:.95rem;">{{ $report['kpis']['cbm']['open'] }}</td>
                                 <td style="color:#10b981; font-size:.95rem;">{{ $report['kpis']['cbm']['rate'] }}%</td>
@@ -264,28 +281,28 @@
     {{-- SECTION 2: PAINTING MATRIX --}}
     @if(in_array($activePillar, ['all', 'painting'], true))
         <div class="mod-card" style="margin-bottom:1.5rem;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:.5rem;">
+            <div class="mod-card-header">
                 <div>
-                    <h3 style="font-size:1.1rem; font-weight:700; color:var(--cbm-text); margin:0;">
-                        Matriks Hasil Produksi Aircraft Painting per Stasiun &amp; Jenis Pekerjaan
+                    <h3 class="mod-card-title">
+                        Aircraft Painting Production by Station &amp; Task Type
                     </h3>
-                    <p style="font-size:.8rem; color:var(--cbm-text-muted); margin:0;">
-                        Rekapitulasi defect PPO, livery, placard, dan touch up cat dari NSRDI &amp; CML Log
+                    <p class="mod-card-subtitle">
+                        Defect PPO, livery, placard, dan touch up dari NSRDI &amp; CML.
                     </p>
                 </div>
             </div>
 
             <div class="mod-table-wrap">
-                <table class="mod-table" style="text-align:right;">
+                <table class="mod-table mod-table-pivot" style="text-align:right;">
                     <thead>
                         <tr>
-                            <th style="text-align:left;">Stasiun</th>
+                            <th style="text-align:left;">Station</th>
                             @foreach($report['matrices']['paint_job_types'] as $jt)
                                 <th style="text-align:right; font-size:.78rem;">{{ $jt }}</th>
                             @endforeach
-                            <th style="text-align:right; font-weight:800; background:rgba(255,255,255,.04);">Total</th>
-                            <th style="text-align:right;">Closed</th>
-                            <th style="text-align:right;">Open</th>
+                            <th style="text-align:right; font-weight:800; color:#0ea5e9;">Total</th>
+                            <th style="text-align:right; color:#10b981;">Closed</th>
+                            <th style="text-align:right; color:#ef4444;">Open</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -297,13 +314,13 @@
                                         {{ $p['types'][$jt] ?: '-' }}
                                     </td>
                                 @endforeach
-                                <td style="font-weight:800; background:rgba(255,255,255,.04); color:#ec4899;">{{ $p['total'] }}</td>
+                                <td style="font-weight:800; color:#0ea5e9;">{{ $p['total'] }}</td>
                                 <td style="color:#10b981; font-weight:700;">{{ $p['closed'] }}</td>
                                 <td style="color:{{ $p['open'] > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }}; font-weight:700;">{{ $p['open'] }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="{{ count($report['matrices']['paint_job_types']) + 4 }}" style="text-align:center; padding:1.5rem; color:var(--cbm-text-muted);">
+                                <td colspan="{{ count($report['matrices']['paint_job_types']) + 4 }}" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">
                                     Tidak ada data aktivitas Aircraft Painting pada periode ini.
                                 </td>
                             </tr>
@@ -317,23 +334,23 @@
     {{-- SECTION 3: CLEANING HUB CAPABILITY MATRIX --}}
     @if(in_array($activePillar, ['all', 'cleaning'], true))
         <div class="mod-card" style="margin-bottom:1.5rem;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:.5rem;">
+            <div class="mod-card-header">
                 <div>
-                    <h3 style="font-size:1.1rem; font-weight:700; color:var(--cbm-text); margin:0;">
-                        Matriks Kapabilitas &amp; Utilisasi Kuota Aircraft Cleaning (10 Stasiun Hub)
+                    <h3 class="mod-card-title">
+                        Aircraft Cleaning Capability &amp; Quota (10 Hub Stations)
                     </h3>
-                    <p style="font-size:.8rem; color:var(--cbm-text-muted); margin:0;">
-                        Pemenuhan kuota Deep Cleaning Interior (DCI) dan Exterior (DCE) vs Rencana Manpower (MP Plan)
+                    <p class="mod-card-subtitle">
+                        Kuota DCI dan DCE vs MP Plan.
                     </p>
                 </div>
             </div>
 
             <div class="mod-table-wrap">
-                <table class="mod-table">
+                <table class="mod-table mod-table-pivot">
                     <thead>
                         <tr>
                             <th>STA</th>
-                            <th>Nama Bandara / Hub</th>
+                            <th>Airport / Hub</th>
                             <th style="text-align:center;">Limit DCI</th>
                             <th style="text-align:center;">Realisasi DCI</th>
                             <th style="text-align:center;">Limit DCE</th>
@@ -354,7 +371,7 @@
                                     <div style="font-size:.7rem; color:var(--cbm-text-muted);">({{ $ch['avg_dci'] }}/hari)</div>
                                 </td>
                                 <td style="text-align:center; font-weight:700;">{{ $ch['dce_cap'] ?: '-' }}</td>
-                                <td style="text-align:center; color:#ec4899; font-weight:700;">
+                                <td style="text-align:center; color:#0ea5e9; font-weight:700;">
                                     {{ $ch['dce_done'] }}
                                     <div style="font-size:.7rem; color:var(--cbm-text-muted);">({{ $ch['avg_dce'] }}/hari)</div>
                                 </td>
@@ -365,7 +382,7 @@
                                     {{ $ch['mp_plan'] > 0 ? $ch['mp_plan'].' MP' : '-' }}
                                 </td>
                                 <td>
-                                    <span style="font-size:.75rem; font-weight:700; padding:.15rem .45rem; border-radius:.25rem; background:{{ $ch['status_class'] === 'green' ? 'rgba(16,185,129,.15)' : ($ch['status_class'] === 'amber' ? 'rgba(245,158,11,.15)' : 'rgba(239,68,68,.15)') }}; color:{{ $ch['status_class'] === 'green' ? '#10b981' : ($ch['status_class'] === 'amber' ? '#f59e0b' : '#ef4444') }};">
+                                    <span style="font-size:.75rem; font-weight:700; padding:.2rem .55rem; border-radius:.375rem; background:{{ $ch['status_class'] === 'green' ? 'rgba(16,185,129,.15)' : ($ch['status_class'] === 'amber' ? 'rgba(245,158,11,.15)' : 'rgba(239,68,68,.15)') }}; color:{{ $ch['status_class'] === 'green' ? '#10b981' : ($ch['status_class'] === 'amber' ? '#f59e0b' : '#ef4444') }}; display:inline-block;">
                                         {{ $ch['status_label'] }}
                                     </span>
                                 </td>
@@ -380,14 +397,14 @@
     {{-- SECTION 4: PARETO ANALYSIS & MEETING DISCUSSION POINTS --}}
     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:1rem;">
         {{-- Top Defect Systems --}}
-        <div class="mod-card">
-            <h4 style="font-size:.95rem; font-weight:700; color:var(--cbm-text); margin:0 0 .75rem;">
+        <div class="mod-card mod-card-pad">
+            <h4 style="font-size:1rem; font-weight:700; color:var(--cbm-text); margin:0 0 .85rem;">
                 Top 6 Kategori Kerusakan Terbanyak (Pareto)
             </h4>
-            <div style="display:flex; flex-direction:column; gap:.5rem;">
+            <div style="display:flex; flex-direction:column; gap:.65rem;">
                 @forelse($report['pareto']['top_defects'] as $def)
                     <div>
-                        <div style="display:flex; justify-content:space-between; font-size:.78rem; margin-bottom:.2rem;">
+                        <div style="display:flex; justify-content:space-between; font-size:.8rem; margin-bottom:.3rem;">
                             <span style="font-weight:600; color:var(--cbm-text);">{{ $def['name'] }}</span>
                             <span style="font-weight:700; color:var(--cbm-text-muted);">{{ $def['count'] }} item ({{ $def['percentage'] }}%)</span>
                         </div>
@@ -396,43 +413,43 @@
                         </div>
                     </div>
                 @empty
-                    <p style="font-size:.8rem; color:var(--cbm-text-muted);">Belum ada data temuan defect pada periode ini.</p>
+                    <p style="font-size:.85rem; color:var(--cbm-text-muted); margin:0;">Belum ada data temuan defect pada periode ini.</p>
                 @endforelse
             </div>
         </div>
 
         {{-- Top Reasons Open --}}
-        <div class="mod-card">
-            <h4 style="font-size:.95rem; font-weight:700; color:var(--cbm-text); margin:0 0 .75rem;">
-                Analisis Kendala: Alasan Pekerjaan Belum Closed (Open)
+        <div class="mod-card mod-card-pad">
+            <h4 style="font-size:1rem; font-weight:700; color:var(--cbm-text); margin:0 0 .85rem;">
+                Analisis Kendala: Alasan Task Belum Closed (Open)
             </h4>
             <div style="display:flex; flex-direction:column; gap:.5rem;">
                 @forelse($report['pareto']['top_reasons_open'] as $rea)
-                    <div style="display:flex; justify-content:space-between; align-items:center; padding:.45rem .6rem; border-radius:.35rem; background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border);">
-                        <span style="font-size:.8rem; font-weight:600; color:var(--cbm-text);">{{ $rea['reason'] }}</span>
-                        <span style="font-size:.8rem; font-weight:800; color:#ef4444; padding:.1rem .4rem; background:rgba(239,68,68,.12); border-radius:.25rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:.55rem .75rem; border-radius:.5rem; background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border);">
+                        <span style="font-size:.82rem; font-weight:600; color:var(--cbm-text);">{{ $rea['reason'] }}</span>
+                        <span style="font-size:.8rem; font-weight:800; color:#ef4444; padding:.15rem .45rem; background:rgba(239,68,68,.12); border-radius:.35rem;">
                             {{ $rea['count'] }} job
                         </span>
                     </div>
                 @empty
-                    <p style="font-size:.8rem; color:#10b981; font-weight:600;">Semua pekerjaan pada periode ini berstatus Closed! ✓</p>
+                    <p style="font-size:.85rem; color:#10b981; font-weight:600; margin:0;">Semua task pada periode ini berstatus Closed! ✓</p>
                 @endforelse
             </div>
         </div>
 
         {{-- Top Aircraft Affected --}}
-        <div class="mod-card">
-            <h4 style="font-size:.95rem; font-weight:700; color:var(--cbm-text); margin:0 0 .75rem;">
-                Armada dengan Defect / Beban Pekerjaan Terbanyak
+        <div class="mod-card mod-card-pad">
+            <h4 style="font-size:1rem; font-weight:700; color:var(--cbm-text); margin:0 0 .85rem;">
+                Armada dengan Defect / Beban Task Terbanyak
             </h4>
             <div style="display:flex; flex-direction:column; gap:.5rem;">
                 @forelse($report['pareto']['top_aircraft'] as $ac)
-                    <div style="display:flex; justify-content:space-between; align-items:center; padding:.45rem .6rem; border-radius:.35rem; background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:.55rem .75rem; border-radius:.5rem; background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border);">
                         <span style="font-size:.85rem; font-weight:800; color:var(--cbm-text);">{{ $ac['reg'] }}</span>
-                        <span style="font-size:.8rem; font-weight:700; color:#3b82f6;">{{ $ac['count'] }} aktivitas</span>
+                        <span style="font-size:.8rem; font-weight:700; color:var(--cbm-accent);">{{ $ac['count'] }} aktivitas</span>
                     </div>
                 @empty
-                    <p style="font-size:.8rem; color:var(--cbm-text-muted);">Belum ada data armada pada periode ini.</p>
+                    <p style="font-size:.85rem; color:var(--cbm-text-muted); margin:0;">Belum ada data armada pada periode ini.</p>
                 @endforelse
             </div>
         </div>

@@ -2,9 +2,9 @@
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
-            <div class="mod-title-accent mod-title-accent-blue">Operasional</div>
+            <div class="mod-title-accent mod-title-accent-blue">Operations</div>
             <div class="mod-title">AC Movement &amp; RON</div>
-            <div class="mod-subtitle">Pantau pergerakan pesawat di Terminal dan daftar RON. Data diperbarui otomatis dari Google Sheets.</div>
+            <div class="mod-subtitle">Pergerakan pesawat di terminal dan daftar RON. Data dari Google Sheets.</div>
         </div>
         <div class="mod-actions">
             <button type="button" class="mod-btn-outline" wire:click="$refresh" wire:loading.attr="disabled" wire:target="$refresh">
@@ -32,8 +32,8 @@
 
     {{-- Main tabs --}}
     <div class="cbm-seg" role="tablist" aria-label="Tampilan">
-        <button type="button" role="tab" wire:click="setMainTab('table')" class="cbm-seg-btn {{ $mainTab === 'table' ? 'active' : '' }}" aria-selected="{{ $mainTab === 'table' ? 'true' : 'false' }}">Data Tabel</button>
-        <button type="button" role="tab" wire:click="setMainTab('sync')" class="cbm-seg-btn {{ $mainTab === 'sync' ? 'active' : '' }}" aria-selected="{{ $mainTab === 'sync' ? 'true' : 'false' }}">Sinkronisasi</button>
+        <button type="button" role="tab" wire:click="setMainTab('table')" class="cbm-seg-btn {{ $mainTab === 'table' ? 'active' : '' }}" aria-selected="{{ $mainTab === 'table' ? 'true' : 'false' }}">Movement Data</button>
+        <button type="button" role="tab" wire:click="setMainTab('sync')" class="cbm-seg-btn {{ $mainTab === 'sync' ? 'active' : '' }}" aria-selected="{{ $mainTab === 'sync' ? 'true' : 'false' }}">Sync</button>
     </div>
 
     @if($mainTab === 'sync')
@@ -124,7 +124,7 @@
                                                         class="mod-stretcher-btn {{ strtolower($stretcher->status) }}"
                                                         title="Stretcher terdeteksi ({{ $stretcher->status }})! Klik untuk detail tiket & informasi medis">
                                                     <span class="stretcher-pulse-dot"></span>
-                                                    <span class="stretcher-icon">🩺</span>
+                                                    
                                                     <span>{{ $stretcher->status === 'REQUESTED' ? 'Req Stretcher' : ($stretcher->status === 'IN_TRANSIT' ? 'Stretcher Onboard' : 'Stretcher') }}</span>
                                                 </button>
                                             @endif
@@ -179,7 +179,7 @@
                                                         class="mod-stretcher-btn {{ strtolower($stretcher->status) }}"
                                                         title="Stretcher terdeteksi ({{ $stretcher->status }})! Klik untuk detail tiket & informasi medis">
                                                     <span class="stretcher-pulse-dot"></span>
-                                                    <span class="stretcher-icon">🩺</span>
+                                                    
                                                     <span>{{ $stretcher->status === 'REQUESTED' ? 'Req Stretcher' : ($stretcher->status === 'IN_TRANSIT' ? 'Stretcher Onboard' : 'Stretcher') }}</span>
                                                 </button>
                                             @endif
@@ -220,7 +220,7 @@
                                                         class="mod-stretcher-btn {{ strtolower($stretcher->status) }}"
                                                         title="Stretcher terdeteksi ({{ $stretcher->status }})! Klik untuk detail tiket & informasi medis">
                                                     <span class="stretcher-pulse-dot"></span>
-                                                    <span class="stretcher-icon">🩺</span>
+                                                    
                                                     <span>{{ $stretcher->status === 'REQUESTED' ? 'Req Stretcher' : ($stretcher->status === 'IN_TRANSIT' ? 'Stretcher Onboard' : 'Stretcher') }}</span>
                                                 </button>
                                             @endif
@@ -246,9 +246,9 @@
         <div class="cbm-modal-content" style="background:var(--cbm-card-bg); width:100%; max-width:34rem; border-radius:0.875rem; overflow:hidden; box-shadow:0 1.25rem 1.875rem -0.5rem rgba(0,0,0,0.3); border:1px solid var(--cbm-card-border);">
             <div style="padding:1.15rem 1.5rem; border-bottom:1px solid var(--cbm-card-border); display:flex; justify-content:space-between; align-items:center; background:rgba(139,92,246,0.06);">
                 <div style="display:flex; align-items:center; gap:0.5rem;">
-                    <span style="font-size:1.25rem;">🩺</span>
+                    
                     <div>
-                        <h3 style="margin:0; font-weight:700; font-size:1.05rem; color:var(--cbm-text);">Detail Permintaan Stretcher</h3>
+                        <h3 style="margin:0; font-weight:700; font-size:1.05rem; color:var(--cbm-text);">Stretcher Request Detail</h3>
                         <div style="font-size:0.75rem; color:var(--cbm-text-muted);">Terdeteksi di AC Movement: <strong>{{ $selectedStretcher->aircraft_registration }}</strong> ({{ $selectedStretcher->flight_number }})</div>
                     </div>
                 </div>
@@ -323,6 +323,9 @@
                 {{-- Operational PIC & Notes --}}
                 <div style="font-size:0.78rem; color:var(--cbm-text-muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.5rem;">
                     <div>PIC / Teknisi: <strong style="color:var(--cbm-text);">{{ $selectedStretcher->pic_name ?: '-' }}</strong></div>
+                    @if($selectedStretcher->pob_unit > 0)
+                        <div>POB 10 lbs: <strong style="color:var(--cbm-blue);">{{ $selectedStretcher->pob_unit }} Unit</strong></div>
+                    @endif
                     <div>Seat / Posisi: <strong style="color:var(--cbm-text);">{{ $selectedStretcher->notes ?: '-' }}</strong></div>
                 </div>
             </div>

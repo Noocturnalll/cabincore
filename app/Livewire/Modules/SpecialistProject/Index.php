@@ -1,0 +1,534 @@
+<?php
+
+namespace App\Livewire\Modules\SpecialistProject;
+
+use App\Models\Aircraft;
+use App\Models\Asset;
+use App\Models\SpecialistProject;
+use App\Models\WorkshopCatalogItem;
+use App\Models\WorkshopRack;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+class Index extends Component
+{
+    use WithPagination;
+
+    #[Url(as: 'tab')]
+    public string $activeTab = 'in_repair'; // incoming, in_repair, robbing, ready
+
+    #[Url]
+    public string $search = '';
+
+    #[Url]
+    public string $stationFilter = '';
+
+    #[Url]
+    public string $priorityFilter = '';
+
+    // Modals
+    public bool $showIncomingModal = false;
+
+    public bool $showRobbingModal = false;
+
+    public bool $showProgressModal = false;
+
+    public bool $showDispatchModal = false;
+
+    public ?int $selectedProjectId = null;
+
+    public ?int $selected_catalog_id = null;
+
+    // Form fields - Incoming Repair
+    public string $m_title = '';
+
+    public string $m_wo_number = '';
+
+    public string $m_part_name = '';
+
+    public string $m_part_number = '';
+
+    public string $m_serial_number = '';
+
+    public int $m_quantity = 1;
+
+    public string $m_reg = '';
+
+    public string $m_donor_reg = '';
+
+    public string $m_recipient_reg = '';
+
+    public string $m_type = 'Cabin Component Repair';
+
+    public string $m_station = 'BTH (Hanggar 2)';
+
+    public string $m_rack_location = '';
+
+    public string $m_start_date = '';
+
+    public string $m_target_date = '';
+
+    public int $m_progress = 0;
+
+    public string $m_lead = '';
+
+    public string $m_status = SpecialistProject::STATUS_IN_PROGRESS;
+
+    public string $m_priority = SpecialistProject::PRIORITY_NORMAL;
+
+    public string $m_description = '';
+
+    public string $m_damage_description = '';
+
+    public string $m_repair_action = '';
+
+    // Dispatch / Install Form
+    public string $dispatch_action = 'INSTALL'; // INSTALL or WAREHOUSE
+
+    public string $dispatch_target_reg = '';
+
+    public string $dispatch_rack = '';
+
+    public string $dispatch_notes = '';
+
+    public function mount(): void
+    {
+        $this->m_start_date = now()->toDateString();
+        $this->m_target_date = now()->addDays(3)->toDateString();
+    }
+
+    public function setTab(string $tab): void
+    {
+        if (in_array($tab, ['incoming', 'in_repair', 'robbing', 'ready'], true)) {
+            $this->activeTab = $tab;
+            $this->resetPage();
+        }
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStationFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedPriorityFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedSelectedCatalogId(?int $val): void
+    {
+        if ($val && $cat = WorkshopCatalogItem::find($val)) {
+            $this->m_part_name = $cat->part_name;
+            $this->m_part_number = $cat->part_number ?? '';
+            if (empty($this->m_title)) {
+                $this->m_title = 'Repair '.$cat->part_name;
+            }
+            if ($cat->standard_lead_time_days > 0) {
+                $this->m_target_date = now()->addDays($cat->standard_lead_time_days)->toDateString();
+            }
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    // 1. INCOMING REPAIR MODAL
+    // ──────────────────────────────────────────────
+
+    public function openIncomingModal(): void
+    {
+        $this->resetValidation();
+        $this->selectedProjectId = null;
+        $this->selected_catalog_id = null;
+        $this->m_title = '';
+        $this->m_wo_number = '';
+        $this->m_part_name = '';
+        $this->m_part_number = '';
+        $this->m_serial_number = '';
+        $this->m_quantity = 1;
+        $this->m_reg = '';
+        $this->m_donor_reg = '';
+        $this->m_recipient_reg = '';
+        $this->m_type = 'Cabin Component Repair';
+        $this->m_station = 'BTH (Hanggar 2)';
+        $this->m_rack_location = 'Inflow Staging Area A-1';
+        $this->m_start_date = now()->toDateString();
+        $this->m_target_date = now()->addDays(4)->toDateString();
+        $this->m_progress = 0;
+        $this->m_lead = auth()->user()?->name ?? 'Ahmad Fauzi';
+        $this->m_status = SpecialistProject::STATUS_QUEUED;
+        $this->m_priority = SpecialistProject::PRIORITY_NORMAL;
+        $this->m_description = '';
+        $this->m_damage_description = '';
+        $this->m_repair_action = '';
+
+        $this->showIncomingModal = true;
+    }
+
+    public function closeIncomingModal(): void
+    {
+        $this->showIncomingModal = false;
+        $this->resetValidation();
+    }
+
+    public function saveIncomingItem(): void
+    {
+        $this->validate([
+            'm_title' => 'required|string|max:150',
+            'm_part_name' => 'required|string|max:120',
+            'm_part_number' => 'nullable|string|max:60',
+            'm_serial_number' => 'nullable|string|max:60',
+            'm_quantity' => 'required|integer|min:1|max:500',
+            'm_donor_reg' => 'required|string|max:30',
+            'm_station' => 'required|string|max:60',
+            'm_priority' => 'required|in:NORMAL,URGENT,AOG',
+            'm_damage_description' => 'required|string|max:1000',
+        ]);
+
+        $code = 'SP-INC-'.now()->format('Y').'-'.str_pad((string) (SpecialistProject::count() + 1), 3, '0', STR_PAD_LEFT);
+
+        SpecialistProject::create([
+            'code' => $code,
+            'wo_number' => $this->m_wo_number ? strtoupper(trim($this->m_wo_number)) : null,
+            'title' => $this->m_title,
+            'part_name' => $this->m_part_name,
+            'part_number' => $this->m_part_number ?: null,
+            'serial_number' => $this->m_serial_number ?: null,
+            'quantity' => $this->m_quantity,
+            'reg' => strtoupper(trim($this->m_donor_reg)),
+            'donor_reg' => strtoupper(trim($this->m_donor_reg)),
+            'recipient_reg' => null,
+            'type' => $this->m_type,
+            'category' => SpecialistProject::CAT_INCOMING,
+            'station' => $this->m_station,
+            'rack_location' => $this->m_rack_location ?: 'Inflow Staging Area',
+            'start_date' => $this->m_start_date ?: now()->toDateString(),
+            'target_date' => $this->m_target_date ?: now()->addDays(3)->toDateString(),
+            'progress' => 0,
+            'lead' => $this->m_lead,
+            'status' => SpecialistProject::STATUS_QUEUED,
+            'condition' => SpecialistProject::COND_UNSERVICEABLE,
+            'priority' => $this->m_priority,
+            'description' => $this->m_description ?: 'Barang unserviceable masuk workshop untuk perbaikan.',
+            'damage_description' => $this->m_damage_description,
+            'repair_action' => null,
+            'created_by' => auth()->id(),
+        ]);
+
+        $this->closeIncomingModal();
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => 'Barang masuk untuk repair berhasil dicatat dalam antrean.',
+        ]);
+    }
+
+    // ──────────────────────────────────────────────
+    // 2. PROJECT ROBBING MODAL (KANIBALISASI)
+    // ──────────────────────────────────────────────
+
+    public function openRobbingModal(): void
+    {
+        $this->resetValidation();
+        $this->selectedProjectId = null;
+        $this->selected_catalog_id = null;
+        $this->m_title = '';
+        $this->m_wo_number = 'WO-ROB-'.now()->format('Y').'-'.rand(1000, 9999);
+        $this->m_part_name = '';
+        $this->m_part_number = '';
+        $this->m_serial_number = '';
+        $this->m_quantity = 1;
+        $this->m_donor_reg = '';
+        $this->m_recipient_reg = '';
+        $this->m_station = 'CGK (Line Maintenance)';
+        $this->m_start_date = now()->toDateString();
+        $this->m_target_date = now()->toDateString();
+        $this->m_progress = 100;
+        $this->m_lead = auth()->user()?->name ?? 'Gunawan Wibisono';
+        $this->m_status = SpecialistProject::STATUS_INSTALLED;
+        $this->m_priority = SpecialistProject::PRIORITY_AOG;
+        $this->m_description = '';
+        $this->m_repair_action = '';
+
+        $this->showRobbingModal = true;
+    }
+
+    public function closeRobbingModal(): void
+    {
+        $this->showRobbingModal = false;
+        $this->resetValidation();
+    }
+
+    public function saveRobbingProject(): void
+    {
+        $this->validate([
+            'm_title' => 'required|string|max:150',
+            'm_wo_number' => 'required|string|max:60',
+            'm_part_name' => 'required|string|max:120',
+            'm_donor_reg' => 'required|string|max:30',
+            'm_recipient_reg' => 'required|string|max:30|different:m_donor_reg',
+            'm_station' => 'required|string|max:60',
+            'm_description' => 'required|string|max:1000',
+        ]);
+
+        $code = 'SP-ROB-'.now()->format('Y').'-'.str_pad((string) (SpecialistProject::count() + 1), 3, '0', STR_PAD_LEFT);
+        $donor = strtoupper(trim($this->m_donor_reg));
+        $recipient = strtoupper(trim($this->m_recipient_reg));
+
+        SpecialistProject::create([
+            'code' => $code,
+            'wo_number' => strtoupper(trim($this->m_wo_number)),
+            'title' => $this->m_title,
+            'part_name' => $this->m_part_name,
+            'part_number' => $this->m_part_number ?: null,
+            'serial_number' => $this->m_serial_number ?: null,
+            'quantity' => $this->m_quantity,
+            'reg' => $recipient,
+            'donor_reg' => $donor,
+            'recipient_reg' => $recipient,
+            'type' => 'Part Robbing (Cannibalization)',
+            'category' => SpecialistProject::CAT_ROBBING,
+            'station' => $this->m_station,
+            'rack_location' => null,
+            'start_date' => $this->m_start_date ?: now()->toDateString(),
+            'target_date' => $this->m_target_date ?: now()->toDateString(),
+            'completed_at' => now(),
+            'progress' => $this->m_progress,
+            'lead' => $this->m_lead,
+            'status' => $this->m_status,
+            'condition' => $this->m_status === SpecialistProject::STATUS_INSTALLED ? SpecialistProject::COND_INSTALLED : SpecialistProject::COND_IN_REPAIR,
+            'priority' => SpecialistProject::PRIORITY_AOG,
+            'description' => $this->m_description,
+            'damage_description' => 'Part dipinjam/dikanibalisasi dari pesawat donor '.$donor.' untuk mengatasi AOG pada pesawat '.$recipient.'. No WO: '.strtoupper(trim($this->m_wo_number)),
+            'repair_action' => $this->m_repair_action ?: 'Pelepasan part dari '.$donor.' dan instalasi langsung ke '.$recipient.' sesuai AMM (WO: '.strtoupper(trim($this->m_wo_number)).').',
+            'created_by' => auth()->id(),
+        ]);
+
+        $this->closeRobbingModal();
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => 'Proyek robbing part '.$this->m_part_name.' ('.$donor.' &rarr; '.$recipient.') dengan No WO '.$this->m_wo_number.' berhasil dicatat.',
+        ]);
+    }
+
+    // ──────────────────────────────────────────────
+    // 3. PROGRESS UPDATE & FINISH TO READY INVENTORY
+    // ──────────────────────────────────────────────
+
+    public function startRepair(int $id): void
+    {
+        $item = SpecialistProject::findOrFail($id);
+        $item->update([
+            'category' => SpecialistProject::CAT_REPAIR,
+            'status' => SpecialistProject::STATUS_IN_PROGRESS,
+            'condition' => SpecialistProject::COND_IN_REPAIR,
+            'start_date' => now()->toDateString(),
+        ]);
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => 'Barang '.$item->part_name.' dipindahkan ke pengerjaan aktif workshop.',
+        ]);
+    }
+
+    public function openProgressModal(int $id): void
+    {
+        $this->resetValidation();
+        $this->selectedProjectId = $id;
+        $item = SpecialistProject::findOrFail($id);
+
+        $this->m_title = $item->title;
+        $this->m_part_name = $item->part_name ?: $item->title;
+        $this->m_progress = $item->progress;
+        $this->m_status = $item->status;
+        $this->m_repair_action = $item->repair_action ?: '';
+        $this->m_rack_location = $item->rack_location ?: 'Rak Serviceable Ready R-01';
+
+        $this->showProgressModal = true;
+    }
+
+    public function closeProgressModal(): void
+    {
+        $this->showProgressModal = false;
+        $this->resetValidation();
+    }
+
+    public function saveProgress(): void
+    {
+        $this->validate([
+            'm_progress' => 'required|integer|min:0|max:100',
+            'm_status' => 'required|string',
+            'm_repair_action' => 'nullable|string|max:1000',
+        ]);
+
+        $item = SpecialistProject::findOrFail($this->selectedProjectId);
+
+        $isCompleted = ($this->m_progress === 100 || $this->m_status === SpecialistProject::STATUS_COMPLETED);
+
+        $payload = [
+            'progress' => $this->m_progress,
+            'status' => $this->m_status,
+            'repair_action' => $this->m_repair_action,
+        ];
+
+        if ($isCompleted) {
+            // Selesai repair -> otomatis beralih menjadi Hasil Produksi Ready (Ready Stock Inventory)
+            $payload['category'] = SpecialistProject::CAT_READY;
+            $payload['status'] = SpecialistProject::STATUS_COMPLETED;
+            $payload['condition'] = SpecialistProject::COND_SERVICEABLE;
+            $payload['rack_location'] = $this->m_rack_location ?: 'Rak Gudang Siap Pakai';
+            $payload['completed_at'] = now();
+            $msg = 'Perbaikan selesai! '.$item->part_name.' kini berstatus SERVICEABLE dan masuk daftar Hasil Produksi Siap Pakai.';
+        } else {
+            $msg = 'Progress perbaikan '.$item->part_name.' berhasil diperbarui ke '.$this->m_progress.'%.';
+        }
+
+        $item->update($payload);
+
+        $this->closeProgressModal();
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+    }
+
+    // ──────────────────────────────────────────────
+    // 4. DISPATCH / INSTALL TO AIRCRAFT OR WAREHOUSE
+    // ──────────────────────────────────────────────
+
+    public function openDispatchModal(int $id): void
+    {
+        $this->resetValidation();
+        $this->selectedProjectId = $id;
+        $item = SpecialistProject::findOrFail($id);
+
+        $this->m_part_name = $item->part_name ?: $item->title;
+        $this->dispatch_action = 'INSTALL';
+        $this->dispatch_target_reg = '';
+        $this->dispatch_rack = $item->rack_location ?: 'Gudang Utama CBM';
+        $this->dispatch_notes = '';
+
+        $this->showDispatchModal = true;
+    }
+
+    public function closeDispatchModal(): void
+    {
+        $this->showDispatchModal = false;
+        $this->resetValidation();
+    }
+
+    public function saveDispatch(): void
+    {
+        $item = SpecialistProject::findOrFail($this->selectedProjectId);
+
+        if ($this->dispatch_action === 'INSTALL') {
+            $this->validate([
+                'dispatch_target_reg' => 'required|string|max:30',
+            ]);
+
+            $targetReg = strtoupper(trim($this->dispatch_target_reg));
+            $item->update([
+                'recipient_reg' => $targetReg,
+                'status' => SpecialistProject::STATUS_INSTALLED,
+                'condition' => SpecialistProject::COND_INSTALLED,
+                'description' => ($item->description ? $item->description."\n" : '').'Barang hasil repair dipasang ke pesawat '.$targetReg.' pada '.now()->format('d M Y H:i').'. Catatan: '.$this->dispatch_notes,
+            ]);
+
+            $msg = 'Part '.$item->part_name.' berhasil dicatat terpasang pada pesawat '.$targetReg.'.';
+        } else {
+            $stationCode = 'CGK';
+            if (str_contains($item->station, 'BTH')) {
+                $stationCode = 'BTH';
+            } elseif (str_contains($item->station, 'SUB')) {
+                $stationCode = 'SUB';
+            } elseif (str_contains($item->station, 'DPS')) {
+                $stationCode = 'DPS';
+            }
+
+            $assetCode = 'AST-CBM-'.now()->format('y').'-'.str_pad((string) (Asset::count() + 1), 4, '0', STR_PAD_LEFT);
+            $asset = Asset::create([
+                'code' => $assetCode,
+                'barcode' => $assetCode,
+                'name' => strtoupper($item->part_name ?: $item->title),
+                'category' => 'GENERAL',
+                'type' => 'Cabin Component',
+                'brand' => 'Aircraft Cabin OEM',
+                'serial_no' => $item->serial_number ?: null,
+                'station' => $stationCode,
+                'condition' => 'GOOD',
+                'item_state' => 'NEW',
+                'qty_total' => $item->quantity ?: 1,
+                'unit' => 'unit',
+                'room_name' => $this->dispatch_rack ?: 'Gudang Utama CBM',
+                'room_code' => 'RCK-'.substr(md5($this->dispatch_rack ?: 'MAIN'), 0, 6),
+                'user_type' => 'GENERAL',
+                'acquired_at' => now(),
+                'notes' => 'Hasil produksi workshop repair '.$item->code.' (P/N: '.($item->part_number ?: '-').'). '.($this->dispatch_notes ? 'Catatan: '.$this->dispatch_notes : ''),
+            ]);
+
+            $item->update([
+                'asset_id' => $asset->id,
+                'rack_location' => $this->dispatch_rack,
+                'description' => ($item->description ? $item->description."\n" : '').'Diserahkan ke Gudang Inventory di '.$this->dispatch_rack.' (Auto-sync Asset: '.$asset->code.') pada '.now()->format('d M Y H:i').'. Catatan: '.$this->dispatch_notes,
+            ]);
+
+            $msg = 'Part '.$item->part_name.' berhasil diserahkan ke gudang inventory & otomatis tersinkron ke Master Asset ('.$asset->code.').';
+        }
+
+        $this->closeDispatchModal();
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+    }
+
+    // ──────────────────────────────────────────────
+    // RENDER
+    // ──────────────────────────────────────────────
+
+    public function render()
+    {
+        $cat = match ($this->activeTab) {
+            'incoming' => SpecialistProject::CAT_INCOMING,
+            'robbing' => SpecialistProject::CAT_ROBBING,
+            'ready' => SpecialistProject::CAT_READY,
+            default => SpecialistProject::CAT_REPAIR,
+        };
+
+        $query = SpecialistProject::query()
+            ->where('category', $cat)
+            ->when($this->search !== '', fn ($q) => $q->where(function ($sq) {
+                $sq->where('title', 'like', '%'.$this->search.'%')
+                    ->orWhere('code', 'like', '%'.$this->search.'%')
+                    ->orWhere('wo_number', 'like', '%'.$this->search.'%')
+                    ->orWhere('part_name', 'like', '%'.$this->search.'%')
+                    ->orWhere('part_number', 'like', '%'.$this->search.'%')
+                    ->orWhere('serial_number', 'like', '%'.$this->search.'%')
+                    ->orWhere('donor_reg', 'like', '%'.$this->search.'%')
+                    ->orWhere('recipient_reg', 'like', '%'.$this->search.'%')
+                    ->orWhere('lead', 'like', '%'.$this->search.'%');
+            }))
+            ->when($this->stationFilter !== '', fn ($q) => $q->where('station', 'like', '%'.$this->stationFilter.'%'))
+            ->when($this->priorityFilter !== '', fn ($q) => $q->where('priority', $this->priorityFilter))
+            ->orderByDesc('id');
+
+        $items = $query->paginate(12);
+
+        // Stats across all 4 operational states
+        $stats = [
+            'incoming' => SpecialistProject::where('category', SpecialistProject::CAT_INCOMING)->count(),
+            'in_repair' => SpecialistProject::where('category', SpecialistProject::CAT_REPAIR)->count(),
+            'robbing' => SpecialistProject::where('category', SpecialistProject::CAT_ROBBING)->count(),
+            'ready' => SpecialistProject::where('category', SpecialistProject::CAT_READY)->where('condition', SpecialistProject::COND_SERVICEABLE)->count(),
+            'aog_active' => SpecialistProject::where('priority', SpecialistProject::PRIORITY_AOG)->whereIn('status', [SpecialistProject::STATUS_QUEUED, SpecialistProject::STATUS_IN_PROGRESS])->count(),
+        ];
+
+        $catalogItems = WorkshopCatalogItem::orderBy('category')->orderBy('part_name')->get();
+        $workshopRacks = WorkshopRack::orderBy('zone')->orderBy('rack_code')->get();
+
+        return view('livewire.modules.specialist-project.index', [
+            'items' => $items,
+            'stats' => $stats,
+            'aircraftList' => Aircraft::orderBy('registration')->pluck('registration'),
+            'catalogItems' => $catalogItems,
+            'workshopRacks' => $workshopRacks,
+        ])->layout('components.layouts.app', ['title' => 'Specialist Project Workshop']);
+    }
+}

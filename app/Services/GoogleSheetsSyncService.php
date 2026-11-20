@@ -342,13 +342,18 @@ class GoogleSheetsSyncService
      */
     public function pushSync($spreadsheetId, $tabName, $taskId, $status, $remarks, $code = null)
     {
+        $isNsrdi = in_array($tabName, ['DJA NSRD', 'DJA NSRDI'], true);
+        if (! $isNsrdi) {
+            // Write-back of Closed/Open to R01 is strictly restricted to DJA NSRDI.
+            return true;
+        }
+
         if (! $this->service || empty($spreadsheetId)) {
             return false;
         }
 
         try {
-            $isNsrdi = in_array($tabName, ['DJA NSRD', 'DJA NSRDI']);
-            $candidates = $isNsrdi ? ['DJA NSRDI', 'DJA NSRD'] : [$tabName];
+            $candidates = ['DJA NSRDI', 'DJA NSRD'];
             $resolved = $this->reader->resolveTabs($candidates, $this->reader->tabTitles($spreadsheetId));
             $actualTitle = reset($resolved);
 

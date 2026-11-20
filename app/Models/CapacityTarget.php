@@ -6,5 +6,5 @@ use Illuminate\Database\Eloquent\Model;
 
 class CapacityTarget extends Model
 {
-    protected $fillable = ['aoc', 'target_nsrdi'];
+    protected $fillable = ['aoc', 'target_nsrdi', 'target_surveillance_monthly'];
 }

@@ -62,7 +62,7 @@ class AircraftCleaningExport implements Export, FromCollection, WithHeadings, Wi
             'Filter Periode Bulan' => $this->monthFilter ?: 'Semua Bulan',
             'Filter Tanggal' => $this->dateFilter ?: 'Semua Tanggal',
             'Filter Jenis Cleaning' => $this->activeTab ?: 'Semua Jenis',
-            'Filter Stasiun' => $this->stationFilter ?: 'Semua Stasiun',
+            'Filter Station' => $this->stationFilter ?: 'Semua Station',
             'Filter Shift' => $this->shiftFilter ?: 'Semua Shift',
             'Filter Operator' => $this->operatorFilter ?: 'Semua Operator',
             'Pencarian' => $this->search ?: 'Semua Data',

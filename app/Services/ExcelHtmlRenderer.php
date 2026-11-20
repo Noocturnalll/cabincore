@@ -55,6 +55,12 @@ body{margin:0;font-family:sans-serif;background:#ffffff;color:#000000;}
 table { border-collapse: collapse !important; width: max-content !important; }
 td, th { padding: 0 4px !important; }
 
+@media print {
+    .tabs-wrap { display: none !important; }
+    .pane { display: none !important; }
+    .pane.on { display: block !important; zoom: 1 !important; padding: 0 !important; }
+}
+
 {$css}
 </style></head><body>
 <div class="tabs-wrap">
@@ -63,6 +69,7 @@ td, th { padding: 0 4px !important; }
         <span>Zoom</span>
         <input type="range" id="zoomSlider" min="0.3" max="1.5" step="0.05" value="0.7">
         <strong id="zoomLabel">70%</strong>
+        <button type="button" onclick="window.print()" class="tab" style="background:#2563eb;color:#fff;margin-left:8px;padding:4px 10px;cursor:pointer;">Export PDF</button>
     </div>
 </div>
 {$panes}

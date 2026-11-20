@@ -11,12 +11,12 @@ class Interior extends CleaningLog
 
     protected function title(): string
     {
-        return 'Interior Cleaning (DCI)';
+        return 'DCI Interior Cleaning';
     }
 
     protected function subtitle(): string
     {
-        return 'Log dan laporan Deep Cleaning Interior pesawat';
+        return 'Log dan laporan DCI.';
     }
 
     protected function teamLabel(): string

@@ -8,12 +8,15 @@ use App\Imports\DjaImport;
 use App\Livewire\Traits\WithLogTable;
 use App\Models\DailyJobAssignment;
 use App\Models\DjaSyncReview;
+use App\Models\DmiLog;
+use App\Models\NsrdiLog;
 use App\Models\SyncSetting;
 use App\Models\WoLog;
 use App\Notifications\SystemNotification;
 use App\Services\Dja\ClassificationMemory;
 use App\Services\Dja\DjaIngestor;
 use App\Services\Dja\DjaPersister;
+use App\Services\Dja\UnplannedSheetPusher;
 use App\Services\GoogleSheetsSyncService;
 use App\Support\DashboardScope;
 use Illuminate\Support\Facades\DB;
@@ -29,11 +32,25 @@ class Index extends Component
     /** Roles that may overrule the classification rules. */
     public const REVIEW_ROLES = [RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::ADMIN_CGK, RoleHelper::COD, RoleHelper::ADMIN_COD];
 
-    /** 'data' = daftar DJA, 'review' = baris yang tidak otomatis diterima, 'sync' = import & sinkronisasi */
+    /** 'data' = daftar DJA, 'sortir' = sortir checkbox deskripsi WO & DMI, 'review' = baris yang tidak otomatis diterima, 'sync' = import & sinkronisasi */
     public $activeTab = 'data';
 
     /** review tab: 'review' (perlu dicek) | 'reject' (ditolak aturan) | 'decided' (sudah diputuskan manusia) */
     public $reviewFilter = 'review';
+
+    /** sortir tab: 'wo' | 'dmi' | 'unplanned_collect' */
+    public string $sortirKind = 'wo';
+
+    /** sortir status: 'pending' | 'accepted' | 'rejected' | 'all' */
+    public string $sortirStatus = 'pending';
+
+    /** Selected review IDs in the wide checkbox description sorter */
+    public array $selectedSortIds = [];
+
+    public bool $selectAllSort = false;
+
+    /** Selected unplanned WO/DMI IDs to collect into daily report */
+    public array $selectedUnplannedCollect = [];
 
     public array $selectedReviews = [];
 
@@ -69,6 +86,38 @@ class Index extends Component
         $this->selectAllReviews = false;
         $this->selectedDjas = [];
         $this->selectAllDjas = false;
+        $this->selectedSortIds = [];
+        $this->selectAllSort = false;
+        $this->selectedUnplannedCollect = [];
+    }
+
+    public function setSortirKind(string $kind): void
+    {
+        $this->sortirKind = in_array($kind, ['wo', 'dmi', 'unplanned_collect'], true) ? $kind : 'wo';
+        $this->selectedSortIds = [];
+        $this->selectAllSort = false;
+        $this->selectedUnplannedCollect = [];
+        $this->resetPage();
+    }
+
+    public function setSortirStatus(string $status): void
+    {
+        $this->sortirStatus = in_array($status, ['pending', 'accepted', 'rejected', 'all'], true) ? $status : 'pending';
+        $this->selectedSortIds = [];
+        $this->selectAllSort = false;
+        $this->resetPage();
+    }
+
+    public function updatedSelectAllSort($value): void
+    {
+        if ($value) {
+            $this->selectedSortIds = $this->sortirQuery()
+                ->pluck('id')
+                ->map(fn ($id) => (string) $id)
+                ->toArray();
+        } else {
+            $this->selectedSortIds = [];
+        }
     }
 
     public function updatedSelectAllReviews($value): void
@@ -129,6 +178,13 @@ class Index extends Component
     public function mount(): void
     {
         $this->sheetUrl = SyncSetting::for(SyncSetting::Dja)->sheetUrl() ?? '';
+
+        if (in_array(request('tab'), ['data', 'sortir', 'review', 'sync'], true)) {
+            $this->activeTab = (string) request('tab');
+        }
+        if (in_array(request('kind'), ['wo', 'dmi', 'unplanned_collect'], true)) {
+            $this->sortirKind = (string) request('kind');
+        }
 
         $hour = now()->hour;
         if ($hour >= 7 && $hour <= 9) {
@@ -409,6 +465,218 @@ class Index extends Component
             });
     }
 
+    private function sortirQuery()
+    {
+        $kind = in_array($this->sortirKind, ['wo', 'dmi'], true) ? $this->sortirKind : 'wo';
+
+        return DjaSyncReview::query()
+            ->where('kind', $kind)
+            ->when($this->sortirStatus === 'pending', fn ($q) => $q->whereNull('decision'))
+            ->when($this->sortirStatus === 'accepted', fn ($q) => $q->where('decision', 'accepted'))
+            ->when($this->sortirStatus === 'rejected', fn ($q) => $q->where('decision', 'rejected'))
+            ->when($this->search !== '', function ($q) {
+                $term = '%'.$this->search.'%';
+                $q->where(fn ($w) => $w->where('aircraft_registration', 'like', $term)
+                    ->orWhere('task_id', 'like', $term)
+                    ->orWhere('description', 'like', $term)
+                    ->orWhere('ata', 'like', $term));
+            });
+    }
+
+    /**
+     * Checkbox Description Sorting: Accept checked WO / DMI descriptions into DJA CBM
+     * and also auto-accept any other pending rows of the same kind with the exact same description.
+     */
+    public function acceptSelectedSort(DjaPersister $persister): void
+    {
+        $this->authorizeReview();
+        if (empty($this->selectedSortIds)) {
+            return;
+        }
+
+        $selected = DjaSyncReview::whereIn('id', $this->selectedSortIds)->get();
+        if ($selected->isEmpty()) {
+            return;
+        }
+
+        $descriptionsByKind = $selected->groupBy('kind')->map(fn ($items) => $items->pluck('description')->filter()->unique()->all());
+        $allReviews = collect($selected);
+
+        foreach ($descriptionsByKind as $kind => $descs) {
+            if (! empty($descs)) {
+                $matching = DjaSyncReview::where('kind', $kind)->whereIn('description', $descs)->get();
+                $allReviews = $allReviews->merge($matching);
+            }
+        }
+        $allReviews = $allReviews->unique('id');
+        $count = 0;
+
+        DB::transaction(function () use ($allReviews, $persister, &$count) {
+            foreach ($allReviews as $review) {
+                if (! empty($review->payload) && is_array($review->payload)) {
+                    $persister->store($review->payload, $review->spreadsheet_id);
+                }
+                $review->update([
+                    'decision' => 'accepted',
+                    'decided_by' => auth()->id(),
+                    'decided_at' => now(),
+                ]);
+                if (! empty($review->description)) {
+                    app(ClassificationMemory::class)->remember(
+                        $review->kind,
+                        $review->payload['task_card'] ?? $review->ata,
+                        $review->description,
+                        ClassificationMemory::CBM,
+                        auth()->id()
+                    );
+                }
+                $count++;
+            }
+        });
+
+        $this->resetSelection();
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "{$count} baris pekerjaan CBM berhasil disortir dan dimasukkan ke DJA ".strtoupper($this->sortirKind).'.',
+        ]);
+    }
+
+    /**
+     * Checkbox Description Sorting: Mark checked WO / DMI descriptions as Non-CBM (Rejected).
+     */
+    public function rejectSelectedSort(): void
+    {
+        $this->authorizeReview();
+        if (empty($this->selectedSortIds)) {
+            return;
+        }
+
+        $selected = DjaSyncReview::whereIn('id', $this->selectedSortIds)->get();
+        if ($selected->isEmpty()) {
+            return;
+        }
+
+        $descriptionsByKind = $selected->groupBy('kind')->map(fn ($items) => $items->pluck('description')->filter()->unique()->all());
+        $allReviews = collect($selected);
+
+        foreach ($descriptionsByKind as $kind => $descs) {
+            if (! empty($descs)) {
+                $matching = DjaSyncReview::where('kind', $kind)->whereIn('description', $descs)->get();
+                $allReviews = $allReviews->merge($matching);
+            }
+        }
+        $allReviews = $allReviews->unique('id');
+        $count = 0;
+
+        DB::transaction(function () use ($allReviews, &$count) {
+            foreach ($allReviews as $review) {
+                $review->update([
+                    'decision' => 'rejected',
+                    'decided_by' => auth()->id(),
+                    'decided_at' => now(),
+                ]);
+                if (! empty($review->description)) {
+                    app(ClassificationMemory::class)->remember(
+                        $review->kind,
+                        $review->payload['task_card'] ?? $review->ata,
+                        $review->description,
+                        ClassificationMemory::LINE,
+                        auth()->id()
+                    );
+                }
+                $count++;
+            }
+        });
+
+        $this->resetSelection();
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "{$count} baris ditandai Bukan CBM dan disembunyikan untuk sync berikutnya.",
+        ]);
+    }
+
+    /**
+     * Collect selected Unplanned WO / DMI rows from R01 into Daily Report & Production Insights.
+     */
+    public function collectSelectedUnplanned(): void
+    {
+        if (empty($this->selectedUnplannedCollect)) {
+            return;
+        }
+
+        $collected = 0;
+        foreach ($this->selectedUnplannedCollect as $token) {
+            [$type, $id] = array_pad(explode(':', (string) $token, 2), 2, null);
+            if ($type === 'wo' && $id) {
+                $collected += WoLog::where('id', (int) $id)->whereNull('dja_id')->update(['is_submitted' => true]);
+            } elseif ($type === 'dmi' && $id) {
+                $collected += DmiLog::where('id', (int) $id)->whereNull('dja_id')->update(['is_submitted' => true]);
+            }
+        }
+
+        $this->selectedUnplannedCollect = [];
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "{$collected} data Unplanned WO/DMI berhasil dikoleksi ke Laporan Harian.",
+        ]);
+    }
+
+    /**
+     * 1-Click Collect & Push R01:
+     *  1. Pushes Closed/Open status updates for DJA NSRDI only.
+     *  2. Pushes new Unplanned NSRDI to R01 'Unplaned NSRD' (with duplicate check).
+     *  3. Marks Closed logs (WO, DMI, NSRDI) as collected (is_submitted = true) for Daily Report & Insights.
+     */
+    public function collectAndPushR01(GoogleSheetsSyncService $syncService, UnplannedSheetPusher $pusher): void
+    {
+        $pushedUnplannedNsrdi = 0;
+        $pushedDjaNsrdi = 0;
+        $collectedLogs = 0;
+
+        // 1. Push Unplanned NSRDI (Closed, dja_id IS NULL) to R01 Unplaned NSRD
+        $unplannedNsrdiLogs = NsrdiLog::whereNull('dja_id')->where('status', 'Closed')->orderByDesc('id')->limit(100)->get();
+        foreach ($unplannedNsrdiLogs as $uLog) {
+            if ($pusher->push($uLog) === true) {
+                $pushedUnplannedNsrdi++;
+            }
+            if (! $uLog->is_submitted) {
+                $uLog->update(['is_submitted' => true]);
+                $collectedLogs++;
+            }
+        }
+        $pusher->retryFailed();
+
+        // 2. Push DJA NSRDI status updates (Closed/Open) to R01 DJA NSRDI tab
+        $djaNsrdiLogs = NsrdiLog::whereNotNull('dja_id')->with('dailyJobAssignment')->orderByDesc('id')->limit(100)->get();
+        foreach ($djaNsrdiLogs as $dLog) {
+            $dja = $dLog->dailyJobAssignment;
+            if ($dja && $dja->source_spreadsheet_id) {
+                $ok = $syncService->pushSync(
+                    $dja->source_spreadsheet_id,
+                    'DJA NSRD',
+                    $dja->task_id,
+                    $dLog->status ?? 'Open',
+                    $dLog->hold_remarks ?? $dLog->reason_open,
+                    $dLog->hold_reason_category ?? $dLog->code_open
+                );
+                if ($ok) {
+                    $pushedDjaNsrdi++;
+                }
+            }
+            if ($dLog->status === 'Closed' && ! $dLog->is_submitted) {
+                $dLog->update(['is_submitted' => true]);
+                $collectedLogs++;
+            }
+        }
+
+        // 3. Collect Closed WO & DMI logs locally for Daily Report & Insights (never pushed to R01)
+        $collectedLogs += WoLog::where('status', 'Closed')->where('is_submitted', false)->update(['is_submitted' => true]);
+        $collectedLogs += DmiLog::where('status', 'Closed')->where('is_submitted', false)->update(['is_submitted' => true]);
+
+        $msg = "Collect & Push R01 selesai: {$pushedDjaNsrdi} DJA NSRDI tersinkron, {$pushedUnplannedNsrdi} Unplanned NSRDI dikirim ke R01, {$collectedLogs} data dikoleksi ke Laporan Harian.";
+        $this->notifyUser('success', $msg);
+    }
+
     /** @return array{minutes: int|null, stale: bool, failed: bool} */
     private function freshness(SyncSetting $setting): array
     {
@@ -426,6 +694,8 @@ class Index extends Component
     {
         $rows = null;
         $reviews = null;
+        $sortirRows = null;
+        $unplannedCollectRows = collect();
         $stats = ['total' => 0, 'stations' => 0, 'aircraft' => 0, 'latest' => null];
 
         if ($this->activeTab === 'data') {
@@ -444,18 +714,63 @@ class Index extends Component
                 'aircraft' => (clone $filtered)->distinct()->count('aircraft_registration'),
                 'latest' => (clone $filtered)->max('date'),
             ];
+        } elseif ($this->activeTab === 'sortir') {
+            if ($this->sortirKind === 'unplanned_collect') {
+                $uWo = WoLog::whereNull('dja_id')->where('is_submitted', false)->orderByDesc('id')->limit(100)->get()
+                    ->map(fn ($l) => (object) [
+                        'token' => 'wo:'.$l->id,
+                        'kind' => 'WO',
+                        'doc_no' => $l->wo_number,
+                        'ac_reg' => $l->aircraft_registration,
+                        'station' => $l->act_station ?: $l->plan_station,
+                        'description' => $l->description,
+                        'status' => $l->status,
+                        'date' => $l->date?->format('d M Y'),
+                    ]);
+                $uDmi = DmiLog::whereNull('dja_id')->where('is_submitted', false)->orderByDesc('id')->limit(100)->get()
+                    ->map(fn ($l) => (object) [
+                        'token' => 'dmi:'.$l->id,
+                        'kind' => 'DMI',
+                        'doc_no' => $l->dmi_number,
+                        'ac_reg' => $l->aircraft_registration,
+                        'station' => $l->act_station ?: $l->plan_station,
+                        'description' => $l->description,
+                        'status' => $l->status,
+                        'date' => $l->date?->format('d M Y'),
+                    ]);
+                $unplannedCollectRows = $uWo->concat($uDmi);
+            } else {
+                $sortirRows = $this->sortirQuery()
+                    ->with('decider')
+                    ->orderByRaw('CASE WHEN decision IS NULL THEN 0 ELSE 1 END')
+                    ->orderByDesc('last_seen_at')
+                    ->orderBy('id')
+                    ->paginate($this->perPage);
+            }
         } elseif ($this->activeTab === 'review') {
             $reviews = $this->reviewQuery()->with('decider')->orderByDesc('last_seen_at')->orderBy('id')->paginate($this->perPage);
         }
 
         $setting = SyncSetting::for(SyncSetting::Dja);
+        $newWoSortir = DjaSyncReview::whereNull('decision')->where('kind', 'wo')->count();
+        $newDmiSortir = DjaSyncReview::whereNull('decision')->where('kind', 'dmi')->count();
+        $unplannedCollectCount = WoLog::whereNull('dja_id')->where('is_submitted', false)->count()
+            + DmiLog::whereNull('dja_id')->where('is_submitted', false)->count();
 
         return view('livewire.modules.daily-job-assigment.index', [
             'syncSetting' => $setting,
             'freshness' => $this->freshness($setting),
             'rows' => $rows,
             'reviews' => $reviews,
+            'sortirRows' => $sortirRows,
+            'unplannedCollectRows' => $unplannedCollectRows,
             'stats' => $stats,
+            'newSortirCounts' => [
+                'wo' => $newWoSortir,
+                'dmi' => $newDmiSortir,
+                'total' => $newWoSortir + $newDmiSortir,
+                'unplanned_collect' => $unplannedCollectCount,
+            ],
             'reviewCounts' => [
                 'review' => DjaSyncReview::whereNull('decision')->where('bucket', 'review')->count(),
                 'reject' => DjaSyncReview::whereNull('decision')->where('bucket', 'reject')->count(),

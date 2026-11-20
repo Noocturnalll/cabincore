@@ -29,6 +29,21 @@ class Asset extends Model
         return $this->hasMany(AssetAssignment::class);
     }
 
+    public function activeAssignment()
+    {
+        return $this->hasOne(AssetAssignment::class)->whereNull('returned_at')->latestOfMany();
+    }
+
+    public function maintenanceLogs(): HasMany
+    {
+        return $this->hasMany(AssetMaintenanceLog::class, 'asset_id')->latest();
+    }
+
+    public function sourceRequest()
+    {
+        return $this->hasOne(AssetRequest::class, 'converted_asset_id');
+    }
+
     /** Units currently out with somebody. */
     public function unitsInUse(): int
     {

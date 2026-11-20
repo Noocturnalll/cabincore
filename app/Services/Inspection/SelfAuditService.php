@@ -1,0 +1,495 @@
+<?php
+
+namespace App\Services\Inspection;
+
+use App\Models\IctFinding;
+use App\Models\SelfAudit;
+use App\Models\SelfAuditDefect;
+use App\Models\SelfAuditItem;
+use App\Services\Acsc\AcscInspectionService;
+use App\Services\Ict\IctFindingMatcher;
+use App\Services\Ict\QaaOverlapService;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+
+class SelfAuditService
+{
+    /**
+     * Master 23 Checkpoint Checklist resmi form LG-CL-CBM-01
+     */
+    public static function getMasterChecklist(): array
+    {
+        return [
+            // A. GENERAL EXTERIOR AREA
+            [
+                'category_code' => 'A',
+                'category_name' => 'A. GENERAL EXTERIOR AREA',
+                'item_no' => 1,
+                'detail_activity' => 'Ensure the Placard and Marking are readable.',
+            ],
+            [
+                'category_code' => 'A',
+                'category_name' => 'A. GENERAL EXTERIOR AREA',
+                'item_no' => 2,
+                'detail_activity' => 'Ensure the Aircraft Fuselage Area is clean and satisfied.',
+            ],
+            [
+                'category_code' => 'A',
+                'category_name' => 'A. GENERAL EXTERIOR AREA',
+                'item_no' => 3,
+                'detail_activity' => 'Ensure the Nose Landing Gear Door and Main Landing Gear Door are clean and satisfied.',
+            ],
+
+            // B. COCKPIT AREA
+            [
+                'category_code' => 'B',
+                'category_name' => 'B. COCKPIT AREA',
+                'item_no' => 1,
+                'detail_activity' => 'Ensure the cockpit area is clean and satisfied.',
+            ],
+            [
+                'category_code' => 'B',
+                'category_name' => 'B. COCKPIT AREA',
+                'item_no' => 2,
+                'detail_activity' => 'Ensure the Placard and Marking are readable.',
+            ],
+            [
+                'category_code' => 'B',
+                'category_name' => 'B. COCKPIT AREA',
+                'item_no' => 3,
+                'detail_activity' => 'Ensure the seat belt, seat cover, cockpit sun shade and table (if any) are clean and satisfied.',
+            ],
+            [
+                'category_code' => 'B',
+                'category_name' => 'B. COCKPIT AREA',
+                'item_no' => 4,
+                'detail_activity' => 'Ensure that Cockpit Emergency Equipment are Available and valid such as: oxygen, axe, fire extinguisher, live vest, flashlight, gloves, cockpit medical kit.',
+            ],
+
+            // C. GALLEY AREA
+            [
+                'category_code' => 'C',
+                'category_name' => 'C. GALLEY AREA',
+                'item_no' => 1,
+                'detail_activity' => 'Ensure the galley area is clean and satisfied.',
+            ],
+            [
+                'category_code' => 'C',
+                'category_name' => 'C. GALLEY AREA',
+                'item_no' => 2,
+                'detail_activity' => 'Ensure the Placard and Marking are readable.',
+            ],
+            [
+                'category_code' => 'C',
+                'category_name' => 'C. GALLEY AREA',
+                'item_no' => 3,
+                'detail_activity' => 'Ensure all cabinet galley can latch properly.',
+            ],
+            [
+                'category_code' => 'C',
+                'category_name' => 'C. GALLEY AREA',
+                'item_no' => 4,
+                'detail_activity' => 'Ensure all trolley can movement satisfy.',
+            ],
+
+            // D. LAVATORY AREA
+            [
+                'category_code' => 'D',
+                'category_name' => 'D. LAVATORY AREA',
+                'item_no' => 1,
+                'detail_activity' => 'Ensure the lavatory area is clean, has a good smell and is satisfied.',
+            ],
+            [
+                'category_code' => 'D',
+                'category_name' => 'D. LAVATORY AREA',
+                'item_no' => 2,
+                'detail_activity' => 'Ensure the Placard and Marking are readable.',
+            ],
+            [
+                'category_code' => 'D',
+                'category_name' => 'D. LAVATORY AREA',
+                'item_no' => 3,
+                'detail_activity' => 'Ensure the Wastafel is clean and not clog.',
+            ],
+            [
+                'category_code' => 'D',
+                'category_name' => 'D. LAVATORY AREA',
+                'item_no' => 4,
+                'detail_activity' => 'Ensure the toilet including the flapper is clean and satisfied.',
+            ],
+
+            // E. CABIN AREA
+            [
+                'category_code' => 'E',
+                'category_name' => 'E. CABIN AREA',
+                'item_no' => 1,
+                'detail_activity' => 'Ensure the cabin area are clean and satisfied.',
+            ],
+            [
+                'category_code' => 'E',
+                'category_name' => 'E. CABIN AREA',
+                'item_no' => 2,
+                'detail_activity' => 'Ensure the All Safety Instruction, Placard and Marking are readable.',
+            ],
+            [
+                'category_code' => 'E',
+                'category_name' => 'E. CABIN AREA',
+                'item_no' => 3,
+                'detail_activity' => 'Ensure the lighting cabin area is satisfied.',
+            ],
+            [
+                'category_code' => 'E',
+                'category_name' => 'E. CABIN AREA',
+                'item_no' => 4,
+                'detail_activity' => "Ensure of Flight Attendant's Seat, and seat belt are clean and can work properly.",
+            ],
+            [
+                'category_code' => 'E',
+                'category_name' => 'E. CABIN AREA',
+                'item_no' => 5,
+                'detail_activity' => 'Ensure the cabin floor, carpet, and emergency line are clean and satisfied.',
+            ],
+            [
+                'category_code' => 'E',
+                'category_name' => 'E. CABIN AREA',
+                'item_no' => 6,
+                'detail_activity' => 'Ensure Passenger seats for conditions such as seat belt harness, armrest, table, fasten seat belt sign & light, cabin lighting, and window screen shade are clean and work properly.',
+            ],
+            [
+                'category_code' => 'E',
+                'category_name' => 'E. CABIN AREA',
+                'item_no' => 7,
+                'detail_activity' => 'Ensure the passenger overhead baggage compartment has a readable Weight Limitation Placard (if any) and door can proper Latching.',
+            ],
+            [
+                'category_code' => 'E',
+                'category_name' => 'E. CABIN AREA',
+                'item_no' => 8,
+                'detail_activity' => 'Do check of Cabin emergency Equipment such as flashlight, first aid kit, portable oxygen bottle, megaphone (VUT & Ops), fire extinguisher, safety briefing card, emergency exit sign & light, adult life vest, infant life vest, spare life vest, spare seat belt, Portable Breathing Equipment (PBE), Portable ELT, and Emergency Escape Slide Pressure Bottle.',
+            ],
+        ];
+    }
+
+    /**
+     * Generate auto-number No Rec (e.g. 20955 atau SA-YYYYMM-XXXX)
+     */
+    public function generateNoRec(): string
+    {
+        $last = SelfAudit::orderBy('id', 'desc')->first();
+        if ($last && is_numeric($last->no_rec)) {
+            return (string) ((int) $last->no_rec + 1);
+        }
+
+        $count = SelfAudit::count();
+
+        return (string) (20900 + $count + 1);
+    }
+
+    /**
+     * Generate format nomor temuan Finding ICT
+     * Contoh: ICT-SA-202611-0001
+     */
+    public function generateNoFinding(string $periode): string
+    {
+        $prefix = "ICT-SA-{$periode}-";
+        $lastFinding = SelfAuditDefect::where('no_finding', 'like', "{$prefix}%")
+            ->orderBy('id', 'desc')
+            ->first();
+
+        if ($lastFinding) {
+            $num = (int) substr($lastFinding->no_finding, strlen($prefix));
+            $next = str_pad((string) ($num + 1), 4, '0', STR_PAD_LEFT);
+        } else {
+            $next = '0001';
+        }
+
+        return $prefix.$next;
+    }
+
+    /**
+     * Data defect satu item bisa berupa satu defect (format lama) atau daftar defect.
+     * Defect tanpa uraian dilewati; bila semuanya kosong tetap dibuat satu defect.
+     *
+     * @param  array<int|string, mixed>  $defectData
+     * @return array<int, array<string, mixed>>
+     */
+    private function defectRowsFor(array $defectData): array
+    {
+        $rows = array_is_list($defectData) ? $defectData : [$defectData];
+        $filled = array_values(array_filter($rows, fn ($row) => is_array($row) && filled($row['defect_description'] ?? null)));
+
+        return $filled !== [] ? $filled : [$rows[0] ?? []];
+    }
+
+    /**
+     * PERIODE mengikuti aplikasi ICT: PROVIDER-SCHEDULE-STATION-YYMM + urutan 2 digit per bulan,
+     * contoh ID-CBM-CGK-261072. Urutan melanjutkan PERIODE yang sudah ada di Self Audit maupun file ICT PI.
+     */
+    public function generatePeriode(string $provider, string $scheduleType, string $station, string $planDate): string
+    {
+        $prefix = strtoupper(trim($provider).'-'.trim($scheduleType).'-'.trim($station).'-').Carbon::parse($planDate)->format('ym');
+
+        $used = SelfAudit::where('periode', 'like', "{$prefix}%")->pluck('periode')
+            ->merge(IctFinding::where('periode', 'like', "{$prefix}%")->distinct()->pluck('periode'));
+
+        $lastSequence = $used
+            ->map(fn (?string $periode) => (int) substr((string) $periode, strlen($prefix)))
+            ->max() ?? 0;
+
+        return $prefix.str_pad((string) ($lastSequence + 1), 2, '0', STR_PAD_LEFT);
+    }
+
+    private static function isPeriodeCode(?string $value): bool
+    {
+        return (bool) preg_match('/^[A-Z0-9]+-[A-Z0-9_]+-[A-Z0-9]+-\d{6,}$/i', (string) $value);
+    }
+
+    /**
+     * Pakai nomor yang diberikan bila belum terpakai, lalu nomor format ICT (PERIODE-area-item-urutan),
+     * dan nomor ICT-SA sebagai cadangan terakhir.
+     */
+    private function uniqueNoFinding(?string $requested, string $preferred, string $fallbackMonth): string
+    {
+        foreach ([$requested, $preferred] as $candidate) {
+            if (filled($candidate) && ! SelfAuditDefect::where('no_finding', $candidate)->exists()) {
+                return $candidate;
+            }
+        }
+
+        return $this->generateNoFinding($fallbackMonth);
+    }
+
+    /**
+     * Simpan sesi Self Audit lengkap dengan 23 items dan sinkronisasi Finding ICT
+     */
+    public function storeAudit(array $headerData, array $evaluatedItems, array $defectsData = []): SelfAudit
+    {
+        return DB::transaction(function () use ($headerData, $evaluatedItems, $defectsData) {
+            $planDate = $headerData['plan_date'] ?? now()->toDateString();
+            $headerData['provider'] = $headerData['provider'] ?? 'JT';
+            $headerData['schedule_type'] = $headerData['schedule_type'] ?? 'CBM';
+            $headerData['station'] = strtoupper(trim($headerData['station'] ?? 'CGK'));
+            $periode = self::isPeriodeCode($headerData['periode'] ?? null)
+                ? strtoupper($headerData['periode'])
+                : $this->generatePeriode($headerData['provider'], $headerData['schedule_type'], $headerData['station'], $planDate);
+            $findingMonth = Carbon::parse($planDate)->format('Ym');
+
+            if (empty($headerData['no_rec'])) {
+                $headerData['no_rec'] = $this->generateNoRec();
+            }
+
+            // Hitung rekapitulasi nilai SAT, UN, N/A, NP
+            $totalSat = 0;
+            $totalUn = 0;
+            $totalNa = 0;
+            $totalNp = 0;
+
+            foreach ($evaluatedItems as $item) {
+                $impl = strtoupper($item['implementation'] ?? 'SAT');
+                if ($impl === 'SAT') {
+                    $totalSat++;
+                } elseif ($impl === 'UN') {
+                    $totalUn++;
+                } elseif ($impl === 'N/A' || $impl === 'NA') {
+                    $totalNa++;
+                } else {
+                    $totalNp++;
+                }
+            }
+
+            $activeCount = $totalSat + $totalUn;
+            $score = $activeCount > 0 ? round(($totalSat / $activeCount) * 100, 2) : 100.00;
+            $status = $totalUn > 0 ? 'Defect Found' : 'Passed';
+
+            $audit = SelfAudit::create([
+                'no_rec' => $headerData['no_rec'],
+                'schedule_type' => $headerData['schedule_type'] ?? 'CBM',
+                'objectivity' => $headerData['objectivity'] ?? 'BEAUTIFICATION_INSP',
+                'insp_svr_no' => $headerData['insp_svr_no'] ?? null,
+                'plan_date' => $headerData['plan_date'] ?? now()->toDateString(),
+                'shift' => null,
+                'periode' => $periode,
+                'provider' => $headerData['provider'] ?? 'JT',
+                'ac_reg' => strtoupper(trim($headerData['ac_reg'] ?? '')),
+                'station' => strtoupper(trim($headerData['station'] ?? 'CGK')),
+                'inspector_name' => $headerData['inspector_name'] ?? auth()->user()?->name ?? 'Auditor',
+                'inspector_id' => $headerData['inspector_id'] ?? null,
+                'checklist_no' => $headerData['checklist_no'] ?? 'SELF-AUDIT',
+                'total_sat' => $totalSat,
+                'total_un' => $totalUn,
+                'total_na' => $totalNa,
+                'total_np' => $totalNp,
+                'score' => $score,
+                'total_published_findings' => $totalUn,
+                'status' => $status,
+                'owner' => auth()->user()?->username ?? auth()->user()?->name ?? 'system',
+                'remarks' => $headerData['remarks'] ?? null,
+                'created_by' => auth()->id(),
+            ]);
+
+            // Simpan ke-23 items
+            foreach ($evaluatedItems as $idx => $item) {
+                $auditItem = SelfAuditItem::create([
+                    'self_audit_id' => $audit->id,
+                    'category_code' => $item['category_code'],
+                    'category_name' => $item['category_name'],
+                    'item_no' => $item['item_no'],
+                    'detail_activity' => $item['detail_activity'],
+                    'implementation' => strtoupper($item['implementation'] ?? 'SAT'),
+                    'remarks' => $item['remarks'] ?? null,
+                ]);
+
+                // Item UN: setiap defect menjadi satu record Defect & Finding ICT
+                if (strtoupper($item['implementation'] ?? '') !== 'UN') {
+                    continue;
+                }
+
+                $itemKey = "{$item['category_code']}_{$item['item_no']}";
+                $areaIndex = ord(strtoupper($item['category_code'])) - 64;
+                foreach ($this->defectRowsFor($defectsData[$itemKey] ?? $defectsData[$idx] ?? []) as $defectIndex => $defectInfo) {
+                    // Format nomor sama dengan aplikasi ICT: PERIODE-area-item-urutan, contoh JT-CBM-CGK-260901-5-2-0
+                    $noFinding = $this->uniqueNoFinding($defectInfo['no_finding'] ?? null, "{$periode}-{$areaIndex}-{$item['item_no']}-{$defectIndex}", $findingMonth);
+
+                    $description = ! empty($defectInfo['defect_description'])
+                        ? $defectInfo['defect_description']
+                        : (($item['remarks'] ?? null) ?: "Defect pada {$item['category_name']} - Item {$item['item_no']}");
+
+                    $severity = $defectInfo['severity'] ?? 'Minor';
+                    $correctiveAction = $defectInfo['corrective_action'] ?? null;
+                    $photoPath = $defectInfo['photo_path'] ?? null;
+
+                    // 1. Sinkronisasi otomatis ke tabel ict_findings
+                    $ictFinding = IctFinding::create([
+                        'category' => 'SELF_AUDIT',
+                        'date' => $audit->plan_date,
+                        'no_finding' => $noFinding,
+                        'operator' => $audit->provider,
+                        'aircraft_registration' => $audit->ac_reg,
+                        'defect_description' => $description,
+                        'remarks' => $correctiveAction,
+                        'status' => 'Open',
+                        'station' => $audit->station,
+                        'inspector_name' => $audit->inspector_name,
+                        'inspector_id' => $audit->inspector_id,
+                        'area_dept' => $item['category_name'],
+                        'no_rec' => $audit->no_rec,
+                        'periode' => $audit->periode,
+                        'perform_date' => $audit->plan_date,
+                        'schedule_type' => $audit->schedule_type,
+                        'provider' => $audit->provider,
+                        'no_doc' => null,
+                        'doc_source' => 'Self Audit',
+                        'scope' => $item['category_name'],
+                    ]);
+
+                    // 2. Simpan record SelfAuditDefect
+                    SelfAuditDefect::create([
+                        'self_audit_id' => $audit->id,
+                        'self_audit_item_id' => $auditItem->id,
+                        'ict_finding_id' => $ictFinding->id,
+                        'no_finding' => $noFinding,
+                        'category_code' => $item['category_code'],
+                        'item_no' => $item['item_no'],
+                        'checkpoint_title' => $item['detail_activity'],
+                        'defect_description' => $description,
+                        'severity' => $severity,
+                        'photo_path' => $photoPath,
+                        'corrective_action' => $correctiveAction,
+                        'status' => 'Open',
+                    ]);
+                }
+            }
+
+            $audit->update(['total_published_findings' => $audit->defects()->count()]);
+
+            // 3. Jalankan pencocokan otomatis (85% similarity) dengan CML / NSRDI di Daily Report & hitung ulang Score Rate AC Surveillance
+            $createdIctIds = $audit->defects()->whereNotNull('ict_finding_id')->pluck('ict_finding_id');
+            if ($createdIctIds->isNotEmpty()) {
+                app(IctFindingMatcher::class)->run(IctFinding::whereIn('id', $createdIctIds)->get());
+                app(QaaOverlapService::class)->run();
+            }
+
+            if (! empty($audit->ac_reg)) {
+                app(AcscInspectionService::class)->recalculateAircraftFromIct($audit->ac_reg);
+            }
+
+            return $audit->fresh(['items', 'defects.ictFinding']);
+        });
+    }
+
+    /**
+     * Update status finding defect (Open -> Closed / In Progress)
+     */
+    public function updateDefectStatus(int $defectId, string $status, ?string $closedBy = null): bool
+    {
+        $defect = SelfAuditDefect::with('selfAudit')->find($defectId);
+        if (! $defect) {
+            return false;
+        }
+
+        $defect->update([
+            'status' => $status,
+            'closed_at' => $status === 'Closed' ? now() : null,
+            'closed_by' => $status === 'Closed' ? ($closedBy ?? auth()->user()?->name) : null,
+        ]);
+
+        if ($defect->ict_finding_id) {
+            IctFinding::where('id', $defect->ict_finding_id)->update([
+                'status' => $status,
+                'closed_date' => $status === 'Closed' ? now()->toDateString() : null,
+            ]);
+        }
+
+        // Cek jika seluruh defect pada audit ini sudah closed
+        $openCount = SelfAuditDefect::where('self_audit_id', $defect->self_audit_id)
+            ->where('status', '!=', 'Closed')
+            ->count();
+
+        if ($openCount === 0) {
+            SelfAudit::where('id', $defect->self_audit_id)->update(['status' => 'Resolved']);
+        } else {
+            SelfAudit::where('id', $defect->self_audit_id)->update(['status' => 'Defect Found']);
+        }
+
+        if ($defect->selfAudit && ! empty($defect->selfAudit->ac_reg)) {
+            app(AcscInspectionService::class)->recalculateAircraftFromIct($defect->selfAudit->ac_reg);
+        }
+
+        return true;
+    }
+
+    /**
+     * Hapus record Self Audit beserta seluruh item, defect, dan ICT Finding terkait
+     */
+    public function deleteAudit(int $auditId): bool
+    {
+        return DB::transaction(function () use ($auditId) {
+            $audit = SelfAudit::with('defects')->find($auditId);
+            if (! $audit) {
+                return false;
+            }
+
+            $acReg = $audit->ac_reg;
+
+            // Hapus ICT Findings terkait
+            $ictIds = $audit->defects()->whereNotNull('ict_finding_id')->pluck('ict_finding_id')->filter()->all();
+            if (! empty($ictIds)) {
+                IctFinding::whereIn('id', $ictIds)->delete();
+            }
+
+            // Hapus defects, items, dan audit
+            $audit->defects()->delete();
+            $audit->items()->delete();
+            $audit->delete();
+
+            app(QaaOverlapService::class)->run();
+
+            // Hitung ulang Score Rate jika ada registrasi pesawat
+            if (! empty($acReg)) {
+                app(AcscInspectionService::class)->recalculateAircraftFromIct($acReg);
+            }
+
+            return true;
+        });
+    }
+}

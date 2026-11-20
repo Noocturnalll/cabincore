@@ -7,11 +7,14 @@ use App\Livewire\Traits\ManagesLogStatus;
 use App\Livewire\Traits\QuickUnplannedEntry;
 use App\Livewire\Traits\ShowsCarryOver;
 use App\Livewire\Traits\WithLogTable;
+use App\Models\CbmStation;
 use App\Models\NsrdiLog;
 use App\Notifications\SystemNotification;
+use App\Services\Auth\RbacTierService;
 use App\Services\Dja\DjaPersister;
 use App\Services\Nsrdi\NsrdiExcelImporter;
 use Illuminate\Database\Eloquent\Model;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -31,19 +34,47 @@ class Index extends Component
 
     public $dateFilter = '';
 
+    #[Url(as: 'category')]
     public string $category = 'CBM';
 
     public function mount(?string $category = null): void
     {
-        if (request()->routeIs('modules.painting.nsrdi') || $category === 'PAINTING' || request()->query('category') === 'PAINTING') {
+        if (request()->routeIs('modules.painting.nsrdi') || strtoupper((string) $category) === 'PAINTING' || strtoupper((string) request()->query('category')) === 'PAINTING') {
             $this->category = 'PAINTING';
+            if (request()->query('tab') === 'ppo') {
+                $this->activeTab = 'ppo';
+            }
         } else {
             $this->category = 'CBM';
         }
     }
 
+    public function setCategory(string $category): void
+    {
+        $normalized = strtoupper(trim($category)) === 'PAINTING' ? 'PAINTING' : 'CBM';
+        $this->category = $normalized;
+
+        if ($this->category !== 'PAINTING' && $this->activeTab === 'ppo') {
+            $this->activeTab = 'planned';
+        }
+
+        $this->resetPage();
+    }
+
+    public function setTab(string $tab): void
+    {
+        $allowed = ['planned', 'unplanned', 'nospare'];
+        if ($this->category === 'PAINTING') {
+            $allowed[] = 'ppo';
+        }
+        $this->activeTab = in_array($tab, $allowed, true) ? $tab : 'planned';
+        $this->resetPage();
+    }
+
     public function importNsrdi(NsrdiExcelImporter $importer)
     {
+        RbacTierService::authorizeWrite();
+
         $this->validate([
             'file' => 'required|mimes:xlsx,xls,csv|max:20480',
         ]);
@@ -93,6 +124,7 @@ class Index extends Component
     protected function nsrdiCarryOverCount(): int
     {
         $query = NsrdiLog::query();
+        CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
         if ($this->category === 'PAINTING') {
             $query->where('category', 'PAINTING');
         } else {
@@ -110,6 +142,7 @@ class Index extends Component
     public function render()
     {
         $query = NsrdiLog::query();
+        CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
 
         if ($this->category === 'PAINTING') {
             $query->where('category', 'PAINTING');

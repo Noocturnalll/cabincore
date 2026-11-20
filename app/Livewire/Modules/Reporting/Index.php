@@ -1,0 +1,586 @@
+<?php
+
+namespace App\Livewire\Modules\Reporting;
+
+use App\Imports\AircraftCleaningImport;
+use App\Imports\DailyReportImport;
+use App\Imports\NsrdiImport;
+use App\Models\Aircraft;
+use App\Models\AircraftCleaning;
+use App\Models\Airport;
+use App\Models\CbmStation;
+use App\Models\CmlLog;
+use App\Models\DmiLog;
+use App\Models\JobCategory;
+use App\Models\NsrdiLog;
+use App\Models\WoLog;
+use App\Notifications\SystemNotification;
+use App\Services\Audit\AocResolver;
+use App\Services\Auth\RbacTierService;
+use App\Services\Reporting\ReportingStationStatusService;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+use Maatwebsite\Excel\Facades\Excel;
+
+class Index extends Component
+{
+    use WithFileUploads;
+
+    /** Active division tab: cbm | painting | aiec */
+    #[Url(as: 'division')]
+    public string $activeDivision = ReportingStationStatusService::DIVISION_CBM;
+
+    /** Filter for STA checklist: all | reported | missing */
+    public string $stationStatusFilter = 'all';
+
+    // ── Shared Report Date ─────────────────────────────────────────────
+    public string $reportDate = '';
+
+    // ── CBM Manual Entry State (backward-compatible with R6/R9) ───────
+    public string $reportType = 'wo'; // wo | dmi | nsrdi | cml
+
+    public string $aircraftRegistration = '';
+
+    public string $docNumber = '';
+
+    public string $station = '';
+
+    public string $category = '';
+
+    public string $status = 'Closed';
+
+    public string $description = '';
+
+    public string $remarks = '';
+
+    public string $partNumber = '';
+
+    public ?float $manHour = null;
+
+    public ?int $manPower = 1;
+
+    public string $cmlDocType = 'CML';
+
+    public string $nsrdiCategory = 'CBM';
+
+    // ── Painting Manual Entry State ────────────────────────────────────
+    public string $paintingAircraftRegistration = '';
+
+    public string $paintingDocNumber = '';
+
+    public string $paintingStation = '';
+
+    public string $paintingJobType = 'Paint Peel Off (PPO)';
+
+    public string $paintingStatus = 'Closed';
+
+    public ?int $paintingManPower = 2;
+
+    public ?float $paintingManHour = null;
+
+    public string $paintingDescription = '';
+
+    public string $paintingRemarks = '';
+
+    // ── AIEC Manual Entry State ────────────────────────────────────────
+    public string $aiecAircraftRegistration = '';
+
+    public string $aiecAircraftType = '';
+
+    public string $aiecOperator = '';
+
+    public string $aiecStation = '';
+
+    public string $aiecShift = 'Malam';
+
+    public string $aiecCleaningType = 'DCI';
+
+    public string $aiecAcStatus = 'RON';
+
+    public string $aiecRefNo = '';
+
+    public string $aiecStatus = 'Closed';
+
+    public ?int $aiecManPower = 4;
+
+    public ?float $aiecManHour = null;
+
+    public string $aiecRemarks = '';
+
+    // ── Per-Division Excel Imports ─────────────────────────────────────
+    public $cbmImportFile = null;
+
+    public $paintingImportFile = null;
+
+    public $aiecImportFile = null;
+
+    /** Target sheet for AIEC workbook: ALL, DATABASE, SEP, AUG 26, JUL 26, JUN 26 */
+    public string $aiecImportTargetSheet = 'ALL';
+
+    public string $successMessage = '';
+
+    public string $errorMessage = '';
+
+    public function mount(): void
+    {
+        if (! in_array($this->activeDivision, ReportingStationStatusService::DIVISIONS, true)) {
+            $this->activeDivision = ReportingStationStatusService::DIVISION_CBM;
+        }
+
+        $this->reportDate = now()->format('Y-m-d');
+        $userStation = strtoupper(trim((string) (Auth::user()?->station ?? '')));
+        if ($userStation !== '') {
+            $this->station = $userStation;
+            $this->paintingStation = $userStation;
+            $this->aiecStation = $userStation;
+        }
+    }
+
+    public function setDivision(string $division): void
+    {
+        $this->activeDivision = in_array($division, ReportingStationStatusService::DIVISIONS, true)
+            ? $division
+            : ReportingStationStatusService::DIVISION_CBM;
+        $this->stationStatusFilter = 'all';
+        $this->resetValidation();
+        $this->successMessage = '';
+        $this->errorMessage = '';
+    }
+
+    public function setStationStatusFilter(string $filter): void
+    {
+        $this->stationStatusFilter = in_array($filter, ['all', 'reported', 'missing'], true) ? $filter : 'all';
+    }
+
+    public function selectStation(string $code): void
+    {
+        $sta = strtoupper(trim($code));
+        if ($sta === '') {
+            return;
+        }
+
+        match ($this->activeDivision) {
+            ReportingStationStatusService::DIVISION_PAINTING => $this->paintingStation = $sta,
+            ReportingStationStatusService::DIVISION_AIEC => $this->aiecStation = $sta,
+            default => $this->station = $sta,
+        };
+    }
+
+    public function updatedReportType(): void
+    {
+        $this->resetValidation();
+        $this->successMessage = '';
+        $this->errorMessage = '';
+    }
+
+    public function submitReport(): void
+    {
+        RbacTierService::authorizeWrite();
+        $this->errorMessage = '';
+
+        $this->validate([
+            'reportType' => 'required|in:wo,dmi,nsrdi,cml',
+            'reportDate' => 'required|date',
+            'aircraftRegistration' => 'required|string|max:30',
+            'docNumber' => 'required|string|max:80',
+            'station' => 'required|string|max:20',
+            'status' => 'required|in:Closed,Open',
+            'description' => 'required|string|max:1000',
+            'remarks' => 'nullable|string|max:1000',
+            'category' => 'nullable|string|max:100',
+            'partNumber' => 'nullable|string|max:100',
+            'manHour' => 'nullable|numeric|min:0|max:500',
+            'manPower' => 'nullable|integer|min:1|max:50',
+        ]);
+
+        $reg = strtoupper(trim($this->aircraftRegistration));
+        $doc = strtoupper(trim($this->docNumber));
+        $sta = strtoupper(trim($this->station));
+        $ac = Aircraft::where('registration', $reg)->first();
+        $aoc = app(AocResolver::class)->resolve($reg, null)?->code;
+        $date = $this->reportDate;
+
+        match ($this->reportType) {
+            'wo' => WoLog::create([
+                'dja_id' => null,
+                'date' => $date,
+                'refresh_date' => $date,
+                'close_date' => $this->status === 'Closed' ? $date : null,
+                'aircraft_registration' => $reg,
+                'wo_number' => $doc,
+                'wo_category' => trim($this->category) !== '' ? strtoupper(trim($this->category)) : null,
+                'description' => trim($this->description),
+                'plan_station' => $sta,
+                'act_station' => $sta,
+                'operator' => $aoc ?? $ac?->maskapai,
+                'type' => $ac?->fleet ?? $ac?->tipe,
+                'work_group' => $ac?->wg ?? 'CBM',
+                'man_hour' => $this->manHour,
+                'status' => $this->status,
+                'remarks_ppc_to_lm' => trim($this->remarks) !== '' ? trim($this->remarks) : null,
+                'is_submitted' => true,
+            ]),
+            'dmi' => DmiLog::create([
+                'dja_id' => null,
+                'date' => $date,
+                'close_date' => $this->status === 'Closed' ? $date : null,
+                'aircraft_registration' => $reg,
+                'dmi_number' => $doc,
+                'category' => trim($this->category) !== '' ? strtoupper(trim($this->category)) : null,
+                'dmi_category' => trim($this->category) !== '' ? strtoupper(trim($this->category)) : null,
+                'description' => trim($this->description),
+                'pn_required' => trim($this->partNumber) !== '' ? strtoupper(trim($this->partNumber)) : null,
+                'plan_station' => $sta,
+                'act_station' => $sta,
+                'work_group' => $ac?->wg ?? 'CBM',
+                'remarks' => trim($this->remarks) !== '' ? trim($this->remarks) : null,
+                'status' => $this->status,
+                'is_submitted' => true,
+            ]),
+            'nsrdi' => NsrdiLog::create([
+                'dja_id' => null,
+                'report_date' => $date,
+                'plan_date' => $date,
+                'refresh_date' => $date,
+                'close_date' => $this->status === 'Closed' ? $date : null,
+                'aircraft_registration' => $reg,
+                'nsrdi_number' => $doc,
+                'category' => strtoupper($this->nsrdiCategory) === 'PAINTING' ? 'PAINTING' : 'CBM',
+                'description' => trim($this->description),
+                'part_number' => trim($this->partNumber) !== '' ? strtoupper(trim($this->partNumber)) : null,
+                'plan_station' => $sta,
+                'act_station' => $sta,
+                'aoc' => $aoc ?? $ac?->maskapai,
+                'type' => $ac?->fleet ?? $ac?->tipe,
+                'work_group' => $ac?->wg ?? 'CBM',
+                'man_hour' => $this->manHour,
+                'man_power' => $this->manPower,
+                'remarks' => trim($this->remarks) !== '' ? trim($this->remarks) : null,
+                'status' => $this->status,
+                'import_source' => 'reporting',
+                'is_submitted' => true,
+            ]),
+            'cml' => CmlLog::create([
+                'date' => $date,
+                'aircraft_registration' => $reg,
+                'doc_type' => strtoupper($this->cmlDocType),
+                'no_doc' => $doc,
+                'kind' => strtoupper($this->cmlDocType) === 'DBI' ? 'DBI' : 'CML',
+                'station' => $sta,
+                'operator' => $aoc ?? $ac?->maskapai,
+                'description' => trim($this->description),
+                'remarks' => trim($this->remarks) !== '' ? trim($this->remarks) : null,
+                'man_hour' => $this->manHour,
+                'man_power' => $this->manPower,
+                'status' => $this->status,
+            ]),
+        };
+
+        $typeLabel = strtoupper($this->reportType);
+        $this->successMessage = "Laporan CBM {$typeLabel} ({$doc} • {$reg} • {$sta}) berhasil dikirim ke Daily Report.";
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
+
+        $this->reset(['aircraftRegistration', 'docNumber', 'category', 'description', 'remarks', 'partNumber', 'manHour']);
+        $this->manPower = 1;
+        $this->status = 'Closed';
+    }
+
+    public function submitPaintingReport(): void
+    {
+        RbacTierService::authorizeWrite();
+        $this->errorMessage = '';
+
+        $this->validate([
+            'reportDate' => 'required|date',
+            'paintingAircraftRegistration' => 'required|string|max:30',
+            'paintingDocNumber' => 'required|string|max:80',
+            'paintingStation' => 'required|string|max:20',
+            'paintingJobType' => 'required|string|max:80',
+            'paintingStatus' => 'required|in:Closed,Open',
+            'paintingDescription' => 'required|string|max:1000',
+            'paintingRemarks' => 'nullable|string|max:1000',
+            'paintingManPower' => 'nullable|integer|min:1|max:50',
+            'paintingManHour' => 'nullable|numeric|min:0|max:500',
+        ]);
+
+        $reg = strtoupper(trim($this->paintingAircraftRegistration));
+        $doc = strtoupper(trim($this->paintingDocNumber));
+        $sta = strtoupper(trim($this->paintingStation));
+        $ac = Aircraft::where('registration', $reg)->first();
+        $aoc = app(AocResolver::class)->resolve($reg, null)?->code;
+        $date = $this->reportDate;
+
+        $descPrefix = trim($this->paintingJobType);
+        $rawDesc = trim($this->paintingDescription);
+        $fullDesc = str_contains(strtolower($rawDesc), strtolower($descPrefix))
+            ? $rawDesc
+            : "[{$descPrefix}] {$rawDesc}";
+
+        NsrdiLog::create([
+            'dja_id' => null,
+            'report_date' => $date,
+            'plan_date' => $date,
+            'refresh_date' => $date,
+            'close_date' => $this->paintingStatus === 'Closed' ? $date : null,
+            'aircraft_registration' => $reg,
+            'nsrdi_number' => $doc,
+            'category' => 'PAINTING',
+            'description' => $fullDesc,
+            'plan_station' => $sta,
+            'act_station' => $sta,
+            'aoc' => $aoc ?? $ac?->maskapai,
+            'type' => $ac?->fleet ?? $ac?->tipe,
+            'work_group' => 'PAINTING',
+            'man_hour' => $this->paintingManHour,
+            'man_power' => $this->paintingManPower,
+            'remarks' => trim($this->paintingRemarks) !== '' ? trim($this->paintingRemarks) : null,
+            'status' => $this->paintingStatus,
+            'import_source' => 'reporting',
+            'is_submitted' => true,
+        ]);
+
+        $this->successMessage = "Laporan Painting ({$doc} • {$reg} • {$sta}) berhasil dikirim ke Daily Report Painting.";
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
+
+        $this->reset(['paintingAircraftRegistration', 'paintingDocNumber', 'paintingDescription', 'paintingRemarks', 'paintingManHour']);
+        $this->paintingManPower = 2;
+        $this->paintingStatus = 'Closed';
+    }
+
+    public function submitAiecReport(): void
+    {
+        RbacTierService::authorizeWrite();
+        $this->errorMessage = '';
+
+        $this->validate([
+            'reportDate' => 'required|date',
+            'aiecAircraftRegistration' => 'required|string|max:30',
+            'aiecAircraftType' => 'nullable|string|max:50',
+            'aiecOperator' => 'nullable|string|max:80',
+            'aiecStation' => 'required|string|max:20',
+            'aiecShift' => 'required|in:Pagi,Siang,Malam',
+            'aiecCleaningType' => 'required|in:Transit,General,GCI,GCE,DCI,DCE',
+            'aiecAcStatus' => 'nullable|string|max:30',
+            'aiecRefNo' => 'nullable|string|max:80',
+            'aiecStatus' => 'required|in:Closed,Open',
+            'aiecManPower' => 'nullable|integer|min:1|max:50',
+            'aiecManHour' => 'nullable|numeric|min:0|max:500',
+            'aiecRemarks' => 'nullable|string|max:1000',
+        ]);
+
+        $reg = strtoupper(trim($this->aiecAircraftRegistration));
+        $sta = strtoupper(trim($this->aiecStation));
+        $ac = Aircraft::where('registration', $reg)->first();
+        $aoc = app(AocResolver::class)->resolve($reg, null)?->code;
+
+        $acType = trim($this->aiecAircraftType) !== '' ? strtoupper(trim($this->aiecAircraftType)) : ($ac?->fleet ?? $ac?->tipe);
+        $operator = trim($this->aiecOperator) !== '' ? trim($this->aiecOperator) : ($aoc ?? $ac?->maskapai);
+
+        AircraftCleaning::create([
+            'date' => $this->reportDate,
+            'aircraft_registration' => $reg,
+            'aircraft_type' => $acType,
+            'operator' => $operator,
+            'station' => $sta,
+            'shift' => $this->aiecShift,
+            'type' => $this->aiecCleaningType,
+            'task_type' => strtoupper($this->aiecCleaningType),
+            'ac_status' => trim($this->aiecAcStatus) !== '' ? strtoupper(trim($this->aiecAcStatus)) : null,
+            'ref_no' => trim($this->aiecRefNo) !== '' ? strtoupper(trim($this->aiecRefNo)) : null,
+            'status' => $this->aiecStatus,
+            'man_power' => $this->aiecManPower,
+            'man_hour' => $this->aiecManHour,
+            'remarks' => trim($this->aiecRemarks) !== '' ? trim($this->aiecRemarks) : null,
+            'import_source' => 'reporting',
+        ]);
+
+        $this->successMessage = "Laporan AIEC ({$this->aiecCleaningType} • {$reg} • {$sta}) berhasil dikirim ke Daily Report AIEC.";
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
+
+        $this->reset(['aiecAircraftRegistration', 'aiecAircraftType', 'aiecOperator', 'aiecRefNo', 'aiecManHour', 'aiecRemarks']);
+        $this->aiecManPower = 4;
+        $this->aiecStatus = 'Closed';
+    }
+
+    public function importCbmExcel(): void
+    {
+        RbacTierService::authorizeWrite();
+        $this->errorMessage = '';
+
+        $this->validate([
+            'cbmImportFile' => 'required|file|mimes:xlsx,xls,xlsm,csv|max:51200',
+        ], [], ['cbmImportFile' => 'file Excel CBM']);
+
+        try {
+            ini_set('memory_limit', '1024M');
+            set_time_limit(300);
+
+            Excel::import(new DailyReportImport, $this->cbmImportFile);
+
+            $this->cbmImportFile = null;
+            $this->successMessage = 'File Excel Daily Report CBM berhasil diimport. Indikator STA diperbarui otomatis.';
+            $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
+        } catch (\Throwable $e) {
+            $this->errorMessage = 'Gagal mengimport file CBM: '.$e->getMessage();
+            $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+        }
+    }
+
+    public function importPaintingExcel(): void
+    {
+        RbacTierService::authorizeWrite();
+        $this->errorMessage = '';
+
+        $this->validate([
+            'paintingImportFile' => 'required|file|mimes:xlsx,xls,xlsm,csv|max:51200',
+        ], [], ['paintingImportFile' => 'file Excel Painting']);
+
+        try {
+            ini_set('memory_limit', '1024M');
+            set_time_limit(300);
+
+            Excel::import(new NsrdiImport('PAINTING'), $this->paintingImportFile);
+
+            $this->paintingImportFile = null;
+            $this->successMessage = 'File Excel Painting berhasil diimport ke Daily Report Painting. Indikator STA diperbarui otomatis.';
+            $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
+        } catch (\Throwable $e) {
+            $this->errorMessage = 'Gagal mengimport file Painting: '.$e->getMessage();
+            $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+        }
+    }
+
+    public function importAiecExcel(): void
+    {
+        RbacTierService::authorizeWrite();
+        $this->errorMessage = '';
+
+        $this->validate([
+            'aiecImportFile' => 'required|file|mimes:xlsx,xls,csv|max:51200',
+        ], [], ['aiecImportFile' => 'file Excel AIEC']);
+
+        try {
+            ini_set('memory_limit', '1024M');
+            set_time_limit(300);
+
+            Excel::import(new AircraftCleaningImport($this->aiecImportTargetSheet), $this->aiecImportFile);
+
+            $this->aiecImportFile = null;
+            $sheetLabel = $this->aiecImportTargetSheet === 'ALL' ? 'Semua Sheet Bulanan' : $this->aiecImportTargetSheet;
+            $this->successMessage = "Data AIEC dari sheet [{$sheetLabel}] berhasil diimport. Indikator STA diperbarui otomatis.";
+            $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
+
+            Auth::user()?->notify(new SystemNotification([
+                'type' => 'success',
+                'title' => 'Import AIEC Selesai',
+                'message' => $this->successMessage,
+            ]));
+        } catch (\Throwable $e) {
+            $this->errorMessage = 'Gagal mengimport file AIEC: '.$e->getMessage();
+            $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+
+            Auth::user()?->notify(new SystemNotification([
+                'type' => 'error',
+                'title' => 'Import AIEC Gagal',
+                'message' => $this->errorMessage,
+            ]));
+        }
+    }
+
+    public function render()
+    {
+        $user = Auth::user();
+        $allowedStations = CbmStation::operationalStationsForUser($user);
+        $targetDate = $this->reportDate ?: now()->format('Y-m-d');
+
+        $statusService = app(ReportingStationStatusService::class);
+        $divisionStatus = $statusService->statusForDivision($this->activeDivision, $targetDate, $allowedStations);
+        $divisionSummaries = $statusService->summaryCountsForAllDivisions($targetDate, $allowedStations);
+
+        $filteredStations = array_values(array_filter(
+            $divisionStatus['stations'],
+            function (array $row): bool {
+                if ($this->stationStatusFilter === 'reported') {
+                    return $row['has_data'];
+                }
+                if ($this->stationStatusFilter === 'missing') {
+                    return ! $row['has_data'];
+                }
+
+                return true;
+            }
+        ));
+
+        // Division station codes (stations with MP for the active division, fallback to airports if empty)
+        $divisionStationCodes = collect($divisionStatus['stations'])->pluck('code');
+        if ($divisionStationCodes->isEmpty()) {
+            $stationsQuery = Airport::query()->orderBy('kode');
+            if ($allowedStations !== null) {
+                $stationsQuery->whereIn('kode', $allowedStations);
+            }
+            $divisionStationCodes = $stationsQuery->pluck('kode');
+        }
+
+        $recentWo = collect();
+        $recentDmi = collect();
+        $recentNsrdi = collect();
+        $recentCml = collect();
+        $recentPainting = collect();
+        $recentAiec = collect();
+
+        if ($this->activeDivision === ReportingStationStatusService::DIVISION_CBM) {
+            $recentWo = WoLog::where('is_submitted', true)
+                ->whereNull('dja_id')
+                ->latest('id')
+                ->limit(5)
+                ->get();
+
+            $recentDmi = DmiLog::where('is_submitted', true)
+                ->whereNull('dja_id')
+                ->latest('id')
+                ->limit(5)
+                ->get();
+
+            $recentNsrdi = NsrdiLog::where('is_submitted', true)
+                ->whereNull('dja_id')
+                ->where(function ($q): void {
+                    $q->whereNull('category')->orWhereRaw("UPPER(TRIM(category)) != 'PAINTING'");
+                })
+                ->latest('id')
+                ->limit(5)
+                ->get();
+
+            $recentCml = CmlLog::query()
+                ->latest('id')
+                ->limit(5)
+                ->get();
+        } elseif ($this->activeDivision === ReportingStationStatusService::DIVISION_PAINTING) {
+            $recentPainting = NsrdiLog::where('is_submitted', true)
+                ->whereRaw("UPPER(TRIM(COALESCE(category, ''))) = 'PAINTING'")
+                ->latest('id')
+                ->limit(15)
+                ->get();
+        } else {
+            $recentAiec = AircraftCleaning::aiec()
+                ->latest('id')
+                ->limit(15)
+                ->get();
+        }
+
+        return view('livewire.modules.reporting.index', [
+            'divisionStatus' => $divisionStatus,
+            'filteredStations' => $filteredStations,
+            'divisionSummaries' => $divisionSummaries,
+            'stations' => $divisionStationCodes,
+            'woCategories' => JobCategory::where('aktif', true)->orderBy('kode')->get(['kode', 'nama']),
+            'recentWo' => $recentWo,
+            'recentDmi' => $recentDmi,
+            'recentNsrdi' => $recentNsrdi,
+            'recentCml' => $recentCml,
+            'recentPainting' => $recentPainting,
+            'recentAiec' => $recentAiec,
+        ])->layout('components.layouts.app', ['title' => 'Reporting — Pintu Utama Daily Report']);
+    }
+}

@@ -6,8 +6,15 @@ use App\Models\CmlLog;
 use App\Models\DailyJobAssignment;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
+use App\Models\SheetSyncLog;
 use App\Models\WoLog;
+use App\Services\Crew\CrewWriter;
 use App\Services\Dja\DjaClassifier;
+use App\Services\Dja\DjaPersister;
+use App\Services\Dja\UnplannedSheetPusher;
+use App\Services\Nsrdi\NsrdiOverdueSync;
+use App\Support\CmlKind;
+use App\Support\ManHours;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -22,7 +29,7 @@ class DailyReportSheetImport implements OnEachRow
         'date', 'refresh_date', 'report_date', 'due_date', 'plan_date', 'close_date',
     ];
 
-    private const STRING_ID_COLUMNS = ['wo', 'no_doc', 'dmi_no', 'nsrdi'];
+    private const STRING_ID_COLUMNS = ['wo', 'no_doc', 'dmi_no', 'nsrdi', 'nsrdi_no', 'dbi_no', 'task_id'];
 
     private array $headers = [];
 
@@ -65,7 +72,7 @@ class DailyReportSheetImport implements OnEachRow
         }
 
         $values = array_values($found);
-        $hasDate = array_intersect($values, ['date', 'refresh_date']) !== [];
+        $hasDate = array_intersect($values, ['date', 'refresh_date', 'plan_date', 'report_date']) !== [];
         $hasReg = array_intersect($values, ['ac_reg', 'reg']) !== [];
 
         Log::info("Membaca baris ke-{$row->getIndex()} untuk header sheet {$this->type}", [
@@ -174,7 +181,22 @@ class DailyReportSheetImport implements OnEachRow
     private function resolveTarget(array $data): string
     {
         if ($this->type === 'UNPLANNED') {
-            return 'unplanned_'.strtolower($data['doc_type'] ?? 'unknown');
+            $inferred = strtolower($data['doc_type'] ?? '');
+            if ($inferred === 'wo' || $inferred === 'r01') {
+                return 'unplanned_wo';
+            }
+            if ($inferred === 'dmi') {
+                return 'unplanned_dmi';
+            }
+            if ($inferred === 'nsrdi') {
+                return 'unplanned_nsrdi';
+            }
+
+            return 'unplanned_'.$this->detectStreamType($data);
+        }
+
+        if ($this->type === 'AUTO') {
+            return $this->detectStreamType($data);
         }
 
         return match ($this->type) {
@@ -182,10 +204,64 @@ class DailyReportSheetImport implements OnEachRow
             'DMI' => 'dmi',
             'NSRDI' => 'nsrdi',
             'CML' => 'cml',
+            'DBI' => 'dbi',
+            default => $this->detectStreamType($data),
         };
     }
 
-    private array $clearedDates = [];
+    private function detectStreamType(array $data): string
+    {
+        $explicitType = strtoupper(trim((string) ($data['doc_type'] ?? $data['type'] ?? '')));
+        if (in_array($explicitType, ['WO', 'R01', 'WORK ORDER', 'R01/WO'], true)) {
+            return 'wo';
+        }
+        if (in_array($explicitType, ['DMI'], true)) {
+            return 'dmi';
+        }
+        if (in_array($explicitType, ['NSRDI', 'AOC/NSRDI', 'AOC'], true)) {
+            return 'nsrdi';
+        }
+        if (in_array($explicitType, ['DBI', 'DAILY BEAUTIFICATION'], true)) {
+            return 'dbi';
+        }
+        if (in_array($explicitType, ['CML', 'CABIN LOG'], true)) {
+            return 'cml';
+        }
+
+        if (! empty($data['dmi_no'])) {
+            return 'dmi';
+        }
+        if (! empty($data['wo'])) {
+            return 'wo';
+        }
+        if (! empty($data['nsrdi'])) {
+            return 'nsrdi';
+        }
+
+        $noDoc = trim((string) ($data['no_doc'] ?? ''));
+        $desc = trim((string) ($data['finding_description'] ?? $data['defect_description'] ?? $data['action_taken'] ?? $data['description'] ?? ''));
+
+        if (preg_match('/\bDBI\b|BEAUTIFICATION/i', $desc) || str_starts_with(strtoupper($noDoc), 'DBI')) {
+            return 'dbi';
+        }
+
+        if ($noDoc !== '') {
+            if (preg_match('/^N[A-Z0-9]{2,}\d+/i', $noDoc) || str_contains(strtoupper($noDoc), 'NSRDI')) {
+                return 'nsrdi';
+            }
+            if (preg_match('/^DMI/i', $noDoc)) {
+                return 'dmi';
+            }
+            if (preg_match('/^(WO|R01|R\d+)/i', $noDoc)) {
+                return 'wo';
+            }
+            if (str_starts_with(strtoupper($noDoc), 'E') && is_numeric(substr($noDoc, 1))) {
+                return 'cml';
+            }
+        }
+
+        return 'cml';
+    }
 
     private function store(string $target, array $data, int $rowIndex): void
     {
@@ -196,105 +272,191 @@ class DailyReportSheetImport implements OnEachRow
             'unplanned_wo' => $this->storeWo($data, true),
             'dmi' => $this->storeDmi($data, false),
             'unplanned_dmi' => $this->storeDmi($data, true),
-            'cml' => $this->storeCml($data),
+            'cml', 'unplanned_cml' => $this->storeCml($data),
+            'dbi', 'unplanned_dbi' => $this->storeDbi($data),
             default => $this->stats['unhandled'] = ($this->stats['unhandled'] ?? 0) + 1,
         };
     }
 
     private function storeNsrdi(array $d, string $source): void
     {
-        if ($source === 'dja') {
-            $planDate = $d['plan_date'] ?? null;
-            $existing = NsrdiLog::where('nsrdi_no', $d['nsrdi'] ?? null)
-                ->when($planDate, fn ($q) => $q->where('plan_date', $planDate), fn ($q) => $q->whereNull('plan_date'))
-                ->first();
+        $nsrdiNumber = $d['nsrdi'] ?? $d['no_doc'] ?? $d['nsrdi_no'] ?? null;
+        if (! $nsrdiNumber) {
+            return;
+        }
 
-            $row = [
-                'work_group' => $d['wg'] ?? null,
-                'aircraft_registration' => $d['ac_reg'] ?? ($existing->aircraft_registration ?? null),
-                'nsrdi_number' => $d['nsrdi'] ?? null,
-                'description' => $d['finding_description'] ?? null,
-                'category' => $d['category'] ?? null,
-                'refresh_date' => $d['refresh_date'] ?? null,
-                'report_date' => $d['report_date'] ?? null,
-                'due_date' => $d['due_date'] ?? null,
-                'part_number' => $d['part_number'] ?? null,
-                'part_description' => $d['part_description'] ?? null,
-                'defer' => $d['defer'] ?? null,
-                'aoc' => $d['aoc'] ?? null,
-                'type' => $d['type'] ?? null,
-                'plan_station' => $d['plan_sta'] ?? null,
-                'plan_date' => $planDate,
-                'remarks' => $d['remarks'] ?? null,
-                'status' => $this->status($d['status'] ?? null),
-                'close_date' => $d['close_date'] ?? null,
-                'act_station' => $d['act_sta'] ?? null,
-                'reason_open' => $d['reason_open'] ?? null,
-                'code_open' => $d['code_open'] ?? null,
-                'hold_remarks' => $d['reason_open'] ?? null,
-                'hold_reason_category' => $d['code_open'] ?? null,
-            ];
+        $isUnplannedSource = ($source === 'unplanned');
+        $planDate = $d['plan_date'] ?? $d['date'] ?? null;
+        $acReg = $d['ac_reg'] ?? $d['reg'] ?? null;
+        $desc = $d['finding_description'] ?? $d['deffect_description'] ?? $d['defect_description'] ?? $d['description'] ?? null;
+        $status = $this->status($d['status'] ?? 'Closed') ?? 'Closed';
+        $mhInfo = $this->computeCrewAndManHours($d);
 
-            $acReg = $row['aircraft_registration'];
-            if (empty($acReg)) {
-                return;
-            }
+        $dja = DailyJobAssignment::where('task_id', $nsrdiNumber)->first()
+            ?? app(DjaPersister::class)->promoteFromReviewIfClosed('nsrdi', (string) $nsrdiNumber, $status);
+        $existing = NsrdiLog::where('nsrdi_number', $nsrdiNumber)->first();
 
-        } else {
-            $planDate = $d['date'] ?? null;
-            $existing = NsrdiLog::where('nsrdi_no', $d['no_doc'] ?? null)
-                ->when($planDate, fn ($q) => $q->where('plan_date', $planDate), fn ($q) => $q->whereNull('plan_date'))
-                ->first();
+        // Cross-check with NSRDI Overdue when status is Closed
+        if ($status === 'Closed') {
+            $closeDate = $d['close_date'] ?? $planDate ?? now()->toDateString();
+            NsrdiOverdueSync::closeMatchingNumber($nsrdiNumber, $closeDate, $d['remarks'] ?? null);
+        }
 
-            $row = [
-                'aircraft_registration' => $d['reg'] ?? ($existing->aircraft_registration ?? null),
-                'nsrdi_number' => $d['no_doc'] ?? null,
-                'description' => $d['deffect_description'] ?? null,
-                'aoc' => $d['aoc'] ?? null,
-                'defer' => $d['status_material'] ?? null,
-                'act_station' => $d['sta'] ?? null,
-                'plan_date' => $planDate,
-                'status' => $this->status($d['status'] ?? null),
-                'remarks' => $d['remarks'] ?? null,
-            ];
-
-            $acReg = $row['aircraft_registration'];
-            if (empty($acReg)) {
+        // If not in DJA and not already in DB, verify cabin classification
+        if (! $dja && ! $existing) {
+            $classifier = app(DjaClassifier::class);
+            $nsrdiCheck = $classifier->classify('nsrdi', null, $d['category'] ?? null, $desc, $d['wg'] ?? null);
+            if ($nsrdiCheck['action'] === DjaClassifier::REJECT) {
                 return;
             }
         }
 
-        $classifier = app(DjaClassifier::class);
-        $nsrdiCheck = $classifier->classify('nsrdi', null, $row['category'] ?? null, $row['description'] ?? null, $row['work_group'] ?? null);
-        if ($nsrdiCheck['action'] === DjaClassifier::REJECT) {
-            return; // Skip non-cabin jobs from entering CBM
-        }
+        if ($dja && ! $isUnplannedSource) {
+            if ($existing) {
+                $updateData = [
+                    'status' => $status,
+                    'is_submitted' => true,
+                ];
+                if (! empty($d['act_sta']) || ! empty($d['sta'])) {
+                    $updateData['act_station'] = $d['act_sta'] ?? $d['sta'];
+                }
+                if ($mhInfo['man_hour'] !== null) {
+                    $updateData['man_hour'] = $mhInfo['man_hour'];
+                }
+                if ($mhInfo['man_power'] !== null) {
+                    $updateData['man_power'] = $mhInfo['man_power'];
+                }
+                if ($status === 'Closed' && empty($existing->close_date)) {
+                    $updateData['close_date'] = $d['close_date'] ?? $planDate ?? now()->toDateString();
+                }
+                if (! empty($d['reason_open'])) {
+                    $updateData['reason_open'] = $d['reason_open'];
+                    $updateData['hold_remarks'] = $d['reason_open'];
+                }
+                if (! empty($d['code_open'])) {
+                    $updateData['code_open'] = $d['code_open'];
+                    $updateData['hold_reason_category'] = $d['code_open'];
+                }
+                if (empty($existing->dja_id)) {
+                    $updateData['dja_id'] = $dja->id;
+                }
+                $existing->update($updateData);
+                $logRecord = $existing;
+            } else {
+                $logRecord = NsrdiLog::create([
+                    'dja_id' => $dja->id,
+                    'aircraft_registration' => $acReg ?? $dja->aircraft_registration,
+                    'nsrdi_number' => $nsrdiNumber,
+                    'work_group' => $d['wg'] ?? null,
+                    'description' => $desc ?? $dja->description,
+                    'category' => $d['category'] ?? null,
+                    'refresh_date' => $d['refresh_date'] ?? null,
+                    'report_date' => $d['report_date'] ?? null,
+                    'due_date' => $d['due_date'] ?? null,
+                    'part_number' => $d['part_number'] ?? null,
+                    'part_description' => $d['part_description'] ?? null,
+                    'defer' => $d['defer'] ?? $d['status_material'] ?? null,
+                    'aoc' => $d['aoc'] ?? null,
+                    'type' => $d['type'] ?? null,
+                    'plan_station' => $dja->station,
+                    'plan_date' => $dja->date,
+                    'act_station' => $d['act_sta'] ?? $d['sta'] ?? $dja->station,
+                    'remarks' => $d['remarks'] ?? null,
+                    'status' => $status,
+                    'close_date' => $status === 'Closed' ? ($d['close_date'] ?? $planDate ?? now()->toDateString()) : null,
+                    'man_power' => $mhInfo['man_power'],
+                    'man_hour' => $mhInfo['man_hour'],
+                    'reason_open' => $d['reason_open'] ?? null,
+                    'code_open' => $d['code_open'] ?? null,
+                    'hold_remarks' => $d['reason_open'] ?? null,
+                    'hold_reason_category' => $d['code_open'] ?? null,
+                    'is_submitted' => true,
+                    'import_source' => 'dja',
+                ]);
+            }
+            $this->syncCrew('nsrdi_log', $logRecord->id, $mhInfo, $planDate ?? $dja->date?->toDateString(), $logRecord->act_station);
+            $this->stats['saved']++;
 
-        $djaId = null;
-        if ($source === 'dja' && $planDate) {
-            $taskId = $row['nsrdi_number'] ?? $row['task_id'] ?? 'IMPORTED';
-            $dja = DailyJobAssignment::firstOrCreate(
-                ['aircraft_registration' => $acReg, 'date' => $planDate, 'task_id' => $taskId],
-                ['job_type' => 'AOC/NSRDI', 'station' => $row['act_station'] ?? 'Unknown', 'description' => $row['description'] ?? null]
-            );
-            $djaId = $dja->id;
+            return;
         }
 
         if ($existing) {
-            $row['dja_id'] = $existing->dja_id ?? $djaId;
-            $row['is_submitted'] = true;
-            $row['import_source'] = $source;
-            $existing->update($row);
-        } else {
-            $row['dja_id'] = $djaId;
-            $row['is_submitted'] = true;
-            $row['import_source'] = $source;
-            NsrdiLog::create($row);
+            // Carry-over case: previously Open, now Closed -> allow update to Closed
+            if (strtolower((string) $existing->status) !== 'closed' && $status === 'Closed') {
+                $existing->update([
+                    'status' => 'Closed',
+                    'close_date' => $d['close_date'] ?? $planDate ?? now()->toDateString(),
+                    'remarks' => $d['remarks'] ?? $existing->remarks,
+                    'man_power' => $mhInfo['man_power'] ?? $existing->man_power,
+                    'man_hour' => $mhInfo['man_hour'] ?? $existing->man_hour,
+                    'is_submitted' => true,
+                ]);
+                $this->resolveOpenHeld('nsrdi', $nsrdiNumber);
+                $this->syncCrew('nsrdi_log', $existing->id, $mhInfo, $planDate, $existing->act_station);
+                app(UnplannedSheetPusher::class)->push($existing);
+                $this->stats['saved']++;
+
+                return;
+            }
+
+            // Already Closed -> quarantine as duplicate anomaly
+            $prevDate = ($existing->close_date ?? $existing->plan_date ?? $existing->report_date ?? $existing->created_at)?->format('d M Y');
+            $this->recordDuplicateAnomaly('nsrdi', $nsrdiNumber, $prevDate, $existing->act_station, $d);
+            $this->stats['skipped']++;
+
+            return;
         }
+
+        // Unplanned rule: Open items are NEVER added to Unplanned; hold them in anomaly/open log
+        if ($status !== 'Closed') {
+            $this->recordOpenHeld('nsrdi', $nsrdiNumber, $d);
+            $this->stats['skipped']++;
+
+            return;
+        }
+
+        if (empty($acReg)) {
+            return;
+        }
+
+        $logRecord = NsrdiLog::create([
+            'dja_id' => null,
+            'aircraft_registration' => $acReg,
+            'nsrdi_number' => $nsrdiNumber,
+            'work_group' => $d['wg'] ?? null,
+            'description' => $desc,
+            'category' => $d['category'] ?? null,
+            'refresh_date' => $d['refresh_date'] ?? null,
+            'report_date' => $d['report_date'] ?? null,
+            'due_date' => $d['due_date'] ?? null,
+            'part_number' => $d['part_number'] ?? null,
+            'part_description' => $d['part_description'] ?? null,
+            'defer' => $d['defer'] ?? $d['status_material'] ?? null,
+            'aoc' => $d['aoc'] ?? null,
+            'type' => $d['type'] ?? null,
+            'plan_station' => $d['plan_sta'] ?? null,
+            'plan_date' => $planDate,
+            'act_station' => $d['act_sta'] ?? $d['sta'] ?? null,
+            'remarks' => $d['remarks'] ?? null,
+            'status' => 'Closed',
+            'close_date' => $d['close_date'] ?? $planDate ?? now()->toDateString(),
+            'man_power' => $mhInfo['man_power'],
+            'man_hour' => $mhInfo['man_hour'],
+            'reason_open' => $d['reason_open'] ?? null,
+            'code_open' => $d['code_open'] ?? null,
+            'hold_remarks' => $d['reason_open'] ?? null,
+            'hold_reason_category' => $d['code_open'] ?? null,
+            'is_submitted' => true,
+            'import_source' => 'unplanned',
+        ]);
+        $this->resolveOpenHeld('nsrdi', $nsrdiNumber);
+        $this->syncCrew('nsrdi_log', $logRecord->id, $mhInfo, $planDate, $logRecord->act_station);
+        // Only Unplanned NSRDI is synced to DJA R01 Unplaned NSRD tab
+        app(UnplannedSheetPusher::class)->push($logRecord);
         $this->stats['saved']++;
     }
 
-    private function storeWo(array $row, bool $isUnplanned): void
+    private function storeWo(array $row, bool $forceUnplanned = false): void
     {
         $woNumber = $row['wo'] ?? $row['no_doc'] ?? null;
         if (! $woNumber) {
@@ -302,63 +464,147 @@ class DailyReportSheetImport implements OnEachRow
         }
 
         $date = $row['date'] ?? null;
-        $existing = WoLog::where('wo_number', $woNumber)
-            ->when($date, fn ($q) => $q->where('date', $date), fn ($q) => $q->whereNull('date'))
-            ->first();
+        $acReg = $row['ac_reg'] ?? $row['reg'] ?? null;
+        $desc = $row['wo_description'] ?? $row['defect_description'] ?? $row['action_taken'] ?? null;
+        $status = $this->status($row['status'] ?? 'Closed') ?? 'Closed';
+        $mhInfo = $this->computeCrewAndManHours($row);
 
-        $acReg = $row['ac_reg'] ?? $row['reg'] ?? ($existing->aircraft_registration ?? null);
+        $dja = DailyJobAssignment::where('task_id', $woNumber)->first()
+            ?? app(DjaPersister::class)->promoteFromReviewIfClosed('wo', (string) $woNumber, $status);
+        $existing = WoLog::where('wo_number', $woNumber)->first();
+
+        if (! $dja && ! $existing) {
+            $classifier = app(DjaClassifier::class);
+            $woCheck = $classifier->classify('wo', null, $row['wo_cat'] ?? null, $desc, $row['wg'] ?? null);
+            if ($woCheck['action'] === DjaClassifier::REJECT) {
+                return;
+            }
+        }
+
+        if ($dja && ! $forceUnplanned) {
+            if ($existing) {
+                $updateData = [
+                    'status' => $status,
+                    'is_submitted' => true,
+                ];
+                if (! empty($row['act_sta']) || ! empty($row['sta'])) {
+                    $updateData['act_station'] = $row['act_sta'] ?? $row['sta'];
+                }
+                if ($mhInfo['man_hour'] !== null) {
+                    $updateData['man_hour'] = $mhInfo['man_hour'];
+                }
+                if ($mhInfo['man_power'] !== null) {
+                    $updateData['man_power'] = $mhInfo['man_power'];
+                }
+                if ($status === 'Closed' && empty($existing->close_date)) {
+                    $updateData['close_date'] = $row['close_date'] ?? $date ?? now()->toDateString();
+                }
+                if (! empty($row['code_open'])) {
+                    $updateData['hold_reason_category'] = $row['code_open'];
+                }
+                if (! empty($row['reason_open']) || ! empty($row['remarks'])) {
+                    $updateData['hold_remarks'] = $row['reason_open'] ?? $row['remarks'];
+                }
+                if (empty($existing->dja_id)) {
+                    $updateData['dja_id'] = $dja->id;
+                }
+                $existing->update($updateData);
+                $logRecord = $existing;
+            } else {
+                $logRecord = WoLog::create([
+                    'dja_id' => $dja->id,
+                    'wo_number' => $woNumber,
+                    'aircraft_registration' => $acReg ?? $dja->aircraft_registration,
+                    'act_station' => $row['act_sta'] ?? $row['sta'] ?? $dja->station,
+                    'plan_station' => $dja->station,
+                    'description' => $desc ?? $dja->description,
+                    'status' => $status,
+                    'date' => $date ?? $dja->date,
+                    'close_date' => $status === 'Closed' ? ($row['close_date'] ?? $date ?? now()->toDateString()) : null,
+                    'operator' => $row['operator'] ?? $row['aoc'] ?? null,
+                    'work_group' => $row['wg'] ?? null,
+                    'wo_category' => $row['wo_cat'] ?? null,
+                    'pn_picklist' => $row['pn_picklist_no_picklist'] ?? $row['pn_picklist'] ?? null,
+                    'man_power' => $mhInfo['man_power'],
+                    'man_hour' => $mhInfo['man_hour'],
+                    'type' => $row['type'] ?? null,
+                    'remarks_ppc_to_lm' => $row['remarks_ppc_to_lm'] ?? null,
+                    'hold_reason_category' => $row['code_open'] ?? null,
+                    'hold_remarks' => $row['reason_open'] ?? $row['remarks'] ?? null,
+                    'is_submitted' => true,
+                ]);
+            }
+            $this->syncCrew('wo_log', $logRecord->id, $mhInfo, $date ?? $dja->date?->toDateString(), $logRecord->act_station);
+            $this->stats['saved']++;
+
+            return;
+        }
+
+        if ($existing) {
+            // Carry-over case: previously Open, now Closed -> allow update to Closed
+            if (strtolower((string) $existing->status) !== 'closed' && $status === 'Closed') {
+                $existing->update([
+                    'status' => 'Closed',
+                    'close_date' => $row['close_date'] ?? $date ?? now()->toDateString(),
+                    'man_power' => $mhInfo['man_power'] ?? $existing->man_power,
+                    'man_hour' => $mhInfo['man_hour'] ?? $existing->man_hour,
+                    'is_submitted' => true,
+                ]);
+                $this->resolveOpenHeld('wo', $woNumber);
+                $this->syncCrew('wo_log', $existing->id, $mhInfo, $date, $existing->act_station);
+                $this->stats['saved']++;
+
+                return;
+            }
+
+            $prevDate = ($existing->close_date ?? $existing->date ?? $existing->created_at)?->format('d M Y');
+            $this->recordDuplicateAnomaly('wo', $woNumber, $prevDate, $existing->act_station, $row);
+            $this->stats['skipped']++;
+
+            return;
+        }
+
+        // Unplanned rule: Open items are NEVER added to Unplanned
+        if ($status !== 'Closed') {
+            $this->recordOpenHeld('wo', $woNumber, $row);
+            $this->stats['skipped']++;
+
+            return;
+        }
+
         if (empty($acReg)) {
             return;
         }
 
-        $desc = $row['wo_description'] ?? $row['defect_description'] ?? ($existing->description ?? null);
-        $classifier = app(DjaClassifier::class);
-        $woCheck = $classifier->classify('wo', null, $row['wo_cat'] ?? null, $desc, $row['wg'] ?? null);
-        if ($woCheck['action'] === DjaClassifier::REJECT) {
-            return; // Skip non-cabin jobs from entering CBM
-        }
-
-        $djaId = null;
-        if (! $isUnplanned && $date) {
-            $dja = DailyJobAssignment::firstOrCreate(
-                ['aircraft_registration' => $acReg, 'date' => $date, 'task_id' => $woNumber],
-                ['job_type' => 'R01/WO', 'station' => $row['act_sta'] ?? $row['sta'] ?? 'Unknown', 'description' => $desc]
-            );
-            $djaId = $dja->id;
-        }
-
-        $data = [
+        // Unplanned WO is saved ONLY in local database (NEVER pushed to Google Sheet DJA R01)
+        $logRecord = WoLog::create([
+            'dja_id' => null,
+            'wo_number' => $woNumber,
             'aircraft_registration' => $acReg,
-            'act_station' => $row['act_sta'] ?? $row['sta'] ?? ($existing->act_station ?? null),
-            'plan_station' => $row['plan_sta'] ?? ($existing->plan_station ?? null),
+            'act_station' => $row['act_sta'] ?? $row['sta'] ?? null,
+            'plan_station' => $row['plan_sta'] ?? null,
             'description' => $desc,
-            'status' => ucfirst(strtolower($row['status'] ?? 'Closed')),
-            'date' => $date ?? ($existing->date ?? null),
-            'operator' => $row['operator'] ?? $row['aoc'] ?? ($existing->operator ?? null),
-            'work_group' => $row['wg'] ?? ($existing->work_group ?? null),
-            'wo_category' => $row['wo_cat'] ?? ($existing->wo_category ?? null),
-            'pn_picklist' => $row['pn_picklist_no_picklist'] ?? $row['pn_picklist'] ?? ($existing->pn_picklist ?? null),
-            'man_hour' => $row['man_hours'] ?? ($existing->man_hour ?? null),
-            'type' => $row['type'] ?? ($existing->type ?? null),
-            'remarks_ppc_to_lm' => $row['remarks_ppc_to_lm'] ?? ($existing->remarks_ppc_to_lm ?? null),
-            'hold_reason_category' => $row['code_open'] ?? ($existing->hold_reason_category ?? null),
-            'hold_remarks' => $row['reason_open'] ?? $row['remarks'] ?? ($existing->hold_remarks ?? null),
-        ];
-
-        if ($existing) {
-            $data['dja_id'] = $existing->dja_id ?? $djaId;
-            $data['is_submitted'] = true;
-            $existing->update($data);
-        } else {
-            $data['dja_id'] = $djaId;
-            $data['wo_number'] = $woNumber;
-            $data['is_submitted'] = true;
-            WoLog::create($data);
-        }
+            'status' => 'Closed',
+            'date' => $date,
+            'close_date' => $row['close_date'] ?? $date ?? now()->toDateString(),
+            'operator' => $row['operator'] ?? $row['aoc'] ?? null,
+            'work_group' => $row['wg'] ?? null,
+            'wo_category' => $row['wo_cat'] ?? null,
+            'pn_picklist' => $row['pn_picklist_no_picklist'] ?? $row['pn_picklist'] ?? null,
+            'man_power' => $mhInfo['man_power'],
+            'man_hour' => $mhInfo['man_hour'],
+            'type' => $row['type'] ?? null,
+            'remarks_ppc_to_lm' => $row['remarks_ppc_to_lm'] ?? null,
+            'hold_reason_category' => $row['code_open'] ?? null,
+            'hold_remarks' => $row['reason_open'] ?? $row['remarks'] ?? null,
+            'is_submitted' => true,
+        ]);
+        $this->resolveOpenHeld('wo', $woNumber);
+        $this->syncCrew('wo_log', $logRecord->id, $mhInfo, $date, $logRecord->act_station);
         $this->stats['saved']++;
     }
 
-    private function storeDmi(array $row, bool $isUnplanned): void
+    private function storeDmi(array $row, bool $forceUnplanned = false): void
     {
         $dmiNumber = $row['dmi_no'] ?? $row['no_doc'] ?? null;
         if (! $dmiNumber) {
@@ -366,54 +612,198 @@ class DailyReportSheetImport implements OnEachRow
         }
 
         $date = $row['date'] ?? null;
-        $existing = DmiLog::where('dmi_number', $dmiNumber)
-            ->when($date, fn ($q) => $q->where('date', $date), fn ($q) => $q->whereNull('date'))
-            ->first();
+        $acReg = $row['reg'] ?? $row['ac_reg'] ?? null;
+        $desc = $row['dmi_description'] ?? $row['defect_description'] ?? $row['description'] ?? null;
+        $status = $this->status($row['status'] ?? 'Closed') ?? 'Closed';
+        $mhInfo = $this->computeCrewAndManHours($row);
 
-        $acReg = $row['reg'] ?? $row['ac_reg'] ?? ($existing->aircraft_registration ?? null);
+        $dja = DailyJobAssignment::where('task_id', $dmiNumber)->first()
+            ?? app(DjaPersister::class)->promoteFromReviewIfClosed('dmi', (string) $dmiNumber, $status);
+        $existing = DmiLog::where('dmi_number', $dmiNumber)->first();
+
+        if (! $dja && ! $existing) {
+            $classifier = app(DjaClassifier::class);
+            $dmiCheck = $classifier->classify('dmi', null, $row['dmi_cat'] ?? null, $desc, null);
+            if ($dmiCheck['action'] === DjaClassifier::REJECT) {
+                return;
+            }
+        }
+
+        if ($dja && ! $forceUnplanned) {
+            if ($existing) {
+                $updateData = [
+                    'status' => $status,
+                    'is_submitted' => true,
+                ];
+                if (! empty($row['sta']) || ! empty($row['act_sta'])) {
+                    $updateData['act_station'] = $row['sta'] ?? $row['act_sta'];
+                }
+                if ($mhInfo['man_hour'] !== null) {
+                    $updateData['man_hour'] = $mhInfo['man_hour'];
+                }
+                if ($mhInfo['man_power'] !== null) {
+                    $updateData['man_power'] = $mhInfo['man_power'];
+                }
+                if ($status === 'Closed' && empty($existing->close_date)) {
+                    $updateData['close_date'] = $row['close_date'] ?? $date ?? now()->toDateString();
+                }
+                if (! empty($row['remark']) || ! empty($row['remarks'])) {
+                    $updateData['remarks'] = $row['remark'] ?? $row['remarks'];
+                }
+                if (empty($existing->dja_id)) {
+                    $updateData['dja_id'] = $dja->id;
+                }
+                $existing->update($updateData);
+                $logRecord = $existing;
+            } else {
+                $logRecord = DmiLog::create([
+                    'dja_id' => $dja->id,
+                    'dmi_number' => $dmiNumber,
+                    'aircraft_registration' => $acReg ?? $dja->aircraft_registration,
+                    'plan_station' => $dja->station,
+                    'act_station' => $row['sta'] ?? $row['act_sta'] ?? $dja->station,
+                    'description' => $desc ?? $dja->description,
+                    'status' => $status,
+                    'date' => $date ?? $dja->date,
+                    'close_date' => $status === 'Closed' ? ($row['close_date'] ?? $date ?? now()->toDateString()) : null,
+                    'man_power' => $mhInfo['man_power'],
+                    'man_hour' => $mhInfo['man_hour'],
+                    'pn_required' => $row['pn_required'] ?? null,
+                    'dmi_category' => $row['dmi_cat'] ?? null,
+                    'category' => $row['cat'] ?? null,
+                    'remarks' => $row['remark'] ?? $row['remarks'] ?? null,
+                    'is_submitted' => true,
+                ]);
+            }
+            $this->syncCrew('dmi_log', $logRecord->id, $mhInfo, $date ?? $dja->date?->toDateString(), $logRecord->act_station);
+            $this->stats['saved']++;
+
+            return;
+        }
+
+        if ($existing) {
+            if (strtolower((string) $existing->status) !== 'closed' && $status === 'Closed') {
+                $existing->update([
+                    'status' => 'Closed',
+                    'close_date' => $row['close_date'] ?? $date ?? now()->toDateString(),
+                    'remarks' => $row['remark'] ?? $row['remarks'] ?? $existing->remarks,
+                    'man_power' => $mhInfo['man_power'] ?? $existing->man_power,
+                    'man_hour' => $mhInfo['man_hour'] ?? $existing->man_hour,
+                    'is_submitted' => true,
+                ]);
+                $this->resolveOpenHeld('dmi', $dmiNumber);
+                $this->syncCrew('dmi_log', $existing->id, $mhInfo, $date, $existing->act_station);
+                $this->stats['saved']++;
+
+                return;
+            }
+
+            $prevDate = ($existing->close_date ?? $existing->date ?? $existing->created_at)?->format('d M Y');
+            $this->recordDuplicateAnomaly('dmi', $dmiNumber, $prevDate, $existing->act_station, $row);
+            $this->stats['skipped']++;
+
+            return;
+        }
+
+        // Unplanned rule: Open items are NEVER added to Unplanned
+        if ($status !== 'Closed') {
+            $this->recordOpenHeld('dmi', $dmiNumber, $row);
+            $this->stats['skipped']++;
+
+            return;
+        }
+
         if (empty($acReg)) {
             return;
         }
 
-        $desc = $row['dmi_description'] ?? $row['defect_description'] ?? ($existing->description ?? null);
-        $classifier = app(DjaClassifier::class);
-        $dmiCheck = $classifier->classify('dmi', null, $row['dmi_cat'] ?? null, $desc, null);
-        if ($dmiCheck['action'] === DjaClassifier::REJECT) {
-            return; // Skip non-cabin jobs from entering CBM
-        }
-
-        $djaId = null;
-        if (! $isUnplanned && $date) {
-            $dja = DailyJobAssignment::firstOrCreate(
-                ['aircraft_registration' => $acReg, 'date' => $date, 'task_id' => $dmiNumber],
-                ['job_type' => 'DMI', 'station' => $row['act_sta'] ?? $row['sta'] ?? 'Unknown', 'description' => $desc]
-            );
-            $djaId = $dja->id;
-        }
-
-        $data = [
+        // Unplanned DMI is saved ONLY in local database (NEVER pushed to Google Sheet DJA R01)
+        $logRecord = DmiLog::create([
+            'dja_id' => null,
+            'dmi_number' => $dmiNumber,
             'aircraft_registration' => $acReg,
-            'plan_station' => $row['plan_sta'] ?? ($existing->plan_station ?? null),
-            'act_station' => $row['sta'] ?? ($existing->act_station ?? null),
-            'description' => $row['dmi_description'] ?? $row['defect_description'] ?? ($existing->description ?? null),
-            'status' => ucfirst(strtolower($row['status'] ?? 'Closed')),
-            'date' => $date ?? ($existing->date ?? null),
-            'pn_required' => $row['pn_required'] ?? ($existing->pn_required ?? null),
-            'dmi_category' => $row['dmi_cat'] ?? ($existing->dmi_category ?? null),
-            'category' => $row['cat'] ?? ($existing->category ?? null),
-            'remarks' => $row['remark'] ?? $row['remarks'] ?? ($existing->remarks ?? null),
-        ];
+            'plan_station' => $row['plan_sta'] ?? null,
+            'act_station' => $row['sta'] ?? $row['act_sta'] ?? null,
+            'description' => $desc,
+            'status' => 'Closed',
+            'date' => $date,
+            'close_date' => $row['close_date'] ?? $date ?? now()->toDateString(),
+            'man_power' => $mhInfo['man_power'],
+            'man_hour' => $mhInfo['man_hour'],
+            'pn_required' => $row['pn_required'] ?? null,
+            'dmi_category' => $row['dmi_cat'] ?? null,
+            'category' => $row['cat'] ?? null,
+            'remarks' => $row['remark'] ?? $row['remarks'] ?? null,
+            'is_submitted' => true,
+        ]);
+        $this->resolveOpenHeld('dmi', $dmiNumber);
+        $this->syncCrew('dmi_log', $logRecord->id, $mhInfo, $date, $logRecord->act_station);
+        $this->stats['saved']++;
+    }
+
+    private function storeDbi(array $row): void
+    {
+        $acReg = $row['ac_reg'] ?? $row['reg'] ?? null;
+        if (empty($acReg)) {
+            return;
+        }
+
+        $noDoc = $row['no_doc'] ?? $row['dbi_no'] ?? null;
+        $date = $row['date'] ?? null;
+        $desc = $row['action_taken'] ?? $row['action_taken_reason'] ?? $row['description'] ?? 'PERFORMED BEAUTIFICATION INSPECTION DAILY CHECK HAS BEEN C/O';
+        $status = $this->status($row['status'] ?? 'Closed') ?? 'Closed';
+        $mhInfo = $this->computeCrewAndManHours($row);
+
+        $existing = CmlLog::where('kind', 'DBI')
+            ->where('aircraft_registration', $acReg)
+            ->when($noDoc, fn ($q) => $q->where('no_doc', $noDoc), fn ($q) => $date ? $q->whereDate('date', $date) : $q)
+            ->first();
 
         if ($existing) {
-            $data['dja_id'] = $existing->dja_id ?? $djaId;
-            $data['is_submitted'] = true;
-            $existing->update($data);
-        } else {
-            $data['dja_id'] = $djaId;
-            $data['dmi_number'] = $dmiNumber;
-            $data['is_submitted'] = true;
-            DmiLog::create($data);
+            if ($noDoc) {
+                $prevDate = ($existing->date ?? $existing->created_at)?->format('d M Y');
+                $this->recordDuplicateAnomaly('dbi', $noDoc, $prevDate, $existing->station, $row);
+            }
+            $this->stats['skipped']++;
+
+            return;
         }
+
+        if ($status !== 'Closed') {
+            if ($noDoc) {
+                $this->recordOpenHeld('dbi', $noDoc, $row);
+            }
+            $this->stats['skipped']++;
+
+            return;
+        }
+
+        $logRecord = CmlLog::create([
+            'dja_id' => null,
+            'date' => $date,
+            'operator' => $row['operator'] ?? $row['aoc'] ?? null,
+            'aircraft_registration' => $acReg,
+            'station' => $row['sta'] ?? $row['act_sta'] ?? null,
+            'doc_type' => 'CML',
+            'kind' => 'DBI',
+            'no_doc' => $noDoc,
+            'ac_type' => $row['ac_type'] ?? $row['a_c_type'] ?? null,
+            'shift' => $row['shift'] ?? null,
+            'task_type' => 'DBI',
+            'start_perform' => $row['start_perform'] ?? null,
+            'finish_perform' => $row['finish_perform'] ?? null,
+            'mp1' => $row['mp_1'] ?? $row['mp1'] ?? null,
+            'mp2' => $row['mp_2'] ?? $row['mp2'] ?? null,
+            'mp3' => $row['mp_3'] ?? $row['mp3'] ?? null,
+            'mp4' => $row['mp_4'] ?? $row['mp4'] ?? null,
+            'mp5' => $row['mp_5'] ?? $row['mp5'] ?? null,
+            'description' => $desc,
+            'status' => 'Closed',
+        ]);
+        if ($noDoc) {
+            $this->resolveOpenHeld('dbi', $noDoc);
+        }
+        $this->syncCrew('cml_log', $logRecord->id, $mhInfo, $date, $logRecord->station);
         $this->stats['saved']++;
     }
 
@@ -424,15 +814,45 @@ class DailyReportSheetImport implements OnEachRow
             return;
         }
 
-        CmlLog::create([
+        $noDoc = $row['no_doc'] ?? null;
+        $date = $row['date'] ?? null;
+        $status = $this->status($row['status'] ?? 'Closed') ?? 'Closed';
+        $mhInfo = $this->computeCrewAndManHours($row);
+
+        $existing = CmlLog::whereIn('kind', CmlKind::ALL_KINDS)
+            ->where('aircraft_registration', $acReg)
+            ->when($noDoc, fn ($q) => $q->where('no_doc', $noDoc), fn ($q) => $date ? $q->whereDate('date', $date) : $q)
+            ->first();
+
+        if ($existing) {
+            if ($noDoc) {
+                $prevDate = ($existing->date ?? $existing->created_at)?->format('d M Y');
+                $this->recordDuplicateAnomaly('cml', $noDoc, $prevDate, $existing->station, $row);
+            }
+            $this->stats['skipped']++;
+
+            return;
+        }
+
+        if ($status !== 'Closed') {
+            if ($noDoc) {
+                $this->recordOpenHeld('cml', $noDoc, $row);
+            }
+            $this->stats['skipped']++;
+
+            return;
+        }
+
+        $logRecord = CmlLog::create([
             'dja_id' => null,
-            'date' => $row['date'] ?? null,
-            'operator' => $row['operator'] ?? null,
+            'date' => $date,
+            'operator' => $row['operator'] ?? $row['aoc'] ?? null,
             'aircraft_registration' => $acReg,
             'ac_status' => $row['ac_stat'] ?? $row['a_c_stat'] ?? null,
-            'station' => $row['sta'] ?? null,
+            'station' => $row['sta'] ?? $row['act_sta'] ?? null,
             'doc_type' => 'CML',
-            'no_doc' => $row['no_doc'] ?? null,
+            'kind' => 'CML',
+            'no_doc' => $noDoc,
             'ac_type' => $row['ac_type'] ?? $row['a_c_type'] ?? null,
             'shift' => $row['shift'] ?? null,
             'task_type' => $row['task_type'] ?? null,
@@ -443,10 +863,145 @@ class DailyReportSheetImport implements OnEachRow
             'mp3' => $row['mp_3'] ?? $row['mp3'] ?? null,
             'mp4' => $row['mp_4'] ?? $row['mp4'] ?? null,
             'mp5' => $row['mp_5'] ?? $row['mp5'] ?? null,
-            'description' => $row['action_taken'] ?? $row['action_taken_reason'] ?? null,
-            'status' => ucfirst(strtolower($row['status'] ?? 'Closed')),
+            'description' => $row['action_taken'] ?? $row['action_taken_reason'] ?? $row['description'] ?? null,
+            'status' => 'Closed',
         ]);
+        if ($noDoc) {
+            $this->resolveOpenHeld('cml', $noDoc);
+        }
+        $this->syncCrew('cml_log', $logRecord->id, $mhInfo, $date, $logRecord->station);
         $this->stats['saved']++;
+    }
+
+    /**
+     * Extracts crew references (MP 1..5 or MP column) and computes Man Power count & Man Hours
+     * from Start/Finish Perform times or explicit MH column.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array{refs: array<int, string>, man_power: ?int, man_hour: ?float, shift_or_start: ?string}
+     */
+    private function computeCrewAndManHours(array $row): array
+    {
+        $rawList = [];
+        foreach (['mp_1', 'mp1', 'mp_2', 'mp2', 'mp_3', 'mp3', 'mp_4', 'mp4', 'mp_5', 'mp5', 'mp', 'man_power_name', 'crew'] as $key) {
+            if (! empty($row[$key]) && ! is_numeric($row[$key] ?? null)) {
+                $rawList[] = (string) $row[$key];
+            } elseif (in_array($key, ['mp_1', 'mp1', 'mp_2', 'mp2', 'mp_3', 'mp3', 'mp_4', 'mp4', 'mp_5', 'mp5'], true) && ! empty($row[$key])) {
+                $rawList[] = (string) $row[$key];
+            }
+        }
+
+        if ($rawList === [] && ! empty($row['mp']) && strlen(trim((string) $row['mp'])) >= 4) {
+            $rawList[] = (string) $row['mp'];
+        }
+
+        $refs = CrewWriter::refs($rawList);
+        $explicitMp = $this->int($row['mp'] ?? $row['man_power'] ?? null);
+        if ($explicitMp !== null && $explicitMp > 50) {
+            // A large number in MP column is an employee NIK/ID, not a headcount
+            if ($refs === []) {
+                $refs = CrewWriter::refs((string) $explicitMp);
+            }
+            $explicitMp = null;
+        }
+
+        $mpCount = count($refs) > 0 ? count($refs) : $explicitMp;
+
+        $start = $row['start_perform'] ?? $row['start'] ?? $row['start_time'] ?? null;
+        $finish = $row['finish_perform'] ?? $row['finish'] ?? $row['finish_time'] ?? null;
+        $durationHours = ManHours::duration($start, $finish);
+
+        $explicitMh = $this->float($row['mh'] ?? $row['man_hour'] ?? $row['man_hours'] ?? null);
+        if ($explicitMh !== null && $explicitMh > 0) {
+            $manHour = round($explicitMh, 2);
+        } elseif ($durationHours !== null && $durationHours > 0) {
+            $manHour = round($durationHours * max(1, $mpCount ?? 1), 2);
+        } else {
+            $manHour = null;
+        }
+
+        $shiftOrStart = $row['shift'] ?? ($start !== null ? (string) $start : null);
+
+        return [
+            'refs' => $refs,
+            'man_power' => $mpCount,
+            'man_hour' => $manHour,
+            'shift_or_start' => $shiftOrStart,
+        ];
+    }
+
+    /**
+     * @param  array{refs: array<int, string>, man_power: ?int, man_hour: ?float, shift_or_start: ?string}  $mhInfo
+     */
+    private function syncCrew(string $jobableType, int $jobableId, array $mhInfo, ?string $date, ?string $station): void
+    {
+        if (empty($mhInfo['refs'])) {
+            return;
+        }
+
+        try {
+            app(CrewWriter::class)->replace(
+                $jobableType,
+                $jobableId,
+                $mhInfo['refs'],
+                $mhInfo['man_hour'],
+                $date ?: now()->toDateString(),
+                $station,
+                $mhInfo['shift_or_start']
+            );
+        } catch (\Throwable $e) {
+            Log::warning("DailyReport syncCrew failed for {$jobableType}#{$jobableId}: {$e->getMessage()}");
+        }
+    }
+
+    /**
+     * Records a duplicate NO DOC anomaly when a document that was already Closed is imported again.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function recordDuplicateAnomaly(string $kind, string $docNo, ?string $prevDate, ?string $prevStation, array $row): void
+    {
+        $dateNote = $prevDate ? "pada tanggal {$prevDate}" : 'sebelumnya';
+        $staNote = $prevStation ? " di station {$prevStation}" : '';
+        $msg = "Data double terdeteksi: No. Doc {$docNo} sudah dimasukkan & Closed {$dateNote}{$staNote}. Import dilewati.";
+
+        SheetSyncLog::note('import', 'duplicate', strtoupper($kind), $docNo, $msg, [
+            'import_date' => $row['date'] ?? null,
+            'aircraft_registration' => $row['reg'] ?? $row['ac_reg'] ?? null,
+            'station' => $row['sta'] ?? $row['act_sta'] ?? null,
+            'previous_closed_date' => $prevDate,
+            'previous_station' => $prevStation,
+        ]);
+    }
+
+    /**
+     * Records an Open non-DJA document in the Hold / Anomaly log instead of adding it to Unplanned.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function recordOpenHeld(string $kind, string $docNo, array $row): void
+    {
+        $sta = $row['sta'] ?? $row['act_sta'] ?? '-';
+        $reg = $row['reg'] ?? $row['ac_reg'] ?? '-';
+        $msg = "No. Doc {$docNo} ({$reg} - {$sta}) berstatus OPEN dan tidak ada di DJA. Ditahan (tidak dihitung ke Unplanned sampai status Closed).";
+
+        SheetSyncLog::note('import', 'open_held', strtoupper($kind), $docNo, $msg, [
+            'import_date' => $row['date'] ?? null,
+            'aircraft_registration' => $row['reg'] ?? $row['ac_reg'] ?? null,
+            'station' => $row['sta'] ?? $row['act_sta'] ?? null,
+            'description' => $row['description'] ?? $row['defect_description'] ?? $row['action_taken'] ?? null,
+            'remarks' => $row['remark'] ?? $row['remarks'] ?? $row['reason_open'] ?? null,
+        ]);
+    }
+
+    private function resolveOpenHeld(string $kind, string $docNo): void
+    {
+        SheetSyncLog::where('direction', 'import')
+            ->where('event', 'open_held')
+            ->where('kind', strtoupper($kind))
+            ->where('doc_no', $docNo)
+            ->whereNull('resolved_at')
+            ->update(['resolved_at' => now()]);
     }
 
     private function status(?string $value): ?string
@@ -454,11 +1009,37 @@ class DailyReportSheetImport implements OnEachRow
         return $value === null ? null : ucfirst(strtolower($value));
     }
 
+    private function int(mixed $value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        $clean = str_replace(',', '.', trim((string) $value));
+
+        return is_numeric($clean) ? (int) $clean : null;
+    }
+
+    private function float(mixed $value): ?float
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        $clean = str_replace(',', '.', trim((string) $value));
+
+        return is_numeric($clean) ? (float) $clean : null;
+    }
+
     public function __destruct()
     {
-        if ($this->headers === []) {
-            Log::warning("DailyReport import [{$this->type}]: baris header (DATE + REG) tidak ditemukan.");
+        try {
+            if (function_exists('app') && app()->bound('log')) {
+                if ($this->headers === []) {
+                    Log::warning("DailyReport import [{$this->type}]: baris header (DATE + REG) tidak ditemukan.");
+                }
+                Log::info("DailyReport import [{$this->type}] selesai", $this->stats);
+            }
+        } catch (\Throwable) {
+            // Suppress log errors when container is being torn down in tests or CLI
         }
-        Log::info("DailyReport import [{$this->type}] selesai", $this->stats);
     }
 }

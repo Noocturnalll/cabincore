@@ -3,6 +3,7 @@
 namespace App\Services\Leader;
 
 use App\Models\Aircraft;
+use App\Models\DailyJobAssignment;
 use App\Models\SyncSetting;
 use App\Services\Audit\AocResolver;
 use App\Services\GoogleSheetsReader;
@@ -81,12 +82,36 @@ class UnplannedSheetWriter
     public function upsert(string $type, array $row): ?bool
     {
         $spreadsheetId = $this->spreadsheetId();
-        if (! $spreadsheetId || ! $this->reader->isReady() || ! isset(self::TABS[$type])) {
+        if (! $spreadsheetId || ! $this->reader->isReady() || $type !== 'NSRDI' || ! isset(self::TABS[$type])) {
+            return null;
+        }
+
+        $docNo = LeaderReportParser::normalizeDocNo($row['doc_no'] ?? null);
+        if (! $docNo) {
+            return null;
+        }
+
+        // Guard: if this NSRDI already exists in DJA NSRDI (local DB), never push it to Unplanned NSRDI
+        if (DailyJobAssignment::where('job_type', 'AOC/NSRDI')->whereRaw('UPPER(TRIM(task_id)) = ?', [$docNo])->exists()) {
             return null;
         }
 
         try {
             $titles = $this->reader->tabTitles($spreadsheetId);
+
+            // Guard: also verify it does not exist in the DJA NSRDI tab of the Google Sheet
+            $djaNsrdiTab = collect($this->reader->resolveTabs(['DJA NSRDI', 'DJA NSRD'], $titles))->first();
+            if ($djaNsrdiTab) {
+                $djaValues = $this->reader->values($spreadsheetId, $djaNsrdiTab);
+                foreach ($djaValues as $djaRow) {
+                    foreach ($djaRow as $cellVal) {
+                        if (LeaderReportParser::normalizeDocNo($cellVal) === $docNo) {
+                            return null;
+                        }
+                    }
+                }
+            }
+
             $tab = collect($this->reader->resolveTabs(self::TABS[$type], $titles))->first();
             if (! $tab) {
                 Log::error("Unplanned write: tab {$type} tidak ditemukan di spreadsheet (dicari: ".implode(' / ', self::TABS[$type]).').');

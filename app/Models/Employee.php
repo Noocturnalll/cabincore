@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Support\ExpiryStatus;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +24,7 @@ class Employee extends Model
             'contract_start' => 'date',
             'contract_end' => 'date',
             'passport_expiry' => 'date',
+            'id_card_expiry' => 'date',
         ];
     }
 
@@ -40,6 +43,34 @@ class Employee extends Model
         return $this->hasMany(EmployeeTraining::class, 'employee_nik', 'nik');
     }
 
+    public function trainingHistories(): HasMany
+    {
+        return $this->hasMany(EmployeeTrainingHistory::class, 'employee_id');
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query
+            ->whereNull('resign_date')
+            ->where(function (Builder $q): void {
+                $q->whereNull('status')
+                    ->orWhereRaw("LOWER(TRIM(status)) NOT IN ('resign', 'nonaktif')");
+            });
+    }
+
+    public function scopeSeparated(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->whereNotNull('resign_date')
+                ->orWhereRaw("LOWER(TRIM(COALESCE(status, ''))) IN ('resign', 'nonaktif')");
+        });
+    }
+
+    public function resolvedCompany(): ?string
+    {
+        return TrainingCourse::normalizeCompanyCode($this->company ?: $this->directorate);
+    }
+
     /** Permanent staff (PKWTT) have no contract end date to watch. */
     public function contractStatus(): string
     {
@@ -55,8 +86,157 @@ class Employee extends Model
         return ExpiryStatus::for($this->passport_expiry, config('hr.passport.yellow'), config('hr.passport.red'));
     }
 
+    public function idCardStatus(): string
+    {
+        return ExpiryStatus::for($this->id_card_expiry, config('hr.id_card.yellow'), config('hr.id_card.red'));
+    }
+
+    public function contractTier(?CarbonInterface $today = null): string
+    {
+        if ($this->contract_type === 'PKWTT') {
+            return ExpiryStatus::TIER_NONE;
+        }
+
+        return ExpiryStatus::tier(
+            $this->contract_end,
+            (int) config('hr.contract.early', 3),
+            (int) config('hr.contract.yellow', 2),
+            (int) config('hr.contract.red', 1),
+            $today,
+            treatNullAsMissing: true
+        );
+    }
+
+    public function idCardTier(?CarbonInterface $today = null): string
+    {
+        return ExpiryStatus::tier(
+            $this->id_card_expiry,
+            (int) config('hr.id_card.early', 3),
+            (int) config('hr.id_card.yellow', 2),
+            (int) config('hr.id_card.red', 1),
+            $today,
+            treatNullAsMissing: true
+        );
+    }
+
+    public function passportTier(?CarbonInterface $today = null): string
+    {
+        return ExpiryStatus::tier(
+            $this->passport_expiry,
+            (int) config('hr.passport.early', 6),
+            (int) config('hr.passport.yellow', 6),
+            (int) config('hr.passport.red', 3),
+            $today,
+            treatNullAsMissing: false
+        );
+    }
+
+    /**
+     * Computes composite urgency across the 4 mandatory domains:
+     * PAS Bandara, Contract, ID Card, and Training (optional Passport as extra).
+     * Pure computation using pre-loaded domain states (no implicit N+1 queries).
+     *
+     * @return array{
+     *   tier: string,
+     *   meta: array<string, mixed>,
+     *   score: int,
+     *   soonest_days: ?int,
+     *   urgent_domains: int
+     * }
+     */
+    public function overallAttentionMeta(
+        ?CarbonInterface $pasDueDate = null,
+        ?CarbonInterface $nearestTrainingExpiry = null,
+        ?CarbonInterface $today = null,
+        ?CarbonInterface $assessmentDueDate = null
+    ): array {
+        $ref = ($today ?? now())->copy()->startOfDay();
+
+        $pasTier = ExpiryStatus::tier(
+            $pasDueDate,
+            (int) config('registry.modules.pas.early', 3),
+            (int) config('registry.modules.pas.yellow', 2),
+            (int) config('registry.modules.pas.red', 1),
+            $ref,
+            treatNullAsMissing: false
+        );
+
+        $contractTier = $this->contractTier($ref);
+        $idCardTier = $this->idCardTier($ref);
+        $trainingTier = ExpiryStatus::tier(
+            $nearestTrainingExpiry,
+            (int) config('hr.training.early', 3),
+            (int) config('hr.training.yellow', 2),
+            (int) config('hr.training.red', 1),
+            $ref,
+            treatNullAsMissing: false
+        );
+        $assessmentTier = ExpiryStatus::tier(
+            $assessmentDueDate,
+            (int) config('hr.assessment.early', 3),
+            (int) config('hr.assessment.yellow', 2),
+            (int) config('hr.assessment.red', 1),
+            $ref,
+            treatNullAsMissing: false
+        );
+
+        $tiers = [
+            ['tier' => $pasTier, 'date' => $pasDueDate],
+            ['tier' => $contractTier, 'date' => $this->contract_type === 'PKWTT' ? null : $this->contract_end],
+            ['tier' => $idCardTier, 'date' => $this->id_card_expiry],
+            ['tier' => $trainingTier, 'date' => $nearestTrainingExpiry],
+            ['tier' => $assessmentTier, 'date' => $assessmentDueDate],
+        ];
+
+        $worstTier = ExpiryStatus::TIER_SAFE;
+        $maxWeight = -1;
+        $urgentDomains = 0;
+        $soonestDays = null;
+
+        foreach ($tiers as $entry) {
+            $t = $entry['tier'];
+            $w = ExpiryStatus::tierWeight($t);
+
+            if (ExpiryStatus::isUrgentTier($t)) {
+                $urgentDomains++;
+            }
+
+            if ($entry['date'] !== null) {
+                $days = ExpiryStatus::daysRemaining($entry['date'], $ref);
+                if ($soonestDays === null || ($days !== null && $days < $soonestDays)) {
+                    $soonestDays = $days;
+                }
+            }
+
+            if ($w > $maxWeight) {
+                $maxWeight = $w;
+                $worstTier = $t;
+            }
+        }
+
+        // Tie-breaker bonus when multiple urgent domains stack simultaneously
+        $compositeScore = max(0, $maxWeight) + max(0, ($urgentDomains - 1) * 3);
+
+        return [
+            'tier' => $worstTier,
+            'meta' => ExpiryStatus::tierMeta($worstTier, $soonestDays),
+            'score' => $compositeScore,
+            'soonest_days' => $soonestDays,
+            'urgent_domains' => $urgentDomains,
+        ];
+    }
+
     public function isResigned(): bool
     {
-        return strcasecmp((string) $this->status, 'Resign') === 0 || $this->resign_date !== null;
+        $st = strtolower(trim((string) $this->status));
+
+        return $st === 'resign' || $this->resign_date !== null;
+    }
+
+    public function isSeparated(): bool
+    {
+        $st = strtolower(trim((string) $this->status));
+
+        return in_array($st, ['resign', 'nonaktif'], true) || $this->resign_date !== null;
     }
 }

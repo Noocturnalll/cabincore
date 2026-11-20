@@ -89,7 +89,10 @@ class GoogleSheetSyncController extends Controller
             DB::rollBack();
             Log::error("Sync failed for sheet {$sheetName}: ".$e->getMessage());
 
-            return response()->json(['status' => 'error', 'message' => 'Sync failed: '.$e->getMessage()], 500);
+            return response()->json([
+                'status' => 'error',
+                'message' => config('app.debug') ? 'Sync failed: '.$e->getMessage() : 'Sync failed due to an internal error.',
+            ], 500);
         }
     }
 }

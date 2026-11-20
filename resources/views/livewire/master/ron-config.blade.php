@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="RON Settings" subtitle="Jumlah A/C Remain Over Night (RON) per station dan maskapai." accent="purple">
+    <x-master.page-header title="RON Settings" subtitle="Jumlah A/C RON per station dan maskapai." accent="purple">
         <button type="button" class="mod-btn-outline" style="color:#ef4444;border-color:rgba(239,68,68,.4);"
                 wire:click="resetToDefault" wire:confirm="Semua nilai RON akan di-reset menjadi 0. Lanjutkan?" wire:loading.attr="disabled" wire:target="resetToDefault">
             <span wire:loading.remove wire:target="resetToDefault" style="display:inline-flex;align-items:center;gap:.4rem;">
@@ -24,7 +24,7 @@
         <div class="mod-table-wrap">
             <table class="mod-table">
                 <thead>
-                    <tr><th>NO</th><th>KH REGION</th><th>STA</th><th style="text-align:center;">JT</th><th style="text-align:center;">IW</th><th style="text-align:center;">ID</th><th style="text-align:center;">IU</th><th style="text-align:center;">SL</th><th style="text-align:center;">OD</th><th style="text-align:right;">AKSI</th></tr>
+                    <tr><th>NO</th><th>KH REGION</th><th>STA</th><th style="text-align:center;">JT</th><th style="text-align:center;">IW</th><th style="text-align:center;">ID</th><th style="text-align:center;">IU</th><th style="text-align:center;">SL</th><th style="text-align:center;">OD</th><th style="text-align:right;">ACTION</th></tr>
                 </thead>
                 <tbody>
                     @forelse($stations as $s)

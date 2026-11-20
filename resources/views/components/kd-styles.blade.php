@@ -1,7 +1,30 @@
 {{-- Shared look of the KPI-style pages (summary cards, sticky-column tables, period bar). Included once per page. --}}
 <style>
     .kd { transition: opacity .18s ease; }
-    .kd.kd-busy { opacity: .72; }
+    .kd.kd-busy .kd-card,
+    .kd.kd-busy .kd-panel,
+    .kd.kd-busy .kd-chart-card {
+        position: relative;
+        overflow: hidden;
+    }
+    .kd.kd-busy .kd-card::after,
+    .kd.kd-busy .kd-panel::after,
+    .kd.kd-busy .kd-chart-card::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: 15;
+        background: linear-gradient(90deg, rgba(34,33,39,.72) 25%, rgba(52,51,63,.86) 50%, rgba(34,33,39,.72) 75%);
+        background-size: 200% 100%;
+        animation: cbm-skeleton-shimmer 1.35s ease-in-out infinite;
+        pointer-events: none;
+    }
+    .cbm-light .kd.kd-busy .kd-card::after,
+    .cbm-light .kd.kd-busy .kd-panel::after,
+    .cbm-light .kd.kd-busy .kd-chart-card::after {
+        background: linear-gradient(90deg, rgba(232,235,245,.78) 25%, rgba(255,255,255,.92) 50%, rgba(232,235,245,.78) 75%);
+        background-size: 200% 100%;
+    }
     .kd-bar { position: sticky; top: 4.25rem; z-index: 20; display: flex; flex-wrap: wrap; gap: .625rem; align-items: center; justify-content: space-between; padding: .75rem 1rem; margin-bottom: 1rem; background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1rem; box-shadow: var(--cbm-card-shadow); }
     .kd-snav { flex: 1 0 100%; display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; padding-top: .5rem; margin-top: .25rem; border-top: 1px solid var(--cbm-divider); }
     .kd-snav::-webkit-scrollbar { display: none; }
@@ -25,12 +48,12 @@
     .kd-nav button:active { transform: scale(.94); }
     .kd-label { font-weight: 700; color: var(--cbm-text); min-width: 8.5rem; text-align: center; }
     .kd select, .kd input[type=date] { background: var(--cbm-input-bg); color: var(--cbm-text); border: 1px solid var(--cbm-input-border); border-radius: .65rem; padding: .45rem .65rem; font-size: .85rem; }
-    .kd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: .75rem; margin-bottom: 1rem; }
-    .kd-card { position: relative; padding: .9rem 1rem; border-radius: 1rem; background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); box-shadow: var(--cbm-card-shadow); overflow: hidden; }
-    .kd-card::before { content: ''; position: absolute; inset: 0 auto 0 0; width: .28rem; background: var(--tone, #94a3b8); }
-    .kd-card .t { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--cbm-text-muted); }
-    .kd-card .v { font-size: 1.75rem; font-weight: 800; line-height: 1.15; color: var(--cbm-text); margin-top: .15rem; font-variant-numeric: tabular-nums; }
-    .kd-card .s { font-size: .75rem; color: var(--cbm-text-muted); margin-top: .1rem; }
+    .kd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: .75rem; margin-bottom: 1rem; }
+    .kd-card { position: relative; padding: 1rem 1.15rem; border-radius: 1.125rem; background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); box-shadow: var(--cbm-card-shadow); overflow: hidden; }
+    .kd-card::before { display: none; }
+    .kd-card .t { font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--cbm-text-muted); font-weight: 700; }
+    .kd-card .v { font-size: 1.75rem; font-weight: 800; line-height: 1.15; color: var(--cbm-text); margin-top: .2rem; font-variant-numeric: tabular-nums; }
+    .kd-card .s { font-size: .75rem; color: var(--cbm-text-muted); margin-top: .15rem; }
     .kd-tile { display: block; text-decoration: none; transition: transform .14s ease, box-shadow .14s ease; }
 .kd-tile:hover { transform: translateY(-2px); box-shadow: 0 .6rem 1.4rem rgba(0,0,0,.3); }
 .kd-tile:active { transform: translateY(0); }
@@ -46,7 +69,7 @@
     .kd-table tbody tr { transition: background .12s; }
     .kd-table tbody tr:hover td { background: var(--cbm-nav-hover); }
     .kd-table tfoot td { font-weight: 800; border-top: 2px solid var(--cbm-divider); border-bottom: 0; }
-    .kd-table th .arrow { opacity: .8; margin-left: .15rem; color: var(--cbm-nav-active-t); }
+    .kd-table th .arrow { opacity: .85; margin-left: .15rem; color: var(--cbm-blue); }
     .kd-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
     .kd-sub { color: var(--cbm-text-muted); font-size: .8rem; }
     .kd-panel { background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1.1rem; box-shadow: var(--cbm-card-shadow); overflow: hidden; margin-bottom: 1rem; }
@@ -56,9 +79,12 @@
     .kd-busy .kd-skel { display: block; height: 3px; background: linear-gradient(90deg, transparent, var(--cbm-blue), transparent); background-size: 200% 100%; animation: kdslide 1s linear infinite; position: fixed; top: 0; left: 0; right: 0; z-index: 99; }
     @keyframes kdslide { from { background-position: 200% 0; } to { background-position: -200% 0; } }
     @media (max-width: 640px) {
-        .kd-bar { position: static; padding: .65rem .75rem; }
-        .kd-label { min-width: 0; flex: 1; }
+        .kd-bar { position: static; padding: .65rem .75rem; gap: .5rem; }
+        .kd-seg { max-width: 100%; overflow-x: auto; }
+        .kd-seg button { white-space: nowrap; flex: 0 0 auto; padding: .4rem .68rem; font-size: .78rem; }
+        .kd-label { min-width: 0; flex: 1; font-size: .85rem; }
         .kd-group { width: 100%; justify-content: space-between; }
+        .kd-group select, .kd-group input[type=date] { flex: 1 1 8rem; min-width: 0; max-width: 100%; }
         .kd-card .v { font-size: 1.45rem; }
         .kd-table { font-size: .8rem; }
         .kd-table th, .kd-table td { padding: .55rem .5rem; }

@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\RosterScheduleRequest;
+use App\Services\Roster\RosterManpowerService;
+use Illuminate\View\View;
+
+class SpdSlipController extends Controller
+{
+    /**
+     * Render the official printable Official Travel (SPD) Assignment Slip.
+     */
+    public function __invoke(RosterScheduleRequest $scheduleRequest, RosterManpowerService $manpowerService): View
+    {
+        abort_unless($scheduleRequest->module_type === RosterScheduleRequest::MODULE_SPD, 404);
+
+        $user = auth()->user();
+        $seesAll = $user !== null && ($user->can('registry.view_all') || ! $user->station);
+        if (! $seesAll && $user?->station && $scheduleRequest->station) {
+            abort_unless(
+                strtoupper(trim((string) $scheduleRequest->station)) === strtoupper(trim((string) $user->station)),
+                403
+            );
+        }
+
+        $scheduleRequest->loadMissing([
+            'requester:id,name',
+            'approver:id,name',
+            'rejector:id,name',
+            'employee.division:id,name',
+        ]);
+
+        $nikKey = strtoupper(trim((string) $scheduleRequest->employee_nik));
+        $profileMap = $nikKey !== '' ? $manpowerService->resolveEmployeeProfileMap([$nikKey]) : [];
+        $profile = $profileMap[$nikKey] ?? null;
+
+        return view('reports.spd-slip', [
+            'spd' => $scheduleRequest,
+            'divisionName' => $scheduleRequest->employee?->division?->name ?? ($profile['division'] ?? '-'),
+            'positionName' => $scheduleRequest->employee?->job_title ?? ($profile['position'] ?? '-'),
+            'printedAt' => now()->format('d M Y H:i').' WIB',
+            'printedBy' => $user?->name ?? 'System',
+        ]);
+    }
+}

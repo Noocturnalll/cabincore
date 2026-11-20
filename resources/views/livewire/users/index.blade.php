@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Manajemen Pengguna" subtitle="Kelola akun pengguna, peran, dan akses sistem." accent="blue" eyebrow="Sistem &amp; Keamanan" create-label="Tambah Pengguna" />
+    <x-master.page-header title="User Management" subtitle="Akun, role, dan akses sistem." accent="blue" eyebrow="System & Security" create-label="Tambah Pengguna" />
 
     <x-flash />
 
@@ -19,13 +19,13 @@
                 </div>
                 <label class="mod-field mod-field-labelled"><span>Role</span>
                     <select wire:model.live="roleFilter" class="mod-search-input mod-input-plain">
-                        <option value="">Semua</option>
+                        <option value="">All</option>
                         @foreach($roles as $r)<option value="{{ $r->name }}">{{ $r->name }}</option>@endforeach
                     </select>
                 </label>
                 <label class="mod-field mod-field-labelled"><span>Status</span>
                     <select wire:model.live="statusFilter" class="mod-search-input mod-input-plain">
-                        <option value="">Semua</option>
+                        <option value="">All</option>
                         <option value="active">Aktif</option>
                         <option value="inactive">Nonaktif</option>
                     </select>
@@ -47,7 +47,7 @@
                         <th>STATION</th>
                         <th>ROLE</th>
                         <th>STATUS</th>
-                        <th style="text-align:right;">AKSI</th>
+                        <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -68,13 +68,15 @@
                                 <div>{{ $user->position->name ?? '-' }}</div>
                                 <div class="mod-aircraft-sub">{{ $user->division->name ?? '-' }}</div>
                             </td>
-                            <td style="font-weight:700;">{{ $user->station ?: 'Semua' }}</td>
+                            <td style="font-weight:700;">{{ $user->station ?: 'All' }}</td>
                             <td>
-                                @forelse($user->roles as $role)
-                                    <span class="mod-badge-progress" style="background:rgba(168,85,247,.12);color:#a855f7;border-color:rgba(168,85,247,.3);">{{ $role->name }}</span>
-                                @empty
-                                    <span class="mod-badge-open">Tanpa role</span>
-                                @endforelse
+                                <div style="display:flex;flex-wrap:wrap;gap:.3rem;">
+                                    @forelse($user->roles as $role)
+                                        <span class="mod-badge-lavender">{{ $role->name }}</span>
+                                    @empty
+                                        <span class="mod-badge-open">Tanpa role</span>
+                                    @endforelse
+                                </div>
                             </td>
                             <td>
                                 @if($user->status === 'active')
@@ -153,22 +155,26 @@
                 <label class="cbm-form-label" for="u-sta">Station / Bandara</label>
                 <div class="cbm-select-wrap">
                     <select id="u-sta" wire:model="station" class="cbm-form-select">
-                        <option value="">Semua station</option>
+                        <option value="">All stations</option>
                         @foreach($stations as $s)<option value="{{ $s->kode }}">{{ $s->kode }} - {{ $s->nama }}</option>@endforeach
                     </select>
                 </div>
                 <span class="mod-hint-inline">Station membatasi data yang terlihat oleh pengguna di dashboard dan modul.</span>
                 @error('station') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
-            <div class="cbm-form-group">
-                <label class="cbm-form-label" for="u-role">Role / hak akses *</label>
-                <div class="cbm-select-wrap">
-                    <select id="u-role" wire:model="role" class="cbm-form-select">
-                        <option value="">-- Pilih role --</option>
-                        @foreach($roles as $r)<option value="{{ $r->name }}">{{ $r->name }}</option>@endforeach
-                    </select>
+            <div class="cbm-form-group" style="grid-column:1/-1;">
+                <label class="cbm-form-label">Role / Hak Akses * <span style="font-weight:500;color:var(--cbm-text-muted);font-size:.75rem;">(Bisa pilih lebih dari 1 untuk Dual Role, mis. KORHUB + PIC CBM Development &amp; General)</span></label>
+                <div style="display:flex;flex-wrap:wrap;gap:.45rem;padding:.65rem;border-radius:.75rem;background:var(--cbm-input-bg);border:1px solid var(--cbm-input-border);max-height:11rem;overflow-y:auto;">
+                    @foreach($roles as $r)
+                        @php $isChecked = in_array($r->name, $selectedRoles ?? [], true); @endphp
+                        <label style="display:inline-flex;align-items:center;gap:.4rem;padding:.35rem .65rem;border-radius:.55rem;cursor:pointer;font-size:.78rem;font-weight:600;border:1px solid {{ $isChecked ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }};background:{{ $isChecked ? 'var(--cbm-lavender-surface)' : 'var(--cbm-card-bg)' }};color:{{ $isChecked ? 'var(--cbm-lavender-text)' : 'var(--cbm-text)' }};transition:all .15s ease;">
+                            <input type="checkbox" wire:model.live="selectedRoles" value="{{ $r->name }}" style="accent-color:var(--cbm-blue);width:.9rem;height:.9rem;cursor:pointer;">
+                            <span>{{ $r->name }}</span>
+                        </label>
+                    @endforeach
                 </div>
                 @error('role') <span class="mod-field-error">{{ $message }}</span> @enderror
+                @error('selectedRoles') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
             <div class="cbm-form-group" style="grid-column:1/-1;margin-bottom:0;">
                 <label class="cbm-form-label" for="u-status">Status akun *</label>

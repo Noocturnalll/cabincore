@@ -6,47 +6,43 @@
 ============================================================ */
 
 .cl {
-    --bg: #070b19;
-    --panel: #0b1022;
-    --card-bg: rgba(255, 255, 255, 0.04);
-    --card-border: rgba(255, 255, 255, 0.08);
-    --txt: #f1f5f9;
-    --txt-heading: #ffffff;
-    --muted: rgba(255, 255, 255, 0.48);
-    --input-bg: rgba(255, 255, 255, 0.06);
-    --input-bd: rgba(255, 255, 255, 0.12);
-    --blue: #3b82f6;
-    --indigo: #6366f1;
-    --amber: #f59e0b;
-    --emerald: #10b981;
-    --red: #f87171;
+    --bg: #17161B;
+    --panel: #2C2B33;
+    --card-bg: #222127;
+    --card-border: #34333C;
+    --txt: #F5F5F7;
+    --txt-heading: #F5F5F7;
+    --muted: #A09FAB;
+    --input-bg: #17161B;
+    --input-bd: #34333C;
+    --blue: #5B7FFF;
+    --indigo: #38366B;
+    --amber: #FFB84D;
+    --emerald: #3DDC97;
+    --red: #FF6B6B;
 
     position: fixed; inset: 0;
     display: flex;
     background: var(--bg);
     color: var(--txt);
-    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-family: 'Helvetica Neue', Helvetica, Arial, -apple-system, BlinkMacSystemFont, sans-serif;
     overflow: hidden;
 }
-
-/* --- Blobs --- */
-.cl-blob { position: absolute; border-radius: 50%; filter: blur(100px); pointer-events: none; animation: clFloat 14s ease-in-out infinite; }
-.cl-b1 { width: 34rem; height: 34rem; opacity: .14; background: radial-gradient(circle, #3b82f6, #1e40af); top: -140px; left: -140px; }
-.cl-b2 { width: 28rem; height: 28rem; opacity: .10; background: radial-gradient(circle, #6366f1, #4338ca); bottom: -80px; right: 15%; animation-delay: -5s; }
-.cl-b3 { width: 22rem; height: 22rem; opacity: .08; background: radial-gradient(circle, #0ea5e9, #0284c7); top: 35%; right: -60px; animation-delay: -8s; }
-@keyframes clFloat { 0%,100%{transform:translateY(0) scale(1)} 50%{transform:translateY(-26px) scale(1.05)} }
+.cl h1, .cl h2, .cl .cl-h1, .cl .cl-hdr-t, .cl .cl-brand-name, .cl .cl-btn {
+    font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
 
 /* --- Theme toggle --- */
 .cl-theme {
     position: fixed; top: 1.25rem; right: 1.25rem; z-index: 999;
-    width: 2.5rem; height: 2.5rem;
+    width: 2.375rem; height: 2.375rem;
     display: flex; align-items: center; justify-content: center;
-    border: 1px solid rgba(255,255,255,.14); border-radius: 50%;
-    background: rgba(255,255,255,.07); color: rgba(255,255,255,.7);
-    backdrop-filter: blur(12px); cursor: pointer;
+    border: 1px solid var(--card-border); border-radius: .625rem;
+    background: var(--card-bg); color: var(--muted);
+    cursor: pointer;
     transition: all .2s ease; padding: 0;
 }
-.cl-theme:hover { background: rgba(255,255,255,.16); color: #fff; transform: scale(1.05); }
+.cl-theme:hover { color: var(--txt); border-color: rgba(59, 130, 246, .35); }
 
 /* --- Layout --- */
 .cl-wrap { position: relative; z-index: 1; display: flex; width: 100%; height: 100%; }
@@ -54,11 +50,12 @@
 /* --- Left Hero Panel (Desktop) --- */
 .cl-left {
     display: none; flex-direction: column; width: 48%; position: relative; overflow: hidden;
-    background-color: #0b1329; background-size: cover; background-position: center;
+    background-color: #17161B; background-size: cover; background-position: center;
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
 }
 .cl-left::before {
     content: ''; position: absolute; inset: 0; z-index: 0;
-    background: linear-gradient(155deg, rgba(7,11,25,.94) 0%, rgba(20,35,80,.65) 50%, rgba(7,11,25,.96) 100%);
+    background: linear-gradient(155deg, rgba(11,17,30,.94) 0%, rgba(15,23,42,.85) 50%, rgba(11,17,30,.96) 100%);
 }
 @media(min-width:1024px) { .cl-left { display: flex; } }
 .cl-left-in {
@@ -70,31 +67,30 @@
 /* Brand */
 .cl-brand { display: flex; align-items: center; gap: .75rem; }
 .cl-brand-logo {
-    width: 3rem; height: 3rem; flex-shrink: 0;
+    width: 2.75rem; height: 2.75rem; flex-shrink: 0;
     background: transparent;
     display: flex; align-items: center; justify-content: center;
-    overflow: visible; filter: drop-shadow(0 4px 14px rgba(0,0,0,.45));
+    overflow: visible;
 }
 .cl-brand-logo img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.cl-brand-name { font-size: 1.0625rem; font-weight: 800; color: #fff; letter-spacing: -.02em; }
-.cl-brand-sub { font-size: .6875rem; color: rgba(255,255,255,.5); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.cl-brand-name { font-size: .95rem; font-weight: 800; color: #f8fafc; letter-spacing: -.01em; }
+.cl-brand-sub { font-size: .6875rem; color: #94a3b8; font-weight: 500; }
 
 /* Hero */
 .cl-hero { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 2.5rem 0; }
 .cl-pill {
     display: inline-flex; align-items: center; gap: .5rem;
-    background: rgba(245, 158, 11, 0.12); backdrop-filter: blur(8px);
-    border: 1px solid rgba(245, 158, 11, 0.28);
-    color: #fbbf24; font-size: .6875rem; font-weight: 700;
-    padding: .375rem .875rem; border-radius: 9999px; margin-bottom: 1.25rem;
-    letter-spacing: .06em; text-transform: uppercase; width: fit-content;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.25);
+    color: #fbbf24; font-size: .65rem; font-weight: 700;
+    padding: .35rem .875rem; border-radius: 9999px; margin-bottom: 1.25rem;
+    letter-spacing: .05em; text-transform: uppercase; width: fit-content;
 }
-.cl-pill-dot { width: 7px; height: 7px; background: #fbbf24; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 8px #fbbf24; animation: clPulse 2s ease-in-out infinite; }
-@keyframes clPulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.45;transform:scale(.85)} }
+.cl-pill-dot { width: 6px; height: 6px; background: #fbbf24; border-radius: 50%; flex-shrink: 0; }
 
-.cl-h1 { font-size: clamp(1.85rem, 3.2vw, 2.75rem); font-weight: 800; color: #fff; line-height: 1.2; letter-spacing: -.03em; margin: 0 0 1rem; }
-.cl-h1-g { background: linear-gradient(90deg, #60a5fa, #a78bfa, #38bdf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
-.cl-hero-p { color: rgba(255,255,255,.62); font-size: .875rem; line-height: 1.7; max-width: 29rem; margin: 0 0 2rem; }
+.cl-h1 { font-size: clamp(1.85rem, 3vw, 2.65rem); font-weight: 800; color: #f8fafc; line-height: 1.2; letter-spacing: -.025em; margin: 0 0 1rem; }
+.cl-h1-g { color: #60a5fa; }
+.cl-hero-p { color: #94a3b8; font-size: .875rem; line-height: 1.65; max-width: 28rem; margin: 0 0 2rem; }
 
 /* Feature highlights */
 .cl-features { display: flex; flex-direction: column; gap: .875rem; max-width: 29rem; }
@@ -119,8 +115,9 @@
     flex: 1; display: flex; flex-direction: column;
     align-items: center; justify-content: flex-start;
     padding: 2.25rem 1.5rem; background: var(--panel); overflow-y: auto;
-    scrollbar-width: thin;
+    scrollbar-width: none;
 }
+.cl-right::-webkit-scrollbar { display: none; }
 /* margin:auto centres the card vertically but never clips its top when it is taller than the screen */
 .cl-right > .cl-mob { margin-top: auto; }
 .cl-right > .cl-card { margin-top: auto; margin-bottom: auto; }
@@ -155,12 +152,11 @@
 .cl-card {
     width: 100%; max-width: 26.5rem;
     background: var(--card-bg); border: 1px solid var(--card-border);
-    border-radius: 1.25rem; padding: 2rem 1.75rem;
+    border-radius: 1.25rem; padding: clamp(1.25rem, 4vw, 2.25rem) clamp(1.1rem, 3.8vw, 2rem);
     backdrop-filter: blur(24px);
     box-shadow: 0 1.25rem 3.5rem rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05);
     animation: clUp .45s cubic-bezier(.16,1,.3,1) both;
 }
-@media(min-width:480px) { .cl-card { padding: 2.25rem 2rem; } }
 @keyframes clUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
 
 /* Card Header */
@@ -208,22 +204,48 @@
 .cl-iw {
     position: relative; display: flex; align-items: center;
     background: var(--input-bg); border: 1.5px solid var(--input-bd);
-    border-radius: .75rem; transition: border-color .2s, background .2s, box-shadow .2s;
+    border-radius: .75rem; overflow: hidden;
+    transition: border-color .2s, background .2s, box-shadow .2s;
+    box-sizing: border-box;
 }
 .cl-iw:hover { border-color: rgba(255,255,255,.2); background: rgba(255,255,255,.08); }
 .cl-iw.f { border-color: var(--blue) !important; background: rgba(59,130,246,.08) !important; box-shadow: 0 0 0 3px rgba(59,130,246,.18) !important; }
 .cl-iw.err { border-color: var(--red) !important; background: rgba(248,113,113,.08) !important; }
-.cl-iw-ic { position: absolute; left: .75rem; display: flex; align-items: center; pointer-events: none; color: rgba(255,255,255,.3); transition: color .2s; }
+.cl-iw-ic { position: absolute; left: .75rem; display: flex; align-items: center; pointer-events: none; color: rgba(255,255,255,.3); transition: color .2s; z-index: 2; }
 .cl-iw.f .cl-iw-ic { color: #60a5fa; }
 
 .cl-inp {
-    width: 100%; background: transparent !important; border: none !important; outline: none !important;
-    padding: .8125rem .875rem .8125rem 2.5rem;
+    width: 100%; height: 100%; margin: 0;
+    background: transparent !important; border: none !important; outline: none !important;
+    border-radius: inherit;
+    padding: .8125rem 2.75rem .8125rem 2.5rem;
     font-size: .875rem; font-family: inherit; color: var(--txt); font-weight: 500;
+    line-height: 1.25rem;
     -webkit-appearance: none; appearance: none;
     box-shadow: none !important; --tw-ring-shadow: none !important;
+    box-sizing: border-box;
+    z-index: 1;
 }
 .cl-inp::placeholder { color: rgba(255,255,255,.24); font-weight: 400; }
+
+/* Autofill styling (Dark Mode) */
+.cl-inp:-webkit-autofill,
+.cl-inp:-webkit-autofill:hover,
+.cl-inp:-webkit-autofill:focus,
+.cl-inp:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px #13192c inset !important;
+    -webkit-text-fill-color: var(--txt, #f1f5f9) !important;
+    caret-color: var(--txt, #f1f5f9) !important;
+    transition: background-color 99999s ease-in-out 0s !important;
+    border-radius: inherit !important;
+}
+
+.cl-iw.f .cl-inp:-webkit-autofill,
+.cl-iw.f .cl-inp:-webkit-autofill:hover,
+.cl-iw.f .cl-inp:-webkit-autofill:focus,
+.cl-iw.f .cl-inp:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px #182238 inset !important;
+}
 
 .cl-eye {
     position: absolute; right: .625rem;
@@ -232,6 +254,7 @@
     border: none; background: transparent; cursor: pointer;
     color: rgba(255,255,255,.35); border-radius: .375rem;
     transition: color .15s, background .15s; padding: 0;
+    z-index: 2;
 }
 .cl-eye:hover { color: #fff; background: rgba(255,255,255,.08); }
 
@@ -251,7 +274,10 @@
 .cl-meter-bar { display: flex; gap: 4px; height: 5px; width: 100%; }
 .cl-meter-seg { flex: 1; height: 100%; border-radius: 9999px; background: rgba(255,255,255,.1); transition: background .25s ease; }
 
-.cl-checklist { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem .6rem; margin-top: .2rem; }
+.cl-checklist { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr)); gap: .4rem .6rem; margin-top: .2rem; }
+@media (hover: none) and (pointer: coarse) {
+    .cl-inp { font-size: 16px; }
+}
 .cl-chk-item { display: flex; align-items: center; gap: .375rem; font-size: .6875rem; color: var(--muted); transition: color .2s; }
 .cl-chk-dot { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.2); flex-shrink: 0; transition: all .2s; }
 .cl-chk-item.ok { color: #34d399; font-weight: 600; }
@@ -262,15 +288,14 @@
     width: 100%; margin-top: .5rem;
     display: flex; align-items: center; justify-content: center;
     padding: .875rem 1.25rem; gap: .5rem;
-    background: linear-gradient(135deg, #2563eb, #4f46e5);
-    color: #fff; font-family: inherit; font-size: .875rem; font-weight: 700;
+    background: #D2FC59;
+    color: #17161B; font-family: inherit; font-size: .875rem; font-weight: 800;
     border: none; border-radius: .75rem; cursor: pointer;
-    box-shadow: 0 4px 1.25rem rgba(37,99,235,.35);
+    box-shadow: 0 2px 10px rgba(210, 252, 89, .25);
     transition: opacity .2s, transform .15s, box-shadow .2s;
     letter-spacing: .01em; position: relative; overflow: hidden;
 }
-.cl-btn::before { content:''; position:absolute; inset:0; background:linear-gradient(135deg,rgba(255,255,255,.15),transparent 55%); }
-.cl-btn:hover { opacity: .94; transform: translateY(-1px); box-shadow: 0 8px 1.75rem rgba(37,99,235,.45); }
+.cl-btn:hover { background: #c5f148; transform: translateY(-1px); box-shadow: 0 4px 14px rgba(210, 252, 89, .35); }
 .cl-btn:active { transform: translateY(0) scale(.98); }
 @keyframes clSpin { to{transform:rotate(360deg)} }
 .cl-spin { animation: clSpin .7s linear infinite; }
@@ -291,30 +316,38 @@
 .cl-note {
     display: flex; align-items: flex-start; gap: .5rem;
     margin-top: 1.25rem; padding: .75rem .875rem;
-    background: rgba(59,130,246,.06); border: 1px solid rgba(59,130,246,.14);
-    border-radius: .75rem; color: rgba(255,255,255,.7);
+    background: rgba(91, 127, 255, .08); border: 1px solid rgba(91, 127, 255, .2);
+    border-radius: .75rem; color: var(--txt);
 }
-.cl-note svg { width: .9375rem; height: .9375rem; flex-shrink: 0; color: #60a5fa; margin-top: .1rem; }
+.cl-note svg { width: .9375rem; height: .9375rem; flex-shrink: 0; color: #5B7FFF; margin-top: .1rem; }
 .cl-note p { font-size: .75rem; line-height: 1.5; margin: 0; }
 
-.cl-pw { margin-top: 1.5rem; font-size: .6875rem; color: rgba(255,255,255,.25); text-align: center; }
-.cl-pw strong { color: rgba(255,255,255,.45); font-weight: 600; }
+.cl-pw { margin-top: 1.5rem; font-size: .6875rem; color: var(--muted); text-align: center; }
+.cl-pw strong { color: var(--txt); font-weight: 600; }
 
 /* ============================================================
    LIGHT MODE THEME
 ============================================================ */
 .cl.lt {
-    --bg: #f0f4f8;
-    --panel: #f7f9fc;
-    --card-bg: #ffffff;
-    --card-border: rgba(100,116,139,.18);
-    --txt: #1e293b;
-    --txt-heading: #0f172a;
-    --muted: #64748b;
-    --input-bg: #f8fafc;
-    --input-bd: #cbd5e1;
-    --blue: #1d4ed8;
+    --bg: #EEF0F8;
+    --panel: #FFFFFF;
+    --card-bg: #FFFFFF;
+    --card-border: #DEE0ED;
+    --txt: #17161B;
+    --txt-heading: #17161B;
+    --muted: #5E6484;
+    --input-bg: #F8FAFC;
+    --input-bd: #CFD3E6;
+    --blue: #3760F9;
     --red: #dc2626;
+}
+.cl.lt .cl-btn {
+    background: #17161B;
+    color: #FFFFFF;
+    box-shadow: 0 2px 8px rgba(23, 22, 27, .15);
+}
+.cl.lt .cl-btn:hover {
+    background: #2C2B33;
 }
 .cl.lt .cl-blob { opacity: .06; }
 .cl.lt .cl-card {
@@ -330,6 +363,24 @@
 .cl.lt .cl-iw.f .cl-iw-ic { color: #1d4ed8; }
 .cl.lt .cl-inp { color: #0f172a; }
 .cl.lt .cl-inp::placeholder { color: #94a3b8; }
+.cl.lt .cl-inp:-webkit-autofill,
+.cl.lt .cl-inp:-webkit-autofill:hover,
+.cl.lt .cl-inp:-webkit-autofill:focus,
+.cl.lt .cl-inp:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px #f8fafc inset !important;
+    -webkit-text-fill-color: #0f172a !important;
+    caret-color: #0f172a !important;
+    transition: background-color 99999s ease-in-out 0s !important;
+    border-radius: inherit !important;
+}
+.cl.lt .cl-iw.f .cl-inp:-webkit-autofill,
+.cl.lt .cl-iw.f .cl-inp:-webkit-autofill:hover,
+.cl.lt .cl-iw.f .cl-inp:-webkit-autofill:focus,
+.cl.lt .cl-iw.f .cl-inp:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0 1000px #eff6ff inset !important;
+    -webkit-text-fill-color: #0f172a !important;
+    caret-color: #0f172a !important;
+}
 .cl.lt .cl-eye { color: #94a3b8; }
 .cl.lt .cl-eye:hover { color: #0f172a; background: rgba(0,0,0,.04); }
 .cl.lt .cl-note { background: #eff6ff; border-color: rgba(29,78,216,.18); color: #1e40af; }
@@ -347,11 +398,6 @@
 @endpush
 
 <div class="cl" id="clRoot">
-
-    {{-- Ambient glowing background blobs --}}
-    <div class="cl-blob cl-b1"></div>
-    <div class="cl-blob cl-b2"></div>
-    <div class="cl-blob cl-b3"></div>
 
     {{-- Dark / Light mode toggle --}}
     <button class="cl-theme" aria-label="Toggle theme" onclick="clToggle()" title="Ganti mode tampilan">
@@ -381,14 +427,14 @@
                 <div class="cl-hero">
                     <div class="cl-pill">
                         <span class="cl-pill-dot"></span>
-                        Pembaruan Keamanan Wajib
+                        Mandatory Security Update
                     </div>
                     <h1 class="cl-h1">
-                        Amankan Akun Anda,<br>
-                        <span class="cl-h1-g">Buat Password Baru</span>
+                        Secure Your Account,<br>
+                        <span class="cl-h1-g">Create a New Password</span>
                     </h1>
                     <p class="cl-hero-p">
-                        Akun Anda saat ini terdeteksi menggunakan kata sandi default sistem. Demi menjaga kerahasiaan dan integritas data perawatan kabin armada, silakan tetapkan kata sandi baru pribadi Anda.
+                        Akun Anda menggunakan kata sandi default. Silakan buat kata sandi baru untuk melanjutkan ke sistem.
                     </p>
 
                     <div class="cl-features">
@@ -399,8 +445,8 @@
                                 </svg>
                             </div>
                             <div>
-                                <div class="cl-feat-t">Kerahasiaan Eksklusif</div>
-                                <div class="cl-feat-d">Hanya Anda yang mengetahui kata sandi baru ini. Password tidak dapat dilihat kembali oleh pihak lain.</div>
+                                <div class="cl-feat-t">Account Privacy</div>
+                                <div class="cl-feat-d">Kata sandi baru bersifat pribadi dan hanya diketahui oleh Anda.</div>
                             </div>
                         </div>
 
@@ -411,8 +457,8 @@
                                 </svg>
                             </div>
                             <div>
-                                <div class="cl-feat-t">Standar Enkripsi Industri</div>
-                                <div class="cl-feat-d">Sandi dienkripsi menggunakan hashing Bcrypt berkekuatan tinggi sesuai regulasi IT Lion Air Group.</div>
+                                <div class="cl-feat-t">Bcrypt Encryption</div>
+                                <div class="cl-feat-d">Enkripsi standar industri untuk keamanan akun.</div>
                             </div>
                         </div>
 
@@ -423,8 +469,8 @@
                                 </svg>
                             </div>
                             <div>
-                                <div class="cl-feat-t">Akses Instan ke Dashboard</div>
-                                <div class="cl-feat-d">Setelah kata sandi berhasil diperbarui, Anda akan otomatis dialihkan ke menu utama operasional.</div>
+                                <div class="cl-feat-t">Instant Access</div>
+                                <div class="cl-feat-d">Langsung dialihkan ke dashboard setelah kata sandi tersimpan.</div>
                             </div>
                         </div>
                     </div>
@@ -455,7 +501,7 @@
                         </svg>
                     </div>
                     <div>
-                        <h2 class="cl-hdr-t">Ubah Password Default</h2>
+                        <h2 class="cl-hdr-t">Change Default Password</h2>
                         <div class="cl-hdr-s">Tetapkan kata sandi baru untuk akun Anda</div>
                     </div>
                 </div>
@@ -587,13 +633,7 @@
                             </span>
                         </span>
                         <span wire:loading wire:target="updatePassword">
-                            <span style="display:flex;align-items:center;gap:.5rem">
-                                <svg class="cl-spin" style="width:1.0625rem;height:1.0625rem;display:block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                    <circle style="opacity:.25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                                    <path style="opacity:.75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
-                                </svg>
-                                Memperbarui Password...
-                            </span>
+                            <span style="display:inline-block;width:7rem;height:.68rem;border-radius:999px;background:rgba(255,255,255,.35);animation:pulse 1.2s ease-in-out infinite;" aria-label="Memperbarui Password"></span>
                         </span>
                     </button>
 

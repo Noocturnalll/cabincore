@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class SelfAuditDefect extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'self_audit_id',
+        'self_audit_item_id',
+        'ict_finding_id',
+        'no_finding',
+        'category_code',
+        'item_no',
+        'checkpoint_title',
+        'defect_description',
+        'severity',
+        'photo_path',
+        'corrective_action',
+        'status',
+        'closed_at',
+        'closed_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'closed_at' => 'datetime',
+            'item_no' => 'integer',
+        ];
+    }
+
+    /**
+     * A finding counts as closed once either the defect or its linked ICT finding is Closed.
+     */
+    public function getIsClosedAttribute(): bool
+    {
+        return $this->status === 'Closed' || $this->ictFinding?->status === 'Closed';
+    }
+
+    public function selfAudit(): BelongsTo
+    {
+        return $this->belongsTo(SelfAudit::class, 'self_audit_id');
+    }
+
+    public function selfAuditItem(): BelongsTo
+    {
+        return $this->belongsTo(SelfAuditItem::class, 'self_audit_item_id');
+    }
+
+    public function ictFinding(): BelongsTo
+    {
+        return $this->belongsTo(IctFinding::class, 'ict_finding_id');
+    }
+}

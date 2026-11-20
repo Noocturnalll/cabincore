@@ -13,7 +13,7 @@
         ];
     @endphp
 
-    <x-master.page-header title="Laporan Leader" subtitle="Import laporan harian leader (Excel berisi task, man power, jam mulai dan selesai). Dokumen yang ada di DJA otomatis Closed; yang tidak ada masuk Unplanned." accent="blue" eyebrow="Cabin Maintenance" />
+    <x-master.page-header title="STA Report" subtitle="Import laporan harian Station (STA). Dokumen yang ada di DJA otomatis Closed, sisanya masuk Unplanned." accent="blue" eyebrow="Cabin Maintenance" />
 
     <x-flash />
 
@@ -25,7 +25,7 @@
                 @error('reportDate') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
             <div class="cbm-form-group" style="margin:0;flex:1;min-width:16rem;">
-                <label class="cbm-form-label" for="lr-file">File Excel leader *</label>
+                <label class="cbm-form-label" for="lr-file">File Excel STA Report *</label>
                 <input id="lr-file" type="file" wire:model="file" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-form-input">
                 @error('file') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
@@ -57,7 +57,7 @@
                 @endif
             </div>
             <div style="padding:0 1rem 1rem;display:flex;flex-wrap:wrap;gap:.5rem;">
-                <button type="button" wire:click="$set('outcomeFilter','')" class="cbm-tab {{ $outcomeFilter === '' ? 'active' : '' }}">Semua ({{ $stats['total'] ?? 0 }})</button>
+                <button type="button" wire:click="$set('outcomeFilter','')" class="cbm-tab {{ $outcomeFilter === '' ? 'active' : '' }}">All ({{ $stats['total'] ?? 0 }})</button>
                 @if($needCheck > 0)
                     <button type="button" wire:click="$set('outcomeFilter','check')" class="cbm-tab {{ $outcomeFilter === 'check' ? 'active' : '' }}" style="color:#f59e0b;">Perlu dicek ({{ $needCheck }})</button>
                 @endif
@@ -81,7 +81,7 @@
         <div class="mod-card">
             <div class="mod-table-wrap">
                 <table class="mod-table">
-                    <thead><tr><th>JENIS</th><th>NO. DOKUMEN</th><th>REG</th><th>STA</th><th>STATUS</th><th style="text-align:right;">MP</th><th>MULAI – SELESAI</th><th style="text-align:right;">MAN HOUR</th><th>HASIL</th></tr></thead>
+                    <thead><tr><th>JENIS</th><th>NO. DOKUMEN</th><th>REG</th><th>STA</th><th>STATUS</th><th style="text-align:right;">MP</th><th>MULAI – SELESAI</th><th style="text-align:right;">MAN HOUR</th><th>RESULT</th></tr></thead>
                     <tbody>
                         @forelse($rows as $r)
                             @php $t = $tone[$r->outcome] ?? $tone['pending']; @endphp
@@ -131,7 +131,7 @@
             <div style="padding:.75rem 1rem;font-weight:600;">Riwayat import</div>
             <div class="mod-table-wrap">
                 <table class="mod-table">
-                    <thead><tr><th>FILE</th><th>TANGGAL</th><th>OLEH</th><th>STATUS</th><th style="text-align:right;">BARIS</th><th></th></tr></thead>
+                    <thead><tr><th>FILE</th><th>DATE</th><th>OLEH</th><th>STATUS</th><th style="text-align:right;">BARIS</th><th></th></tr></thead>
                     <tbody>
                         @foreach($history as $h)
                             <tr wire:key="lh-{{ $h->id }}">

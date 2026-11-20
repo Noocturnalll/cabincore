@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Master Divisi" subtitle="Divisi organisasi yang dipakai pada data pengguna." accent="blue" create-label="Tambah Divisi" />
+    <x-master.page-header title="Division Master" subtitle="Divisi untuk data pengguna." accent="blue" create-label="Tambah Divisi" />
 
     <x-flash />
 
@@ -17,7 +17,7 @@
         <div class="mod-table-wrap">
             <table class="mod-table">
                 <thead>
-                    <tr><th>NAMA DIVISI</th><th style="text-align:center;">PENGGUNA</th><th>STATUS</th><th style="text-align:right;">AKSI</th></tr>
+                    <tr><th>DIVISION NAME</th><th style="text-align:center;">PENGGUNA</th><th>STATUS</th><th style="text-align:right;">ACTION</th></tr>
                 </thead>
                 <tbody>
                     @forelse($divisions as $division)

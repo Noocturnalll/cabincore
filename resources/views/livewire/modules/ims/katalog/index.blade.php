@@ -2,8 +2,8 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">IMS Tracker</span>
-            <h1 class="mod-title">Katalog Barang</h1>
-            <p class="mod-subtitle">Daftar semua inventaris barang, tools, dan aset.</p>
+            <h1 class="mod-title">Item Catalog</h1>
+            <p class="mod-subtitle">Inventaris barang, tools, dan aset.</p>
         </div>
 
         <div class="mod-actions">
@@ -23,6 +23,8 @@
         </div>
     </div>
 
+    @include('livewire.modules.ims.partials.tabs')
+
     <div class="mod-card mod-card-accent-blue">
         <div class="mod-toolbar">
             <div class="mod-filters">
@@ -32,19 +34,19 @@
                 </div>
                 <label class="mod-field mod-field-labelled"><span>Kategori</span>
                     <select wire:model.live="categoryId" class="mod-search-input mod-input-plain">
-                        <option value="">Semua</option>
+                        <option value="">All</option>
                         @foreach($categories as $cat)<option value="{{ $cat->id }}">{{ $cat->name }}</option>@endforeach
                     </select>
                 </label>
                 <label class="mod-field mod-field-labelled"><span>Lokasi</span>
                     <select wire:model.live="locationId" class="mod-search-input mod-input-plain">
-                        <option value="">Semua</option>
+                        <option value="">All</option>
                         @foreach($locations as $loc)<option value="{{ $loc->id }}">{{ $loc->name }}</option>@endforeach
                     </select>
                 </label>
                 <label class="mod-field mod-field-labelled"><span>Status stok</span>
                     <select wire:model.live="status" class="mod-search-input mod-input-plain">
-                        <option value="">Semua</option>
+                        <option value="">All</option>
                         <option value="available">Tersedia</option>
                         <option value="low">Menipis</option>
                         <option value="empty">Habis</option>
@@ -66,11 +68,11 @@
                 <thead>
                     <tr>
                         <th>Part Number</th>
-                        <th>Nama Barang</th>
-                        <th>Kategori</th>
+                        <th>Item Name</th>
+                        <th>CATEGORY</th>
                         <th style="text-align:center;">Tersedia</th>
                         <th>Status</th>
-                        <th style="text-align:right;">Aksi</th>
+                        <th style="text-align:right;">Action</th>
                     </tr>
                 </thead>
                 <tbody x-data="{ openId: null }">

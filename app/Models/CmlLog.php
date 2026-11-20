@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Services\Acsc\AcscInspectionService;
+use App\Services\Ict\IctFindingMatcher;
 use App\Support\CmlKind;
 use App\Support\ManHours;
 use App\Support\StationNormalizer;
@@ -51,6 +53,23 @@ class CmlLog extends Model
                 }
             }
             $log->station = strtoupper(trim((string) $log->station)) === 'DBI' ? null : StationNormalizer::normalize($log->station);
+        });
+
+        static::saved(function (self $log) {
+            if ($log->aircraft_registration) {
+                $regNorm = IctFindingMatcher::normalizeRegistration($log->aircraft_registration);
+                if ($regNorm !== '') {
+                    $findings = IctFinding::whereNotNull('aircraft_registration')
+                        ->get()
+                        ->filter(fn (IctFinding $f) => IctFindingMatcher::normalizeRegistration($f->aircraft_registration) === $regNorm);
+
+                    if ($findings->isNotEmpty()) {
+                        app(IctFindingMatcher::class)->run($findings);
+                    } else {
+                        app(AcscInspectionService::class)->recalculateAircraftFromIct($log->aircraft_registration);
+                    }
+                }
+            }
         });
     }
 

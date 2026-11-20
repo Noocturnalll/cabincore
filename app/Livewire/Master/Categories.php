@@ -140,6 +140,6 @@ class Categories extends Component
 
         return view('livewire.master.categories', [
             'categories' => $categories,
-        ])->layout('components.layouts.app', ['title' => 'Master Kategori Pekerjaan']);
+        ])->layout('components.layouts.app', ['title' => 'Master Kategori Task']);
     }
 }

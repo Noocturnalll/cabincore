@@ -16,6 +16,6 @@ class General extends CleaningLog
 
     protected function subtitle(): string
     {
-        return 'Log dan laporan pencucian umum pesawat';
+        return 'Log dan laporan General Cleaning.';
     }
 }

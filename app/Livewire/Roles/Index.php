@@ -3,6 +3,7 @@
 namespace App\Livewire\Roles;
 
 use App\Helpers\RoleHelper;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Permission;
@@ -20,6 +21,7 @@ class Index extends Component
 
     public bool $isEditRoleMode = false;
 
+    #[Locked]
     public ?int $editingRoleId = null;
 
     public string $roleName = '';
@@ -27,6 +29,7 @@ class Index extends Component
     // Modal Permission Matrix
     public bool $isMatrixModalOpen = false;
 
+    #[Locked]
     public ?int $matrixRoleId = null;
 
     public string $matrixRoleName = '';
@@ -266,11 +269,11 @@ class Index extends Component
                     'menu.cabin.dmi' => 'DMI Logs (Deferred Maintenance Item)',
                     'menu.cabin.wo' => 'WO Logs (Work Order)',
                     'menu.cabin.stretcher' => 'Stretcher Tracking (Pemasangan & Pelepasan)',
-                    'menu.cabin.dbi' => 'Daily Beautification (DBI)',
+                    'menu.cabin.dbi' => 'DBI',
                     'menu.cabin.daily_report' => 'Daily Report Cabin Maintenance',
-                    'lgt.view' => 'Long Ground Time (LGT) Monitoring',
+                    'lgt.view' => 'LGT Monitoring',
                     'lgt.plan' => 'Buat & Edit Draft Rencana LGT',
-                    'lgt.manage' => 'Update Penutupan Pekerjaan LGT',
+                    'lgt.manage' => 'Update Penutupan Task LGT',
                     'leader.import' => 'Laporan Leader & Closing DJA',
                     'menu.nsrdi.overdue' => 'NSRDI Overdue Monitoring',
                     'menu.nsrdi.no_spare' => 'NSRDI No Spare',
@@ -279,7 +282,7 @@ class Index extends Component
             ],
             'painting' => [
                 'title' => 'Divisi Aircraft Painting',
-                'desc' => 'Pekerjaan pengecatan eksterior/interior pesawat, NSRDI khusus painting & daily report.',
+                'desc' => 'Task pengecatan eksterior/interior pesawat, NSRDI khusus painting & daily report.',
                 'items' => [
                     'menu.painting' => 'Akses Induk Modul Aircraft Painting',
                     'menu.painting.nsrdi' => 'NSRDI Logs Painting',
@@ -329,15 +332,15 @@ class Index extends Component
                 'items' => [
                     'menu.ict' => 'Akses Induk Modul Finding ICT',
                     'menu.ict.pi' => 'Findings ICT PI (Passenger Information)',
-                    'menu.ict.tbd' => 'Findings ICT (TBD)',
+                    'menu.ict.qaa' => 'Findings ICT QAA',
                 ],
             ],
             'capacity' => [
                 'title' => 'Capacity & Planning',
-                'desc' => 'Monitoring kapasitas stasiun, target, pergerakan armada (AC Movement) & rotasi pesawat.',
+                'desc' => 'Monitoring kapasitas station, target, pergerakan armada (AC Movement) & rotasi pesawat.',
                 'items' => [
                     'menu.capacity' => 'Akses Induk Capacity Management',
-                    'menu.capacity.index' => 'Capacity Stasiun & Target',
+                    'menu.capacity.index' => 'Capacity Station & Target',
                     'menu.capacity.rotation' => 'Aircraft Rotation (Rotasi Jadwal Pesawat)',
                     'menu.capacity.movement' => 'AC Movement (Pergerakan Armada Pesawat)',
                 ],
@@ -365,9 +368,9 @@ class Index extends Component
             ],
             'operational' => [
                 'title' => 'Operasional & Dispatch',
-                'desc' => 'Antrean verifikasi hasil pekerjaan teknisi dan rekap giliran kerja shift.',
+                'desc' => 'Antrean verifikasi hasil task teknisi dan rekap giliran kerja shift.',
                 'items' => [
-                    'menu.operational.verification' => 'Verification Queue Hasil Pekerjaan',
+                    'menu.operational.verification' => 'Verification Queue Hasil Task',
                     'menu.operational.shift_recap' => 'Shift Recap Operasional',
                 ],
             ],
@@ -378,7 +381,7 @@ class Index extends Component
                     'menu.analytics' => 'Akses Induk Menu Analitik',
                     'reports.summary.view' => 'Summary Performa Operasional',
                     'reports.kpi.view' => 'KPI & Man Hours Karyawan',
-                    'kpi.view' => 'Kartu KPI Dashboard & Performa Stasiun',
+                    'kpi.view' => 'Kartu KPI Dashboard & Performa Station',
                     'reports.document_accuracy.view' => 'KPI Document Accuracy',
                     'reports.lgt.view' => 'LGT Monitoring Report',
                     'reports.manpower.view' => 'Manpower Harian Karyawan',
@@ -391,10 +394,10 @@ class Index extends Component
                 'items' => [
                     'master.airports.view' => 'Master Bandara / Station',
                     'master.aircraft.view' => 'Master Registrasi Pesawat',
-                    'master.categories.view' => 'Master Kategori Pekerjaan',
+                    'master.categories.view' => 'Master Kategori Task',
                     'master.divisions.view' => 'Master Divisi Perusahaan',
                     'master.positions.view' => 'Master Jabatan / Posisi',
-                    'master.capacity.view' => 'Master Kapasitas Stasiun & Target',
+                    'master.capacity.view' => 'Master Kapasitas Station & Target',
                     'master.system.view' => 'Master Data Sistem (Kustom)',
                     'sources.view' => 'Lihat Status Sumber Data',
                     'sources.sync' => 'Jalankan Sinkronisasi Sumber Data Manual',

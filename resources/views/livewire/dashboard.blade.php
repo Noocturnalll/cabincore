@@ -6,14 +6,22 @@
 @php
     $period = $this->effectivePeriod();
     $has = fn (string $module): bool => in_array($module, $scope->modules, true);
-    $periodNow = match ($period) { 'weekly' => 'Minggu Ini', 'monthly' => 'Bulan Ini', default => 'Hari Ini' };
-    $periodLabels = ['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan'];
-    $stationScope = $scope->stations ? implode(', ', $scope->stations) : 'Semua Station';
+    $periodNow = match ($period) { 'weekly' => 'This Week', 'monthly' => 'This Month', default => 'Today' };
+    $periodLabels = ['daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly'];
+    $stationScope = $scope->stations
+        ? (! empty($userKorhubs) && ! ($isGeneralScope ?? false)
+            ? implode(' + ', $userKorhubs).' · '.implode(', ', $scope->stations)
+            : ($selectedArea ? $selectedArea.' · ' : '').implode(', ', $scope->stations))
+        : 'General (All Stations)';
     $dja        = $stats['dja']       ?? [];
     $unplanned  = $stats['unplanned'] ?? [];
     $cmlData    = $stats['cml']       ?? [];
     $ictData    = $stats['ict']       ?? [];
     $acData     = $stats['ac']        ?? [];
+    $pw         = $stats['planning_workload'] ?? [];
+    $pwWo       = $pw['wo']           ?? [];
+    $pwDmi      = $pw['dmi']          ?? [];
+    $pwNsrdi    = $pw['nsrdi']        ?? [];
 
     $djaTotal        = $dja['total']      ?? 0;
     $djaClosed       = $dja['closed']     ?? 0;
@@ -33,42 +41,127 @@
 
     $rangeFrom = \Carbon\Carbon::parse($stats['range'][0] ?? now()->format('Y-m-d'))->locale('id');
     $rangeTo   = \Carbon\Carbon::parse($stats['range'][1] ?? now()->format('Y-m-d'))->locale('id');
+    $numDays   = max(1, (int) $rangeFrom->diffInDays($rangeTo) + 1);
     $targetDateFormatted = $rangeFrom->isSameDay($rangeTo)
         ? $rangeFrom->isoFormat('dddd, D MMMM YYYY')
         : $rangeFrom->isoFormat('D MMM').' – '.$rangeTo->isoFormat('D MMM YYYY');
+
+    $renderSpark = function(array $pts, string $color) {
+        if (empty($pts)) return '';
+        $min = min($pts);
+        $max = max($pts);
+        $range = max(1, $max - $min);
+        $w = 64;
+        $h = 22;
+        $count = count($pts);
+        $step = $count > 1 ? $w / ($count - 1) : $w;
+        $coords = [];
+        $lastX = 0; $lastY = 0;
+        foreach ($pts as $i => $val) {
+            $x = round($i * $step, 1);
+            $y = round($h - (($val - $min) / $range * ($h - 6)) - 3, 1);
+            $coords[] = "{$x},{$y}";
+            $lastX = $x; $lastY = $y;
+        }
+        $points = implode(' ', $coords);
+        return "<svg width='{$w}' height='{$h}' style='overflow:visible;flex-shrink:0;'><polyline fill='none' stroke='{$color}' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' points='{$points}'/><circle cx='{$lastX}' cy='{$lastY}' r='3' fill='{$color}'/></svg>";
+    };
 @endphp
 
 {{-- ════ PAGE HEADER ════ --}}
 <div class="cbm-page-header">
     <div style="display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:.75rem;">
         <div>
+            <span class="cbm-eyebrow-lime">Cabin Maintenance &middot; Operations</span>
             <div class="cbm-greeting">
-                Selamat datang, <span>{{ explode(' ', auth()->user()->name)[0] }}</span> 👋
+                Welcome back, <span>{{ explode(' ', auth()->user()->name)[0] }}</span> 
             </div>
-            <div class="cbm-greeting-sub">Monitor operasional cabin maintenance &middot; {{ $stationScope }}</div>
+            <div class="cbm-greeting-sub">Cabin Maintenance Operations &middot; {{ $stationScope }}</div>
         </div>
         <div class="cbm-range-pill">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M5.75 2a.75.75 0 01.75.75V4h7V2.75a.75.75 0 011.5 0V4h.25A2.75 2.75 0 0118 6.75v8.5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-8.5A2.75 2.75 0 014.75 4H5V2.75A.75.75 0 015.75 2zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75z" clip-rule="evenodd" /></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;color:#D2FC59;"><path fill-rule="evenodd" d="M5.75 2a.75.75 0 01.75.75V4h7V2.75a.75.75 0 011.5 0V4h.25A2.75 2.75 0 0118 6.75v8.5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-8.5A2.75 2.75 0 014.75 4H5V2.75A.75.75 0 015.75 2zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75z" clip-rule="evenodd" /></svg>
             Data: {{ $targetDateFormatted }}
         </div>
     </div>
 </div>
 
-{{-- ════ PERIOD SELECTION ════ --}}
-@if(count($scope->periods) > 1)
-<div class="cbm-period-tabs" role="tablist" aria-label="Periode data">
-    @foreach($scope->periods as $p)
-        <button type="button" wire:click="$set('period','{{ $p }}')" wire:loading.attr="disabled" wire:target="period"
-                class="cbm-period-btn cbm-tab-btn {{ $period === $p ? 'active' : '' }}" aria-pressed="{{ $period === $p ? 'true' : 'false' }}">{{ $periodLabels[$p] }}</button>
-    @endforeach
+{{-- ════ PERIOD & STATION SELECTION ════ --}}
+<div class="cbm-dash-controls">
+    {{-- Period Tabs --}}
+    @if(count($scope->periods) > 1)
+    <div class="cbm-period-tabs" role="tablist" aria-label="Data period" style="margin-bottom:0;">
+        @foreach($scope->periods as $p)
+            <button type="button" wire:click="$set('period','{{ $p }}')" wire:loading.attr="disabled" wire:target="period"
+                    class="cbm-period-btn cbm-tab-btn {{ $period === $p ? 'active' : '' }}" aria-pressed="{{ $period === $p ? 'true' : 'false' }}">{{ $periodLabels[$p] }}</button>
+        @endforeach
+    </div>
+    @else
+    <div></div>
+    @endif
+
+    {{-- General vs Per-KORHUB & Station Filter --}}
+    @if(isset($availableStations) && ($availableStations->count() > 1 || !empty($availableKorhubs)))
+    <div class="cbm-dash-filter-bar">
+        @if(($isGeneralScope ?? false) || count($availableKorhubs ?? []) > 1)
+        <div class="cbm-dash-filter-item">
+            <label for="dashboard-area-select" style="font-size:.7rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; white-space:nowrap;">Korhub:</label>
+            <select id="dashboard-area-select" wire:model.live="selectedArea" class="cbm-filter-select" style="padding:.28rem 1.85rem .28rem .55rem; font-size:.8rem; height:auto;">
+                <option value="">{{ ($isGeneralScope ?? false) ? 'General (All Stations)' : 'All My Korhubs' }}</option>
+                @foreach(($availableKorhubs ?? []) as $khName => $khStations)
+                    <option value="{{ $khName }}">{{ $khName }} ({{ implode(', ', $khStations) }})</option>
+                @endforeach
+            </select>
+        </div>
+        @elseif(! empty($userKorhubs))
+        <span class="mod-badge-lavender" style="font-size:.72rem;">
+            {{ $userKorhubs[0] }}
+        </span>
+        @endif
+
+        <div class="cbm-dash-filter-item">
+            <label for="dashboard-sta-select" style="font-size:.7rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; white-space:nowrap;">Station:</label>
+            <select id="dashboard-sta-select" wire:model.live="selectedStation" class="cbm-filter-select" style="padding:.28rem 1.85rem .28rem .55rem; font-size:.8rem; height:auto;">
+                <option value="">
+                    @if($selectedArea)
+                        All ({{ $selectedArea }})
+                    @elseif(! ($isGeneralScope ?? false) && ! empty($userKorhubs))
+                        All ({{ implode(', ', $userKorhubs) }})
+                    @else
+                        All Stations
+                    @endif
+                </option>
+                @foreach($availableStations as $sta)
+                    @if(! $selectedKorhubStations || in_array(strtoupper($sta->station_code), $selectedKorhubStations, true))
+                        <option value="{{ $sta->station_code }}">{{ $sta->station_code }} - {{ $sta->station_name }}</option>
+                    @endif
+                @endforeach
+            </select>
+        </div>
+
+        <button type="button" wire:click="refreshDashboard" wire:loading.attr="disabled" class="mod-btn-outline" style="padding:.25rem .55rem; font-size:.75rem; border-radius:.375rem; display:inline-flex; align-items:center; gap:.35rem;" title="Refresh Data">
+            <svg wire:loading.class="cbm-spin" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:.85rem;height:.85rem;"><path fill-rule="evenodd" d="M15.312 11.424a5.5 5.5 0 01-9.201 2.466l-.312-.311h2.433a.75.75 0 000-1.5H3.75a.75.75 0 00-.75.75v4.482a.75.75 0 001.5 0v-2.146l.463.463a7 7 0 0011.712-3.138.75.75 0 00-1.363-.606zM4.688 8.576a5.5 5.5 0 019.201-2.466l.312.311H11.77a.75.75 0 000 1.5h4.482a.75.75 0 00.75-.75V2.689a.75.75 0 00-1.5 0v2.146l-.463-.463a7 7 0 00-11.712 3.138.75.75 0 001.363.606z" clip-rule="evenodd"/></svg>
+            <span wire:loading.remove wire:target="refreshDashboard">Refresh</span>
+            <span wire:loading wire:target="refreshDashboard">Memuat...</span>
+        </button>
+
+        @if($selectedStation || $selectedArea)
+            <button type="button" wire:click="$set('selectedStation', ''); $set('selectedArea', '');" class="mod-btn-outline" style="padding:.2rem .5rem; font-size:.75rem; border-radius:.375rem; color:var(--cbm-status-danger); border-color:rgba(255,107,107,.3);" title="Reset Filter">
+                ✕ Reset
+            </button>
+        @endif
+    </div>
+    @elseif(isset($availableStations) && $availableStations->count() === 1)
+    <div class="mod-badge-lavender" style="padding:.35rem .85rem; font-size:.8rem;">
+        Station: {{ $availableStations->first()->station_code }}@if(! empty($userKorhubs)) &middot; {{ $userKorhubs[0] }}@endif
+    </div>
+    @endif
 </div>
-@endif
 
 {{-- ════ TABS NAVIGATION ════ --}}
 <div class="cbm-tabs-container cbm-tabs-nav">
-    <button type="button" class="cbm-tab-btn active" data-target="sec-overview">Ringkasan</button>
+    <button type="button" class="cbm-tab-btn active" data-target="sec-overview">Overview &amp; Insights</button>
     @if(!empty($stats['recurring_ns']))
-        <button type="button" class="cbm-tab-btn" data-target="sec-recurring-ns" style="color: #ef4444;">⚠️ Recurring NS</button>
+        <button type="button" class="cbm-tab-btn" data-target="sec-recurring-ns" style="color: #ef4444;">Recurring NS</button>
     @endif
     <button type="button" class="cbm-tab-btn" data-target="sec-dja">DJA &amp; Unplanned</button>
     @if($has('cml') || $has('ict'))
@@ -80,14 +173,89 @@
     @if($has('ims'))
         <button type="button" class="cbm-tab-btn" data-target="sec-ims">Inventory &amp; Repair</button>
     @endif
-    <button type="button" class="cbm-tab-btn" data-target="sec-charts">Analitik &amp; Grafik</button>
+    <button type="button" class="cbm-tab-btn" data-target="sec-support-projects">Projects &amp; Support</button>
+    <button type="button" class="cbm-tab-btn" data-target="sec-charts">Analytics &amp; Trends</button>
     @if($has('kpi'))
         <button type="button" class="cbm-tab-btn" data-target="sec-kpi">KPI &amp; Performance</button>
     @endif
 </div>
 
+{{-- ════ FLUID CONTENT WRAPPER ════ --}}
+<div wire:loading.class="cbm-loading-state" wire:target="period, selectedStation, selectedArea" class="cbm-fluid-wrapper">
+
 {{-- ════ MAN POWER & MAN HOURS ════ --}}
 <div id="sec-overview" class="cbm-section" style="scroll-margin-top: 8.125rem;"></div>
+
+{{-- ════ EXECUTIVE SUMMARY & ACTION PLAN ════ --}}
+@if(!empty($executiveInsights))
+<div class="cbm-insight-box">
+    <div class="cbm-insight-header">
+        <div>
+            <div class="cbm-insight-title">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:1.35rem;height:1.35rem;color:#3b82f6;">
+                    <path d="M12 .75a8.25 8.25 0 00-4.135 15.39c.686.398 1.115 1.008 1.134 1.623a.75.75 0 00.75.737h4.5a.75.75 0 00.75-.737c.019-.615.448-1.225 1.134-1.623A8.25 8.25 0 0012 .75zM9 19.5a.75.75 0 01.75-.75h4.5a.75.75 0 010 1.5h-4.5A.75.75 0 019 19.5zm.75 2.25a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5z"/>
+                </svg>
+                <span>Daily Summary</span>
+            </div>
+            <div class="cbm-insight-sub">
+                {{ $executiveInsights['headline'] }}
+            </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:.5rem;">
+            <div class="cbm-insight-badge {{ $executiveInsights['status_badge_class'] }}">
+                <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:{{ $executiveInsights['status_color'] }};box-shadow:0 0 8px {{ $executiveInsights['status_color'] }};"></span>
+                {{ $executiveInsights['status_label'] }}
+            </div>
+        </div>
+    </div>
+
+    <div class="cbm-insight-grid">
+        {{-- Column 1: Workload & Performance --}}
+        <div class="cbm-insight-col">
+            <div class="cbm-insight-col-title" style="color:var(--cbm-blue);">
+                <span>Performance</span>
+            </div>
+            <div class="cbm-insight-list">
+                @foreach($executiveInsights['observations'] as $obs)
+                    <div class="cbm-insight-list-item"><div>{!! $obs !!}</div></div>
+                @endforeach
+            </div>
+        </div>
+
+        {{-- Column 2: Bottlenecks & Holding Items (Lavender Accent) --}}
+        <div class="cbm-insight-col cbm-insight-col-lavender">
+            <div class="cbm-insight-col-title" style="color:var(--cbm-lavender-text);">
+                <span>Holding Items</span>
+            </div>
+            <div class="cbm-insight-list">
+                @foreach($executiveInsights['bottlenecks'] as $bot)
+                    <div class="cbm-insight-list-item"><div>{!! $bot !!}</div></div>
+                @endforeach
+            </div>
+        </div>
+
+        {{-- Column 3: Operational Shift Actions --}}
+        <div class="cbm-insight-col">
+            <div class="cbm-insight-col-title" style="color:var(--cbm-status-success-text);">
+                <span>Follow-up</span>
+            </div>
+            <div>
+                @forelse($executiveInsights['recommendations'] as $rec)
+                    <div class="cbm-rec-card" style="border-left: 3px solid {{ $rec['tone'] }};">
+                        <div class="cbm-rec-header">
+                            <span style="font-weight:700;font-size:.78rem;color:var(--cbm-text);">{{ $rec['title'] }}</span>
+                            <span class="cbm-rec-badge" style="background:rgba(255,255,255,.08);color:{{ $rec['tone'] }};border:1px solid {{ $rec['tone'] }}33;">{{ $rec['badge'] }}</span>
+                        </div>
+                        <p style="font-size:.73rem;color:var(--cbm-text-muted);margin:0;line-height:1.4;">{{ $rec['description'] }}</p>
+                    </div>
+                @empty
+                    <p style="font-size:.78rem;color:var(--cbm-text-muted);margin:0;line-height:1.5;">Tidak ada follow-up.</p>
+                @endforelse
+            </div>
+        </div>
+    </div>
+</div>
+@endif
 
 @if(!empty($stats['recurring_ns']) && count($stats['recurring_ns']) > 0)
 {{-- ════ SECTION: RECURRING NO SPARE (WARNING) ════ --}}
@@ -97,7 +265,7 @@
 </div>
 <div style="background: rgba(239, 68, 68, 0.05); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 1rem; padding: 1.25rem; margin-bottom: 1.5rem; display: flex; flex-direction: column; gap: 1rem;">
     <div style="font-size: 0.8rem; color: #ef4444; font-weight: 600;">Terdapat NSRDI yang dirilis kembali namun sebelumnya berstatus NO SPARE dalam 30 hari terakhir.</div>
-    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem;">
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 1rem;">
         @foreach($stats['recurring_ns'] as $ns)
             <div style="background: var(--cbm-card-bg); border: 1px solid rgba(239,68,68,0.3); border-radius: 0.75rem; padding: 1rem; box-shadow: 0 4px 0.75rem rgba(0,0,0,0.05); border-left: 4px solid #ef4444;">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
@@ -106,8 +274,8 @@
                 </div>
                 <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-bottom: 0.75rem; line-height: 1.4;"><x-text-popup :text="$ns->description" /></div>
                 <div style="font-size: 0.7rem; color: var(--cbm-text); background: rgba(0,0,0,0.1); padding: 0.5rem; border-radius: 0.5rem;">
-                    <div style="margin-bottom: 0.25rem;"><strong>Status Lalu ({{ \Carbon\Carbon::parse($ns->past_ns_date)->format('d M') }}):</strong> <span style="color:#ef4444;">{{ $ns->past_ns_reason }}</span></div>
-                    <div><strong>Rilis Sekarang:</strong> {{ \Carbon\Carbon::parse($ns->plan_date ?? $ns->report_date)->format('d M') }} ({{ $ns->status }})</div>
+                    <div style="margin-bottom: 0.25rem;"><strong>Previous Status ({{ \Carbon\Carbon::parse($ns->past_ns_date)->format('d M') }}):</strong> <span style="color:#ef4444;">{{ $ns->past_ns_reason }}</span></div>
+                    <div><strong>Current Release:</strong> {{ \Carbon\Carbon::parse($ns->plan_date ?? $ns->report_date)->format('d M') }} ({{ $ns->status }})</div>
                 </div>
             </div>
         @endforeach
@@ -116,69 +284,111 @@
 @endif
 
 <div class="cbm-kpi-row" style="margin-bottom: 1rem;">
-    <div class="cbm-kpi-card" style="background: linear-gradient(145deg, rgba(59,130,246,.06) 0%, rgba(99,102,241,.03) 100%);">
-        <div class="cbm-kpi-icon" style="background:linear-gradient(135deg,#3b82f6,#6366f1);box-shadow:0 6px 1rem rgba(59,130,246,.4);">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M4.5 6.375a4.125 4.125 0 118.25 0 4.125 4.125 0 01-8.25 0zM14.25 8.625a3.375 3.375 0 116.75 0 3.375 3.375 0 01-6.75 0zM1.5 19.125a7.125 7.125 0 0114.25 0v.003l-.001.119a.75.75 0 01-.363.63 13.067 13.067 0 01-6.761 1.873c-2.472 0-4.786-.684-6.76-1.873a.75.75 0 01-.364-.63l-.001-.122zM17.25 19.128l-.001.144a2.25 2.25 0 01-.233.96 10.088 10.088 0 005.06-1.01.75.75 0 00.42-.643 4.875 4.875 0 00-6.957-4.611 8.586 8.586 0 011.71 5.157v.003z" /></svg>
+    {{-- 1. DCI (Card Biru Bersih) --}}
+    <div class="cbm-kpi-card cbm-kpi-blue-hero">
+        <div class="cbm-kpi-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm13.36-1.814a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clip-rule="evenodd" /></svg>
         </div>
-        <div>
-            <div class="cbm-kpi-label">Man Power (PIC)</div>
-            <div class="cbm-kpi-value">{{ $stats['man_power'] ?? 0 }} <span style="font-size:.875rem;color:var(--cbm-text-muted);">org</span></div>
-            <div class="cbm-kpi-sub">Teknisi / PIC {{ $scope->stations ? 'di station Anda' : 'aktif' }}</div>
-        </div>
-    </div>
-    <div class="cbm-kpi-card" style="background: linear-gradient(145deg, rgba(168,85,247,.06) 0%, rgba(236,72,153,.03) 100%);">
-        <div class="cbm-kpi-icon" style="background:linear-gradient(135deg,#a855f7,#ec4899);box-shadow:0 6px 1rem rgba(168,85,247,.4);">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z" clip-rule="evenodd" /></svg>
-        </div>
-        <div>
-            <div class="cbm-kpi-label">Man Hours (WO)</div>
-            <div class="cbm-kpi-value">{{ $stats['man_hours'] ?? 0 }} <span style="font-size:.875rem;color:var(--cbm-text-muted);">jam</span></div>
-            <div class="cbm-kpi-sub">Estimasi man hour WO &middot; {{ $periodNow }}</div>
-        </div>
-    </div>
-    <div class="cbm-kpi-card" style="background: linear-gradient(145deg, rgba(34,197,94,.06) 0%, rgba(16,185,129,.03) 100%);">
-        <div class="cbm-kpi-icon" style="background:linear-gradient(135deg,#22c55e,#10b981);box-shadow:0 6px 1rem rgba(34,197,94,.4);">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2.25 13.5a8.25 8.25 0 018.25-8.25.75.75 0 01.75.75v6.75H18a.75.75 0 01.75.75 8.25 8.25 0 01-16.5 0z" clip-rule="evenodd"/><path fill-rule="evenodd" d="M12.75 3a.75.75 0 01.75-.75 8.25 8.25 0 018.25 8.25.75.75 0 01-.75.75h-7.5a.75.75 0 01-.75-.75V3z" clip-rule="evenodd"/></svg>
-        </div>
-        <div>
-            <div class="cbm-kpi-label">DJA Close Rate</div>
-            <div class="cbm-kpi-value">{{ $djaCloseRate }}<span style="font-size:.875rem;font-weight:600;color:var(--cbm-text-muted);">%</span></div>
-            <div class="cbm-kpi-sub">Laporan selesai</div>
-        </div>
-    </div>
-    <div class="cbm-kpi-card" style="background: linear-gradient(145deg, rgba(251,146,60,.06) 0%, rgba(245,158,11,.03) 100%);">
-        <div class="cbm-kpi-icon" style="background:linear-gradient(135deg,#fb923c,#f59e0b);box-shadow:0 6px 1rem rgba(251,146,60,.4);">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm-1.72 6.97a.75.75 0 10-1.06 1.06L10.94 12l-1.72 1.72a.75.75 0 101.06 1.06L12 13.06l1.72 1.72a.75.75 0 101.06-1.06L13.06 12l1.72-1.72a.75.75 0 10-1.06-1.06L12 10.94l-1.72-1.72z" clip-rule="evenodd"/></svg>
-        </div>
-        <div>
-            <div class="cbm-kpi-label">Unplanned Close Rate</div>
-            <div class="cbm-kpi-value">{{ $unplannedRate }}<span style="font-size:.875rem;font-weight:600;color:var(--cbm-text-muted);">%</span></div>
-            <div class="cbm-kpi-sub">Unplanned task selesai</div>
-        </div>
-    </div>
-    <div class="cbm-kpi-card" style="background: linear-gradient(145deg, rgba(6,182,212,.06) 0%, rgba(14,165,233,.03) 100%);">
-        <div class="cbm-kpi-icon" style="background:linear-gradient(135deg,#06b6d4,#0ea5e9);box-shadow:0 6px 1rem rgba(6,182,212,.4);">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M9 4.5a.75.75 0 01.721.544l.813 2.846a3.75 3.75 0 002.576 2.576l2.846.813a.75.75 0 010 1.442l-2.846.813a3.75 3.75 0 00-2.576 2.576l-.813 2.846a.75.75 0 01-1.442 0l-.813-2.846a3.75 3.75 0 00-2.576-2.576l-2.846-.813a.75.75 0 010-1.442l2.846-.813A3.75 3.75 0 007.466 7.89l.813-2.846A.75.75 0 019 4.5zM18 1.5a.75.75 0 01.728.568l.258 1.036c.236.94.97 1.674 1.91 1.91l1.036.258a.75.75 0 010 1.456l-1.036.258c-.94.236-1.674.97-1.91 1.91l-.258 1.036a.75.75 0 01-1.456 0l-.258-1.036a2.625 2.625 0 00-1.91-1.91l-1.036-.258a.75.75 0 010-1.456l1.036-.258a2.625 2.625 0 001.91-1.91l.258-1.036A.75.75 0 0118 1.5z" clip-rule="evenodd" /></svg>
-        </div>
-        <div>
-            <div class="cbm-kpi-label">DBI Production</div>
-            <div class="cbm-kpi-value">{{ $stats['dbi_count'] ?? 0 }} <span style="font-size:.875rem;color:var(--cbm-text-muted);">A/C</span></div>
-            <div class="cbm-kpi-sub">Daily Beautification Interior</div>
-        </div>
-    </div>
-    <div class="cbm-kpi-card" style="background: linear-gradient(145deg, rgba(20,184,166,.06) 0%, rgba(59,130,246,.03) 100%);">
-        <div class="cbm-kpi-icon" style="background:linear-gradient(135deg,#14b8a6,#3b82f6);box-shadow:0 6px 1rem rgba(20,184,166,.4);">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M3.478 2.405a.75.75 0 00-.926.94l2.432 7.905H13.5a.75.75 0 010 1.5H4.984l-2.432 7.905a.75.75 0 00.926.94 60.519 60.519 0 0018.445-8.986.75.75 0 000-1.218A60.517 60.517 0 003.478 2.405z"/></svg>
-        </div>
-        <div>
-            <div class="cbm-kpi-label">A/C Movement &amp; Stretcher</div>
-            <div class="cbm-kpi-value">{{ $stats['capacity_summary']['ron_count'] ?? 0 }} <span style="font-size:.875rem;color:var(--cbm-text-muted);">RON</span></div>
-            <div class="cbm-kpi-sub">
-                <a href="{{ route('modules.ac-movement') }}" wire:navigate style="color:inherit;text-decoration:none;">{{ $stats['capacity_summary']['standby_count'] ?? 0 }} Standby</a>
-                @if(!empty($stats['capacity_summary']['stretcher_requested']) || !empty($stats['capacity_summary']['stretcher_in_use']))
-                    &middot; <a href="{{ route('modules.stretcher.index') }}" wire:navigate style="color:#0ea5e9;font-weight:700;text-decoration:none;">🩺 {{ ($stats['capacity_summary']['stretcher_requested'] ?? 0) + ($stats['capacity_summary']['stretcher_in_use'] ?? 0) }} Stretcher</a>
+        <div style="flex:1;min-width:0;">
+            <div class="cbm-kpi-label">DCI Production</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
+                <div class="cbm-kpi-value" style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
+                    {{ $acData['dci_total'] ?? 0 }} <span style="font-size:.82rem;">A/C</span>
+                    <span class="cbm-hero-pill">{{ $acData['dci_close_rate'] ?? 0 }}%</span>
+                </div>
+                @if(!empty($advancedAnalytics['sparklines']['ac']))
+                    {!! $renderSpark($advancedAnalytics['sparklines']['ac'], '#FFFFFF') !!}
                 @endif
             </div>
+            <div class="cbm-kpi-sub">{{ $acData['dci_closed'] ?? 0 }} Closed @if($numDays > 1) &middot; Avg {{ round(($acData['dci_closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
+        </div>
+    </div>
+
+    {{-- 2. DCE (Card Hijau Lime Bersih) --}}
+    <div class="cbm-kpi-card cbm-kpi-lime-hero">
+        <div class="cbm-kpi-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12.516 2.17a.75.75 0 00-1.032 0 11.209 11.209 0 01-7.877 3.08.75.75 0 00-.722.515A12.74 12.74 0 002.25 9.75c0 5.942 4.064 10.933 9.563 12.348a.749.749 0 00.374 0c5.499-1.415 9.563-6.406 9.563-12.348 0-1.39-.223-2.73-.635-3.985a.75.75 0 00-.722-.516l-.143.001c-2.996 0-5.717-1.17-7.734-3.08zm3.094 8.016a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clip-rule="evenodd"/></svg>
+        </div>
+        <div style="flex:1;min-width:0;">
+            <div class="cbm-kpi-label">DCE Production</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
+                <div class="cbm-kpi-value" style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
+                    {{ $acData['dce_total'] ?? 0 }} <span style="font-size:.82rem;">A/C</span>
+                    <span class="cbm-hero-pill">{{ $acData['dce_close_rate'] ?? 0 }}%</span>
+                </div>
+                @if(!empty($advancedAnalytics['sparklines']['ac']))
+                    {!! $renderSpark($advancedAnalytics['sparklines']['ac'], '#17161B') !!}
+                @endif
+            </div>
+            <div class="cbm-kpi-sub">{{ $acData['dce_closed'] ?? 0 }} Closed @if($numDays > 1) &middot; Avg {{ round(($acData['dce_closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
+        </div>
+    </div>
+
+    {{-- 3. WO (Card Lavender Bersih) --}}
+    <div class="cbm-kpi-card cbm-kpi-lavender">
+        <div class="cbm-kpi-icon cbm-si-lavender">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z" clip-rule="evenodd"/></svg>
+        </div>
+        <div style="flex:1;min-width:0;">
+            <div class="cbm-kpi-label">WO Production</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
+                <div class="cbm-kpi-value">{{ number_format($pwWo['total'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-lavender-text);">tasks</span></div>
+                @if(!empty($advancedAnalytics['sparklines']['hours']))
+                    {!! $renderSpark($advancedAnalytics['sparklines']['hours'], '#5B7FFF') !!}
+                @endif
+            </div>
+            <div class="cbm-kpi-sub">{{ number_format($pwWo['closed'] ?? 0) }} Closed &middot; {{ $pwWo['rate'] ?? 0 }}% rate @if($numDays > 1) &middot; Avg {{ round(($pwWo['closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
+        </div>
+    </div>
+
+    {{-- 4. DMI (Card Netral) --}}
+    <div class="cbm-kpi-card cbm-kpi-amber">
+        <div class="cbm-kpi-icon cbm-si-orange">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd"/></svg>
+        </div>
+        <div style="flex:1;min-width:0;">
+            <div class="cbm-kpi-label">DMI Production</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
+                <div class="cbm-kpi-value">{{ number_format($pwDmi['total'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-text-muted);">tasks</span></div>
+                @if(!empty($advancedAnalytics['sparklines']['unplanned']))
+                    {!! $renderSpark($advancedAnalytics['sparklines']['unplanned'], '#FFB84D') !!}
+                @endif
+            </div>
+            <div class="cbm-kpi-sub">{{ number_format($pwDmi['closed'] ?? 0) }} Closed &middot; {{ $pwDmi['rate'] ?? 0 }}% rate @if($numDays > 1) &middot; Avg {{ round(($pwDmi['closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
+        </div>
+    </div>
+
+    {{-- 5. NSRDI (Card Netral) --}}
+    <div class="cbm-kpi-card cbm-kpi-emerald">
+        <div class="cbm-kpi-icon cbm-si-green">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M5.625 1.5c-1.036 0-1.875.84-1.875 1.875v17.25c0 1.035.84 1.875 1.875 1.875h12.75c1.035 0 1.875-.84 1.875-1.875V12.75A3.75 3.75 0 0016.5 9h-1.875a1.875 1.875 0 01-1.875-1.875V5.25A3.75 3.75 0 009 1.5H5.625zM7.5 15a.75.75 0 01.75-.75h7.5a.75.75 0 010 1.5h-7.5A.75.75 0 017.5 15zm.75 2.25a.75.75 0 000 1.5H12a.75.75 0 000-1.5H8.25z" clip-rule="evenodd" /><path d="M12.971 1.816A5.23 5.23 0 0114.25 5.25v1.875c0 .207.168.375.375.375H16.5a5.23 5.23 0 013.434 1.279 9.768 9.768 0 00-6.963-6.963z" /></svg>
+        </div>
+        <div style="flex:1;min-width:0;">
+            <div class="cbm-kpi-label">NSRDI Production</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
+                <div class="cbm-kpi-value">{{ number_format($pwNsrdi['total'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-text-muted);">tasks</span></div>
+                @if(!empty($advancedAnalytics['sparklines']['dja']))
+                    {!! $renderSpark($advancedAnalytics['sparklines']['dja'], '#3DDC97') !!}
+                @endif
+            </div>
+            <div class="cbm-kpi-sub">{{ number_format($pwNsrdi['closed'] ?? 0) }} Closed &middot; {{ $pwNsrdi['rate'] ?? 0 }}% rate @if($numDays > 1) &middot; Avg {{ round(($pwNsrdi['closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
+        </div>
+    </div>
+
+    {{-- 6. CML (Card Lavender Bersih) --}}
+    <div class="cbm-kpi-card cbm-kpi-lavender">
+        <div class="cbm-kpi-icon cbm-si-lavender">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm-1.72 6.97a.75.75 0 10-1.06 1.06L10.94 12l-1.72 1.72a.75.75 0 101.06 1.06L12 13.06l1.72 1.72a.75.75 0 101.06-1.06L13.06 12l1.72-1.72a.75.75 0 10-1.06-1.06L12 10.94l-1.72-1.72z" clip-rule="evenodd"/></svg>
+        </div>
+        <div style="flex:1;min-width:0;">
+            <div class="cbm-kpi-label">CML Defect</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
+                <div class="cbm-kpi-value">{{ number_format($cmlData['total'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-lavender-text);">reports</span></div>
+                @if(!empty($advancedAnalytics['sparklines']['dja']))
+                    {!! $renderSpark($advancedAnalytics['sparklines']['dja'], '#5B7FFF') !!}
+                @endif
+            </div>
+            <div class="cbm-kpi-sub">{{ number_format($cmlData['closed'] ?? 0) }} Closed &middot; {{ $cmlData['rate'] ?? 0 }}% rate @if($numDays > 1) &middot; Avg {{ round(($cmlData['closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
         </div>
     </div>
 </div>
@@ -186,144 +396,794 @@
 {{-- ════ SECTION: DJA & UNPLANNED ════ --}}
 <div id="sec-dja" class="cbm-section-title cbm-section" style="scroll-margin-top: 8.125rem;">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:0.875rem;height:0.875rem;"><path fill-rule="evenodd" d="M2 3.5A1.5 1.5 0 013.5 2h1.148a1.5 1.5 0 011.465 1.175l.716 3.223a1.5 1.5 0 01-1.052 1.767l-.933.267c-.41.117-.643.555-.48.95a11.542 11.542 0 006.254 6.254c.395.163.833-.07.95-.48l.267-.933a1.5 1.5 0 011.767-1.052l3.223.716A1.5 1.5 0 0118 16.352V17.5a1.5 1.5 0 01-1.5 1.5H15c-1.149 0-2.263-.15-3.326-.43A13.022 13.022 0 012.43 8.326 13.019 13.019 0 012 5V3.5z" clip-rule="evenodd"/></svg>
-    DJA & Unplanned
+    DJA &amp; Unplanned Operations
 </div>
 
-<div class="cbm-stats-grid">
-    {{-- DJA Total --}}
-    <div class="cbm-stat-card cbm-sc-blue">
+@php
+    $pw = $stats['planning_workload'] ?? [];
+    $pwWo = $pw['wo'] ?? [];
+    $pwDmi = $pw['dmi'] ?? [];
+    $pwNsrdi = $pw['nsrdi'] ?? [];
+    $pwDja = $pw['total_dja'] ?? ['deploy' => $djaTotal, 'closed' => $djaClosed, 'open' => $djaOpen, 'rate' => $djaCloseRate];
+    $pwUnp = $pw['total_unplanned'] ?? [
+        'total' => ($unplanned['wo_total'] ?? 0) + ($unplanned['dmi_total'] ?? 0) + ($unplanned['nsrdi_total'] ?? 0),
+        'closed' => ($unplanned['wo_closed'] ?? 0) + ($unplanned['dmi_closed'] ?? 0) + ($unplanned['nsrdi_closed'] ?? 0),
+        'open' => ($unplanned['wo_open'] ?? 0) + ($unplanned['dmi_open'] ?? 0) + ($unplanned['nsrdi_open'] ?? 0),
+        'rate' => $unplanned['all_rate'] ?? 0,
+    ];
+    $pwCons = $pw['total_consolidated'] ?? [
+        'total' => ($pwDja['deploy'] ?? 0) + ($pwUnp['total'] ?? 0),
+        'closed' => ($pwDja['closed'] ?? 0) + ($pwUnp['closed'] ?? 0),
+        'open' => ($pwDja['open'] ?? 0) + ($pwUnp['open'] ?? 0),
+        'rate' => (($pwDja['deploy'] ?? 0) + ($pwUnp['total'] ?? 0)) > 0 ? round(((($pwDja['closed'] ?? 0) + ($pwUnp['closed'] ?? 0)) / (($pwDja['deploy'] ?? 0) + ($pwUnp['total'] ?? 0))) * 100) : 0,
+    ];
+@endphp
+
+<div class="cbm-stats-grid" style="margin-bottom: 1.25rem;">
+    {{-- Card 1: DJA Workload --}}
+    <div class="cbm-stat-card cbm-sc-blue-card">
         <div class="cbm-stat-top">
-            <div class="cbm-stat-label">Total Laporan DJA</div>
-            <div class="cbm-stat-icon cbm-si-blue">
+            <div class="cbm-stat-label">Total DJA</div>
+            <div class="cbm-stat-icon">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M5.625 1.5c-1.036 0-1.875.84-1.875 1.875v17.25c0 1.035.84 1.875 1.875 1.875h12.75c1.035 0 1.875-.84 1.875-1.875V12.75A3.75 3.75 0 0016.5 9h-1.875a1.875 1.875 0 01-1.875-1.875V5.25A3.75 3.75 0 009 1.5H5.625z"/><path d="M12.971 1.816A5.23 5.23 0 0114.25 5.25v1.875c0 .207.168.375.375.375H16.5a5.23 5.23 0 013.434 1.279 9.768 9.768 0 00-6.963-6.963z"/></svg>
             </div>
         </div>
-        <div class="cbm-stat-value">{{ $djaTotal }}</div>
-        <div class="cbm-stat-sub-row">
-            <span class="cbm-stat-chip">WO: {{ $dja['wo_total'] ?? 0 }}</span>
-            <span class="cbm-stat-chip">DMI: {{ $dja['dmi_total'] ?? 0 }}</span>
-            <span class="cbm-stat-chip">NSRDI: {{ $dja['nsrdi_total'] ?? 0 }}</span>
+        <div class="cbm-stat-value">{{ $pwDja['deploy'] ?? 0 }}</div>
+        <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
+            <span class="cbm-stat-chip">WO: {{ $pwWo['dja_deploy'] ?? 0 }}</span>
+            <span class="cbm-stat-chip">DMI: {{ $pwDmi['dja_deploy'] ?? 0 }}</span>
+            <span class="cbm-stat-chip">NSRDI: {{ $pwNsrdi['dja_deploy'] ?? 0 }}</span>
         </div>
         <div class="cbm-progress-bar-wrap">
-            <div class="cbm-progress-label"><span>Close Rate</span><span>{{ $djaCloseRate }}%</span></div>
-            <div class="cbm-progress-track"><div class="cbm-progress-fill" style="width:{{ $djaCloseRate }}%;background:linear-gradient(90deg,#3b82f6,#6366f1);"></div></div>
+            <div class="cbm-progress-label">
+                <span>Closed: {{ $pwDja['closed'] ?? 0 }} | Open: {{ $pwDja['open'] ?? 0 }}</span>
+                <span style="font-weight:700; color:#FFFFFF;">{{ $pwDja['rate'] ?? 0 }}%</span>
+            </div>
+            <div class="cbm-progress-track">
+                <div class="cbm-progress-fill" style="width:{{ $pwDja['rate'] ?? 0 }}%;background:#FFFFFF;"></div>
+            </div>
         </div>
     </div>
 
-    {{-- DJA Closed --}}
-    <div class="cbm-stat-card cbm-sc-green">
+    {{-- Card 2: Unplanned Workload --}}
+    <div class="cbm-stat-card cbm-sc-lavender">
         <div class="cbm-stat-top">
-            <div class="cbm-stat-label">DJA Closed</div>
-            <div class="cbm-stat-icon cbm-si-green">
+            <div class="cbm-stat-label">Total Unplanned (Closed)</div>
+            <div class="cbm-stat-icon cbm-si-lavender">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm13.36-1.814a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clip-rule="evenodd"/></svg>
             </div>
         </div>
-        <div class="cbm-stat-value">{{ $djaClosed }}</div>
-        <div class="cbm-stat-sub-row">
-            <span class="cbm-stat-chip">WO: {{ $dja['wo_closed'] ?? 0 }}</span>
-            <span class="cbm-stat-chip">DMI: {{ $dja['dmi_closed'] ?? 0 }}</span>
-            <span class="cbm-stat-chip">NSRDI: {{ $dja['nsrdi_closed'] ?? 0 }}</span>
+        <div class="cbm-stat-value">{{ $pwUnp['total'] ?? 0 }}</div>
+        <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
+            <span class="cbm-stat-chip">WO: {{ $pwWo['unplanned_total'] ?? 0 }}</span>
+            <span class="cbm-stat-chip">DMI: {{ $pwDmi['unplanned_total'] ?? 0 }}</span>
+            <span class="cbm-stat-chip">NSRDI: {{ $pwNsrdi['unplanned_total'] ?? 0 }}</span>
         </div>
-    </div>
-
-    {{-- DJA Open --}}
-    <div class="cbm-stat-card cbm-sc-orange">
-        <div class="cbm-stat-top">
-            <div class="cbm-stat-label">DJA Open</div>
-            <div class="cbm-stat-icon cbm-si-orange">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z" clip-rule="evenodd"/></svg>
+        <div class="cbm-progress-bar-wrap">
+            <div class="cbm-progress-label">
+                <span>Unplanned Completed: {{ $pwUnp['total'] ?? 0 }}</span>
+                <span style="font-weight:700; color:#10b981;">100%</span>
+            </div>
+            <div class="cbm-progress-track">
+                <div class="cbm-progress-fill" style="width:{{ ($pwUnp['total'] ?? 0) > 0 ? 100 : 0 }}%;background:linear-gradient(90deg,#10b981,#059669);"></div>
             </div>
         </div>
-        <div class="cbm-stat-value">{{ $djaOpen }}</div>
-        <div class="cbm-stat-sub-row">
-            <span class="cbm-stat-chip">WO: {{ $dja['wo_open'] ?? 0 }}</span>
-            <span class="cbm-stat-chip">DMI: {{ $dja['dmi_open'] ?? 0 }}</span>
-            <span class="cbm-stat-chip">NSRDI: {{ $dja['nsrdi_open'] ?? 0 }}</span>
+    </div>
+
+    {{-- Card 3: Total Workload --}}
+    <div class="cbm-stat-card cbm-sc-teal">
+        <div class="cbm-stat-top">
+            <div class="cbm-stat-label">Total Workload</div>
+            <div class="cbm-stat-icon cbm-si-teal">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm13.36-1.814a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clip-rule="evenodd"/></svg>
+            </div>
+        </div>
+        <div class="cbm-stat-value">{{ $pwCons['total'] ?? 0 }}</div>
+        <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
+            <span class="cbm-stat-chip">WO: {{ $pwWo['total'] ?? 0 }}</span>
+            <span class="cbm-stat-chip">DMI: {{ $pwDmi['total'] ?? 0 }}</span>
+            <span class="cbm-stat-chip">NSRDI: {{ $pwNsrdi['total'] ?? 0 }}</span>
+        </div>
+        <div class="cbm-progress-bar-wrap">
+            <div class="cbm-progress-label">
+                <span>Closed: {{ $pwCons['closed'] ?? 0 }} | Open: {{ $pwCons['open'] ?? 0 }}</span>
+                <span style="font-weight:700; color:{{ ($pwCons['rate'] ?? 0) >= 80 ? '#10b981' : (($pwCons['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwCons['rate'] ?? 0 }}%</span>
+            </div>
+            <div class="cbm-progress-track">
+                <div class="cbm-progress-fill" style="width:{{ $pwCons['rate'] ?? 0 }}%;background:{{ ($pwCons['rate'] ?? 0) >= 80 ? 'linear-gradient(90deg,#10b981,#059669)' : (($pwCons['rate'] ?? 0) >= 50 ? 'linear-gradient(90deg,#f59e0b,#d97706)' : 'linear-gradient(90deg,#ef4444,#dc2626)') }};"></div>
+            </div>
         </div>
     </div>
 </div>
 
-{{-- Unplanned row --}}
-<div class="cbm-kpi-row" style="margin-bottom: 0.5rem;">
-    <div class="cbm-kpi-card">
-        <div class="cbm-kpi-icon" style="background:linear-gradient(135deg,#06b6d4,#0ea5e9);box-shadow:0 6px 1rem rgba(6,182,212,.4);">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" clip-rule="evenodd"/></svg>
-        </div>
+{{-- Workload Consolidation Matrix Table --}}
+<div class="cbm-bottom-table" style="margin-bottom: 1.25rem;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
         <div>
-            <div class="cbm-kpi-label">Unplanned WO</div>
-            <div class="cbm-kpi-value">{{ $unplanned['wo_total'] ?? 0 }}</div>
-            <div class="cbm-kpi-sub">Closed: {{ $unplanned['wo_closed'] ?? 0 }} | Open: {{ $unplanned['wo_open'] ?? 0 }}</div>
+            <div style="font-size:0.95rem;font-weight:800;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
+                <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:9999px;background:#3b82f6;"></span>
+                Workload Consolidation Matrix
+            </div>
+            <div style="font-size:0.75rem;color:var(--cbm-text-muted);margin-top:0.15rem;">DJA &amp; Unplanned workload consolidation per task</div>
+        </div>
+        <div style="display:flex;align-items:gap:0.5rem;font-size:0.75rem;">
+            <span class="cbm-stat-chip" style="background:rgba(59,130,246,0.15);color:#3b82f6;border-color:rgba(59,130,246,0.3);">DJA: {{ $pwDja['deploy'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="background:rgba(245,158,11,0.15);color:#f59e0b;border-color:rgba(245,158,11,0.3);">Unplanned: {{ $pwUnp['total'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="background:rgba(16,185,129,0.15);color:#10b981;border-color:rgba(16,185,129,0.3);">Total: {{ $pwCons['total'] ?? 0 }}</span>
         </div>
     </div>
-    <div class="cbm-kpi-card">
-        <div class="cbm-kpi-icon" style="background:linear-gradient(135deg,#f87171,#dc2626);box-shadow:0 6px 1rem rgba(248,113,113,.4);">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zm-1.72 6.97a.75.75 0 10-1.06 1.06L10.94 12l-1.72 1.72a.75.75 0 101.06 1.06L12 13.06l1.72 1.72a.75.75 0 101.06-1.06L13.06 12l1.72-1.72a.75.75 0 10-1.06-1.06L12 10.94l-1.72-1.72z" clip-rule="evenodd"/></svg>
-        </div>
-        <div>
-            <div class="cbm-kpi-label">Unplanned DMI</div>
-            <div class="cbm-kpi-value">{{ $unplanned['dmi_total'] ?? 0 }}</div>
-            <div class="cbm-kpi-sub">Closed: {{ $unplanned['dmi_closed'] ?? 0 }} | Open: {{ $unplanned['dmi_open'] ?? 0 }}</div>
-        </div>
-    </div>
-    <div class="cbm-kpi-card">
-        <div class="cbm-kpi-icon" style="background:linear-gradient(135deg,#6366f1,#8b5cf6);box-shadow:0 6px 1rem rgba(99,102,241,.4);">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M3 6a3 3 0 013-3h2.25a3 3 0 013 3v2.25a3 3 0 01-3 3H6a3 3 0 01-3-3V6zm9.75 0a3 3 0 013-3H18a3 3 0 013 3v2.25a3 3 0 01-3 3h-2.25a3 3 0 01-3-3V6zM3 15.75a3 3 0 013-3h2.25a3 3 0 013 3V18a3 3 0 01-3 3H6a3 3 0 01-3-3v-2.25zm9.75 0a3 3 0 013-3H18a3 3 0 013 3V18a3 3 0 01-3 3h-2.25a3 3 0 01-3-3v-2.25z" clip-rule="evenodd"/></svg>
-        </div>
-        <div>
-            <div class="cbm-kpi-label">Unplanned NSRDI</div>
-            <div class="cbm-kpi-value">{{ $unplanned['nsrdi_total'] ?? 0 }}</div>
-            <div class="cbm-kpi-sub">Closed: {{ $unplanned['nsrdi_closed'] ?? 0 }} | Open: {{ $unplanned['nsrdi_open'] ?? 0 }}</div>
-        </div>
+
+    <div class="cbm-table-scroll-fluid" style="overflow-x:auto;">
+        <table class="cbm-matrix-table" style="width:100%;border-collapse:separate;border-spacing:0;font-size:0.8rem;text-align:left;">
+            <thead>
+                <tr style="border-bottom:1px solid var(--cbm-card-border);color:var(--cbm-text-muted);font-size:0.7rem;text-transform:uppercase;letter-spacing:0.05em;">
+                    <th style="padding:0.75rem 0.875rem;font-weight:700;">Task</th>
+                    <th style="padding:0.75rem 0.875rem;font-weight:700;text-align:center;">DJA Deploy</th>
+                    <th style="padding:0.75rem 0.875rem;font-weight:700;text-align:center;">DJA Closed</th>
+                    <th style="padding:0.75rem 0.875rem;font-weight:700;text-align:center;">DJA Open</th>
+                    <th style="padding:0.75rem 0.875rem;font-weight:700;text-align:center;border-left:1px solid var(--cbm-card-border);">Unplanned</th>
+                    <th style="padding:0.75rem 0.875rem;font-weight:700;text-align:center;border-left:1px solid var(--cbm-card-border);background:var(--cbm-bg-subtle);">Total Workload</th>
+                    <th style="padding:0.75rem 0.875rem;font-weight:700;text-align:center;background:var(--cbm-bg-subtle);">Total Closed</th>
+                    <th style="padding:0.75rem 0.875rem;font-weight:700;text-align:center;background:var(--cbm-bg-subtle);">Total Open</th>
+                    <th style="padding:0.75rem 0.875rem;font-weight:700;text-align:right;">Close Rate</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{-- WO Row --}}
+                <tr class="cbm-row-hover" style="border-bottom:1px solid var(--cbm-divider);">
+                    <td style="padding:0.75rem 0.875rem;font-weight:700;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
+                        <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:2px;background:#3b82f6;"></span>
+                        WO
+                    </td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;">{{ $pwWo['dja_deploy'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#10b981;font-weight:600;">{{ $pwWo['dja_closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwWo['dja_open'] ?? 0) > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};font-weight:600;">{{ $pwWo['dja_open'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;border-left:1px solid var(--cbm-card-border);">{{ $pwWo['unplanned_total'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:800;color:#3b82f6;border-left:1px solid var(--cbm-card-border);background:rgba(59,130,246,0.04);">{{ $pwWo['total'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;background:rgba(59,130,246,0.04);">{{ $pwWo['closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwWo['dja_open'] ?? 0) > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};background:rgba(59,130,246,0.04);">{{ $pwWo['dja_open'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:right;">
+                        <div style="display:flex;align-items:center;justify-content:flex-end;gap:0.5rem;">
+                            <span style="font-weight:700;font-size:0.75rem;color:{{ ($pwWo['rate'] ?? 0) >= 80 ? '#10b981' : (($pwWo['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwWo['rate'] ?? 0 }}%</span>
+                            <div style="width:3.5rem;height:4px;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;">
+                                <div style="height:100%;width:{{ $pwWo['rate'] ?? 0 }}%;transition:width .5s cubic-bezier(.22,1,.36,1);background:{{ ($pwWo['rate'] ?? 0) >= 80 ? '#10b981' : (($pwWo['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};"></div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+
+                {{-- DMI Row --}}
+                <tr class="cbm-row-hover" style="border-bottom:1px solid var(--cbm-divider);">
+                    <td style="padding:0.75rem 0.875rem;font-weight:700;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
+                        <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:2px;background:#f59e0b;"></span>
+                        DMI
+                    </td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;">{{ $pwDmi['dja_deploy'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#10b981;font-weight:600;">{{ $pwDmi['dja_closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwDmi['dja_open'] ?? 0) > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};font-weight:600;">{{ $pwDmi['dja_open'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;border-left:1px solid var(--cbm-card-border);">{{ $pwDmi['unplanned_total'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:800;color:#f59e0b;border-left:1px solid var(--cbm-card-border);background:rgba(245,158,11,0.04);">{{ $pwDmi['total'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;background:rgba(245,158,11,0.04);">{{ $pwDmi['closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwDmi['dja_open'] ?? 0) > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};background:rgba(245,158,11,0.04);">{{ $pwDmi['dja_open'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:right;">
+                        <div style="display:flex;align-items:center;justify-content:flex-end;gap:0.5rem;">
+                            <span style="font-weight:700;font-size:0.75rem;color:{{ ($pwDmi['rate'] ?? 0) >= 80 ? '#10b981' : (($pwDmi['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwDmi['rate'] ?? 0 }}%</span>
+                            <div style="width:3.5rem;height:4px;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;">
+                                <div style="height:100%;width:{{ $pwDmi['rate'] ?? 0 }}%;transition:width .5s cubic-bezier(.22,1,.36,1);background:{{ ($pwDmi['rate'] ?? 0) >= 80 ? '#10b981' : (($pwDmi['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};"></div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+
+                {{-- NSRDI Row --}}
+                <tr class="cbm-row-hover" style="border-bottom:1px solid var(--cbm-card-border);">
+                    <td style="padding:0.75rem 0.875rem;font-weight:700;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
+                        <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:2px;background:#6366f1;"></span>
+                        NSRDI
+                    </td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;">{{ $pwNsrdi['dja_deploy'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#10b981;font-weight:600;">{{ $pwNsrdi['dja_closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwNsrdi['dja_open'] ?? 0) > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};font-weight:600;">{{ $pwNsrdi['dja_open'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;border-left:1px solid var(--cbm-card-border);">{{ $pwNsrdi['unplanned_total'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:800;color:#6366f1;border-left:1px solid var(--cbm-card-border);background:rgba(99,102,241,0.04);">{{ $pwNsrdi['total'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;background:rgba(99,102,241,0.04);">{{ $pwNsrdi['closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwNsrdi['dja_open'] ?? 0) > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};background:rgba(99,102,241,0.04);">{{ $pwNsrdi['dja_open'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:right;">
+                        <div style="display:flex;align-items:center;justify-content:flex-end;gap:0.5rem;">
+                            <span style="font-weight:700;font-size:0.75rem;color:{{ ($pwNsrdi['rate'] ?? 0) >= 80 ? '#10b981' : (($pwNsrdi['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwNsrdi['rate'] ?? 0 }}%</span>
+                            <div style="width:3.5rem;height:4px;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;">
+                                <div style="height:100%;width:{{ $pwNsrdi['rate'] ?? 0 }}%;transition:width .5s cubic-bezier(.22,1,.36,1);background:{{ ($pwNsrdi['rate'] ?? 0) >= 80 ? '#10b981' : (($pwNsrdi['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};"></div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+
+                {{-- TOTAL DJA Row --}}
+                <tr style="background:var(--cbm-bg-subtle);border-bottom:1px solid var(--cbm-card-border);font-weight:700;">
+                    <td style="padding:0.75rem 0.875rem;color:var(--cbm-text);font-weight:800;">
+                        TOTAL DJA
+                    </td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:800;color:#3b82f6;">{{ $pwDja['deploy'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#10b981;font-weight:700;">{{ $pwDja['closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};font-weight:700;">{{ $pwDja['open'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:var(--cbm-text-muted);border-left:1px solid var(--cbm-card-border);">
+                        -
+                    </td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:800;border-left:1px solid var(--cbm-card-border);">{{ $pwDja['deploy'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;">{{ $pwDja['closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">{{ $pwDja['open'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.75rem 0.875rem;text-align:right;">
+                        <span style="font-weight:800;color:{{ ($pwDja['rate'] ?? 0) >= 80 ? '#10b981' : (($pwDja['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwDja['rate'] ?? 0 }}%</span>
+                    </td>
+                </tr>
+
+                {{-- GRAND TOTAL --}}
+                <tr style="background:linear-gradient(90deg,rgba(59,130,246,0.06),rgba(16,185,129,0.06));font-weight:800;">
+                    <td style="padding:0.875rem;color:var(--cbm-text);font-size:0.85rem;">
+                        GRAND TOTAL
+                    </td>
+                    <td style="padding:0.875rem;text-align:center;color:#3b82f6;">{{ $pwDja['deploy'] ?? 0 }}</td>
+                    <td style="padding:0.875rem;text-align:center;color:#10b981;">{{ $pwDja['closed'] ?? 0 }}</td>
+                    <td style="padding:0.875rem;text-align:center;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};">{{ $pwDja['open'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.875rem;text-align:center;border-left:1px solid var(--cbm-card-border);color:#10b981;">{{ $pwUnp['total'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.875rem;text-align:center;border-left:1px solid var(--cbm-card-border);font-size:0.95rem;color:#10b981;">{{ $pwCons['total'] ?? 0 }}</td>
+                    <td style="padding:0.875rem;text-align:center;font-size:0.95rem;color:#10b981;">{{ $pwCons['closed'] ?? 0 }}</td>
+                    <td style="padding:0.875rem;text-align:center;font-size:0.95rem;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">{{ $pwDja['open'] ?? 0 }}</td>
+                    
+                    <td style="padding:0.875rem;text-align:right;">
+                        <span style="font-size:0.95rem;font-weight:800;color:{{ ($pwCons['rate'] ?? 0) >= 80 ? '#10b981' : (($pwCons['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwCons['rate'] ?? 0 }}%</span>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
     </div>
 </div>
 
-{{-- DJA Open Reasons & Stations Open + Top Defect / Problem --}}
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1rem;margin-bottom:1.25rem;">
-    {{-- Card 1: DJA Open Reasons & Stations Open --}}
+{{-- ════ DJA R01 CABIN ON-DUTY: NSRDI / WO / DMI ════ --}}
+@php
+    $r01Streams = ['NSRDI', 'WO', 'DMI'];
+@endphp
+<div x-data="{ activeStream: 'NSRDI' }" style="margin-bottom: 1.25rem;">
+    <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:0.75rem; flex-wrap:wrap;">
+        <div style="font-size:0.95rem; font-weight:800; color:var(--cbm-text);">DJA R01 Cabin On-Duty</div>
+        <div class="cbm-aoc-tabs" role="tablist" aria-label="Dokumen">
+            @foreach($r01Streams as $sk)
+                <button type="button" role="tab" @click="activeStream = '{{ $sk }}'" class="cbm-aoc-tab-btn" :class="{ 'active': activeStream === '{{ $sk }}' }" :aria-selected="activeStream === '{{ $sk }}'">{{ $sk }} ({{ $stats['aoc_workload']['streams'][$sk]['summary']['target_capacity'] ?? 0 }}/hari)</button>
+            @endforeach
+        </div>
+    </div>
+@foreach($r01Streams as $streamKey)
+<div x-show="activeStream === '{{ $streamKey }}'" x-cloak>
+@php
+    $streamUnit = $streamKey === 'NSRDI' ? 'A/C' : $streamKey;
+    $aocWl = $stats['aoc_workload']['streams'][$streamKey] ?? [];
+    $aocSummary = $aocWl['summary'] ?? ['target_capacity' => 54, 'deploy' => 0, 'closed' => 0, 'open' => 0, 'rate' => 0, 'cbm' => 0, 'painting' => 0];
+    $aocsList = $aocWl['aocs'] ?? [];
+@endphp
+<div x-data="{ activeAocTab: 'all' }" class="cbm-bottom-table" style="margin-bottom: 1.25rem;">
+    {{-- Card Header & Tabs --}}
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem; flex-wrap:wrap; gap:0.75rem;">
+        <div>
+            <div style="font-size:0.95rem; font-weight:800; color:var(--cbm-text); display:flex; align-items:center; gap:0.5rem;">
+                <span style="display:inline-block; width:0.5rem; height:0.5rem; border-radius:9999px; background:#6366f1;"></span>
+                DJA R01 Cabin On-Duty &middot; {{ $streamKey }}
+            </div>
+            <div style="font-size:0.75rem; color:var(--cbm-text-muted); margin-top:0.15rem;">
+                Kapasitas closed {{ $aocSummary['target_capacity'] }} per hari vs deploy dan closed per maskapai ({{ implode(', ', array_keys($aocsList)) }})
+            </div>
+        </div>
+
+        {{-- Tab Switcher --}}
+        <div class="cbm-aoc-tabs" role="tablist" aria-label="AOC">
+            @php
+                $aocTabOptions = array_merge(['all' => 'All AOC'], collect($aocsList)->mapWithKeys(fn ($a, $k) => [$k => $a['name'].' ('.$k.')'])->all());
+            @endphp
+            @foreach($aocTabOptions as $tabKey => $tabLabel)
+                <button type="button" role="tab" @click="activeAocTab = '{{ $tabKey }}'" class="cbm-aoc-tab-btn" :class="{ 'active': activeAocTab === '{{ $tabKey }}' }" :aria-selected="activeAocTab === '{{ $tabKey }}'">{{ $tabLabel }}</button>
+            @endforeach
+        </div>
+    </div>
+
+    {{-- TAB 1: ALL AOC SUMMARY --}}
+    <div x-show="activeAocTab === 'all'"
+         x-transition:enter="cbm-fade-enter"
+         x-transition:enter-start="cbm-fade-enter-start"
+         x-transition:enter-end="cbm-fade-enter-end"
+         x-cloak>
+        {{-- Mini KPI Cards Row --}}
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap:0.75rem; margin-bottom:1rem;">
+            <div style="background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); border-radius:0.5rem; padding:0.75rem 1rem;">
+                <div style="font-size:0.7rem; color:var(--cbm-text-muted); font-weight:600; text-transform:uppercase;">Target Capacity Group</div>
+                <div style="font-size:1.4rem; font-weight:800; color:#38bdf8; margin-top:0.2rem;">{{ $aocSummary['target_capacity'] }} <span style="font-size:0.75rem; font-weight:500; color:var(--cbm-text-muted);">{{ $streamUnit }} / hari</span></div>
+                <div style="font-size:0.68rem; color:var(--cbm-text-muted); margin-top:0.25rem;">{{ collect($aocWl['aocs'] ?? [])->map(fn ($a, $code) => $code.': '.($a['target_capacity'] ?? 0))->implode(' · ') }}</div>
+            </div>
+            <div style="background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); border-radius:0.5rem; padding:0.75rem 1rem;">
+                <div style="font-size:0.7rem; color:var(--cbm-text-muted); font-weight:600; text-transform:uppercase;">Total Actual Deployed</div>
+                <div style="font-size:1.4rem; font-weight:800; color:var(--cbm-text); margin-top:0.2rem;">{{ $aocSummary['deploy'] }} <span style="font-size:0.75rem; font-weight:500; color:var(--cbm-text-muted);">task</span></div>
+                <div style="font-size:0.68rem; color:var(--cbm-text-muted); margin-top:0.25rem;">CBM: {{ $aocSummary['cbm'] }} &middot; Painting: {{ $aocSummary['painting'] }}</div>
+            </div>
+            <div style="background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); border-radius:0.5rem; padding:0.75rem 1rem;">
+                <div style="font-size:0.7rem; color:var(--cbm-text-muted); font-weight:600; text-transform:uppercase;">Total Selesai (Closed)</div>
+                <div style="font-size:1.4rem; font-weight:800; color:#10b981; margin-top:0.2rem;">{{ $aocSummary['closed'] }} <span style="font-size:0.75rem; font-weight:500; color:var(--cbm-text-muted);">closed</span></div>
+                <div style="font-size:0.68rem; color:{{ $aocSummary['open'] > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }}; margin-top:0.25rem;">Sisa Open: {{ $aocSummary['open'] }} item</div>
+            </div>
+            <div style="background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); border-radius:0.5rem; padding:0.75rem 1rem;">
+                <div style="font-size:0.7rem; color:var(--cbm-text-muted); font-weight:600; text-transform:uppercase;">Close Rate</div>
+                <div style="font-size:1.4rem; font-weight:800; color:{{ $aocSummary['deploy'] == 0 ? 'var(--cbm-text)' : ($aocSummary['rate'] >= 95 ? '#10b981' : ($aocSummary['rate'] >= 80 ? '#f59e0b' : '#ef4444')) }}; margin-top:0.2rem;">{{ $aocSummary['deploy'] == 0 ? '-' : $aocSummary['rate'].'%' }}</div>
+                <div style="font-size:0.68rem; color:var(--cbm-text-muted); margin-top:0.25rem;">Closed dibagi deploy. Target &ge; 95%</div>
+            </div>
+        </div>
+
+        {{-- Comparative Table per Airline --}}
+        <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:separate; border-spacing:0; font-size:0.8rem; text-align:left;">
+                <thead>
+                    <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em; background:var(--cbm-bg-subtle);">
+                        <th style="padding:0.65rem 0.85rem; font-weight:700;">AOC / AIRLINE</th>
+                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center;">Target Capacity</th>
+                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center;">Deployed</th>
+                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center; color:#10b981;">Closed</th>
+                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center; color:#ef4444;">Open</th>
+                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center;">CBM</th>
+                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center;">Painting</th>
+                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center;">IRR (Flight)</th>
+                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:right;">Close Rate</th>
+                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center;">Status KPI</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($aocsList as $code => $aoc)
+                    <tr class="cbm-row-hover" style="border-bottom:1px solid var(--cbm-divider); cursor:pointer;" @click="activeAocTab = '{{ $code }}'" title="Klik untuk lihat detail station {{ $aoc['name'] }}">
+                        <td style="padding:0.65rem 0.85rem; font-weight:700; color:var(--cbm-text); display:flex; align-items:center; gap:0.5rem;">
+                            <span style="display:inline-block; width:0.65rem; height:0.65rem; border-radius:2px; background:{{ $aoc['color'] }};"></span>
+                            <span>{{ $aoc['name'] }}</span>
+                            <span style="font-size:0.7rem; font-weight:600; color:var(--cbm-text-muted);">({{ $code }})</span>
+                        </td>
+                        <td style="padding:0.65rem 0.85rem; text-align:center; font-weight:700; color:#38bdf8;">{{ $aoc['target_capacity'] }} {{ $streamUnit }}</td>
+                        <td style="padding:0.65rem 0.85rem; text-align:center; font-weight:700;">{{ $aoc['deploy'] }}</td>
+                        <td style="padding:0.65rem 0.85rem; text-align:center; color:#10b981; font-weight:600;">{{ $aoc['closed'] }}</td>
+                        <td style="padding:0.65rem 0.85rem; text-align:center; color:{{ $aoc['open'] > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }}; font-weight:600;">{{ $aoc['open'] }}</td>
+                        <td style="padding:0.65rem 0.85rem; text-align:center; font-weight:600;">{{ $aoc['cbm'] }}</td>
+                        <td style="padding:0.65rem 0.85rem; text-align:center; font-weight:600;">{{ $aoc['painting'] }}</td>
+                        <td style="padding:0.65rem 0.85rem; text-align:center; font-weight:600; color:{{ $aoc['irr'] > 0 ? '#38bdf8' : 'var(--cbm-text-muted)' }};">{{ $aoc['irr'] }}</td>
+                        <td style="padding:0.65rem 0.85rem; text-align:right;">
+                            <div style="display:flex; align-items:center; justify-content:flex-end; gap:0.5rem;">
+                                <span style="font-weight:700; font-size:0.78rem; color:{{ $aoc['rate'] >= 95 ? '#10b981' : ($aoc['rate'] >= 80 ? '#f59e0b' : '#ef4444') }};">{{ $aoc['rate'] }}%</span>
+                                <div style="width:3.5rem; height:4px; border-radius:9999px; background:var(--cbm-divider); overflow:hidden;">
+                                    <div style="height:100%; width:{{ $aoc['rate'] }}%; background:{{ $aoc['rate'] >= 95 ? '#10b981' : ($aoc['rate'] >= 80 ? '#f59e0b' : '#ef4444') }};"></div>
+                                </div>
+                            </div>
+                        </td>
+                        <td style="padding:0.65rem 0.85rem; text-align:center;">
+                            @if($aoc['rate'] >= 90)
+                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.3);">
+                                    ✓ HITS
+                                </span>
+                            @else
+                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(239,68,68,0.15); color:#ef4444; border:1px solid rgba(239,68,68,0.3);">
+                                    ✕ MISSES
+                                </span>
+                            @endif
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+                <tfoot>
+                    <tr style="background:var(--cbm-bg-subtle); border-top:1px solid var(--cbm-card-border); font-weight:800;">
+                        <td style="padding:0.75rem 0.85rem; color:var(--cbm-text);">TOTAL LION GROUP</td>
+                        <td style="padding:0.75rem 0.85rem; text-align:center; color:#38bdf8;">{{ $aocSummary['target_capacity'] }} {{ $streamUnit }}</td>
+                        <td style="padding:0.75rem 0.85rem; text-align:center;">{{ $aocSummary['deploy'] }}</td>
+                        <td style="padding:0.75rem 0.85rem; text-align:center; color:#10b981;">{{ $aocSummary['closed'] }}</td>
+                        <td style="padding:0.75rem 0.85rem; text-align:center; color:{{ $aocSummary['open'] > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};">{{ $aocSummary['open'] }}</td>
+                        <td style="padding:0.75rem 0.85rem; text-align:center;">{{ $aocSummary['cbm'] }}</td>
+                        <td style="padding:0.75rem 0.85rem; text-align:center;">{{ $aocSummary['painting'] }}</td>
+                        <td style="padding:0.75rem 0.85rem; text-align:center; color:#38bdf8;">-</td>
+                        <td style="padding:0.75rem 0.85rem; text-align:right;">
+                            <span style="font-size:0.85rem; font-weight:800; color:{{ $aocSummary['rate'] >= 95 ? '#10b981' : ($aocSummary['rate'] >= 80 ? '#f59e0b' : '#ef4444') }};">{{ $aocSummary['rate'] }}%</span>
+                        </td>
+                        <td style="padding:0.75rem 0.85rem; text-align:center;">
+                            @if($aocSummary['rate'] >= 90)
+                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(16,185,129,0.15); color:#10b981;">HITS</span>
+                            @else
+                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(239,68,68,0.15); color:#ef4444;">MISSES</span>
+                            @endif
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    {{-- INDIVIDUAL AIRLINE TABS (JT, ID, IU, IW, SL, OD) --}}
+    @foreach(array_keys($aocsList) as $tabCode)
+    @php
+        $currAoc = $aocsList[$tabCode] ?? null;
+    @endphp
+    @if($currAoc)
+    <div x-show="activeAocTab === '{{ $tabCode }}'"
+         x-transition:enter="cbm-fade-enter"
+         x-transition:enter-start="cbm-fade-enter-start"
+         x-transition:enter-end="cbm-fade-enter-end"
+         x-cloak>
+        {{-- Banner Overview --}}
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem; background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); border-left:4px solid {{ $currAoc['color'] }}; border-radius:0.5rem; padding:0.75rem 1rem; margin-bottom:1rem;">
+            <div style="display:flex; align-items:center; gap:0.75rem;">
+                <span style="display:inline-flex; align-items:center; justify-content:center; width:2.25rem; height:2.25rem; border-radius:0.5rem; background:{{ $currAoc['color'] }}20; color:{{ $currAoc['color'] }}; font-weight:800; font-size:0.95rem;">
+                    {{ $tabCode }}
+                </span>
+                <div>
+                    <div style="font-size:0.95rem; font-weight:800; color:var(--cbm-text);">{{ $currAoc['name'] }}</div>
+                    <div style="font-size:0.72rem; color:var(--cbm-text-muted);">
+                        Daily Target Capacity: <strong style="color:#38bdf8;">{{ $currAoc['target_capacity'] }} {{ $streamUnit }}</strong> &middot; CBM: <strong>{{ $currAoc['cbm'] }}</strong> &middot; Painting: <strong>{{ $currAoc['painting'] }}</strong>
+                    </div>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                <span class="cbm-stat-chip" style="background:rgba(59,130,246,0.15); color:#3b82f6;">Deploy: {{ $currAoc['deploy'] }}</span>
+                <span class="cbm-stat-chip" style="background:rgba(16,185,129,0.15); color:#10b981;">Closed: {{ $currAoc['closed'] }}</span>
+                <span class="cbm-stat-chip" style="background:rgba(245,158,11,0.15); color:#f59e0b;">Open: {{ $currAoc['open'] }}</span>
+                <span class="cbm-stat-chip" style="background:rgba(99,102,241,0.15); color:#6366f1; font-weight:700;">Close Rate: {{ $currAoc['rate'] }}%</span>
+                @if($currAoc['irr'] > 0)
+                    <span class="cbm-stat-chip" style="background:rgba(56,189,248,0.15); color:#38bdf8;" title="Irregularities / flight cancellation (tidak dihitung penalti)">IRR: {{ $currAoc['irr'] }}</span>
+                @endif
+            </div>
+        </div>
+
+        {{-- 18 Stations Performance Table for this Airline --}}
+        <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:separate; border-spacing:0; font-size:0.75rem; text-align:left;">
+                <thead>
+                    <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); font-size:0.68rem; text-transform:uppercase; letter-spacing:0.05em; background:var(--cbm-bg-subtle);">
+                        <th style="padding:0.5rem 0.75rem; font-weight:700;">Station</th>
+                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center;">Target Capacity</th>
+                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center;">Deployed</th>
+                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center; color:#10b981;">Closed</th>
+                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center; color:#ef4444;">Open</th>
+                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center;">CBM</th>
+                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center;">Painting</th>
+                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center;">IRR</th>
+                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:right;">Close Rate</th>
+                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center;">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($currAoc['stations'] as $stnCode => $stn)
+                    @php
+                        $hasTarget = $stn['target'] > 0;
+                        $hasActivity = $stn['deploy'] > 0;
+                    @endphp
+                    <tr class="cbm-row-hover" style="border-bottom:1px solid var(--cbm-divider); {{ $hasTarget ? 'background:var(--cbm-bg-subtle);' : '' }}">
+                        <td style="padding:0.45rem 0.75rem; font-weight:700; color:var(--cbm-text);">
+                            <span style="display:inline-flex; align-items:center; gap:0.35rem;">
+                                <span style="display:inline-block; width:0.4rem; height:0.4rem; border-radius:1px; background:{{ $hasTarget ? $currAoc['color'] : 'var(--cbm-text-muted)' }};"></span>
+                                {{ $stnCode }}
+                                @if(!empty($stn['extra']))
+                                    <span style="font-size:0.6rem; font-weight:700; padding:0.05rem 0.3rem; border-radius:3px; background:rgba(56,189,248,0.15); color:#38bdf8;" title="Station di luar 18 station kapasitas">EXTRA</span>
+                                @endif
+                            </span>
+                        </td>
+                        <td style="padding:0.45rem 0.75rem; text-align:center; font-weight:{{ $hasTarget ? '800' : '500' }}; color:{{ $hasTarget ? '#38bdf8' : 'var(--cbm-text-muted)' }};">
+                            {{ $hasTarget ? $stn['target'].' '.$streamUnit : '-' }}
+                        </td>
+                        <td style="padding:0.45rem 0.75rem; text-align:center; font-weight:{{ $hasActivity ? '700' : '500' }};">
+                            {{ $stn['deploy'] ?: '-' }}
+                        </td>
+                        <td style="padding:0.45rem 0.75rem; text-align:center; font-weight:600; color:{{ $stn['closed'] > 0 ? '#10b981' : 'var(--cbm-text-muted)' }};">
+                            {{ $stn['closed'] ?: '-' }}
+                        </td>
+                        <td style="padding:0.45rem 0.75rem; text-align:center; font-weight:600; color:{{ $stn['open'] > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};">
+                            {{ $stn['open'] ?: '-' }}
+                        </td>
+                        <td style="padding:0.45rem 0.75rem; text-align:center; color:var(--cbm-text-muted);">
+                            {{ $stn['cbm'] ?: '-' }}
+                        </td>
+                        <td style="padding:0.45rem 0.75rem; text-align:center; color:var(--cbm-text-muted);">
+                            {{ $stn['painting'] ?: '-' }}
+                        </td>
+                        <td style="padding:0.45rem 0.75rem; text-align:center; color:{{ $stn['irr'] > 0 ? '#38bdf8' : 'var(--cbm-text-muted)' }};">
+                            {{ $stn['irr'] ?: '-' }}
+                        </td>
+                        <td style="padding:0.45rem 0.75rem; text-align:right;">
+                            @if($hasActivity)
+                                <span style="font-weight:700; color:{{ $stn['rate'] >= 95 ? '#10b981' : ($stn['rate'] >= 80 ? '#f59e0b' : '#ef4444') }};">{{ $stn['rate'] }}%</span>
+                            @else
+                                <span style="color:var(--cbm-text-muted); opacity:0.4;">-</span>
+                            @endif
+                        </td>
+                        <td style="padding:0.45rem 0.75rem; text-align:center;">
+                            @if(! $hasActivity && ! $hasTarget)
+                                <span style="font-size:0.65rem; color:var(--cbm-text-muted); opacity:0.5;">No Schedule</span>
+                            @elseif($hasActivity && $stn['rate'] >= 90)
+                                <span style="padding:0.1rem 0.35rem; border-radius:3px; font-size:0.65rem; font-weight:700; background:rgba(16,185,129,0.15); color:#10b981;">Optimal</span>
+                            @elseif($hasActivity && $stn['open'] > 0)
+                                <span style="padding:0.1rem 0.35rem; border-radius:3px; font-size:0.65rem; font-weight:700; background:rgba(245,158,11,0.15); color:#f59e0b;">Active</span>
+                            @elseif($hasTarget && ! $hasActivity)
+                                <span style="padding:0.1rem 0.35rem; border-radius:3px; font-size:0.65rem; font-weight:700; background:rgba(239,68,68,0.1); color:#f87171;">Pending</span>
+                            @else
+                                <span style="font-size:0.65rem; color:var(--cbm-text-muted);">-</span>
+                            @endif
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @endif
+    @endforeach
+</div>
+</div>
+@endforeach
+</div>
+
+{{-- ════ HEATMAP TABLE CHART: DJA NSRDI (30 HARI) ════ --}}
+@if(!empty($nsrdiHeatmap) && !empty($nsrdiHeatmap['dates']))
+<div class="cbm-bottom-table" style="margin-bottom: 1.25rem;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:0.75rem;">
+        <div>
+            <div style="font-size:0.95rem;font-weight:800;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
+                <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:9999px;background:#10b981;"></span>
+                DJA NSRDI Heatmap (30 Days)
+            </div>
+            <div style="font-size:0.75rem;color:var(--cbm-text-muted);margin-top:0.15rem;">
+                Station deploy distribution &middot; {{ $nsrdiHeatmap['startDate'] }} – {{ $nsrdiHeatmap['endDate'] }}
+            </div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+            {{-- Total Chip --}}
+            <span class="cbm-stat-chip" style="background:rgba(16,185,129,0.15);color:#10b981;border-color:rgba(16,185,129,0.3);font-weight:700;">
+                Total: {{ $nsrdiHeatmap['grandTotal'] }} Deployed
+            </span>
+
+            {{-- Legend Scale --}}
+            <div style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.7rem;color:var(--cbm-text-muted);background:var(--cbm-bg-subtle);padding:0.25rem 0.5rem;border-radius:0.5rem;border:1px solid var(--cbm-card-border);">
+                <span>Min</span>
+                <span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#dcfce7;border:1px solid rgba(0,0,0,0.1);" title="Min deploy"></span>
+                <span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#86efac;"></span>
+                <span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#22c55e;"></span>
+                <span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#15803d;"></span>
+                <span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#14532d;" title="Max deploy"></span>
+                <span>Max</span>
+            </div>
+        </div>
+    </div>
+
+    @php
+        $maxDeploy = max(1, $nsrdiHeatmap['maxDeploy'] ?? 1);
+        $getHeatColor = function(int $val, int $max) {
+            if ($val <= 0) {
+                return [
+                    'bg' => 'transparent',
+                    'color' => 'var(--cbm-text-sub)',
+                    'border' => 'transparent',
+                    'text' => '-',
+                ];
+            }
+            $ratio = $max > 1 ? pow($val / $max, 0.45) : 1.0;
+            // Interpolate from Light Green Almost White (220, 252, 231) to Dark Green (20, 83, 45)
+            $r = (int) round(220 - (200 * $ratio));
+            $g = (int) round(252 - (169 * $ratio));
+            $b = (int) round(231 - (186 * $ratio));
+            $textColor = $ratio > 0.45 ? '#ffffff' : '#064e3b';
+            $border = $ratio > 0.45 ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.08)';
+
+            return [
+                'bg' => "rgb({$r}, {$g}, {$b})",
+                'color' => $textColor,
+                'border' => $border,
+                'text' => (string) $val,
+            ];
+        };
+    @endphp
+
+    <div style="overflow-x:auto;max-width:100%;border:1px solid var(--cbm-card-border);border-radius:0.75rem;">
+        <table style="width:100%;border-collapse:separate;border-spacing:0;font-size:0.75rem;text-align:center;">
+            <thead>
+                <tr style="background:var(--cbm-bg-subtle);border-bottom:1px solid var(--cbm-card-border);color:var(--cbm-text-muted);font-size:0.68rem;">
+                    {{-- Sticky Station Header --}}
+                    <th style="padding:0.6rem 0.75rem;text-align:left;position:sticky;left:0;z-index:3;background:var(--cbm-card-bg);border-right:1px solid var(--cbm-card-border);min-width:5.5rem;font-weight:700;text-transform:uppercase;">
+                        Station
+                    </th>
+                    @foreach($nsrdiHeatmap['dates'] as $d)
+                        <th style="padding:0.4rem 0.2rem;min-width:2.35rem;width:2.35rem;font-weight:600;border-right:1px solid var(--cbm-divider);{{ $d['is_today'] ? 'background:rgba(59,130,246,0.1);color:#60a5fa;' : '' }}" title="{{ $d['label'] }}">
+                            <div style="font-size:0.58rem;text-transform:uppercase;opacity:0.75;">{{ $d['weekday'] }}</div>
+                            <div style="font-size:0.75rem;font-weight:700;">{{ $d['day'] }}</div>
+                        </th>
+                    @endforeach
+                    {{-- Sticky Total Header --}}
+                    <th style="padding:0.6rem 0.75rem;text-align:center;position:sticky;right:0;z-index:3;background:var(--cbm-card-bg);border-left:1px solid var(--cbm-card-border);min-width:4.5rem;font-weight:700;text-transform:uppercase;">
+                        Total
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($nsrdiHeatmap['stationTotals'] as $stn => $stnTotal)
+                <tr style="border-bottom:1px solid var(--cbm-divider);">
+                    {{-- Sticky Station Column --}}
+                    <td style="padding:0.45rem 0.75rem;text-align:left;position:sticky;left:0;z-index:2;background:var(--cbm-card-bg);border-right:1px solid var(--cbm-card-border);font-weight:800;color:var(--cbm-text);">
+                        <span style="display:inline-flex;align-items:center;gap:0.35rem;">
+                            <span style="display:inline-block;width:0.4rem;height:0.4rem;border-radius:1px;background:#10b981;"></span>
+                            {{ $stn }}
+                        </span>
+                    </td>
+
+                    {{-- 30 Date Cells --}}
+                    @foreach($nsrdiHeatmap['dates'] as $d)
+                        @php
+                            $val = $nsrdiHeatmap['matrix'][$stn][$d['raw']] ?? 0;
+                            $cell = $getHeatColor($val, $maxDeploy);
+                        @endphp
+                        <td style="padding:0.25rem 0.15rem;border-right:1px solid var(--cbm-divider);{{ $d['is_today'] ? 'background:rgba(59,130,246,0.04);' : '' }}">
+                            @if($val > 0)
+                                <div style="display:inline-flex;align-items:center;justify-content:center;width:1.95rem;height:1.75rem;border-radius:0.35rem;background:{{ $cell['bg'] }};color:{{ $cell['color'] }};border:1px solid {{ $cell['border'] }};font-weight:800;font-size:0.75rem;box-shadow:0 1px 2px rgba(0,0,0,0.08);cursor:default;"
+                                     title="Station {{ $stn }}: {{ $val }} deploy pada {{ $d['label'] }}">
+                                    {{ $val }}
+                                </div>
+                            @else
+                                <span style="display:inline-block;width:1.95rem;height:1.75rem;line-height:1.75rem;color:var(--cbm-text-sub);opacity:0.45;font-size:0.75rem;">-</span>
+                            @endif
+                        </td>
+                    @endforeach
+
+                    {{-- Sticky Station Total Column --}}
+                    <td style="padding:0.45rem 0.75rem;text-align:center;position:sticky;right:0;z-index:2;background:var(--cbm-card-bg);border-left:1px solid var(--cbm-card-border);font-weight:800;color:#10b981;font-size:0.8rem;">
+                        {{ $stnTotal }}
+                    </td>
+                </tr>
+                @empty
+                <tr>
+                    <td colspan="{{ count($nsrdiHeatmap['dates']) + 2 }}" style="padding:2rem;text-align:center;color:var(--cbm-text-muted);">
+                        Tidak ada data DJA NSRDI pada rentang 30 hari ini.
+                    </td>
+                </tr>
+                @endforelse
+            </tbody>
+            <tfoot>
+                <tr style="background:var(--cbm-bg-subtle);border-top:1px solid var(--cbm-card-border);font-weight:800;">
+                    {{-- Sticky Total Label --}}
+                    <td style="padding:0.6rem 0.75rem;text-align:left;position:sticky;left:0;z-index:2;background:var(--cbm-card-bg);border-right:1px solid var(--cbm-card-border);color:var(--cbm-text);font-weight:800;text-transform:uppercase;">
+                        TOTAL
+                    </td>
+
+                    {{-- Date Totals --}}
+                    @foreach($nsrdiHeatmap['dates'] as $d)
+                        @php
+                            $dTotal = $nsrdiHeatmap['dateTotals'][$d['raw']] ?? 0;
+                            $cell = $getHeatColor($dTotal, max(1, $nsrdiHeatmap['maxDeploy'] * 2));
+                        @endphp
+                        <td style="padding:0.35rem 0.15rem;border-right:1px solid var(--cbm-divider);{{ $d['is_today'] ? 'background:rgba(59,130,246,0.06);' : '' }}">
+                            @if($dTotal > 0)
+                                <div style="display:inline-flex;align-items:center;justify-content:center;width:1.95rem;height:1.75rem;border-radius:0.35rem;background:{{ $cell['bg'] }};color:{{ $cell['color'] }};border:1px solid {{ $cell['border'] }};font-weight:800;font-size:0.75rem;"
+                                     title="Total All Stations: {{ $dTotal }} deployed on {{ $d['label'] }}">
+                                    {{ $dTotal }}
+                                </div>
+                            @else
+                                <span style="display:inline-block;width:1.95rem;height:1.75rem;line-height:1.75rem;color:var(--cbm-text-sub);opacity:0.45;font-size:0.75rem;">-</span>
+                            @endif
+                        </td>
+                    @endforeach
+
+                    {{-- Sticky Grand Total --}}
+                    <td style="padding:0.6rem 0.75rem;text-align:center;position:sticky;right:0;z-index:2;background:var(--cbm-card-bg);border-left:1px solid var(--cbm-card-border);color:#10b981;font-size:0.9rem;font-weight:800;">
+                        {{ $nsrdiHeatmap['grandTotal'] }}
+                    </td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+@endif
+
+{{-- Open Codes & Reasons (WO & NSRDI Only) + Top Defect / Problem --}}
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 300px),1fr));gap:1rem;margin-bottom:1.25rem;">
+    {{-- Card 1: Open Codes & Reasons (WO & NSRDI Only - DMI Excluded) --}}
     <div class="cbm-table-card" style="padding:1.25rem;border-radius:1rem;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
-            <div style="font-size:0.875rem;font-weight:700;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
-                <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:9999px;background:#f59e0b;"></span>
-                DJA Open dengan Reason & Stations Open
+            <div>
+                <div style="font-size:0.875rem;font-weight:700;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
+                    <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:9999px;background:#f59e0b;"></span>
+                    Open Codes &amp; Reasons
+                </div>
+                <div style="font-size:0.7rem;color:var(--cbm-text-muted);margin-top:0.15rem;">Holding code frequencies</div>
             </div>
-            <span style="font-size:0.75rem;color:var(--cbm-text-muted);font-weight:600;">{{ $djaOpen }} Open</span>
+            <span style="font-size:0.75rem;font-weight:700;background:rgba(245,158,11,0.15);color:#d97706;padding:0.2rem 0.5rem;border-radius:9999px;">
+                {{ count($stats['open_details'] ?? []) }} Open
+            </span>
         </div>
         
-        <div style="margin-bottom:1rem;">
-            <div style="font-size:0.75rem;font-weight:600;color:var(--cbm-text-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.375rem;">Distribusi Alasan Open:</div>
+        {{-- Holding Codes Frequency Chips --}}
+        <div style="margin-bottom:0.875rem;">
+            <div style="font-size:0.7rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.375rem;">Holding Codes Frequency:</div>
             <div style="display:flex;flex-wrap:wrap;gap:0.375rem;">
-                @forelse($stats['dja_open_reasons'] ?? [] as $reason => $count)
-                    <span style="display:inline-flex;align-items:center;gap:0.375rem;padding:0.25rem 0.625rem;border-radius:9999px;background:rgba(245,158,11,0.1);color:#d97706;font-size:0.75rem;font-weight:600;border:1px solid rgba(245,158,11,0.2);">
-                        <span>{{ $reason }}</span>
+                @forelse($stats['open_codes'] ?? [] as $code => $count)
+                    <span style="display:inline-flex;align-items:center;gap:0.375rem;padding:0.25rem 0.625rem;border-radius:9999px;background:rgba(245,158,11,0.1);color:#d97706;font-size:0.75rem;font-weight:700;border:1px solid rgba(245,158,11,0.25);">
+                        <span>{{ $code }}</span>
                         <span style="background:rgba(245,158,11,0.25);padding:0.05rem 0.375rem;border-radius:9999px;font-size:0.7rem;">{{ $count }}</span>
                     </span>
                 @empty
-                    <span style="font-size:0.75rem;color:var(--cbm-text-muted);font-style:italic;">Semua DJA telah closed / tidak ada item open</span>
+                    <span style="font-size:0.75rem;color:var(--cbm-text-muted);font-style:italic;">All WO &amp; NSRDI tasks closed / No open items</span>
                 @endforelse
             </div>
         </div>
 
-        <div>
-            <div style="font-size:0.75rem;font-weight:600;color:var(--cbm-text-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.375rem;">Stations dengan DJA Open:</div>
+        {{-- Stations with Open Tasks --}}
+        <div style="margin-bottom:0.875rem;">
+            <div style="font-size:0.7rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.375rem;">Stations with Open Tasks:</div>
             <div style="display:flex;flex-wrap:wrap;gap:0.375rem;">
-                @forelse($stats['stations_dja_open'] ?? [] as $stn => $count)
+                @forelse($stats['open_stations_count'] ?? [] as $stn => $count)
                     <span style="display:inline-flex;align-items:center;gap:0.375rem;padding:0.25rem 0.625rem;border-radius:9999px;background:rgba(59,130,246,0.1);color:#2563eb;font-size:0.75rem;font-weight:700;border:1px solid rgba(59,130,246,0.2);">
                         <span>{{ $stn }}</span>
-                        <span style="background:rgba(59,130,246,0.2);padding:0.05rem 0.375rem;border-radius:9999px;font-size:0.7rem;">{{ $count }} task</span>
+                        <span style="background:rgba(59,130,246,0.2);padding:0.05rem 0.375rem;border-radius:9999px;font-size:0.7rem;">{{ $count }}</span>
                     </span>
                 @empty
-                    <span style="font-size:0.75rem;color:var(--cbm-text-muted);font-style:italic;">Tidak ada open task di station</span>
+                    <span style="font-size:0.75rem;color:var(--cbm-text-muted);font-style:italic;">No open tasks at stations</span>
                 @endforelse
             </div>
         </div>
+
+        {{-- Quick Items Table (Compact) --}}
+        @if(!empty($stats['open_details']))
+        <div>
+            <div style="font-size:0.7rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.375rem;">Open Items Detail:</div>
+            <div style="max-height:12rem;overflow-y:auto;border:1px solid var(--cbm-card-border);border-radius:0.5rem;">
+                <table style="width:100%;font-size:0.725rem;border-collapse:collapse;">
+                    <thead style="background:var(--cbm-bg-subtle);position:sticky;top:0;z-index:1;">
+                        <tr style="border-bottom:1px solid var(--cbm-card-border);color:var(--cbm-text-muted);text-align:left;">
+                            <th style="padding:0.35rem 0.5rem;">Type</th>
+                            <th style="padding:0.35rem 0.5rem;">Doc No</th>
+                            <th style="padding:0.35rem 0.5rem;">A/C</th>
+                            <th style="padding:0.35rem 0.5rem;">Sta</th>
+                            <th style="padding:0.35rem 0.5rem;">Code</th>
+                            <th style="padding:0.35rem 0.5rem;">Reason / Remarks</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($stats['open_details'] as $item)
+                        <tr style="border-bottom:1px solid var(--cbm-divider);">
+                            <td style="padding:0.35rem 0.5rem;">
+                                <span style="font-weight:700;font-size:0.65rem;padding:0.1rem 0.35rem;border-radius:3px;background:{{ $item['type'] === 'WO' ? 'rgba(59,130,246,0.15)' : 'rgba(99,102,241,0.15)' }};color:{{ $item['type'] === 'WO' ? '#3b82f6' : '#6366f1' }};">
+                                    {{ $item['type'] }}
+                                </span>
+                            </td>
+                            <td style="padding:0.35rem 0.5rem;font-weight:600;">{{ $item['doc_no'] }}</td>
+                            <td style="padding:0.35rem 0.5rem;color:var(--cbm-text-muted);">{{ $item['reg'] }}</td>
+                            <td style="padding:0.35rem 0.5rem;font-weight:700;">{{ $item['station'] }}</td>
+                            <td style="padding:0.35rem 0.5rem;">
+                                <span style="font-weight:700;color:#d97706;">{{ $item['code'] }}</span>
+                            </td>
+                            <td style="padding:0.35rem 0.5rem;color:var(--cbm-text-muted);max-width:12rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $item['reason'] }}">
+                                {{ $item['reason'] }}
+                            </td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        @endif
     </div>
 
-    {{-- Card 2: Top Defect / Problem (Pareto) --}}
+    {{-- Card 2: Top Defects (Pareto) --}}
     <div class="cbm-table-card" style="padding:1.25rem;border-radius:1rem;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
             <div style="font-size:0.875rem;font-weight:700;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
-                <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:9999px;background:#ec4899;"></span>
-                Top Defect / Problem (Pareto)
+                <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:9999px;background:#3b82f6;"></span>
+                Top Defects (Pareto)
             </div>
             <span style="font-size:0.75rem;color:var(--cbm-text-muted);font-weight:600;">Top 5 Categories</span>
         </div>
@@ -333,19 +1193,18 @@
                 <div>
                     <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.75rem;font-weight:600;margin-bottom:0.25rem;">
                         <span style="color:var(--cbm-text);">{{ $defect['category'] }}</span>
-                        <span style="color:var(--cbm-text-muted);">{{ $defect['count'] }} item ({{ $defect['pct'] }}%)</span>
+                        <span style="color:var(--cbm-text-muted);">{{ $defect['count'] }} items ({{ $defect['pct'] }}%)</span>
                     </div>
-                    <div style="height:0.375rem;border-radius:9999px;background:rgba(255,255,255,0.06);overflow:hidden;">
-                        <div style="height:100%;width:{{ $defect['pct'] }}%;border-radius:9999px;background:linear-gradient(90deg,#ec4899,#8b5cf6);"></div>
+                    <div style="height:0.375rem;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;">
+                        <div style="height:100%;width:{{ $defect['pct'] }}%;border-radius:9999px;background:linear-gradient(90deg,#3b82f6,#0ea5e9);"></div>
                     </div>
                 </div>
             @empty
-                <div style="font-size:0.75rem;color:var(--cbm-text-muted);font-style:italic;text-align:center;padding:1rem 0;">Belum ada data temuan defect pada periode ini</div>
+                <div style="font-size:0.75rem;color:var(--cbm-text-muted);font-style:italic;text-align:center;padding:1rem 0;">No defect findings recorded in this period</div>
             @endforelse
         </div>
     </div>
 </div>
-
 @if($has('cml') || $has('ict'))
 {{-- ════ SECTION: CML & ICT ════ --}}
 <div id="sec-cml-ict" class="cbm-section-title cbm-section" style="scroll-margin-top: 8.125rem;">
@@ -403,6 +1262,9 @@
     </div>
     @endif
 </div>
+@if($has('ict'))
+    @include('livewire.partials.dashboard-ict-summary')
+@endif
 @endif
 
 @if($has('ac'))
@@ -480,7 +1342,7 @@
     {{-- DCE --}}
     <div class="cbm-ac-card">
         <div class="cbm-ac-card-header">
-            <div class="cbm-ac-type-badge" style="background:rgba(168,85,247,.15);color:#a855f7;">
+            <div class="cbm-ac-type-badge" style="background:rgba(99,102,241,.15);color:#6366f1;">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:0.6875rem;height:0.6875rem;"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>
                 DCE
             </div>
@@ -586,11 +1448,300 @@
 
 @endif
 
+@include('livewire.partials.dashboard-operational-support')
+
 {{-- ════ CHARTS ROW 1: Station Charts ════ --}}
 <div id="sec-charts" class="cbm-section-title cbm-section" style="scroll-margin-top: 8.125rem;">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:0.875rem;height:0.875rem;"><path d="M15.98 1.804a1 1 0 00-1.96 0l-.24 1.192a1 1 0 01-.784.785l-1.192.24a1 1 0 000 1.962l1.192.24a1 1 0 01.785.785l.24 1.192a1 1 0 001.962 0l.24-1.192a1 1 0 01.785-.785l1.192-.24a1 1 0 000-1.962l-1.192-.24a1 1 0 01-.785-.785l-.24-1.192zM6.949 5.684a1 1 0 00-1.898 0l-.683 2.051a1 1 0 01-.633.633l-2.051.683a1 1 0 000 1.898l2.051.683a1 1 0 01.633.633l.683 2.051a1 1 0 001.898 0l.683-2.051a1 1 0 01.633-.633l2.051-.683a1 1 0 000-1.898l-2.051-.683a1 1 0 01-.633-.633L6.95 5.684z"/></svg>
-    Analitik & Grafik
+    Operational Analytics &amp; Trends
 </div>
+
+@if(!empty($advancedAnalytics))
+{{-- ════ ADVANCED OPERATIONAL ANALYTICS SUITE ════ --}}
+<div x-data="{ activeAdvTab: 'trends' }" style="margin-top: .5rem; margin-bottom: 2rem;">
+    {{-- Subtabs Header --}}
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.75rem; margin-bottom:.85rem;">
+        <div>
+            <div style="font-size:.9rem; font-weight:800; color:var(--cbm-text); display:flex; align-items:center; gap:.45rem;">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:1.15rem;height:1.15rem;color:var(--cbm-accent);"><path fill-rule="evenodd" d="M3 6a3 3 0 013-3h12a3 3 0 013 3v12a3 3 0 01-3 3H6a3 3 0 01-3-3V6zm4.5 9a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm7 0a1.5 1.5 0 100-3 1.5 1.5 0 000 3zm2.5-7.5a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0zm-7 0a1.5 1.5 0 11-3 0 1.5 1.5 0 013 0z" clip-rule="evenodd"/></svg>
+                <span>Operational Analytics</span>
+            </div>
+            <div style="font-size:.72rem; color:var(--cbm-text-muted);">
+                Ringkasan tren beban kerja, rasio penyelesaian per station, dan durasi pengerjaan.
+            </div>
+        </div>
+
+        {{-- Subtabs Bar --}}
+        <div class="cbm-subtabs-nav" style="margin-bottom:0;">
+            <button type="button" class="cbm-subtab-btn" :class="{ 'active': activeAdvTab === 'trends' }" @click="activeAdvTab = 'trends'; $nextTick(() => { window.cbmResizeAdvCharts && window.cbmResizeAdvCharts(); })">
+                Trends &amp; Distribution
+            </button>
+            <button type="button" class="cbm-subtab-btn" :class="{ 'active': activeAdvTab === 'risk' }" @click="activeAdvTab = 'risk'; $nextTick(() => { window.cbmResizeAdvCharts && window.cbmResizeAdvCharts(); })">
+                Risk &amp; Efficiency
+            </button>
+            <button type="button" class="cbm-subtab-btn" :class="{ 'active': activeAdvTab === 'timeline' }" @click="activeAdvTab = 'timeline'; $nextTick(() => { window.cbmResizeAdvCharts && window.cbmResizeAdvCharts(); })">
+                Matrix &amp; Timeline
+            </button>
+        </div>
+    </div>
+
+    {{-- SUBTAB 1: TRENDS & DISTRIBUTION --}}
+    <div x-show="activeAdvTab === 'trends'"
+         x-transition:enter="cbm-fade-enter"
+         x-transition:enter-start="cbm-fade-enter-start"
+         x-transition:enter-end="cbm-fade-enter-end"
+         x-cloak>
+        <div class="cbm-charts-row" style="margin-bottom:1rem;">
+            {{-- 2. 100% Stacked Bar Chart --}}
+            <div class="cbm-chart-card">
+                <div class="cbm-card-header">
+                    <div>
+                        <div class="cbm-card-title">Closed vs Open per Station</div>
+                        <div class="cbm-card-sub">Porsi task closed dan open per station</div>
+                    </div>
+                </div>
+                <div class="cbm-chart-container" wire:ignore wire:key="cbm-adv-bar100-{{ $period }}">
+                    <canvas id="adv-stacked-bar-100-chart" height="230"
+                        data-labels='@json($advancedAnalytics["stacked_bar_100"]["labels"] ?? [])'
+                        data-closed='@json($advancedAnalytics["stacked_bar_100"]["closed"] ?? [])'
+                        data-open='@json($advancedAnalytics["stacked_bar_100"]["open"] ?? [])'
+                        data-raw='@json($advancedAnalytics["stacked_bar_100"]["raw"] ?? [])'>
+                    </canvas>
+                </div>
+            </div>
+        </div>
+
+        {{-- 3. Stepped Area Chart --}}
+        <div class="cbm-chart-card" style="margin-bottom:1rem;">
+            <div class="cbm-card-header">
+                <div>
+                    <div class="cbm-card-title">Inbound vs Closed</div>
+                    <div class="cbm-card-sub">Akumulasi task masuk dan selesai dalam periode ini</div>
+                </div>
+            </div>
+            <div class="cbm-chart-container" wire:ignore wire:key="cbm-adv-step-{{ $period }}">
+                <canvas id="adv-stepped-area-chart" height="210"
+                    data-labels='@json($advancedAnalytics["stepped_area"]["labels"] ?? [])'
+                    data-inbound='@json($advancedAnalytics["stepped_area"]["inbound"] ?? [])'
+                    data-closed='@json($advancedAnalytics["stepped_area"]["closed"] ?? [])'>
+                </canvas>
+            </div>
+        </div>
+    </div>
+
+    {{-- SUBTAB 2: RISK & EFFICIENCY --}}
+    <div x-show="activeAdvTab === 'risk'"
+         x-transition:enter="cbm-fade-enter"
+         x-transition:enter-start="cbm-fade-enter-start"
+         x-transition:enter-end="cbm-fade-enter-end"
+         x-cloak>
+        <div class="cbm-charts-row" style="margin-bottom:1rem;">
+            {{-- 4. Bubble Chart --}}
+            <div class="cbm-chart-card">
+                <div class="cbm-card-header">
+                    <div>
+                        <div class="cbm-card-title">Workload vs Backlog Age</div>
+                        <div class="cbm-card-sub">Kanan = volume task tinggi, atas = WO Open sudah lama, besar = jumlah Open</div>
+                    </div>
+                </div>
+                <div class="cbm-chart-container" wire:ignore wire:key="cbm-adv-bubble-{{ $period }}">
+                    <canvas id="adv-bubble-chart" height="230"
+                        data-bubbles='@json($advancedAnalytics["bubble_chart"] ?? [])'>
+                    </canvas>
+                </div>
+            </div>
+
+            {{-- 5. KPI achievement (KPI Scorecard targets) --}}
+            <x-kd-styles />
+            @if(! empty($advancedAnalytics['kpi_chart']))
+                <x-kd-chart :config="$advancedAnalytics['kpi_chart']" height="16rem" />
+            @else
+                <div class="cbm-chart-card"><div class="cbm-card-title">KPI Achievement</div><div class="cbm-card-sub" style="margin-top:.5rem;">Belum ada data KPI untuk bulan ini.</div></div>
+            @endif
+        </div>
+
+        {{-- 6. Candlestick / Turnaround Box Range --}}
+        <div class="cbm-chart-card" style="margin-bottom:1rem;">
+            <div class="cbm-card-header">
+                <div>
+                    <div class="cbm-card-title">WO Man-Hours per Category</div>
+                    <div class="cbm-card-sub">Rentang jam kerja per kategori WO dalam periode ini: min, Q1, median, max</div>
+                </div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap:1rem; padding-top:.5rem;">
+                @if(empty($advancedAnalytics['candlestick']))<div class="cbm-card-sub">Belum ada WO dengan jam kerja pada periode ini.</div>@endif
+                @foreach($advancedAnalytics['candlestick'] as $c)
+                <div style="background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); border-radius:.75rem; padding:.85rem 1rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.5rem;">
+                        <span style="font-weight:700; font-size:.825rem; color:var(--cbm-text);">{{ $c['name'] }}</span>
+                        <span style="font-size:.72rem; color:var(--cbm-text-muted);">
+                            Median: <strong style="color:var(--cbm-accent);">{{ $c['median'] }} hrs</strong>
+                        </span>
+                    </div>
+                    @php
+                        $maxRange = max(4.0, max(array_column($advancedAnalytics['candlestick'], 'max') ?: [18]));
+                        $leftPct = min(95, round(($c['min'] / $maxRange) * 100, 1));
+                        $rightPct = min(98, round(($c['max'] / $maxRange) * 100, 1));
+                        $widthPct = max(3, $rightPct - $leftPct);
+                        $q1Pct = min(95, round(($c['q1'] / $maxRange) * 100, 1));
+                        $medPct = min(96, round(($c['median'] / $maxRange) * 100, 1));
+                        $boxWidthPct = max(4, $medPct - $q1Pct);
+                    @endphp
+                    <div style="position:relative; height:24px; display:flex; align-items:center; background:var(--cbm-divider); border-radius:4px; padding:0 4px; margin-bottom:.5rem;">
+                        <div style="position:absolute; left:{{ $leftPct }}%; width:{{ $widthPct }}%; height:2px; background:var(--cbm-text-muted); opacity:.45;"></div>
+                        <div style="position:absolute; left:{{ $leftPct }}%; height:10px; width:2px; background:var(--cbm-text-muted);"></div>
+                        <div style="position:absolute; left:{{ $rightPct }}%; height:10px; width:2px; background:var(--cbm-text-muted);"></div>
+                        <div style="position:absolute; left:{{ $q1Pct }}%; width:{{ $boxWidthPct }}%; height:14px; background:rgba(59,130,246,.35); border:1px solid #3b82f6; border-radius:2px;"></div>
+                        <div style="position:absolute; left:{{ $medPct }}%; height:18px; width:3px; background:#10b981; border-radius:1px; transform:translateX(-50%);"></div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:.675rem; color:var(--cbm-text-muted);">
+                        <span>Min: {{ $c['min'] }}h</span>
+                        <span>Q1: {{ $c['q1'] }}h</span>
+                        <span style="color:#10b981; font-weight:700;">Median: {{ $c['median'] }}h</span>
+                        <span>Max: {{ $c['max'] }}h</span>
+                    </div>
+                </div>
+                @endforeach
+            </div>
+        </div>
+    </div>
+
+    {{-- SUBTAB 3: MATRIX & TIMELINE --}}
+    <div x-show="activeAdvTab === 'timeline'"
+         x-transition:enter="cbm-fade-enter"
+         x-transition:enter-start="cbm-fade-enter-start"
+         x-transition:enter-end="cbm-fade-enter-end"
+         x-cloak>
+        <div class="cbm-charts-row" style="margin-bottom:1rem;">
+            {{-- 7. Heatmap --}}
+            <div class="cbm-chart-card">
+                <div class="cbm-card-header">
+                    <div>
+                        <div class="cbm-card-title">Cleaning Workload by Day &amp; Shift</div>
+                        <div class="cbm-card-sub">Beban relatif per hari dan shift; 100% = sel tersibuk dalam periode ini</div>
+                    </div>
+                </div>
+                @if(empty($advancedAnalytics['heatmap']['matrix']))<div class="cbm-card-sub" style="padding:.5rem 0;">Belum ada data cleaning pada periode ini.</div>@endif
+                <div class="cbm-heatmap-wrap">
+                    <table class="cbm-heatmap-table">
+                        <thead>
+                            <tr>
+                                <th style="text-align:left;min-width:70px;">Day</th>
+                                @foreach($advancedAnalytics['heatmap']['shifts'] as $shift)
+                                    <th>{{ $shift }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($advancedAnalytics['heatmap']['matrix'] as $day => $vals)
+                            <tr>
+                                <td class="header-col">{{ $day }}</td>
+                                @foreach($vals as $idx => $val)
+                                    @php
+                                        $alpha = round(0.12 + ($val / 100) * 0.78, 2);
+                                        $bg = $val >= 90 ? "rgba(239, 68, 68, {$alpha})" : ($val >= 75 ? "rgba(245, 158, 11, {$alpha})" : "rgba(59, 130, 246, {$alpha})");
+                                        $cellTxt = $val >= 75 ? "#ffffff" : "var(--cbm-text)";
+                                    @endphp
+                                    <td>
+                                        <div class="cbm-heatmap-cell" style="background: {{ $bg }}; color: {{ $cellTxt }};">
+                                            <span>{{ $val }}%</span>
+                                            <span style="font-size:.62rem;opacity:.8;font-weight:600;">Load</span>
+                                        </div>
+                                    </td>
+                                @endforeach
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {{-- 8. Annotated Timeline --}}
+            <div class="cbm-chart-card">
+                <div class="cbm-card-header">
+                    <div>
+                        <div class="cbm-card-title">Recent Events</div>
+                        <div class="cbm-card-sub">Kejadian operasional terbaru</div>
+                    </div>
+                </div>
+                <div class="cbm-timeline-wrap" style="padding-top:.5rem;">
+                    @if(empty($advancedAnalytics['annotated_timeline']))<div class="cbm-card-sub">Belum ada kejadian tercatat.</div>@endif
+                    @foreach($advancedAnalytics['annotated_timeline'] as $item)
+                    <div class="cbm-timeline-node">
+                        <div class="cbm-timeline-dot" style="background: {{ $item['status_tone'] }};"></div>
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:.35rem; flex-wrap:wrap; gap:.5rem;">
+                            <div style="display:flex; align-items:center; gap:.5rem;">
+                                <span style="font-family:monospace; font-weight:800; font-size:.78rem; padding:.15rem .45rem; border-radius:.35rem; background:var(--cbm-bg-subtle); border:1px solid var(--cbm-divider); color:var(--cbm-text);">{{ $item['time'] }}</span>
+                                <span style="font-weight:700; font-size:.825rem; color:var(--cbm-text);">{{ $item['title'] }}</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:.4rem;">
+                                <span style="font-size:.68rem; font-weight:700; padding:.15rem .45rem; border-radius:9999px; background:var(--cbm-bg-subtle); border:1px solid var(--cbm-divider); color:var(--cbm-text-muted);">{{ $item['category'] }}</span>
+                                <span style="font-size:.68rem; font-weight:800; padding:.15rem .45rem; border-radius:9999px; background:{{ $item['status_tone'] }}22; color:{{ $item['status_tone'] }}; border:1px solid {{ $item['status_tone'] }}44;">{{ $item['status'] }}</span>
+                            </div>
+                        </div>
+                        <div style="font-size:.73rem; color:var(--cbm-text-muted); line-height:1.45;">
+                            {{ $item['desc'] }}
+                        </div>
+                    </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+
+        {{-- 9. Table Chart Matrix (with Sparklines) --}}
+        <div class="cbm-chart-card" style="margin-bottom:1rem;">
+            <div class="cbm-card-header">
+                <div>
+                    <div class="cbm-card-title">Station Performance</div>
+                    <div class="cbm-card-sub">Perbandingan penyelesaian task dan tren 6 periode terakhir per station</div>
+                </div>
+                <span class="cbm-stat-chip" style="color:#10b981;">Station Matrix</span>
+            </div>
+            <div class="cbm-table-chart-wrap">
+                <table class="cbm-table-chart">
+                    <thead>
+                        <tr>
+                            <th>Station</th>
+                            <th>Total Tasks</th>
+                            <th>Closed</th>
+                            <th>Open</th>
+                            <th>Close Rate</th>
+                            <th style="min-width:110px;">6-Period Trend</th>
+                            <th>SLA Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($advancedAnalytics['table_chart'] as $row)
+                        <tr>
+                            <td><strong style="font-size:.875rem;color:var(--cbm-accent);">{{ $row['station'] }}</strong></td>
+                            <td>{{ $row['total'] }}</td>
+                            <td style="color:#10b981;font-weight:700;">{{ $row['closed'] }}</td>
+                            <td style="color:#ef4444;font-weight:700;">{{ $row['open'] }}</td>
+                            <td>
+                                <div style="display:flex; align-items:center; gap:.5rem;">
+                                    <div style="flex:1; height:6px; background:var(--cbm-divider); border-radius:3px; overflow:hidden; max-width:60px;">
+                                        <div style="width:{{ min(100, $row['rate']) }}%; height:100%; background:{{ $row['tone'] }}; border-radius:3px;"></div>
+                                    </div>
+                                    <span style="font-weight:700; color:{{ $row['tone'] }};">{{ $row['rate'] }}%</span>
+                                </div>
+                            </td>
+                            <td>
+                                {!! $renderSpark($row['spark'], $row['tone']) !!}
+                            </td>
+                            <td>
+                                <span style="font-size:.7rem; font-weight:800; padding:.2rem .5rem; border-radius:9999px; background:{{ $row['tone'] }}18; color:{{ $row['tone'] }}; border:1px solid {{ $row['tone'] }}33;">
+                                    {{ $row['status'] }}
+                                </span>
+                            </td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
 
 @php
     $period = $this->effectivePeriod();
@@ -620,25 +1771,53 @@
 @if($has('dja'))
 <div class="cbm-charts-row">
     {{-- Bar Chart: DJA per Station --}}
-    <div class="cbm-chart-card">
-        <div class="cbm-card-header">
+    <div class="cbm-chart-card" x-data="{
+        activeScope: 'dja',
+        activeType: 'all',
+        setScope(s) {
+            this.activeScope = s;
+            if (window.updateStationBarChart) window.updateStationBarChart(this.activeScope, this.activeType);
+        },
+        setType(t) {
+            this.activeType = t;
+            if (window.updateStationBarChart) window.updateStationBarChart(this.activeScope, this.activeType);
+        }
+    }">
+        <div class="cbm-card-header" style="flex-wrap:wrap;gap:0.75rem;">
             <div>
-                <div class="cbm-card-title">DJA per Station</div>
-                <div class="cbm-card-sub">WO, DMI, NSRDI per bandara &middot; {{ $periodNow }}</div>
+                <div class="cbm-card-title">DJA &amp; Unplanned by Station</div>
+                <div class="cbm-card-sub">Deploy, Closed &amp; Open per Station &middot; {{ $periodNow }}</div>
             </div>
-            <div class="cbm-legend">
-                <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#3b82f6;"></div>WO</div>
-                <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#f59e0b;"></div>DMI</div>
-                <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#a855f7;"></div>NSRDI</div>
+            
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                {{-- Scope Switcher --}}
+                <div class="cbm-subtabs-nav" style="margin-bottom:0;padding:0.2rem;gap:0.25rem;">
+                    <button type="button" class="cbm-subtab-btn" :class="{ 'active': activeScope === 'dja' }" @click="setScope('dja')">DJA</button>
+                    <button type="button" class="cbm-subtab-btn" :class="{ 'active': activeScope === 'consolidated' }" @click="setScope('consolidated')">DJA + Unplanned</button>
+                </div>
+
+                {{-- Type Filter --}}
+                <div class="cbm-subtabs-nav" style="margin-bottom:0;padding:0.2rem;gap:0.25rem;">
+                    <button type="button" class="cbm-subtab-btn" :class="{ 'active': activeType === 'all' }" @click="setType('all')">All</button>
+                    <button type="button" class="cbm-subtab-btn" :class="{ 'active': activeType === 'wo' }" @click="setType('wo')">WO</button>
+                    <button type="button" class="cbm-subtab-btn" :class="{ 'active': activeType === 'nsrdi' }" @click="setType('nsrdi')">NSRDI</button>
+                    <button type="button" class="cbm-subtab-btn" :class="{ 'active': activeType === 'dmi' }" @click="setType('dmi')">DMI</button>
+                </div>
+
+                {{-- Legend --}}
+                <div class="cbm-legend" style="margin-left:0.25rem;">
+                    <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#10b981;"></div>Closed</div>
+                    <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#f59e0b;"></div>Open</div>
+                </div>
             </div>
         </div>
+
         <div class="cbm-chart-container" wire:ignore wire:key="cbm-ig-1-{{ $period }}">
             <canvas id="cbm-bar-chart" height="210"
-                data-labels='@json($stationLabels)'
-                data-wo='@json($stationWo)'
-                data-dmi='@json($stationDmi)'
-                data-nsrdi='@json($stationNsrdi)'
-                data-details='@json($stationDetails)'>
+                data-stations='@json($stats['stations_list'] ?? [])'
+                data-grid='@json($stats['station_grid'] ?? [])'
+                data-scope="dja"
+                data-type="all">
             </canvas>
         </div>
     </div>
@@ -647,8 +1826,8 @@
     <div class="cbm-chart-card">
         <div class="cbm-card-header">
             <div>
-                <div class="cbm-card-title">Status Keseluruhan</div>
-                <div class="cbm-card-sub">DJA Closed, Open & Unplanned</div>
+                <div class="cbm-card-title">Overall Status</div>
+                <div class="cbm-card-sub">DJA Closed, Open &amp; Unplanned</div>
             </div>
         </div>
         <div class="cbm-donut-wrap" wire:ignore wire:key="cbm-ig-2-{{ $period }}">
@@ -691,12 +1870,12 @@
 
 {{-- Charts Row 2: Trend + AC per Station --}}
 <div class="cbm-charts-row">
-    {{-- Line Chart: 7 Hari Trend --}}
+    {{-- Line Chart: Trend --}}
     <div class="cbm-chart-card">
         <div class="cbm-card-header">
             <div>
-                <div class="cbm-card-title">Grafik Tren {{ count($trendLabels) }} {{ ['daily' => 'Hari', 'weekly' => 'Minggu', 'monthly' => 'Bulan'][$period] }}</div>
-                <div class="cbm-card-sub">{{ implode(', ', array_filter([$has('cml') ? 'CML' : null, 'DJA', 'Unplanned', $has('ac') ? 'AC' : null])) }}</div>
+                <div class="cbm-card-title">Trend Overview ({{ count($trendLabels) }} {{ ['daily' => 'Days', 'weekly' => 'Weeks', 'monthly' => 'Months'][$period] }})</div>
+                <div class="cbm-card-sub">{{ implode(', ', array_filter([$has('cml') ? 'CML' : null, 'DJA', 'Unplanned', $has('ac') ? 'Cleaning' : null])) }}</div>
             </div>
         </div>
         <div class="cbm-chart-container" wire:ignore wire:key="cbm-ig-3-{{ $period }}">
@@ -714,13 +1893,13 @@
     <div class="cbm-chart-card">
         <div class="cbm-card-header">
             <div>
-                <div class="cbm-card-title">Aircraft Cleaning per Station</div>
-                <div class="cbm-card-sub">GC, DCI, DCE, TC per bandara</div>
+                <div class="cbm-card-title">Aircraft Cleaning by Station</div>
+                <div class="cbm-card-sub">GC, DCI, DCE, TC per station</div>
             </div>
             <div class="cbm-legend">
                 <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#22c55e;"></div>GC</div>
                 <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#06b6d4;"></div>DCI</div>
-                <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#a855f7;"></div>DCE</div>
+                <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#6366f1;"></div>DCE</div>
                 <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#fb923c;"></div>TC</div>
             </div>
         </div>
@@ -746,7 +1925,7 @@
     <div class="cbm-chart-card">
         <div class="cbm-card-header">
             <div>
-                <div class="cbm-card-title">ICT per Maskapai ({{ $periodNow }})</div>
+                <div class="cbm-card-title">ICT by Airline ({{ $periodNow }})</div>
                 <div class="cbm-card-sub">{{ $targetDateFormatted }}: Open vs Closed</div>
             </div>
         </div>
@@ -766,8 +1945,8 @@
     <div class="cbm-chart-card">
         <div class="cbm-card-header">
             <div>
-                <div class="cbm-card-title">Komposisi Aircraft Cleaning</div>
-                <div class="cbm-card-sub">Proporsi tiap tipe cleaning &middot; {{ $periodNow }}</div>
+                <div class="cbm-card-title">Aircraft Cleaning Composition</div>
+                <div class="cbm-card-sub">Cleaning type distribution &middot; {{ $periodNow }}</div>
             </div>
         </div>
         <div class="cbm-donut-wrap" wire:ignore wire:key="cbm-ig-6-{{ $period }}" style="margin-top:.5rem;">
@@ -795,7 +1974,7 @@
                 <span class="cbm-dli-val">{{ $acData['dci_total'] ?? 0 }}</span>
             </div>
             <div class="cbm-donut-legend-item">
-                <span class="cbm-dli-left"><span class="cbm-dli-dot" style="background:#a855f7;"></span>Deep Cleaning Exterior</span>
+                <span class="cbm-dli-left"><span class="cbm-dli-dot" style="background:#6366f1;"></span>Deep Cleaning Exterior</span>
                 <span class="cbm-dli-val">{{ $acData['dce_total'] ?? 0 }}</span>
             </div>
             <div class="cbm-donut-legend-item">
@@ -815,8 +1994,8 @@
     <div class="cbm-chart-card">
         <div class="cbm-card-header">
             <div>
-                <div class="cbm-card-title">ICT Bulanan per Maskapai</div>
-                <div class="cbm-card-sub">Data bulan ini: Open vs Closed</div>
+                <div class="cbm-card-title">Monthly ICT by Airline</div>
+                <div class="cbm-card-sub">This month: Open vs Closed</div>
             </div>
         </div>
         <div class="cbm-chart-container" wire:ignore wire:key="cbm-ig-7-{{ $period }}">
@@ -832,15 +2011,15 @@
     <div class="cbm-chart-card">
         <div class="cbm-card-header">
             <div>
-                <div class="cbm-card-title">NSRDI Overdue (Open)</div>
+                <div class="cbm-card-title">Open NSRDI Overdue</div>
                 <div class="cbm-card-sub">
-                    Laporan NSRDI melewati due date
+                    NSRDI reports exceeding target due date
                     @if(!empty($stats['capacity_summary']['nsrdi_overdue_open']))
                         &middot; <span style="color:#ef4444;font-weight:700;">{{ $stats['capacity_summary']['nsrdi_overdue_open'] }} open</span>
                     @endif
                 </div>
             </div>
-            <a href="{{ route('modules.nsrdi-overdue') }}" wire:navigate style="font-size:.75rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Buka Modul →</a>
+            <a href="{{ route('modules.nsrdi-overdue') }}" wire:navigate style="font-size:.75rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Module →</a>
         </div>
         <div class="cbm-chart-container" wire:ignore wire:key="cbm-ig-8-{{ $period }}">
             <canvas id="nsrdi-overdue-chart" height="210"
@@ -862,21 +2041,24 @@
 <div class="cbm-bottom-table" style="margin-top: 1rem;">
     <div class="cbm-card-header" style="margin-bottom:1.125rem;">
         <div>
-            <div class="cbm-card-title">Prioritas Laporan – ICT Finding Open</div>
-            <div class="cbm-card-sub">ICT Finding berstatus Open yang butuh ditindaklanjuti segera.</div>
+            <div class="cbm-card-title">Open ICT Findings Priority</div>
+            <div class="cbm-card-sub">Active Open ICT findings requiring operational follow-up</div>
         </div>
-        <a href="{{ route('modules.ict-pi') }}" style="font-size:.75rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Lihat Semua →</a>
+        <div style="display:flex;gap:.875rem;">
+            <a href="{{ route('modules.ict-pi') }}" style="font-size:.75rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">PI →</a>
+            <a href="{{ route('modules.ict-qaa') }}" style="font-size:.75rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">QAA →</a>
+        </div>
     </div>
     <div style="overflow-x:auto;">
         <table style="width:100%;text-align:left;border-collapse:collapse;font-size:.8375rem;">
             <thead>
                 <tr style="border-bottom:1px solid var(--cbm-divider);color:var(--cbm-text-muted);font-size:.65rem;text-transform:uppercase;letter-spacing:.07em;">
                     <th style="padding:.625rem .625rem;font-weight:700;">No</th>
-                    <th style="padding:.625rem .625rem;font-weight:700;">Finding / Pesawat</th>
-                    <th style="padding:.625rem .625rem;font-weight:700;">Maskapai</th>
-                    <th style="padding:.625rem .625rem;font-weight:700;">Tanggal</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Finding / Aircraft</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Airline</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Date</th>
                     <th style="padding:.625rem .625rem;font-weight:700;">Status</th>
-                    <th style="padding:.625rem .625rem;font-weight:700;text-align:right;">Aksi</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;text-align:right;">Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -884,20 +2066,20 @@
                 <tr style="border-bottom: 1px solid var(--cbm-border);" onmouseover="this.style.background='var(--cbm-nav-hover)'" onmouseout="this.style.background=''">
                     <td style="padding: .75rem .625rem; color: var(--cbm-text-muted);">{{ $index + 1 }}</td>
                     <td style="padding: .75rem .625rem;">
-                        <div style="font-weight: 700; color: var(--cbm-blue); font-size:.8375rem;">{{ $finding->no_finding }}</div>
+                        <div style="font-weight: 700; color: var(--cbm-blue); font-size:.8375rem;">{{ $finding->no_finding }} <span class="cbm-stat-chip" style="margin-left:.25rem;">{{ $finding->category ?: 'PI' }}</span></div>
                         <div style="font-size: .7rem; color: var(--cbm-text-muted); margin-top: .2rem;">Reg: {{ $finding->aircraft_registration }}</div>
                     </td>
                     <td style="padding: .75rem .625rem; font-size:.8rem; color:var(--cbm-text);">{{ $finding->operator ?? '-' }}</td>
                     <td style="padding: .75rem .625rem; font-size:.8rem; color:var(--cbm-text-muted);">{{ \Carbon\Carbon::parse($finding->date)->format('d M Y') }}</td>
                     <td style="padding: .75rem .625rem;"><span class="cbm-badge-open">Open</span></td>
                     <td style="padding: .75rem .625rem; text-align: right;">
-                        <a href="{{ route('modules.ict-pi') }}" style="color: var(--cbm-blue); font-weight: 600; font-size:.8rem; text-decoration:none;">Update →</a>
+                        <a href="{{ route($finding->category === 'QAA' ? 'modules.ict-qaa' : 'modules.ict-pi') }}" style="color: var(--cbm-blue); font-weight: 600; font-size:.8rem; text-decoration:none;">Update →</a>
                     </td>
                 </tr>
                 @empty
                 <tr>
                     <td colspan="6" style="padding: 1.5rem .625rem; text-align: center; color: var(--cbm-text-muted); font-size:.8125rem;">
-                        🎉 Tidak ada ICT Finding yang berstatus Open.
+                        No open ICT findings recorded in this period.
                     </td>
                 </tr>
                 @endforelse
@@ -920,10 +2102,10 @@
 var isLight = document.getElementById('cbm-html').classList.contains('cbm-light');
 var charts = {};
 
-function textColor()  { return isLight ? '#0f172a' : '#f1f5f9'; }
-function mutedColor() { return isLight ? '#64748b' : '#94a3b8'; }
-function gridColor()  { return isLight ? 'rgba(148,163,184,.15)' : 'rgba(255,255,255,.06)'; }
-function tooltipBg()  { return isLight ? '#ffffff' : '#1e293b'; }
+function textColor()  { return isLight ? '#17161B' : '#F5F5F7'; }
+function mutedColor() { return isLight ? '#5E6484' : '#A09FAB'; }
+function gridColor()  { return isLight ? 'rgba(207,211,230,.5)' : 'rgba(52,51,60,.6)'; }
+function tooltipBg()  { return isLight ? '#FFFFFF' : '#2C2B33'; }
 
 function intTicks() {
     return { stepSize:1, precision:0, callback: function(v) { return Number.isInteger(v) ? v : null; } };
@@ -986,50 +2168,91 @@ function cbmInitCharts() {
             ['#34d399','#f87171'], '70%');
     }
 
-    /* ─── DJA Bar Chart ─── */
+    /* ─── Station Bar Chart (DJA & Unplanned with Tab Switcher) ─── */
     var barEl = document.getElementById('cbm-bar-chart');
     if (barEl) {
-        var bLabels  = JSON.parse(barEl.dataset.labels  || '[]');
-        var bWo      = JSON.parse(barEl.dataset.wo      || '[]');
-        var bDmi     = JSON.parse(barEl.dataset.dmi     || '[]');
-        var bNsrdi   = JSON.parse(barEl.dataset.nsrdi   || '[]');
-        var bDetails = JSON.parse(barEl.dataset.details || '[]');
+        var sList = JSON.parse(barEl.dataset.stations || '[]');
+        var sGrid = JSON.parse(barEl.dataset.grid || '{}');
+        var curScope = barEl.dataset.scope || 'dja';
+        var curType = barEl.dataset.type || 'all';
+
+        function extractStationData(scope, type) {
+            var scopeData = (sGrid[scope] && sGrid[scope][type]) ? sGrid[scope][type] : {};
+            var closedArr = [];
+            var openArr = [];
+            sList.forEach(function(sta) {
+                var item = scopeData[sta] || { deploy: 0, closed: 0, open: 0 };
+                closedArr.push(item.closed || 0);
+                openArr.push(item.open || 0);
+            });
+            return { closed: closedArr, open: openArr, gridMap: scopeData };
+        }
+
+        var initial = extractStationData(curScope, curType);
+        window.cbmCurrentStationScopeData = initial.gridMap;
 
         var tooltipPlugin = {
             tooltip: {
-                backgroundColor:tooltipBg(), titleColor:textColor(), bodyColor:mutedColor(),
-                borderColor:isLight?'rgba(148,163,184,.3)':'rgba(255,255,255,.1)', borderWidth:1, padding:12, cornerRadius:10,
+                backgroundColor: tooltipBg(),
+                titleColor: textColor(),
+                bodyColor: mutedColor(),
+                borderColor: isLight ? 'rgba(148,163,184,.3)' : 'rgba(255,255,255,.1)',
+                borderWidth: 1,
+                padding: 12,
+                cornerRadius: 10,
                 callbacks: {
+                    title: function(items) {
+                        return 'Station ' + (items && items[0] ? items[0].label : '');
+                    },
                     afterBody: function(ctx) {
-                        var idx = ctx[0].dataIndex;
-                        if (bDetails && bDetails[idx]) {
-                            var d = bDetails[idx];
-                            return ['','Open/Closed:','  WO: ' + d.wo.open + '/' + d.wo.closed,'  DMI: ' + d.dmi.open + '/' + d.dmi.closed,'  NSRDI: ' + d.nsrdi.open + '/' + d.nsrdi.closed];
-                        }
-                        return [];
+                        if (!ctx || !ctx[0]) return [];
+                        var sta = ctx[0].label;
+                        var map = window.cbmCurrentStationScopeData || {};
+                        var item = map[sta] || { deploy: 0, closed: 0, open: 0 };
+                        var rate = item.deploy > 0 ? Math.round((item.closed / item.deploy) * 100) : 0;
+                        return [
+                            '',
+                            'Total Deploy: ' + item.deploy,
+                            'Closed: ' + item.closed,
+                            'Open: ' + item.open,
+                            'Close Rate: ' + rate + '%'
+                        ];
                     }
                 }
             }
         };
+
         charts.bar = new Chart(barEl.getContext('2d'), {
             type: 'bar',
             data: {
-                labels: bLabels,
+                labels: sList,
                 datasets: [
-                    { label:'WO',    data:bWo,    backgroundColor:'rgba(59,130,246,.85)',  borderRadius:4, barPercentage:0.65, categoryPercentage:0.75 },
-                    { label:'DMI',   data:bDmi,   backgroundColor:'rgba(245,158,11,.85)',  borderRadius:4, barPercentage:0.65, categoryPercentage:0.75 },
-                    { label:'NSRDI', data:bNsrdi, backgroundColor:'rgba(168,85,247,.85)', borderRadius:4, barPercentage:0.65, categoryPercentage:0.75 }
+                    { label: 'Closed', data: initial.closed, backgroundColor: 'rgba(16,185,129,.85)', borderRadius: 4, barPercentage: 0.65, categoryPercentage: 0.75, stack: 'stn' },
+                    { label: 'Open',   data: initial.open,   backgroundColor: 'rgba(245,158,11,.85)', borderRadius: 4, barPercentage: 0.65, categoryPercentage: 0.75, stack: 'stn' }
                 ]
             },
             options: {
-                responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false},
-                plugins: Object.assign({legend:{display:false}}, tooltipPlugin),
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: Object.assign({ legend: { display: false } }, tooltipPlugin),
                 scales: {
-                    x: { stacked:true, grid:{display:false}, ticks:{color:mutedColor(),font:{weight:'700',size:10}}, border:{display:false} },
-                    y: { stacked:true, grid:{color:gridColor()}, ticks:Object.assign({color:mutedColor(),font:{weight:'700'}}, intTicks()), border:{display:false} }
+                    x: { stacked: true, grid: { display: false }, ticks: { color: mutedColor(), font: { weight: '700', size: 10 } }, border: { display: false } },
+                    y: { stacked: true, grid: { color: gridColor() }, ticks: Object.assign({ color: mutedColor(), font: { weight: '700' } }, intTicks()), border: { display: false } }
                 }
             }
         });
+
+        window.updateStationBarChart = function(scope, type) {
+            if (!charts.bar) return;
+            barEl.dataset.scope = scope;
+            barEl.dataset.type = type;
+            var res = extractStationData(scope, type);
+            window.cbmCurrentStationScopeData = res.gridMap;
+            charts.bar.data.datasets[0].data = res.closed;
+            charts.bar.data.datasets[1].data = res.open;
+            charts.bar.update();
+        };
     }
 
     /* ─── AC Bar Chart ─── */
@@ -1049,7 +2272,7 @@ function cbmInitCharts() {
                 datasets: [
                     { label:'GC',  data:acGc,  backgroundColor:'rgba(34,197,94,.85)',  borderRadius:4, barPercentage:0.65, categoryPercentage:0.75 },
                     { label:'DCI', data:acDci, backgroundColor:'rgba(6,182,212,.85)',  borderRadius:4, barPercentage:0.65, categoryPercentage:0.75 },
-                    { label:'DCE', data:acDce, backgroundColor:'rgba(168,85,247,.85)', borderRadius:4, barPercentage:0.65, categoryPercentage:0.75 },
+                    { label:'DCE', data:acDce, backgroundColor:'rgba(99,102,241,.85)', borderRadius:4, barPercentage:0.65, categoryPercentage:0.75 },
                     { label:'TC',  data:acTc,  backgroundColor:'rgba(251,146,60,.85)', borderRadius:4, barPercentage:0.65, categoryPercentage:0.75 }
                 ]
             },
@@ -1069,7 +2292,7 @@ function cbmInitCharts() {
     if (acTypeEl) {
         charts.acType = makeDonut('ac-type-donut',
             [parseInt(acTypeEl.dataset.gc||0), parseInt(acTypeEl.dataset.dci||0), parseInt(acTypeEl.dataset.dce||0), parseInt(acTypeEl.dataset.tc||0)],
-            ['#22c55e','#06b6d4','#a855f7','#fb923c'], '70%');
+            ['#22c55e','#06b6d4','#6366f1','#fb923c'], '70%');
     }
 
     /* ─── Line Chart: 7-Day Trend ─── */
@@ -1081,17 +2304,17 @@ function cbmInitCharts() {
         var lineUnplanned = JSON.parse(lineEl.dataset.unplanned || '[]');
         var lineAc = JSON.parse(lineEl.dataset.ac || '[]');
         var lineCtx = lineEl.getContext('2d');
-        var gPurple = lineCtx.createLinearGradient(0,0,0,200); gPurple.addColorStop(0,'rgba(168,85,247,.3)'); gPurple.addColorStop(1,'rgba(168,85,247,0)');
-        var gBlue   = lineCtx.createLinearGradient(0,0,0,200); gBlue.addColorStop(0,'rgba(59,130,246,.3)');  gBlue.addColorStop(1,'rgba(59,130,246,0)');
-        var gRed    = lineCtx.createLinearGradient(0,0,0,200); gRed.addColorStop(0,'rgba(248,113,113,.3)');  gRed.addColorStop(1,'rgba(248,113,113,0)');
-        var gTeal   = lineCtx.createLinearGradient(0,0,0,200); gTeal.addColorStop(0,'rgba(20,184,166,.3)');  gTeal.addColorStop(1,'rgba(20,184,166,0)');
+        var gPurple = lineCtx.createLinearGradient(0,0,0,200); gPurple.addColorStop(0,'rgba(99,102,241,.28)'); gPurple.addColorStop(1,'rgba(99,102,241,0)');
+        var gBlue   = lineCtx.createLinearGradient(0,0,0,200); gBlue.addColorStop(0,'rgba(59,130,246,.28)');  gBlue.addColorStop(1,'rgba(59,130,246,0)');
+        var gRed    = lineCtx.createLinearGradient(0,0,0,200); gRed.addColorStop(0,'rgba(248,113,113,.28)');  gRed.addColorStop(1,'rgba(248,113,113,0)');
+        var gTeal   = lineCtx.createLinearGradient(0,0,0,200); gTeal.addColorStop(0,'rgba(20,184,166,.28)');  gTeal.addColorStop(1,'rgba(20,184,166,0)');
 
         charts.line = new Chart(lineCtx, {
             type: 'line',
             data: {
                 labels: lineLabels,
                 datasets: [
-                    { label:'CML Closed', data:lineCml, borderColor:'#a855f7', backgroundColor:gPurple, borderWidth:2.5, fill:true, tension:.4, pointRadius:4, pointBackgroundColor:'#a855f7', pointBorderColor:isLight?'#fff':'#0d1117', pointBorderWidth:2, pointHoverRadius:6 },
+                    { label:'CML Closed', data:lineCml, borderColor:'#6366f1', backgroundColor:gPurple, borderWidth:2.5, fill:true, tension:.4, pointRadius:4, pointBackgroundColor:'#6366f1', pointBorderColor:isLight?'#fff':'#0d1117', pointBorderWidth:2, pointHoverRadius:6 },
                     { label:'Total DJA',  data:lineDja,       borderColor:'#3b82f6', backgroundColor:gBlue,   borderWidth:2.5, fill:true, tension:.4, pointRadius:4, pointBackgroundColor:'#3b82f6', pointBorderColor:isLight?'#fff':'#0d1117', pointBorderWidth:2, pointHoverRadius:6 },
                     { label:'Unplanned',  data:lineUnplanned, borderColor:'#f87171', backgroundColor:gRed,    borderWidth:2.5, fill:true, tension:.4, pointRadius:4, pointBackgroundColor:'#f87171', pointBorderColor:isLight?'#fff':'#0d1117', pointBorderWidth:2, pointHoverRadius:6 },
                     { label:'AC Total',   data:lineAc,   borderColor:'#14b8a6', backgroundColor:gTeal,   borderWidth:2.5, fill:true, tension:.4, pointRadius:4, pointBackgroundColor:'#14b8a6', pointBorderColor:isLight?'#fff':'#0d1117', pointBorderWidth:2, pointHoverRadius:6 }
@@ -1176,16 +2399,224 @@ function cbmInitCharts() {
         });
     }
 
+    /* ─── Advanced Stacked Area ─── */
+    var advAreaEl = document.getElementById('adv-stacked-area-chart');
+    if (advAreaEl) {
+        var aLabels = JSON.parse(advAreaEl.dataset.labels || '[]');
+        var aDja    = JSON.parse(advAreaEl.dataset.dja    || '[]');
+        var aUnp    = JSON.parse(advAreaEl.dataset.unplanned || '[]');
+        var aCml    = JSON.parse(advAreaEl.dataset.cml    || '[]');
+        var aAc     = JSON.parse(advAreaEl.dataset.ac     || '[]');
+        charts.advArea = new Chart(advAreaEl.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: aLabels,
+                datasets: [
+                    { label: 'DJA (Scheduled)', data: aDja, fill: 'origin', backgroundColor: 'rgba(59,130,246,0.28)', borderColor: '#3b82f6', tension: 0.35, pointRadius: 3, borderWidth: 2 },
+                    { label: 'Unplanned', data: aUnp, fill: '-1', backgroundColor: 'rgba(245,158,11,0.28)', borderColor: '#f59e0b', tension: 0.35, pointRadius: 3, borderWidth: 2 },
+                    { label: 'CML', data: aCml, fill: '-1', backgroundColor: 'rgba(99,102,241,0.28)', borderColor: '#6366f1', tension: 0.35, pointRadius: 3, borderWidth: 2 },
+                    { label: 'A/C Cleaning', data: aAc, fill: '-1', backgroundColor: 'rgba(16,185,129,0.28)', borderColor: '#10b981', tension: 0.35, pointRadius: 3, borderWidth: 2 }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { display: true, position: 'top', align: 'end', labels: { color: mutedColor(), font: { weight: '700', size: 10 }, usePointStyle: true, pointStyle: 'circle' } },
+                    tooltip: { backgroundColor: tooltipBg(), titleColor: textColor(), bodyColor: mutedColor(), borderColor: isLight ? 'rgba(148,163,184,.3)' : 'rgba(255,255,255,.1)', borderWidth: 1, padding: 12, cornerRadius: 10 }
+                },
+                scales: {
+                    x: { grid: { display: false }, ticks: { color: mutedColor(), font: { weight: '700', size: 10 } }, border: { display: false } },
+                    y: { stacked: true, grid: { color: gridColor() }, ticks: Object.assign({ color: mutedColor(), font: { weight: '700' } }, intTicks()), border: { display: false } }
+                }
+            }
+        });
+    }
+
+    /* ─── Advanced 100% Stacked Bar ─── */
+    var advBar100El = document.getElementById('adv-stacked-bar-100-chart');
+    if (advBar100El) {
+        var sbLabels = JSON.parse(advBar100El.dataset.labels || '[]');
+        var sbClosed = JSON.parse(advBar100El.dataset.closed || '[]');
+        var sbOpen   = JSON.parse(advBar100El.dataset.open   || '[]');
+        var sbRaw    = JSON.parse(advBar100El.dataset.raw    || '[]');
+        charts.advBar100 = new Chart(advBar100El.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: sbLabels,
+                datasets: [
+                    { label: 'Closed %', data: sbClosed, backgroundColor: 'rgba(16,185,129,0.85)', borderRadius: 4, barPercentage: 0.65, categoryPercentage: 0.75 },
+                    { label: 'Open %',   data: sbOpen,   backgroundColor: 'rgba(239,68,68,0.85)',  borderRadius: 4, barPercentage: 0.65, categoryPercentage: 0.75 }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { display: true, position: 'top', align: 'end', labels: { color: mutedColor(), font: { weight: '700', size: 10 }, usePointStyle: true, pointStyle: 'circle' } },
+                    tooltip: {
+                        backgroundColor: tooltipBg(), titleColor: textColor(), bodyColor: mutedColor(),
+                        borderColor: isLight ? 'rgba(148,163,184,.3)' : 'rgba(255,255,255,.1)', borderWidth: 1, padding: 12, cornerRadius: 10,
+                        callbacks: {
+                            label: function(ctx) {
+                                var idx = ctx.dataIndex;
+                                var raw = sbRaw[idx] || {};
+                                var val = ctx.raw;
+                                return ctx.dataset.label + ': ' + val + '% (' + (ctx.datasetIndex === 0 ? (raw.closed||0) : (raw.open||0)) + ' / ' + (raw.total||0) + ' job)';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: { stacked: true, grid: { display: false }, ticks: { color: mutedColor(), font: { weight: '700', size: 10 } }, border: { display: false } },
+                    y: { stacked: true, max: 100, grid: { color: gridColor() }, ticks: { color: mutedColor(), font: { weight: '700' }, callback: function(v){ return v + '%'; } }, border: { display: false } }
+                }
+            }
+        });
+    }
+
+    /* ─── Advanced Stepped Area ─── */
+    var advStepEl = document.getElementById('adv-stepped-area-chart');
+    if (advStepEl) {
+        var stepLabels  = JSON.parse(advStepEl.dataset.labels  || '[]');
+        var stepInbound = JSON.parse(advStepEl.dataset.inbound || '[]');
+        var stepClosed  = JSON.parse(advStepEl.dataset.closed  || '[]');
+        charts.advStep = new Chart(advStepEl.getContext('2d'), {
+            type: 'line',
+            data: {
+                labels: stepLabels,
+                datasets: [
+                    { label: 'Kumulatif Masuk (Inbound)', data: stepInbound, stepped: 'before', fill: true, backgroundColor: 'rgba(59,130,246,0.18)', borderColor: '#3b82f6', borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#3b82f6' },
+                    { label: 'Kumulatif Selesai (Closed)', data: stepClosed, stepped: 'before', fill: true, backgroundColor: 'rgba(16,185,129,0.18)', borderColor: '#10b981', borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#10b981' }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { display: true, position: 'top', align: 'end', labels: { color: mutedColor(), font: { weight: '700', size: 10 }, usePointStyle: true, pointStyle: 'circle' } },
+                    tooltip: { backgroundColor: tooltipBg(), titleColor: textColor(), bodyColor: mutedColor(), borderColor: isLight ? 'rgba(148,163,184,.3)' : 'rgba(255,255,255,.1)', borderWidth: 1, padding: 12, cornerRadius: 10 }
+                },
+                scales: {
+                    x: { grid: { display: false }, ticks: { color: mutedColor(), font: { weight: '700', size: 10 } }, border: { display: false } },
+                    y: { grid: { color: gridColor() }, ticks: Object.assign({ color: mutedColor(), font: { weight: '700' } }, intTicks()), border: { display: false } }
+                }
+            }
+        });
+    }
+
+    /* ─── Advanced Bubble Chart ─── */
+    var advBubbleEl = document.getElementById('adv-bubble-chart');
+    if (advBubbleEl) {
+        var rawBubbles = JSON.parse(advBubbleEl.dataset.bubbles || '[]');
+        var bPoints = rawBubbles.map(function(b) {
+            return { x: b.x, y: b.y, r: b.r, station: b.station, open: b.open };
+        });
+        var bColors = rawBubbles.map(function(b) { return b.color || '#3b82f6'; });
+        charts.advBubble = new Chart(advBubbleEl.getContext('2d'), {
+            type: 'bubble',
+            data: {
+                datasets: [{
+                    label: 'Station Risk & Aging',
+                    data: bPoints,
+                    backgroundColor: bColors.map(function(c) { return c + '55'; }),
+                    borderColor: bColors,
+                    borderWidth: 2,
+                    hoverRadius: 4
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        backgroundColor: tooltipBg(), titleColor: textColor(), bodyColor: mutedColor(),
+                        borderColor: isLight ? 'rgba(148,163,184,.3)' : 'rgba(255,255,255,.1)', borderWidth: 1, padding: 12, cornerRadius: 10,
+                        callbacks: {
+                            label: function(ctx) {
+                                var item = ctx.raw;
+                                return ['Station: ' + item.station, 'Total Task: ' + item.x, 'Rata-rata Aging: ' + item.y + ' Hari', 'Backlog Open: ' + item.open];
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: { title: { display: true, text: 'Total Beban Kerja (Task)', color: mutedColor(), font: { weight: '700', size: 10 } }, grid: { color: gridColor() }, ticks: { color: mutedColor(), font: { weight: '700' } }, border: { display: false } },
+                    y: { title: { display: true, text: 'Rata-rata Usia Backlog (Hari)', color: mutedColor(), font: { weight: '700', size: 10 } }, grid: { color: gridColor() }, ticks: { color: mutedColor(), font: { weight: '700' } }, border: { display: false } }
+                }
+            }
+        });
+    }
+
+    /* ─── Advanced Radar Chart ─── */
+    var advRadarEl = document.getElementById('adv-radar-chart');
+    if (advRadarEl) {
+        var rLabels = JSON.parse(advRadarEl.dataset.labels || '[]');
+        var rActual = JSON.parse(advRadarEl.dataset.actual || '[]');
+        var rTarget = JSON.parse(advRadarEl.dataset.target || '[]');
+        charts.advRadar = new Chart(advRadarEl.getContext('2d'), {
+            type: 'radar',
+            data: {
+                labels: rLabels,
+                datasets: [
+                    {
+                        label: 'Performa Aktual',
+                        data: rActual,
+                        backgroundColor: 'rgba(59,130,246,0.25)',
+                        borderColor: '#3b82f6',
+                        borderWidth: 2,
+                        pointBackgroundColor: '#3b82f6',
+                        pointRadius: 4
+                    },
+                    {
+                        label: 'Target Baseline SLA',
+                        data: rTarget,
+                        backgroundColor: 'rgba(245,158,11,0.08)',
+                        borderColor: '#f59e0b',
+                        borderDash: [4, 4],
+                        borderWidth: 1.5,
+                        pointBackgroundColor: '#f59e0b',
+                        pointRadius: 3
+                    }
+                ]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: true, position: 'top', align: 'end', labels: { color: mutedColor(), font: { weight: '700', size: 10 }, usePointStyle: true, pointStyle: 'circle' } },
+                    tooltip: { backgroundColor: tooltipBg(), titleColor: textColor(), bodyColor: mutedColor(), borderColor: isLight ? 'rgba(148,163,184,.3)' : 'rgba(255,255,255,.1)', borderWidth: 1, padding: 10, cornerRadius: 8 }
+                },
+                scales: {
+                    r: {
+                        min: 0, max: 100,
+                        ticks: { display: false, stepSize: 20 },
+                        grid: { color: gridColor() },
+                        angleLines: { color: gridColor() },
+                        pointLabels: { color: textColor(), font: { weight: '700', size: 10 } }
+                    }
+                }
+            }
+        });
+    }
+
+    window.cbmResizeAdvCharts = function() {
+        ['advArea', 'advBar100', 'advStep', 'advBubble', 'advRadar'].forEach(function(k) {
+            if (charts[k]) {
+                charts[k].resize();
+                charts[k].update();
+            }
+        });
+    };
+
     /* ─── Theme updater ─── */
     window.cbmUpdateChartTheme = function(theme) {
         isLight = (theme === 'light');
         Object.values(charts).forEach(function(c) {
             if (!c) return;
             if (c.options.scales) {
-                ['x','y'].forEach(function(ax) {
+                ['x','y','r'].forEach(function(ax) {
                     if (c.options.scales[ax]) {
                         if (c.options.scales[ax].ticks) c.options.scales[ax].ticks.color = mutedColor();
                         if (c.options.scales[ax].grid)  c.options.scales[ax].grid.color  = gridColor();
+                        if (c.options.scales[ax].angleLines) c.options.scales[ax].angleLines.color = gridColor();
+                        if (c.options.scales[ax].pointLabels) c.options.scales[ax].pointLabels.color = textColor();
                     }
                 });
             }
@@ -1260,7 +2691,7 @@ if (!window.__cbmDashBound) {
         window.cbmInitTabs();
     });
     document.addEventListener('livewire:initialized', function () {
-        Livewire.hook('morph.updated', function () {
+        Livewire.on('dashboard-updated', function () {
             requestAnimationFrame(window.cbmInitCharts);
         });
     });
@@ -1275,5 +2706,6 @@ if (document.readyState === 'loading') {
 }
 </script>
 
+</div>
 </div>
 

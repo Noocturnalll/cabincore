@@ -20,17 +20,17 @@
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
         :root {
-            --bg:       #090d1a;
-            --bg2:      #0d1220;
-            --card:     rgba(13,18,32,0.92);
-            --border:   rgba(255,255,255,0.09);
-            --text:     #f1f5f9;
-            --muted:    rgba(255,255,255,0.45);
-            --input:    rgba(255,255,255,0.06);
-            --input-b:  rgba(255,255,255,0.10);
-            --blue:     #3b82f6;
-            --indigo:   #6366f1;
-            --rose:     #e11d48;
+            --bg:       #17161B;
+            --bg2:      #222127;
+            --card:     #2C2B33;
+            --border:   #34333C;
+            --text:     #F5F5F7;
+            --muted:    #A09FAB;
+            --input:    #17161B;
+            --input-b:  #34333C;
+            --blue:     #5B7FFF;
+            --indigo:   #38366B;
+            --rose:     #D2FC59;
         }
 
         html, body { height: 100%; }
@@ -44,7 +44,7 @@
             display: flex;
         }
 
-        /* ── ANIMATED BACKGROUND ── */
+        /* ── BACKGROUND ── */
         .g-bg {
             position: fixed;
             inset: 0;
@@ -52,38 +52,11 @@
             overflow: hidden;
             background: var(--bg);
         }
-        .g-bg::before {
-            content: '';
-            position: absolute;
-            width: 900px; height: 900px;
-            background: radial-gradient(circle, rgba(99,102,241,.15) 0%, transparent 65%);
-            top: -250px; left: -250px;
-            animation: g-float 14s ease-in-out infinite;
-        }
-        .g-bg::after {
-            content: '';
-            position: absolute;
-            width: 700px; height: 700px;
-            background: radial-gradient(circle, rgba(225,29,72,.10) 0%, transparent 65%);
-            bottom: -200px; right: -150px;
-            animation: g-float 18s ease-in-out infinite reverse;
-        }
-        .g-blob3 {
-            position: absolute;
-            width: 600px; height: 600px;
-            background: radial-gradient(circle, rgba(59,130,246,.10) 0%, transparent 65%);
-            top: 45%; left: 55%; transform: translate(-50%, -50%);
-            animation: g-float 22s ease-in-out infinite 5s;
-        }
-        @keyframes g-float {
-            0%, 100% { transform: translateY(0) scale(1); }
-            50%       { transform: translateY(-40px) scale(1.06); }
-        }
         .g-grid {
             position: fixed; inset: 0; z-index: 0;
             background-image:
-                linear-gradient(rgba(255,255,255,.02) 1px, transparent 1px),
-                linear-gradient(90deg, rgba(255,255,255,.02) 1px, transparent 1px);
+                linear-gradient(rgba(148,163,184,.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(148,163,184,.03) 1px, transparent 1px);
             background-size: 50px 50px;
             pointer-events: none;
         }
@@ -102,21 +75,14 @@
             width: 48%;
             min-height: 100vh;
             padding: 2.5rem 3rem;
-            background: linear-gradient(140deg, rgba(99,102,241,.12) 0%, rgba(59,130,246,.06) 50%, rgba(225,29,72,.08) 100%);
+            background: var(--bg2);
             border-right: 1px solid var(--border);
             position: relative;
             overflow: hidden;
         }
         @media (min-width: 1024px) { .g-left { display: flex; } }
 
-        .g-left-glow {
-            position: absolute;
-            width: 500px; height: 500px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(99,102,241,.18) 0%, transparent 65%);
-            top: 25%; left: -150px;
-            pointer-events: none;
-        }
+        .g-left-glow { display: none; }
 
         /* ── BRAND ── */
         .g-brand {
@@ -124,47 +90,44 @@
             position: relative; z-index: 1;
         }
         .g-brand-logo {
-            width: 3rem; height: 3rem;
-            border-radius: .875rem;
-            background: linear-gradient(135deg, var(--rose), #9f1239);
+            width: 2.75rem; height: 2.75rem;
+            border-radius: .75rem;
+            background: rgba(59,130,246,.12);
+            border: 1px solid rgba(59,130,246,.22);
             display: flex; align-items: center; justify-content: center;
-            box-shadow: 0 8px 24px rgba(225,29,72,.35);
-            font-size: 1.25rem; font-weight: 900; color: white;
+            font-size: 1.125rem; font-weight: 800; color: #60a5fa;
             overflow: hidden; flex-shrink: 0;
         }
         .g-brand-logo img { width: 100%; height: 100%; object-fit: contain; }
-        .g-brand-name { font-size: 1.125rem; font-weight: 800; letter-spacing: -.015em; }
-        .g-brand-sub  { font-size: .75rem; color: var(--muted); font-weight: 500; margin-top: .1rem; }
+        .g-brand-name { font-size: 1.05rem; font-weight: 800; letter-spacing: -.015em; }
+        .g-brand-sub  { font-size: .72rem; color: var(--muted); font-weight: 500; margin-top: .1rem; }
 
         /* ── HERO ── */
         .g-hero { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 2rem 0; }
         .g-hero-badge {
             display: inline-flex; align-items: center; gap: .5rem;
-            background: rgba(225,29,72,.12); border: 1px solid rgba(225,29,72,.22);
-            color: #fb7185; font-size: .7rem; font-weight: 700;
+            background: rgba(59,130,246,.12); border: 1px solid rgba(59,130,246,.22);
+            color: #93c5fd; font-size: .68rem; font-weight: 700;
             padding: .35rem .875rem; border-radius: 999px;
-            margin-bottom: 1.5rem; letter-spacing: .06em; text-transform: uppercase;
+            margin-bottom: 1.5rem; letter-spacing: .05em; text-transform: uppercase;
+            width: fit-content;
         }
         .g-hero-badge::before {
             content: ''; width: 6px; height: 6px;
-            border-radius: 50%; background: #fb7185;
-            animation: g-pulse 2s ease-in-out infinite;
+            border-radius: 50%; background: #10b981;
         }
-        @keyframes g-pulse { 0%,100%{opacity:1;} 50%{opacity:.3;} }
 
         h1.g-hero-title {
-            font-size: clamp(2rem, 3vw, 2.75rem);
-            font-weight: 900; letter-spacing: -.035em; line-height: 1.1;
-            margin-bottom: 1.25rem; color: var(--text);
+            font-size: clamp(1.85rem, 2.8vw, 2.5rem);
+            font-weight: 800; letter-spacing: -.03em; line-height: 1.15;
+            margin-bottom: 1rem; color: var(--text);
         }
         h1.g-hero-title span {
-            background: linear-gradient(90deg, #fb7185, #c084fc, #60a5fa);
-            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-            background-clip: text;
+            color: #60a5fa;
         }
         .g-hero-desc {
-            font-size: .9375rem; color: var(--muted); line-height: 1.7;
-            max-width: 400px; margin-bottom: 2.5rem; font-weight: 500;
+            font-size: .9rem; color: var(--muted); line-height: 1.65;
+            max-width: 400px; margin-bottom: 2.25rem; font-weight: 500;
         }
 
         /* ── STATS ── */
@@ -293,18 +256,18 @@
 
         .g-submit {
             width: 100%;
-            background: linear-gradient(135deg, var(--rose), #9f1239);
-            color: white; border: none; border-radius: .875rem;
-            padding: .9rem 1.5rem;
-            font-family: inherit; font-size: .9375rem; font-weight: 700;
+            background: #2563eb;
+            color: white; border: 1px solid rgba(255,255,255,.08); border-radius: .75rem;
+            padding: .85rem 1.5rem;
+            font-family: inherit; font-size: .9rem; font-weight: 600;
             cursor: pointer;
-            box-shadow: 0 8px 24px rgba(225,29,72,.35);
-            transition: all .25s cubic-bezier(.4,0,.2,1);
+            box-shadow: 0 2px 6px rgba(37,99,235,.25);
+            transition: all .2s ease;
             display: flex; align-items: center; justify-content: center; gap: .5rem;
             letter-spacing: .01em;
         }
-        .g-submit:hover { transform: translateY(-2px); box-shadow: 0 12px 32px rgba(225,29,72,.5); }
-        .g-submit:active { transform: translateY(0); box-shadow: 0 6px 18px rgba(225,29,72,.4); }
+        .g-submit:hover { background: #1d4ed8; transform: translateY(-1px); box-shadow: 0 6px 16px rgba(37,99,235,.3); }
+        .g-submit:active { transform: translateY(0); }
         .g-submit svg { width: 1.125rem; height: 1.125rem; }
 
         /* Alerts */
@@ -364,14 +327,12 @@
 
             {{-- Hero --}}
             <div class="g-hero">
-                <div class="g-hero-badge">Aviation MMS</div>
+                <div class="g-hero-badge">Cabin Maintenance</div>
                 <h1 class="g-hero-title">
-                    Manage Your<br>
-                    Cabin Maintenance<br>
-                    <span>Smarter &amp; Faster</span>
+                    <span>Cabin Maintenance</span>
                 </h1>
                 <p class="g-hero-desc">
-                    Platform terpadu untuk monitoring, pelaporan, dan pengelolaan pekerjaan perawatan kabin pesawat secara <strong style="color: var(--text);">real-time</strong> di seluruh station.
+                    Sistem pencatatan dan pemantauan pekerjaan perawatan kabin pesawat di seluruh station.
                 </p>
 
                 {{-- Stats --}}
@@ -393,12 +354,12 @@
                 {{-- Module pills --}}
                 <div class="g-modules">
                     <div class="g-module-pill"><div class="g-module-dot" style="background:#3b82f6;"></div>WO Log</div>
-                    <div class="g-module-pill"><div class="g-module-dot" style="background:#8b5cf6;"></div>NSRDI</div>
-                    <div class="g-module-pill"><div class="g-module-dot" style="background:#ec4899;"></div>DMI</div>
+                    <div class="g-module-pill"><div class="g-module-dot" style="background:#6366f1;"></div>NSRDI</div>
+                    <div class="g-module-pill"><div class="g-module-dot" style="background:#0ea5e9;"></div>DMI</div>
                     <div class="g-module-pill"><div class="g-module-dot" style="background:#14b8a6;"></div>CML Log</div>
                     <div class="g-module-pill"><div class="g-module-dot" style="background:#f59e0b;"></div>Cleaning</div>
                     <div class="g-module-pill"><div class="g-module-dot" style="background:#ef4444;"></div>ICT Finding</div>
-                    <div class="g-module-pill"><div class="g-module-dot" style="background:#22c55e;"></div>Summary</div>
+                    <div class="g-module-pill"><div class="g-module-dot" style="background:#10b981;"></div>Summary</div>
                 </div>
             </div>
 

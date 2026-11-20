@@ -2,9 +2,9 @@
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
-            <div class="mod-title-accent mod-title-accent-purple">Non-Safety Referred Deferral Item</div>
+            <div class="mod-title-accent mod-title-accent-purple">Cabin Maintenance</div>
             <div class="mod-title">NSRDI No Spare</div>
-            <div class="mod-subtitle">Daftar item NSRDI berstatus Open dengan alasan No Spare (NS).</div>
+            <div class="mod-subtitle">NSRDI Open dengan reason No Spare (NS).</div>
         </div>
         <div class="mod-actions">
                         <button wire:click="exportExcel" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="exportExcel">
@@ -68,7 +68,7 @@
                         <th>ACT STA</th>
                         <th>CODE REASON</th>
                         <th>REASON OPEN</th>
-                        <th style="text-align:right;">AKSI</th>
+                        <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -99,29 +99,31 @@
                             <td>{{ $log->plan_station ?? '' }}</td>
                             <td><x-text-popup :text="$log->remarks ?? ''" /></td>
                             <td>
-                                @if(($log->status ?? '') === 'Closed')
+                                @if(empty($log->dja_id) || ($log->status ?? '') === 'Closed')
                                     <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>Closed</span>
                                 @else
                                     <span class="mod-badge-open"><span class="mod-badge-dot" style="background:#f87171;"></span>Open</span>
                                 @endif
-                                <div style="margin-top: 4px;">
-                                    @if($log->is_submitted)
-                                        <span style="font-size: 0.7rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
-                                            Sent to Daily Report
-                                        </span>
-                                    @else
-                                        <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                                            Pending Reason
-                                        </span>
-                                    @endif
-                                </div>
+                                @if(!empty($log->dja_id))
+                                    <div style="margin-top: 4px;">
+                                        @if($log->is_submitted)
+                                            <span style="font-size: 0.7rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                                                Sent to Daily Report
+                                            </span>
+                                        @else
+                                            <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                                Pending Reason
+                                            </span>
+                                        @endif
+                                    </div>
+                                @endif
                             </td>
                             <td>{{ $log->close_date ? \Carbon\Carbon::parse($log->close_date)->format('d M Y') : '' }}</td>
                             <td>{{ $log->act_station ?? '' }}</td>
-                            <td>{{ $log->hold_reason_category ?? '' }}</td>
-                            <td>{{ $log->hold_remarks ?? '' }}</td>
+                            <td>{{ empty($log->dja_id) ? '—' : ($log->hold_reason_category ?? '—') }}</td>
+                            <td>{{ empty($log->dja_id) ? '—' : ($log->hold_remarks ?? '—') }}</td>
                             <td style="text-align:right;">
                                 <x-log-status-actions :log="$log" />
                             </td>

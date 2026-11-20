@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Master Pesawat" subtitle="Daftar registrasi pesawat beserta tipe dan maskapai." accent="purple" create-label="Tambah Pesawat" />
+    <x-master.page-header title="Aircraft Master" subtitle="Registrasi, tipe, dan maskapai pesawat." accent="purple" create-label="Tambah Pesawat" />
 
     <x-flash />
 
@@ -17,7 +17,7 @@
         <div class="mod-table-wrap">
             <table class="mod-table">
                 <thead>
-                    <tr><th>REGISTRASI</th><th>TIPE PESAWAT</th><th>MASKAPAI</th><th>WG</th><th>STATUS</th><th style="text-align:right;">AKSI</th></tr>
+                    <tr><th>REGISTRASI</th><th>AIRCRAFT TYPE</th><th>AIRLINE</th><th>WG</th><th>STATUS</th><th style="text-align:right;">ACTION</th></tr>
                 </thead>
                 <tbody>
                     @forelse($aircrafts as $aircraft)

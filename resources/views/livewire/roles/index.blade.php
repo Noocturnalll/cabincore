@@ -1,9 +1,9 @@
 <div>
     <x-master.page-header 
-        title="Peran &amp; Hak Akses" 
-        subtitle="Kelola daftar peran (roles) dan konfigurasikan matriks hak akses fitur secara langsung tanpa perlu ubah kode." 
+        title="Roles &amp; Permissions" 
+        subtitle="Kelola role dan matriks hak akses." 
         accent="purple" 
-        eyebrow="Sistem &amp; Keamanan" 
+        eyebrow="System &amp; Security" 
         create-label="Tambah Peran" 
     />
 
@@ -50,10 +50,10 @@
             <table class="mod-table">
                 <thead>
                     <tr>
-                        <th style="width:30%;">NAMA PERAN (ROLE)</th>
+                        <th style="width:30%;">ROLE NAME</th>
                         <th style="width:20%;">PENGGUNA AKTIF</th>
                         <th style="width:25%;">HAK AKSES FITUR</th>
-                        <th style="text-align:right;width:25%;">AKSI</th>
+                        <th style="text-align:right;width:25%;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -161,10 +161,10 @@
                 </div>
                 <div style="display:flex;gap:.5rem;align-items:center;">
                     <button type="button" wire:click="toggleAll(true)" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:var(--cbm-purple,#a855f7);background:rgba(168,85,247,.1);border-color:rgba(168,85,247,.25);">
-                        Centang Semua Sistem
+                        Select All System
                     </button>
                     <button type="button" wire:click="toggleAll(false)" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:#ef4444;background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.25);">
-                        Batalkan Semua
+                        Deselect All
                     </button>
                 </div>
             </div>
@@ -187,10 +187,10 @@
                         </div>
                         <div style="display:flex;gap:.5rem;">
                             <button type="button" wire:click="toggleCategory('{{ $groupKey }}', true)" class="mod-action-btn" style="font-size:.75rem;padding:.25rem .6rem;">
-                                Pilih Semua
+                                Select All
                             </button>
                             <button type="button" wire:click="toggleCategory('{{ $groupKey }}', false)" class="mod-action-btn" style="font-size:.75rem;padding:.25rem .6rem;">
-                                Batal Semua
+                                Deselect All
                             </button>
                         </div>
                     </div>

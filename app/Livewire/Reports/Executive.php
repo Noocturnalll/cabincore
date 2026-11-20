@@ -2,7 +2,10 @@
 
 namespace App\Livewire\Reports;
 
+use App\Helpers\RoleHelper;
 use App\Models\Airport;
+use App\Models\CbmStation;
+use App\Services\Kpi\NsrdiPivotService;
 use App\Services\Reports\ProductionExecutiveService;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -17,6 +20,9 @@ class Executive extends Component
 
     #[Url(as: 'to')]
     public string $endDate = '';
+
+    #[Url(as: 'korhub')]
+    public string $korhub = '';
 
     #[Url(as: 'sta')]
     public string $station = '';
@@ -47,6 +53,11 @@ class Executive extends Component
         $this->periodPreset = 'custom';
     }
 
+    public function updatedKorhub(): void
+    {
+        $this->station = '';
+    }
+
     public function setPillar(string $pillar): void
     {
         $this->activePillar = in_array($pillar, ['all', 'cbm', 'painting', 'cleaning'], true) ? $pillar : 'all';
@@ -54,16 +65,27 @@ class Executive extends Component
 
     public function openWaModal(): void
     {
+        $lockedStations = CbmStation::operationalStationsForUser(auth()->user());
+        $requestedSta = strtoupper(trim($this->station));
+        $effectiveSta = $requestedSta !== '' ? $requestedSta : '';
+
+        if ($lockedStations !== null) {
+            $effectiveSta = ($requestedSta !== '' && in_array($requestedSta, $lockedStations, true))
+                ? $requestedSta
+                : ($lockedStations[0] ?? '');
+        }
+
         $this->dispatch('open-wa-report-modal',
             module: 'executive',
             startDate: $this->startDate,
             endDate: $this->endDate,
-            station: $this->station
+            station: $effectiveSta
         );
     }
 
     public function resetFilters(): void
     {
+        $this->korhub = '';
         $this->station = '';
         $this->activePillar = 'all';
         $this->setPreset('this_month');
@@ -100,12 +122,63 @@ class Executive extends Component
 
     public function render(ProductionExecutiveService $service)
     {
-        $report = $service->getProductionReport($this->startDate, $this->endDate, $this->station ?: null);
-        $stations = Airport::where('status', 'Aktif')->orderBy('kode')->pluck('kode');
+        $user = auth()->user();
+        $lockedStations = CbmStation::operationalStationsForUser($user);
+        $userKorhubs = CbmStation::korhubsForUser($user);
+        $canSelectKorhub = ($lockedStations === null);
+
+        $requestedStation = strtoupper(trim($this->station));
+        $scopeBadgeLabel = 'General (All Stations)';
+
+        if ($lockedStations !== null) {
+            $this->korhub = '';
+            $stations = collect($lockedStations);
+            $scopeBadgeLabel = ! empty($userKorhubs)
+                ? implode(' + ', $userKorhubs)
+                : implode(', ', $lockedStations);
+
+            if ($requestedStation !== '' && in_array($requestedStation, $lockedStations, true)) {
+                $effectiveFilter = $requestedStation;
+            } else {
+                $this->station = '';
+                $effectiveFilter = $lockedStations;
+            }
+        } else {
+            $activeStations = Airport::where('status', 'Aktif')->orderBy('kode')->pluck('kode')
+                ->map(fn ($s) => strtoupper(trim((string) $s)))
+                ->filter()
+                ->all();
+            $allStations = array_values(array_unique(array_merge(
+                NsrdiPivotService::STATION_ORDER,
+                $activeStations
+            )));
+
+            if ($this->korhub !== '' && array_key_exists($this->korhub, RoleHelper::KORHUB_STATIONS)) {
+                $korhubStations = RoleHelper::KORHUB_STATIONS[$this->korhub];
+                $stations = collect($korhubStations);
+                $scopeBadgeLabel = $this->korhub;
+
+                if ($requestedStation !== '' && in_array($requestedStation, $korhubStations, true)) {
+                    $effectiveFilter = $requestedStation;
+                } else {
+                    $this->station = '';
+                    $effectiveFilter = $korhubStations;
+                }
+            } else {
+                $this->korhub = '';
+                $stations = collect($allStations);
+                $effectiveFilter = $requestedStation !== '' ? $requestedStation : null;
+            }
+        }
+
+        $report = $service->getProductionReport($this->startDate, $this->endDate, $effectiveFilter);
 
         return view('livewire.reports.executive', [
             'report' => $report,
             'stations' => $stations,
+            'canSelectKorhub' => $canSelectKorhub,
+            'korhubOptions' => array_keys(RoleHelper::KORHUB_STATIONS),
+            'scopeBadgeLabel' => $scopeBadgeLabel,
         ])->layout('components.layouts.app', ['title' => 'Executive Production Meeting Report']);
     }
 }

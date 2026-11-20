@@ -27,7 +27,7 @@
                 </div>
                 <div class="cbm-form-group" style="margin-bottom:0;">
                     <label class="cbm-form-label" for="st-remarks">Remarks (alasan open) *</label>
-                    <textarea id="st-remarks" wire:model="hold_remarks" class="cbm-form-textarea" maxlength="1000" placeholder="Jelaskan kenapa pekerjaan ini masih Open..."></textarea>
+                    <textarea id="st-remarks" wire:model="hold_remarks" class="cbm-form-textarea" maxlength="1000" placeholder="Jelaskan kenapa task ini masih Open..."></textarea>
                     @error('hold_remarks') <span class="mod-field-error">{{ $message }}</span> @enderror
                 </div>
             </div>

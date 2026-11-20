@@ -14,11 +14,11 @@ class WhatsAppWebhookController extends Controller
      */
     public function handle(Request $request, WhatsAppEvidenceProcessor $processor): JsonResponse
     {
-        // Optional webhook secret verification if configured
-        $secret = config('services.whatsapp.webhook_secret');
-        if ($secret) {
-            $headerSecret = $request->header('X-WhatsApp-Token') ?? $request->header('X-Hub-Signature-256') ?? $request->query('token');
-            if ($headerSecret !== $secret) {
+        // Webhook secret verification (constant-time comparison; fail-closed in production)
+        $secret = (string) config('services.whatsapp.webhook_secret', '');
+        if ($secret !== '' || app()->isProduction()) {
+            $headerSecret = (string) ($request->header('X-WhatsApp-Token') ?? $request->header('X-Hub-Signature-256') ?? '');
+            if ($secret === '' || ! hash_equals($secret, $headerSecret)) {
                 return response()->json(['error' => 'Unauthorized webhook token'], 401);
             }
         }
@@ -45,7 +45,7 @@ class WhatsAppWebhookController extends Controller
 
             return response()->json([
                 'status' => 'error',
-                'message' => $e->getMessage(),
+                'message' => config('app.debug') ? $e->getMessage() : 'Internal webhook processing error.',
             ], 500);
         }
     }

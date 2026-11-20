@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Exports;
+
+use App\Exports\Helpers\PivotBuilder;
+use App\Exports\Sheets\DetailDataSheet;
+use App\Exports\Sheets\PivotRekapSheet;
+use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\Export;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
+
+class AircraftHistoryExport implements Export, WithMultipleSheets
+{
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    public function __construct(
+        protected array $payload,
+    ) {}
+
+    public function sheets(): array
+    {
+        /** @var Collection<int, array<string, mixed>> $records */
+        $records = $this->payload['records'];
+        $reg = (string) ($this->payload['reg'] ?? '-');
+        $aircraft = $this->payload['aircraft'] ?? null;
+        $acscSummary = $this->payload['acsc_summary'] ?? null;
+        $stats = $this->payload['stats'] ?? [];
+
+        $acType = $aircraft?->tipe ?: ($aircraft?->type_raw ?: ($acscSummary?->type ?: '-'));
+        $acOperator = $aircraft?->maskapai ?: ($acscSummary?->operator ?: 'LION GROUP');
+
+        $pivotRows = $records->map(fn (array $item): array => [
+            'module' => (string) ($item['module'] ?? '-'),
+            'state' => ($item['state'] ?? '') === 'open' ? 'Open' : 'Closed',
+            'station' => (string) ($item['station'] ?? '-'),
+        ]);
+
+        $metadata = [
+            'Registrasi Pesawat' => $reg,
+            'Tipe / Operator' => $acType.' / '.$acOperator,
+            'Periode' => (string) ($this->payload['window_label'] ?? 'Semua Riwayat'),
+            'Filter Aktif' => implode(' | ', array_filter([
+                'Tab: '.strtoupper((string) ($this->payload['active_tab'] ?? 'all')),
+                ! empty($this->payload['module']) ? 'Modul: '.$this->payload['module'] : null,
+                ! empty($this->payload['station']) ? 'Station: '.$this->payload['station'] : null,
+            ])),
+            'Ringkasan Status' => sprintf(
+                'Total %d | Open %d | Closed %d | Findings %d (%d Open)',
+                (int) ($stats['all'] ?? 0),
+                (int) ($stats['open'] ?? 0),
+                (int) ($stats['closed'] ?? 0),
+                (int) ($stats['findings'] ?? 0),
+                (int) ($stats['open_findings'] ?? 0),
+            ),
+            'Waktu Ekspor' => now()->translatedFormat('d F Y H:i:s'),
+        ];
+
+        $matrixModule = PivotBuilder::buildMatrix(
+            $pivotRows,
+            'module',
+            'state',
+            ['Open', 'Closed'],
+            'Modul / Sumber',
+            '1. Rekapitulasi Pengerjaan & Defect per Modul'
+        );
+
+        $breakdownStation = PivotBuilder::buildBreakdown(
+            $pivotRows,
+            'station',
+            'Station',
+            '2. Distribusi Pengerjaan per Station'
+        );
+
+        $detailRows = $records->values()->map(function (array $item, int $idx): array {
+            $performers = collect($item['performers'] ?? [])
+                ->map(fn (array $p): string => trim(($p['name'] ?? '').(! empty($p['nik']) ? ' ('.$p['nik'].')' : '')))
+                ->filter()
+                ->implode(', ');
+
+            $location = trim(implode(' - ', array_filter([
+                ! empty($item['seat_no']) ? 'Seat '.$item['seat_no'] : null,
+                $item['cabin_component_label'] ?? (($item['cabin_zone'] ?? 'general') !== 'general' ? ($item['cabin_zone_label'] ?? null) : null),
+                $item['exterior_area_label'] ?? null,
+            ])));
+
+            return [
+                $idx + 1,
+                $item['date_display'] ?? '-',
+                $item['source_label'] ?? '-',
+                $item['module'] ?? '-',
+                $item['doc_no'] ?? '-',
+                $item['category'] ?? '-',
+                $item['description'] ?? '-',
+                $location !== '' ? $location : '-',
+                $item['station'] ?? '-',
+                $performers !== '' ? $performers : '-',
+                $item['status'] ?? '-',
+                $item['remarks'] ?? '-',
+            ];
+        });
+
+        $headings = [
+            'No',
+            'Tanggal',
+            'Sumber',
+            'Modul',
+            'No. Dokumen',
+            'Kategori',
+            'Deskripsi Defect / Pengerjaan',
+            'Lokasi / Area',
+            'Station',
+            'Inspector / Technician',
+            'Status',
+            'Catatan',
+        ];
+
+        return [
+            new PivotRekapSheet('Rekapitulasi', 'RINGKASAN RIWAYAT PESAWAT - '.$reg, $metadata, [$matrixModule, $breakdownStation]),
+            new DetailDataSheet($detailRows, $headings, 'Riwayat Pengerjaan'),
+        ];
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Master\MasterSettings;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -72,6 +73,16 @@ class PpoSchedule extends Model
 
     public static function componentAreas(): array
     {
+        $labels = app(MasterSettings::class)->labels('painting_area');
+        if ($labels !== []) {
+            $map = [];
+            foreach ($labels as $label) {
+                $map[$label] = $label;
+            }
+
+            return $map;
+        }
+
         return [
             self::AREA_RADOME => 'Radome',
             self::AREA_ENGINE_COWLING => 'Engine Cowling',

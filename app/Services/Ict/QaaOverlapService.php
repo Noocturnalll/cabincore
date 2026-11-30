@@ -3,6 +3,7 @@
 namespace App\Services\Ict;
 
 use App\Models\IctFinding;
+use App\Services\Master\MasterSettings;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -23,7 +24,7 @@ class QaaOverlapService
     public function run(): array
     {
         $ownByRegistration = $this->ownFindingsByRegistration();
-        $threshold = (int) config('ict.match_threshold', 85);
+        $threshold = (int) app(MasterSettings::class)->operationalRule('ICT_MATCH_THRESHOLD', (int) config('ict.match_threshold', 85));
         $total = 0;
         $alsoFound = 0;
 

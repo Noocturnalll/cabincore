@@ -5,14 +5,25 @@ namespace App\Livewire\Modules\Ims\Master;
 use App\Models\Ims\Category;
 use App\Models\Ims\Item;
 use Illuminate\Database\QueryException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class Categories extends Component
 {
-    public function mount()
+    private function authorizeMaster(): void
     {
         abort_unless(auth()->user()?->can('ims.master.manage'), 403, 'Anda tidak memiliki akses ke halaman ini.');
+    }
+
+    public function mount()
+    {
+        $this->authorizeMaster();
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeMaster();
     }
 
     use WithPagination;
@@ -23,6 +34,7 @@ class Categories extends Component
 
     public $isEdit = false;
 
+    #[Locked]
     public $editId = null;
 
     public $form = [
@@ -60,6 +72,7 @@ class Categories extends Component
 
     public function save()
     {
+        $this->authorizeMaster();
         $this->validate([
             'form.code' => 'required|string|max:255',
             'form.name' => 'required|string|max:255',
@@ -81,6 +94,7 @@ class Categories extends Component
 
     public function delete($id)
     {
+        $this->authorizeMaster();
         $record = Category::findOrFail($id);
 
         if (Item::where('category_id', $record->id)->exists()) {
@@ -117,7 +131,7 @@ class Categories extends Component
         }
 
         return view('livewire.modules.ims.master.'.strtolower('Categories'), [
-            'records' => $query->paginate(15),
+            'records' => $query->paginate(1000),
         ])->layout('components.layouts.app', ['title' => 'Kategori Barang - IMS Master']);
     }
 }

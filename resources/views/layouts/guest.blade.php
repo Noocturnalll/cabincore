@@ -327,27 +327,27 @@
 
             {{-- Hero --}}
             <div class="g-hero">
-                <div class="g-hero-badge">Cabin Maintenance</div>
+                <div class="g-hero-badge">Batam Aero Technic</div>
                 <h1 class="g-hero-title">
-                    <span>Cabin Maintenance</span>
+                    <span>Cluster Cabin Maintenance</span>
                 </h1>
                 <p class="g-hero-desc">
-                    Sistem pencatatan dan pemantauan pekerjaan perawatan kabin pesawat di seluruh station.
+                    Integrated system documentation, operational reporting, production control, and cabin maintenance monitoring across all stations.
                 </p>
 
                 {{-- Stats --}}
                 <div class="g-stats">
                     <div class="g-stat-card">
-                        <div class="g-stat-num">7</div>
-                        <div class="g-stat-lbl">Modules</div>
-                    </div>
-                    <div class="g-stat-card">
-                        <div class="g-stat-num">18+</div>
-                        <div class="g-stat-lbl">Airports</div>
-                    </div>
-                    <div class="g-stat-card">
                         <div class="g-stat-num">24/7</div>
                         <div class="g-stat-lbl">Monitoring</div>
+                    </div>
+                    <div class="g-stat-card">
+                        <div class="g-stat-num">24+</div>
+                        <div class="g-stat-lbl">Stations</div>
+                    </div>
+                    <div class="g-stat-card">
+                        <div class="g-stat-num">All AOC</div>
+                        <div class="g-stat-lbl">Lion Group</div>
                     </div>
                 </div>
 

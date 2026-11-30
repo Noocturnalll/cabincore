@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Modules\Fumigation;
 
+use App\Models\Airport;
 use App\Models\CbmStation;
 use App\Models\FumigationWo;
+use App\Services\Master\MasterSettings;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -109,10 +111,15 @@ class Index extends Component
         $records = $query
             ->orderByDesc('date')
             ->orderByDesc('id')
-            ->paginate(15);
+            ->paginate(1000);
+
+        $stations = Airport::where('status', 'Aktif')->orderBy('kode')->get(['kode', 'kota']);
+        $chemicals = app(MasterSettings::class)->labels('fumigation_chemical', ['Permethrin 10%']);
 
         return view('livewire.modules.fumigation.index', [
             'records' => $records,
+            'stations' => $stations,
+            'chemicals' => $chemicals,
         ])->layout('components.layouts.app', ['title' => 'Fumigasi Cabin & Cockpit']);
     }
 }

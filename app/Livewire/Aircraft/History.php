@@ -19,10 +19,13 @@ use App\Models\User;
 use App\Models\WoLog;
 use App\Services\Crew\CrewWriter;
 use App\Support\AircraftExteriorSchema;
+use App\Support\AircraftLiverySchema;
+use App\Support\AircraftLopaCarpetSchema;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -200,14 +203,21 @@ class History extends Component
         $this->detailSeat = '';
         $this->detailExteriorGroup = '';
         $this->detailExteriorArea = '';
+        if ($this->detailZone !== '' && $this->activeTab !== 'all') {
+            $this->activeTab = 'all';
+        }
     }
 
     public function selectCabinSeat(string $seat): void
     {
         $sUpper = strtoupper(trim($seat));
         $this->detailSeat = ($this->detailSeat === $sUpper) ? '' : $sUpper;
+        $this->detailZone = '';
         $this->detailExteriorGroup = '';
         $this->detailExteriorArea = '';
+        if ($this->detailSeat !== '' && $this->activeTab !== 'all') {
+            $this->activeTab = 'all';
+        }
     }
 
     public function resetCabinLocation(): void
@@ -218,9 +228,43 @@ class History extends Component
 
     public function setLayoutOverride(string $override): void
     {
+        if ($this->selectedReg !== '' && $this->resolveDatabaseAircraftType($this->selectedReg) !== '') {
+            $this->layoutOverride = '';
+
+            return;
+        }
+
         $this->layoutOverride = in_array($override, ['B738', 'B739', 'A320', 'A330', 'ATR72', 'GA'], true) ? $override : '';
         $this->detailZone = '';
         $this->detailSeat = '';
+    }
+
+    /**
+     * Resolve authoritative aircraft type stored in database (aircrafts or ACSC summary) for a tail number.
+     */
+    protected function resolveDatabaseAircraftType(string $reg): string
+    {
+        $normalized = strtoupper(trim($reg));
+        if ($normalized === '') {
+            return '';
+        }
+
+        $aircraft = Schema::hasTable('aircrafts')
+            ? $this->whereRegMatches(Aircraft::query(), 'registration', $normalized)->first()
+            : null;
+
+        $dbType = trim((string) ($aircraft?->tipe ?: ($aircraft?->type_raw ?: '')));
+        if ($dbType !== '' && $dbType !== '-') {
+            return $dbType;
+        }
+
+        $acsc = Schema::hasTable('acsc_aircraft_summaries')
+            ? $this->whereRegMatches(AcscAircraftSummary::query(), 'ac_reg', $normalized)->first()
+            : null;
+
+        $acscType = trim((string) ($acsc?->type ?: ''));
+
+        return $acscType !== '-' ? $acscType : '';
     }
 
     public function setCabinViewMode(string $mode): void
@@ -243,6 +287,9 @@ class History extends Component
         $this->detailExteriorArea = '';
         $this->detailZone = '';
         $this->detailSeat = '';
+        if ($this->detailExteriorGroup !== '' && $this->activeTab !== 'all') {
+            $this->activeTab = 'all';
+        }
     }
 
     public function selectExteriorArea(string $area): void
@@ -252,6 +299,9 @@ class History extends Component
         $this->detailExteriorGroup = '';
         $this->detailZone = '';
         $this->detailSeat = '';
+        if ($this->detailExteriorArea !== '' && $this->activeTab !== 'all') {
+            $this->activeTab = 'all';
+        }
     }
 
     public function resetExteriorLocation(): void
@@ -293,6 +343,24 @@ class History extends Component
 
         if (isset($filtered[$index])) {
             $this->activeJob = $filtered[$index];
+            $this->showDetailModal = true;
+        }
+    }
+
+    public function openJobByUid(string $uid): void
+    {
+        if ($this->selectedReg === '' || $uid === '') {
+            return;
+        }
+
+        $reg = strtoupper(trim($this->selectedReg));
+        $allowedStations = CbmStation::operationalStationsForUser(auth()->user());
+        [$startDate] = $this->resolveDateWindow($reg);
+        $allRecords = $this->getAircraftDetailTimelineCached($reg, $startDate, $allowedStations);
+
+        $found = $allRecords->firstWhere('uid', $uid);
+        if ($found) {
+            $this->activeJob = $found;
             $this->showDetailModal = true;
         }
     }
@@ -709,7 +777,18 @@ class History extends Component
             return $this->cachedTimelineRecords;
         }
 
-        $this->cachedTimelineRecords = $this->buildAircraftDetailTimeline($reg, $startDate, $allowedStations);
+        $storeKey = 'ach_timeline_v2_'.md5($cacheKey);
+        if (app()->runningUnitTests()) {
+            $rows = $this->buildAircraftDetailTimeline($reg, $startDate, $allowedStations)->all();
+        } else {
+            $rows = Cache::remember(
+                $storeKey,
+                60,
+                fn (): array => $this->buildAircraftDetailTimeline($reg, $startDate, $allowedStations)->all()
+            );
+        }
+
+        $this->cachedTimelineRecords = collect(is_array($rows) ? $rows : []);
         $this->cachedTimelineKey = $cacheKey;
 
         return $this->cachedTimelineRecords;
@@ -1549,7 +1628,11 @@ class History extends Component
             }
 
             return strcmp((string) $b['date'], (string) $a['date']);
-        })->values();
+        })->values()->map(function (array $it, int $idx): array {
+            $it['uid'] = 'job_'.$idx.'_'.substr(md5(($it['module'] ?? '').'|'.($it['doc_no'] ?? '').'|'.($it['date'] ?? '').'|'.($it['description'] ?? '')), 0, 10);
+
+            return $it;
+        });
     }
 
     /**
@@ -1774,10 +1857,18 @@ class History extends Component
             $zone = 'overhead_bin';
             $zoneLabel = 'Overhead Bin';
         }
-        // 2j. Carpet
-        elseif (str_contains($combined, 'CARPET') || str_contains($combined, 'KARPET') || str_contains($combined, 'RUNNER') || str_contains($combined, 'FLOOR COVERING') || preg_match('/\bNTF\b/i', $combined)) {
+        // 2j. Carpet (including specific official panel codes like D1, EFG2, C5, A320-25-0171-xxx, A330-25-0536-xxxx)
+        elseif (str_contains($combined, 'CARPET') || str_contains($combined, 'KARPET') || str_contains($combined, 'RUNNER') || str_contains($combined, 'FLOOR COVERING') || str_contains($combined, 'A320-25-0171') || str_contains($combined, 'A330-25-0536') || preg_match('/\bNTF\b/i', $combined)) {
             $component = 'carpet';
             $componentLabel = 'Cabin Carpet & Flooring';
+            if (preg_match('/\b(ABC[126]|EFG[125689]|IJK[16]|[A-L](?:1[0-4]|[1-9]))\b/', $combined, $cm)) {
+                $panelCode = strtoupper($cm[1]);
+                $component = 'carpet_'.strtolower($panelCode);
+                $componentLabel = "Carpet Panel {$panelCode}";
+            } elseif (str_contains($combined, 'AISLE') || str_contains($combined, 'LORONG')) {
+                $component = 'carpet_aisle';
+                $componentLabel = 'Carpet Aisle Runner';
+            }
             $zone = 'carpet';
             $zoneLabel = 'Carpet & Flooring';
         }
@@ -1867,7 +1958,7 @@ class History extends Component
                 });
             }
 
-            $pagedFleet = $masterQuery->orderBy('registration')->paginate(25);
+            $pagedFleet = $masterQuery->orderBy('registration')->paginate(1000);
         }
 
         $selectedAircraft = null;
@@ -2177,6 +2268,33 @@ class History extends Component
             $detailTimeline = $this->filterDetailTimeline($allRecords);
 
             $this->renderedTimeline = $detailTimeline->all();
+
+            $allDetailRecordsForClient = $allRecords->map(fn (array $r): array => [
+                'uid' => (string) ($r['uid'] ?? ''),
+                'date_display' => (string) ($r['date_display'] ?? $r['date'] ?? '-'),
+                'module' => (string) ($r['module'] ?? ''),
+                'source_label' => (string) ($r['source_label'] ?? 'Daily Report'),
+                'source_type' => (string) ($r['source_type'] ?? 'daily'),
+                'doc_no' => (string) ($r['doc_no'] ?? '-'),
+                'description' => (string) ($r['description'] ?? ''),
+                'area' => (string) ($r['area'] ?? ''),
+                'part_number' => (string) ($r['part_number'] ?? ''),
+                'station' => (string) ($r['station'] ?? '-'),
+                'status' => (string) ($r['status'] ?? ''),
+                'state' => (string) ($r['state'] ?? 'closed'),
+                'seat_no' => strtoupper(trim((string) ($r['seat_no'] ?? ''))),
+                'seat_row' => (int) ($r['seat_row'] ?? 0),
+                'cabin_zone' => (string) ($r['cabin_zone'] ?? ''),
+                'cabin_zone_label' => (string) ($r['cabin_zone_label'] ?? ''),
+                'cabin_component' => (string) ($r['cabin_component'] ?? ''),
+                'cabin_component_label' => (string) ($r['cabin_component_label'] ?? ''),
+                'exterior_group' => (string) ($r['exterior_group'] ?? ''),
+                'exterior_group_label' => (string) ($r['exterior_group_label'] ?? ''),
+                'exterior_area' => (string) ($r['exterior_area'] ?? ''),
+                'exterior_area_label' => (string) ($r['exterior_area_label'] ?? ''),
+                'remarks' => (string) ($r['remarks'] ?? ''),
+                'performers' => collect($r['performers'] ?? [])->pluck('name')->filter()->take(3)->values()->all(),
+            ])->values()->all();
         } else {
             $healthData = null;
             $cabinSeatMap = [];
@@ -2185,11 +2303,69 @@ class History extends Component
             $exteriorGroupStats = [];
             $exteriorAreaMap = [];
             $stationJourney = collect();
+            $allDetailRecordsForClient = [];
         }
 
-        $acType = $selectedAircraft?->tipe ?: ($selectedAircraft?->type_raw ?: ($acscSummary?->type ?: 'B737-800'));
-        $activeLayoutType = $this->layoutOverride !== '' ? $this->layoutOverride : $acType;
-        $oemLayout = $this->getAircraftLayoutConfig($activeLayoutType);
+        $rawDbType = trim((string) ($selectedAircraft?->tipe ?: ($selectedAircraft?->type_raw ?: ($acscSummary?->type ?: ''))));
+        $hasKnownDbType = $rawDbType !== '' && $rawDbType !== '-';
+        if ($hasKnownDbType && $this->layoutOverride !== '') {
+            $this->layoutOverride = '';
+        }
+        $acType = $hasKnownDbType ? $rawDbType : 'B737-800';
+        $activeLayoutType = $hasKnownDbType ? $rawDbType : ($this->layoutOverride !== '' ? $this->layoutOverride : $acType);
+        $livery = AircraftLiverySchema::resolve($selectedAircraft?->maskapai, $this->selectedReg ?: null);
+        $oemLayout = $this->getAircraftLayoutConfig($activeLayoutType, $livery['aoc'], $this->selectedReg ?: null);
+        $carpetLayout = AircraftLopaCarpetSchema::resolveCarpetLayout($oemLayout['family'] ?? 'B738', $oemLayout['airline'] ?? null);
+
+        $carpetPanelStats = [];
+        $carpetGeneralStats = ['open' => 0, 'closed' => 0, 'total' => 0];
+        foreach ($allDetailRecordsForClient as $rec) {
+            $cz = (string) ($rec['cabin_zone'] ?? '');
+            $cc = (string) ($rec['cabin_component'] ?? '');
+            $descUp = strtoupper(
+                (string) ($rec['description'] ?? '').' '.
+                (string) ($rec['area'] ?? '').' '.
+                (string) ($rec['part_number'] ?? '').' '.
+                (string) ($rec['remarks'] ?? '')
+            );
+            $isCarpet = $cz === 'carpet' || str_starts_with($cc, 'carpet') || str_contains($descUp, 'CARPET') || str_contains($descUp, 'KARPET');
+            if (! $isCarpet) {
+                continue;
+            }
+            $isOpen = ($rec['state'] ?? '') === 'open';
+            $carpetGeneralStats['total']++;
+            if ($isOpen) {
+                $carpetGeneralStats['open']++;
+            } else {
+                $carpetGeneralStats['closed']++;
+            }
+            foreach ($carpetLayout['panels'] as $p) {
+                $pCode = strtoupper((string) $p['code']);
+                $pPn = strtoupper((string) $p['pn']);
+                $parts = array_filter(explode('/', $pCode));
+                $matchedPanel = ($cc === 'carpet_'.strtolower($pCode))
+                    || ($pPn !== '' && str_contains($descUp, $pPn));
+                if (! $matchedPanel) {
+                    foreach ($parts as $tok) {
+                        if (preg_match('/\b'.preg_quote($tok, '/').'\b/', $descUp)) {
+                            $matchedPanel = true;
+                            break;
+                        }
+                    }
+                }
+                if ($matchedPanel) {
+                    if (! isset($carpetPanelStats[$pCode])) {
+                        $carpetPanelStats[$pCode] = ['open' => 0, 'closed' => 0, 'total' => 0];
+                    }
+                    $carpetPanelStats[$pCode]['total']++;
+                    if ($isOpen) {
+                        $carpetPanelStats[$pCode]['open']++;
+                    } else {
+                        $carpetPanelStats[$pCode]['closed']++;
+                    }
+                }
+            }
+        }
 
         return view('livewire.aircraft.history', [
             'fleetList' => $pagedFleet,
@@ -2210,8 +2386,14 @@ class History extends Component
             'exteriorAreaMap' => $exteriorAreaMap,
             'stationJourney' => $stationJourney,
             'oemLayout' => $oemLayout,
+            'carpetLayout' => $carpetLayout,
+            'carpetPanelStats' => $carpetPanelStats,
+            'carpetGeneralStats' => $carpetGeneralStats,
+            'livery' => $livery,
             'layoutOverride' => $this->layoutOverride,
+            'hasKnownDbType' => $hasKnownDbType,
             'acType' => $acType,
+            'allDetailRecordsForClient' => $allDetailRecordsForClient,
         ])->layout('components.layouts.app', [
             'title' => $this->viewMode === 'detail' && $this->selectedReg
                 ? 'Aircraft History — '.$this->selectedReg
@@ -2288,7 +2470,7 @@ class History extends Component
                     if ($z === 'pob') {
                         return in_array(($r['cabin_component'] ?? ''), ['pob', 'pob_fwd', 'pob_aft'], true);
                     }
-                    if ($z === 'curtain' || $z === 'curtain_divider') {
+                    if (in_array($z, ['curtain', 'curtain_divider', 'curtain_fwd', 'curtain_aft'], true)) {
                         return ($r['cabin_zone'] === 'curtain')
                             || str_contains((string) ($r['cabin_component'] ?? ''), 'curtain');
                     }
@@ -2343,251 +2525,13 @@ class History extends Component
 
     /**
      * Resolves LOPA (Layout of Passenger Accommodations) configuration
-     * based on ICAO/IATA & OEM standards (Airbus, Boeing, ATR, GA).
+     * based on Official BAT / Lion / Batik Engineering Drawings + AeroLOPA & SeatMaps.
      *
      * @return array<string, mixed>
      */
-    public function getAircraftLayoutConfig(?string $typeRaw): array
+    public function getAircraftLayoutConfig(?string $typeRaw, ?string $aoc = null, ?string $registration = null): array
     {
-        $t = strtoupper(trim($typeRaw ?? ''));
-
-        // 1. AIRBUS A330 / A330neo (A330-300, A330-900neo) - Widebody Twin-Aisle
-        if (str_contains($t, 'A330') || str_contains($t, '330')) {
-            return [
-                'family' => 'A330',
-                'oem' => 'Airbus',
-                'name' => 'Airbus A330-300 / A330-900neo',
-                'category' => 'Widebody Twin-Aisle (IATA: 333/339 • ICAO: A333/A339)',
-                'fuselage_width' => 'wide',
-                'aisles' => 2,
-                'max_row' => 48,
-                'layout_type' => 'widebody_3_3_3',
-                'left_cols' => ['A', 'B', 'C'],
-                'center_cols' => ['D', 'E', 'F'],
-                'right_cols' => ['G', 'H', 'J'],
-                'exit_rows' => [14, 30], // Doors 2L/2R & 3L/3R
-                'has_business' => false, // High-density all-economy 436-440 seats (Lion Air LOPA)
-                'business_rows' => 0,
-                'doors' => [
-                    'fwd' => ['L1', 'R1'],
-                    'mid1' => ['L2', 'R2'],
-                    'mid2' => ['L3', 'R3'],
-                    'aft' => ['L4', 'R4'],
-                ],
-                'lavatories' => [
-                    'fwd' => ['LAV 1A', 'LAV 1B'],
-                    'mid' => ['LAV 2A', 'LAV 2B', 'LAV 3A', 'LAV 3B'],
-                    'aft' => ['LAV 4A', 'LAV 4B'],
-                ],
-                'galleys' => ['G1 (FWD)', 'G2 (MID)', 'G3/G4 (AFT)'],
-                'zones' => [
-                    'cockpit' => 'Cockpit',
-                    'zone_a' => 'Zone A (Row 1-12)',
-                    'mid_lav' => 'Mid Lavs & Doors 2/3',
-                    'zone_b' => 'Zone B (Row 14-29)',
-                    'zone_c' => 'Zone C (Row 30-48)',
-                    'aft_lav' => 'AFT Lavatories',
-                    'aft_galley' => 'AFT Galley G3/G4',
-                    'lighting' => 'Lighting',
-                    'emergency' => 'Emergency (FAK / POB)',
-                ],
-            ];
-        }
-
-        // 2. BOEING 737-900ER & 737 MAX 9 (Extended Single-Aisle)
-        if (str_contains($t, '739') || str_contains($t, '737-9') || str_contains($t, 'B739')) {
-            return [
-                'family' => 'B739',
-                'oem' => 'Boeing',
-                'name' => 'Boeing 737-900ER / MAX 9',
-                'category' => 'Extended Single-Aisle Narrowbody (IATA: 739/7M9 • ICAO: B739/B39M)',
-                'fuselage_width' => 'standard',
-                'aisles' => 1,
-                'max_row' => 39,
-                'layout_type' => 'narrowbody_3_3',
-                'left_cols' => ['A', 'B', 'C'],
-                'center_cols' => [],
-                'right_cols' => ['D', 'E', 'F'],
-                'exit_rows' => [15, 16], // Overwing
-                'mid_exit_row' => 28, // Type II Mid-Cabin Exit Door 3L/3R
-                'has_business' => true,
-                'business_rows' => 3, // Rows 1-3 (2-2: A, C | D, F)
-                'doors' => [
-                    'fwd' => ['L1', 'R1'],
-                    'mid' => ['L3', 'R3'],
-                    'aft' => ['L2', 'R2'],
-                ],
-                'lavatories' => [
-                    'fwd' => ['LAV A (LH)'],
-                    'aft' => ['LAV B (LH)', 'LAV C (RH)'],
-                ],
-                'galleys' => ['G1 (FWD)', 'G2 (AFT)'],
-                'zones' => [
-                    'cockpit' => 'Cockpit',
-                    'business' => 'Bisnis (Row 1-3)',
-                    'curtain' => 'Tirai & Pembatas',
-                    'zone_a' => 'Zone A (Row 4-14)',
-                    'zone_b' => 'Zone B • Overwing (Row 15-27)',
-                    'mid_exit' => 'Mid Exit Door (Row 28)',
-                    'zone_c' => 'Zone C • AFT (Row 29-39)',
-                    'fwd_lav' => 'FWD Lav A',
-                    'aft_lav' => 'AFT Lav B & C',
-                    'aft_galley' => 'AFT Galley & L2/R2',
-                    'lighting' => 'Lighting',
-                    'emergency' => 'Emergency (FAK / POB)',
-                ],
-            ];
-        }
-
-        // 3. AIRBUS A320 / A320neo (A320-200, A320neo) - Single-Aisle Narrowbody
-        if (str_contains($t, 'A320') || str_contains($t, '320')) {
-            return [
-                'family' => 'A320',
-                'oem' => 'Airbus',
-                'name' => 'Airbus A320-200 / A320neo',
-                'category' => 'Single-Aisle Narrowbody (IATA: 320/32N • ICAO: A320/A20N)',
-                'fuselage_width' => 'standard',
-                'aisles' => 1,
-                'max_row' => 31,
-                'layout_type' => 'narrowbody_3_3',
-                'left_cols' => ['A', 'B', 'C'],
-                'center_cols' => [],
-                'right_cols' => ['D', 'E', 'F'],
-                'exit_rows' => [11, 12], // Overwing Type III Exits
-                'has_business' => true,
-                'business_rows' => 3, // Rows 1-3 Business 2-2
-                'doors' => [
-                    'fwd' => ['L1', 'R1'],
-                    'aft' => ['L2', 'R2'],
-                ],
-                'lavatories' => [
-                    'fwd' => ['LAV F (LH)'],
-                    'aft' => ['LAV L (LH)', 'LAV R (RH)'],
-                ],
-                'galleys' => ['G1 (FWD)', 'G4/G5 SpaceFlex (AFT)'],
-                'zones' => [
-                    'cockpit' => 'Cockpit',
-                    'business' => 'Bisnis (Row 1-3)',
-                    'curtain' => 'Tirai & Pembatas',
-                    'zone_a' => 'Zone A (Row 4-10)',
-                    'zone_b' => 'Zone B • Overwing (Row 11-20)',
-                    'zone_c' => 'Zone C • AFT (Row 21-31)',
-                    'fwd_lav' => 'FWD Lav F',
-                    'aft_lav' => 'AFT SpaceFlex Lavs',
-                    'aft_galley' => 'AFT Galley & L2/R2',
-                    'lighting' => 'Lighting',
-                    'emergency' => 'Emergency (FAK / POB)',
-                ],
-            ];
-        }
-
-        // 4. ATR 72 / ATR 72-500 / ATR 72-600 - Regional Turboprop
-        if (str_contains($t, 'ATR') || str_contains($t, '72')) {
-            return [
-                'family' => 'ATR72',
-                'oem' => 'ATR',
-                'name' => 'ATR 72-500 / ATR 72-600',
-                'category' => 'Regional Turboprop (IATA: AT7 • ICAO: AT72/AT76)',
-                'fuselage_width' => 'turboprop',
-                'aisles' => 1,
-                'max_row' => 18,
-                'layout_type' => 'regional_2_2',
-                'left_cols' => ['A', 'C'],
-                'center_cols' => [],
-                'right_cols' => ['D', 'F'],
-                'exit_rows' => [1, 2], // Type III emergency exits
-                'has_business' => false,
-                'business_rows' => 0,
-                'fwd_cargo' => true,
-                'rear_boarding' => true,
-                'doors' => [
-                    'fwd' => ['Service Door (RH)', 'Cargo Door (LH)'],
-                    'aft' => ['Main Passenger Door (LH)', 'Service Door (RH)'],
-                ],
-                'lavatories' => [
-                    'aft' => ['AFT Lavatory (LH)'],
-                ],
-                'galleys' => ['AFT Galley Buffet'],
-                'zones' => [
-                    'cockpit' => 'Cockpit',
-                    'fwd_cargo' => 'FWD Cargo & Propeller',
-                    'zone_a' => 'Zone A (Row 1-6)',
-                    'zone_b' => 'Zone B • Wing (Row 7-12)',
-                    'zone_c' => 'Zone C • AFT (Row 14-18)',
-                    'aft_lav' => 'AFT Lavatory (LH)',
-                    'aft_galley' => 'AFT Passenger Door & Galley',
-                    'lighting' => 'Lighting',
-                    'emergency' => 'Emergency (FAK / POB)',
-                ],
-            ];
-        }
-
-        // 5. General Aviation & Training (C172, BE58)
-        if (str_contains($t, 'C172') || str_contains($t, 'BE58')) {
-            return [
-                'family' => 'GA',
-                'oem' => ($t === 'C172' ? 'Cessna' : 'Beechcraft'),
-                'name' => ($t === 'C172' ? 'Cessna 172 Skyhawk' : 'Beechcraft Baron 58'),
-                'category' => 'General Aviation & Training (ICAO: '.$t.')',
-                'fuselage_width' => 'compact',
-                'aisles' => 0,
-                'max_row' => 2,
-                'layout_type' => 'light_aircraft',
-                'left_cols' => ['A'],
-                'center_cols' => [],
-                'right_cols' => ['B'],
-                'exit_rows' => [],
-                'has_business' => false,
-                'business_rows' => 0,
-                'doors' => ['fwd' => ['Pilot Door', 'Copilot Door']],
-                'lavatories' => [],
-                'galleys' => [],
-                'zones' => [
-                    'cockpit' => 'Flight Deck',
-                    'zone_a' => 'Cabin Seats',
-                ],
-            ];
-        }
-
-        // 6. DEFAULT: BOEING 737-800 / 737 MAX 8
-        return [
-            'family' => 'B738',
-            'oem' => 'Boeing',
-            'name' => 'Boeing 737-800 / MAX 8',
-            'category' => 'Single-Aisle Narrowbody (IATA: 738/7M8 • ICAO: B738/B38M)',
-            'fuselage_width' => 'standard',
-            'aisles' => 1,
-            'max_row' => 32,
-            'layout_type' => 'narrowbody_3_3',
-            'left_cols' => ['A', 'B', 'C'],
-            'center_cols' => [],
-            'right_cols' => ['D', 'E', 'F'],
-            'exit_rows' => [12, 14], // Overwing
-            'has_business' => true,
-            'business_rows' => 3, // Rows 1-3 (2-2: A, C | D, F)
-            'doors' => [
-                'fwd' => ['L1', 'R1'],
-                'aft' => ['L2', 'R2'],
-            ],
-            'lavatories' => [
-                'fwd' => ['LAV A (LH)'],
-                'aft' => ['LAV B (LH)', 'LAV C (RH)'],
-            ],
-            'galleys' => ['G1 (FWD)', 'G2 (AFT)'],
-            'zones' => [
-                'cockpit' => 'Cockpit',
-                'business' => 'Bisnis (Row 1-3)',
-                'curtain' => 'Tirai & Pembatas',
-                'zone_a' => 'Zone A (Row 4-10)',
-                'zone_b' => 'Zone B • Overwing (Row 11-20)',
-                'zone_c' => 'Zone C • AFT (Row 21-32)',
-                'fwd_lav' => 'FWD Lav A',
-                'aft_lav' => 'AFT Lav B & C',
-                'aft_galley' => 'AFT Galley & L2/R2',
-                'lighting' => 'Lighting',
-                'emergency' => 'Emergency (FAK / POB)',
-            ],
-        ];
+        return AircraftLopaCarpetSchema::resolveLopa($typeRaw, $aoc, $registration);
     }
 
     /**

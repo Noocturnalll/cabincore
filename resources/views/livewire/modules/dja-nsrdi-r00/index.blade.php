@@ -118,7 +118,7 @@
             <select wire:model.live="filterStation" class="cbm-input" style="padding: 0.4rem 0.75rem; font-size: 0.8125rem; background: var(--cbm-input-bg); border: 1px solid var(--cbm-input-border); color: var(--cbm-text); border-radius: 0.375rem;">
                 <option value="">All Stations</option>
                 @foreach($stations as $stn)
-                <option value="{{ $stn->station_code }}">{{ $stn->station_code }} ({{ $stn->area }})</option>
+                <option value="{{ $stn->station_code }}">{{ $stn->station_code }} ({{ $stn->korhub ?: \App\Livewire\Modules\Painting\DailyReport::resolveOperationalKorhub($stn->station_code) }})</option>
                 @endforeach
             </select>
 

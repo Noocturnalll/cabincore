@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Helpers\RoleHelper;
+use App\Services\Auth\RbacTierService;
 use Illuminate\Database\Eloquent\Model;
+use Spatie\Permission\Models\Role;
 
 class SyncSetting extends Model
 {
@@ -20,6 +23,10 @@ class SyncSetting extends Model
         'last_synced_at',
         'last_status',
         'last_message',
+    ];
+
+    protected $hidden = [
+        'spreadsheet_id',
     ];
 
     /**
@@ -42,10 +49,60 @@ class SyncSetting extends Model
         return static::where('key', $key)->value('spreadsheet_id');
     }
 
+    public static function canOverrideSheet(?User $user = null): bool
+    {
+        $user ??= auth()->user();
+        if ($user === null || RbacTierService::isViewOnly($user)) {
+            return false;
+        }
+
+        // When Spatie roles are seeded, only central planners / sync admins may overwrite global spreadsheet IDs
+        if (Role::count() === 0) {
+            return true;
+        }
+
+        return $user->can('sources.sync')
+            || $user->hasAnyRole([
+                RoleHelper::SUPER_ADMIN,
+                RoleHelper::MANAGER,
+                RoleHelper::DEPUTY,
+                RoleHelper::PEMBINA,
+                RoleHelper::ADMIN_CGK,
+                RoleHelper::ADMIN_AIEC,
+                RoleHelper::PIC_CBM_PRODUCTION,
+                RoleHelper::PIC_CBM_DEVELOPMENT,
+                RoleHelper::PIC_CBM,
+                RoleHelper::PIC_AIEC,
+                ...RoleHelper::COD_DESK,
+            ]);
+    }
+
+    public static function authorizeSheetOverride(?User $user = null): void
+    {
+        $user ??= auth()->user();
+        RbacTierService::authorizeWrite($user);
+
+        abort_unless(
+            self::canOverrideSheet($user),
+            403,
+            'Hanya Admin / Planner Pusat yang berwenang mengubah sumber Google Spreadsheet global.'
+        );
+    }
+
     public static function saveSpreadsheetId(string $key, string $spreadsheetId): self
     {
         $setting = static::for($key);
+        $previous = $setting->spreadsheet_id;
         $setting->update(['spreadsheet_id' => $spreadsheetId]);
+
+        if ($previous !== $spreadsheetId && auth()->check()) {
+            AuditLog::create([
+                'user_id' => auth()->id(),
+                'action' => 'Ubah Sumber GSS',
+                'description' => sprintf('Key %s: %s -> %s', $key, $previous ?: '∅', $spreadsheetId),
+                'ip_address' => request()?->ip(),
+            ]);
+        }
 
         return $setting;
     }

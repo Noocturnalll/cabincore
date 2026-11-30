@@ -1,9 +1,24 @@
+ServerSignature Off
+
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header unset X-Powered-By
+</IfModule>
+
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes
     </IfModule>
 
     RewriteEngine On
+
+    # Block direct web access to dotfiles (.env, .git, .htaccess, etc.), sourcemaps, keys, and sensitive files
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
+    RewriteRule \.(sqlite|sqlite3|sql|bak|backup|log|ini|sh|env|yml|yaml|dist|lock|map|pem|key|crt|p12|pfx)$ - [F,L,NC]
+    RewriteRule (credentials|service[-_]?account).*\.json$ - [F,L,NC]
+
+    # Never execute PHP scripts inside uploaded storage directories
+    RewriteRule ^storage/.*\.(php|phtml|phar|cgi|pl|py|jsp|asp|sh)$ - [F,L,NC]
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .

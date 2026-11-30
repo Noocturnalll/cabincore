@@ -2,6 +2,7 @@
 
 namespace App\Services\Reporting;
 
+use App\Helpers\RoleHelper;
 use App\Models\AiecStationCapacity;
 use App\Models\AircraftCleaning;
 use App\Models\Airport;
@@ -12,6 +13,7 @@ use App\Models\Employee;
 use App\Models\NsrdiLog;
 use App\Models\PpoSchedule;
 use App\Models\PpoStation;
+use App\Models\User;
 use App\Models\WoLog;
 use Illuminate\Support\Facades\DB;
 
@@ -401,6 +403,168 @@ class ReportingStationStatusService
         }
 
         return $map;
+    }
+
+    /**
+     * Build compact per-Korhub STA daily report submission status (green = reported, red = not yet inputted)
+     * for the Dashboard quick-reference card.
+     *
+     * @param  array<int, string>|null  $scopedStations
+     * @return array{
+     *     date: string,
+     *     is_single_korhub: bool,
+     *     total_stations: int,
+     *     reported_count: int,
+     *     missing_count: int,
+     *     groups: array<int, array{
+     *         korhub: string,
+     *         total: int,
+     *         reported: int,
+     *         missing: int,
+     *         stations: array<int, array{
+     *             code: string,
+     *             has_data: bool,
+     *             total_records: int,
+     *             summary: string
+     *         }>
+     *     }>
+     * }
+     */
+    public function korhubReportingCard(
+        ?User $user,
+        ?string $date = null,
+        ?string $selectedKorhub = null,
+        ?array $scopedStations = null,
+    ): array {
+        $targetDate = trim((string) $date) !== '' ? trim((string) $date) : now()->toDateString();
+        $cbmBySta = $this->cbmCountsByStation($targetDate);
+        $paintingBySta = $this->paintingCountsByStation($targetDate);
+        $aiecBySta = $this->aiecCountsByStation($targetDate);
+
+        $korhubMap = $this->resolveKorhubStationGroups($user, $selectedKorhub, $scopedStations);
+
+        $groups = [];
+        $grandTotal = 0;
+        $grandReported = 0;
+        $grandMissing = 0;
+
+        foreach ($korhubMap as $korhubName => $stationCodes) {
+            $isPaintingHub = $korhubName === RoleHelper::KORHUB_PAINTING;
+            $stations = [];
+            $groupReported = 0;
+            $groupMissing = 0;
+
+            foreach ($stationCodes as $rawCode) {
+                $code = strtoupper(trim((string) $rawCode));
+                if ($code === '') {
+                    continue;
+                }
+
+                if ($isPaintingHub) {
+                    $pTotal = (int) ($paintingBySta[$code]['total'] ?? 0);
+                    $hasData = $pTotal > 0;
+                    $totalRecords = $pTotal;
+                    $summary = $hasData ? "Sudah Input Painting ({$pTotal} data)" : 'Belum Input Laporan Painting';
+                } else {
+                    $cTotal = (int) ($cbmBySta[$code]['total'] ?? 0);
+                    $aTotal = (int) ($aiecBySta[$code]['total'] ?? 0);
+                    $pTotal = (int) ($paintingBySta[$code]['total'] ?? 0);
+                    $totalRecords = $cTotal + $aTotal + $pTotal;
+                    $hasData = $totalRecords > 0;
+
+                    $parts = array_filter([
+                        $cTotal > 0 ? "CBM: {$cTotal}" : null,
+                        $aTotal > 0 ? "AIEC: {$aTotal}" : null,
+                        $pTotal > 0 ? "Painting: {$pTotal}" : null,
+                    ]);
+                    $summary = $hasData
+                        ? 'Sudah Input ('.implode(', ', $parts).')'
+                        : 'Belum Input Laporan';
+                }
+
+                if ($hasData) {
+                    $groupReported++;
+                    $grandReported++;
+                } else {
+                    $groupMissing++;
+                    $grandMissing++;
+                }
+                $grandTotal++;
+
+                $stations[] = [
+                    'code' => $code,
+                    'has_data' => $hasData,
+                    'total_records' => $totalRecords,
+                    'summary' => $summary,
+                ];
+            }
+
+            if ($stations !== []) {
+                $groups[] = [
+                    'korhub' => $korhubName,
+                    'total' => count($stations),
+                    'reported' => $groupReported,
+                    'missing' => $groupMissing,
+                    'stations' => $stations,
+                ];
+            }
+        }
+
+        return [
+            'date' => $targetDate,
+            'is_single_korhub' => count($groups) === 1,
+            'total_stations' => $grandTotal,
+            'reported_count' => $grandReported,
+            'missing_count' => $grandMissing,
+            'groups' => $groups,
+        ];
+    }
+
+    /**
+     * Resolve ONLY the Korhub / stations handled by the logged-in user (or explicitly selected Korhub filter).
+     * Never dumps all 8 Korhubs when no specific Korhub applies.
+     *
+     * @param  array<int, string>|null  $scopedStations
+     * @return array<string, array<int, string>>
+     */
+    private function resolveKorhubStationGroups(
+        ?User $user,
+        ?string $selectedKorhub,
+        ?array $scopedStations,
+    ): array {
+        $korhubMap = CbmStation::korhubStationMap();
+        $chosen = trim((string) $selectedKorhub);
+        if ($chosen !== '' && isset($korhubMap[$chosen])) {
+            return [$chosen => $korhubMap[$chosen]];
+        }
+
+        // Always prioritize the user's own assigned Korhub(s) — via Role or ToolPicAssignment
+        $userKorhubs = CbmStation::korhubsForUser($user);
+        if (! empty($userKorhubs)) {
+            $map = [];
+            foreach ($userKorhubs as $kh) {
+                if (isset($korhubMap[$kh])) {
+                    $map[$kh] = $korhubMap[$kh];
+                }
+            }
+            if ($map !== []) {
+                return $map;
+            }
+        }
+
+        // Fallback for non-Korhub users who still have an explicit station scope (e.g. PIC Out Sta A/B)
+        if ($scopedStations !== null && $scopedStations !== []) {
+            $upperAllowed = array_values(array_unique(array_filter(array_map(
+                static fn ($s): string => strtoupper(trim((string) $s)),
+                $scopedStations
+            ))));
+
+            if ($upperAllowed !== []) {
+                return ['STA Scope' => $upperAllowed];
+            }
+        }
+
+        return [];
     }
 
     /**

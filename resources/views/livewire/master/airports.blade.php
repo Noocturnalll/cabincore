@@ -28,6 +28,7 @@
                         <th>KODE IATA</th>
                         <th>AIRPORT NAME</th>
                         <th>KOTA</th>
+                        <th>ZONA WAKTU</th>
                         <th>STATUS</th>
                         <th style="text-align:right;">ACTION</th>
                     </tr>
@@ -38,6 +39,7 @@
                             <td><div class="mod-aircraft-name">{{ $airport->kode }}</div></td>
                             <td>{{ $airport->nama }}</td>
                             <td>{{ $airport->kota }}</td>
+                            <td><span class="mod-badge-neutral">{{ $airport->timezoneLabel() }}</span></td>
                             <td>
                                 @if($airport->status === 'Aktif')
                                     <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>Aktif</span>
@@ -53,7 +55,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5">
+                        <tr><td colspan="6">
                             <div class="mod-empty">
                                 <div class="mod-empty-title">{{ ($search || $statusFilter) ? 'Tidak ada data yang cocok' : 'Belum ada bandara' }}</div>
                                 <div class="mod-empty-sub">{{ ($search || $statusFilter) ? 'Ubah kata kunci atau filter status.' : 'Klik "Tambah Bandara" untuk mulai.' }}</div>
@@ -83,6 +85,17 @@
             <label class="cbm-form-label" for="ap-kota">Kota *</label>
             <input id="ap-kota" type="text" wire:model="kota" class="cbm-form-input" placeholder="Tangerang">
             @error('kota') <span class="mod-field-error">{{ $message }}</span> @enderror
+        </div>
+        <div class="cbm-form-group">
+            <label class="cbm-form-label" for="ap-tz">Zona Waktu (untuk Rotasi Pesawat) *</label>
+            <div class="cbm-select-wrap">
+                <select id="ap-tz" wire:model="timezone_offset" class="cbm-form-select">
+                    <option value="7">WIB (UTC+7)</option>
+                    <option value="8">WITA (UTC+8)</option>
+                    <option value="9">WIT (UTC+9)</option>
+                </select>
+            </div>
+            @error('timezone_offset') <span class="mod-field-error">{{ $message }}</span> @enderror
         </div>
         <div class="cbm-form-group" style="margin-bottom:0;">
             <label class="cbm-form-label" for="ap-status">Status *</label>

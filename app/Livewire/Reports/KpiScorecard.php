@@ -3,6 +3,7 @@
 namespace App\Livewire\Reports;
 
 use App\Exports\KpiScorecardExport;
+use App\Models\KpiDefinition;
 use App\Services\Kpi\KpiScorecard as Scorecard;
 use App\Support\DashboardScope;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +43,7 @@ class KpiScorecard extends Component
     public function edit(string $key): void
     {
         abort_unless(Scorecard::canEdit(auth()->user()), 403);
-        $def = config("kpi_scorecard.kpis.$key");
+        $def = KpiDefinition::kpisMap()[$key] ?? config("kpi_scorecard.kpis.$key");
         if (! $def) {
             return;
         }
@@ -63,7 +64,7 @@ class KpiScorecard extends Component
     public function saveEdit(): void
     {
         abort_unless(Scorecard::canEdit(auth()->user()), 403);
-        $def = $this->editKey ? config("kpi_scorecard.kpis.{$this->editKey}") : null;
+        $def = $this->editKey ? (KpiDefinition::kpisMap()[$this->editKey] ?? config("kpi_scorecard.kpis.{$this->editKey}")) : null;
         if (! $def) {
             return;
         }

@@ -4,7 +4,7 @@
             <div class="mod-title-accent mod-title-accent-blue">Cabin Maintenance KPI &bull; {{ $report['quarter'] }}</div>
             <div class="mod-title">Monthly Report &mdash; {{ $report['month_label'] }}</div>
             <div class="mod-subtitle">
-                Rekapitulasi 8 bagian PIC (Pembina, Deputy, Inspection, On-Duty, Supporting, Station, Painting, Cleaning) mengacu pada standar Cabin Maintenance KPI.
+                Monthly KPI summary across all Cabin Maintenance operational categories.
             </div>
         </div>
         <div class="mod-actions" style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
@@ -18,7 +18,7 @@
                     <option value="{{ $y }}">{{ $y }}</option>
                 @endfor
             </select>
-            <a href="{{ route('reports.kpi-scorecard') }}" wire:navigate class="mod-btn-outline" style="text-decoration:none;">
+            <a href="{{ route('dashboard', ['t' => 'scorecard']) }}" wire:navigate class="mod-btn-outline" style="text-decoration:none;">
                 Edit Target / Input KPI
             </a>
             @if(Route::has('dashboard.export.pptx'))
@@ -34,7 +34,7 @@
         <div class="mod-card" style="padding:1rem 1.15rem;">
             <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;color:var(--cbm-text-muted);">Total KPI Tracked</div>
             <div style="font-size:1.85rem;font-weight:900;margin-top:.2rem;">{{ $report['summary']['total_kpis'] }}</div>
-            <div class="mod-subtitle">8 Bagian PIC &bull; {{ $report['quarter'] }}</div>
+            <div class="mod-subtitle">{{ count($report['scorecard']) }} Categories &bull; {{ $report['quarter'] }}</div>
         </div>
         <div class="mod-card" style="padding:1rem 1.15rem;border-left:4px solid #10b981;">
             <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;color:#10b981;">HITS</div>
@@ -56,7 +56,7 @@
     {{-- Section Filter Pills --}}
     <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem;">
         <button type="button" wire:click="setSection('all')" class="mod-btn-outline" style="padding:.32rem .75rem;font-size:.76rem;{{ $activeSection === 'all' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);' : '' }}">
-            Semua PIC ({{ count($report['scorecard']) }})
+            All Categories ({{ count($report['scorecard']) }})
         </button>
         @foreach($report['section_summaries'] as $secKey => $secSum)
             <button type="button" wire:click="setSection('{{ $secKey }}')" class="mod-btn-outline" style="padding:.32rem .75rem;font-size:.76rem;{{ $activeSection === $secKey ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);' : '' }}">
@@ -73,9 +73,6 @@
                 <div class="mod-toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
                     <div>
                         <strong style="font-size:.95rem;">{{ $section['name'] }}</strong>
-                        <span class="mod-subtitle" style="margin-left:.5rem;">
-                            PIC: {{ $section['meta']['pic'] ?? '-' }} ({{ $section['meta']['emp_id'] ?? '-' }})
-                        </span>
                     </div>
                     <div style="font-size:.76rem;font-weight:700;">
                         <span style="color:#10b981;">HITS: {{ $report['section_summaries'][$secKey]['hits'] ?? 0 }}</span>

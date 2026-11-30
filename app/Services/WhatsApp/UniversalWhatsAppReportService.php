@@ -2,10 +2,11 @@
 
 namespace App\Services\WhatsApp;
 
+use App\Livewire\Modules\Painting\DailyReport;
 use App\Models\AircraftCleaning;
 use App\Models\CmlLog;
-use App\Models\DailyJobAssignment;
 use App\Models\EvidenceSubmission;
+use App\Models\NsrdiLog;
 use App\Services\Aiec\StationCapabilityService;
 use App\Services\Dja\CodReportService;
 use App\Services\Reports\ProductionExecutiveService;
@@ -160,61 +161,78 @@ class UniversalWhatsAppReportService
             ? Carbon::parse($startDate)->format('d M Y')
             : Carbon::parse($startDate)->format('d/m/Y').' - '.Carbon::parse($endDate)->format('d/m/Y');
 
-        $keywords = ['PAINT', 'REPAINT', 'PPO', 'PEEL', 'LIVERY', 'DECAL', 'PLACARD', 'TOUCH UP', 'SCRATCH'];
-
-        $cmlQuery = CmlLog::whereBetween('defect_date', [$startDate, $endDate])
-            ->where(function ($q) use ($keywords) {
-                $q->where('category', 'LIKE', '%PAINT%');
-                foreach ($keywords as $kw) {
-                    $q->orWhere('defect_description', 'LIKE', "%{$kw}%");
-                }
+        $paintQuery = NsrdiLog::query()
+            ->where('category', 'PAINTING')
+            ->where('is_submitted', true)
+            ->where(function ($q) use ($startDate, $endDate): void {
+                $q->where(fn ($x) => $x->whereDate('plan_date', '>=', $startDate)->whereDate('plan_date', '<=', $endDate))
+                    ->orWhere(fn ($x) => $x->whereDate('report_date', '>=', $startDate)->whereDate('report_date', '<=', $endDate));
             });
 
         if ($station) {
-            $cmlQuery->where('station', $station);
-        }
-        $cmlRecords = $cmlQuery->get();
-
-        $djaQuery = DailyJobAssignment::whereBetween('date', [$startDate, $endDate])
-            ->where(function ($q) use ($keywords) {
-                $q->where('type', 'PAINTING');
-                foreach ($keywords as $kw) {
-                    $q->orWhere('description', 'LIKE', "%{$kw}%");
-                }
+            $paintQuery->where(function ($q) use ($station): void {
+                $q->where('act_station', $station)->orWhere('plan_station', $station);
             });
-
-        if ($station) {
-            $djaQuery->where('station', $station);
         }
-        $djaRecords = $djaQuery->get();
 
-        $plannedCount = $djaRecords->count();
-        $unplannedCount = max(0, $cmlRecords->count() - $plannedCount);
-        $totalJobs = $cmlRecords->count() ?: ($plannedCount + $unplannedCount);
+        $records = $paintQuery->get();
+        $totalJobs = $records->count();
+        $closedCount = $records->filter(fn (NsrdiLog $r) => strcasecmp((string) $r->status, 'Closed') === 0)->count();
+        $openCount = $totalJobs - $closedCount;
+        $rate = $totalJobs > 0 ? round(($closedCount / $totalJobs) * 100, 1) : 0.0;
 
-        // Group by type
+        $plannedCount = $records->filter(fn (NsrdiLog $r) => $r->dja_id !== null || strtoupper((string) $r->task_type) === 'SCHEDULE')->count();
+        $unplannedCount = max(0, $totalJobs - $plannedCount);
+
         $types = [];
-        foreach ($cmlRecords as $row) {
-            $type = ProductionExecutiveService::categorizePaintingJob($row->defect_description ?? '');
+        $docTypes = [];
+        $byKorhub = [];
+
+        foreach ($records as $row) {
+            $type = ProductionExecutiveService::categorizePaintingJob((string) ($row->description ?: $row->action_taken ?: ''));
             $types[$type] = ($types[$type] ?? 0) + 1;
+
+            $dt = strtoupper(trim((string) ($row->doc_type ?: 'NSRDIL')));
+            $docTypes[$dt] = ($docTypes[$dt] ?? 0) + 1;
+
+            $sta = strtoupper(trim((string) ($row->act_station ?: ($row->plan_station ?: '-'))));
+            $kh = DailyReport::resolveOperationalKorhub($sta, true);
+            $byKorhub[$kh] = ($byKorhub[$kh] ?? 0) + 1;
         }
         arsort($types);
+        arsort($docTypes);
+        ksort($byKorhub);
 
-        // Group by tail
-        $aircrafts = $cmlRecords->pluck('aircraft_registration')->filter()->unique()->values()->take(8)->all();
+        $aircrafts = $records->pluck('aircraft_registration')->filter()->unique()->values()->take(8)->all();
 
         $out = [];
         $out[] = '*LION GROUP AIRCRAFT CABIN TECHNICIAN*';
-        $out[] = '*AIRCRAFT PAINTING PRODUCTION REPORT*';
+        $out[] = '*REPORT OF AIRCRAFT PAINTING*';
         $out[] = "📅 Periode  : {$dateFormatted}";
         $out[] = '📍 Station  : '.($station ?: 'All Stations (Nasional)');
         $out[] = '🕒 Waktu    : '.Carbon::now()->format('H:i').' WIB';
         $out[] = '========================================';
         $out[] = '';
         $out[] = "🎨 *TOTAL TASK : {$totalJobs}*";
-        $out[] = "• Planned (Sesuai DJA) : *{$plannedCount}*";
-        $out[] = "• Unplanned (Ad-hoc)   : *{$unplannedCount}*";
+        $out[] = "• Closed     : *{$closedCount}* ({$rate}%) | Open: *{$openCount}*";
+        $out[] = "• Schedule   : *{$plannedCount}* | Unschedule: *{$unplannedCount}*";
         $out[] = '';
+
+        if (! empty($byKorhub)) {
+            $out[] = '🗺️ *DISTRIBUSI PER KORHUB:*';
+            foreach ($byKorhub as $khName => $khCnt) {
+                $out[] = "• {$khName}: *{$khCnt}* task";
+            }
+            $out[] = '';
+        }
+
+        if (! empty($docTypes)) {
+            $out[] = '📄 *RINCIAN DOC TYPE:*';
+            foreach ($docTypes as $dName => $dCnt) {
+                $out[] = "• {$dName}: *{$dCnt}*";
+            }
+            $out[] = '';
+        }
 
         if (! empty($types)) {
             $out[] = '📋 *RINCIAN JENIS PENGECATAN:*';
@@ -253,7 +271,7 @@ class UniversalWhatsAppReportService
             ? Carbon::parse($startDate)->format('d M Y')
             : Carbon::parse($startDate)->format('d/m/Y').' - '.Carbon::parse($endDate)->format('d/m/Y');
 
-        $query = AircraftCleaning::whereBetween('date', [$startDate, $endDate]);
+        $query = AircraftCleaning::whereDate('date', '>=', $startDate)->whereDate('date', '<=', $endDate);
         if ($station) {
             $query->where('station', $station);
         }
@@ -325,16 +343,23 @@ class UniversalWhatsAppReportService
             ? Carbon::parse($startDate)->format('d M Y')
             : Carbon::parse($startDate)->format('d/m/Y').' - '.Carbon::parse($endDate)->format('d/m/Y');
 
-        $query = CmlLog::whereBetween('defect_date', [$startDate, $endDate]);
+        $query = CmlLog::whereDate('date', '>=', $startDate)->whereDate('date', '<=', $endDate);
         if ($station) {
             $query->where('station', $station);
         }
         $records = $query->get();
 
         $totalDefects = $records->count();
-        $closed = $records->where('status', 'CLOSED')->count();
+        $closed = $records->filter(fn (CmlLog $r) => strcasecmp((string) $r->status, 'Closed') === 0)->count();
         $open = $totalDefects - $closed;
         $rate = $totalDefects > 0 ? round(($closed / $totalDefects) * 100, 1) : 0;
+
+        $korhubCounts = [];
+        foreach ($records as $rec) {
+            $kh = DailyReport::resolveOperationalKorhub((string) $rec->station);
+            $korhubCounts[$kh] = ($korhubCounts[$kh] ?? 0) + 1;
+        }
+        ksort($korhubCounts);
 
         // Operator
         $operators = $records->groupBy(fn ($r) => strtoupper(substr($r->aircraft_registration ?? '', 0, 2)))
@@ -352,6 +377,14 @@ class UniversalWhatsAppReportService
         $out[] = "• Closed : *{$closed}* ({$rate}%)";
         $out[] = "• Open   : *{$open}* item";
         $out[] = '';
+
+        if (! empty($korhubCounts)) {
+            $out[] = '🗺️ *DISTRIBUSI PER KORHUB:*';
+            foreach ($korhubCounts as $khName => $khCnt) {
+                $out[] = "• {$khName}: *{$khCnt}* item";
+            }
+            $out[] = '';
+        }
 
         if ($operators->isNotEmpty()) {
             $out[] = '✈️ *DISTRIBUSI OPERATOR:*';

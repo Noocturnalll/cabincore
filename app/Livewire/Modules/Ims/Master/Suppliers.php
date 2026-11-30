@@ -5,14 +5,25 @@ namespace App\Livewire\Modules\Ims\Master;
 use App\Models\Ims\Supplier;
 use App\Models\Ims\Transaction;
 use Illuminate\Database\QueryException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class Suppliers extends Component
 {
-    public function mount()
+    private function authorizeMaster(): void
     {
         abort_unless(auth()->user()?->can('ims.master.manage'), 403, 'Anda tidak memiliki akses ke halaman ini.');
+    }
+
+    public function mount()
+    {
+        $this->authorizeMaster();
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeMaster();
     }
 
     use WithPagination;
@@ -23,6 +34,7 @@ class Suppliers extends Component
 
     public $isEdit = false;
 
+    #[Locked]
     public $editId = null;
 
     public $form = [
@@ -61,6 +73,7 @@ class Suppliers extends Component
 
     public function save()
     {
+        $this->authorizeMaster();
         $this->validate([
             'form.code' => 'required|string|max:255',
             'form.name' => 'required|string|max:255',
@@ -83,6 +96,7 @@ class Suppliers extends Component
 
     public function delete($id)
     {
+        $this->authorizeMaster();
         $record = Supplier::findOrFail($id);
 
         if (Transaction::where('supplier_id', $record->id)->exists()) {
@@ -120,7 +134,7 @@ class Suppliers extends Component
         }
 
         return view('livewire.modules.ims.master.'.strtolower('Suppliers'), [
-            'records' => $query->paginate(15),
+            'records' => $query->paginate(1000),
         ])->layout('components.layouts.app', ['title' => 'Data Supplier - IMS Master']);
     }
 }

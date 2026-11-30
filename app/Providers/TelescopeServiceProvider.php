@@ -40,12 +40,24 @@ class TelescopeServiceProvider extends TelescopeApplicationServiceProvider
             return;
         }
 
-        Telescope::hideRequestParameters(['_token']);
+        Telescope::hideRequestParameters([
+            '_token',
+            'password',
+            'password_confirmation',
+            'current_password',
+            'token',
+            'secret',
+        ]);
 
         Telescope::hideRequestHeaders([
             'cookie',
+            'authorization',
             'x-csrf-token',
             'x-xsrf-token',
+            'x-sync-token',
+            'x-whatsapp-token',
+            'x-hub-signature-256',
+            'x-telegram-bot-api-secret-token',
         ]);
     }
 

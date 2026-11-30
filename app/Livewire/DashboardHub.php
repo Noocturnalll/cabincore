@@ -2,13 +2,13 @@
 
 namespace App\Livewire;
 
+use App\Services\Dashboard\DashboardSummarySyncService;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
- * The one dashboard: "Ringkasan KPI" (tiles, things to chase, KPI per station) and "Operasional" (the DJA / ICT / AC
- * charts). Both are existing components rendered inside this page, so each keeps its own period and filters.
- * Users without kpi.view only get the operational tab.
+ * Dashboard terpadu (terpisah dari Overview): Operations, KPI Summary, KPI Scorecard, dan Monthly Report dalam 1 halaman gulir.
+ * Module data is served through DashboardSummarySyncService snapshots and can be refreshed on demand.
  */
 class DashboardHub extends Component
 {
@@ -25,6 +25,13 @@ class DashboardHub extends Component
         $this->tab = $this->resolve($tab);
     }
 
+    public function syncNow(DashboardSummarySyncService $syncService): void
+    {
+        $syncService->invalidateAll();
+        $this->dispatch('dashboard-synced');
+        $this->dispatch('notify', icon: 'success', title: 'Ringkasan modul dashboard berhasil disinkronkan.');
+    }
+
     private function resolve(string $tab): string
     {
         $canKpi = (bool) auth()->user()?->can('kpi.view');
@@ -33,12 +40,20 @@ class DashboardHub extends Component
             return 'ops';
         }
 
-        return in_array($tab, ['overview', 'kpi', 'ops'], true) ? $tab : 'overview';
+        return in_array($tab, ['ops', 'kpi', 'scorecard', 'monthly'], true) ? $tab : 'ops';
     }
 
-    public function render()
+    public function render(DashboardSummarySyncService $syncService)
     {
-        return view('livewire.dashboard-hub', ['canKpi' => (bool) auth()->user()?->can('kpi.view')])
-            ->layout('components.layouts.app', ['title' => 'Dashboard']);
+        if (function_exists('set_time_limit') && PHP_SAPI !== 'cli') {
+            @set_time_limit(max(90, (int) ini_get('max_execution_time')));
+        }
+
+        $lastSynced = $syncService->lastSyncedAt();
+
+        return view('livewire.dashboard-hub', [
+            'canKpi' => (bool) auth()->user()?->can('kpi.view'),
+            'lastSyncedLabel' => $lastSynced ? $lastSynced->format('d M Y H:i') : null,
+        ])->layout('components.layouts.app', ['title' => 'Dashboard']);
     }
 }

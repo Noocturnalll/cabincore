@@ -2,12 +2,15 @@
 
 namespace App\Livewire\Modules\Ims\Approval;
 
+use App\Models\ApprovalAssignment;
 use App\Models\Ims\Transaction;
 use App\Models\Ims\TransactionItem;
+use App\Services\ApprovalMatrixService;
 use App\Services\Ims\DocumentNumberService;
 use App\Services\Ims\ImsNotifier;
 use App\Services\Ims\StockService;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -27,9 +30,11 @@ class Index extends Component
 
     public $rejectReason = '';
 
+    #[Locked]
     public $selectedTransactionId = null;
 
     // hand-over modal
+    #[Locked]
     public $handoverId = null;
 
     public $picked_up_by_name = '';
@@ -38,7 +43,14 @@ class Index extends Component
 
     public function mount()
     {
-        abort_unless(auth()->user()?->can('ims.approval.view'), 403, 'Anda tidak memiliki akses untuk melihat halaman ini.');
+        $user = auth()->user();
+        $matrix = app(ApprovalMatrixService::class);
+        $allowed = $user !== null && (
+            $user->can('ims.approval.view')
+            || $matrix->can($user, ApprovalAssignment::CAP_APPROVE_IMS, null, fn () => $user->can('ims.approval.act'))
+            || $matrix->canManageImsStock($user, null, null, 'ims.stock.handover')
+        );
+        abort_unless($allowed, 403, 'Anda tidak memiliki akses untuk melihat halaman ini.');
     }
 
     public function updatingActiveTab()
@@ -53,14 +65,39 @@ class Index extends Component
         $this->resetPage();
     }
 
-    private function authorizeAction(string $permission, string $message): void
+    private function authorizeAction(string $permission, string $message, ?Transaction $transaction = null): void
     {
-        abort_unless(auth()->user()?->can($permission), 403, $message);
+        $user = auth()->user();
+        $matrix = app(ApprovalMatrixService::class);
+        $allowed = match ($permission) {
+            'ims.approval.act' => $matrix->can($user, ApprovalAssignment::CAP_APPROVE_IMS, null, fn () => (bool) $user?->can('ims.approval.act')),
+            'ims.stock.handover' => $matrix->canManageImsStock($user, null, null, 'ims.stock.handover'),
+            default => (bool) $user?->can($permission),
+        };
+        abort_unless($allowed, 403, $message);
+
+        if ($transaction !== null) {
+            $transaction->loadMissing(['items.location', 'items.item']);
+            foreach ($transaction->items as $line) {
+                $sta = strtoupper(trim((string) ($line->location?->station_code ?: $line->item?->station_code ?: '')));
+                $scope = strtolower(trim((string) ($line->location?->scope_type ?: $line->item?->scope_type ?: 'station')));
+                $staArg = $sta !== '' ? $sta : null;
+
+                $lineAllowed = match ($permission) {
+                    'ims.approval.act' => $matrix->can($user, ApprovalAssignment::CAP_APPROVE_IMS, $staArg, fn () => (bool) $user?->can('ims.approval.act')),
+                    'ims.stock.handover' => $matrix->canManageImsStock($user, $scope, $staArg, 'ims.stock.handover'),
+                    default => true,
+                };
+
+                abort_unless($lineAllowed, 403, 'Anda tidak memiliki kewenangan pada station/cakupan barang dalam transaksi ini.');
+            }
+        }
     }
 
     public function approve($transactionId, StockService $stockService)
     {
-        $this->authorizeAction('ims.approval.act', 'Anda tidak memiliki akses untuk menyetujui transaksi.');
+        $targetTx = Transaction::with(['items.location', 'items.item'])->findOrFail($transactionId);
+        $this->authorizeAction('ims.approval.act', 'Anda tidak memiliki akses untuk menyetujui transaksi.', $targetTx);
 
         try {
             DB::transaction(function () use ($transactionId, $stockService) {
@@ -100,14 +137,16 @@ class Index extends Component
 
     public function confirmReject($transactionId)
     {
-        $this->authorizeAction('ims.approval.act', 'Anda tidak memiliki akses untuk menolak transaksi.');
-        $this->selectedTransactionId = $transactionId;
+        $targetTx = Transaction::with(['items.location', 'items.item'])->findOrFail($transactionId);
+        $this->authorizeAction('ims.approval.act', 'Anda tidak memiliki akses untuk menolak transaksi.', $targetTx);
+        $this->selectedTransactionId = $targetTx->id;
         $this->rejectReason = '';
     }
 
     public function reject(StockService $stockService)
     {
-        $this->authorizeAction('ims.approval.act', 'Anda tidak memiliki akses untuk menolak transaksi.');
+        $targetTx = Transaction::with(['items.location', 'items.item'])->findOrFail($this->selectedTransactionId);
+        $this->authorizeAction('ims.approval.act', 'Anda tidak memiliki akses untuk menolak transaksi.', $targetTx);
 
         $this->validate([
             'rejectReason' => 'required|min:5',
@@ -147,9 +186,8 @@ class Index extends Component
 
     public function openHandover($transactionId)
     {
-        $this->authorizeAction('ims.stock.handover', 'Anda tidak memiliki akses untuk serah terima barang.');
-
-        $transaction = Transaction::where('type', 'out')->where('status', 'approved')->whereNull('picked_up_at')->findOrFail($transactionId);
+        $transaction = Transaction::with(['items.location', 'items.item'])->where('type', 'out')->where('status', 'approved')->whereNull('picked_up_at')->findOrFail($transactionId);
+        $this->authorizeAction('ims.stock.handover', 'Anda tidak memiliki akses untuk serah terima barang.', $transaction);
         $this->handoverId = $transaction->id;
         $this->picked_up_by_name = (string) ($transaction->requester->name ?? '');
         $this->handover_note = '';
@@ -164,14 +202,13 @@ class Index extends Component
 
     public function saveHandover()
     {
-        $this->authorizeAction('ims.stock.handover', 'Anda tidak memiliki akses untuk serah terima barang.');
+        $transaction = Transaction::with(['items.location', 'items.item'])->where('type', 'out')->where('status', 'approved')->whereNull('picked_up_at')->findOrFail($this->handoverId);
+        $this->authorizeAction('ims.stock.handover', 'Anda tidak memiliki akses untuk serah terima barang.', $transaction);
 
         $this->validate([
             'picked_up_by_name' => 'required|string|min:3|max:100',
             'handover_note' => 'nullable|string|max:1000',
         ], [], ['picked_up_by_name' => 'nama penerima']);
-
-        $transaction = Transaction::where('type', 'out')->where('status', 'approved')->whereNull('picked_up_at')->findOrFail($this->handoverId);
 
         if ((int) $transaction->requested_by === (int) auth()->id()) {
             throw new \DomainException('Anda tidak dapat menyerahkan barang untuk permintaan Anda sendiri.');
@@ -191,7 +228,8 @@ class Index extends Component
     /** Receive a whole loan back: stock is added again at the location it left from. */
     public function receiveLoan($transactionId, StockService $stockService, DocumentNumberService $numbers)
     {
-        $this->authorizeAction('ims.stock.handover', 'Anda tidak memiliki akses untuk menerima pengembalian.');
+        $targetLoan = Transaction::with(['items.location', 'items.item'])->findOrFail($transactionId);
+        $this->authorizeAction('ims.stock.handover', 'Anda tidak memiliki akses untuk menerima pengembalian.', $targetLoan);
 
         try {
             DB::transaction(function () use ($transactionId, $stockService, $numbers) {
@@ -254,7 +292,7 @@ class Index extends Component
             ->whereDoesntHave('returns', fn ($q) => $q->where('usage_type', 'loan_return'));
 
         return view('livewire.modules.ims.approval.index', [
-            'transactions' => $query->paginate(15),
+            'transactions' => $query->paginate(1000),
             'counts' => [
                 'pending' => Transaction::where('status', 'pending_approval')->count(),
                 'loans' => (clone $loansOutstanding)->count(),

@@ -77,9 +77,9 @@
             {{-- Filter Controls --}}
             <div style="display:flex; align-items:center; gap:.6rem; flex-wrap:wrap;">
                 <div style="display:flex; align-items:center; gap:.35rem;">
-                    <label style="font-size:.75rem; font-weight:700; color:var(--cbm-text-muted);">Area:</label>
+                    <label style="font-size:.75rem; font-weight:700; color:var(--cbm-text-muted);">Korhub:</label>
                     <select wire:model.live="filterArea" class="cbm-pivot-select" style="font-size:.8rem; padding:.35rem .6rem; min-width:8.5rem;">
-                        <option value="">All Areas</option>
+                        <option value="">All Korhub</option>
                         @foreach($areas as $area)
                             <option value="{{ $area }}">{{ $area }}</option>
                         @endforeach
@@ -176,7 +176,66 @@
         </div>
     </div>
 
-    {{-- SECTION 1: STATION SUMMARY TABLE (18 STATIONS) --}}
+    {{-- SECTION 0: KORHUB SUMMARY TABLE --}}
+    @if(!empty($korhubRows))
+        <div class="mod-card" style="margin-bottom:1.5rem;">
+            <div class="mod-card-header" style="flex-wrap:wrap; gap:.5rem; justify-content:space-between; align-items:center;">
+                <div>
+                    <h3 class="mod-card-title">CML Closed per Korhub</h3>
+                    <p class="mod-card-subtitle">Rekapitulasi capaian closed harian ({{ $dayLabel }}), mingguan ({{ $weekLabel }}), dan bulanan ({{ $monthLabel }}) per wilayah Korhub</p>
+                </div>
+                <span style="font-size:.75rem; font-weight:700; padding:.25rem .65rem; border-radius:999px; background:rgba(168,85,247,0.14); color:#c084fc;">
+                    {{ count($korhubRows) }} Wilayah Korhub
+                </span>
+            </div>
+
+            <div class="mod-table-wrap">
+                <table class="mod-table mod-table-pivot" style="text-align:right;">
+                    <thead>
+                        <tr>
+                            <th style="text-align:left; width:45px;">NO</th>
+                            <th style="text-align:left;">KORHUB</th>
+                            <th style="text-align:left;">CAKUPAN STATION</th>
+                            <th style="text-align:center; font-weight:800; color:#60a5fa;">DAILY CLOSED</th>
+                            <th style="text-align:center; font-weight:800; color:#c084fc;">WEEKLY CLOSED</th>
+                            <th style="text-align:center; font-weight:800; color:#34d399;">MONTHLY CLOSED</th>
+                            <th style="text-align:center; font-weight:800; color:#f87171;">OPEN (MONTH)</th>
+                            <th style="text-align:right;">CLOSE RATE</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @php $khIdx = 1; @endphp
+                        @foreach($korhubRows as $khKey => $khRow)
+                            <tr style="cursor:pointer;" wire:click="$set('filterArea', '{{ $filterArea === $khKey ? '' : $khKey }}')">
+                                <td style="text-align:left; color:var(--cbm-text-muted); font-size:.8rem;">{{ $khIdx++ }}</td>
+                                <td style="text-align:left; font-weight:800; color:#60a5fa;">{{ $khRow['korhub'] }}</td>
+                                <td style="text-align:left; font-size:.78rem; color:var(--cbm-text-muted);">{{ $khRow['stations_label'] }}</td>
+                                <td style="text-align:center; font-weight:800; font-size:.9rem; color:#3b82f6; background:rgba(59,130,246,0.03);">
+                                    {{ $khRow['daily_closed'] > 0 ? $khRow['daily_closed'] : '-' }}
+                                </td>
+                                <td style="text-align:center; font-weight:800; font-size:.9rem; color:#a855f7; background:rgba(168,85,247,0.03);">
+                                    {{ $khRow['weekly_closed'] > 0 ? $khRow['weekly_closed'] : '-' }}
+                                </td>
+                                <td style="text-align:center; font-weight:800; font-size:.95rem; color:#10b981; background:rgba(16,185,129,0.03);">
+                                    {{ $khRow['monthly_closed'] > 0 ? $khRow['monthly_closed'] : '-' }}
+                                </td>
+                                <td style="text-align:center; font-weight:700; color:{{ $khRow['monthly_open'] > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">
+                                    {{ $khRow['monthly_open'] }}
+                                </td>
+                                <td style="text-align:right;">
+                                    <span style="font-weight:700; padding:.2rem .55rem; border-radius:.375rem; font-size:.75rem; background:{{ $khRow['rate'] >= 80 ? 'rgba(16,185,129,.15)' : ($khRow['rate'] >= 50 ? 'rgba(245,158,11,.15)' : 'rgba(239,68,68,.15)') }}; color:{{ $khRow['rate'] >= 80 ? '#10b981' : ($khRow['rate'] >= 50 ? '#f59e0b' : '#ef4444') }}; display:inline-block;">
+                                        {{ $khRow['rate'] }}%
+                                    </span>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+
+    {{-- SECTION 1: STATION SUMMARY TABLE --}}
     <div class="mod-card" style="margin-bottom:1.5rem;">
         <div class="mod-card-header" style="flex-wrap:wrap; gap:.5rem; justify-content:space-between; align-items:center;">
             <div>
@@ -194,7 +253,7 @@
                     <tr>
                         <th style="text-align:left; width:45px;">NO</th>
                         <th style="text-align:left;">STATION</th>
-                        <th style="text-align:left;">AREA</th>
+                        <th style="text-align:left;">KORHUB</th>
                         <th style="text-align:center; font-weight:800; color:#60a5fa;">DAILY CLOSED</th>
                         <th style="text-align:center; font-weight:800; color:#c084fc;">WEEKLY CLOSED</th>
                         <th style="text-align:center; font-weight:800; color:#34d399;">MONTHLY CLOSED</th>
@@ -203,8 +262,22 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @php $no = 1; @endphp
+                    @php
+                        $no = 1;
+                        $korhubBadgeStyles = [
+                            'KORHUB 1' => 'background:rgba(59,130,246,0.15); color:#60a5fa; border:1px solid rgba(59,130,246,0.28);',
+                            'KORHUB 2' => 'background:rgba(16,185,129,0.15); color:#34d399; border:1px solid rgba(16,185,129,0.28);',
+                            'KORHUB 3' => 'background:rgba(168,85,247,0.15); color:#c084fc; border:1px solid rgba(168,85,247,0.28);',
+                            'KORHUB 4' => 'background:rgba(245,158,11,0.15); color:#fbbf24; border:1px solid rgba(245,158,11,0.28);',
+                            'KORHUB 5' => 'background:rgba(6,182,212,0.15); color:#22d3ee; border:1px solid rgba(6,182,212,0.28);',
+                            'KORHUB 6' => 'background:rgba(236,72,153,0.15); color:#f472b6; border:1px solid rgba(236,72,153,0.28);',
+                            'KORHUB 7' => 'background:rgba(99,102,241,0.15); color:#818cf8; border:1px solid rgba(99,102,241,0.28);',
+                        ];
+                    @endphp
                     @forelse($stationRows as $sta => $row)
+                        @php
+                            $khBadge = $korhubBadgeStyles[$row['korhub']] ?? 'background:rgba(148,163,184,0.14); color:var(--cbm-text-muted); border:1px solid rgba(148,163,184,0.25);';
+                        @endphp
                         <tr>
                             <td style="text-align:left; color:var(--cbm-text-muted); font-size:.8rem;">{{ $no++ }}</td>
                             <td style="text-align:left; font-weight:700;">
@@ -214,11 +287,8 @@
                                 @endif
                             </td>
                             <td style="text-align:left;">
-                                <span style="font-size:0.7rem; font-weight:600; padding:0.15rem 0.45rem; border-radius:0.375rem;
-                                    @if($row['area'] === 'Base (CGK)') background:rgba(59,130,246,0.15); color:#60a5fa;
-                                    @elseif($row['area'] === 'Out Sta A') background:rgba(16,185,129,0.15); color:#34d399;
-                                    @else background:rgba(245,158,11,0.15); color:#fbbf24; @endif">
-                                    {{ $row['area'] }}
+                                <span style="font-size:0.7rem; font-weight:700; padding:0.16rem 0.5rem; border-radius:0.375rem; display:inline-block; {{ $khBadge }}">
+                                    {{ $row['korhub'] }}
                                 </span>
                             </td>
                             <td style="text-align:center; font-weight:800; font-size:.9rem; color:#3b82f6; background:rgba(59,130,246,0.03);">

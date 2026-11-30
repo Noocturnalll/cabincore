@@ -75,6 +75,96 @@
         @endif
 
         <div class="mod-table-wrap">
+            @if($isPainting)
+                <table class="mod-table" style="white-space: nowrap; font-size: 0.8rem;">
+                    <thead>
+                        <tr>
+                            <th>DATE</th>
+                            <th>OPERATOR</th>
+                            <th>AC TYPE</th>
+                            <th>AC REG</th>
+                            <th>AC STATUS</th>
+                            <th>STATION</th>
+                            <th>KORHUB</th>
+                            <th>SHIFT</th>
+                            <th>TASK TYPE</th>
+                            <th>DOC TYPE</th>
+                            <th>DOC NUMBER</th>
+                            <th>STATUS</th>
+                            <th>DEFECT FINDING</th>
+                            <th>ACTION TAKEN</th>
+                            <th>START</th>
+                            <th>FINISH</th>
+                            <th>MP 1</th>
+                            <th>MP 2</th>
+                            <th>MP 3</th>
+                            <th>MP 4</th>
+                            <th>MP 5</th>
+                            <th>MP 6</th>
+                            <th style="text-align:right;">ACTION</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($logs as $log)
+                            @php
+                                $pSta = strtoupper(trim((string) ($log->act_station ?: ($log->plan_station ?: '-'))));
+                                $pKh = \App\Livewire\Modules\Painting\DailyReport::resolveOperationalKorhub($pSta, true);
+                                $pDate = $log->plan_date ? \Carbon\Carbon::parse($log->plan_date)->format('Y-m-d') : ($log->report_date ? \Carbon\Carbon::parse($log->report_date)->format('Y-m-d') : ($log->dailyJobAssignment ? \Carbon\Carbon::parse($log->dailyJobAssignment->date)->format('Y-m-d') : '-'));
+                            @endphp
+                            <tr wire:key="paint-nsrdi-{{ $log->id }}">
+                                <td style="font-weight:600;">{{ $pDate }}</td>
+                                <td>{{ $log->operator_name ?: ($log->aoc ?: '-') }}</td>
+                                <td>{{ $log->type ?: '-' }}</td>
+                                <td>
+                                    <div class="mod-aircraft-name">{{ $log->aircraft_registration ?? '-' }}</div>
+                                </td>
+                                <td>{{ $log->ac_status ?: '-' }}</td>
+                                <td style="font-weight:700;">{{ $pSta }}</td>
+                                <td>
+                                    @if($pKh !== 'Unassigned')
+                                        <span style="display:inline-block; padding:.12rem .42rem; border-radius:.3rem; font-size:.68rem; font-weight:700; background:rgba(168,85,247,0.14); color:#c084fc;">{{ $pKh }}</span>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted);">-</span>
+                                    @endif
+                                </td>
+                                <td>{{ $log->shift ?: '-' }}</td>
+                                <td>{{ $log->task_type ?: ($log->dja_id ? 'SCHEDULE' : 'UNSCHEDULE') }}</td>
+                                <td>{{ $log->doc_type ?: 'NSRDIL' }}</td>
+                                <td style="font-family:monospace; font-weight:700;">{{ $log->nsrdi_number ?: '-' }}</td>
+                                <td>
+                                    @if(strtolower((string) ($log->status ?? '')) === 'closed')
+                                        <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>CLOSED</span>
+                                    @else
+                                        <span class="mod-badge-open"><span class="mod-badge-dot" style="background:#f87171;"></span>OPEN</span>
+                                    @endif
+                                </td>
+                                <td><x-text-popup :text="$log->description ?? ''" title="Defect Finding" /></td>
+                                <td><x-text-popup :text="$log->action_taken ?? $log->remarks ?? ''" title="Action Taken" /></td>
+                                <td style="font-family:monospace;">{{ $log->start_time ?: '-' }}</td>
+                                <td style="font-family:monospace;">{{ $log->finish_time ?: '-' }}</td>
+                                <td style="font-family:monospace;">{{ $log->mp_1 ?: '-' }}</td>
+                                <td style="font-family:monospace;">{{ $log->mp_2 ?: '-' }}</td>
+                                <td style="font-family:monospace;">{{ $log->mp_3 ?: '-' }}</td>
+                                <td style="font-family:monospace;">{{ $log->mp_4 ?: '-' }}</td>
+                                <td style="font-family:monospace;">{{ $log->mp_5 ?: '-' }}</td>
+                                <td style="font-family:monospace;">{{ $log->mp_6 ?: '-' }}</td>
+                                <td style="text-align:right;">
+                                    <x-log-status-actions :log="$log" />
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="23">
+                                    <div class="mod-empty">
+                                        <div class="mod-empty-title">{{ ($search || $dateFilter) ? 'Tidak ada data yang cocok' : 'Belum ada data Aircraft Painting' }}</div>
+                                        <div class="mod-empty-sub">{{ ($search || $dateFilter) ? 'Ubah kata kunci atau tanggal, atau reset filter.' : 'Klik "Import NSRDI" untuk mengunggah file Excel Painting.' }}</div>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            @else
             <table class="mod-table" style="white-space: nowrap;">
                 <thead>
                     <tr>
@@ -170,6 +260,7 @@
                     @endforelse
                 </tbody>
             </table>
+            @endif
         </div>
         @if($logs->hasPages())
             <div class="mod-pagination">{{ $logs->links('pagination::tailwind') }}</div>
@@ -180,7 +271,7 @@
     {{-- ═══════ Status Open modal ═══════ --}}
     <x-quick-unplanned :open="$isQuickOpen" :columns="$this->quickColumns()" />
 
-    <x-log-status-modal :show="$isModalOpen" :codes="$this::REASON_CODES" />
+    <x-log-status-modal :show="$isModalOpen" :codes="$this->openReasonCodes()" />
 
     {{-- ═══════ Import Modal ═══════ --}}
     @if($isImportModalOpen)

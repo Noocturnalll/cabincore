@@ -2,6 +2,7 @@
 
 namespace App\Services\Roster;
 
+use App\Helpers\RoleHelper;
 use App\Models\Employee;
 use App\Models\EmployeeTraining;
 use App\Models\EmployeeTrainingHistory;
@@ -429,6 +430,19 @@ class RosterScheduleRequestService
             $request->refresh();
             if ($request->status === RosterScheduleRequest::STATUS_APPROVED) {
                 return $request;
+            }
+
+            if (! $approver->hasRole(RoleHelper::SUPER_ADMIN)) {
+                $isSelfRequester = $request->requested_by !== null && (int) $request->requested_by === (int) $approver->id;
+                $approverNik = strtoupper(trim((string) ($approver->nik ?? '')));
+                $targetNik = strtoupper(trim((string) $request->employee_nik));
+                $isSelfEmployee = $approverNik !== '' && $approverNik === $targetNik;
+
+                if ($isSelfRequester || $isSelfEmployee) {
+                    throw ValidationException::withMessages([
+                        'decision' => 'Tidak diperbolehkan menyetujui pengajuan milik sendiri (Self-Approval diblokir).',
+                    ]);
+                }
             }
 
             $effectiveOverride = trim((string) ($overrideReason ?: $request->conflict_override_reason));

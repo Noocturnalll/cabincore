@@ -446,11 +446,6 @@
                 </tbody>
             </table>
         </div>
-        @if($logs->hasPages())
-            <div style="padding: 1rem; border-top: 1px solid var(--cbm-border);">
-                {{ $logs->links() }}
-            </div>
-        @endif
     </div>
 
     {{-- Modal Edit Status --}}

@@ -199,3 +199,19 @@ Di server lokal/pengujian, tes berjalan dengan SQLite. Sebelum rilis di MySQL/Po
 
 1. **Jika Menggunakan SMTP:** Isi kredensial SMTP di `.env`. Fitur *Lupa Password?* akan mengirimkan email token reset kepada pengguna.
 2. **Jika `MAIL_MAILER=log`:** Email tidak terkirim keluar. Pengguna yang lupa password dapat meminta Super Admin untuk mereset password via menu **Pengguna > Reset Password**. Password akan kembali ke default dan pengguna dipaksa membuat password baru saat login.
+
+---
+
+### 2.10 Integrasi Cloudflare WAF, Proxy SSL (Full Strict) & Rate Limiting
+
+Untuk pertahanan berlapis (Edge WAF + DDoS Mitigation + Origin Hardening):
+1. **DNS & SSL/TLS Cloudflare:**
+   - Aktifkan **Proxy (Orange Cloud)** pada record A/AAAA domain aplikasi.
+   - Setel **SSL/TLS Encryption Mode** ke **Full (Strict)** dan pasang **Cloudflare Origin Certificate** di server Nginx menggunakan template [`deploy/ubuntu/nginx-cloudflare.conf`](ubuntu/nginx-cloudflare.conf).
+   - Aktifkan **Always Use HTTPS**, **Automatic HTTPS Rewrites**, **HSTS**, dan **Minimum TLS 1.2**.
+2. **Cloudflare WAF & Rate Limiting Rules:**
+   - Aktifkan **Managed Rules (OWASP Core Ruleset)** untuk memblokir SQLi/XSS/RCE di level edge.
+   - Buat **Rate Limiting Rule** pada `/login` (maks. 5 request/menit per IP) dan `/dashboard/export/*` / `/reports/*` (maks. 15 request/menit per IP).
+3. **Konfigurasi Laravel di `.env` Production:**
+   - Setel `TRUSTED_PROXIES=*` (atau IP Nginx/Cloudflare) agar Laravel membaca IP asli klien dari header `CF-Connecting-IP` / `X-Forwarded-For` untuk `RateLimiter` dan `AuditLog`.
+   - Setel `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true`, `SESSION_ENCRYPT=true`, `HASH_DRIVER=bcrypt` (atau `argon2id`), dan `BCRYPT_ROUNDS=12`.

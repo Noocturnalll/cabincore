@@ -5,14 +5,25 @@ namespace App\Livewire\Modules\Ims\Master;
 use App\Models\Ims\Item;
 use App\Models\Ims\Unit;
 use Illuminate\Database\QueryException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class Units extends Component
 {
-    public function mount()
+    private function authorizeMaster(): void
     {
         abort_unless(auth()->user()?->can('ims.master.manage'), 403, 'Anda tidak memiliki akses ke halaman ini.');
+    }
+
+    public function mount()
+    {
+        $this->authorizeMaster();
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeMaster();
     }
 
     use WithPagination;
@@ -23,6 +34,7 @@ class Units extends Component
 
     public $isEdit = false;
 
+    #[Locked]
     public $editId = null;
 
     public $form = [
@@ -59,6 +71,7 @@ class Units extends Component
 
     public function save()
     {
+        $this->authorizeMaster();
         $this->validate([
             'form.code' => 'required|string|max:255',
             'form.name' => 'required|string|max:255',
@@ -79,6 +92,7 @@ class Units extends Component
 
     public function delete($id)
     {
+        $this->authorizeMaster();
         $record = Unit::findOrFail($id);
 
         if (Item::where('unit_id', $record->id)->exists()) {
@@ -114,7 +128,7 @@ class Units extends Component
         }
 
         return view('livewire.modules.ims.master.'.strtolower('Units'), [
-            'records' => $query->paginate(15),
+            'records' => $query->paginate(1000),
         ])->layout('components.layouts.app', ['title' => 'Satuan (UOM) - IMS Master']);
     }
 }

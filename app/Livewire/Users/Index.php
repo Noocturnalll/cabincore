@@ -8,7 +8,9 @@ use App\Models\AuditLog;
 use App\Models\Division;
 use App\Models\Position;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -232,6 +234,10 @@ class Index extends Component
             AuditLog::create(['user_id' => auth()->id(), 'action' => 'Ubah role', 'description' => "{$user->nik} ({$user->name}): {$before} -> {$after}", 'ip_address' => request()->ip()]);
         }
 
+        if ($this->status === 'inactive') {
+            $this->revokeUserSessions($user->id);
+        }
+
         $this->close();
         $this->dispatch('notify', ['icon' => 'success', 'message' => "Pengguna {$user->name} berhasil diperbarui."]);
     }
@@ -252,6 +258,7 @@ class Index extends Component
             return;
         }
 
+        $this->revokeUserSessions($user->id);
         $user->delete();
         $this->dispatch('notify', ['icon' => 'success', 'message' => "Pengguna {$user->name} dihapus."]);
     }
@@ -272,8 +279,20 @@ class Index extends Component
             'is_default_password' => true,
         ]);
 
+        $this->revokeUserSessions($user->id);
+
         AuditLog::create(['user_id' => auth()->id(), 'action' => 'Reset password', 'description' => "{$user->nik} ({$user->name}) direset ke default", 'ip_address' => request()->ip()]);
         $this->dispatch('notify', ['icon' => 'success', 'message' => "Password {$user->name} direset ke default.", 'timer' => 5000]);
+    }
+
+    /**
+     * Immediately terminate all active database sessions belonging to a revoked or reset user.
+     */
+    private function revokeUserSessions(int $userId): void
+    {
+        if (Schema::hasTable('sessions')) {
+            DB::table('sessions')->where('user_id', $userId)->delete();
+        }
     }
 
     public function close()
@@ -310,7 +329,7 @@ class Index extends Component
             ->when($this->roleFilter !== '', fn ($q) => $q->role($this->roleFilter))
             ->when($this->statusFilter !== '', fn ($q) => $q->where('status', $this->statusFilter))
             ->orderBy('name')
-            ->paginate(15);
+            ->paginate(1000);
 
         return view('livewire.users.index', [
             'users' => $users,

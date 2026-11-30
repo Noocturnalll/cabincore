@@ -3,7 +3,10 @@
 namespace App\Livewire\Modules\AircraftCleaning;
 
 use App\Models\AiecStationCapacity;
+use App\Models\DcieDailyRemark;
 use App\Services\Aiec\StationCapabilityService;
+use App\Services\Reports\CapacityMeetingRecapService;
+use Carbon\Carbon;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -30,9 +33,54 @@ class CapacityView extends Component
 
     public string $editRemarks = '';
 
+    // DCIE Daily Remarks Modal
+    public bool $showDcieRemarkModal = false;
+
+    public string $dcieRemarkStation = '';
+
+    public string $dcieRemarkText = '';
+
     public function mount(): void
     {
         $this->date = $this->date ?: now()->toDateString();
+    }
+
+    public function openDcieRemarkModal(string $station, string $currentRemarks = ''): void
+    {
+        $this->dcieRemarkStation = strtoupper(trim($station));
+        $this->dcieRemarkText = $currentRemarks === '-' ? '' : $currentRemarks;
+        $this->showDcieRemarkModal = true;
+    }
+
+    public function saveDcieRemark(): void
+    {
+        $this->validate([
+            'dcieRemarkStation' => ['required', 'string', 'max:10'],
+            'dcieRemarkText' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $dateStr = $this->date ?: now()->toDateString();
+        $text = trim($this->dcieRemarkText);
+
+        if ($text === '') {
+            DcieDailyRemark::whereDate('work_date', $dateStr)
+                ->where('station', $this->dcieRemarkStation)
+                ->delete();
+        } else {
+            DcieDailyRemark::updateOrCreate(
+                ['work_date' => $dateStr, 'station' => $this->dcieRemarkStation],
+                ['remarks' => $text, 'updated_by' => auth()->id()]
+            );
+        }
+
+        $this->showDcieRemarkModal = false;
+        $this->dispatch('notify', ['icon' => 'success', 'message' => "Remarks DCIE {$this->dcieRemarkStation} berhasil disimpan."]);
+    }
+
+    public function closeDcieRemarkModal(): void
+    {
+        $this->showDcieRemarkModal = false;
+        $this->resetValidation();
     }
 
     public function openEditModal(string $station): void
@@ -91,12 +139,16 @@ class CapacityView extends Component
             $stationRows = $stationRows->filter(fn ($r) => $r['station'] === $this->stationFilter);
         }
 
+        $dcieReport = app(CapacityMeetingRecapService::class)
+            ->dcieDailyReport(Carbon::parse($this->date ?: now()->toDateString()), $this->stationFilter !== '' ? $this->stationFilter : null);
+
         return view('livewire.modules.aircraft-cleaning.capacity-view', [
             'date' => $this->date,
             'summary' => $capacityData['summary'],
             'stationRows' => $stationRows,
             'aocData' => $aocData,
             'allStations' => array_keys($capacityData['rows']),
+            'dcieReport' => $dcieReport,
         ]);
     }
 }

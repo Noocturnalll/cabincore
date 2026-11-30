@@ -5,7 +5,9 @@ namespace App\Livewire\Modules\DjaNsrdiR00;
 use App\Models\CbmStation;
 use App\Models\DjaNsrdiR00;
 use App\Models\SyncSetting;
+use App\Services\Auth\RbacTierService;
 use App\Services\Dja\DjaNsrdiR00SyncService;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -39,6 +41,7 @@ class Index extends Component
     // Modal state for editing remarks / readiness
     public bool $isRemarkModalOpen = false;
 
+    #[Locked]
     public ?int $selectedId = null;
 
     public string $editStatus = 'NOT OK';
@@ -58,10 +61,14 @@ class Index extends Component
             $this->planDate = substr((string) $this->planDate, 0, 10);
         }
 
-        $savedSheet = SyncSetting::spreadsheetIdFor(SyncSetting::DjaR00)
-            ?: SyncSetting::spreadsheetIdFor(SyncSetting::Dja);
+        if (SyncSetting::canOverrideSheet()) {
+            $savedSheet = SyncSetting::spreadsheetIdFor(SyncSetting::DjaR00)
+                ?: SyncSetting::spreadsheetIdFor(SyncSetting::Dja);
 
-        $this->sheetUrl = $savedSheet ?: '';
+            $this->sheetUrl = $savedSheet ?: '';
+        } else {
+            $this->sheetUrl = '';
+        }
     }
 
     public function setDate(string $date): void
@@ -95,8 +102,23 @@ class Index extends Component
         $this->resetPage();
     }
 
+    private function authorizeR00Write(DjaNsrdiR00 $record): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+        abort_unless($user !== null && $user->canAny(['menu.production', 'menu.cabin.dja', 'menu.nsrdi']), 403);
+
+        $allowedStations = CbmStation::operationalStationsForUser($user);
+        if ($allowedStations !== null) {
+            $sta = strtoupper(trim((string) $record->plan_station));
+            abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403);
+        }
+    }
+
     public function syncFromGss(DjaNsrdiR00SyncService $syncService): void
     {
+        SyncSetting::authorizeSheetOverride();
+
         $cleanInput = trim($this->sheetUrl);
         if ($cleanInput === '') {
             $this->dispatch('notify', [
@@ -132,6 +154,7 @@ class Index extends Component
     public function markOk(int $id, DjaNsrdiR00SyncService $syncService): void
     {
         $record = DjaNsrdiR00::findOrFail($id);
+        $this->authorizeR00Write($record);
 
         $record->update([
             'readiness_status' => DjaNsrdiR00::STATUS_OK,
@@ -160,6 +183,7 @@ class Index extends Component
     public function openNotOkModal(int $id): void
     {
         $record = DjaNsrdiR00::findOrFail($id);
+        $this->authorizeR00Write($record);
         $this->selectedId = $record->id;
         $this->editStatus = DjaNsrdiR00::STATUS_NOT_OK;
         $this->editRemarks = $record->readiness_remarks ?: '';
@@ -169,6 +193,7 @@ class Index extends Component
     public function openEditModal(int $id): void
     {
         $record = DjaNsrdiR00::findOrFail($id);
+        $this->authorizeR00Write($record);
         $this->selectedId = $record->id;
         $this->editStatus = $record->readiness_status ?: DjaNsrdiR00::STATUS_NOT_OK;
         $this->editRemarks = $record->readiness_remarks ?: '';
@@ -182,6 +207,7 @@ class Index extends Component
         }
 
         $record = DjaNsrdiR00::findOrFail($this->selectedId);
+        $this->authorizeR00Write($record);
 
         $status = in_array($this->editStatus, [DjaNsrdiR00::STATUS_OK, DjaNsrdiR00::STATUS_NOT_OK], true)
             ? $this->editStatus
@@ -272,7 +298,7 @@ class Index extends Component
             });
         }
 
-        $logs = $listQuery->orderBy('plan_station')->orderBy('aoc')->orderBy('id')->paginate(20);
+        $logs = $listQuery->orderBy('plan_station')->orderBy('aoc')->orderBy('id')->paginate(1000);
 
         $stations = CbmStation::active()
             ->when($allowedStations !== null, fn ($q) => $q->whereIn('station_code', $allowedStations))

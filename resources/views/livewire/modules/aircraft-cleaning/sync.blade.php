@@ -25,7 +25,7 @@
             <div style="display: flex; flex-direction: column; gap: 0.625rem;">
                 <input
                     type="text"
-                    wire:model.defer="sheetUrl"
+                    wire:model="sheetUrl"
                     placeholder="https://docs.google.com/spreadsheets/d/..."
                     class="mod-search-input"
                     style="width: 100%; padding: 0.75rem 1rem; text-align: left; font-size: 0.8125rem;"

@@ -4,13 +4,14 @@
         @media (max-width: 960px) { .rot-layout { grid-template-columns: 1fr; } }
         .rot-list { display: flex; flex-direction: column; gap: .625rem; max-height: calc(100vh - 14rem); overflow-y: auto; padding-right: .25rem; }
         @media (max-width: 960px) { .rot-list { max-height: 18rem; } }
-        .rot-item { text-align: left; width: 100%; background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-left: 3px solid transparent; border-radius: .875rem; padding: .875rem 1rem; cursor: pointer; font-family: inherit; transition: border-color .2s, background .2s, transform .2s; }
+        .rot-item { text-align: left; width: 100%; background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-left: 3.5px solid transparent; border-radius: .875rem; padding: .875rem 1rem; cursor: pointer; font-family: inherit; transition: border-color .2s, background .2s, transform .2s, box-shadow .2s; }
         .rot-item:hover { transform: translateY(-1px); background: var(--cbm-nav-hover); }
-        .rot-item.active { border-left-color: var(--cbm-purple, #a855f7); background: var(--cbm-nav-active); }
+        .rot-item.active { border-color: rgba(53, 91, 245, 0.35); border-left-color: var(--cbm-blue, #355BF5); background: rgba(53, 91, 245, 0.08); box-shadow: 0 4px 12px rgba(53, 91, 245, 0.08); }
+        .rot-item.active .rot-title { color: var(--cbm-blue, #355BF5); }
         .rot-title { font-weight: 700; font-size: .875rem; color: var(--cbm-text); line-height: 1.3; word-break: break-word; }
         .rot-meta { font-size: .72rem; color: var(--cbm-text-muted); margin-top: .25rem; }
         .rot-actions { display: flex; gap: .375rem; margin-top: .625rem; }
-        .rot-act { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; padding: .35rem .5rem; border-radius: .5rem; font-size: .72rem; font-weight: 700; border: 1px solid var(--cbm-card-border); background: transparent; color: var(--cbm-text-muted); cursor: pointer; text-decoration: none; font-family: inherit; }
+        .rot-act { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; padding: .35rem .5rem; border-radius: .5rem; font-size: .72rem; font-weight: 700; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg); color: var(--cbm-text); cursor: pointer; text-decoration: none; font-family: inherit; }
         .rot-act:hover { color: var(--cbm-text); background: var(--cbm-nav-hover); }
         .rot-act.danger { color: #ef4444; border-color: rgba(239,68,68,.35); }
         .rot-act svg { width: .9rem; height: .9rem; }
@@ -45,15 +46,15 @@
             <div style="flex:1 1 16rem;min-width:0;">
                 <h4 style="margin:0;font-size:1rem;color:var(--cbm-text);font-weight:700;">Upload file rotasi baru</h4>
                 <p style="margin:.25rem 0 0;font-size:.8125rem;color:var(--cbm-text-muted);">
-                    Format .xls / .xlsx, maksimal 50 MB. Setiap sheet dirender ke tab. File besar dapat memakan beberapa menit.
+                    Format .xls / .xlsx (otomatis dirender identik Excel &amp; dikonversi ke PDF Landscape A3) atau upload .pdf langsung, maksimal 50 MB.
                 </p>
             </div>
-            <label class="mod-btn-outline" :style="busy ? 'opacity:.6;pointer-events:none;' : 'cursor:pointer;'" style="margin:0;max-width:100%;">
+            <label class="mod-btn-outline" :style="{ opacity: busy ? '0.6' : '1', pointerEvents: busy ? 'none' : 'auto', cursor: busy ? 'default' : 'pointer' }" style="margin:0;max-width:100%;">
                 <span style="display:inline-flex;align-items:center;gap:.4rem;min-width:0;">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1rem;height:1rem;flex-shrink:0;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
-                    <span x-text="name || 'Pilih file Excel'" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:16rem;"></span>
+                    <span x-text="name || 'Pilih Excel / PDF'" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:16rem;"></span>
                 </span>
-                <input type="file" name="importFile" accept=".xlsx,.xls" required style="display:none;" @change="name = $event.target.files[0]?.name || ''">
+                <input type="file" name="importFile" accept=".xlsx,.xls,.pdf" required style="display:none;" @change="name = $event.target.files[0]?.name || ''">
             </label>
             <button type="submit" class="mod-btn-primary" :disabled="busy || !name">
                 <span x-show="!busy">Upload &amp; Render</span>
@@ -65,10 +66,12 @@
     @if($rotations->isNotEmpty())
         <div class="rot-layout" x-data="{
                 current: {{ $rotations->first()->id }},
-                src(id) { return '{{ url('/rotations') }}/' + id + '/view'; },
-                pick(id) { this.current = id; },
+                mode: '{{ $rotations->first()->html_path ? 'excel' : 'pdf' }}',
+                src(id) { return '{{ url('/rotations') }}/' + id + (this.mode === 'pdf' ? '/pdf' : '/view'); },
+                pick(id, hasHtml) { this.current = id; if (!hasHtml) { this.mode = 'pdf'; } },
                 item(id) { return document.querySelector('.rot-item[data-id=\'' + id + '\']'); },
                 title() { return this.item(this.current)?.dataset.title || 'Pratinjau'; },
+                hasHtml() { return this.item(this.current)?.dataset.html === '1'; },
                 fallback() { this.$nextTick(() => { if (!this.item(this.current)) { this.current = Number(document.querySelector('.rot-item')?.dataset.id) || null; } }); }
              }"
              @rotation-deleted.window="fallback()">
@@ -78,25 +81,27 @@
                 </div>
                 <div class="rot-list">
                     @foreach($rotations as $rotation)
-                        <div class="rot-item" data-id="{{ $rotation->id }}" data-title="{{ $rotation->title }}" :class="{ 'active': current === {{ $rotation->id }} }" wire:key="rot-{{ $rotation->id }}"
-                             role="button" tabindex="0" @click="pick({{ $rotation->id }})" @keydown.enter.prevent="pick({{ $rotation->id }})">
+                        <div class="rot-item" data-id="{{ $rotation->id }}" data-title="{{ $rotation->title }}" data-html="{{ $rotation->html_path ? '1' : '0' }}" :class="{ 'active': current === {{ $rotation->id }} }" wire:key="rot-{{ $rotation->id }}"
+                             role="button" tabindex="0" @click="pick({{ $rotation->id }}, {{ $rotation->html_path ? 'true' : 'false' }})" @keydown.enter.prevent="pick({{ $rotation->id }}, {{ $rotation->html_path ? 'true' : 'false' }})">
                             <div class="rot-title">{{ $rotation->title }}</div>
                             <div class="rot-meta">
                                 {{ $rotation->created_at->format('d M Y, H:i') }}
                                 @if($rotation->size_bytes) &middot; {{ number_format($rotation->size_bytes / 1048576, 1) }} MB @endif
                             </div>
                             <div class="rot-actions" @click.stop>
-                                <a class="rot-act" href="{{ route('rotations.view', $rotation->id) }}" target="_blank" rel="noopener" title="Buka di tab baru">
+                                <a class="rot-act" href="{{ route('rotations.view', $rotation->id) }}" target="_blank" rel="noopener" title="Buka tampilan identik Excel di tab baru">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg>
                                     Buka
                                 </a>
-                                <a class="rot-act" href="{{ route('rotations.download', $rotation->id) }}" title="Unduh file Excel asli">
+                                <a class="rot-act" href="{{ route('rotations.pdf', ['rotation' => $rotation->id, 'download' => 1]) }}" title="Unduh versi PDF Landscape A3">
+                                    PDF
+                                </a>
+                                <a class="rot-act" href="{{ route('rotations.download', $rotation->id) }}" title="Unduh file asli">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
-                                    Unduh
+                                    Asli
                                 </a>
                                 <button type="button" class="rot-act danger" wire:click="deleteRotation({{ $rotation->id }})" wire:confirm="Hapus file rotasi &quot;{{ $rotation->title }}&quot; secara permanen?" title="Hapus">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>
-                                    Hapus
                                 </button>
                             </div>
                         </div>
@@ -113,10 +118,16 @@
             <div class="mod-card rot-viewer" wire:ignore.self>
                 <div class="rot-viewer-bar">
                     <span style="font-size:.8125rem;font-weight:700;color:var(--cbm-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" x-text="title()"></span>
-                    <a :href="current ? src(current) : '#'" target="_blank" rel="noopener" class="rot-act" style="flex:none;padding:.3rem .625rem;">Layar penuh</a>
+                    <div style="display:flex;align-items:center;gap:.4rem;flex-shrink:0;">
+                        <div style="display:inline-flex;gap:.15rem;background:var(--cbm-bg-subtle);padding:.15rem;border-radius:.45rem;border:1px solid var(--cbm-card-border);">
+                            <button type="button" x-show="hasHtml()" @click="mode = 'excel'" :style="{ background: mode === 'excel' ? '#2563eb' : 'transparent', color: mode === 'excel' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.32rem;padding:.2rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;">Tampilan Excel</button>
+                            <button type="button" @click="mode = 'pdf'" :style="{ background: mode === 'pdf' ? '#dc2626' : 'transparent', color: mode === 'pdf' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.32rem;padding:.2rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;">Tampilan PDF</button>
+                        </div>
+                        <a :href="current ? src(current) : '#'" target="_blank" rel="noopener" class="rot-act" style="flex:none;padding:.3rem .625rem;">Layar penuh</a>
+                    </div>
                 </div>
                 <template x-if="current">
-                    <iframe :src="src(current)" :key="current" title="Pratinjau rotasi"></iframe>
+                    <iframe :src="src(current)" :key="current + '-' + mode" title="Pratinjau rotasi"></iframe>
                 </template>
             </div>
         </div>

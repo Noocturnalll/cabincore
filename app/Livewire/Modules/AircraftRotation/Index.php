@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\AircraftRotation;
 
 use App\Models\Rotation;
+use App\Services\Auth\RbacTierService;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 
@@ -18,10 +19,13 @@ class Index extends Component
 
     public function deleteRotation($id)
     {
+        RbacTierService::authorizeWrite();
+        abort_unless(auth()->user()?->canAny(['menu.capacity', 'menu.capacity.rotation', 'menu.production']), 403);
+
         $rotation = Rotation::findOrFail($id);
 
         // Storage::delete ignores files that are already gone, so a stale record can still be removed
-        Storage::delete(array_filter([$rotation->file_path, $rotation->html_path]));
+        Storage::delete(array_filter([$rotation->file_path, $rotation->html_path, $rotation->pdf_path]));
         $rotation->delete();
 
         session()->flash('success', 'File rotasi "'.$rotation->title.'" berhasil dihapus.');

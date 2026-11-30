@@ -116,7 +116,7 @@ class Positions extends Component
         $positions = Position::where('name', 'like', '%'.$this->search.'%')
             ->withCount('users')
             ->orderBy('name', 'asc')
-            ->paginate(15);
+            ->paginate(1000);
 
         return view('livewire.master.positions', [
             'positions' => $positions,

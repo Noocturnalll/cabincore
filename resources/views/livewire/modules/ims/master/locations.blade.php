@@ -1,26 +1,42 @@
 <div>
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
-            <span class="mod-title-accent mod-title-accent-blue">Master Data</span>
-            <h1 class="mod-title">Locations & Racks</h1>
-            <p class="mod-subtitle">Master lokasi dan rak IMS.</p>
+            <span class="mod-title-accent mod-title-accent-blue">Master Data IMS</span>
+            <h1 class="mod-title">Locations &amp; Racks (Station &amp; Specialist Project)</h1>
+            <p class="mod-subtitle">Master lokasi gudang dan rak IMS, dipisahkan untuk Gudang Pusat, IMS Station, dan IMS Specialist Project.</p>
         </div>
-        
+
         <div class="mod-actions">
             <button wire:click="create" class="mod-btn-primary">
-                + Tambah Data
+                + Tambah Lokasi
             </button>
         </div>
     </div>
     <x-flash />
 
     <div class="mod-card">
-        <div class="mod-toolbar">
-            <div class="mod-search-wrap" style="max-width: 18.75rem;">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
-                    <path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd" />
-                </svg>
-                <input type="text" placeholder="Cari..." class="mod-search-input" wire:model.live.debounce.300ms="search">
+        <div class="mod-toolbar" style="flex-wrap:wrap; gap:.6rem;">
+            <div class="mod-filters" style="flex-wrap:wrap; gap:.5rem;">
+                <div class="mod-search-wrap" style="max-width: 17rem;">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd" />
+                    </svg>
+                    <input type="text" placeholder="Cari kode atau lokasi..." class="mod-search-input" wire:model.live.debounce.300ms="search">
+                </div>
+
+                <select wire:model.live="scopeFilter" class="cbm-form-select" style="width:auto; min-width:11rem;">
+                    <option value="">Semua Peruntukan</option>
+                    <option value="station">IMS Station</option>
+                    <option value="specialist_project">IMS Specialist Project</option>
+                    <option value="central">Gudang Pusat</option>
+                </select>
+
+                <select wire:model.live="stationFilter" class="cbm-form-select" style="width:auto; min-width:9.5rem;">
+                    <option value="">Semua Station</option>
+                    @foreach($airports as $ap)
+                        <option value="{{ $ap->kode }}">{{ $ap->kode }} — {{ $ap->nama }}</option>
+                    @endforeach
+                </select>
             </div>
         </div>
 
@@ -29,17 +45,33 @@
                 <thead>
                     <tr>
                         <th>Kode</th>
-                        <th>Location</th>
-                        <th>TYPE</th>
+                        <th>Nama Lokasi</th>
+                        <th>Peruntukan</th>
+                        <th>Station</th>
+                        <th>Tipe</th>
                         <th>Status</th>
-                        <th style="text-align: right;">Action</th>
+                        <th style="text-align: right;">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($records as $record)
-                        <tr>
-                            <td>{{ $record->code }}</td>
+                        @php
+                            $scopeLabel = match($record->scope_type) {
+                                'specialist_project' => 'IMS Specialist Project',
+                                'central' => 'Gudang Pusat',
+                                default => 'IMS Station',
+                            };
+                            $scopeClass = match($record->scope_type) {
+                                'specialist_project' => 'mod-badge-progress',
+                                'central' => 'mod-badge-info',
+                                default => 'mod-badge-closed',
+                            };
+                        @endphp
+                        <tr wire:key="ims-loc-{{ $record->id }}">
+                            <td><strong>{{ $record->code }}</strong></td>
                             <td>{{ $record->name }}</td>
+                            <td><span class="{{ $scopeClass }}" style="font-size:.72rem;">{{ $scopeLabel }}</span></td>
+                            <td><strong>{{ $record->station_code ?: '-' }}</strong></td>
                             <td>{{ $record->type }}</td>
                             <td>
                                 @if($record->is_active)
@@ -50,14 +82,14 @@
                             </td>
                             <td style="text-align:right;"><div style="display:flex;justify-content:flex-end;gap:.5rem;">
                                 <button wire:click="edit({{ $record->id }})" class="mod-action-btn">Edit</button>
-                                <button wire:click="delete({{ $record->id }})" class="mod-action-btn" style="color: #ef4444; border-color: #ef4444;" wire:confirm="Yakin ingin menghapus data ini?">Hapus</button>
+                                <button wire:click="delete({{ $record->id }})" class="mod-action-btn" style="color: #ef4444; border-color: #ef4444;" wire:confirm="Yakin ingin menghapus lokasi ini?">Hapus</button>
                             </div></td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10">
+                            <td colspan="7">
                                 <div class="mod-empty">
-                                    <h4 class="mod-empty-title">Data kosong.</h4>
+                                    <h4 class="mod-empty-title">Data lokasi kosong.</h4>
                                 </div>
                             </td>
                         </tr>
@@ -65,56 +97,71 @@
                 </tbody>
             </table>
         </div>
-        
-        <div class="mod-pagination">
-            {{ $records->links('pagination::tailwind') }}
-        </div>
     </div>
 
-    <!-- Modal Form -->
+    {{-- Modal Form --}}
     @if($isOpen)
     <div style="position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.5);">
-        <div style="background: var(--cbm-card-bg); width: 100%; max-width: 31.25rem; border-radius: 1rem; box-shadow: var(--cbm-card-shadow); overflow: hidden;">
-            <div style="padding: 1.5rem; border-bottom: 1px solid var(--cbm-border); display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="font-size: 1.25rem; font-weight: 600;">{{ $isEdit ? 'Edit Data' : 'Tambah Data' }}</h3>
-                <button wire:click="$set('isOpen', false)" style="background: none; border: none; cursor: pointer; color: var(--cbm-text-muted);">
+        <div style="background: var(--cbm-card-bg); width: 100%; max-width: 34rem; border-radius: 1rem; box-shadow: var(--cbm-card-shadow); overflow: hidden;">
+            <div style="padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--cbm-border); display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="font-size: 1.15rem; font-weight: 700; margin:0;">{{ $isEdit ? 'Edit Lokasi IMS' : 'Tambah Lokasi IMS' }}</h3>
+                <button type="button" wire:click="$set('isOpen', false)" style="background: none; border: none; cursor: pointer; color: var(--cbm-text-muted);">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width: 1.5rem; height: 1.5rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
             </div>
-            
+
             <form wire:submit.prevent="save">
-                <div style="padding: 1.5rem;">
-                <div style="margin-bottom: 1rem;">
-                    <label style="display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.5rem;">Kode</label>
-                    <input type="text" wire:model="form.code" class="mod-search-input" style="width: 100%;">
-                    @error('form.code') <span style="color: red; font-size: 0.75rem;">{{ $message }}</span> @enderror
+                <div style="padding: 1.25rem 1.5rem; display:grid; grid-template-columns:1fr 1fr; gap:.9rem;">
+                    <div>
+                        <label class="cbm-form-label">Kode Lokasi *</label>
+                        <input type="text" wire:model="form.code" class="cbm-form-input" placeholder="Mis. CGK-RK01 / SP-BTH01">
+                        @error('form.code') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                    <div>
+                        <label class="cbm-form-label">Tipe Lokasi *</label>
+                        <select wire:model="form.type" class="cbm-form-select">
+                            <option value="">-- Pilih Tipe --</option>
+                            <option value="warehouse">Warehouse</option>
+                            <option value="rack">Rak</option>
+                            <option value="shelf">Shelf</option>
+                            <option value="repair_area">Repair Area</option>
+                            <option value="quarantine">Quarantine</option>
+                        </select>
+                        @error('form.type') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                    <div style="grid-column:span 2;">
+                        <label class="cbm-form-label">Nama Lokasi *</label>
+                        <input type="text" wire:model="form.name" class="cbm-form-input" placeholder="Mis. Gudang Cabin Station CGK / Rak Material Specialist Project BTH">
+                        @error('form.name') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                    <div>
+                        <label class="cbm-form-label">Peruntukan (IMS) *</label>
+                        <select wire:model="form.scope_type" class="cbm-form-select">
+                            <option value="station">IMS Station</option>
+                            <option value="specialist_project">IMS Specialist Project</option>
+                            <option value="central">Gudang Pusat</option>
+                        </select>
+                        @error('form.scope_type') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                    <div>
+                        <label class="cbm-form-label">Station</label>
+                        <select wire:model="form.station_code" class="cbm-form-select">
+                            <option value="">-- Semua / Pusat --</option>
+                            @foreach($airports as $ap)
+                                <option value="{{ $ap->kode }}">{{ $ap->kode }} — {{ $ap->nama }}</option>
+                            @endforeach
+                        </select>
+                        @error('form.station_code') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                    <div style="grid-column:span 2;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 500; cursor: pointer;">
+                            <input type="checkbox" wire:model="form.is_active" style="width: 1rem; height: 1rem;">
+                            Status Aktif
+                        </label>
+                    </div>
                 </div>
-                <div style="margin-bottom: 1rem;">
-                    <label style="display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.5rem;">Lokasi</label>
-                    <input type="text" wire:model="form.name" class="mod-search-input" style="width: 100%;">
-                    @error('form.name') <span style="color: red; font-size: 0.75rem;">{{ $message }}</span> @enderror
-                </div>
-                <div style="margin-bottom: 1rem;">
-                    <label style="display: block; font-size: 0.875rem; font-weight: 500; margin-bottom: 0.5rem;">Tipe Lokasi</label>
-                    <select wire:model="form.type" class="mod-search-input" style="width: 100%;">
-                        <option value="">-- Pilih Tipe --</option>
-                        <option value="warehouse">Warehouse</option>
-                        <option value="rack">Rak</option>
-                        <option value="shelf">Shelf</option>
-                        <option value="repair_area">Repair Area</option>
-                        <option value="quarantine">Quarantine</option>
-                    </select>
-                    @error('form.type') <span style="color: red; font-size: 0.75rem;">{{ $message }}</span> @enderror
-                </div>
-                <div style="margin-bottom: 1rem;">
-                    <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 500; cursor: pointer;">
-                        <input type="checkbox" wire:model="form.is_active" style="width: 1rem; height: 1rem;">
-                        Status Aktif
-                    </label>
-                </div>
-                </div>
-                
-                <div style="padding: 1rem 1.5rem; background: var(--cbm-sidebar-bg); border-top: 1px solid var(--cbm-border); display: flex; justify-content: flex-end; gap: 1rem;">
+
+                <div style="padding: 1rem 1.5rem; background: var(--cbm-sidebar-bg); border-top: 1px solid var(--cbm-border); display: flex; justify-content: flex-end; gap: .75rem;">
                     <button type="button" wire:click="$set('isOpen', false)" class="mod-action-btn">Batal</button>
                     <button type="submit" class="mod-btn-primary">Simpan</button>
                 </div>

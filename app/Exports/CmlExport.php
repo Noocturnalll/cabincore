@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Exports\Helpers\PivotBuilder;
 use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
+use App\Livewire\Modules\Painting\DailyReport;
 use App\Models\CmlLog;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\Export;
@@ -45,33 +46,50 @@ class CmlExport implements Export, FromCollection, WithHeadings, WithMultipleShe
             'Waktu Ekspor' => now()->translatedFormat('d F Y H:i:s'),
         ];
 
-        // 1. Pivot Matrix: Station x Status
+        $dataWithKorhub = $data->map(function ($row): array {
+            $arr = is_array($row) ? $row : $row->toArray();
+            $arr['korhub'] = DailyReport::resolveOperationalKorhub((string) ($arr['station'] ?? ''));
+
+            return $arr;
+        });
+
+        // 1. Pivot Matrix: Korhub x Status
+        $matrixKorhub = PivotBuilder::buildMatrix(
+            $dataWithKorhub,
+            'korhub',
+            'status',
+            ['Open', 'Closed'],
+            'Wilayah Korhub',
+            '1. Matriks Rekapitulasi: Korhub vs Status Task'
+        );
+
+        // 2. Pivot Matrix: Station x Status
         $matrixStation = PivotBuilder::buildMatrix(
             $data,
             'station',
             'status',
             ['Open', 'Closed'],
             'Station / Bandara',
-            '1. Matriks Rekapitulasi: Station vs Status Task'
+            '2. Matriks Rekapitulasi: Station vs Status Task'
         );
 
-        // 2. Breakdown: Operator / Maskapai
+        // 3. Breakdown: Operator / Maskapai
         $breakdownOperator = PivotBuilder::buildBreakdown(
             $data,
             'operator',
             'Operator / Maskapai',
-            '2. Rekapitulasi per Operator / Maskapai'
+            '3. Rekapitulasi per Operator / Maskapai'
         );
 
-        // 3. Breakdown: Document Type
+        // 4. Breakdown: Document Type
         $breakdownDocType = PivotBuilder::buildBreakdown(
             $data,
             'doc_type',
             'Jenis Dokumen',
-            '3. Rekapitulasi per Jenis Dokumen'
+            '4. Rekapitulasi per Jenis Dokumen'
         );
 
-        $tables = [$matrixStation, $breakdownOperator, $breakdownDocType];
+        $tables = [$matrixKorhub, $matrixStation, $breakdownOperator, $breakdownDocType];
 
         return [
             new PivotRekapSheet('Pivot Rekapitulasi', 'REKAPITULASI & PIVOT CML LOGS', $metadata, $tables),

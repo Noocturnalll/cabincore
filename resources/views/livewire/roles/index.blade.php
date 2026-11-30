@@ -1,9 +1,9 @@
 <div>
     <x-master.page-header 
-        title="Roles &amp; Permissions" 
+        title="Roles & Permissions" 
         subtitle="Kelola role dan matriks hak akses." 
         accent="purple" 
-        eyebrow="System &amp; Security" 
+        eyebrow="System & Security" 
         create-label="Tambah Peran" 
     />
 
@@ -122,15 +122,10 @@
             </table>
         </div>
 
-        @if($roles->hasPages())
-            <div style="padding:1rem 1.25rem;border-top:1px solid var(--cbm-card-border);">
-                {{ $roles->links() }}
-            </div>
-        @endif
     </div>
 
     {{-- Modal Tambah / Edit Role --}}
-    <x-master.modal wire:model="isRoleModalOpen" :title="$isEditRoleMode ? 'Edit Nama Peran' : 'Tambah Peran (Role) Baru'" save-label="Simpan Peran" save-method="saveRole">
+    <x-master.modal :show="$isRoleModalOpen" :title="$isEditRoleMode ? 'Edit Nama Peran' : 'Tambah Peran (Role) Baru'" submit-label="Simpan Peran" submit="saveRole" close="closeRoleModal">
         <div style="display:flex;flex-direction:column;gap:1.25rem;">
             <div class="cbm-form-group" style="margin-bottom:0;">
                 <label class="cbm-form-label" for="role-name">Nama Peran / Role *</label>
@@ -142,7 +137,7 @@
     </x-master.modal>
 
     {{-- Modal Matrix Checklist Hak Akses --}}
-    <x-master.modal wire:model="isMatrixModalOpen" title="Matriks Hak Akses: {{ $matrixRoleName }}" save-label="Simpan Hak Akses" save-method="savePermissions" width="max-w-5xl">
+    <x-master.modal :show="$isMatrixModalOpen" title="Matriks Hak Akses: {{ $matrixRoleName }}" submit-label="Simpan Hak Akses" submit="savePermissions" close="closeMatrixModal" max-width="64rem">
         <div style="display:flex;flex-direction:column;gap:1.25rem;max-height:72vh;overflow-y:auto;padding-right:.35rem;">
             <div class="mod-hint mod-hint-ok" style="margin:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem;">
                 <div>

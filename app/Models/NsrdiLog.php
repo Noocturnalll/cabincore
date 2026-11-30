@@ -14,6 +14,7 @@ class NsrdiLog extends Model
     use HasFactory, NormalizesStations;
 
     protected $fillable = [
+        'external_row_id',
         'man_power', 'start_at', 'end_at', 'man_hour', 'leader_import_id',
         'dja_id',
         'hold_reason_category',
@@ -24,6 +25,15 @@ class NsrdiLog extends Model
         'aircraft_registration',
         'nsrdi_number',
         'description',
+        'action_taken',
+        'start_time',
+        'finish_time',
+        'mp_1',
+        'mp_2',
+        'mp_3',
+        'mp_4',
+        'mp_5',
+        'mp_6',
         'category',
         'report_date',
         'due_date',
@@ -31,13 +41,18 @@ class NsrdiLog extends Model
         'part_description',
         'defer',
         'aoc',
+        'operator_name',
         'type',
+        'ac_status',
         'plan_station',
         'plan_date',
         'remarks',
         'status',
         'close_date',
         'act_station',
+        'shift',
+        'task_type',
+        'doc_type',
         'reason_open',
         'code_open',
         'photo_evidence_path',
@@ -48,13 +63,19 @@ class NsrdiLog extends Model
     protected static function booted(): void
     {
         static::saving(function (NsrdiLog $log) {
-            if (empty($log->dja_id)) {
+            $isPaintingDirectReport = strtoupper((string) $log->category) === 'PAINTING'
+                && in_array((string) $log->import_source, ['painting_report', 'reporting'], true);
+
+            if (empty($log->dja_id) && ! $isPaintingDirectReport) {
                 $log->status = 'Closed';
                 $log->is_submitted = true;
                 $log->hold_reason_category = null;
                 $log->hold_remarks = null;
                 $log->code_open = null;
                 $log->reason_open = null;
+            } elseif ($isPaintingDirectReport) {
+                $log->status = strcasecmp(trim((string) $log->status), 'open') === 0 ? 'Open' : 'Closed';
+                $log->is_submitted = true;
             }
 
             $log->category = static::determineCategory(

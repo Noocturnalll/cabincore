@@ -43,17 +43,20 @@ class GoogleSheetsReader
     public static function getServiceAccountEmail(): ?string
     {
         $path = self::credentialsPath();
-        if (! file_exists($path)) {
-            return null;
+        if (file_exists($path)) {
+            try {
+                $data = json_decode((string) file_get_contents($path), true);
+                if (! empty($data['client_email'])) {
+                    return (string) $data['client_email'];
+                }
+            } catch (\Throwable) {
+                // Fall through to configured fallback if any
+            }
         }
 
-        try {
-            $data = json_decode(file_get_contents($path), true);
+        $configured = trim((string) config('services.sheets_sync.service_account_email', ''));
 
-            return $data['client_email'] ?? null;
-        } catch (\Throwable) {
-            return null;
-        }
+        return $configured !== '' ? $configured : null;
     }
 
     public function isReady(): bool
@@ -64,7 +67,7 @@ class GoogleSheetsReader
     public function service(): Sheets
     {
         if (! $this->service) {
-            throw new RuntimeException('Google Sheets belum terkonfigurasi: file storage/app/google-credentials.json tidak ditemukan.');
+            throw new RuntimeException('Integrasi Google Sheets belum terkonfigurasi pada server.');
         }
 
         return $this->service;

@@ -446,18 +446,8 @@
                         </tbody>
                     </table>
 
-                    <div class="kd-pager">
-                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
-                            <span>Rows per page:</span>
-                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
-                                <option value="15">15</option>
-                                <option value="25">25</option>
-                                <option value="50">50</option>
-                                <option value="100">100</option>
-                            </select>
-                            <span>· Total {{ number_format($pagedRows->total()) }}</span>
-                        </div>
-                        <div>{{ $pagedRows->links() }}</div>
+                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                        Total {{ number_format($pagedRows->total()) }} data
                     </div>
                 @endif
             </div>
@@ -802,18 +792,8 @@
                         </tbody>
                     </table>
 
-                    <div class="kd-pager">
-                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
-                            <span>Rows per page:</span>
-                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
-                                <option value="15">15</option>
-                                <option value="25">25</option>
-                                <option value="50">50</option>
-                                <option value="100">100</option>
-                            </select>
-                            <span>· Total {{ number_format($pagedSakit->total()) }}</span>
-                        </div>
-                        <div>{{ $pagedSakit->links() }}</div>
+                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                        Total {{ number_format($pagedSakit->total()) }} data
                     </div>
                 @endif
             </div>
@@ -917,18 +897,8 @@
                         </tbody>
                     </table>
 
-                    <div class="kd-pager">
-                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
-                            <span>Rows per page:</span>
-                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
-                                <option value="15">15</option>
-                                <option value="25">25</option>
-                                <option value="50">50</option>
-                                <option value="100">100</option>
-                            </select>
-                            <span>· Total {{ number_format($pagedCuti->total()) }}</span>
-                        </div>
-                        <div>{{ $pagedCuti->links() }}</div>
+                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                        Total {{ number_format($pagedCuti->total()) }} data
                     </div>
                 @endif
             </div>
@@ -1021,18 +991,8 @@
                         </tbody>
                     </table>
 
-                    <div class="kd-pager">
-                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
-                            <span>Rows per page:</span>
-                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
-                                <option value="15">15</option>
-                                <option value="25">25</option>
-                                <option value="50">50</option>
-                                <option value="100">100</option>
-                            </select>
-                            <span>· Total {{ number_format($pagedAlpa->total()) }}</span>
-                        </div>
-                        <div>{{ $pagedAlpa->links() }}</div>
+                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                        Total {{ number_format($pagedAlpa->total()) }} data
                     </div>
                 @endif
             </div>
@@ -1117,18 +1077,8 @@
                         </tbody>
                     </table>
 
-                    <div class="kd-pager">
-                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
-                            <span>Rows per page:</span>
-                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
-                                <option value="15">15</option>
-                                <option value="25">25</option>
-                                <option value="50">50</option>
-                                <option value="100">100</option>
-                            </select>
-                            <span>· Total {{ number_format($pagedResign->total()) }}</span>
-                        </div>
-                        <div>{{ $pagedResign->links() }}</div>
+                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                        Total {{ number_format($pagedResign->total()) }} data
                     </div>
                 @endif
             </div>
@@ -1253,13 +1203,9 @@
                 <label class="cbm-form-label" for="rs-reason">Resignation Reason *</label>
                 <input id="rs-reason" type="text" wire:model="resignReason" class="cbm-form-input" list="common-reasons" placeholder="Reason for resignation...">
                 <datalist id="common-reasons">
-                    <option value="New employment opportunity">
-                    <option value="Relocation">
-                    <option value="Continuing education">
-                    <option value="Personal / family reason">
-                    <option value="Health reason">
-                    <option value="Contract ended">
-                    <option value="Retirement">
+                    @foreach(app(\App\Services\Master\MasterSettings::class)->labels('resign_reason', ['New employment opportunity', 'Relocation', 'Continuing education', 'Personal / family reason', 'Health reason', 'Contract ended', 'Retirement']) as $reasonOpt)
+                        <option value="{{ $reasonOpt }}">
+                    @endforeach
                 </datalist>
                 @error('resignReason') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>

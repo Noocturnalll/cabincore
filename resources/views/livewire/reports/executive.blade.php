@@ -223,6 +223,7 @@
                     <thead>
                         <tr>
                             <th style="text-align:left;">Station</th>
+                            <th style="text-align:left;">Korhub</th>
                             <th style="text-align:right;">NSRDI (Cls/Tot)</th>
                             <th style="text-align:right;">WO (Cls/Tot)</th>
                             <th style="text-align:right;">DMI (Cls/Tot)</th>
@@ -237,6 +238,11 @@
                         @forelse($report['matrices']['cbm_stations'] as $m)
                             <tr>
                                 <td style="text-align:left; font-weight:700;">{{ $m['station'] }}</td>
+                                <td style="text-align:left;">
+                                    <span style="font-size:.7rem; font-weight:700; padding:.14rem .45rem; border-radius:.35rem; background:rgba(59,130,246,0.14); color:#60a5fa;">
+                                        {{ $m['korhub'] ?? '-' }}
+                                    </span>
+                                </td>
                                 <td>{{ $m['nsrdi_closed'] }} / {{ $m['nsrdi'] }}</td>
                                 <td>{{ $m['wo_closed'] }} / {{ $m['wo'] }}</td>
                                 <td>{{ $m['dmi_closed'] }} / {{ $m['dmi'] }}</td>
@@ -252,7 +258,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="9" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">
+                                <td colspan="10" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">
                                     Tidak ada data aktivitas Cabin Maintenance pada periode ini.
                                 </td>
                             </tr>
@@ -261,7 +267,7 @@
                     @if(!empty($report['matrices']['cbm_stations']))
                         <tfoot>
                             <tr style="font-weight:800; border-top:2px solid var(--cbm-card-border); background:var(--cbm-bg-subtle);">
-                                <td style="text-align:left;">Total Sistem</td>
+                                <td colspan="2" style="text-align:left;">Total Sistem</td>
                                 <td>{{ collect($report['matrices']['cbm_stations'])->sum('nsrdi_closed') }} / {{ collect($report['matrices']['cbm_stations'])->sum('nsrdi') }}</td>
                                 <td>{{ collect($report['matrices']['cbm_stations'])->sum('wo_closed') }} / {{ collect($report['matrices']['cbm_stations'])->sum('wo') }}</td>
                                 <td>{{ collect($report['matrices']['cbm_stations'])->sum('dmi_closed') }} / {{ collect($report['matrices']['cbm_stations'])->sum('dmi') }}</td>
@@ -297,6 +303,7 @@
                     <thead>
                         <tr>
                             <th style="text-align:left;">Station</th>
+                            <th style="text-align:left;">Korhub</th>
                             @foreach($report['matrices']['paint_job_types'] as $jt)
                                 <th style="text-align:right; font-size:.78rem;">{{ $jt }}</th>
                             @endforeach
@@ -309,6 +316,11 @@
                         @forelse($report['matrices']['painting_stations'] as $p)
                             <tr>
                                 <td style="text-align:left; font-weight:700;">{{ $p['station'] }}</td>
+                                <td style="text-align:left;">
+                                    <span style="font-size:.7rem; font-weight:700; padding:.14rem .45rem; border-radius:.35rem; background:rgba(168,85,247,0.14); color:#c084fc;">
+                                        {{ $p['korhub'] ?? '-' }}
+                                    </span>
+                                </td>
                                 @foreach($report['matrices']['paint_job_types'] as $jt)
                                     <td style="color:{{ $p['types'][$jt] > 0 ? 'var(--cbm-text)' : 'var(--cbm-text-muted)' }};">
                                         {{ $p['types'][$jt] ?: '-' }}
@@ -320,7 +332,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="{{ count($report['matrices']['paint_job_types']) + 4 }}" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">
+                                <td colspan="{{ count($report['matrices']['paint_job_types']) + 5 }}" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">
                                     Tidak ada data aktivitas Aircraft Painting pada periode ini.
                                 </td>
                             </tr>
@@ -395,28 +407,171 @@
     @endif
 
     {{-- SECTION 4: PARETO ANALYSIS & MEETING DISCUSSION POINTS --}}
-    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:1rem;">
-        {{-- Top Defect Systems --}}
-        <div class="mod-card mod-card-pad">
-            <h4 style="font-size:1rem; font-weight:700; color:var(--cbm-text); margin:0 0 .85rem;">
-                Top 6 Kategori Kerusakan Terbanyak (Pareto)
-            </h4>
-            <div style="display:flex; flex-direction:column; gap:.65rem;">
-                @forelse($report['pareto']['top_defects'] as $def)
-                    <div>
-                        <div style="display:flex; justify-content:space-between; font-size:.8rem; margin-bottom:.3rem;">
-                            <span style="font-weight:600; color:var(--cbm-text);">{{ $def['name'] }}</span>
-                            <span style="font-weight:700; color:var(--cbm-text-muted);">{{ $def['count'] }} item ({{ $def['percentage'] }}%)</span>
-                        </div>
-                        <div style="width:100%; height:6px; background:var(--cbm-input-bg); border-radius:999px; overflow:hidden;">
-                            <div style="height:100%; width:{{ min(100, $def['percentage'] * 2.5) }}%; background:#3b82f6; border-radius:999px;"></div>
-                        </div>
-                    </div>
-                @empty
-                    <p style="font-size:.85rem; color:var(--cbm-text-muted); margin:0;">Belum ada data temuan defect pada periode ini.</p>
-                @endforelse
+    @php
+        $execDefectsAoc = $report['pareto']['top_defects_aoc'] ?? ['items' => ($report['pareto']['top_defects'] ?? []), 'areas' => [], 'total_defects' => 0, 'aoc_totals' => []];
+        $execAreas = $execDefectsAoc['areas'] ?? [];
+        $execAocCols = \App\Services\Analytics\TopDefectsByAocService::CANONICAL_AOCS;
+        $execAocBadges = \App\Services\Analytics\TopDefectsByAocService::AOC_BADGES;
+    @endphp
+    <div class="mod-card mod-card-pad" style="margin-bottom:1rem;" x-data="{ viewMode: 'items', limit: 15 }">
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin-bottom:.75rem;">
+            <div>
+                <h4 style="font-size:1rem; font-weight:700; color:var(--cbm-text); margin:0;">
+                    Top 10–15 Defects by AOC &amp; Per Bagian Pesawat (Pareto)
+                </h4>
+                <p style="font-size:.78rem; color:var(--cbm-text-muted); margin:.15rem 0 0;">
+                    Distribusi temuan defect terbanyak per maskapai (JT, ID, IU, IW, OD, SL), bagian pesawat (Seat, Lavatory, Window, Ceiling, dll.), &amp; station dominan.
+                </p>
+            </div>
+            <div style="display:flex; align-items:center; gap:.5rem; flex-wrap:wrap;">
+                @foreach($execAocCols as $aocCode)
+                    @php
+                        $aocSum = (int) ($execDefectsAoc['aoc_totals'][$aocCode] ?? 0);
+                        $badge = $execAocBadges[$aocCode];
+                    @endphp
+                    @if($aocSum > 0)
+                        <span style="display:inline-flex;align-items:center;gap:.25rem;padding:.18rem .5rem;border-radius:999px;font-size:.7rem;font-weight:700;background:{{ $badge['bg'] }};color:{{ $badge['fg'] }};border:1px solid {{ $badge['border'] }};">
+                            {{ $aocCode }} {{ number_format($aocSum) }}
+                        </span>
+                    @endif
+                @endforeach
+                <div style="display:inline-flex;gap:.2rem;background:var(--cbm-bg-subtle);padding:.15rem;border-radius:.45rem;border:1px solid var(--cbm-card-border);">
+                    <button type="button" @click="viewMode = 'items'" :style="{ background: viewMode === 'items' ? '#0f172a' : 'transparent', color: viewMode === 'items' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;">Per Defect</button>
+                    <button type="button" @click="viewMode = 'areas'" :style="{ background: viewMode === 'areas' ? '#0f172a' : 'transparent', color: viewMode === 'areas' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;">Per Bagian / Area</button>
+                </div>
+                <div x-show="viewMode === 'items'" style="display:inline-flex;gap:.2rem;background:var(--cbm-bg-subtle);padding:.15rem;border-radius:.45rem;border:1px solid var(--cbm-card-border);">
+                    <button type="button" @click="limit = 10" :style="{ background: limit === 10 ? '#2563eb' : 'transparent', color: limit === 10 ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .5rem;font-size:.7rem;font-weight:700;cursor:pointer;">Top 10</button>
+                    <button type="button" @click="limit = 15" :style="{ background: limit === 15 ? '#2563eb' : 'transparent', color: limit === 15 ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .5rem;font-size:.7rem;font-weight:700;cursor:pointer;">Top 15</button>
+                </div>
             </div>
         </div>
+
+        {{-- Table 1: Per Defect Item --}}
+        <div x-show="viewMode === 'items'">
+            @if(! empty($report['pareto']['top_defects']))
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:.78rem;">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); text-align:left;">
+                                <th style="padding:.45rem .5rem; width:36px;">#</th>
+                                <th style="padding:.45rem .5rem;">Defect / Component</th>
+                                <th style="padding:.45rem .5rem; text-align:right; width:90px;">Total</th>
+                                @foreach($execAocCols as $aocCode)
+                                    <th style="padding:.45rem .4rem; text-align:center; width:54px;">{{ $aocCode }}</th>
+                                @endforeach
+                                <th style="padding:.45rem .5rem;">Top Station</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($report['pareto']['top_defects'] as $idx => $def)
+                                <tr x-show="{{ $idx }} < limit" style="border-bottom:1px solid var(--cbm-divider);">
+                                    <td style="padding:.45rem .5rem; font-weight:800; color:{{ $idx < 3 ? '#dc2626' : '#2563eb' }};">
+                                        {{ $def['rank'] ?? ($idx + 1) }}
+                                    </td>
+                                    <td style="padding:.45rem .5rem; font-weight:600; color:var(--cbm-text);">
+                                        {{ $def['name'] }}
+                                    </td>
+                                    <td style="padding:.45rem .5rem; text-align:right; font-weight:800; color:var(--cbm-text); white-space:nowrap;">
+                                        {{ number_format((int) $def['count']) }} <span style="font-size:.68rem; color:var(--cbm-text-muted); font-weight:600;">({{ $def['percentage'] }}%)</span>
+                                    </td>
+                                    @foreach($execAocCols as $aocCode)
+                                        @php
+                                            $val = (int) ($def['aoc_matrix'][$aocCode] ?? 0);
+                                            $badge = $execAocBadges[$aocCode];
+                                        @endphp
+                                        <td style="padding:.45rem .4rem; text-align:center;">
+                                            @if($val > 0)
+                                                <span style="display:inline-block; min-width:1.8rem; padding:.1rem .35rem; border-radius:.35rem; font-weight:700; font-size:.72rem; background:{{ $badge['bg'] }}; color:{{ $badge['fg'] }}; border:1px solid {{ $badge['border'] }};">
+                                                    {{ $val }}
+                                                </span>
+                                            @else
+                                                <span style="color:var(--cbm-text-muted); opacity:.35;">&ndash;</span>
+                                            @endif
+                                        </td>
+                                    @endforeach
+                                    <td style="padding:.45rem .5rem; font-size:.72rem; color:var(--cbm-text-muted);">
+                                        @if(! empty($def['top_stations']))
+                                            @foreach(array_slice($def['top_stations'], 0, 3, true) as $staCode => $staCnt)
+                                                <strong style="color:var(--cbm-text);">{{ $staCode }}</strong> ({{ $staCnt }})@if(! $loop->last), @endif
+                                            @endforeach
+                                        @else
+                                            &ndash;
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <p style="font-size:.85rem; color:var(--cbm-text-muted); margin:0;">Belum ada data temuan defect pada periode ini.</p>
+            @endif
+        </div>
+
+        {{-- Table 2: Defect Per Bagian / Area Pesawat --}}
+        <div x-show="viewMode === 'areas'" x-cloak>
+            @if(! empty($execAreas))
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:.78rem;">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); text-align:left;">
+                                <th style="padding:.45rem .5rem; width:36px;">#</th>
+                                <th style="padding:.45rem .5rem;">Bagian / Area Pesawat</th>
+                                <th style="padding:.45rem .5rem; text-align:right; width:90px;">Total</th>
+                                @foreach($execAocCols as $aocCode)
+                                    <th style="padding:.45rem .4rem; text-align:center; width:54px;">{{ $aocCode }}</th>
+                                @endforeach
+                                <th style="padding:.45rem .5rem;">Defect Dominan di Bagian Ini</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($execAreas as $aIdx => $area)
+                                <tr style="border-bottom:1px solid var(--cbm-divider);">
+                                    <td style="padding:.45rem .5rem; font-weight:800; color:{{ $aIdx < 3 ? '#dc2626' : '#0284c7' }};">
+                                        {{ $area['rank'] ?? ($aIdx + 1) }}
+                                    </td>
+                                    <td style="padding:.45rem .5rem; font-weight:700; color:var(--cbm-text);">
+                                        {{ $area['area'] }}
+                                    </td>
+                                    <td style="padding:.45rem .5rem; text-align:right; font-weight:800; color:var(--cbm-text); white-space:nowrap;">
+                                        {{ number_format((int) $area['count']) }} <span style="font-size:.68rem; color:var(--cbm-text-muted); font-weight:600;">({{ $area['pct'] }}%)</span>
+                                    </td>
+                                    @foreach($execAocCols as $aocCode)
+                                        @php
+                                            $val = (int) ($area['aoc_matrix'][$aocCode] ?? 0);
+                                            $badge = $execAocBadges[$aocCode];
+                                        @endphp
+                                        <td style="padding:.45rem .4rem; text-align:center;">
+                                            @if($val > 0)
+                                                <span style="display:inline-block; min-width:1.8rem; padding:.1rem .35rem; border-radius:.35rem; font-weight:700; font-size:.72rem; background:{{ $badge['bg'] }}; color:{{ $badge['fg'] }}; border:1px solid {{ $badge['border'] }};">
+                                                    {{ $val }}
+                                                </span>
+                                            @else
+                                                <span style="color:var(--cbm-text-muted); opacity:.35;">&ndash;</span>
+                                            @endif
+                                        </td>
+                                    @endforeach
+                                    <td style="padding:.45rem .5rem; font-size:.72rem; color:var(--cbm-text-muted);">
+                                        @if(! empty($area['top_defects']))
+                                            @foreach($area['top_defects'] as $subName => $subCnt)
+                                                <strong style="color:var(--cbm-text);">{{ $subName }}</strong> ({{ $subCnt }})@if(! $loop->last), @endif
+                                            @endforeach
+                                        @else
+                                            &ndash;
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <p style="font-size:.85rem; color:var(--cbm-text-muted); margin:0;">Belum ada data defect per bagian pada periode ini.</p>
+            @endif
+        </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:1rem;">
 
         {{-- Top Reasons Open --}}
         <div class="mod-card mod-card-pad">

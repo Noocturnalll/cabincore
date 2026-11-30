@@ -26,7 +26,8 @@ class Center extends Component
 
     public function setCategory(string $category): void
     {
-        $this->category = $category === 'all' || array_key_exists($category, Document::CATEGORIES) ? $category : 'all';
+        $categories = Document::categoriesMap();
+        $this->category = $category === 'all' || array_key_exists($category, $categories) ? $category : 'all';
         $this->resetPage();
     }
 
@@ -37,14 +38,14 @@ class Center extends Component
             ->when($this->category !== 'all', fn ($q) => $q->where('category', $this->category))
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->paginate(24);
+            ->paginate(1000);
 
         $counts = Document::query()->selectRaw('category, count(*) as total')->groupBy('category')->pluck('total', 'category');
 
         return view('livewire.documents.center', [
             'documents' => $documents,
             'counts' => $counts,
-            'categories' => Document::CATEGORIES,
+            'categories' => Document::categoriesMap(),
         ])->layout('components.layouts.app', ['title' => 'Document Center']);
     }
 }

@@ -12,7 +12,7 @@
         $checkerStatus = $statusOf($checkerAccuracy);
     @endphp
 
-    <x-master.page-header title="KPI Document Accuracy" subtitle="Rekonsiliasi dokumen CML &amp; NSRDI closed terhadap pencatatan eMRO (Akurasi = Tercatat di eMRO ÷ Dilaporkan)." accent="blue" eyebrow="Reporting" />
+    <x-master.page-header title="KPI Document Accuracy" subtitle="Rekonsiliasi dokumen CML & NSRDI closed terhadap pencatatan eMRO (Akurasi = Tercatat di eMRO ÷ Dilaporkan)." accent="blue" eyebrow="Reporting" />
 
     {{-- Main Sub-Tab Switcher --}}
     <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; border-bottom: 1px solid var(--cbm-divider); padding-bottom: 0.5rem;">

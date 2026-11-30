@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Helpers\RoleHelper;
 use App\Models\CbmStation;
 use App\Services\Reports\ProductionExecutiveService;
 use Carbon\Carbon;
@@ -44,8 +43,8 @@ class ExecutivePdfReportController extends Controller
                     ? preg_replace('/[^A-Z0-9]+/', '-', strtoupper($korhubLabel))
                     : implode('-', array_slice($lockedStations, 0, 3));
             }
-        } elseif ($requestedKorhub !== null && array_key_exists($requestedKorhub, RoleHelper::KORHUB_STATIONS)) {
-            $korhubStations = RoleHelper::KORHUB_STATIONS[$requestedKorhub];
+        } elseif ($requestedKorhub !== null && array_key_exists($requestedKorhub, $korhubMap = CbmStation::korhubStationMap())) {
+            $korhubStations = $korhubMap[$requestedKorhub];
             if ($requestedStation !== null && in_array($requestedStation, $korhubStations, true)) {
                 $effectiveFilter = $requestedStation;
                 $stationDisplay = $requestedStation;

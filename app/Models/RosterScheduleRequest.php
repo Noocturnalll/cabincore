@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Master\MasterSettings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -46,6 +47,12 @@ class RosterScheduleRequest extends Model
         'Ferry / Sea',
         'Other',
     ];
+
+    /** @return array<int, string> */
+    public static function transportModes(): array
+    {
+        return app(MasterSettings::class)->labels('spd_transport_mode', self::SPD_TRANSPORT_MODES);
+    }
 
     protected $guarded = [];
 

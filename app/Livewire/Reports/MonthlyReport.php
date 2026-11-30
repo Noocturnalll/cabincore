@@ -9,10 +9,10 @@ use Livewire\Component;
 
 class MonthlyReport extends Component
 {
-    #[Url(as: 'y')]
+    #[Url(as: 'mr_y')]
     public int $year = 0;
 
-    #[Url(as: 'm')]
+    #[Url(as: 'mr_m')]
     public int $month = 0;
 
     #[Url(as: 'sec')]
@@ -21,10 +21,12 @@ class MonthlyReport extends Component
     public function mount(): void
     {
         if ($this->year <= 0) {
-            $this->year = (int) now()->year;
+            $fallbackY = request()->routeIs('reports.monthly') ? (int) request()->query('y', 0) : 0;
+            $this->year = $fallbackY > 0 ? $fallbackY : (int) now()->year;
         }
         if ($this->month < 1 || $this->month > 12) {
-            $this->month = (int) now()->month;
+            $fallbackM = request()->routeIs('reports.monthly') ? (int) request()->query('m', 0) : 0;
+            $this->month = ($fallbackM >= 1 && $fallbackM <= 12) ? $fallbackM : (int) now()->month;
         }
     }
 

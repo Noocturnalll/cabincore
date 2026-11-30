@@ -225,14 +225,14 @@ class ManagerRevisionsR1ToR12Test extends TestCase
             ->test(MonthlyReport::class)
             ->set('year', 2026)
             ->set('month', 9)
-            ->assertSee('Pembina CBM')
-            ->assertSee('Deputy CBM')
-            ->assertSee('PIC Production Inspection')
-            ->assertSee('PIC CBM On-Duty')
-            ->assertSee('PIC CBM Supporting')
-            ->assertSee('PIC CBM Station')
-            ->assertSee('PIC Aircraft Painting')
-            ->assertSee('PIC Aircraft Cleaning')
+            ->assertSee('Cabin Dispatch & Reliability')
+            ->assertSee('Operations & Surveillance')
+            ->assertSee('Production Inspection')
+            ->assertSee('Cabin On-Duty Production')
+            ->assertSee('Supporting & Training')
+            ->assertSee('Station Operations')
+            ->assertSee('Aircraft Painting')
+            ->assertSee('Aircraft Cleaning')
             ->assertSee('Cabin Dispatch Reliability')
             ->assertSee('Routine Surveillance')
             ->assertSee('NSRDI PN Investigation')
@@ -406,8 +406,25 @@ class ManagerRevisionsR1ToR12Test extends TestCase
         $this->assertNotFalse($zip->locateName('ppt/presentation.xml'));
         $this->assertNotFalse($zip->locateName('ppt/slides/slide1.xml'));
         $this->assertNotFalse($zip->locateName('ppt/media/background.png'));
+        $this->assertNotFalse($zip->locateName('docProps/core.xml'));
+        $this->assertNotFalse($zip->locateName('docProps/app.xml'));
+        $this->assertNotFalse($zip->locateName('ppt/presProps.xml'));
+        $this->assertNotFalse($zip->locateName('ppt/viewProps.xml'));
+        $this->assertNotFalse($zip->locateName('ppt/tableStyles.xml'));
         $themeXml = (string) $zip->getFromName('ppt/theme/theme1.xml');
         $this->assertStringContainsString('Tema Rapat BAT Resmi', $themeXml);
+        $this->assertStringContainsString('<a:ea typeface=""/>', $themeXml);
+        $this->assertStringContainsString('<a:cs typeface=""/>', $themeXml);
+
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $entryName = (string) $zip->getNameIndex($i);
+            if (str_ends_with($entryName, '.xml') || str_ends_with($entryName, '.rels')) {
+                $entryXml = (string) $zip->getFromIndex($i);
+                $dom = new \DOMDocument;
+                $this->assertTrue(@$dom->loadXML($entryXml), "Invalid XML in PPTX part: {$entryName}");
+                $this->assertStringNotContainsString('<p:grpSpPr/>', $entryXml, "Self-closing grpSpPr in {$entryName}");
+            }
+        }
         $zip->close();
         @unlink($pptxPath);
 

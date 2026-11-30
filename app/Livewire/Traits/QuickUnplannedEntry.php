@@ -3,6 +3,7 @@
 namespace App\Livewire\Traits;
 
 use App\Models\Aircraft;
+use App\Models\CbmStation;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\StandardDefectCode;
@@ -74,6 +75,13 @@ trait QuickUnplannedEntry
 
             $ac = Aircraft::where('registration', $reg)->first();
             $sta = strtoupper($r['ACT STA']) ?: null;
+            $allowedStations = auth()->check() ? CbmStation::operationalStationsForUser(auth()->user()) : null;
+            if ($allowedStations !== null) {
+                if ($sta === null && count($allowedStations) === 1) {
+                    $sta = $allowedStations[0];
+                }
+                abort_unless($sta !== null && in_array($sta, $allowedStations, true), 403, 'Station pada baris Quick Entry berada di luar kewenangan station Anda.');
+            }
             $date = DjaPersister::activeDate();
 
             // Auto-resolve defect description if standard defect code is supplied

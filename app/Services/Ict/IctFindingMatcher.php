@@ -10,6 +10,7 @@ use App\Models\SelfAuditDefect;
 use App\Models\WoLog;
 use App\Services\Acsc\AcscDefectStatusResolver;
 use App\Services\Acsc\AcscInspectionService;
+use App\Services\Master\MasterSettings;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -120,7 +121,7 @@ class IctFindingMatcher
         }
 
         $candidates = $documents['byRegistration'][$regKey] ?? [];
-        $threshold = (int) config('ict.match_threshold', 85);
+        $threshold = (int) app(MasterSettings::class)->operationalRule('ICT_MATCH_THRESHOLD', (int) config('ict.match_threshold', 85));
 
         // Jika sudah memiliki no_doc CML atau NSRDI sebelumnya
         if ($finding->hasPeakDocument()) {
@@ -189,7 +190,8 @@ class IctFindingMatcher
             return true;
         }
 
-        $hint = $best !== null && $score >= (int) config('ict.hint_threshold', 70)
+        $hintThreshold = (int) app(MasterSettings::class)->operationalRule('ICT_HINT_THRESHOLD', (int) config('ict.hint_threshold', 70));
+        $hint = $best !== null && $score >= $hintThreshold
             ? sprintf('%s %s (%d%%)', $best['source'], $best['number'], $score)
             : null;
 
@@ -326,7 +328,8 @@ class IctFindingMatcher
     private function findBest(IctFinding $finding, array $candidates): array
     {
         $findingDate = $this->toDate($finding->date) ?? $this->toDate($finding->perform_date);
-        $earliest = $findingDate?->copy()->subDays((int) config('ict.doc_lookback_days', 3));
+        $lookbackDays = (int) app(MasterSettings::class)->operationalRule('ICT_LOOKBACK_DAYS', (int) config('ict.doc_lookback_days', 3));
+        $earliest = $findingDate?->copy()->subDays($lookbackDays);
 
         $best = null;
         $bestScore = 0;

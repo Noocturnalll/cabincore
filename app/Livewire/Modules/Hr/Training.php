@@ -72,7 +72,7 @@ class Training extends Component
     public string $phaseFilter = '';
 
     #[Url]
-    public int $perPage = 25;
+    public int $perPage = 1000;
 
     #[Url(as: 'view')]
     public string $viewMode = 'per_employee'; // 'per_employee' or 'all_records'
@@ -554,7 +554,7 @@ class Training extends Component
     public function updatedPerPage(): void
     {
         $perPage = (int) $this->perPage;
-        $this->perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 25;
+        $this->perPage = in_array($perPage, [15, 25, 50, 100, 1000], true) ? $perPage : 1000;
         $this->resetPage();
     }
 
@@ -2356,7 +2356,7 @@ class Training extends Component
                 ->orderBy('employee_name');
         }
 
-        $perPage = in_array($this->perPage, [15, 25, 50, 100], true) ? $this->perPage : 25;
+        $perPage = in_array($this->perPage, [15, 25, 50, 100, 1000], true) ? $this->perPage : 1000;
         $records = in_array($this->tab, ['matrix', 'recurrent', 'schedule'], true)
             ? $query->paginate($perPage)
             : EmployeeTraining::whereRaw('1 = 0')->paginate($perPage);

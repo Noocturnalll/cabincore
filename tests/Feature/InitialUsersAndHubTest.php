@@ -65,12 +65,15 @@ class InitialUsersAndHubTest extends TestCase
         $manager = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
         $manager->assignRole(RoleHelper::MANAGER);
 
-        $this->actingAs($manager)->get('/dashboard')->assertOk()->assertSee('Overview')->assertSee('KPI Summary')->assertSee('Operations');
+        // Overview & Dashboard dipisah menjadi halaman tersendiri
+        $this->actingAs($manager)->get('/overview')->assertOk()->assertSee('Overview')->assertSee('Action Points');
+        $this->actingAs($manager)->get('/dashboard')->assertOk()->assertSee('Operations')->assertSee('KPI Summary')->assertSee('KPI Scorecard')->assertSee('Monthly Report');
 
-        Livewire::actingAs($manager)->test(DashboardHub::class)->assertSet('tab', 'overview')
+        Livewire::actingAs($manager)->test(DashboardHub::class)->assertSet('tab', 'ops')
             ->call('setTab', 'kpi')->assertSet('tab', 'kpi')
-            ->call('setTab', 'ops')->assertSet('tab', 'ops')
-            ->call('setTab', 'nonsense')->assertSet('tab', 'overview');
+            ->call('setTab', 'scorecard')->assertSet('tab', 'scorecard')
+            ->call('setTab', 'monthly')->assertSet('tab', 'monthly')
+            ->call('setTab', 'nonsense')->assertSet('tab', 'ops');
     }
 
     public function test_a_user_without_kpi_access_only_gets_the_operational_view(): void

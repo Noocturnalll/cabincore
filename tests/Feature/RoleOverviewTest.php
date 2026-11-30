@@ -47,7 +47,7 @@ class RoleOverviewTest extends TestCase
         $data = app(RoleOverview::class)->build($pic);
 
         $this->assertEqualsCanonicalizing(['KNO', 'UPG'], $data['stations']);
-        $this->assertSame(['PIC CBM Station'], array_values(array_unique(array_column($data['kpis'], 'section'))));
+        $this->assertSame(['Station Operations'], array_values(array_unique(array_column($data['kpis'], 'section'))));
         $wo = collect($data['kpis'])->firstWhere('key', 'station_wo_rate');
         $this->assertEquals(0.0, $wo['now']['value']);           // only KNO counts: 0 of 1 closed; CGK is not its station
         $this->assertSame('MISSES', $wo['now']['status']);

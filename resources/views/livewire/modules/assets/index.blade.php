@@ -368,7 +368,7 @@
     {{-- Page Header with Primary Actions --}}
     <x-master.page-header
         title="Asset Data"
-        subtitle="Daftar inventaris aset &amp; pengajuan barang CBM"
+        subtitle="Daftar inventaris aset & pengajuan barang CBM"
         accent="blue"
         eyebrow="Supporting"
     >
@@ -547,10 +547,9 @@
                 <div class="as-filter-grid">
                     <select wire:model.live="conditionFilter" class="cbm-select-control" aria-label="Filter Kondisi">
                         <option value="">Semua Kondisi</option>
-                        <option value="GOOD">Good</option>
-                        <option value="UNDER REPAIR">Under Repair</option>
-                        <option value="BAD">Bad</option>
-                        <option value="LOST">Lost</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('asset_condition', ['GOOD' => 'Good', 'UNDER REPAIR' => 'Under Repair', 'BAD' => 'Bad', 'LOST' => 'Lost']) as $acCode => $acLabel)
+                            <option value="{{ $acCode }}">{{ $acLabel }}</option>
+                        @endforeach
                     </select>
                     <select wire:model.live="itemStateFilter" class="cbm-select-control" aria-label="Filter Status Barang">
                         <option value="">Semua Status</option>
@@ -564,9 +563,9 @@
                     </select>
                     <select wire:model.live="categoryFilter" class="cbm-select-control" aria-label="Filter Kategori">
                         <option value="">Semua Kategori</option>
-                        <option value="IT">IT</option>
-                        <option value="TOOLS">Tools &amp; GSE</option>
-                        <option value="GENERAL">General</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('asset_category', ['IT' => 'IT', 'TOOLS' => 'Tools & GSE', 'GENERAL' => 'General']) as $catCode => $catLabel)
+                            <option value="{{ $catCode }}">{{ $catLabel }}</option>
+                        @endforeach
                     </select>
                     @if($stations->isNotEmpty())
                         <select wire:model.live="stationFilter" class="cbm-select-control" aria-label="Filter Station">
@@ -1647,10 +1646,9 @@
                 <label class="cbm-form-label" for="as-cond">Kondisi *</label>
                 <div class="cbm-select-wrap">
                     <select id="as-cond" wire:model="condition" class="cbm-form-select">
-                        <option value="GOOD">Good</option>
-                        <option value="UNDER REPAIR">Under Repair</option>
-                        <option value="BAD">Bad</option>
-                        <option value="LOST">Lost</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('asset_condition', ['GOOD' => 'Good', 'UNDER REPAIR' => 'Under Repair', 'BAD' => 'Bad', 'LOST' => 'Lost']) as $acCode => $acLabel)
+                            <option value="{{ $acCode }}">{{ $acLabel }}</option>
+                        @endforeach
                     </select>
                 </div>
                 @error('condition')<span class="mod-field-error">{{ $message }}</span>@enderror
@@ -1659,9 +1657,9 @@
                 <label class="cbm-form-label" for="as-cat">Kategori</label>
                 <div class="cbm-select-wrap">
                     <select id="as-cat" wire:model="category" class="cbm-form-select">
-                        <option value="IT">IT &amp; Komputer</option>
-                        <option value="TOOLS">Tools &amp; GSE</option>
-                        <option value="GENERAL">General</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('asset_category', ['IT' => 'IT & Komputer', 'TOOLS' => 'Tools & GSE', 'GENERAL' => 'General']) as $catCode => $catLabel)
+                            <option value="{{ $catCode }}">{{ $catLabel }}</option>
+                        @endforeach
                     </select>
                 </div>
                 @error('category')<span class="mod-field-error">{{ $message }}</span>@enderror
@@ -1846,7 +1844,7 @@
         subtitle="Upload file Excel inventaris aset"
         submit="processImportAsset"
         close="closeImportAsset"
-        submit-label="Upload &amp; Import"
+        submit-label="Upload & Import"
         max-width="36rem"
     >
         <div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.2);border-radius:.65rem;padding:.85rem;margin-bottom:1rem;font-size:.8rem;line-height:1.5;">
@@ -1886,7 +1884,7 @@
         subtitle="Upload file Excel daftar pengajuan barang"
         submit="processImportRequest"
         close="closeImportRequest"
-        submit-label="Upload &amp; Import"
+        submit-label="Upload & Import"
         max-width="36rem"
     >
         <div style="background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.2);border-radius:.65rem;padding:.85rem;margin-bottom:1rem;font-size:.8rem;line-height:1.5;">

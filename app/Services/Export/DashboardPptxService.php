@@ -8,8 +8,7 @@ use ZipArchive;
 
 /**
  * Generates valid 16:9 OpenXML PowerPoint (.pptx) decks natively via PHP ZipArchive.
- * Automatically applies the active master-data PptTheme (uploaded background image,
- * extracted media from an uploaded .pptx corporate template, and corporate hex palette).
+ * Strictly conforms to ECMA-376 / Microsoft PowerPoint Desktop schema requirements.
  */
 class DashboardPptxService
 {
@@ -40,7 +39,7 @@ class DashboardPptxService
             'CBM-Dashboard-%d-%02d-%s.pptx',
             (int) ($report['year'] ?? now()->year),
             (int) ($report['month'] ?? now()->month),
-            substr(md5((string) microtime(true)), 0, 8)
+            bin2hex(random_bytes(4))
         );
         $path = $dir.DIRECTORY_SEPARATOR.$filename;
 
@@ -54,8 +53,13 @@ class DashboardPptxService
 
         $zip->addFromString('[Content_Types].xml', $this->contentTypesXml($slideCount, $hasBg ? $bgExt : null, $hasBg ? $bgMime : null));
         $zip->addFromString('_rels/.rels', $this->rootRelsXml());
+        $zip->addFromString('docProps/core.xml', $this->corePropsXml($slides[0]['title'] ?? 'CBM Dashboard KPI'));
+        $zip->addFromString('docProps/app.xml', $this->appPropsXml($slideCount));
         $zip->addFromString('ppt/presentation.xml', $this->presentationXml($slideCount));
         $zip->addFromString('ppt/_rels/presentation.xml.rels', $this->presentationRelsXml($slideCount));
+        $zip->addFromString('ppt/presProps.xml', $this->presPropsXml());
+        $zip->addFromString('ppt/viewProps.xml', $this->viewPropsXml());
+        $zip->addFromString('ppt/tableStyles.xml', $this->tableStylesXml());
         $zip->addFromString('ppt/slideMasters/slideMaster1.xml', $this->slideMasterXml($primaryHex));
         $zip->addFromString('ppt/slideMasters/_rels/slideMaster1.xml.rels', $this->slideMasterRelsXml());
         $zip->addFromString('ppt/slideLayouts/slideLayout1.xml', $this->slideLayoutXml());
@@ -84,8 +88,6 @@ class DashboardPptxService
     }
 
     /**
-     * Extract background image bytes either from PptTheme::background_image_path or from an uploaded .pptx template's ppt/media/.
-     *
      * @return array{0: ?string, 1: ?string, 2: ?string}
      */
     private function resolveBackgroundMedia(?PptTheme $theme): array
@@ -142,7 +144,6 @@ class DashboardPptxService
 
         $slides = [];
 
-        // Slide 1: Cover
         $slides[] = [
             'title' => "Cabin Maintenance — {$monthLabel}",
             'subtitle' => "Executive Dashboard & Monthly KPI Report ({$quarter})".($scopeLabel ? " • Scope: {$scopeLabel}" : ''),
@@ -154,26 +155,22 @@ class DashboardPptxService
             ],
         ];
 
-        // Slide 2: 8 PIC Section Summary
         $secLines = [];
         foreach ($report['section_summaries'] ?? [] as $secSum) {
-            $pic = $secSum['meta']['pic'] ?? '-';
             $secLines[] = sprintf(
-                '%s (%s) — Total: %d | HITS: %d | MISSES: %d',
+                '%s — Total: %d | HITS: %d | MISSES: %d',
                 $secSum['name'] ?? '-',
-                $pic,
                 (int) ($secSum['total'] ?? 0),
                 (int) ($secSum['hits'] ?? 0),
                 (int) ($secSum['misses'] ?? 0)
             );
         }
         $slides[] = [
-            'title' => "KPI Summary by PIC Section ({$monthLabel})",
-            'subtitle' => '8 Bagian PIC Cabin Maintenance',
-            'lines' => $secLines !== [] ? $secLines : ['Belum ada data KPI pada periode ini.'],
+            'title' => "KPI Summary by Category ({$monthLabel})",
+            'subtitle' => 'Cluster Cabin Maintenance — Batam Aero Technic',
+            'lines' => $secLines !== [] ? $secLines : ['No KPI data recorded for this period.'],
         ];
 
-        // Slides 3+: Detail per PIC section
         $month = (int) ($report['month'] ?? now()->month);
         foreach ($report['scorecard'] ?? [] as $section) {
             $lines = [];
@@ -194,32 +191,76 @@ class DashboardPptxService
 
             $slides[] = [
                 'title' => (string) ($section['name'] ?? 'KPI Detail'),
-                'subtitle' => 'PIC: '.($section['meta']['pic'] ?? '-').' ('.($section['meta']['emp_id'] ?? '-').") • {$monthLabel}",
-                'lines' => $lines !== [] ? $lines : ['Tidak ada KPI tercatat.'],
+                'subtitle' => "Cluster Cabin Maintenance • {$monthLabel}",
+                'lines' => $lines !== [] ? $lines : ['No KPI recorded.'],
             ];
         }
 
-        // Final Slide: Station Breakdown (if present)
         if (! empty($report['station_breakdown'])) {
             $staLines = [];
-            foreach (array_slice($report['station_breakdown'], 0, 12) as $row) {
+            $korhubTotals = [];
+            foreach ($report['station_breakdown'] as $row) {
+                $kh = \App\Livewire\Modules\Painting\DailyReport::resolveOperationalKorhub((string) ($row['station'] ?? ''));
+                if (! isset($korhubTotals[$kh])) {
+                    $korhubTotals[$kh] = ['wo_c' => 0, 'wo_t' => 0, 'ns_c' => 0, 'ns_t' => 0];
+                }
+                $korhubTotals[$kh]['wo_c'] += (int) ($row['wo_closed'] ?? 0);
+                $korhubTotals[$kh]['wo_t'] += (int) ($row['wo_total'] ?? 0);
+                $korhubTotals[$kh]['ns_c'] += (int) ($row['nsrdi_closed'] ?? 0);
+                $korhubTotals[$kh]['ns_t'] += (int) ($row['nsrdi_total'] ?? 0);
+            }
+            ksort($korhubTotals);
+            foreach ($korhubTotals as $khName => $kt) {
+                $woPct = $kt['wo_t'] > 0 ? round(($kt['wo_c'] / $kt['wo_t']) * 100, 1) : 0;
+                $nsPct = $kt['ns_t'] > 0 ? round(($kt['ns_c'] / $kt['ns_t']) * 100, 1) : 0;
+                $label = $khName === \App\Helpers\RoleHelper::KORHUB_7 ? 'KORHUB 7 (KUL/SZB & Painting)' : $khName;
                 $staLines[] = sprintf(
                     '%s — WO: %d/%d (%s%%) | NSRDI: %d/%d (%s%%)',
-                    $row['station'],
-                    $row['wo_closed'],
-                    $row['wo_total'],
-                    $row['wo_rate'],
-                    $row['nsrdi_closed'],
-                    $row['nsrdi_total'],
-                    $row['nsrdi_rate']
+                    $label,
+                    $kt['wo_c'],
+                    $kt['wo_t'],
+                    $woPct,
+                    $kt['ns_c'],
+                    $kt['ns_t'],
+                    $nsPct
                 );
             }
             $slides[] = [
-                'title' => "Station Closure Breakdown ({$monthLabel})",
-                'subtitle' => 'WO & NSRDI Closure Rate per Station',
+                'title' => "Korhub Production Breakdown ({$monthLabel})",
+                'subtitle' => 'KORHUB 1–7 Closure Rate (Aircraft Painting tergabung di KORHUB 7)',
                 'lines' => $staLines,
             ];
         }
+
+        // Action Taken & Corrective Follow-Up Slide for MISSES KPIs
+        $actionLines = [];
+        foreach ($report['scorecard'] ?? [] as $section) {
+            foreach ($section['kpis'] ?? [] as $kpi) {
+                $cell = $kpi['months'][$month] ?? ['value' => null, 'status' => '-'];
+                if (($cell['status'] ?? '') === 'MISSES') {
+                    $suffix = ($kpi['unit'] ?? 'count') === 'percent' ? '%' : '';
+                    $owner = str_contains(strtolower((string) ($section['name'] ?? '')), 'painting')
+                        ? 'KORHUB 7 (Painting)'
+                        : (string) ($section['name'] ?? 'PIC Terkait');
+                    $actionLines[] = sprintf(
+                        '[%s] %s (Actual: %s%s / Target: %s%s) -> Action Taken: Evaluasi backlog, percepatan closing & eskalasi part/manpower.',
+                        $owner,
+                        $kpi['name'] ?? '-',
+                        $cell['value'] ?? '-',
+                        $suffix,
+                        $kpi['target'] ?? 0,
+                        $suffix
+                    );
+                }
+            }
+        }
+        $slides[] = [
+            'title' => "Action Taken & Follow-Up Plan ({$monthLabel})",
+            'subtitle' => 'Rencana Tindak Lanjut KPI Misses & Pengendalian Operasional per Korhub (KORHUB 1–7)',
+            'lines' => $actionLines !== []
+                ? array_slice($actionLines, 0, 10)
+                : ['Seluruh KPI periode ini mencapai target (HITS). Action Taken: Pertahankan standar compliance, 5R, dan monitoring harian KORHUB 1–7 (termasuk Painting di KORHUB 7).'],
+        ];
 
         return $slides;
     }
@@ -233,7 +274,14 @@ class DashboardPptxService
 
     private function esc(string $text): string
     {
-        return htmlspecialchars($text, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $clean = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', $text) ?? $text;
+
+        return htmlspecialchars($clean, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+    }
+
+    private function emptyGrpSpPrXml(): string
+    {
+        return '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
     }
 
     private function contentTypesXml(int $slideCount, ?string $bgExt, ?string $bgMime): string
@@ -253,9 +301,14 @@ class DashboardPptxService
             .'<Default Extension="xml" ContentType="application/xml"/>'
             .$extDefault
             .'<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>'
+            .'<Override PartName="/ppt/presProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presProps+xml"/>'
+            .'<Override PartName="/ppt/viewProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.viewProps+xml"/>'
+            .'<Override PartName="/ppt/tableStyles.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml"/>'
             .'<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>'
             .'<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>'
             .'<Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>'
+            .'<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+            .'<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'
             .$overrides
             .'</Types>';
     }
@@ -265,7 +318,61 @@ class DashboardPptxService
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             .'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>'
+            .'<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+            .'<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'
             .'</Relationships>';
+    }
+
+    private function corePropsXml(string $title): string
+    {
+        $safeTitle = $this->esc($title);
+        $nowIso = now()->utc()->format('Y-m-d\TH:i:s\Z');
+
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+            ."<dc:title>{$safeTitle}</dc:title>"
+            .'<dc:creator>Cluster Cabin Maintenance - Batam Aero Technic</dc:creator>'
+            .'<cp:lastModifiedBy>Cluster Cabin Maintenance</cp:lastModifiedBy>'
+            ."<dcterms:created xsi:type=\"dcterms:W3CDTF\">{$nowIso}</dcterms:created>"
+            ."<dcterms:modified xsi:type=\"dcterms:W3CDTF\">{$nowIso}</dcterms:modified>"
+            .'</cp:coreProperties>';
+    }
+
+    private function appPropsXml(int $slideCount): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+            .'<Application>Microsoft Office PowerPoint</Application>'
+            .'<PresentationFormat>Widescreen</PresentationFormat>'
+            ."<Slides>{$slideCount}</Slides>"
+            .'<Notes>0</Notes>'
+            .'<HiddenSlides>0</HiddenSlides>'
+            .'<MMClips>0</MMClips>'
+            .'<ScaleCrop>false</ScaleCrop>'
+            .'<Company>Batam Aero Technic</Company>'
+            .'<LinksUpToDate>false</LinksUpToDate>'
+            .'<SharedDoc>false</SharedDoc>'
+            .'<HyperlinksChanged>false</HyperlinksChanged>'
+            .'<AppVersion>16.0000</AppVersion>'
+            .'</Properties>';
+    }
+
+    private function presPropsXml(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<p:presPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>';
+    }
+
+    private function viewPropsXml(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<p:viewPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>';
+    }
+
+    private function tableStylesXml(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>';
     }
 
     private function presentationXml(int $slideCount): string
@@ -278,11 +385,12 @@ class DashboardPptxService
         }
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            .'<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+            .'<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" saveSubsetFonts="1">'
             .'<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'
             ."<p:sldIdLst>{$sldIds}</p:sldIdLst>"
             .'<p:sldSz cx="12192000" cy="6858000"/>'
             .'<p:notesSz cx="6858000" cy="9144000"/>'
+            .'<p:defaultTextStyle><a:defPPr><a:defRPr lang="en-US"/></a:defPPr></p:defaultTextStyle>'
             .'</p:presentation>';
     }
 
@@ -294,7 +402,14 @@ class DashboardPptxService
             $rels .= "<Relationship Id=\"{$rId}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide{$i}.xml\"/>";
         }
         $themeRId = 'rId'.($slideCount + 2);
-        $rels .= "<Relationship Id=\"{$themeRId}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/>";
+        $presPropsRId = 'rId'.($slideCount + 3);
+        $viewPropsRId = 'rId'.($slideCount + 4);
+        $tableStylesRId = 'rId'.($slideCount + 5);
+
+        $rels .= "<Relationship Id=\"{$themeRId}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/>"
+            ."<Relationship Id=\"{$presPropsRId}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/presProps\" Target=\"presProps.xml\"/>"
+            ."<Relationship Id=\"{$viewPropsRId}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps\" Target=\"viewProps.xml\"/>"
+            ."<Relationship Id=\"{$tableStylesRId}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles\" Target=\"tableStyles.xml\"/>";
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -308,10 +423,11 @@ class DashboardPptxService
             .'<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
             .'<p:cSld>'
             ."<p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"{$primaryHex}\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>"
-            .'<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree>'
+            .'<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'.$this->emptyGrpSpPrXml().'</p:spTree>'
             .'</p:cSld>'
             .'<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>'
             .'<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst>'
+            .'<p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles>'
             .'</p:sldMaster>';
     }
 
@@ -327,8 +443,9 @@ class DashboardPptxService
     private function slideLayoutXml(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            .'<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank">'
-            .'<p:cSld name="Blank"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld>'
+            .'<p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank" preserve="1">'
+            .'<p:cSld name="Blank"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'.$this->emptyGrpSpPrXml().'</p:spTree></p:cSld>'
+            .'<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>'
             .'</p:sldLayout>';
     }
 
@@ -343,6 +460,15 @@ class DashboardPptxService
     private function themeXml(string $primaryHex, string $accentHex, string $textHex, string $themeName): string
     {
         $safeName = $this->esc($themeName);
+        $threeSolidFills = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+            .'<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+            .'<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>';
+        $threeLines = '<a:ln w="9525" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/><a:miter lim="800000"/></a:ln>'
+            .'<a:ln w="19050" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/><a:miter lim="800000"/></a:ln>'
+            .'<a:ln w="25400" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/><a:miter lim="800000"/></a:ln>';
+        $threeEffects = '<a:effectStyle><a:effectLst/></a:effectStyle>'
+            .'<a:effectStyle><a:effectLst/></a:effectStyle>'
+            .'<a:effectStyle><a:effectLst/></a:effectStyle>';
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             ."<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"{$safeName}\">"
@@ -361,9 +487,20 @@ class DashboardPptxService
             .'<a:hlink><a:srgbClr val="355BF5"/></a:hlink>'
             .'<a:folHlink><a:srgbClr val="6366F1"/></a:folHlink>'
             .'</a:clrScheme>'
-            .'<a:fontScheme name="CBM"><a:majorFont><a:latin typeface="Calibri"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme>'
-            .'<a:fmtScheme name="CBM"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme>'
-            .'</a:themeElements></a:theme>';
+            .'<a:fontScheme name="CBM">'
+            .'<a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
+            .'<a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>'
+            .'</a:fontScheme>'
+            .'<a:fmtScheme name="CBM">'
+            ."<a:fillStyleLst>{$threeSolidFills}</a:fillStyleLst>"
+            ."<a:lnStyleLst>{$threeLines}</a:lnStyleLst>"
+            ."<a:effectStyleLst>{$threeEffects}</a:effectStyleLst>"
+            ."<a:bgFillStyleLst>{$threeSolidFills}</a:bgFillStyleLst>"
+            .'</a:fmtScheme>'
+            .'</a:themeElements>'
+            .'<a:objectDefaults/>'
+            .'<a:extraClrSchemeLst/>'
+            .'</a:theme>';
     }
 
     /**
@@ -380,9 +517,9 @@ class DashboardPptxService
 
         $bodyParagraphs = '';
         foreach ($slide['lines'] as $line) {
-            $safeLine = $this->esc($line);
-            $bodyParagraphs .= '<a:p><a:pPr marL="228600" indent="-228600"><a:buChar char="•"/></a:pPr>'
-                ."<a:r><a:rPr lang=\"en-US\" sz=\"1500\"><a:solidFill><a:srgbClr val=\"{$textHex}\"/></a:solidFill></a:rPr>"
+            $safeLine = $this->esc('• '.$line);
+            $bodyParagraphs .= '<a:p>'
+                ."<a:r><a:rPr lang=\"en-US\" sz=\"1500\" dirty=\"0\"><a:solidFill><a:srgbClr val=\"{$textHex}\"/></a:solidFill></a:rPr>"
                 ."<a:t>{$safeLine}</a:t></a:r></a:p>";
         }
 
@@ -392,7 +529,7 @@ class DashboardPptxService
             .$bgXml
             .'<p:spTree>'
             .'<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
-            .'<p:grpSpPr/>'
+            .$this->emptyGrpSpPrXml()
             // Accent top banner bar
             .'<p:sp><p:nvSpPr><p:cNvPr id="2" name="AccentBar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
             .'<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12192000" cy="180000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
@@ -401,8 +538,8 @@ class DashboardPptxService
             .'<p:sp><p:nvSpPr><p:cNvPr id="3" name="Title"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
             .'<p:spPr><a:xfrm><a:off x="609600" y="380000"/><a:ext cx="10972800" cy="700000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
             .'<p:txBody><a:bodyPr/><a:lstStyle/>'
-            ."<a:p><a:r><a:rPr lang=\"en-US\" sz=\"2800\" b=\"1\"><a:solidFill><a:srgbClr val=\"{$textHex}\"/></a:solidFill></a:rPr><a:t>{$title}</a:t></a:r></a:p>"
-            ."<a:p><a:r><a:rPr lang=\"en-US\" sz=\"1400\"><a:solidFill><a:srgbClr val=\"{$accentHex}\"/></a:solidFill></a:rPr><a:t>{$subtitle}</a:t></a:r></a:p>"
+            ."<a:p><a:r><a:rPr lang=\"en-US\" sz=\"2800\" b=\"1\" dirty=\"0\"><a:solidFill><a:srgbClr val=\"{$textHex}\"/></a:solidFill></a:rPr><a:t>{$title}</a:t></a:r></a:p>"
+            ."<a:p><a:r><a:rPr lang=\"en-US\" sz=\"1400\" dirty=\"0\"><a:solidFill><a:srgbClr val=\"{$accentHex}\"/></a:solidFill></a:rPr><a:t>{$subtitle}</a:t></a:r></a:p>"
             .'</p:txBody></p:sp>'
             // Body bullet content
             .'<p:sp><p:nvSpPr><p:cNvPr id="4" name="Content"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
@@ -410,7 +547,9 @@ class DashboardPptxService
             .'<p:txBody><a:bodyPr wrap="square"/><a:lstStyle/>'
             .$bodyParagraphs
             .'</p:txBody></p:sp>'
-            .'</p:spTree></p:cSld></p:sld>';
+            .'</p:spTree></p:cSld>'
+            .'<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>'
+            .'</p:sld>';
     }
 
     private function slideRelsXml(?string $bgExt): string

@@ -45,21 +45,23 @@
                     </div>
 
                     <div style="display:flex;align-items:center;gap:.45rem;">
-                        <button type="button" wire:click="toggleQrSection" class="wf-btn wf-btn-xs">
-                            {{ $showQrSection ? 'Tutup QR' : 'Scan QR Code' }}
-                        </button>
+                        @if(\App\Models\SyncSetting::canOverrideSheet())
+                            <button type="button" wire:click="toggleQrSection" class="wf-btn wf-btn-xs">
+                                {{ $showQrSection ? 'Tutup QR' : 'Scan QR Code' }}
+                            </button>
+                        @endif
                         <button type="button" wire:click="refreshBotStatus" class="wf-btn wf-btn-xs" style="color:var(--cbm-blue);">
                             Refresh Status
                         </button>
                     </div>
                 </div>
 
-                {{-- QR Code Section --}}
-                @if($showQrSection)
+                {{-- QR Code Section (Local SVG Data URI — never transmitted to external QR APIs) --}}
+                @if($showQrSection && \App\Models\SyncSetting::canOverrideSheet())
                     <div @if(!$botReady) wire:poll.3000ms="refreshBotStatus" @endif style="background:var(--cbm-bg-subtle);border-bottom:1px solid var(--cbm-divider);padding:1.15rem 1.4rem;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:1.5rem;">
                         <div style="background:#ffffff;padding:.75rem;border-radius:.85rem;border:1px solid var(--cbm-card-border);display:flex;align-items:center;justify-content:center;">
-                            @if($botQr)
-                                <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data={{ urlencode($botQr) }}" alt="WhatsApp QR Code" style="width:190px;height:190px;display:block;" />
+                            @if($botQrDataUri)
+                                <img src="{{ $botQrDataUri }}" alt="WhatsApp QR Code" style="width:190px;height:190px;display:block;" />
                             @else
                                 <div style="width:190px;height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#333;text-align:center;padding:1rem;">
                                     <div style="font-size:.84rem;font-weight:700;margin-bottom:.35rem;">

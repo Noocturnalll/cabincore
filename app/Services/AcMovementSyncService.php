@@ -35,7 +35,7 @@ class AcMovementSyncService
     protected function runSync(string $spreadsheetId): array
     {
         if (! $this->reader->isReady()) {
-            return $this->failure('File kredensial Google (storage/app/google-credentials.json) tidak ditemukan.');
+            return $this->failure('Integrasi Google Sheets belum terkonfigurasi pada server.');
         }
 
         try {
@@ -43,7 +43,7 @@ class AcMovementSyncService
         } catch (\Throwable $e) {
             Log::error("AC Movement sync: cannot open spreadsheet {$spreadsheetId}: ".$e->getMessage());
 
-            return $this->failure('Spreadsheet tidak bisa dibuka. Pastikan sheet sudah di-share ke email service account. Detail: '.$this->shortError($e));
+            return $this->failure('Spreadsheet tidak bisa dibuka. Pastikan sheet sudah dibagikan ke Service Account.');
         }
 
         if ($tabs === []) {

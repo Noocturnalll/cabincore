@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Master;
 
+use App\Helpers\RoleHelper;
 use App\Models\PptTheme;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -32,17 +33,37 @@ class PptThemes extends Component
 
     public string $flashMessage = '';
 
+    private function authorizeManage(): void
+    {
+        abort_unless(
+            auth()->user()?->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY]),
+            403,
+            'Anda tidak memiliki izin untuk mengelola tema PPT.'
+        );
+    }
+
+    public function mount(): void
+    {
+        $this->authorizeManage();
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeManage();
+    }
+
     public function saveTheme(): void
     {
+        $this->authorizeManage();
         $this->validate([
             'name' => 'required|string|max:120',
             'description' => 'nullable|string|max:255',
             'primaryColor' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'accentColor' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'textColor' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
-            'backgroundImage' => 'nullable|image|mimes:png,jpg,jpeg|max:10240',
-            'pptxTemplate' => 'nullable|file|mimes:pptx,zip|max:20480',
-            'logoFile' => 'nullable|image|mimes:png,jpg,jpeg|max:5120',
+            'backgroundImage' => 'nullable|image|extensions:png,jpg,jpeg|mimes:png,jpg,jpeg|max:10240',
+            'pptxTemplate' => 'nullable|file|extensions:pptx|mimes:pptx,zip|max:20480',
+            'logoFile' => 'nullable|image|extensions:png,jpg,jpeg|mimes:png,jpg,jpeg|max:5120',
         ]);
 
         $bgPath = $this->backgroundImage
@@ -83,6 +104,7 @@ class PptThemes extends Component
 
     public function activate(int $themeId): void
     {
+        $this->authorizeManage();
         $theme = PptTheme::findOrFail($themeId);
         PptTheme::query()->update(['is_active' => false]);
         $theme->update(['is_active' => true]);
@@ -93,6 +115,7 @@ class PptThemes extends Component
 
     public function deleteTheme(int $themeId): void
     {
+        $this->authorizeManage();
         $theme = PptTheme::findOrFail($themeId);
         foreach ([$theme->background_image_path, $theme->pptx_template_path, $theme->logo_path] as $path) {
             if ($path) {

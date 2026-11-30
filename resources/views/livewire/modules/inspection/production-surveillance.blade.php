@@ -167,11 +167,6 @@
             </table>
         </div>
 
-        @if($findings->hasPages())
-        <div style="padding: 1rem 1.25rem; border-top: 1px solid var(--cbm-divider);">
-            {{ $findings->links() }}
-        </div>
-        @endif
     </div>
 
     {{-- Modal Create / Edit Production Surveillance Finding --}}
@@ -201,10 +196,9 @@
                         <div class="cbm-form-group" style="margin-bottom:0;">
                             <label class="cbm-form-label">Operator (AOC) *</label>
                             <select wire:model="f_operator" class="cbm-select-control" style="width:100%;">
-                                <option value="JT">Lion Air (JT)</option>
-                                <option value="ID">Batik Air (ID)</option>
-                                <option value="IU">Super Air Jet (IU)</option>
-                                <option value="IW">Wings Air (IW)</option>
+                                @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
+                                    <option value="{{ $aocCode }}">{{ $aocName }} ({{ $aocCode }})</option>
+                                @endforeach
                             </select>
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">

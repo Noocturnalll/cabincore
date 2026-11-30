@@ -38,7 +38,7 @@ trait HasWorkforceDiscrepancies
 
     public string $alertShiftFilter = '';
 
-    public int $alertPerPage = 25;
+    public int $alertPerPage = 1000;
 
     public int $alertPage = 1;
 
@@ -223,7 +223,7 @@ trait HasWorkforceDiscrepancies
         $filtered = $this->filterAlertDatasets($alerts, $leaveSummary);
         $filteredPending = $filtered['pending'];
 
-        $perPage = in_array($this->alertPerPage, [15, 25, 50, 100], true) ? $this->alertPerPage : 25;
+        $perPage = in_array($this->alertPerPage, [15, 25, 50, 100, 1000], true) ? $this->alertPerPage : 1000;
         $totalFiltered = count($filteredPending);
         $lastPage = max(1, (int) ceil($totalFiltered / $perPage));
         $page = min(max(1, $this->alertPage), $lastPage);

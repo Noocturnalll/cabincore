@@ -3,6 +3,33 @@
 
     <x-flash />
 
+    {{-- Quick Switcher to jump between all dynamic dropdown lists easily --}}
+    <div class="mod-card" style="padding: .75rem 1rem; margin-bottom: 1rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.6rem;">
+            <div style="display:flex; align-items:center; gap:.55rem; flex-wrap:wrap; flex:1;">
+                <a href="{{ route('master.hub') }}" wire:navigate class="mod-action-btn">&larr; Pusat Master</a>
+                <label class="mod-field mod-field-labelled" style="min-width: 18rem;">
+                    <span>Pindah Daftar</span>
+                    <select class="mod-search-input mod-input-plain" onchange="if(this.value){window.location.href=this.value}">
+                        @foreach($groups as $gKey => $gLabel)
+                            @php
+                                $groupItems = collect($allTypes)->filter(fn ($d) => ($d['group'] ?? 'sistem') === $gKey);
+                            @endphp
+                            @if($groupItems->isNotEmpty())
+                                <optgroup label="{{ $gLabel }}">
+                                    @foreach($groupItems as $tKey => $tDef)
+                                        <option value="{{ route('master.data', $tKey) }}" @selected($tKey === $type)>{{ $tDef['label'] }}</option>
+                                    @endforeach
+                                </optgroup>
+                            @endif
+                        @endforeach
+                    </select>
+                </label>
+            </div>
+            <span style="font-size:.76rem; color:var(--cbm-text-muted);">Perubahan otomatis berlaku di seluruh form &amp; filter terkait.</span>
+        </div>
+    </div>
+
     <div class="mod-card mod-card-accent-blue">
         <div class="mod-toolbar">
             <div class="mod-filters">
@@ -18,7 +45,7 @@
             <table class="mod-table">
                 <thead>
                     <tr>
-                        <th>KODE</th><th>NAME</th>
+                        <th>KODE</th><th>NAMA</th>
                         @foreach($def['fields'] as [$label])<th>{{ strtoupper($label) }}</th>@endforeach
                         <th>STATUS</th>
                         @if($canManage)<th style="text-align:right;">ACTION</th>@endif

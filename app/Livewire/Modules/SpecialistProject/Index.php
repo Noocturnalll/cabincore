@@ -503,13 +503,16 @@ class Index extends Component
                     ->orWhere('serial_number', 'like', '%'.$this->search.'%')
                     ->orWhere('donor_reg', 'like', '%'.$this->search.'%')
                     ->orWhere('recipient_reg', 'like', '%'.$this->search.'%')
-                    ->orWhere('lead', 'like', '%'.$this->search.'%');
+                    ->orWhere('lead', 'like', '%'.$this->search.'%')
+                    ->orWhere('description', 'like', '%'.$this->search.'%')
+                    ->orWhere('damage_description', 'like', '%'.$this->search.'%')
+                    ->orWhere('repair_action', 'like', '%'.$this->search.'%');
             }))
             ->when($this->stationFilter !== '', fn ($q) => $q->where('station', 'like', '%'.$this->stationFilter.'%'))
             ->when($this->priorityFilter !== '', fn ($q) => $q->where('priority', $this->priorityFilter))
             ->orderByDesc('id');
 
-        $items = $query->paginate(12);
+        $items = $query->paginate(1000);
 
         // Stats across all 4 operational states
         $stats = [

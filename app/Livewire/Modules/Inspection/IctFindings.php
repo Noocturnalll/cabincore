@@ -3,16 +3,21 @@
 namespace App\Livewire\Modules\Inspection;
 
 use App\Exports\IctFindingExport;
+use App\Helpers\RoleHelper;
+use App\Models\CbmStation;
 use App\Models\IctFinding;
 use App\Notifications\SystemNotification;
 use App\Services\Acsc\AcscInspectionService;
+use App\Services\Auth\RbacTierService;
 use App\Services\Ict\IctFindingFileImporter;
 use App\Services\Ict\IctFindingMatcher;
 use App\Services\Ict\QaaOverlapService;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
+use Spatie\Permission\Models\Role;
 
 class IctFindings extends Component
 {
@@ -75,6 +80,7 @@ class IctFindings extends Component
     // Edit Modal state
     public bool $showEditModal = false;
 
+    #[Locked]
     public ?int $editingId = null;
 
     public string $editRemarks = '';
@@ -177,8 +183,45 @@ class IctFindings extends Component
         $this->showCreateModal = false;
     }
 
+    private function authorizeIctWrite(?string $station = null, bool $requireAdmin = false): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+
+        if (Role::count() > 0) {
+            abort_unless($user !== null && $user->canAny(['menu.ict', 'menu.production']), 403);
+
+            if ($requireAdmin) {
+                abort_unless(
+                    $user->can('menu.ict') || $user->hasAnyRole([
+                        RoleHelper::SUPER_ADMIN,
+                        RoleHelper::MANAGER,
+                        RoleHelper::DEPUTY,
+                        RoleHelper::PEMBINA,
+                        RoleHelper::ADMIN_CGK,
+                        RoleHelper::ADMIN_ICT,
+                        RoleHelper::PIC_CBM,
+                        RoleHelper::PIC_CBM_PRODUCTION,
+                        ...RoleHelper::COD_DESK,
+                    ]),
+                    403,
+                    'Hanya Admin / Tim ICT yang berwenang menghapus atau mengimpor data temuan ICT.'
+                );
+            }
+        }
+
+        if ($user && $station !== null) {
+            $allowedStations = CbmStation::operationalStationsForUser($user);
+            if ($allowedStations !== null) {
+                $sta = strtoupper(trim($station));
+                abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403, 'Anda tidak memiliki akses ke station temuan ini.');
+            }
+        }
+    }
+
     public function saveNewFinding(IctFindingMatcher $matcher, AcscInspectionService $acscService): void
     {
+        $this->authorizeIctWrite($this->f_station);
         $this->f_ac_reg = strtoupper(trim($this->f_ac_reg));
 
         $this->validate([
@@ -233,6 +276,7 @@ class IctFindings extends Component
         if (! $finding) {
             return;
         }
+        $this->authorizeIctWrite($finding->station, requireAdmin: true);
 
         $noFinding = $finding->no_finding;
         $acReg = $finding->aircraft_registration;
@@ -268,7 +312,8 @@ class IctFindings extends Component
     {
         $finding = IctFinding::find($id);
         if ($finding) {
-            $this->editingId = $id;
+            $this->authorizeIctWrite($finding->station);
+            $this->editingId = $finding->id;
             $this->editRemarks = $finding->remarks ?? '';
             $this->editStatus = $finding->status ?? 'Open';
             $this->showEditModal = true;
@@ -290,6 +335,7 @@ class IctFindings extends Component
 
         $finding = IctFinding::find($this->editingId);
         if ($finding) {
+            $this->authorizeIctWrite($finding->station);
             $finding->update([
                 'remarks' => $this->editRemarks,
                 'status' => $this->editStatus,
@@ -328,6 +374,7 @@ class IctFindings extends Component
 
     public function import(): void
     {
+        $this->authorizeIctWrite(null, requireAdmin: true);
         $this->validate([
             'importFile' => 'required|mimes:xlsx,xls,csv|max:10240',
             'importCategory' => 'required|in:PI,QAA',
@@ -441,7 +488,7 @@ class IctFindings extends Component
             ->orderByRaw("CASE WHEN status = 'Open' THEN 0 ELSE 1 END")
             ->orderBy('date', 'desc')
             ->orderByDesc('id')
-            ->paginate(20);
+            ->paginate(1000);
 
         $stationOptions = IctFinding::whereNotNull('station')->where('station', '!=', '')->distinct()->pluck('station')->sort()->values()->all();
         $operatorOptions = IctFinding::whereNotNull('operator')->where('operator', '!=', '')->distinct()->pluck('operator')->sort()->values()->all();

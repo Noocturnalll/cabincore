@@ -76,7 +76,7 @@ class KpiScorecardTest extends TestCase
         $pic = $this->user('PIC Painting');
         $this->actingAs($pic);
 
-        $this->get(route('reports.kpi-scorecard'))->assertOk()->assertSee('PIC Aircraft Painting')->assertDontSee('PIC CBM On-Duty');
+        $this->get(route('reports.kpi-scorecard'))->assertOk()->assertSee('Aircraft Painting')->assertDontSee('Cabin On-Duty Production');
         Livewire::test(ScorecardPage::class)->call('edit', 'ppo_closing')->assertForbidden();
     }
 }

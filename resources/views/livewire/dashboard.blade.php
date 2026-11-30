@@ -157,6 +157,8 @@
     @endif
 </div>
 
+@include('livewire.partials.korhub-sta-reporting-card')
+
 {{-- ════ TABS NAVIGATION ════ --}}
 <div class="cbm-tabs-container cbm-tabs-nav">
     <button type="button" class="cbm-tab-btn active" data-target="sec-overview">Overview &amp; Insights</button>
@@ -1178,29 +1180,148 @@
         @endif
     </div>
 
-    {{-- Card 2: Top Defects (Pareto) --}}
-    <div class="cbm-table-card" style="padding:1.25rem;border-radius:1rem;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
+    {{-- Card 2: Top 10–15 Defects by AOC & Per Aircraft Section / Area --}}
+    @php
+        $topDefectsAoc = $stats['top_defects_aoc'] ?? ['items' => ($stats['top_defects'] ?? []), 'areas' => [], 'total_defects' => 0, 'aoc_totals' => []];
+        $topDefectItems = $topDefectsAoc['items'] ?? [];
+        $topDefectAreas = $topDefectsAoc['areas'] ?? [];
+        $aocBadges = \App\Services\Analytics\TopDefectsByAocService::AOC_BADGES;
+        $maxDefectCount = ! empty($topDefectItems) ? max(1, (int) ($topDefectItems[0]['count'] ?? 1)) : 1;
+        $maxAreaCount = ! empty($topDefectAreas) ? max(1, (int) ($topDefectAreas[0]['count'] ?? 1)) : 1;
+    @endphp
+    <div class="cbm-table-card" style="padding:1.25rem;border-radius:1rem;" x-data="{ viewMode: 'items', limit: 15 }">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.65rem;">
             <div style="font-size:0.875rem;font-weight:700;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
                 <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:9999px;background:#3b82f6;"></span>
-                Top Defects (Pareto)
+                Top Defects by AOC &amp; Area
+                @if(($topDefectsAoc['total_defects'] ?? 0) > 0)
+                    <span style="font-size:0.7rem;font-weight:700;padding:0.1rem 0.45rem;border-radius:9999px;background:rgba(59,130,246,0.12);color:#2563eb;">
+                        {{ number_format((int) $topDefectsAoc['total_defects']) }} findings
+                    </span>
+                @endif
             </div>
-            <span style="font-size:0.75rem;color:var(--cbm-text-muted);font-weight:600;">Top 5 Categories</span>
+            <div style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                <div style="display:inline-flex;align-items:center;gap:0.2rem;background:var(--cbm-bg-subtle);padding:0.15rem;border-radius:0.5rem;border:1px solid var(--cbm-card-border);">
+                    <button type="button" @click="viewMode = 'items'" :style="{ background: viewMode === 'items' ? '#0f172a' : 'transparent', color: viewMode === 'items' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:0.35rem;padding:0.18rem 0.5rem;font-size:0.68rem;font-weight:700;cursor:pointer;">Per Defect</button>
+                    <button type="button" @click="viewMode = 'areas'" :style="{ background: viewMode === 'areas' ? '#0f172a' : 'transparent', color: viewMode === 'areas' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:0.35rem;padding:0.18rem 0.5rem;font-size:0.68rem;font-weight:700;cursor:pointer;">Per Bagian</button>
+                </div>
+                <div x-show="viewMode === 'items'" style="display:inline-flex;align-items:center;gap:0.2rem;background:var(--cbm-bg-subtle);padding:0.15rem;border-radius:0.5rem;border:1px solid var(--cbm-card-border);">
+                    <button type="button" @click="limit = 10" :style="{ background: limit === 10 ? '#2563eb' : 'transparent', color: limit === 10 ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:0.35rem;padding:0.18rem 0.45rem;font-size:0.68rem;font-weight:700;cursor:pointer;">Top 10</button>
+                    <button type="button" @click="limit = 15" :style="{ background: limit === 15 ? '#2563eb' : 'transparent', color: limit === 15 ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:0.35rem;padding:0.18rem 0.45rem;font-size:0.68rem;font-weight:700;cursor:pointer;">Top 15</button>
+                </div>
+            </div>
         </div>
 
-        <div style="display:flex;flex-direction:column;gap:0.625rem;">
-            @forelse($stats['top_defects'] ?? [] as $defect)
-                <div>
-                    <div style="display:flex;align-items:center;justify-content:space-between;font-size:0.75rem;font-weight:600;margin-bottom:0.25rem;">
-                        <span style="color:var(--cbm-text);">{{ $defect['category'] }}</span>
-                        <span style="color:var(--cbm-text-muted);">{{ $defect['count'] }} items ({{ $defect['pct'] }}%)</span>
+        @if(! empty($topDefectsAoc['aoc_totals']))
+            <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-bottom:0.75rem;padding-bottom:0.6rem;border-bottom:1px solid var(--cbm-divider);">
+                @foreach($topDefectsAoc['aoc_totals'] as $aocCode => $aocTotal)
+                    @if($aocTotal > 0)
+                        @php $badge = $aocBadges[$aocCode] ?? $aocBadges['OTHER']; @endphp
+                        <span style="display:inline-flex;align-items:center;gap:0.3rem;padding:0.18rem 0.5rem;border-radius:9999px;font-size:0.68rem;font-weight:700;background:{{ $badge['bg'] }};color:{{ $badge['fg'] }};border:1px solid {{ $badge['border'] }};" title="{{ $badge['label'] }}">
+                            <span>{{ $aocCode }}</span>
+                            <span style="opacity:0.85;">{{ number_format((int) $aocTotal) }}</span>
+                        </span>
+                    @endif
+                @endforeach
+            </div>
+        @endif
+
+        {{-- Mode 1: Top 10–15 Per Defect Item --}}
+        <div x-show="viewMode === 'items'" style="display:flex;flex-direction:column;gap:0.65rem;max-height:26rem;overflow-y:auto;padding-right:0.2rem;">
+            @forelse($topDefectItems as $idx => $defect)
+                @php
+                    $barWidth = round(((int) ($defect['count'] ?? 0) / $maxDefectCount) * 100, 1);
+                    $aocBreak = $defect['aoc_breakdown'] ?? [];
+                    $topStas = $defect['top_stations'] ?? [];
+                @endphp
+                <div x-show="{{ $idx }} < limit" style="padding:0.45rem 0.55rem;border-radius:0.6rem;background:var(--cbm-bg-subtle);border:1px solid var(--cbm-divider);">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.75rem;font-weight:700;margin-bottom:0.25rem;">
+                        <div style="display:flex;align-items:center;gap:0.4rem;min-width:0;">
+                            <span style="display:inline-flex;align-items:center;justify-content:center;width:1.3rem;height:1.3rem;border-radius:0.35rem;background:{{ $idx < 3 ? 'rgba(239,68,68,0.14)' : 'rgba(59,130,246,0.12)' }};color:{{ $idx < 3 ? '#dc2626' : '#2563eb' }};font-size:0.66rem;font-weight:800;flex-shrink:0;">
+                                #{{ $defect['rank'] ?? ($idx + 1) }}
+                            </span>
+                            <span style="color:var(--cbm-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $defect['defect'] ?? $defect['category'] }}">
+                                {{ $defect['defect'] ?? $defect['category'] }}
+                            </span>
+                        </div>
+                        <span style="color:var(--cbm-text-muted);font-size:0.72rem;white-space:nowrap;">
+                            <strong style="color:var(--cbm-text);">{{ number_format((int) ($defect['count'] ?? 0)) }}</strong> ({{ $defect['pct'] ?? 0 }}%)
+                        </span>
                     </div>
-                    <div style="height:0.375rem;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;">
-                        <div style="height:100%;width:{{ $defect['pct'] }}%;border-radius:9999px;background:linear-gradient(90deg,#3b82f6,#0ea5e9);"></div>
+
+                    <div style="height:0.32rem;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;margin-bottom:0.4rem;">
+                        <div style="height:100%;width:{{ $barWidth }}%;border-radius:9999px;background:{{ $idx < 3 ? 'linear-gradient(90deg,#ef4444,#f97316)' : 'linear-gradient(90deg,#3b82f6,#0ea5e9)' }};"></div>
+                    </div>
+
+                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.3rem;">
+                        <div style="display:flex;flex-wrap:wrap;gap:0.25rem;">
+                            @foreach($aocBreak as $aocCode => $aocCnt)
+                                @php $badge = $aocBadges[$aocCode] ?? $aocBadges['OTHER']; @endphp
+                                <span style="display:inline-flex;align-items:center;gap:0.2rem;padding:0.08rem 0.4rem;border-radius:0.35rem;font-size:0.65rem;font-weight:700;background:{{ $badge['bg'] }};color:{{ $badge['fg'] }};border:1px solid {{ $badge['border'] }};" title="{{ $badge['label'] }}">
+                                    {{ $aocCode }} <strong>{{ $aocCnt }}</strong>
+                                </span>
+                            @endforeach
+                        </div>
+                        @if(! empty($topStas))
+                            <div style="font-size:0.63rem;color:var(--cbm-text-muted);font-weight:600;">
+                                STA:
+                                @foreach(array_slice($topStas, 0, 3, true) as $staCode => $staCnt)
+                                    <span>{{ $staCode }} ({{ $staCnt }})</span>@if(! $loop->last) &middot; @endif
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
                 </div>
             @empty
                 <div style="font-size:0.75rem;color:var(--cbm-text-muted);font-style:italic;text-align:center;padding:1rem 0;">No defect findings recorded in this period</div>
+            @endforelse
+        </div>
+
+        {{-- Mode 2: Defect Per Bagian / Area Pesawat (Seat, Lavatory, Window, Ceiling, Overhead Bin, Floor, etc.) --}}
+        <div x-show="viewMode === 'areas'" x-cloak style="display:flex;flex-direction:column;gap:0.65rem;max-height:26rem;overflow-y:auto;padding-right:0.2rem;">
+            @forelse($topDefectAreas as $aIdx => $area)
+                @php
+                    $aBarWidth = round(((int) ($area['count'] ?? 0) / $maxAreaCount) * 100, 1);
+                    $aAocs = $area['aoc_breakdown'] ?? [];
+                    $aSub = $area['top_defects'] ?? [];
+                @endphp
+                <div style="padding:0.5rem 0.6rem;border-radius:0.6rem;background:var(--cbm-bg-subtle);border:1px solid var(--cbm-divider);">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.76rem;font-weight:700;margin-bottom:0.25rem;">
+                        <div style="display:flex;align-items:center;gap:0.4rem;min-width:0;">
+                            <span style="display:inline-flex;align-items:center;justify-content:center;width:1.3rem;height:1.3rem;border-radius:0.35rem;background:{{ $aIdx < 3 ? 'rgba(239,68,68,0.14)' : 'rgba(14,165,233,0.14)' }};color:{{ $aIdx < 3 ? '#dc2626' : '#0284c7' }};font-size:0.66rem;font-weight:800;flex-shrink:0;">
+                                #{{ $area['rank'] ?? ($aIdx + 1) }}
+                            </span>
+                            <span style="color:var(--cbm-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ $area['area'] }}</span>
+                        </div>
+                        <span style="color:var(--cbm-text-muted);font-size:0.72rem;white-space:nowrap;">
+                            <strong style="color:var(--cbm-text);">{{ number_format((int) ($area['count'] ?? 0)) }}</strong> ({{ $area['pct'] ?? 0 }}%)
+                        </span>
+                    </div>
+
+                    <div style="height:0.32rem;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;margin-bottom:0.38rem;">
+                        <div style="height:100%;width:{{ $aBarWidth }}%;border-radius:9999px;background:{{ $aIdx < 3 ? 'linear-gradient(90deg,#ef4444,#f59e0b)' : 'linear-gradient(90deg,#0284c7,#38bdf8)' }};"></div>
+                    </div>
+
+                    <div style="display:flex;flex-wrap:wrap;gap:0.25rem;margin-bottom:0.3rem;">
+                        @foreach($aAocs as $aocCode => $aocCnt)
+                            @php $badge = $aocBadges[$aocCode] ?? $aocBadges['OTHER']; @endphp
+                            <span style="display:inline-flex;align-items:center;gap:0.2rem;padding:0.08rem 0.4rem;border-radius:0.35rem;font-size:0.65rem;font-weight:700;background:{{ $badge['bg'] }};color:{{ $badge['fg'] }};border:1px solid {{ $badge['border'] }};" title="{{ $badge['label'] }}">
+                                {{ $aocCode }} <strong>{{ $aocCnt }}</strong>
+                            </span>
+                        @endforeach
+                    </div>
+
+                    @if(! empty($aSub))
+                        <div style="font-size:0.64rem;color:var(--cbm-text-muted);line-height:1.4;">
+                            Dominan:
+                            @foreach($aSub as $subName => $subCnt)
+                                <strong style="color:var(--cbm-text);">{{ $subName }}</strong> ({{ $subCnt }})@if(! $loop->last) &middot; @endif
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+            @empty
+                <div style="font-size:0.75rem;color:var(--cbm-text-muted);font-style:italic;text-align:center;padding:1rem 0;">No section breakdown recorded in this period</div>
             @endforelse
         </div>
     </div>

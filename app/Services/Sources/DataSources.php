@@ -69,7 +69,8 @@ class DataSources
             }
             $result = app($def['handler'])->sync($id, $def['tab'] ?? '');
         } catch (\Throwable $e) {
-            $result = ['ok' => false, 'message' => 'Gagal: '.$e->getMessage()];
+            \Illuminate\Support\Facades\Log::error("DataSources sync failed [{$key}]: ".$e->getMessage());
+            $result = ['ok' => false, 'message' => 'Sinkronisasi gagal diproses. Silakan periksa akses sheet atau hubungi administrator.'];
         }
 
         SyncSetting::recordResult($key, $result['ok'], $result['message']);

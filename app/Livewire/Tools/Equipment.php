@@ -9,6 +9,7 @@ use App\Models\ToolRequest;
 use App\Models\ToolShipment;
 use App\Services\Tools\ToolEquipmentService;
 use Exception;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -50,6 +51,7 @@ class Equipment extends Component
     // Item CRUD Modal
     public bool $isItemModalOpen = false;
 
+    #[Locked]
     public ?int $selectedItemId = null;
 
     public string $nama = '';
@@ -99,6 +101,7 @@ class Equipment extends Component
     // Dispatch / Shipment Modal
     public bool $isShipmentModalOpen = false;
 
+    #[Locked]
     public ?int $selectedRequestId = null;
 
     public string $shipToNumber = '';
@@ -116,6 +119,7 @@ class Equipment extends Component
     // Rejection Modal
     public bool $isRejectionModalOpen = false;
 
+    #[Locked]
     public ?int $rejectionRequestId = null;
 
     public string $rejectionNote = '';
@@ -123,6 +127,7 @@ class Equipment extends Component
     // Receipt Confirmation Modal (Two-sided approval)
     public bool $isReceiptModalOpen = false;
 
+    #[Locked]
     public ?int $receiptRequestId = null;
 
     public string $receiptStatus = ToolShipment::RECEIPT_RECEIVED;
@@ -209,6 +214,9 @@ class Equipment extends Component
     public function openEditItemModal(int $id): void
     {
         $tool = ToolEquipment::findOrFail($id);
+        $service = app(ToolEquipmentService::class);
+        abort_unless($service->canUserManageInventory(auth()->user(), (int) $tool->airport_id), 403, 'Anda tidak memiliki hak akses untuk mengubah inventori station ini.');
+
         $this->selectedItemId = $tool->id;
         $this->nama = $tool->nama;
         $this->serial_number = $tool->serial_number ?? '';
@@ -250,10 +258,20 @@ class Equipment extends Component
         ]);
 
         $service = app(ToolEquipmentService::class);
-        if (! $service->canUserManageInventory(auth()->user(), (int) $this->airport_id)) {
-            $this->dispatch('notify', ['icon' => 'error', 'message' => 'Anda tidak memiliki hak akses untuk mengelola inventori station ini.']);
+        abort_unless(
+            $service->canUserManageInventory(auth()->user(), (int) $this->airport_id),
+            403,
+            'Anda tidak memiliki hak akses untuk mengelola inventori station ini.'
+        );
 
-            return;
+        $existingTool = null;
+        if ($this->selectedItemId) {
+            $existingTool = ToolEquipment::findOrFail($this->selectedItemId);
+            abort_unless(
+                $service->canUserManageInventory(auth()->user(), (int) $existingTool->airport_id),
+                403,
+                'Anda tidak memiliki hak akses untuk memindahkan atau mengubah inventori milik station lain.'
+            );
         }
 
         $payload = [
@@ -274,8 +292,8 @@ class Equipment extends Component
             'location' => $this->location ?: null,
         ];
 
-        if ($this->selectedItemId) {
-            ToolEquipment::findOrFail($this->selectedItemId)->update($payload);
+        if ($existingTool) {
+            $existingTool->update($payload);
             $msg = 'Item berhasil diperbarui.';
         } else {
             ToolEquipment::create($payload);
@@ -294,11 +312,11 @@ class Equipment extends Component
         }
 
         $service = app(ToolEquipmentService::class);
-        if (! $service->canUserManageInventory(auth()->user(), $tool->airport_id)) {
-            $this->dispatch('notify', ['icon' => 'error', 'message' => 'Anda tidak memiliki hak akses untuk menghapus inventori station ini.']);
-
-            return;
-        }
+        abort_unless(
+            $service->canUserManageInventory(auth()->user(), $tool->airport_id),
+            403,
+            'Anda tidak memiliki hak akses untuk menghapus inventori station ini.'
+        );
 
         $tool->delete();
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Item berhasil dihapus dari inventori.']);
@@ -661,7 +679,7 @@ class Equipment extends Component
             ->when($this->stockAlertFilter === 'low_stock', fn ($q) => $q->whereColumn('stok', '<', 'min_stock'))
             ->when($this->stockAlertFilter === 'adequate', fn ($q) => $q->whereColumn('stok', '>=', 'min_stock'));
 
-        $tools = $invQuery->orderBy('nama')->paginate(15);
+        $tools = $invQuery->orderBy('nama')->paginate(1000);
 
         // Stats calculation
         $airportIdFilter = $this->stationFilter !== '' ? Airport::where('kode', $this->stationFilter)->value('id') : null;
@@ -708,7 +726,7 @@ class Equipment extends Component
                     ->orWhereHas('items', fn ($iq) => $iq->where('item_name', 'like', '%'.$this->search.'%'));
             }));
 
-        $requests = $reqQuery->orderByDesc('created_at')->paginate(12);
+        $requests = $reqQuery->orderByDesc('created_at')->paginate(1000);
 
         $reqStats = [
             'total' => ToolRequest::count(),

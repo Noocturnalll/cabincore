@@ -3,6 +3,7 @@
 namespace App\Services\Inspection;
 
 use App\Models\IctFinding;
+use App\Models\InspectionChecklistItem;
 use App\Models\SelfAudit;
 use App\Models\SelfAuditDefect;
 use App\Models\SelfAuditItem;
@@ -15,9 +16,21 @@ use Illuminate\Support\Facades\DB;
 class SelfAuditService
 {
     /**
-     * Master 23 Checkpoint Checklist resmi form LG-CL-CBM-01
+     * Master Checkpoint Checklist Self Audit (dinamis dari Master Data, fallback ke default LG-CL-CBM-01).
+     *
+     * @return array<int, array{category_code: string, category_name: string, item_no: int, detail_activity: string}>
      */
     public static function getMasterChecklist(): array
+    {
+        return InspectionChecklistItem::selfAuditChecklist();
+    }
+
+    /**
+     * Default bawaan 23 Checkpoint Checklist resmi form LG-CL-CBM-01.
+     *
+     * @return array<int, array{category_code: string, category_name: string, item_no: int, detail_activity: string}>
+     */
+    public static function defaultMasterChecklist(): array
     {
         return [
             // A. GENERAL EXTERIOR AREA
@@ -357,6 +370,11 @@ class SelfAuditService
                     $severity = $defectInfo['severity'] ?? 'Minor';
                     $correctiveAction = $defectInfo['corrective_action'] ?? null;
                     $photoPath = $defectInfo['photo_path'] ?? null;
+                    $partCategory = app(SelfAuditFindingSummaryService::class)->classifyDescriptionPart(
+                        $description,
+                        $item['category_name'],
+                        $defectInfo['part_category'] ?? null
+                    );
 
                     // 1. Sinkronisasi otomatis ke tabel ict_findings
                     $ictFinding = IctFinding::create([
@@ -372,6 +390,7 @@ class SelfAuditService
                         'inspector_name' => $audit->inspector_name,
                         'inspector_id' => $audit->inspector_id,
                         'area_dept' => $item['category_name'],
+                        'part_category' => $partCategory,
                         'no_rec' => $audit->no_rec,
                         'periode' => $audit->periode,
                         'perform_date' => $audit->plan_date,
@@ -391,6 +410,7 @@ class SelfAuditService
                         'category_code' => $item['category_code'],
                         'item_no' => $item['item_no'],
                         'checkpoint_title' => $item['detail_activity'],
+                        'part_category' => $partCategory,
                         'defect_description' => $description,
                         'severity' => $severity,
                         'photo_path' => $photoPath,

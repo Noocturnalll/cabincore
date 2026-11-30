@@ -321,11 +321,23 @@ class AircraftHistoryTest extends TestCase
             ->assertSee('LAV F (LH)')
             ->assertSee('LAV L (LH)');
 
-        // Test Interactive OEM Switcher Override
+        // Known DB aircraft locks layout to database type and hides unrelated OEM switchers
         Livewire::actingAs($user)
             ->test(History::class)
             ->call('inspectAircraft', 'PK-WFG')
             ->assertSee('ATR 72-500 / ATR 72-600')
+            ->assertSee('Layout Sesuai Database:')
+            ->assertDontSee('Airbus A330neo (Widebody)')
+            ->assertDontSee('Boeing 737-900ER')
+            ->call('setLayoutOverride', 'A330')
+            ->assertSet('layoutOverride', '')
+            ->assertSee('ATR 72-500 / ATR 72-600');
+
+        // Unregistered aircraft (no DB type) still supports fallback OEM layout override
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-UNK')
+            ->assertSee('Pilih Layout (Tipe DB Belum Tercatat):')
             ->call('setLayoutOverride', 'A330')
             ->assertSet('layoutOverride', 'A330')
             ->assertSee('Airbus A330-300 / A330-900neo')

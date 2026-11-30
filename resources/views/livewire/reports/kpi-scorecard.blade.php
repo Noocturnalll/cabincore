@@ -13,7 +13,7 @@
         $color = fn (?string $status) => $status === 'HITS' ? '#34d399' : ($status === 'MISSES' ? '#ef4444' : 'inherit');
     @endphp
 
-    <x-master.page-header title="KPI Scorecard" subtitle="KPI bulanan per PIC sesuai format laporan Direksi. HITS bila target tercapai, MISSES bila belum." accent="blue" eyebrow="Reporting" />
+    <x-master.page-header title="KPI Scorecard" subtitle="Monthly KPI scorecard by operational category. HITS when target is achieved, MISSES otherwise." accent="blue" eyebrow="Reporting" />
 
     <div class="kd-bar">
         <div class="kd-group">

@@ -99,12 +99,6 @@
             </select>
         </div>
         <div class="wf-group">
-            <select wire:model.live="alertPerPage" class="cbm-form-select" style="width:auto;" aria-label="Alert rows per page">
-                <option value="15">15 / page</option>
-                <option value="25">25 / page</option>
-                <option value="50">50 / page</option>
-                <option value="100">100 / page</option>
-            </select>
             <button type="button" wire:click="exportAlertsExcel('{{ $expFrom }}', '{{ $expTo }}', '{{ $expSta }}', '{{ $expTeam }}')" class="wf-btn">
                 Export Excel
             </button>
@@ -208,17 +202,10 @@
             </table>
         </div>
         @if($pg['total'] > 0)
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;padding:.65rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.78rem;">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;padding:.55rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.78rem;">
                 <span class="mod-subtitle">
-                    Showing <strong>{{ $pg['from'] }}–{{ $pg['to'] }}</strong> of <strong>{{ number_format($pg['total']) }}</strong> alerts
+                    Total <strong>{{ number_format($pg['total']) }}</strong> notifikasi
                 </span>
-                @if($pg['last_page'] > 1)
-                    <div class="wf-group">
-                        <button type="button" wire:click="setAlertPage({{ $pg['page'] - 1 }})" @disabled($pg['page'] <= 1) class="wf-btn wf-btn-xs">‹ Prev</button>
-                        <span class="mod-subtitle">Page {{ $pg['page'] }} / {{ $pg['last_page'] }}</span>
-                        <button type="button" wire:click="setAlertPage({{ $pg['page'] + 1 }})" @disabled($pg['page'] >= $pg['last_page']) class="wf-btn wf-btn-xs">Next ›</button>
-                    </div>
-                @endif
             </div>
         @endif
     </div>

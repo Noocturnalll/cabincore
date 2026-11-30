@@ -3,6 +3,8 @@
 namespace App\Services\Acsc;
 
 use App\Models\AcscDefect;
+use App\Models\InspectionChecklistItem;
+use App\Services\Master\MasterSettings;
 
 class AcscScoreCalculator
 {
@@ -16,8 +18,9 @@ class AcscScoreCalculator
      */
     public function computeScore(array $items, array $defects): array
     {
-        $structure = config('acsc.checklist', []);
-        $defectPenalty = (int) config('acsc.defect_penalty', 2);
+        $master = app(MasterSettings::class);
+        $structure = InspectionChecklistItem::acscStructure();
+        $defectPenalty = (int) $master->operationalRule('ACSC_DEFECT_PENALTY', (int) config('acsc.defect_penalty', 2));
 
         $weightMap = [];
         foreach ($structure as $area) {
@@ -66,9 +69,9 @@ class AcscScoreCalculator
         $finalScore = round($finalScore, 2);
 
         $grade = match (true) {
-            $finalScore >= (float) config('acsc.grades.A', 90) => 'A',
-            $finalScore >= (float) config('acsc.grades.B', 80) => 'B',
-            $finalScore >= (float) config('acsc.grades.C', 60) => 'C',
+            $finalScore >= $master->operationalRule('ACSC_GRADE_A', (float) config('acsc.grades.A', 90)) => 'A',
+            $finalScore >= $master->operationalRule('ACSC_GRADE_B', (float) config('acsc.grades.B', 80)) => 'B',
+            $finalScore >= $master->operationalRule('ACSC_GRADE_C', (float) config('acsc.grades.C', 60)) => 'C',
             default => 'D',
         };
 

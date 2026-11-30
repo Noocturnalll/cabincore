@@ -1436,26 +1436,8 @@
             </div>
             @if(!empty($drPg['meta']['total']))
                 @php $drMeta = $drPg['meta']; @endphp
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.65rem;padding:.65rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.78rem;">
-                    <div class="ros-group">
-                        <label style="display:inline-flex;align-items:center;gap:.4rem;color:var(--cbm-text-muted);">
-                            <span>Rows per page</span>
-                            <select wire:model.live="perPage" class="cbm-form-select" style="width:auto;padding:.22rem .5rem;" aria-label="DR linkage rows per page">
-                                <option value="15">15</option>
-                                <option value="25">25</option>
-                                <option value="50">50</option>
-                                <option value="100">100</option>
-                            </select>
-                        </label>
-                        <span class="mod-subtitle">Showing <strong>{{ $drMeta['from'] }}–{{ $drMeta['to'] }}</strong> of <strong>{{ number_format($drMeta['total']) }}</strong></span>
-                    </div>
-                    @if($drMeta['last_page'] > 1)
-                        <div class="ros-group">
-                            <button type="button" wire:click="setDrPage({{ $drMeta['page'] - 1 }})" @disabled($drMeta['page'] <= 1) class="ros-btn" style="padding:.25rem .6rem;">‹ Prev</button>
-                            <span class="mod-subtitle">Page {{ $drMeta['page'] }} / {{ $drMeta['last_page'] }}</span>
-                            <button type="button" wire:click="setDrPage({{ $drMeta['page'] + 1 }})" @disabled($drMeta['page'] >= $drMeta['last_page']) class="ros-btn" style="padding:.25rem .6rem;">Next ›</button>
-                        </div>
-                    @endif
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.65rem;padding:.55rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.78rem;">
+                    <span class="mod-subtitle">Total <strong>{{ number_format($drMeta['total']) }}</strong> data</span>
                 </div>
             @endif
         </div>

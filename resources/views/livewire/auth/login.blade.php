@@ -1191,10 +1191,10 @@
                 <div class="cl-visual-body">
                     <div class="cl-pill">
                         <span class="cl-pill-dot"></span>
-                        Cabin Maintenance Operations
+                        Batam Aero Technic &bull; Lion Air Group
                     </div>
-                    <h1 class="cl-h1"><span>Cabin</span><br>Maintenance</h1>
-                    <p class="cl-hero-p">Sistem pencatatan dan pemantauan perawatan kabin pesawat secara terintegrasi di seluruh station dan Korhub.</p>
+                    <h1 class="cl-h1"><span>Cluster Cabin</span><br>Maintenance</h1>
+                    <p class="cl-hero-p">Integrated system documentation, operational reporting, production control, and cabin maintenance monitoring across all stations.</p>
                     <div class="cl-stats">
                         <div>
                             <div class="cl-sn">24/7</div>
@@ -1202,13 +1202,13 @@
                         </div>
                         <div class="cl-sd"></div>
                         <div>
-                            <div class="cl-sn">24</div>
-                            <div class="cl-sl">Station</div>
+                            <div class="cl-sn">24+</div>
+                            <div class="cl-sl">Stations</div>
                         </div>
                         <div class="cl-sd"></div>
                         <div>
-                            <div class="cl-sn">8</div>
-                            <div class="cl-sl">Korhub</div>
+                            <div class="cl-sn">All AOC</div>
+                            <div class="cl-sl">Lion Group</div>
                         </div>
                     </div>
                 </div>

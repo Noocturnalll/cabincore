@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Master\MasterSettings;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -60,6 +61,16 @@ class PnInvestigation extends Model
      */
     public static function getIssueTypes(): array
     {
+        $labels = app(MasterSettings::class)->labels('pn_issue_category');
+        if ($labels !== []) {
+            $map = [];
+            foreach ($labels as $label) {
+                $map[$label] = $label;
+            }
+
+            return $map;
+        }
+
         return [
             self::ISSUE_MISSING_EMRO_PN => 'Defect NSRDI di EMRO tidak ada P/N (Missing P/N on EMRO)',
             self::ISSUE_NOT_IN_EMRO_INVENTORY => 'P/N tidak tersedia di Inventory Query EMRO',

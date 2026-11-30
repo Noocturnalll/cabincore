@@ -186,7 +186,7 @@
                             <label class="cbm-form-label" for="wf-req-transport">Transport Mode</label>
                             <select id="wf-req-transport" wire:model="reqTransportMode" class="cbm-form-select">
                                 <option value="">-- Select Transport Mode --</option>
-                                @foreach(\App\Models\RosterScheduleRequest::SPD_TRANSPORT_MODES as $modeOpt)
+                                @foreach(\App\Models\RosterScheduleRequest::transportModes() as $modeOpt)
                                     <option value="{{ $modeOpt }}">{{ $modeOpt }}</option>
                                 @endforeach
                             </select>

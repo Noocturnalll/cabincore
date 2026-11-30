@@ -2,6 +2,7 @@
 
 namespace App\Services\Kpi;
 
+use App\Models\KpiDefinition;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,7 @@ class KpiScorecard
     /** @return array<int, string> sections the user answers for */
     public static function sectionsFor(User $user): array
     {
-        $all = array_keys(config('kpi_scorecard.sections'));
+        $all = array_keys(KpiDefinition::sectionsMap());
         $map = config('kpi_scorecard.role_sections');
         $own = [];
         $limited = false;
@@ -60,7 +61,7 @@ class KpiScorecard
 
         $sectionMeta = config('kpi_scorecard.section_meta', []);
         $out = [];
-        foreach (config('kpi_scorecard.sections') as $key => $label) {
+        foreach (KpiDefinition::sectionsMap() as $key => $label) {
             if (in_array($key, $sections, true)) {
                 $out[$key] = [
                     'name' => $label,
@@ -70,7 +71,7 @@ class KpiScorecard
             }
         }
 
-        foreach (config('kpi_scorecard.kpis') as $key => $def) {
+        foreach (KpiDefinition::kpisMap() as $key => $def) {
             if (! isset($out[$def['section']])) {
                 continue;
             }
@@ -141,7 +142,7 @@ class KpiScorecard
      */
     public function buildMonthlyReport(int $year, int $month, ?array $stations = null, ?array $sections = null): array
     {
-        $sections ??= array_keys(config('kpi_scorecard.sections'));
+        $sections ??= array_keys(KpiDefinition::sectionsMap());
         $scorecard = $this->build($year, $sections, $stations, uptoMonth: $month);
 
         $totalKpis = 0;
@@ -359,9 +360,18 @@ class KpiScorecard
             'manpower_utilization' => $stations === null
                 ? $this->manHours->summary(ReportPeriod::month(Carbon::create($year, $month, 1)))['utilisation']
                 : null,
-            'routine_surveillance' => Schema::hasTable('acsc_inspections')
-                ? (float) $scope($within(DB::table('acsc_inspections'), 'inspection_date'), 'UPPER(station)')->count()
-                : null,
+            'routine_surveillance' => (function () use ($within, $scope): ?float {
+                if (! Schema::hasTable('acsc_inspections')) {
+                    return null;
+                }
+                $dateCol = Schema::hasColumn('acsc_inspections', 'date') ? 'date' : 'inspection_date';
+                $staExpr = Schema::hasColumn('acsc_inspections', 'station')
+                    ? 'UPPER(station)'
+                    : (Schema::hasColumn('acsc_inspections', 'sta_sector') ? 'UPPER(sta_sector)' : null);
+                $q = $within(DB::table('acsc_inspections'), $dateCol);
+
+                return (float) ($staExpr ? $scope($q, $staExpr)->count() : $q->count());
+            })(),
             'aircraft_healthy' => (function () use ($within, $scope): ?float {
                 if (! Schema::hasTable('aircraft_cleanings')) {
                     return null;

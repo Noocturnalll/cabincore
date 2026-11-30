@@ -899,7 +899,9 @@
                                 <label style="display:flex; align-items:center; gap:.5rem; padding:.35rem .5rem; border-radius:4px; cursor:pointer; font-size:.82rem; border-bottom:1px solid var(--cbm-divider); user-select:none;">
                                     <input type="checkbox" value="{{ $g['id'] }}" wire:model.live="selectedWaGroups" style="accent-color:#25D366; cursor:pointer; width:.95rem; height:.95rem;">
                                     <span style="font-weight:600; color:var(--cbm-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ $g['name'] }}">{{ $g['name'] }}</span>
-                                    <span style="font-size:.7rem; color:var(--cbm-text-muted); font-family:monospace; margin-left:auto; opacity:.8;">{{ Str::limit($g['id'], 18) }}</span>
+                                    @if(($g['id'] ?? '') !== \App\Livewire\Modules\DailyReport\Index::DEFAULT_WA_GROUP_TOKEN)
+                                        <span style="font-size:.7rem; color:var(--cbm-text-muted); font-family:monospace; margin-left:auto; opacity:.8;">{{ Str::limit($g['id'], 18) }}</span>
+                                    @endif
                                 </label>
                             @empty
                                 <div style="text-align:center; padding:.8rem; color:var(--cbm-text-muted); font-size:.78rem;">
@@ -936,8 +938,8 @@
                         </div>
 
                         <div style="margin-bottom:.55rem;">
-                            <label style="font-size:.76rem; color:var(--cbm-text-muted); display:block; margin-bottom:.25rem;">Target Chat ID (Grup / Channel):</label>
-                            <input type="text" wire:model="telegramChatId" placeholder="Contoh: -100xxxxxxxxxx" style="width:100%; background:var(--cbm-card-bg); color:var(--cbm-text); border:1px solid var(--cbm-input-border); border-radius:6px; padding:.28rem .55rem; font-size:.8rem; outline:none;">
+                            <label style="font-size:.76rem; color:var(--cbm-text-muted); display:block; margin-bottom:.25rem;">Override Chat ID (kosongkan untuk channel default):</label>
+                            <input type="text" wire:model="telegramChatId" placeholder="Kosongkan untuk channel default" style="width:100%; background:var(--cbm-card-bg); color:var(--cbm-text); border:1px solid var(--cbm-input-border); border-radius:6px; padding:.28rem .55rem; font-size:.8rem; outline:none;">
                         </div>
 
                         <button type="button" wire:click="sendCodReportViaTelegram" wire:loading.attr="disabled" wire:target="sendCodReportViaTelegram" style="width:100%; justify-content:center; background:#1f6feb; border:1px solid rgba(255,255,255,0.1); color:#fff; font-weight:700; border-radius:6px; display:inline-flex; align-items:center; gap:.45rem; padding:.5rem .85rem; font-size:.85rem; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,0.3); margin-bottom:.55rem;">

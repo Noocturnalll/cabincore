@@ -2,11 +2,14 @@
 
 namespace App\Livewire\Modules\Inspection;
 
+use App\Helpers\RoleHelper;
 use App\Models\AcscCalendarOverride;
 use App\Models\AcscDefect;
 use App\Models\AcscInspection;
 use App\Models\Aircraft;
+use App\Models\CbmStation;
 use App\Models\IctFinding;
+use App\Models\InspectionChecklistItem;
 use App\Services\Acsc\AcscCalendarPlanner;
 use App\Services\Acsc\AcscDefectAttachmentService;
 use App\Services\Acsc\AcscDefectPhotoService;
@@ -15,14 +18,19 @@ use App\Services\Acsc\AcscFleetService;
 use App\Services\Acsc\AcscInspectionService;
 use App\Services\Acsc\AcscScoreCalculator;
 use App\Services\Acsc\AcscSummaryService;
+use App\Services\Auth\RbacTierService;
 use App\Services\Ict\IctFindingMatcher;
+use App\Services\Master\MasterSettings;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use InvalidArgumentException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use Spatie\Permission\Models\Role;
 
 class AcSurveillance extends Component
 {
@@ -91,6 +99,7 @@ class AcSurveillance extends Component
     /** @var array<int, mixed> */
     public array $photoUploads = [];
 
+    #[Locked]
     public ?int $editingInspectionId = null;
 
     // Detail Modal state
@@ -167,7 +176,7 @@ class AcSurveillance extends Component
 
     public function setAreaAllGood(string $areaName): void
     {
-        $checklist = config('acsc.checklist', []);
+        $checklist = InspectionChecklistItem::acscStructure();
         foreach ($checklist as $area) {
             if ($area['name'] !== $areaName) {
                 continue;
@@ -191,7 +200,7 @@ class AcSurveillance extends Component
 
     public function resetAreaRating(string $areaName): void
     {
-        $checklist = config('acsc.checklist', []);
+        $checklist = InspectionChecklistItem::acscStructure();
         foreach ($checklist as $area) {
             if ($area['name'] !== $areaName) {
                 continue;
@@ -238,7 +247,7 @@ class AcSurveillance extends Component
             return;
         }
 
-        $maxPhotos = (int) config('acsc.max_photos_per_defect', 3);
+        $maxPhotos = (int) app(MasterSettings::class)->operationalRule('ACSC_MAX_PHOTOS', (int) config('acsc.max_photos_per_defect', 3));
         $photoService = app(AcscDefectPhotoService::class);
 
         foreach ($files as $file) {
@@ -450,8 +459,34 @@ class AcSurveillance extends Component
         $this->addPlanReg = '';
     }
 
+    private function authorizeAcscAdmin(): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+        if (Role::count() === 0) {
+            return;
+        }
+        abort_unless(
+            $user !== null && $user->hasAnyRole([
+                RoleHelper::SUPER_ADMIN,
+                RoleHelper::MANAGER,
+                RoleHelper::DEPUTY,
+                RoleHelper::PEMBINA,
+                RoleHelper::ADMIN_CGK,
+                RoleHelper::ADMIN_ICT,
+                RoleHelper::PIC_CBM,
+                RoleHelper::PIC_CBM_PRODUCTION,
+                RoleHelper::PIC_CBM_DEVELOPMENT,
+                ...RoleHelper::COD_DESK,
+            ]),
+            403,
+            'Hanya Admin / PIC yang berwenang melakukan tindakan manajemen jadwal, status armada, atau penghapusan inspeksi.'
+        );
+    }
+
     public function saveAddPlan(): void
     {
+        $this->authorizeAcscAdmin();
         $reg = strtoupper(trim($this->addPlanReg));
         if (! $reg || ! $this->addPlanDate) {
             $this->dispatch('swal:modal', [
@@ -482,6 +517,7 @@ class AcSurveillance extends Component
 
     public function removeAircraftFromDate(string $reg, string $date): void
     {
+        $this->authorizeAcscAdmin();
         $reg = strtoupper(trim($reg));
         $d = Carbon::parse($date);
         $year = $d->year;
@@ -518,9 +554,14 @@ class AcSurveillance extends Component
 
     public function saveFleetStatus(): void
     {
+        $this->authorizeAcscAdmin();
         if (! $this->fleetStatusReg) {
             return;
         }
+
+        $this->validate([
+            'fleetStatusVal' => ['required', 'string', Rule::in(['Aktif', 'Non-Aktif', 'Grounded', 'Maintenance', 'AOG', 'Parked', 'Stored'])],
+        ]);
 
         $ac = Aircraft::where('registration', $this->fleetStatusReg)->first();
         if ($ac) {
@@ -541,6 +582,14 @@ class AcSurveillance extends Component
 
     public function deleteInspection(int $id, AcscInspectionService $inspectionService): void
     {
+        $this->authorizeAcscAdmin();
+        $insp = AcscInspection::findOrFail($id);
+        $allowedStations = CbmStation::operationalStationsForUser(auth()->user());
+        if ($allowedStations !== null) {
+            $sta = strtoupper(trim((string) $insp->sta_sector));
+            abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403);
+        }
+
         $inspectionService->deleteInspection($id);
         $this->closeDetail();
         $this->dispatch('swal:modal', [
@@ -552,6 +601,7 @@ class AcSurveillance extends Component
 
     public function resetCalendarOverrides(): void
     {
+        $this->authorizeAcscAdmin();
         $quarter = (int) ceil($this->calMonth / 3);
         AcscCalendarOverride::where('year', $this->calYear)
             ->where('quarter', $quarter)
@@ -664,8 +714,8 @@ class AcSurveillance extends Component
         AcscCalendarPlanner $calendarPlanner,
         AcscFleetService $fleetService
     ) {
-        $checklistStructure = config('acsc.checklist', []);
-        $surveyorsList = config('acsc.surveyors', ['Dila', 'Dina', 'Fajar', 'Dodi', 'Arfi', 'Iqbal', 'Deni', 'Jihan']);
+        $checklistStructure = InspectionChecklistItem::acscStructure();
+        $surveyorsList = app(MasterSettings::class)->labels('surveyor', (array) config('acsc.surveyors', []));
 
         // Data for Ringkasan
         $dashboardData = $summaryService->getDashboardData($this->year, $this->quarter);
@@ -691,7 +741,7 @@ class AcSurveillance extends Component
             ->orderByDesc('date')
             ->orderByDesc('id');
 
-        $inspectionsList = $historyQuery->paginate(15);
+        $inspectionsList = $historyQuery->paginate(1000);
 
         // Detail Inspection Data if open
         $detailData = null;
@@ -830,7 +880,7 @@ class AcSurveillance extends Component
                 ->orderByRaw("CASE WHEN status = 'Open' THEN 0 ELSE 1 END")
                 ->orderBy('date', 'desc')
                 ->orderByDesc('id')
-                ->paginate(15, ['*'], 'ictPage');
+                ->paginate(1000, ['*'], 'ictPage');
         }
 
         return view('livewire.modules.inspection.ac-surveillance', [

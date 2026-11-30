@@ -17,5 +17,23 @@ class AiecStationCapacity extends Model
         'dce_capacity',
         'gc_capacity',
         'remarks',
+        'sort_order',
+        'is_active',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'dci_capacity' => 'integer',
+            'dce_capacity' => 'integer',
+            'gc_capacity' => 'integer',
+            'sort_order' => 'integer',
+            'is_active' => 'boolean',
+        ];
+    }
+
+    public function totalDcieCapacity(): int
+    {
+        return (int) $this->dci_capacity + (int) $this->dce_capacity;
+    }
 }

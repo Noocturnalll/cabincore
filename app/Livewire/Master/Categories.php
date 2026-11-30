@@ -136,7 +136,7 @@ class Categories extends Component
                 ->orWhere('divisi', 'like', '%'.$this->search.'%')))
             ->orderBy('divisi')
             ->orderBy('kode')
-            ->paginate(15);
+            ->paginate(1000);
 
         return view('livewire.master.categories', [
             'categories' => $categories,

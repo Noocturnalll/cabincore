@@ -4,7 +4,6 @@ namespace App\Livewire\Modules\Reporting;
 
 use App\Imports\AircraftCleaningImport;
 use App\Imports\DailyReportImport;
-use App\Imports\NsrdiImport;
 use App\Models\Aircraft;
 use App\Models\AircraftCleaning;
 use App\Models\Airport;
@@ -17,6 +16,8 @@ use App\Models\WoLog;
 use App\Notifications\SystemNotification;
 use App\Services\Audit\AocResolver;
 use App\Services\Auth\RbacTierService;
+use App\Services\Dashboard\DashboardSummarySyncService;
+use App\Services\Painting\PaintingReportImporter;
 use App\Services\Reporting\ReportingStationStatusService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
@@ -68,6 +69,18 @@ class Index extends Component
     // ── Painting Manual Entry State ────────────────────────────────────
     public string $paintingAircraftRegistration = '';
 
+    public string $paintingOperator = '';
+
+    public string $paintingAcType = '';
+
+    public string $paintingAcStatus = 'RON';
+
+    public string $paintingShift = 'NIGHT';
+
+    public string $paintingTaskType = 'UNSCHEDULE';
+
+    public string $paintingDocType = 'CML';
+
     public string $paintingDocNumber = '';
 
     public string $paintingStation = '';
@@ -81,6 +94,24 @@ class Index extends Component
     public ?float $paintingManHour = null;
 
     public string $paintingDescription = '';
+
+    public string $paintingActionTaken = '';
+
+    public string $paintingStartTime = '';
+
+    public string $paintingFinishTime = '';
+
+    public string $paintingMp1 = '';
+
+    public string $paintingMp2 = '';
+
+    public string $paintingMp3 = '';
+
+    public string $paintingMp4 = '';
+
+    public string $paintingMp5 = '';
+
+    public string $paintingMp6 = '';
 
     public string $paintingRemarks = '';
 
@@ -278,6 +309,8 @@ class Index extends Component
             ]),
         };
 
+        app(DashboardSummarySyncService::class)->invalidateAll();
+
         $typeLabel = strtoupper($this->reportType);
         $this->successMessage = "Laporan CBM {$typeLabel} ({$doc} • {$reg} • {$sta}) berhasil dikirim ke Daily Report.";
         $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
@@ -295,11 +328,26 @@ class Index extends Component
         $this->validate([
             'reportDate' => 'required|date',
             'paintingAircraftRegistration' => 'required|string|max:30',
+            'paintingOperator' => 'nullable|string|max:80',
+            'paintingAcType' => 'nullable|string|max:40',
+            'paintingAcStatus' => 'nullable|string|max:30',
+            'paintingShift' => 'nullable|string|max:20',
+            'paintingTaskType' => 'nullable|string|max:30',
+            'paintingDocType' => 'nullable|string|max:30',
             'paintingDocNumber' => 'required|string|max:80',
             'paintingStation' => 'required|string|max:20',
-            'paintingJobType' => 'required|string|max:80',
-            'paintingStatus' => 'required|in:Closed,Open',
-            'paintingDescription' => 'required|string|max:1000',
+            'paintingJobType' => 'nullable|string|max:80',
+            'paintingStatus' => 'required|in:Closed,Open,CLOSED,OPEN',
+            'paintingDescription' => 'required|string|max:2000',
+            'paintingActionTaken' => 'nullable|string|max:2000',
+            'paintingStartTime' => 'nullable|string|max:16',
+            'paintingFinishTime' => 'nullable|string|max:16',
+            'paintingMp1' => 'nullable|string|max:40',
+            'paintingMp2' => 'nullable|string|max:40',
+            'paintingMp3' => 'nullable|string|max:40',
+            'paintingMp4' => 'nullable|string|max:40',
+            'paintingMp5' => 'nullable|string|max:40',
+            'paintingMp6' => 'nullable|string|max:40',
             'paintingRemarks' => 'nullable|string|max:1000',
             'paintingManPower' => 'nullable|integer|min:1|max:50',
             'paintingManHour' => 'nullable|numeric|min:0|max:500',
@@ -307,44 +355,86 @@ class Index extends Component
 
         $reg = strtoupper(trim($this->paintingAircraftRegistration));
         $doc = strtoupper(trim($this->paintingDocNumber));
-        $sta = strtoupper(trim($this->paintingStation));
+        $sta = PaintingReportImporter::normalizeStation($this->paintingStation) ?: strtoupper(trim($this->paintingStation));
         $ac = Aircraft::where('registration', $reg)->first();
-        $aoc = app(AocResolver::class)->resolve($reg, null)?->code;
+        $opResolved = PaintingReportImporter::resolveOperator(
+            $this->paintingOperator !== '' ? $this->paintingOperator : ($ac?->maskapai ?? app(AocResolver::class)->resolve($reg, null)?->code),
+            $reg
+        );
         $date = $this->reportDate;
+        $statusNormalized = strcasecmp($this->paintingStatus, 'open') === 0 ? 'Open' : 'Closed';
 
-        $descPrefix = trim($this->paintingJobType);
-        $rawDesc = trim($this->paintingDescription);
-        $fullDesc = str_contains(strtolower($rawDesc), strtolower($descPrefix))
-            ? $rawDesc
-            : "[{$descPrefix}] {$rawDesc}";
+        $mps = [
+            1 => trim($this->paintingMp1) !== '' ? trim($this->paintingMp1) : null,
+            2 => trim($this->paintingMp2) !== '' ? trim($this->paintingMp2) : null,
+            3 => trim($this->paintingMp3) !== '' ? trim($this->paintingMp3) : null,
+            4 => trim($this->paintingMp4) !== '' ? trim($this->paintingMp4) : null,
+            5 => trim($this->paintingMp5) !== '' ? trim($this->paintingMp5) : null,
+            6 => trim($this->paintingMp6) !== '' ? trim($this->paintingMp6) : null,
+        ];
+        $filledMpCount = count(array_filter($mps));
+        $effectiveMp = $filledMpCount > 0 ? $filledMpCount : ($this->paintingManPower ?: 1);
 
         NsrdiLog::create([
             'dja_id' => null,
             'report_date' => $date,
             'plan_date' => $date,
             'refresh_date' => $date,
-            'close_date' => $this->paintingStatus === 'Closed' ? $date : null,
+            'close_date' => $statusNormalized === 'Closed' ? $date : null,
             'aircraft_registration' => $reg,
             'nsrdi_number' => $doc,
             'category' => 'PAINTING',
-            'description' => $fullDesc,
+            'description' => trim($this->paintingDescription),
+            'action_taken' => trim($this->paintingActionTaken) !== '' ? trim($this->paintingActionTaken) : null,
+            'start_time' => trim($this->paintingStartTime) !== '' ? trim($this->paintingStartTime) : null,
+            'finish_time' => trim($this->paintingFinishTime) !== '' ? trim($this->paintingFinishTime) : null,
+            'mp_1' => $mps[1],
+            'mp_2' => $mps[2],
+            'mp_3' => $mps[3],
+            'mp_4' => $mps[4],
+            'mp_5' => $mps[5],
+            'mp_6' => $mps[6],
             'plan_station' => $sta,
             'act_station' => $sta,
-            'aoc' => $aoc ?? $ac?->maskapai,
-            'type' => $ac?->fleet ?? $ac?->tipe,
+            'aoc' => $opResolved['aoc'],
+            'operator_name' => $opResolved['operator_name'],
+            'type' => trim($this->paintingAcType) !== '' ? strtoupper(trim($this->paintingAcType)) : ($ac?->fleet ?? $ac?->tipe),
+            'ac_status' => trim($this->paintingAcStatus) !== '' ? strtoupper(trim($this->paintingAcStatus)) : null,
+            'shift' => trim($this->paintingShift) !== '' ? strtoupper(trim($this->paintingShift)) : null,
+            'task_type' => trim($this->paintingTaskType) !== '' ? strtoupper(trim($this->paintingTaskType)) : 'UNSCHEDULE',
+            'doc_type' => trim($this->paintingDocType) !== '' ? strtoupper(trim($this->paintingDocType)) : 'CML',
             'work_group' => 'PAINTING',
             'man_hour' => $this->paintingManHour,
-            'man_power' => $this->paintingManPower,
+            'man_power' => $effectiveMp,
             'remarks' => trim($this->paintingRemarks) !== '' ? trim($this->paintingRemarks) : null,
-            'status' => $this->paintingStatus,
+            'status' => $statusNormalized,
             'import_source' => 'reporting',
             'is_submitted' => true,
         ]);
 
-        $this->successMessage = "Laporan Painting ({$doc} • {$reg} • {$sta}) berhasil dikirim ke Daily Report Painting.";
+        app(DashboardSummarySyncService::class)->invalidateAll();
+
+        $this->successMessage = "Laporan Painting ({$doc} • {$reg} • {$sta}) berhasil dikirim ke Report Aircraft Painting.";
         $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
 
-        $this->reset(['paintingAircraftRegistration', 'paintingDocNumber', 'paintingDescription', 'paintingRemarks', 'paintingManHour']);
+        $this->reset([
+            'paintingAircraftRegistration',
+            'paintingOperator',
+            'paintingAcType',
+            'paintingDocNumber',
+            'paintingDescription',
+            'paintingActionTaken',
+            'paintingStartTime',
+            'paintingFinishTime',
+            'paintingMp1',
+            'paintingMp2',
+            'paintingMp3',
+            'paintingMp4',
+            'paintingMp5',
+            'paintingMp6',
+            'paintingRemarks',
+            'paintingManHour',
+        ]);
         $this->paintingManPower = 2;
         $this->paintingStatus = 'Closed';
     }
@@ -396,6 +486,8 @@ class Index extends Component
             'import_source' => 'reporting',
         ]);
 
+        app(DashboardSummarySyncService::class)->invalidateAll();
+
         $this->successMessage = "Laporan AIEC ({$this->aiecCleaningType} • {$reg} • {$sta}) berhasil dikirim ke Daily Report AIEC.";
         $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
 
@@ -418,6 +510,7 @@ class Index extends Component
             set_time_limit(300);
 
             Excel::import(new DailyReportImport, $this->cbmImportFile);
+            app(DashboardSummarySyncService::class)->invalidateAll();
 
             $this->cbmImportFile = null;
             $this->successMessage = 'File Excel Daily Report CBM berhasil diimport. Indikator STA diperbarui otomatis.';
@@ -428,7 +521,7 @@ class Index extends Component
         }
     }
 
-    public function importPaintingExcel(): void
+    public function importPaintingExcel(PaintingReportImporter $importer): void
     {
         RbacTierService::authorizeWrite();
         $this->errorMessage = '';
@@ -441,10 +534,17 @@ class Index extends Component
             ini_set('memory_limit', '1024M');
             set_time_limit(300);
 
-            Excel::import(new NsrdiImport('PAINTING'), $this->paintingImportFile);
+            $stats = $importer->import(
+                $this->paintingImportFile->getRealPath(),
+                $this->paintingImportFile->getClientOriginalExtension()
+            );
+            app(DashboardSummarySyncService::class)->invalidateAll();
 
             $this->paintingImportFile = null;
-            $this->successMessage = 'File Excel Painting berhasil diimport ke Daily Report Painting. Indikator STA diperbarui otomatis.';
+            $summaryText = ($stats['imported'] + $stats['updated']) > 0
+                ? " ({$stats['imported']} baru, {$stats['updated']} diperbarui)"
+                : '';
+            $this->successMessage = "File Excel Report Aircraft Painting{$summaryText} berhasil diimport. Indikator STA diperbarui otomatis.";
             $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
         } catch (\Throwable $e) {
             $this->errorMessage = 'Gagal mengimport file Painting: '.$e->getMessage();
@@ -466,6 +566,7 @@ class Index extends Component
             set_time_limit(300);
 
             Excel::import(new AircraftCleaningImport($this->aiecImportTargetSheet), $this->aiecImportFile);
+            app(DashboardSummarySyncService::class)->invalidateAll();
 
             $this->aiecImportFile = null;
             $sheetLabel = $this->aiecImportTargetSheet === 'ALL' ? 'Semua Sheet Bulanan' : $this->aiecImportTargetSheet;

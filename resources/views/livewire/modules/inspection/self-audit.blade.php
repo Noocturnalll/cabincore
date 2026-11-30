@@ -109,6 +109,17 @@
             </button>
 
             <button type="button"
+                    wire:click="setTab('summary')"
+                    class="cbm-tab {{ $activeTab === 'summary' ? 'active' : '' }}"
+                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
+                <span>Summary Finding (Cluster DE)</span>
+                <span style="background: {{ ($summaryMatrix['grand_total'] ?? 0) > 0 ? '#dc2626' : '#64748b' }}; color:#fff; font-size:0.68rem; font-weight:800; padding:0.1rem 0.45rem; border-radius:999px;">
+                    {{ number_format((int) ($summaryMatrix['grand_total'] ?? 0)) }}
+                </span>
+            </button>
+
+            <button type="button"
                     wire:click="setTab('form')"
                     class="cbm-tab {{ $activeTab === 'form' ? 'active' : '' }}"
                     style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer;">
@@ -140,10 +151,9 @@
 
                     <select wire:model.live="providerFilter" class="cbm-select-control">
                         <option value="">All Airlines (AOC)</option>
-                        <option value="JT">Lion Air (JT)</option>
-                        <option value="ID">Batik Air (ID)</option>
-                        <option value="IU">Super Air Jet (IU)</option>
-                        <option value="IW">Wings Air (IW)</option>
+                        @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
+                            <option value="{{ $aocCode }}">{{ $aocName }} ({{ $aocCode }})</option>
+                        @endforeach
                     </select>
 
                     <select wire:model.live="statusFilter" class="cbm-select-control">
@@ -415,6 +425,343 @@
         @endif
 
         {{-- ════════════════════════════════════════════════════════════════════ --}}
+        {{-- TAB SUMMARY: SUMMARY FINDING SELF AUDIT (CLUSTER DE MATRIX)           --}}
+        {{-- ════════════════════════════════════════════════════════════════════ --}}
+        @if($activeTab === 'summary')
+        @php
+            $summaryAocs = $summaryMatrix['aocs'] ?? ['JT', 'ID', 'IU', 'IW', 'OD', 'SL'];
+            $summaryRows = $summaryMatrix['rows'] ?? [];
+            $summaryColTotals = $summaryMatrix['col_totals'] ?? [];
+            $summaryGrandTotal = (int) ($summaryMatrix['grand_total'] ?? 0);
+            $summarySourceCounts = $summaryMatrix['source_counts'] ?? ['self_audit' => 0, 'pi' => 0, 'total' => 0];
+            $drillItems = collect($summaryMatrix['items'] ?? [])
+                ->filter(function ($item) use ($drillPart, $drillAoc) {
+                    if ($drillPart === '') {
+                        return false;
+                    }
+                    if ($drillPart !== '__ALL__' && ($item['part'] ?? '') !== $drillPart) {
+                        return false;
+                    }
+                    if ($drillAoc !== '' && ($item['aoc'] ?? '') !== $drillAoc) {
+                        return false;
+                    }
+                    return true;
+                })
+                ->values();
+            $monthNames = [
+                1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+                5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+                9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+            ];
+            $currentYearInt = (int) now()->year;
+            $yearOptions = range($currentYearInt + 1, $currentYearInt - 4);
+        @endphp
+
+        <div class="cbm-fade-in" style="display:flex; flex-direction:column; gap:1rem;">
+            {{-- Filter & Source Info Card --}}
+            <div style="background:var(--cbm-surface, #ffffff); border:1px solid var(--cbm-border, #e2e8f0); border-radius:12px; padding:1rem 1.15rem;">
+                <div style="display:flex; flex-wrap:wrap; align-items:flex-end; gap:0.75rem;">
+                    <div style="flex:1 1 200px;">
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Sumber Data</label>
+                        <select wire:model.live="summarySource" class="cbm-select-control" style="width:100%;">
+                            <option value="all">Semua Sumber (Self Audit + ICT PI)</option>
+                            <option value="self_audit">Form Input Self Audit</option>
+                            <option value="pi">Import Excel ICT PI</option>
+                        </select>
+                    </div>
+
+                    <div style="flex:1 1 140px;">
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Bulan</label>
+                        <select wire:model.live="summaryMonth" class="cbm-select-control" style="width:100%;">
+                            @foreach($monthNames as $mNum => $mLabel)
+                                <option value="{{ $mNum }}">{{ $mLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div style="flex:0 1 110px;">
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Tahun</label>
+                        <select wire:model.live="summaryYear" class="cbm-select-control" style="width:100%;">
+                            @foreach($yearOptions as $yOpt)
+                                <option value="{{ $yOpt }}">{{ $yOpt }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div style="flex:1 1 165px;">
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Minggu (Week)</label>
+                        <select wire:model.live="summaryWeek" class="cbm-select-control" style="width:100%;">
+                            <option value="0">Semua Minggu (Full Bulan)</option>
+                            <option value="1">Week 1 (Tgl 1–7)</option>
+                            <option value="2">Week 2 (Tgl 8–14)</option>
+                            <option value="3">Week 3 (Tgl 15–21)</option>
+                            <option value="4">Week 4 (Tgl 22–28)</option>
+                            <option value="5">Week 5 (Tgl 29–31)</option>
+                        </select>
+                    </div>
+
+                    <div style="flex:1 1 140px;">
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Station</label>
+                        <select wire:model.live="summaryStation" class="cbm-select-control" style="width:100%;">
+                            <option value="">Semua Station</option>
+                            @foreach($stationOptions as $stOpt)
+                                <option value="{{ $stOpt }}">{{ $stOpt }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div style="flex:1 1 175px;">
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Urutan Baris</label>
+                        <select wire:model.live="summarySort" class="cbm-select-control" style="width:100%;">
+                            <option value="total_desc">Terbanyak (Grand Total)</option>
+                            <option value="standard">Urutan Standar (24 Part)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.65rem; margin-top:0.85rem; padding-top:0.75rem; border-top:1px dashed var(--cbm-border, #e2e8f0); font-size:0.76rem;">
+                    <div style="color:var(--cbm-muted, #64748b);">
+                        Periode: <strong style="color:var(--cbm-text, #0f172a);">{{ $summaryMatrix['date_from'] ?? '-' }}</strong> s/d <strong style="color:var(--cbm-text, #0f172a);">{{ $summaryMatrix['date_to'] ?? '-' }}</strong>
+                        @if(($summaryMatrix['station'] ?? '') !== '')
+                            &bull; Station: <strong style="color:var(--cbm-text, #0f172a);">{{ $summaryMatrix['station'] }}</strong>
+                        @endif
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem;">
+                        <span style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(37,99,235,0.12); color:#2563eb; border:1px solid rgba(37,99,235,0.28); padding:0.2rem 0.6rem; border-radius:999px; font-weight:700;">
+                            Form Self Audit: {{ number_format((int) ($summarySourceCounts['self_audit'] ?? 0)) }}
+                        </span>
+                        <span style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(217,119,6,0.12); color:#d97706; border:1px solid rgba(217,119,6,0.28); padding:0.2rem 0.6rem; border-radius:999px; font-weight:700;">
+                            Import ICT PI: {{ number_format((int) ($summarySourceCounts['pi'] ?? 0)) }}
+                        </span>
+                        <span style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(220,38,38,0.12); color:#dc2626; border:1px solid rgba(220,38,38,0.28); padding:0.2rem 0.6rem; border-radius:999px; font-weight:800;">
+                            Grand Total: {{ number_format($summaryGrandTotal) }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Cluster DE Official Summary Matrix --}}
+            <div style="background:#05070c; border:2px solid #1e293b; border-radius:10px; overflow:hidden; box-shadow:0 12px 28px rgba(2,6,23,0.22);">
+                {{-- Top Cluster DE Header Banner --}}
+                <div style="display:flex; flex-wrap:wrap; align-items:stretch; border-bottom:2px solid #cbd5e1;">
+                    <div style="background:#c80000; color:#ffffff; min-width:210px; padding:0.7rem 1.4rem; display:flex; align-items:center; justify-content:center; font-size:0.95rem; font-weight:900; letter-spacing:0.06em; text-decoration:underline; text-underline-offset:4px;">
+                        CLUSTER DE
+                    </div>
+                    <div style="flex:1 1 320px; background:linear-gradient(90deg, #545b68 0%, #3d434f 100%); color:#ffffff; padding:0.55rem 1.25rem; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
+                        <div style="font-size:0.95rem; font-weight:800; letter-spacing:0.04em; text-transform:uppercase;">
+                            SUMMARY FINDING SELF AUDIT CABIN MAINTENANCE
+                        </div>
+                        <div style="font-size:0.84rem; font-weight:700; letter-spacing:0.05em; color:#f1f5f9; margin-top:0.1rem; text-transform:uppercase;">
+                            {{ $summaryMatrix['period_label'] ?? '' }}
+                            @if(($summaryMatrix['station'] ?? '') !== '')
+                                &mdash; {{ $summaryMatrix['station'] }}
+                            @endif
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Matrix Table --}}
+                <div style="overflow-x:auto; padding:0.55rem;">
+                    <table style="width:100%; border-collapse:collapse; font-size:0.78rem; color:#f8fafc; min-width:740px;">
+                        <thead>
+                            <tr>
+                                <th rowspan="2" style="background:#4b5d73; color:#ffffff; border:1px solid #cbd5e1; padding:0.48rem 0.75rem; text-align:center; font-weight:800; letter-spacing:0.03em; min-width:270px;">
+                                    DESCRIPTION PART
+                                </th>
+                                <th colspan="{{ count($summaryAocs) }}" style="background:#4b5d73; color:#ffffff; border:1px solid #cbd5e1; padding:0.35rem 0.5rem; text-align:center; font-weight:800; letter-spacing:0.04em;">
+                                    AOC
+                                </th>
+                                <th rowspan="2" style="background:#4b5d73; color:#ffffff; border:1px solid #cbd5e1; padding:0.48rem 0.75rem; text-align:center; font-weight:800; letter-spacing:0.03em; width:115px;">
+                                    GRAND TOTAL
+                                </th>
+                            </tr>
+                            <tr>
+                                @foreach($summaryAocs as $aocHeader)
+                                    <th style="background:#4b5d73; color:#ffffff; border:1px solid #cbd5e1; padding:0.34rem 0.5rem; text-align:center; font-weight:800; width:76px;">
+                                        {{ $aocHeader }}
+                                    </th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($summaryRows as $row)
+                                @php
+                                    $rowPart = $row['part'] ?? '';
+                                    $rowCounts = $row['counts'] ?? [];
+                                    $rowTotal = (int) ($row['total'] ?? 0);
+                                    $isRowSelected = $drillPart === $rowPart;
+                                @endphp
+                                <tr style="background: {{ $isRowSelected ? '#172554' : ($loop->odd ? '#05070c' : '#0b101b') }};">
+                                    <td style="border:1px solid #94a3b8; padding:0.34rem 0.65rem; font-weight:700; color:#f8fafc; text-align:left; white-space:nowrap;">
+                                        {{ $rowPart }}
+                                    </td>
+                                    @foreach($summaryAocs as $aocCode)
+                                        @php
+                                            $cellVal = (int) ($rowCounts[$aocCode] ?? 0);
+                                            $isCellSelected = $isRowSelected && $drillAoc === $aocCode;
+                                        @endphp
+                                        <td style="border:1px solid #94a3b8; padding:0; text-align:center;">
+                                            @if($cellVal > 0)
+                                                <button type="button"
+                                                        wire:click="selectMatrixCell('{{ e(addslashes($rowPart)) }}', '{{ e(addslashes($aocCode)) }}')"
+                                                        title="Klik untuk melihat {{ $cellVal }} temuan {{ $rowPart }} ({{ $aocCode }})"
+                                                        style="width:100%; height:100%; display:block; padding:0.34rem 0.4rem; background: {{ $isCellSelected ? '#dc2626' : 'rgba(59,130,246,0.14)' }}; color:#ffffff; font-weight:800; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
+                                                    {{ number_format($cellVal) }}
+                                                </button>
+                                            @else
+                                                <span style="display:block; padding:0.34rem 0.4rem; color:#64748b; font-variant-numeric:tabular-nums;">0</span>
+                                            @endif
+                                        </td>
+                                    @endforeach
+                                    <td style="border:1px solid #94a3b8; padding:0; text-align:center;">
+                                        @if($rowTotal > 0)
+                                            <button type="button"
+                                                    wire:click="selectMatrixCell('{{ e(addslashes($rowPart)) }}', '')"
+                                                    title="Klik untuk melihat semua {{ $rowTotal }} temuan {{ $rowPart }}"
+                                                    style="width:100%; height:100%; display:block; padding:0.34rem 0.4rem; background: {{ ($isRowSelected && $drillAoc === '') ? '#dc2626' : 'rgba(245,158,11,0.16)' }}; color:#fef08a; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
+                                                {{ number_format($rowTotal) }}
+                                            </button>
+                                        @else
+                                            <span style="display:block; padding:0.34rem 0.4rem; color:#64748b; font-weight:700; font-variant-numeric:tabular-nums;">0</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot>
+                            <tr style="background:#4b5d73; color:#ffffff; font-weight:900;">
+                                <td style="border:1px solid #cbd5e1; padding:0.44rem 0.75rem; text-align:center; letter-spacing:0.04em;">
+                                    GRAND TOTAL
+                                </td>
+                                @foreach($summaryAocs as $aocCode)
+                                    @php $colVal = (int) ($summaryColTotals[$aocCode] ?? 0); @endphp
+                                    <td style="border:1px solid #cbd5e1; padding:0; text-align:center;">
+                                        @if($colVal > 0)
+                                            <button type="button"
+                                                    wire:click="selectMatrixCell('__ALL__', '{{ e(addslashes($aocCode)) }}')"
+                                                    title="Klik untuk melihat {{ $colVal }} temuan AOC {{ $aocCode }}"
+                                                    style="width:100%; display:block; padding:0.44rem 0.4rem; background: {{ ($drillPart === '__ALL__' && $drillAoc === $aocCode) ? '#dc2626' : 'transparent' }}; color:#ffffff; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
+                                                {{ number_format($colVal) }}
+                                            </button>
+                                        @else
+                                            <span style="display:block; padding:0.44rem 0.4rem; font-variant-numeric:tabular-nums;">0</span>
+                                        @endif
+                                    </td>
+                                @endforeach
+                                <td style="border:1px solid #cbd5e1; padding:0; text-align:center;">
+                                    @if($summaryGrandTotal > 0)
+                                        <button type="button"
+                                                wire:click="selectMatrixCell('__ALL__', '')"
+                                                title="Klik untuk melihat semua {{ $summaryGrandTotal }} temuan"
+                                                style="width:100%; display:block; padding:0.44rem 0.4rem; background: {{ ($drillPart === '__ALL__' && $drillAoc === '') ? '#dc2626' : 'transparent' }}; color:#fef08a; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
+                                            {{ number_format($summaryGrandTotal) }}
+                                        </button>
+                                    @else
+                                        <span style="display:block; padding:0.44rem 0.4rem; font-variant-numeric:tabular-nums;">0</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <div style="padding:0.45rem 0.85rem 0.65rem; font-size:0.72rem; color:#94a3b8; display:flex; flex-wrap:wrap; justify-content:space-between; gap:0.5rem;">
+                    <span>Klik angka pada sel tabel atau kolom GRAND TOTAL untuk melihat rincian temuan sumbernya.</span>
+                    <span>Sumber aktif: <strong style="color:#e2e8f0;">{{ strtoupper($summaryMatrix['source'] ?? 'all') }}</strong></span>
+                </div>
+            </div>
+
+            {{-- Interactive Drill-Down Panel --}}
+            @if($drillPart !== '')
+            <div style="background:var(--cbm-surface, #ffffff); border:1px solid var(--cbm-border, #e2e8f0); border-radius:12px; overflow:hidden;">
+                <div style="padding:0.85rem 1.15rem; background:rgba(15,23,42,0.04); border-bottom:1px solid var(--cbm-border, #e2e8f0); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem;">
+                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem;">
+                        <span style="font-size:0.88rem; font-weight:800; color:var(--cbm-text, #0f172a);">
+                            Rincian Temuan: {{ $drillPart === '__ALL__' ? 'SEMUA KATEGORI PART' : $drillPart }}
+                        </span>
+                        @if($drillAoc !== '')
+                            <span style="background:#1e40af; color:#ffffff; font-size:0.72rem; font-weight:800; padding:0.15rem 0.55rem; border-radius:999px;">
+                                AOC: {{ $drillAoc }}
+                            </span>
+                        @endif
+                        <span style="background:#dc2626; color:#ffffff; font-size:0.72rem; font-weight:800; padding:0.15rem 0.55rem; border-radius:999px;">
+                            {{ number_format($drillItems->count()) }} Temuan
+                        </span>
+                    </div>
+
+                    <button type="button"
+                            wire:click="clearMatrixDrill"
+                            style="background:transparent; border:1px solid var(--cbm-border, #cbd5e1); color:var(--cbm-text, #0f172a); font-size:0.76rem; font-weight:700; padding:0.3rem 0.75rem; border-radius:8px; cursor:pointer;">
+                        Tutup / Reset
+                    </button>
+                </div>
+
+                @if($drillItems->isEmpty())
+                    <div style="padding:1.5rem; text-align:center; color:var(--cbm-muted, #64748b); font-size:0.82rem;">
+                        Tidak ada detail temuan untuk filter yang dipilih.
+                    </div>
+                @else
+                    <div style="overflow-x:auto;">
+                        <table style="width:100%; border-collapse:collapse; font-size:0.78rem;">
+                            <thead>
+                                <tr style="background:rgba(100,116,139,0.08); text-align:left; color:var(--cbm-muted, #475569); border-bottom:1px solid var(--cbm-border, #e2e8f0);">
+                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Sumber</th>
+                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Tanggal</th>
+                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">No. Finding / Doc</th>
+                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">AOC / Reg</th>
+                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Station</th>
+                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Kategori Part</th>
+                                    <th style="padding:0.55rem 0.75rem;">Deskripsi Temuan</th>
+                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($drillItems as $dItem)
+                                    <tr style="border-bottom:1px solid var(--cbm-border, #e2e8f0);">
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap;">
+                                            <span style="display:inline-block; padding:0.15rem 0.5rem; border-radius:999px; font-size:0.7rem; font-weight:700; background: {{ ($dItem['source_key'] ?? '') === 'self_audit' ? 'rgba(37,99,235,0.12)' : 'rgba(217,119,6,0.12)' }}; color: {{ ($dItem['source_key'] ?? '') === 'self_audit' ? '#2563eb' : '#d97706' }};">
+                                                {{ $dItem['source_label'] ?? '-' }}
+                                            </span>
+                                        </td>
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; color:var(--cbm-text, #0f172a);">
+                                            {{ $dItem['date'] ?? '-' }}
+                                        </td>
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; color:var(--cbm-text, #0f172a);">
+                                            <div style="font-weight:700;">{{ $dItem['no_finding'] ?? '-' }}</div>
+                                            @if(!empty($dItem['no_doc']))
+                                                <div style="font-size:0.7rem; color:var(--cbm-muted, #64748b);">{{ $dItem['no_doc'] }}</div>
+                                            @endif
+                                        </td>
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap;">
+                                            <span style="font-weight:800; color:#2563eb;">{{ $dItem['aoc'] ?? '-' }}</span>
+                                            <span style="color:var(--cbm-muted, #64748b);">/</span>
+                                            <span style="font-weight:700; color:var(--cbm-text, #0f172a);">{{ $dItem['ac_reg'] ?? '-' }}</span>
+                                        </td>
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; color:var(--cbm-text, #0f172a);">
+                                            {{ $dItem['station'] ?: '-' }}
+                                        </td>
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; font-weight:700; color:var(--cbm-text, #0f172a);">
+                                            {{ $dItem['part'] ?? '-' }}
+                                        </td>
+                                        <td style="padding:0.55rem 0.75rem; color:var(--cbm-text, #0f172a); min-width:240px;">
+                                            {{ $dItem['description'] ?? '-' }}
+                                        </td>
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap;">
+                                            <span style="font-weight:700; color:var(--cbm-text, #0f172a);">{{ $dItem['status'] ?: 'OPEN' }}</span>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
+            @endif
+        </div>
+        @endif
+
+        {{-- ════════════════════════════════════════════════════════════════════ --}}
         {{-- TAB 3: FORM INPUT SELF AUDIT                                          --}}
         {{-- ════════════════════════════════════════════════════════════════════ --}}
         @if($activeTab === 'form')
@@ -481,10 +828,9 @@
                         <div>
                             <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">6. Provider (AOC) *</label>
                             <select wire:model="f_provider" class="cbm-select-control" style="width:100%;">
-                                <option value="JT">Lion Air (JT)</option>
-                                <option value="ID">Batik Air (ID)</option>
-                                <option value="IU">Super Air Jet (IU)</option>
-                                <option value="IW">Wings Air (IW)</option>
+                                @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
+                                    <option value="{{ $aocCode }}">{{ $aocName }} ({{ $aocCode }})</option>
+                                @endforeach
                             </select>
                         </div>
 
@@ -694,6 +1040,16 @@
                                                        placeholder="e.g. Diperbaiki di tempat / Dibuat CML"
                                                        class="cbm-input-control"
                                                        style="width:100%;">
+                                            </div>
+
+                                            <div>
+                                                <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Kategori Part (Cluster DE)</label>
+                                                <select wire:model="defectsData.{{ $itemKey }}.{{ $defectIndex }}.part_category" class="cbm-select-control" style="width:100%;">
+                                                    <option value="">Otomatis dari Deskripsi</option>
+                                                    @foreach(($partCategories ?? []) as $partOpt)
+                                                        <option value="{{ $partOpt }}">{{ $partOpt }}</option>
+                                                    @endforeach
+                                                </select>
                                             </div>
 
                                             <div>

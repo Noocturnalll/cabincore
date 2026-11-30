@@ -257,6 +257,7 @@
                 </svg>
                 Cetak / Simpan PDF
             </button>
+            <a href="{{ route('reports.template.download', ['type' => 'executive-action']) }}" class="btn-print" style="background:#059669;text-decoration:none;">Template Action Taken (Excel)</a>
             <a href="{{ route('reports.executive') }}" class="btn-close">Kembali ke Web</a>
         </div>
     </div>
@@ -297,9 +298,9 @@
                 </div>
             </div>
 
-            {{-- Pilar 2: Painting --}}
+            {{-- Pilar 2: Painting (KORHUB 7) --}}
             <div class="stat-card">
-                <div class="stat-title">2. Aircraft Painting</div>
+                <div class="stat-title">2. Aircraft Painting (KORHUB 7)</div>
                 <div class="stat-value">{{ number_format($report['kpis']['painting']['total']) }} <span style="font-size:12px;font-weight:600;">Job</span></div>
                 <div class="stat-sub">
                     Planned (DJA): <strong>{{ $report['kpis']['painting']['planned'] }}</strong> &bull; Unplanned: <strong>{{ $report['kpis']['painting']['unplanned'] }}</strong>
@@ -322,13 +323,47 @@
             </div>
         </div>
 
+        {{-- Matriks Rekapitulasi per Korhub (KORHUB 1–7, Painting masuk KORHUB 7) --}}
+        @if(! empty($report['matrices']['korhub_summary']))
+            <div class="section-header">Matriks Rekapitulasi per Wilayah Korhub (KORHUB 1&ndash;7 &bull; Painting di KORHUB 7)</div>
+            <table class="pdf-table">
+                <thead>
+                    <tr>
+                        <th style="width:35px;" class="text-center">No</th>
+                        <th>Wilayah Korhub</th>
+                        <th class="text-center">CBM (Cl/Tot)</th>
+                        <th class="text-center">Painting (Cl/Tot)</th>
+                        <th class="text-center">Total Job</th>
+                        <th class="text-center">Closed</th>
+                        <th class="text-center">Open</th>
+                        <th class="text-center">Closure Rate</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($report['matrices']['korhub_summary'] as $khRow)
+                        <tr>
+                            <td class="text-center">{{ $loop->iteration }}</td>
+                            <td class="font-bold">{{ $khRow['korhub'] }}</td>
+                            <td class="text-center">{{ $khRow['cbm_closed'] }} / {{ $khRow['cbm_total'] }}</td>
+                            <td class="text-center">{{ $khRow['painting_total'] > 0 ? $khRow['painting_closed'].' / '.$khRow['painting_total'] : '-' }}</td>
+                            <td class="text-center font-bold" style="color:#2563eb;">{{ $khRow['total'] }}</td>
+                            <td class="text-center font-bold" style="color:#16a34a;">{{ $khRow['closed'] }}</td>
+                            <td class="text-center" style="{{ $khRow['open'] > 0 ? 'color:#dc2626;font-weight:700;' : '' }}">{{ $khRow['open'] }}</td>
+                            <td class="text-center font-bold">{{ $khRow['rate'] }}%</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endif
+
         {{-- Matriks Station --}}
         <div class="section-header">Matriks Hasil Produksi per Station Kerja</div>
         <table class="pdf-table">
             <thead>
                 <tr>
                     <th style="width:35px;" class="text-center">No</th>
-                    <th style="width:70px;">Station</th>
+                    <th style="width:65px;">Station</th>
+                    <th style="width:85px;">Korhub</th>
                     <th class="text-center">NSRDI (Cl/Tot)</th>
                     <th class="text-center">WO (Cl/Tot)</th>
                     <th class="text-center">DMI (Cl/Tot)</th>
@@ -344,6 +379,7 @@
                     <tr>
                         <td class="text-center">{{ $loop->iteration }}</td>
                         <td class="font-bold">{{ $m['station'] }}</td>
+                        <td class="font-bold" style="color:#475569;">{{ $m['korhub'] ?? '-' }}</td>
                         <td class="text-center">{{ $m['nsrdi_closed'] }} / {{ $m['nsrdi'] }}</td>
                         <td class="text-center">{{ $m['wo_closed'] }} / {{ $m['wo'] }}</td>
                         <td class="text-center">{{ $m['dmi_closed'] }} / {{ $m['dmi'] }}</td>
@@ -355,55 +391,136 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="10" class="text-center" style="padding:10px;color:#64748b;">Tidak ada data operasional pada periode yang dipilih.</td>
+                        <td colspan="11" class="text-center" style="padding:10px;color:#64748b;">Tidak ada data operasional pada periode yang dipilih.</td>
                     </tr>
                 @endforelse
             </tbody>
         </table>
 
         {{-- Analisis Pareto & Top Issues --}}
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
-            <div>
-                <div class="section-header">Top Kategori Defect Temuan Cabin</div>
-                <table class="pdf-table">
-                    <thead>
+        <div style="margin-bottom:14px;">
+            <div class="section-header">Top 15 Defect Temuan Cabin &amp; Exterior per AOC</div>
+            <table class="pdf-table">
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width:26px;">#</th>
+                        <th>Defect / Component</th>
+                        <th class="text-center" style="width:52px;">Total</th>
+                        <th class="text-center" style="width:36px;">JT</th>
+                        <th class="text-center" style="width:36px;">ID</th>
+                        <th class="text-center" style="width:36px;">IU</th>
+                        <th class="text-center" style="width:36px;">IW</th>
+                        <th class="text-center" style="width:36px;">OD</th>
+                        <th class="text-center" style="width:36px;">SL</th>
+                        <th style="width:130px;">Top Station</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse(array_slice($report['pareto']['top_defects'], 0, 15) as $idx => $def)
+                        @php $m = $def['aoc_matrix'] ?? []; @endphp
                         <tr>
-                            <th>Category / System</th>
-                            <th class="text-center" style="width:70px;">Kasus</th>
-                            <th class="text-center" style="width:70px;">Persentase</th>
+                            <td class="text-center font-bold">{{ $def['rank'] ?? ($idx + 1) }}</td>
+                            <td class="font-bold">{{ $def['name'] }}</td>
+                            <td class="text-center font-bold">{{ $def['count'] }} <span style="font-size:9px;color:#64748b;">({{ $def['percentage'] }}%)</span></td>
+                            <td class="text-center">{{ ($m['JT'] ?? 0) ?: '-' }}</td>
+                            <td class="text-center">{{ ($m['ID'] ?? 0) ?: '-' }}</td>
+                            <td class="text-center">{{ ($m['IU'] ?? 0) ?: '-' }}</td>
+                            <td class="text-center">{{ ($m['IW'] ?? 0) ?: '-' }}</td>
+                            <td class="text-center">{{ ($m['OD'] ?? 0) ?: '-' }}</td>
+                            <td class="text-center">{{ ($m['SL'] ?? 0) ?: '-' }}</td>
+                            <td style="font-size:9.5px;">
+                                @if(! empty($def['top_stations']))
+                                    @foreach(array_slice($def['top_stations'], 0, 3, true) as $staCode => $staCnt)
+                                        {{ $staCode }}({{ $staCnt }})@if(! $loop->last), @endif
+                                    @endforeach
+                                @else
+                                    -
+                                @endif
+                            </td>
                         </tr>
-                    </thead>
-                    <tbody>
-                        @forelse(array_slice($report['pareto']['top_defects'], 0, 5) as $def)
-                            <tr>
-                                <td>{{ $def['name'] }}</td>
-                                <td class="text-center font-bold">{{ $def['count'] }}</td>
-                                <td class="text-center">{{ $def['percentage'] }}%</td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="3" class="text-center" style="color:#64748b;">N/A</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
+                    @empty
+                        <tr><td colspan="10" class="text-center" style="color:#64748b;">N/A</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
 
+        @if(! empty($report['pareto']['top_defects_aoc']['areas']))
+        <div style="margin-bottom:14px;">
+            <div class="section-header">Distribusi Defect per Bagian / Area Pesawat per AOC</div>
+            <table class="pdf-table">
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width:26px;">#</th>
+                        <th>Bagian / Area Pesawat</th>
+                        <th class="text-center" style="width:52px;">Total</th>
+                        <th class="text-center" style="width:36px;">JT</th>
+                        <th class="text-center" style="width:36px;">ID</th>
+                        <th class="text-center" style="width:36px;">IU</th>
+                        <th class="text-center" style="width:36px;">IW</th>
+                        <th class="text-center" style="width:36px;">OD</th>
+                        <th class="text-center" style="width:36px;">SL</th>
+                        <th style="width:155px;">Defect Dominan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($report['pareto']['top_defects_aoc']['areas'] as $aIdx => $area)
+                        @php $am = $area['aoc_matrix'] ?? []; @endphp
+                        <tr>
+                            <td class="text-center font-bold">{{ $area['rank'] ?? ($aIdx + 1) }}</td>
+                            <td class="font-bold">{{ $area['area'] }}</td>
+                            <td class="text-center font-bold">{{ $area['count'] }} <span style="font-size:9px;color:#64748b;">({{ $area['pct'] }}%)</span></td>
+                            <td class="text-center">{{ ($am['JT'] ?? 0) ?: '-' }}</td>
+                            <td class="text-center">{{ ($am['ID'] ?? 0) ?: '-' }}</td>
+                            <td class="text-center">{{ ($am['IU'] ?? 0) ?: '-' }}</td>
+                            <td class="text-center">{{ ($am['IW'] ?? 0) ?: '-' }}</td>
+                            <td class="text-center">{{ ($am['OD'] ?? 0) ?: '-' }}</td>
+                            <td class="text-center">{{ ($am['SL'] ?? 0) ?: '-' }}</td>
+                            <td style="font-size:9px;">
+                                @foreach(array_slice($area['top_defects'] ?? [], 0, 2, true) as $subName => $subCnt)
+                                    {{ $subName }}({{ $subCnt }})@if(! $loop->last), @endif
+                                @endforeach
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        @endif
+
+        <div style="display:grid;grid-template-columns:1fr;gap:14px;">
             <div>
-                <div class="section-header">Top 5 Kendala Status Task Open</div>
+                <div class="section-header">Top 5 Kendala Status Task Open &amp; Action Taken (Follow-Up Plan)</div>
                 <table class="pdf-table">
                     <thead>
                         <tr>
-                            <th>Alasan / Kode Kendala</th>
+                            <th style="width:200px;">Alasan / Kode Kendala</th>
                             <th class="text-center" style="width:70px;">Kasus</th>
+                            <th>Action Taken / Rencana Tindak Lanjut</th>
+                            <th style="width:120px;">PIC / Korhub</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse(array_slice($report['pareto']['top_reasons_open'], 0, 5) as $rea)
+                            @php
+                                $rUpper = strtoupper((string) ($rea['reason'] ?? ''));
+                                $actionPlan = match (true) {
+                                    str_contains($rUpper, 'NS') || str_contains($rUpper, 'SPARE') || str_contains($rUpper, 'PART') => 'Eskalasi permintaan material ke Logistik & cek substitusi PN sesuai AMM.',
+                                    str_contains($rUpper, 'GT') || str_contains($rUpper, 'GROUND') || str_contains($rUpper, 'TRANSIT') => 'Koordinasi slot RON bersama Planner & optimasi pengerjaan saat night stop.',
+                                    str_contains($rUpper, 'MP') || str_contains($rUpper, 'MANPOWER') => 'Realokasi teknisi lintas shift / bantuan tim Korhub terkait.',
+                                    str_contains($rUpper, 'CURING') || str_contains($rUpper, 'PAINT') => 'Penjadwalan ulang slot hangar/RON bersama tim Aircraft Painting (KORHUB 7).',
+                                    default => 'Tindak lanjut closing harian oleh PIC Station & monitoring Korhub.',
+                                };
+                                $picOwner = (str_contains($rUpper, 'CURING') || str_contains($rUpper, 'PAINT')) ? 'KORHUB 7 (Painting)' : 'PIC KORHUB 1–7';
+                            @endphp
                             <tr>
                                 <td class="font-bold">{{ $rea['reason'] }}</td>
                                 <td class="text-center font-bold" style="color:#dc2626;">{{ $rea['count'] }} job</td>
+                                <td>{{ $actionPlan }}</td>
+                                <td class="font-bold" style="color:#334155;">{{ $picOwner }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="2" class="text-center" style="color:#16a34a;font-weight:600;">Semua task berstatus Closed ✓</td></tr>
+                            <tr><td colspan="4" class="text-center" style="color:#16a34a;font-weight:600;">Semua task berstatus Closed ✓ &mdash; Action Taken: Pertahankan standar closing &amp; audit 5R.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

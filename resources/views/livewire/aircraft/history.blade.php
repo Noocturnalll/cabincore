@@ -471,14 +471,14 @@
             color: rgba(59, 130, 246, 0.78);
             text-transform: uppercase;
         }
-        .ach-wing-root-port {
+        .ach-wing-root-starboard {
             top: -32px;
             height: 36px;
             border-bottom: none;
             border-radius: 26px 8px 0 0;
             transform: skewX(24deg);
         }
-        .ach-wing-root-starboard {
+        .ach-wing-root-port {
             bottom: -32px;
             height: 36px;
             border-top: none;
@@ -505,13 +505,13 @@
             letter-spacing: 0.06em;
             color: rgba(59, 130, 246, 0.68);
         }
-        .ach-tail-stab-port {
+        .ach-tail-stab-starboard {
             top: -22px;
             border-bottom: none;
             border-radius: 16px 6px 0 0;
             transform: skewX(28deg);
         }
-        .ach-tail-stab-starboard {
+        .ach-tail-stab-port {
             bottom: -22px;
             border-top: none;
             border-radius: 0 0 6px 16px;
@@ -806,7 +806,8 @@
             transition: all .16s ease;
             margin-bottom: 0.45rem;
         }
-        .ach-window-strip-rh {
+        .ach-window-strip-rh,
+        .ach-window-strip-bottom {
             margin-bottom: 0;
             margin-top: 0.45rem;
         }
@@ -1188,10 +1189,47 @@
         }
         .ach-ext-svg-zone {
             cursor: pointer;
-            transition: opacity .15s ease, fill .15s ease, stroke .15s ease;
+            transition: opacity .15s ease, fill .15s ease, stroke .15s ease, filter .15s ease;
         }
         .ach-ext-svg-zone:hover {
-            opacity: 0.85;
+            filter: brightness(1.12);
+        }
+        .ach-ext-svg-label {
+            pointer-events: none;
+            user-select: none;
+            fill: var(--cbm-text);
+        }
+        .ach-ext-svg-sub {
+            pointer-events: none;
+            user-select: none;
+            fill: var(--cbm-text-muted);
+        }
+        .ach-ext-svg-decor {
+            pointer-events: none;
+        }
+        .ach-ext-view-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.2rem;
+            padding: 0.2rem;
+            border-radius: 999px;
+            background: var(--cbm-bg-subtle);
+            border: 1px solid var(--cbm-card-border);
+        }
+        .ach-ext-view-btn {
+            border: none;
+            border-radius: 999px;
+            padding: 0.24rem 0.65rem;
+            font-size: 0.68rem;
+            font-weight: 700;
+            cursor: pointer;
+            background: transparent;
+            color: var(--cbm-text-muted);
+            transition: all .15s ease;
+        }
+        .ach-ext-view-btn.is-active {
+            background: var(--cbm-blue);
+            color: #ffffff;
         }
     </style>
 
@@ -1317,11 +1355,199 @@
         </div>
         </div>
     @elseif($viewMode === 'detail')
-        <div wire:key="ach-view-detail-{{ $selectedReg }}">
         @php
             $acType = $selectedAircraft?->tipe ?: ($selectedAircraft?->type_raw ?: ($acscSummary?->type ?: '-'));
             $acOperator = $selectedAircraft?->maskapai ?: ($acscSummary?->operator ?: 'LION GROUP');
+            $initialKind = $detailSeat !== '' ? 'seat' : ($detailZone !== '' ? 'zone' : ($detailExteriorArea !== '' ? 'ext_area' : ($detailExteriorGroup !== '' ? 'ext_group' : '')));
+            $initialKey = $detailSeat !== '' ? $detailSeat : ($detailZone !== '' ? $detailZone : ($detailExteriorArea !== '' ? $detailExteriorArea : $detailExteriorGroup));
+            $initialLabel = $detailSeat !== '' ? 'Kursi ' . $detailSeat : ($detailZone !== '' ? strtoupper(str_replace('_', ' ', $detailZone)) : ($detailExteriorArea !== '' ? strtoupper(str_replace('_', ' ', $detailExteriorArea)) : ($detailExteriorGroup !== '' ? strtoupper(str_replace('_', ' ', $detailExteriorGroup)) : '')));
+            $initialBpTab = ($detailExteriorArea !== '' || $detailExteriorGroup !== '') ? 'exterior' : 'both';
         @endphp
+        <div
+            wire:key="ach-view-detail-{{ $selectedReg }}-{{ $periodDays }}"
+            data-ach-records="{{ base64_encode(json_encode($allDetailRecordsForClient ?? [], JSON_UNESCAPED_UNICODE)) }}"
+            x-data="{
+                viewMode: @js($cabinViewMode),
+                blueprintTab: @js($initialBpTab),
+                selectedKind: @js($initialKind),
+                selectedKey: @js($initialKey),
+                selectedCarpetPn: '',
+                selectedLabel: @js($initialLabel),
+                panelFilter: 'all',
+                records: [],
+                init() {
+                    try {
+                        const raw = this.$el.dataset.achRecords || '';
+                        if (raw) {
+                            const bytes = Uint8Array.from(atob(raw), c => c.charCodeAt(0));
+                            this.records = JSON.parse(new TextDecoder().decode(bytes)) || [];
+                        }
+                    } catch (e) {
+                        this.records = [];
+                    }
+                },
+                pickSeat(seatId, label) {
+                    const key = String(seatId || '').toUpperCase().trim();
+                    if (this.selectedKind === 'seat' && this.selectedKey === key) {
+                        this.clearPicked();
+                        return;
+                    }
+                    this.selectedKind = 'seat';
+                    this.selectedKey = key;
+                    this.selectedLabel = label || ('Kursi ' + key);
+                    this.panelFilter = 'all';
+                    this.$nextTick(() => {
+                        const el = document.getElementById('ach-inspector-cabin');
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    });
+                },
+                pickZone(zoneKey, label) {
+                    const key = String(zoneKey || '').trim();
+                    if (this.selectedKind === 'zone' && this.selectedKey === key) {
+                        this.clearPicked();
+                        return;
+                    }
+                    this.selectedKind = 'zone';
+                    this.selectedKey = key;
+                    this.selectedLabel = label || key.toUpperCase().replace(/_/g, ' ');
+                    this.panelFilter = 'all';
+                    this.$nextTick(() => {
+                        const el = document.getElementById('ach-inspector-cabin');
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    });
+                },
+                pickExtArea(areaKey, label) {
+                    const key = String(areaKey || '').trim();
+                    if (this.selectedKind === 'ext_area' && this.selectedKey === key) {
+                        this.clearPicked();
+                        return;
+                    }
+                    this.selectedKind = 'ext_area';
+                    this.selectedKey = key;
+                    this.selectedLabel = label || key.toUpperCase().replace(/_/g, ' ');
+                    this.panelFilter = 'all';
+                    this.$nextTick(() => {
+                        const el = document.getElementById('ach-inspector-exterior');
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    });
+                },
+                pickExtGroup(groupKey, label) {
+                    const key = String(groupKey || '').trim();
+                    if (this.selectedKind === 'ext_group' && this.selectedKey === key) {
+                        this.clearPicked();
+                        return;
+                    }
+                    this.selectedKind = 'ext_group';
+                    this.selectedKey = key;
+                    this.selectedLabel = label || key.toUpperCase().replace(/_/g, ' ');
+                    this.panelFilter = 'all';
+                    this.$nextTick(() => {
+                        const el = document.getElementById('ach-inspector-exterior');
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    });
+                },
+                pickCarpetPanel(code, pn, label) {
+                    const key = String(code || '').trim().toUpperCase();
+                    if (this.selectedKind === 'carpet' && this.selectedKey === key) {
+                        this.clearPicked();
+                        return;
+                    }
+                    this.selectedKind = 'carpet';
+                    this.selectedKey = key;
+                    this.selectedCarpetPn = String(pn || '').trim().toUpperCase();
+                    this.selectedLabel = label || ('Karpet Panel ' + key);
+                    this.panelFilter = 'all';
+                    this.$nextTick(() => {
+                        const el = document.getElementById('ach-inspector-carpet');
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    });
+                },
+                clearPicked() {
+                    this.selectedKind = '';
+                    this.selectedKey = '';
+                    this.selectedCarpetPn = '';
+                    this.selectedLabel = '';
+                    this.panelFilter = 'all';
+                },
+                matchesLocation(r) {
+                    if (!this.selectedKind || !this.selectedKey) return false;
+                    const k = this.selectedKey;
+                    if (this.selectedKind === 'seat') {
+                        return String(r.seat_no || '').toUpperCase() === k;
+                    }
+                    if (this.selectedKind === 'carpet') {
+                        const cz = String(r.cabin_zone || '').toLowerCase();
+                        const cmp = String(r.cabin_component || '').toLowerCase();
+                        const text = (String(r.description || '') + ' ' + String(r.area || '') + ' ' + String(r.part_number || '') + ' ' + String(r.remarks || '')).toUpperCase();
+                        const isCarpet = cz === 'carpet' || cmp.startsWith('carpet') || text.includes('CARPET') || text.includes('KARPET');
+                        if (!isCarpet) return false;
+                        if (this.selectedCarpetPn && text.includes(this.selectedCarpetPn)) return true;
+                        const parts = k.split('/').filter(Boolean);
+                        for (const tok of parts) {
+                            if (cmp === 'carpet_' + tok.toLowerCase()) return true;
+                            const rx = new RegExp('\\b' + tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b');
+                            if (rx.test(text)) return true;
+                        }
+                        return false;
+                    }
+                    if (this.selectedKind === 'ext_area') {
+                        return (r.exterior_area || '') === k;
+                    }
+                    if (this.selectedKind === 'ext_group') {
+                        return (r.exterior_group || '') === k;
+                    }
+                    if (this.selectedKind === 'zone') {
+                        const z = k;
+                        const cz = r.cabin_zone || '';
+                        const cmp = r.cabin_component || '';
+                        const row = Number(r.seat_row || 0);
+                        if (z === 'carpet') {
+                            const txt = (String(r.description || '') + ' ' + String(r.area || '')).toUpperCase();
+                            return cz === 'carpet' || cmp.startsWith('carpet') || txt.includes('CARPET') || txt.includes('KARPET');
+                        }
+                        if (z === 'business') return cz === 'business' || (row >= 1 && row <= 3) || cmp === 'business';
+                        if (z === 'zone_a') return cz === 'zone_a' || cz === 'business' || (row >= 1 && row <= 10);
+                        if (z === 'zone_b') return cz === 'zone_b' || (row >= 11 && row <= 20);
+                        if (z === 'zone_c') return cz === 'zone_c' || (row >= 21 && row <= 56);
+                        if (z === 'lighting') return cz === 'lighting' || cmp.includes('light');
+                        if (z === 'window_light_lh') return cmp === 'window_light_lh' || cmp === 'window_light';
+                        if (z === 'window_light_rh') return cmp === 'window_light_rh' || cmp === 'window_light';
+                        if (z === 'ceiling_light') return cmp === 'ceiling_light';
+                        if (z === 'entry_light_fwd') return cmp === 'entry_light_fwd' || cmp.includes('entry_light');
+                        if (z === 'entry_light_aft') return cmp === 'entry_light_aft' || cmp.includes('entry_light');
+                        if (z === 'emergency') return cz === 'emergency' || ['pob', 'pob_fwd', 'pob_aft', 'fak', 'fak_fwd', 'fak_aft', 'emergency_gear'].includes(cmp);
+                        if (z === 'fak') return ['fak', 'fak_fwd', 'fak_aft'].includes(cmp);
+                        if (z === 'pob') return ['pob', 'pob_fwd', 'pob_aft'].includes(cmp);
+                        if (z === 'curtain' || z === 'curtain_divider' || z === 'curtain_fwd' || z === 'curtain_aft') return cz === 'curtain' || cmp.includes('curtain');
+                        if (z === 'lav_a') return cmp === 'lav_a' || cz === 'fwd_lav';
+                        if (z === 'lav_b') return cmp === 'lav_b' || cz === 'aft_lav';
+                        if (z === 'lav_c') return cmp === 'lav_c' || cz === 'aft_lav';
+                        if (z === 'aft_lav') return ['lav_b', 'lav_c', 'aft_lav', 'lavatory'].includes(cmp) || cz === 'aft_lav';
+                        if (z === 'jumpseat') return ['fa1', 'fa2', 'fa3', 'fa4', 'jumpseat'].includes(cmp) || cz === 'jumpseat';
+                        if (z === 'mid_lav') return cz === 'mid_lav' || cmp.includes('mid_lav');
+                        if (z === 'mid_exit') return cz === 'mid_exit' || cmp === 'mid_exit';
+                        if (z === 'fwd_cargo') return cz === 'fwd_cargo' || cmp === 'fwd_cargo';
+                        return cz === z || cmp === z;
+                    }
+                    return false;
+                },
+                get matchedAll() {
+                    if (!this.selectedKind || !this.selectedKey) return [];
+                    return this.records.filter(r => this.matchesLocation(r));
+                },
+                get matchedOpenCount() {
+                    return this.matchedAll.filter(r => r.state === 'open').length;
+                },
+                get matchedClosedCount() {
+                    return this.matchedAll.filter(r => r.state !== 'open').length;
+                },
+                get filteredMatched() {
+                    if (this.panelFilter === 'open') return this.matchedAll.filter(r => r.state === 'open');
+                    if (this.panelFilter === 'closed') return this.matchedAll.filter(r => r.state !== 'open');
+                    return this.matchedAll;
+                }
+            }"
+        >
 
         {{-- Detail Header + Executive Cabin Health Gauge (Fitur 1) --}}
         <div style="margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1.25rem; padding: 1.25rem 1.5rem;">
@@ -1369,22 +1595,25 @@
                     <div style="display: inline-flex; align-items: center; gap: 0.2rem; background: var(--cbm-bg-subtle); border: 1px solid var(--cbm-card-border); border-radius: 999px; padding: 0.2rem;">
                         <button
                             type="button"
-                            wire:click="setCabinViewMode('all')"
-                            style="border: none; border-radius: 999px; padding: 0.28rem 0.65rem; font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: all .16s ease; {{ $cabinViewMode === 'all' ? 'background: var(--cbm-blue); color: #fff;' : 'background: transparent; color: var(--cbm-text-muted);' }}"
+                            @click="viewMode = 'all'"
+                            :style="{ background: viewMode === 'all' ? 'var(--cbm-blue, #355BF5)' : 'transparent', color: viewMode === 'all' ? '#fff' : 'var(--cbm-text-muted)' }"
+                            style="border: none; border-radius: 999px; padding: 0.28rem 0.65rem; font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: all .16s ease;"
                         >
                             Blueprint + Tabel
                         </button>
                         <button
                             type="button"
-                            wire:click="setCabinViewMode('blueprint')"
-                            style="border: none; border-radius: 999px; padding: 0.28rem 0.65rem; font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: all .16s ease; {{ $cabinViewMode === 'blueprint' ? 'background: var(--cbm-blue); color: #fff;' : 'background: transparent; color: var(--cbm-text-muted);' }}"
+                            @click="viewMode = 'blueprint'"
+                            :style="{ background: viewMode === 'blueprint' ? 'var(--cbm-blue, #355BF5)' : 'transparent', color: viewMode === 'blueprint' ? '#fff' : 'var(--cbm-text-muted)' }"
+                            style="border: none; border-radius: 999px; padding: 0.28rem 0.65rem; font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: all .16s ease;"
                         >
-                            Peta Kabin
+                            Peta Kabin, Karpet &amp; Eksterior
                         </button>
                         <button
                             type="button"
-                            wire:click="setCabinViewMode('table')"
-                            style="border: none; border-radius: 999px; padding: 0.28rem 0.65rem; font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: all .16s ease; {{ $cabinViewMode === 'table' ? 'background: var(--cbm-blue); color: #fff;' : 'background: transparent; color: var(--cbm-text-muted);' }}"
+                            @click="viewMode = 'table'"
+                            :style="{ background: viewMode === 'table' ? 'var(--cbm-blue, #355BF5)' : 'transparent', color: viewMode === 'table' ? '#fff' : 'var(--cbm-text-muted)' }"
+                            style="border: none; border-radius: 999px; padding: 0.28rem 0.65rem; font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: all .16s ease;"
                         >
                             Tabel Log
                         </button>
@@ -1617,15 +1846,56 @@
         {{-- ========================================================== --}}
         {{-- DAFTAR DEFECT & RIWAYAT PENGERJAAN                         --}}
         {{-- ========================================================== --}}
-        @if($cabinViewMode !== 'blueprint')
+        <div x-show="viewMode !== 'blueprint'" x-transition.opacity.duration.150ms>
             @include('livewire.aircraft.partials.detail-timeline')
-        @endif
+        </div>
 
         {{-- ========================================================== --}}
-        {{-- FITUR 2: CABIN INSPECTION BLUEPRINT & DEFECT HEATMAP       --}}
+        {{-- FITUR 2: CABIN & EXTERIOR BLUEPRINT (INSTANT 0ms SWITCHER) --}}
         {{-- ========================================================== --}}
-        @if($cabinViewMode !== 'table')
-            <div wire:key="ach-section-blueprints">
+        <div wire:key="ach-section-blueprints" x-show="viewMode !== 'table'" x-transition.opacity.duration.150ms>
+            {{-- Instant 0ms Interior / Carpet / Exterior Switcher (Zero Server Reload) --}}
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; margin-bottom:.75rem; padding:.55rem .85rem; border-radius:.85rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border);">
+                <div style="display:inline-flex; align-items:center; gap:.35rem; flex-wrap:wrap;">
+                    <button
+                        type="button"
+                        @click="blueprintTab = 'both'"
+                        :style="{ background: blueprintTab === 'both' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'both' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'both' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'both' ? '800' : '700' }"
+                        style="padding:.4rem .9rem; border-radius:999px; border:1px solid var(--cbm-card-border); font-size:.76rem; cursor:pointer; transition:all .15s ease;"
+                    >
+                        Semua Denah
+                    </button>
+                    <button
+                        type="button"
+                        @click="blueprintTab = 'interior'"
+                        :style="{ background: blueprintTab === 'interior' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'interior' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'interior' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'interior' ? '800' : '700' }"
+                        style="padding:.4rem .9rem; border-radius:999px; border:1px solid var(--cbm-card-border); font-size:.76rem; cursor:pointer; transition:all .15s ease;"
+                    >
+                        Denah Kabin (LOPA)
+                    </button>
+                    <button
+                        type="button"
+                        @click="blueprintTab = 'carpet'"
+                        :style="{ background: blueprintTab === 'carpet' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'carpet' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'carpet' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'carpet' ? '800' : '700' }"
+                        style="padding:.4rem .9rem; border-radius:999px; border:1px solid var(--cbm-card-border); font-size:.76rem; cursor:pointer; transition:all .15s ease;"
+                    >
+                        Denah Karpet ({{ count($carpetLayout['panels'] ?? []) }} Panel)
+                    </button>
+                    <button
+                        type="button"
+                        @click="blueprintTab = 'exterior'"
+                        :style="{ background: blueprintTab === 'exterior' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'exterior' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'exterior' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'exterior' ? '800' : '700' }"
+                        style="padding:.4rem .9rem; border-radius:999px; border:1px solid var(--cbm-card-border); font-size:.76rem; cursor:pointer; transition:all .15s ease;"
+                    >
+                        Denah Eksterior (360&deg;)
+                    </button>
+                </div>
+                <span style="font-size:.74rem; color:var(--cbm-text-muted);">
+                    Klik kursi LOPA, panel karpet, zona kabin, atau area eksterior untuk langsung melihat daftar defect &amp; Part Number tanpa muat ulang.
+                </span>
+            </div>
+
+            <div x-show="blueprintTab === 'interior' || blueprintTab === 'both'" x-transition.opacity.duration.150ms>
             <div class="ach-blueprint-card">
                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
                     <div>
@@ -1634,8 +1904,13 @@
                                 Denah Kabin &bull; {{ $selectedReg }} ({{ $oemLayout['name'] }})
                             </span>
                             <span class="ach-sta-chip" style="font-size: 0.68rem; font-weight: 700; background: rgba(53, 91, 245, 0.1); color: var(--cbm-blue);">
-                                {{ $oemLayout['oem'] }} &bull; {{ $oemLayout['category'] }}
+                                {{ $oemLayout['lopa_label'] ?? ($oemLayout['oem'] . ' • ' . $oemLayout['category']) }}
                             </span>
+                            @if(!empty($oemLayout['lopa_ref']))
+                                <span class="ach-status-pill ach-status-closed" style="font-size: 0.64rem;">
+                                    Ref: {{ $oemLayout['lopa_ref'] }}
+                                </span>
+                            @endif
                             @if($detailSeat !== '')
                                 <span class="ach-sta-chip" style="background: var(--cbm-blue); color: #fff;">
                                     Filter Kursi: {{ $detailSeat }}
@@ -1647,7 +1922,7 @@
                             @endif
                         </div>
                         <p style="font-size: 0.72rem; color: var(--cbm-text-muted); margin: 0.2rem 0 0;">
-                            Tata letak LOPA {{ $oemLayout['name'] }}. Klik zona, nomor kursi, atau rel lampu untuk memfilter riwayat temuan.
+                            Acuan LOPA {{ $oemLayout['airline'] ?? 'Lion Air Group' }} ({{ $oemLayout['name'] }}). Geser kanan/kiri pada denah untuk menelusuri kabin, lalu klik zona atau nomor kursi untuk memfilter temuan.
                         </p>
                     </div>
 
@@ -1668,66 +1943,85 @@
                     </div>
                 </div>
 
-                {{-- Standar Blueprint OEM Selector Bar --}}
-                <div style="margin-top: 0.75rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; padding: 0.45rem 0.65rem; background: var(--cbm-bg-subtle); border: 1px solid var(--cbm-card-border); border-radius: 0.65rem;">
-                    <span style="font-size: 0.68rem; font-weight: 800; color: var(--cbm-text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-right: 0.2rem;">
-                        Referensi OEM:
-                    </span>
-                    <button
-                        type="button"
-                        wire:click="setLayoutOverride('')"
-                        class="ach-layout-pill {{ $layoutOverride === '' ? 'is-active' : '' }}"
-                        title="Otomatis mengikuti spesifikasi tipe pesawat ({{ $acType }})"
-                    >
-                        Auto ({{ $oemLayout['name'] }})
-                    </button>
-                    <button
-                        type="button"
-                        wire:click="setLayoutOverride('B738')"
-                        class="ach-layout-pill {{ $layoutOverride === 'B738' ? 'is-active' : '' }}"
-                        title="Boeing 737-800 / MAX 8 LOPA (180/189 Pax • Single-Aisle)"
-                    >
-                        Boeing 737-800
-                    </button>
-                    <button
-                        type="button"
-                        wire:click="setLayoutOverride('B739')"
-                        class="ach-layout-pill {{ $layoutOverride === 'B739' ? 'is-active' : '' }}"
-                        title="Boeing 737-900ER / MAX 9 LOPA (215 Pax • Mid-Cabin Exit Door)"
-                    >
-                        Boeing 737-900ER
-                    </button>
-                    <button
-                        type="button"
-                        wire:click="setLayoutOverride('A320')"
-                        class="ach-layout-pill {{ $layoutOverride === 'A320' ? 'is-active' : '' }}"
-                        title="Airbus A320-200 / neo LOPA (180 Pax • SpaceFlex)"
-                    >
-                        Airbus A320
-                    </button>
-                    <button
-                        type="button"
-                        wire:click="setLayoutOverride('A330')"
-                        class="ach-layout-pill {{ $layoutOverride === 'A330' ? 'is-active' : '' }}"
-                        title="Airbus A330-300 / 900neo Widebody LOPA (Twin-Aisle 3-3-3 • 440 Pax)"
-                    >
-                        Airbus A330neo (Widebody)
-                    </button>
-                    <button
-                        type="button"
-                        wire:click="setLayoutOverride('ATR72')"
-                        class="ach-layout-pill {{ $layoutOverride === 'ATR72' ? 'is-active' : '' }}"
-                        title="ATR 72-500 / 600 Turboprop LOPA (72 Pax 2-2 • FWD Cargo & Rear Boarding)"
-                    >
-                        ATR 72-600
-                    </button>
-                </div>
+                {{-- Standar Blueprint OEM: Terkunci sesuai Tipe Pesawat Database (Fallback manual hanya jika tipe DB belum tercatat) --}}
+                @if(! ($hasKnownDbType ?? false))
+                    <div style="margin-top: 0.75rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; padding: 0.45rem 0.65rem; background: var(--cbm-bg-subtle); border: 1px solid var(--cbm-card-border); border-radius: 0.65rem;">
+                        <span style="font-size: 0.68rem; font-weight: 800; color: var(--cbm-text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-right: 0.2rem;">
+                            Pilih Layout (Tipe DB Belum Tercatat):
+                        </span>
+                        <button
+                            type="button"
+                            wire:click="setLayoutOverride('')"
+                            class="ach-layout-pill {{ $layoutOverride === '' ? 'is-active' : '' }}"
+                            title="Gunakan default Boeing 737-800"
+                        >
+                            Auto ({{ $oemLayout['name'] }})
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="setLayoutOverride('B738')"
+                            class="ach-layout-pill {{ $layoutOverride === 'B738' ? 'is-active' : '' }}"
+                            title="Boeing 737-800 / MAX 8 LOPA (180/189 Pax • Single-Aisle)"
+                        >
+                            Boeing 737-800
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="setLayoutOverride('B739')"
+                            class="ach-layout-pill {{ $layoutOverride === 'B739' ? 'is-active' : '' }}"
+                            title="Boeing 737-900ER / MAX 9 LOPA (215 Pax • Mid-Cabin Exit Door)"
+                        >
+                            Boeing 737-900ER
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="setLayoutOverride('A320')"
+                            class="ach-layout-pill {{ $layoutOverride === 'A320' ? 'is-active' : '' }}"
+                            title="Airbus A320-200 / neo LOPA (180 Pax • SpaceFlex)"
+                        >
+                            Airbus A320
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="setLayoutOverride('A330')"
+                            class="ach-layout-pill {{ $layoutOverride === 'A330' ? 'is-active' : '' }}"
+                            title="Airbus A330-300 / 900neo Widebody LOPA (Twin-Aisle 3-3-3 • 440 Pax)"
+                        >
+                            Airbus A330neo (Widebody)
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="setLayoutOverride('ATR72')"
+                            class="ach-layout-pill {{ $layoutOverride === 'ATR72' ? 'is-active' : '' }}"
+                            title="ATR 72-500 / 600 Turboprop LOPA (72 Pax 2-2 • FWD Cargo & Rear Boarding)"
+                        >
+                            ATR 72-600
+                        </button>
+                    </div>
+                @else
+                    <div style="margin-top: 0.7rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; padding: 0.42rem 0.7rem; background: var(--cbm-bg-subtle); border: 1px solid var(--cbm-card-border); border-radius: 0.65rem;">
+                        <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+                            <span style="font-size: 0.66rem; font-weight: 800; color: var(--cbm-text-muted); text-transform: uppercase; letter-spacing: 0.05em;">
+                                Layout Sesuai Database:
+                            </span>
+                            <span class="ach-sta-chip" style="font-size: 0.68rem; font-weight: 800; background: var(--cbm-blue); color: #fff; border-color: var(--cbm-blue);">
+                                {{ $acType }}
+                            </span>
+                            <span style="font-size: 0.72rem; font-weight: 700; color: var(--cbm-text);">
+                                {{ $oemLayout['name'] }} &bull; {{ $oemLayout['airline'] ?? $acOperator }}
+                            </span>
+                        </div>
+                        <span style="font-size: 0.67rem; font-weight: 700; color: var(--cbm-text-muted);">
+                            Orientasi Tampak Atas (Hidung Kiri): Atas = RH / Starboard &bull; Bawah = LH / Port
+                        </span>
+                    </div>
+                @endif
 
                 {{-- Dynamic Zone Quick Buttons --}}
                 <div class="ach-blueprint-zones" style="margin-top: 0.65rem;">
                     <button
                         type="button"
-                        wire:click="resetCabinLocation"
+                        @click="clearPicked()"
                         class="ach-zone-btn {{ ($detailZone === '' && $detailSeat === '') ? 'is-active' : '' }}"
                     >
                         Semua Kabin
@@ -1735,7 +2029,7 @@
                     @foreach($oemLayout['zones'] as $zKey => $zName)
                         <button
                             type="button"
-                            wire:click="selectCabinZone('{{ $zKey }}')"
+                            @click="pickZone('{{ $zKey }}', @js($zName))" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === '{{ $zKey }}' }"
                             class="ach-zone-btn {{ $detailZone === $zKey ? 'is-active' : '' }}"
                         >
                             {{ $zName }}
@@ -1747,7 +2041,7 @@
                     @if($detailZone !== '' || $detailSeat !== '')
                         <button
                             type="button"
-                            wire:click="resetCabinLocation"
+                            @click="clearPicked()"
                             style="font-size: 0.72rem; font-weight: 700; color: #ef4444; background: transparent; border: none; cursor: pointer; text-decoration: underline; margin-left: 0.35rem;"
                         >
                             Reset Filter Denah
@@ -1755,39 +2049,48 @@
                     @endif
                 </div>
 
-                {{-- Fuselage Blueprint Seating Grid (Aircraft Body LOPA) --}}
-                <div class="ach-fuselage-wrapper">
+                {{-- Fuselage Blueprint Seating Grid (Aircraft Body LOPA — Drag Left/Right Supported) --}}
+                <div
+                    class="ach-fuselage-wrapper"
+                    style="cursor: grab;"
+                    x-data="{ dragging: false, moved: false, startX: 0, startScroll: 0 }"
+                    @mousedown="if ($event.button === 0) { dragging = true; moved = false; startX = $event.pageX - $el.offsetLeft; startScroll = $el.scrollLeft; $el.style.cursor = 'grabbing'; }"
+                    @mousemove="if (dragging) { const x = $event.pageX - $el.offsetLeft; const dx = x - startX; if (Math.abs(dx) > 6) { moved = true; $el.scrollLeft = startScroll - dx; } }"
+                    @mouseup="dragging = false; $el.style.cursor = 'grab';"
+                    @mouseleave="dragging = false; $el.style.cursor = 'grab';"
+                    @click.capture="if (moved) { $event.stopPropagation(); $event.preventDefault(); moved = false; }"
+                >
                     <div class="ach-airplane-frame">
-                        {{-- Port Wing Contour (Sayap Kiri) --}}
-                        <div class="ach-wing-root ach-wing-root-port" style="left: 38%; width: 220px;" title="Sayap Kiri (Port Wing) • Overwing Exit Area">
-                            <span>SAYAP KIRI &bull; PORT WING</span>
+                        {{-- Starboard Wing Contour (Sayap Kanan — TOP when nose faces LEFT) --}}
+                        <div class="ach-wing-root ach-wing-root-starboard" style="left: 38%; width: 220px;" title="Sayap Kanan (Starboard Wing / RH) • Overwing Exit Area">
+                            <span>SAYAP KANAN &bull; STARBOARD WING (RH)</span>
                         </div>
-                        {{-- Starboard Wing Contour (Sayap Kanan) --}}
-                        <div class="ach-wing-root ach-wing-root-starboard" style="left: 38%; width: 220px;" title="Sayap Kanan (Starboard Wing) • Overwing Exit Area">
-                            <span>SAYAP KANAN &bull; STARBOARD WING</span>
+                        {{-- Port Wing Contour (Sayap Kiri — BOTTOM when nose faces LEFT) --}}
+                        <div class="ach-wing-root ach-wing-root-port" style="left: 38%; width: 220px;" title="Sayap Kiri (Port Wing / LH) • Overwing Exit Area">
+                            <span>SAYAP KIRI &bull; PORT WING (LH)</span>
                         </div>
-                        {{-- Tail Horizontal Stabilizers (Sayap Ekor) --}}
-                        <div class="ach-tail-stab ach-tail-stab-port" title="Horizontal Stabilizer LH">STAB LH</div>
+                        {{-- Tail Horizontal Stabilizers (Sayap Ekor: RH on TOP, LH on BOTTOM) --}}
                         <div class="ach-tail-stab ach-tail-stab-starboard" title="Horizontal Stabilizer RH">STAB RH</div>
+                        <div class="ach-tail-stab ach-tail-stab-port" title="Horizontal Stabilizer LH">STAB LH</div>
 
-                        {{-- Top Track: Window Light LH (Port Side) --}}
+                        {{-- Top Track: Window Light RH (Starboard Side — TOP when nose faces LEFT) --}}
                         <div
-                            wire:click="selectCabinZone('window_light_lh')"
-                            class="ach-window-strip {{ $detailZone === 'window_light_lh' ? 'is-active' : '' }} {{ ($cabinComponentMap['window_light_lh']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
-                            title="Window Light LH (Port Side) — Klik untuk filter riwayat lampu jendela kiri"
+                            @click="pickZone('window_light_rh', 'Window Light RH (Starboard)')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'window_light_rh' }"
+                            class="ach-window-strip {{ $detailZone === 'window_light_rh' ? 'is-active' : '' }} {{ ($cabinComponentMap['window_light_rh']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
+                            title="Window Light RH (Starboard Side) — Klik untuk filter riwayat lampu jendela kanan"
                         >
                             <div class="ach-light-label">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="4"/></svg>
-                                <span>WINDOW LIGHT LH (PORT) &bull; {{ $oemLayout['name'] }}</span>
+                                <span>WINDOW LIGHT RH (STARBOARD) &bull; {{ $oemLayout['name'] }}</span>
                             </div>
                             <div class="ach-window-dots">
                                 @for($i = 1; $i <= $oemLayout['max_row']; $i++)
-                                    <span class="ach-wdot" title="Window Light Row {{ $i }}"></span>
+                                    <span class="ach-wdot" title="Window Light RH Row {{ $i }}"></span>
                                 @endfor
                             </div>
-                            @if(($cabinComponentMap['window_light_lh']['open'] ?? 0) > 0)
+                            @if(($cabinComponentMap['window_light_rh']['open'] ?? 0) > 0)
                                 <span class="ach-z-badge" style="background: rgba(245, 158, 11, 0.25); color: #d97706; font-weight: 800; font-size: 0.65rem;">
-                                    {{ $cabinComponentMap['window_light_lh']['open'] }} Open
+                                    {{ $cabinComponentMap['window_light_rh']['open'] }} Open
                                 </span>
                             @else
                                 <span class="ach-light-status">OK</span>
@@ -1796,12 +2099,13 @@
 
                         {{-- Main Fuselage Body (Aerodynamic Aircraft Shell) --}}
                         <div class="ach-fuselage">
-                            {{-- Cockpit / Nose Cone --}}
+                            {{-- Cockpit / Nose Cone (Facing LEFT: F/O sits RH Top, CAPT sits LH Bottom) --}}
                             <div
-                                wire:click="selectCabinZone('cockpit')"
+                                @click="pickZone('cockpit', 'Cockpit & Flight Deck')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'cockpit' }"
                                 class="ach-cockpit-nose {{ $detailZone === 'cockpit' ? 'is-active' : '' }}"
                                 title="Cockpit & Flight Deck (Flight Controls, Windshield & Cockpit Door)"
                             >
+                                <span style="font-size: 0.5rem; font-weight: 800; color: var(--cbm-text-muted);">F/O (RH)</span>
                                 <svg style="width: 2.2rem; height: 1.6rem; color: var(--cbm-blue); filter: drop-shadow(0 2px 4px rgba(0,0,0,0.12));" viewBox="0 0 48 32" fill="none">
                                     <path d="M4 16 L18 6 L32 6 L44 16 L32 26 L18 26 Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="rgba(59, 130, 246, 0.15)"/>
                                     <line x1="25" y1="6" x2="25" y2="26" stroke="currentColor" stroke-width="1.5"/>
@@ -1811,9 +2115,7 @@
                                 <span style="font-size: 0.62rem; font-weight: 900; letter-spacing: 0.06em; color: var(--cbm-text);">
                                     COCKPIT
                                 </span>
-                                <div style="display: flex; gap: 3px; font-size: 0.52rem; font-weight: 800; color: var(--cbm-text-muted);">
-                                    <span>CAPT</span> &bull; <span>F/O</span>
-                                </div>
+                                <span style="font-size: 0.5rem; font-weight: 800; color: var(--cbm-text-muted);">CAPT (LH)</span>
                                 @if(($cabinZoneStats['cockpit']['open'] ?? 0) > 0)
                                     <span class="ach-dot-live" style="background: #ef4444; width: 8px; height: 8px;"></span>
                                 @endif
@@ -1823,27 +2125,29 @@
                             {{-- CASE A: ATR 72 REGIONAL TURBOPROP (2-2 • FWD CARGO)      --}}
                             {{-- ======================================================== --}}
                             @if($oemLayout['family'] === 'ATR72')
-                                {{-- ATR Forward Cargo Compartment & Propeller Clearance --}}
+                                {{-- ATR Forward Cargo Compartment & Propeller Clearance (RH Top / LH Bottom) --}}
                                 <div
-                                    wire:click="selectCabinZone('fwd_cargo')"
+                                    @click="pickZone('fwd_cargo', 'FWD Cargo & Propeller')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'fwd_cargo' }"
                                     class="ach-cargo-box {{ $detailZone === 'fwd_cargo' ? 'is-active' : '' }} {{ ($cabinZoneStats['fwd_cargo']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
                                     title="Forward Cargo Compartment & Propeller Safety Plane"
                                 >
+                                    <div style="font-size: 0.5rem; color: var(--cbm-text-muted); text-align: center;">SERVICE DOOR (RH)</div>
                                     <div class="ach-prop-line">PROP ZONE</div>
                                     <span style="font-size: 0.6rem; font-weight: 900; color: var(--cbm-text); text-align: center;">CARGO HOLD</span>
-                                    <div style="font-size: 0.52rem; color: var(--cbm-text-muted); text-align: center;">SERVICE DOOR</div>
+                                    <div style="font-size: 0.5rem; color: var(--cbm-text-muted); text-align: center;">CARGO DOOR (LH)</div>
                                 </div>
 
-                                {{-- ATR 72 Passenger Rows (1 to 18, 2-2 Configuration: A, C | D, F) --}}
+                                {{-- ATR 72 Passenger Rows (72Y: 18 Rows 2-2 — Top=RH F,D | Aisle | Bottom=LH C,A) --}}
                                 <div class="ach-seats-grid">
                                     @for($row = 1; $row <= $oemLayout['max_row']; $row++)
+                                        @continue(in_array($row, $oemLayout['skip_rows'] ?? [], true))
                                         @if(in_array($row, $oemLayout['exit_rows'], true))
                                             <div class="ach-exit-divider" title="Emergency Exit Hatch Row {{ $row }}">EXIT</div>
                                         @endif
 
                                         <div class="ach-seat-col-group" style="padding: 0 1px;">
-                                            {{-- Port: A, C --}}
-                                            @foreach($oemLayout['left_cols'] as $col)
+                                            {{-- Starboard (Top / RH): F (window), D (aisle) --}}
+                                            @foreach(array_reverse($oemLayout['right_cols']) as $col)
                                                 @php
                                                     $sId = sprintf('%02d%s', $row, $col);
                                                     $sData = $cabinSeatMap[$sId] ?? null;
@@ -1851,11 +2155,11 @@
                                                     $hasClosed = $sData && $sData['closed'] > 0;
                                                     $isSelected = ($detailSeat === $sId);
                                                     $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
-                                                    $tooltip = 'ATR ' . $sId . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
+                                                    $tooltip = 'ATR ' . $sId . ' (RH)' . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
                                                 @endphp
                                                 <button
                                                     type="button"
-                                                    wire:click="selectCabinSeat('{{ $sId }}')"
+                                                    @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }"
                                                     class="ach-seat-btn {{ $seatClass }}"
                                                     title="{{ $tooltip }}"
                                                 >
@@ -1868,7 +2172,7 @@
 
                                             {{-- Central Aisle --}}
                                             <div
-                                                wire:click="selectCabinZone('ceiling_light')"
+                                                @click="pickZone('ceiling_light', 'Ceiling Light & Aisle')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'ceiling_light' }"
                                                 class="ach-aisle-label"
                                                 title="Row {{ $row }} • Central Aisle"
                                                 style="cursor: pointer;"
@@ -1876,8 +2180,8 @@
                                                 {{ $row }}
                                             </div>
 
-                                            {{-- Starboard: D, F --}}
-                                            @foreach($oemLayout['right_cols'] as $col)
+                                            {{-- Port (Bottom / LH): C (aisle), A (window) --}}
+                                            @foreach(array_reverse($oemLayout['left_cols']) as $col)
                                                 @php
                                                     $sId = sprintf('%02d%s', $row, $col);
                                                     $sData = $cabinSeatMap[$sId] ?? null;
@@ -1885,11 +2189,11 @@
                                                     $hasClosed = $sData && $sData['closed'] > 0;
                                                     $isSelected = ($detailSeat === $sId);
                                                     $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
-                                                    $tooltip = 'ATR ' . $sId . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
+                                                    $tooltip = 'ATR ' . $sId . ' (LH)' . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
                                                 @endphp
                                                 <button
                                                     type="button"
-                                                    wire:click="selectCabinSeat('{{ $sId }}')"
+                                                    @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }"
                                                     class="ach-seat-btn {{ $seatClass }}"
                                                     title="{{ $tooltip }}"
                                                 >
@@ -1903,36 +2207,38 @@
                                     @endfor
                                 </div>
 
-                                {{-- ATR 72 AFT Passenger Boarding & Single Lavatory --}}
+                                {{-- ATR 72 AFT Passenger Boarding & Single Lavatory (RH Top / LH Bottom) --}}
                                 <div class="ach-aft-vestibule" style="width: 102px; border-left: 1px dashed var(--cbm-card-border);">
+                                    {{-- Starboard Side (Top / RH): Galley Buffet + FA 1 / POB / FAK --}}
                                     <div style="display: flex; flex-direction: column; gap: 3px;">
                                         <div
-                                            wire:click="selectCabinZone('entry_light_aft')"
-                                            class="ach-door-node {{ $detailZone === 'entry_light_aft' ? 'is-active' : '' }}"
-                                            title="Main Boarding Door (LH) with integrated stairs"
+                                            @click="pickZone('aft_galley', 'AFT Galley Buffet')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'aft_galley' }"
+                                            class="ach-comp-box {{ $detailZone === 'aft_galley' ? 'is-active' : '' }}"
+                                            title="AFT Galley Buffet (RH)"
                                         >
-                                            PAX DOOR LH
+                                            GALLEY BUFFET
                                         </div>
+                                        <div style="display: flex; gap: 2px; width: 100%;">
+                                            <div @click="pickZone('jumpseat', 'FA Jumpseat')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'jumpseat' }" class="ach-equip-badge" style="font-size: 0.52rem;">FA 1</div>
+                                            <div @click="pickZone('pob', 'POB')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'pob' }" class="ach-equip-badge" style="font-size: 0.52rem;">POB</div>
+                                            <div @click="pickZone('fak', 'FAK')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'fak' }" class="ach-equip-badge" style="font-size: 0.52rem;">FAK</div>
+                                        </div>
+                                    </div>
+                                    {{-- Port Side (Bottom / LH): AFT Lavatory + Main Boarding Door LH --}}
+                                    <div style="display: flex; flex-direction: column; gap: 3px;">
                                         <div
-                                            wire:click="selectCabinZone('aft_lav')"
+                                            @click="pickZone('aft_lav', 'AFT Lavatory (LH)')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'aft_lav' }"
                                             class="ach-comp-box {{ $detailZone === 'aft_lav' ? 'is-active' : '' }} {{ ($cabinZoneStats['aft_lav']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
                                             title="AFT Lavatory (LH Port)"
                                         >
                                             AFT LAV (LH)
                                         </div>
-                                    </div>
-                                    <div style="display: flex; flex-direction: column; gap: 3px;">
                                         <div
-                                            wire:click="selectCabinZone('aft_galley')"
-                                            class="ach-comp-box {{ $detailZone === 'aft_galley' ? 'is-active' : '' }}"
-                                            title="AFT Galley Buffet"
+                                            @click="pickZone('entry_light_aft', 'Main Boarding Door LH')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'entry_light_aft' }"
+                                            class="ach-door-node {{ $detailZone === 'entry_light_aft' ? 'is-active' : '' }}"
+                                            title="Main Boarding Door (LH) with integrated stairs"
                                         >
-                                            GALLEY BUFFET
-                                        </div>
-                                        <div style="display: flex; gap: 2px; width: 100%;">
-                                            <div wire:click="selectCabinZone('jumpseat')" class="ach-equip-badge" style="font-size: 0.52rem;">FA 1</div>
-                                            <div wire:click="selectCabinZone('pob')" class="ach-equip-badge" style="font-size: 0.52rem;">POB</div>
-                                            <div wire:click="selectCabinZone('fak')" class="ach-equip-badge" style="font-size: 0.52rem;">FAK</div>
+                                            PAX DOOR LH
                                         </div>
                                     </div>
                                 </div>
@@ -1948,30 +2254,32 @@
                             {{-- CASE B: AIRBUS A330 / A330neo WIDEBODY (3-3-3 TWIN AISLE)--}}
                             {{-- ======================================================== --}}
                             @elseif($oemLayout['family'] === 'A330')
-                                {{-- FWD Section (Doors 1L/1R, LAV 1A/1B, Galley G1, Jumpseats) --}}
+                                {{-- FWD Section (Nose LEFT -> Top=RH Starboard, Bottom=LH Port) --}}
                                 <div class="ach-fwd-vestibule" style="width: 108px;">
+                                    {{-- Starboard Side (Top / RH): Service Door 1R, LAV 1B (RH), FA 2 + FAK --}}
                                     <div style="display: flex; flex-direction: column; gap: 3px;">
-                                        <div wire:click="selectCabinZone('entry_light_fwd')" class="ach-door-node {{ $detailZone === 'entry_light_fwd' ? 'is-active' : '' }}" title="Entry Door 1L">DOOR 1L</div>
-                                        <div wire:click="selectCabinZone('fwd_lav')" class="ach-comp-box {{ $detailZone === 'fwd_lav' ? 'is-active' : '' }}" title="Forward Lavatory 1A (LH)">LAV 1A (LH)</div>
+                                        <div @click="pickZone('entry_light_fwd', 'Service Door 1R')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'entry_light_fwd' }" class="ach-door-node {{ $detailZone === 'entry_light_fwd' ? 'is-active' : '' }}" title="Service Door 1R">DOOR 1R</div>
+                                        <div @click="pickZone('fwd_lav', 'Forward Lavatory 1B (RH)')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'fwd_lav' }" class="ach-comp-box {{ $detailZone === 'fwd_lav' ? 'is-active' : '' }}" title="Forward Lavatory 1B (RH)">LAV 1B (RH)</div>
                                         <div style="display: flex; gap: 2px; width: 100%;">
-                                            <div wire:click="selectCabinZone('jumpseat')" class="ach-equip-badge" style="font-size: 0.52rem;">FA 1</div>
-                                            <div wire:click="selectCabinZone('pob')" class="ach-equip-badge" style="font-size: 0.52rem;">POB</div>
+                                            <div @click="pickZone('jumpseat', 'FA Jumpseat')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'jumpseat' }" class="ach-equip-badge" style="font-size: 0.52rem;">FA 2</div>
+                                            <div @click="pickZone('fak', 'FAK')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'fak' }" class="ach-equip-badge" style="font-size: 0.52rem;">FAK</div>
                                         </div>
                                     </div>
-                                    <div wire:click="selectCabinZone('fwd_galley')" class="ach-comp-box {{ $detailZone === 'fwd_galley' ? 'is-active' : '' }}" title="Forward Galley G1">G1 GALLEY</div>
+                                    <div @click="pickZone('fwd_galley', 'Forward Galley G1')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'fwd_galley' }" class="ach-comp-box {{ $detailZone === 'fwd_galley' ? 'is-active' : '' }}" title="Forward Galley G1">G1 GALLEY</div>
+                                    {{-- Port Side (Bottom / LH): FA 1 + POB, LAV 1A (LH), Entry Door 1L --}}
                                     <div style="display: flex; flex-direction: column; gap: 3px;">
                                         <div style="display: flex; gap: 2px; width: 100%;">
-                                            <div wire:click="selectCabinZone('jumpseat')" class="ach-equip-badge" style="font-size: 0.52rem;">FA 2</div>
-                                            <div wire:click="selectCabinZone('fak')" class="ach-equip-badge" style="font-size: 0.52rem;">FAK</div>
+                                            <div @click="pickZone('jumpseat', 'FA Jumpseat')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'jumpseat' }" class="ach-equip-badge" style="font-size: 0.52rem;">FA 1</div>
+                                            <div @click="pickZone('pob', 'POB')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'pob' }" class="ach-equip-badge" style="font-size: 0.52rem;">POB</div>
                                         </div>
-                                        <div wire:click="selectCabinZone('fwd_lav')" class="ach-comp-box {{ $detailZone === 'fwd_lav' ? 'is-active' : '' }}" title="Forward Lavatory 1B (RH)">LAV 1B (RH)</div>
-                                        <div wire:click="selectCabinZone('entry_light_fwd')" class="ach-door-node {{ $detailZone === 'entry_light_fwd' ? 'is-active' : '' }}" title="Service Door 1R">DOOR 1R</div>
+                                        <div @click="pickZone('fwd_lav', 'Forward Lavatory 1A (LH)')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'fwd_lav' }" class="ach-comp-box {{ $detailZone === 'fwd_lav' ? 'is-active' : '' }}" title="Forward Lavatory 1A (LH)">LAV 1A (LH)</div>
+                                        <div @click="pickZone('entry_light_fwd', 'Entry Door 1L')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'entry_light_fwd' }" class="ach-door-node {{ $detailZone === 'entry_light_fwd' ? 'is-active' : '' }}" title="Entry Door 1L">DOOR 1L</div>
                                     </div>
                                 </div>
 
                                 {{-- Forward Curtain Divider (TIRAI FWD) --}}
                                 <div
-                                    wire:click="selectCabinZone('curtain_fwd')"
+                                    @click="pickZone('curtain_fwd', 'Tirai Pembatas Depan')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'curtain_fwd' }"
                                     class="ach-curtain-divider {{ $detailZone === 'curtain_fwd' ? 'is-active' : '' }} {{ ($cabinComponentMap['curtain_fwd']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
                                     title="Tirai Pembatas Depan (Forward Curtain)"
                                 >
@@ -1981,136 +2289,215 @@
                                     <span class="ach-curtain-text">TIRAI FWD</span>
                                 </div>
 
-                                {{-- A330 Passenger Seating Grid with 2 Aisles --}}
+                                {{-- A330 Passenger Seating Grid with 2 Aisles (Top=RH J,H,G | Center F,E,D | Bottom=LH C,B,A) --}}
+                                @php $missingSeatSet = array_flip($oemLayout['missing_seats'] ?? []); @endphp
                                 <div class="ach-seats-grid">
-                                    @for($row = 1; $row <= $oemLayout['max_row']; $row++)
-                                        {{-- Doors 2L/2R & Mid Lavatories at Row 14 --}}
-                                        @if($row === 14)
-                                            <div class="ach-mid-service-block" title="Mid-Cabin Service Doors 2L/2R & Lavatories">
-                                                <span class="ach-mid-exit-tag">DOOR 2L</span>
-                                                <div wire:click="selectCabinZone('mid_lav')" class="ach-comp-box" style="font-size: 0.52rem;">LAV 2A/B</div>
-                                                <div class="ach-exit-divider" style="padding: 2px 4px;">EXIT 2</div>
-                                                <div wire:click="selectCabinZone('mid_lav')" class="ach-comp-box" style="font-size: 0.52rem;">LAV 2C/D</div>
+                                    @if(!empty($oemLayout['has_business']) && ($oemLayout['business_rows'] ?? 0) > 0)
+                                        @for($row = 1; $row <= $oemLayout['business_rows']; $row++)
+                                            <div class="ach-seat-col-group" style="padding: 0 2px;">
+                                                {{-- Business Starboard (Top / RH): J, G --}}
+                                                @foreach(array_reverse($oemLayout['business_right_cols'] ?? ['G', 'J']) as $col)
+                                                    @php $sId = sprintf('%02d%s', $row, $col); @endphp
+                                                    @if(isset($missingSeatSet[$sId]))
+                                                        <span style="width: 32px; height: 28px; display: inline-block; opacity: 0.15; border: 1px dashed var(--cbm-card-border); border-radius: 0.4rem;" title="{{ $sId }} (Omitted per LOPA)"></span>
+                                                    @else
+                                                        @php
+                                                            $sData = $cabinSeatMap[$sId] ?? null;
+                                                            $hasOpen = $sData && $sData['open'] > 0;
+                                                            $hasClosed = $sData && $sData['closed'] > 0;
+                                                            $isSelected = ($detailSeat === $sId);
+                                                            $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
+                                                        @endphp
+                                                        <button type="button" @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }" class="ach-seat-btn ach-business-seat {{ $seatClass }}" title="A330 Business {{ $sId }} (RH)">{{ $col }}@if($hasOpen)<span class="ach-seat-pulse"></span>@endif</button>
+                                                    @endif
+                                                @endforeach
+                                                <div @click="pickZone('ceiling_light', 'Ceiling Light')" class="ach-aisle-label" style="cursor: pointer; font-size: 0.56rem;">{{ $row }}</div>
+                                                {{-- Business Center: F, D --}}
+                                                @foreach(array_reverse($oemLayout['business_center_cols'] ?? ['D', 'F']) as $col)
+                                                    @php $sId = sprintf('%02d%s', $row, $col); @endphp
+                                                    @if(isset($missingSeatSet[$sId]))
+                                                        <span style="width: 32px; height: 28px; display: inline-block; opacity: 0.15; border: 1px dashed var(--cbm-card-border); border-radius: 0.4rem;" title="{{ $sId }} (Omitted per LOPA)"></span>
+                                                    @else
+                                                        @php
+                                                            $sData = $cabinSeatMap[$sId] ?? null;
+                                                            $hasOpen = $sData && $sData['open'] > 0;
+                                                            $hasClosed = $sData && $sData['closed'] > 0;
+                                                            $isSelected = ($detailSeat === $sId);
+                                                            $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
+                                                        @endphp
+                                                        <button type="button" @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }" class="ach-seat-btn ach-business-seat {{ $seatClass }}" title="A330 Business {{ $sId }} (Center)">{{ $col }}@if($hasOpen)<span class="ach-seat-pulse"></span>@endif</button>
+                                                    @endif
+                                                @endforeach
+                                                <div @click="pickZone('ceiling_light', 'Ceiling Light')" class="ach-aisle-label" style="cursor: pointer; font-size: 0.56rem;">{{ $row }}</div>
+                                                {{-- Business Port (Bottom / LH): C, A --}}
+                                                @foreach(array_reverse($oemLayout['business_left_cols'] ?? ['A', 'C']) as $col)
+                                                    @php $sId = sprintf('%02d%s', $row, $col); @endphp
+                                                    @if(isset($missingSeatSet[$sId]))
+                                                        <span style="width: 32px; height: 28px; display: inline-block; opacity: 0.15; border: 1px dashed var(--cbm-card-border); border-radius: 0.4rem;" title="{{ $sId }} (Omitted per LOPA)"></span>
+                                                    @else
+                                                        @php
+                                                            $sData = $cabinSeatMap[$sId] ?? null;
+                                                            $hasOpen = $sData && $sData['open'] > 0;
+                                                            $hasClosed = $sData && $sData['closed'] > 0;
+                                                            $isSelected = ($detailSeat === $sId);
+                                                            $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
+                                                        @endphp
+                                                        <button type="button" @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }" class="ach-seat-btn ach-business-seat {{ $seatClass }}" title="A330 Business {{ $sId }} (LH)">{{ $col }}@if($hasOpen)<span class="ach-seat-pulse"></span>@endif</button>
+                                                    @endif
+                                                @endforeach
+                                            </div>
+                                        @endfor
+                                        <div @click="pickZone('curtain_divider', 'Class Divider')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'curtain_divider' }" class="ach-curtain-divider {{ $detailZone === 'curtain_divider' ? 'is-active' : '' }}" title="Class Divider Business / Economy">
+                                            <span class="ach-curtain-text">DIVIDER</span>
+                                        </div>
+                                    @endif
+
+                                    @php
+                                        $a330EcoStart = $oemLayout['economy_start_row'] ?? 1;
+                                        $a330Door2 = $oemLayout['exit_rows'][0] ?? 15;
+                                        $a330Door3 = $oemLayout['exit_rows'][1] ?? 31;
+                                    @endphp
+                                    @for($row = $a330EcoStart; $row <= $oemLayout['max_row']; $row++)
+                                        @continue(in_array($row, $oemLayout['skip_rows'] ?? [], true))
+                                        {{-- Doors 2R/2L & Mid Lavatories (Top=RH, Bottom=LH) --}}
+                                        @if($row === $a330Door2)
+                                            <div class="ach-mid-service-block" title="Mid-Cabin Service Doors 2R/2L & Lavatories">
                                                 <span class="ach-mid-exit-tag">DOOR 2R</span>
+                                                <div @click="pickZone('mid_lav', 'Mid Lavatories 2C/D')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'mid_lav' }" class="ach-comp-box" style="font-size: 0.52rem;">LAV 2C/D</div>
+                                                <div class="ach-exit-divider" style="padding: 2px 4px;">EXIT 2</div>
+                                                <div @click="pickZone('mid_lav', 'Mid Lavatories 2A/B')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'mid_lav' }" class="ach-comp-box" style="font-size: 0.52rem;">LAV 2A/B</div>
+                                                <span class="ach-mid-exit-tag">DOOR 2L</span>
                                             </div>
                                         @endif
 
-                                        {{-- Doors 3L/3R & Mid Lavatories at Row 30 --}}
-                                        @if($row === 30)
-                                            <div class="ach-mid-service-block" title="Mid-Cabin Service Doors 3L/3R & Lavatories">
-                                                <span class="ach-mid-exit-tag">DOOR 3L</span>
-                                                <div wire:click="selectCabinZone('mid_lav')" class="ach-comp-box" style="font-size: 0.52rem;">LAV 3A/B</div>
-                                                <div class="ach-exit-divider" style="padding: 2px 4px;">EXIT 3</div>
-                                                <div wire:click="selectCabinZone('mid_lav')" class="ach-comp-box" style="font-size: 0.52rem;">LAV 3C/D</div>
+                                        {{-- Doors 3R/3L & Mid Lavatories (Top=RH, Bottom=LH) --}}
+                                        @if($row === $a330Door3)
+                                            <div class="ach-mid-service-block" title="Mid-Cabin Service Doors 3R/3L & Lavatories">
                                                 <span class="ach-mid-exit-tag">DOOR 3R</span>
+                                                <div @click="pickZone('mid_lav', 'Mid Lavatories 3C/D')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'mid_lav' }" class="ach-comp-box" style="font-size: 0.52rem;">LAV 3C/D</div>
+                                                <div class="ach-exit-divider" style="padding: 2px 4px;">EXIT 3</div>
+                                                <div @click="pickZone('mid_lav', 'Mid Lavatories 3A/B')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'mid_lav' }" class="ach-comp-box" style="font-size: 0.52rem;">LAV 3A/B</div>
+                                                <span class="ach-mid-exit-tag">DOOR 3L</span>
                                             </div>
                                         @endif
 
                                         <div class="ach-seat-col-group" style="padding: 0 1px;">
-                                            {{-- Left Block: Seats A, B, C --}}
-                                            @foreach($oemLayout['left_cols'] as $col)
-                                                @php
-                                                    $sId = sprintf('%02d%s', $row, $col);
-                                                    $sData = $cabinSeatMap[$sId] ?? null;
-                                                    $hasOpen = $sData && $sData['open'] > 0;
-                                                    $hasClosed = $sData && $sData['closed'] > 0;
-                                                    $isSelected = ($detailSeat === $sId);
-                                                    $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
-                                                    $tooltip = 'A330 ' . $sId . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
-                                                @endphp
-                                                <button
-                                                    type="button"
-                                                    wire:click="selectCabinSeat('{{ $sId }}')"
-                                                    class="ach-seat-btn {{ $seatClass }}"
-                                                    title="{{ $tooltip }}"
-                                                >
-                                                    {{ $col }}
-                                                    @if($hasOpen)
-                                                        <span class="ach-seat-pulse"></span>
-                                                    @endif
-                                                </button>
-                                            @endforeach
-
-                                            {{-- Aisle 1 (LH) --}}
-                                            <div
-                                                wire:click="selectCabinZone('ceiling_light')"
-                                                class="ach-aisle-label"
-                                                title="Row {{ $row }} • Aisle 1"
-                                                style="cursor: pointer; font-size: 0.56rem;"
-                                            >
-                                                {{ $row }}
-                                            </div>
-
-                                            {{-- Center Block: Seats D, E, F --}}
-                                            @foreach($oemLayout['center_cols'] as $col)
-                                                @php
-                                                    $sId = sprintf('%02d%s', $row, $col);
-                                                    $sData = $cabinSeatMap[$sId] ?? null;
-                                                    $hasOpen = $sData && $sData['open'] > 0;
-                                                    $hasClosed = $sData && $sData['closed'] > 0;
-                                                    $isSelected = ($detailSeat === $sId);
-                                                    $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
-                                                    $tooltip = 'A330 ' . $sId . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
-                                                @endphp
-                                                <button
-                                                    type="button"
-                                                    wire:click="selectCabinSeat('{{ $sId }}')"
-                                                    class="ach-seat-btn {{ $seatClass }}"
-                                                    title="{{ $tooltip }}"
-                                                >
-                                                    {{ $col }}
-                                                    @if($hasOpen)
-                                                        <span class="ach-seat-pulse"></span>
-                                                    @endif
-                                                </button>
+                                            {{-- Starboard Block (Top / RH): Seats J, H, G --}}
+                                            @foreach(array_reverse($oemLayout['right_cols']) as $col)
+                                                @php $sId = sprintf('%02d%s', $row, $col); @endphp
+                                                @if(isset($missingSeatSet[$sId]))
+                                                    <span style="width: 26px; height: 24px; display: inline-block; opacity: 0.15; border: 1px dashed var(--cbm-card-border); border-radius: 0.3rem;" title="{{ $sId }} (Omitted per LOPA)"></span>
+                                                @else
+                                                    @php
+                                                        $sData = $cabinSeatMap[$sId] ?? null;
+                                                        $hasOpen = $sData && $sData['open'] > 0;
+                                                        $hasClosed = $sData && $sData['closed'] > 0;
+                                                        $isSelected = ($detailSeat === $sId);
+                                                        $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
+                                                        $tooltip = 'A330 ' . $sId . ' (RH)' . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
+                                                    @endphp
+                                                    <button
+                                                        type="button"
+                                                        @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }"
+                                                        class="ach-seat-btn {{ $seatClass }}"
+                                                        title="{{ $tooltip }}"
+                                                    >
+                                                        {{ $col }}
+                                                        @if($hasOpen)
+                                                            <span class="ach-seat-pulse"></span>
+                                                        @endif
+                                                    </button>
+                                                @endif
                                             @endforeach
 
                                             {{-- Aisle 2 (RH) --}}
                                             <div
-                                                wire:click="selectCabinZone('ceiling_light')"
+                                                @click="pickZone('ceiling_light', 'Ceiling Light')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'ceiling_light' }"
                                                 class="ach-aisle-label"
-                                                title="Row {{ $row }} • Aisle 2"
+                                                title="Row {{ $row }} • Aisle RH"
                                                 style="cursor: pointer; font-size: 0.56rem;"
                                             >
                                                 {{ $row }}
                                             </div>
 
-                                            {{-- Right Block: Seats G, H, J --}}
-                                            @foreach($oemLayout['right_cols'] as $col)
-                                                @php
-                                                    $sId = sprintf('%02d%s', $row, $col);
-                                                    $sData = $cabinSeatMap[$sId] ?? null;
-                                                    $hasOpen = $sData && $sData['open'] > 0;
-                                                    $hasClosed = $sData && $sData['closed'] > 0;
-                                                    $isSelected = ($detailSeat === $sId);
-                                                    $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
-                                                    $tooltip = 'A330 ' . $sId . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
-                                                @endphp
-                                                <button
-                                                    type="button"
-                                                    wire:click="selectCabinSeat('{{ $sId }}')"
-                                                    class="ach-seat-btn {{ $seatClass }}"
-                                                    title="{{ $tooltip }}"
-                                                >
-                                                    {{ $col }}
-                                                    @if($hasOpen)
-                                                        <span class="ach-seat-pulse"></span>
-                                                    @endif
-                                                </button>
+                                            {{-- Center Block: Seats F, E, D (RH -> LH) --}}
+                                            @foreach(array_reverse($oemLayout['center_cols']) as $col)
+                                                @php $sId = sprintf('%02d%s', $row, $col); @endphp
+                                                @if(isset($missingSeatSet[$sId]))
+                                                    <span style="width: 26px; height: 24px; display: inline-block; opacity: 0.15; border: 1px dashed var(--cbm-card-border); border-radius: 0.3rem;" title="{{ $sId }} (Omitted per LOPA)"></span>
+                                                @else
+                                                    @php
+                                                        $sData = $cabinSeatMap[$sId] ?? null;
+                                                        $hasOpen = $sData && $sData['open'] > 0;
+                                                        $hasClosed = $sData && $sData['closed'] > 0;
+                                                        $isSelected = ($detailSeat === $sId);
+                                                        $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
+                                                        $tooltip = 'A330 ' . $sId . ' (Center)' . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
+                                                    @endphp
+                                                    <button
+                                                        type="button"
+                                                        @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }"
+                                                        class="ach-seat-btn {{ $seatClass }}"
+                                                        title="{{ $tooltip }}"
+                                                    >
+                                                        {{ $col }}
+                                                        @if($hasOpen)
+                                                            <span class="ach-seat-pulse"></span>
+                                                        @endif
+                                                    </button>
+                                                @endif
+                                            @endforeach
+
+                                            {{-- Aisle 1 (LH) --}}
+                                            <div
+                                                @click="pickZone('ceiling_light', 'Ceiling Light')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'ceiling_light' }"
+                                                class="ach-aisle-label"
+                                                title="Row {{ $row }} • Aisle LH"
+                                                style="cursor: pointer; font-size: 0.56rem;"
+                                            >
+                                                {{ $row }}
+                                            </div>
+
+                                            {{-- Port Block (Bottom / LH): Seats C, B, A --}}
+                                            @foreach(array_reverse($oemLayout['left_cols']) as $col)
+                                                @php $sId = sprintf('%02d%s', $row, $col); @endphp
+                                                @if(isset($missingSeatSet[$sId]))
+                                                    <span style="width: 26px; height: 24px; display: inline-block; opacity: 0.15; border: 1px dashed var(--cbm-card-border); border-radius: 0.3rem;" title="{{ $sId }} (Omitted per LOPA)"></span>
+                                                @else
+                                                    @php
+                                                        $sData = $cabinSeatMap[$sId] ?? null;
+                                                        $hasOpen = $sData && $sData['open'] > 0;
+                                                        $hasClosed = $sData && $sData['closed'] > 0;
+                                                        $isSelected = ($detailSeat === $sId);
+                                                        $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
+                                                        $tooltip = 'A330 ' . $sId . ' (LH)' . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
+                                                    @endphp
+                                                    <button
+                                                        type="button"
+                                                        @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }"
+                                                        class="ach-seat-btn {{ $seatClass }}"
+                                                        title="{{ $tooltip }}"
+                                                    >
+                                                        {{ $col }}
+                                                        @if($hasOpen)
+                                                            <span class="ach-seat-pulse"></span>
+                                                        @endif
+                                                    </button>
+                                                @endif
                                             @endforeach
                                         </div>
                                     @endfor
                                 </div>
 
-                                {{-- A330 AFT Lavatories (LH & RH behind last seats) --}}
+                                {{-- A330 AFT Lavatories (RH Top & LH Bottom behind last seats) --}}
                                 <div class="ach-aft-lav-col">
-                                    <div wire:click="selectCabinZone('aft_lav')" class="ach-comp-box {{ $detailZone === 'aft_lav' ? 'is-active' : '' }}" title="AFT Lavatory 4A (LH)">LAV 4A (LH)</div>
-                                    <div wire:click="selectCabinZone('aft_lav')" class="ach-comp-box {{ $detailZone === 'aft_lav' ? 'is-active' : '' }}" title="AFT Lavatory 4B (RH)">LAV 4B (RH)</div>
+                                    <div @click="pickZone('aft_lav', 'AFT Lavatory 4B (RH)')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'aft_lav' }" class="ach-comp-box {{ $detailZone === 'aft_lav' ? 'is-active' : '' }}" title="AFT Lavatory 4B (RH)">LAV 4B (RH)</div>
+                                    <div @click="pickZone('aft_lav', 'AFT Lavatory 4A (LH)')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'aft_lav' }" class="ach-comp-box {{ $detailZone === 'aft_lav' ? 'is-active' : '' }}" title="AFT Lavatory 4A (LH)">LAV 4A (LH)</div>
                                 </div>
 
                                 {{-- Aft Curtain Divider (TIRAI AFT) --}}
                                 <div
-                                    wire:click="selectCabinZone('curtain_aft')"
+                                    @click="pickZone('curtain_aft', 'Tirai Pembatas Belakang')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'curtain_aft' }"
                                     class="ach-curtain-divider {{ $detailZone === 'curtain_aft' ? 'is-active' : '' }} {{ ($cabinComponentMap['curtain_aft']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
                                     title="Tirai Pembatas Belakang (Aft Curtain)"
                                 >
@@ -2120,27 +2507,27 @@
                                     <span class="ach-curtain-text">TIRAI AFT</span>
                                 </div>
 
-                                {{-- A330 AFT Doors 4L/4R & Jumpseats --}}
+                                {{-- A330 AFT Doors 4R/4L & Jumpseats (RH Top / LH Bottom) --}}
                                 <div class="ach-aft-vestibule">
                                     <div style="display: flex; flex-direction: column; gap: 3px;">
-                                        <div wire:click="selectCabinZone('entry_light_aft')" class="ach-door-node {{ $detailZone === 'entry_light_aft' ? 'is-active' : '' }}" title="Door 4L">DOOR 4L</div>
+                                        <div @click="pickZone('entry_light_aft', 'Door 4R')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'entry_light_aft' }" class="ach-door-node {{ $detailZone === 'entry_light_aft' ? 'is-active' : '' }}" title="Door 4R">DOOR 4R</div>
                                         <div style="display: flex; gap: 2px; width: 100%;">
-                                            <div wire:click="selectCabinZone('jumpseat')" class="ach-equip-badge" style="font-size: 0.52rem;">FA 3</div>
-                                            <div wire:click="selectCabinZone('pob')" class="ach-equip-badge" style="font-size: 0.52rem;">POB</div>
+                                            <div @click="pickZone('jumpseat', 'FA Jumpseat')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'jumpseat' }" class="ach-equip-badge" style="font-size: 0.52rem;">FA 4</div>
+                                            <div @click="pickZone('fak', 'FAK')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'fak' }" class="ach-equip-badge" style="font-size: 0.52rem;">FAK</div>
                                         </div>
                                     </div>
                                     <div style="display: flex; flex-direction: column; gap: 3px;">
                                         <div style="display: flex; gap: 2px; width: 100%;">
-                                            <div wire:click="selectCabinZone('jumpseat')" class="ach-equip-badge" style="font-size: 0.52rem;">FA 4</div>
-                                            <div wire:click="selectCabinZone('fak')" class="ach-equip-badge" style="font-size: 0.52rem;">FAK</div>
+                                            <div @click="pickZone('jumpseat', 'FA Jumpseat')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'jumpseat' }" class="ach-equip-badge" style="font-size: 0.52rem;">FA 3</div>
+                                            <div @click="pickZone('pob', 'POB')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'pob' }" class="ach-equip-badge" style="font-size: 0.52rem;">POB</div>
                                         </div>
-                                        <div wire:click="selectCabinZone('entry_light_aft')" class="ach-door-node {{ $detailZone === 'entry_light_aft' ? 'is-active' : '' }}" title="Door 4R">DOOR 4R</div>
+                                        <div @click="pickZone('entry_light_aft', 'Door 4L')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'entry_light_aft' }" class="ach-door-node {{ $detailZone === 'entry_light_aft' ? 'is-active' : '' }}" title="Door 4L">DOOR 4L</div>
                                     </div>
                                 </div>
 
                                 {{-- A330 AFT Galley Complex --}}
                                 <div class="ach-aft-galley-complex">
-                                    <div wire:click="selectCabinZone('aft_galley')" class="ach-comp-box {{ $detailZone === 'aft_galley' ? 'is-active' : '' }}" style="height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;" title="AFT Complex Galley G3/G4">
+                                    <div @click="pickZone('aft_galley')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'aft_galley' }" class="ach-comp-box {{ $detailZone === 'aft_galley' ? 'is-active' : '' }}" style="height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;" title="AFT Complex Galley G3/G4">
                                         <span style="font-weight: 900; font-size: 0.66rem;">G3/G4</span>
                                         <span style="font-size: 0.52rem; color: var(--cbm-text-muted);">GALLEY</span>
                                     </div>
@@ -2155,19 +2542,38 @@
                             {{-- CASE C: SINGLE-AISLE NARROWBODY (B738, B739ER, A320)     --}}
                             {{-- ======================================================== --}}
                             @else
-                                {{-- Forward Service Section (Entry Doors 1L/1R on outer walls, LAV A LH, Galley G1 RH, Jumpseats FA1/FA2, POB/FAK) --}}
+                                {{-- Forward Service Section (Nose LEFT -> Top=RH Starboard, Bottom=LH Port) --}}
                                 <div class="ach-fwd-vestibule">
-                                    {{-- Port Side (Top / LH): Entry Door 1L, Lavatory A (LH), FA 1 Jumpseat + POB --}}
+                                    {{-- Starboard Side (Top / RH): Service Door 1R, Galley G1, FA 2 Jumpseat + FAK --}}
                                     <div style="display: flex; flex-direction: column; gap: 3px;">
                                         <div
-                                            wire:click="selectCabinZone('entry_light_fwd')"
-                                            class="ach-door-node {{ $detailZone === 'entry_light_fwd' ? 'is-active' : '' }} {{ ($cabinComponentMap['entry_light_fwd']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
-                                            title="Entry Door 1L (Passenger Boarding Door) & Entry Light"
+                                            @click="pickZone('entry_light_fwd', 'Service Door 1R')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'entry_light_fwd' }"
+                                            class="ach-door-node {{ $detailZone === 'entry_light_fwd' ? 'is-active' : '' }}"
+                                            title="Service Door 1R (Catering & Service Door)"
                                         >
-                                            DOOR 1L
+                                            DOOR 1R
                                         </div>
                                         <div
-                                            wire:click="selectCabinZone('lav_a')"
+                                            @click="pickZone('fwd_galley', 'Forward Galley G1')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'fwd_galley' }"
+                                            class="ach-comp-box {{ $detailZone === 'fwd_galley' ? 'is-active' : '' }} {{ ($cabinZoneStats['fwd_galley']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
+                                            title="Forward Galley 1 (Starboard RH)"
+                                        >
+                                            G1 GALLEY
+                                        </div>
+                                        <div style="display: flex; gap: 2px; width: 100%;">
+                                            <div @click="pickZone('jumpseat', 'FA Jumpseat')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'jumpseat' }" class="ach-equip-badge" style="font-size: 0.52rem;" title="Flight Attendant 2 Jumpseat">FA 2</div>
+                                            <div @click="pickZone('fak', 'First Aid Kit')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'fak' }" class="ach-equip-badge" style="font-size: 0.52rem;" title="First Aid Kit">FAK</div>
+                                        </div>
+                                    </div>
+
+                                    {{-- Port Side (Bottom / LH): FA 1 Jumpseat + POB, Lavatory A/F (LH), Entry Door 1L --}}
+                                    <div style="display: flex; flex-direction: column; gap: 3px;">
+                                        <div style="display: flex; gap: 2px; width: 100%;">
+                                            <div @click="pickZone('jumpseat', 'FA Jumpseat')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'jumpseat' }" class="ach-equip-badge" style="font-size: 0.52rem;" title="Flight Attendant 1 Jumpseat">FA 1</div>
+                                            <div @click="pickZone('pob', 'Portable Oxygen Bottle')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'pob' }" class="ach-equip-badge" style="font-size: 0.52rem;" title="Portable Oxygen Bottle">POB</div>
+                                        </div>
+                                        <div
+                                            @click="pickZone('lav_a', '{{ $oemLayout['family'] === 'A320' ? 'Forward Lavatory F (LH)' : 'Forward Lavatory A (LH)' }}')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'lav_a' }"
                                             class="ach-comp-box {{ $detailZone === 'lav_a' ? 'is-active' : '' }} {{ ($cabinComponentMap['lav_a']['open'] ?? ($cabinZoneStats['fwd_lav']['open'] ?? 0)) > 0 ? 'has-open' : '' }}"
                                             title="{{ $oemLayout['family'] === 'A320' ? 'Forward Lavatory F (LH)' : 'Forward Lavatory A (LH)' }}"
                                         >
@@ -2176,38 +2582,19 @@
                                                 <span class="ach-seat-pulse"></span>
                                             @endif
                                         </div>
-                                        <div style="display: flex; gap: 2px; width: 100%;">
-                                            <div wire:click="selectCabinZone('jumpseat')" class="ach-equip-badge" style="font-size: 0.52rem;" title="Flight Attendant 1 Jumpseat">FA 1</div>
-                                            <div wire:click="selectCabinZone('pob')" class="ach-equip-badge" style="font-size: 0.52rem;" title="Portable Oxygen Bottle">POB</div>
-                                        </div>
-                                    </div>
-
-                                    {{-- Starboard Side (Bottom / RH): FA 2 Jumpseat + FAK, Galley G1, Service Door 1R --}}
-                                    <div style="display: flex; flex-direction: column; gap: 3px;">
-                                        <div style="display: flex; gap: 2px; width: 100%;">
-                                            <div wire:click="selectCabinZone('jumpseat')" class="ach-equip-badge" style="font-size: 0.52rem;" title="Flight Attendant 2 Jumpseat">FA 2</div>
-                                            <div wire:click="selectCabinZone('fak')" class="ach-equip-badge" style="font-size: 0.52rem;" title="First Aid Kit">FAK</div>
-                                        </div>
                                         <div
-                                            wire:click="selectCabinZone('fwd_galley')"
-                                            class="ach-comp-box {{ $detailZone === 'fwd_galley' ? 'is-active' : '' }} {{ ($cabinZoneStats['fwd_galley']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
-                                            title="Forward Galley 1 (Starboard RH)"
+                                            @click="pickZone('entry_light_fwd', 'Entry Door 1L')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'entry_light_fwd' }"
+                                            class="ach-door-node {{ $detailZone === 'entry_light_fwd' ? 'is-active' : '' }} {{ ($cabinComponentMap['entry_light_fwd']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
+                                            title="Entry Door 1L (Passenger Boarding Door) & Entry Light"
                                         >
-                                            G1 GALLEY
-                                        </div>
-                                        <div
-                                            wire:click="selectCabinZone('entry_light_fwd')"
-                                            class="ach-door-node {{ $detailZone === 'entry_light_fwd' ? 'is-active' : '' }}"
-                                            title="Service Door 1R (Catering & Service Door)"
-                                        >
-                                            DOOR 1R
+                                            DOOR 1L
                                         </div>
                                     </div>
                                 </div>
 
                                 {{-- Forward Curtain Divider (TIRAI FWD) --}}
                                 <div
-                                    wire:click="selectCabinZone('curtain_fwd')"
+                                    @click="pickZone('curtain_fwd', 'Tirai Pembatas Depan')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'curtain_fwd' }"
                                     class="ach-curtain-divider {{ $detailZone === 'curtain_fwd' ? 'is-active' : '' }} {{ ($cabinComponentMap['curtain_fwd']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
                                     title="Tirai Pembatas Depan (Forward Galley Curtain) — Klik untuk filter"
                                 >
@@ -2220,14 +2607,14 @@
                                     @endif
                                 </div>
 
-                                {{-- Seating Rows --}}
+                                {{-- Seating Rows (Nose LEFT -> Top=RH F,E,D | Aisle | Bottom=LH C,B,A) --}}
                                 <div class="ach-seats-grid">
-                                    {{-- BUSINESS CLASS (Rows 1 to business_rows, 2-2 Configuration: A, C | D, F) --}}
+                                    {{-- BUSINESS CLASS (Rows 1 to business_rows, 2-2: Top RH F, D | Aisle | Bottom LH C, A) --}}
                                     @if($oemLayout['has_business'])
                                         @for($row = 1; $row <= $oemLayout['business_rows']; $row++)
                                             <div class="ach-seat-col-group" style="padding: 0 2px;">
-                                                {{-- Business Left: Seats A, C --}}
-                                                @foreach(['A', 'C'] as $col)
+                                                {{-- Business Starboard (Top / RH): Seats F (window), D (aisle) --}}
+                                                @foreach(['F', 'D'] as $col)
                                                     @php
                                                         $sId = sprintf('%02d%s', $row, $col);
                                                         $sData = $cabinSeatMap[$sId] ?? null;
@@ -2235,11 +2622,11 @@
                                                         $hasClosed = $sData && $sData['closed'] > 0;
                                                         $isSelected = ($detailSeat === $sId);
                                                         $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
-                                                        $tooltip = 'Bisnis ' . $sId . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
+                                                        $tooltip = 'Bisnis ' . $sId . ' (RH)' . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
                                                     @endphp
                                                     <button
                                                         type="button"
-                                                        wire:click="selectCabinSeat('{{ $sId }}')"
+                                                        @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }"
                                                         class="ach-seat-btn ach-business-seat {{ $seatClass }}"
                                                         title="{{ $tooltip }}"
                                                     >
@@ -2252,7 +2639,7 @@
 
                                                 {{-- Central Aisle Row Label + Ceiling Light --}}
                                                 <div
-                                                    wire:click="selectCabinZone('ceiling_light')"
+                                                    @click="pickZone('ceiling_light', 'Ceiling Light')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'ceiling_light' }"
                                                     class="ach-aisle-label"
                                                     title="Baris Bisnis {{ $row }} • Ceiling Light"
                                                     style="cursor: pointer;"
@@ -2260,8 +2647,8 @@
                                                     {{ $row }}
                                                 </div>
 
-                                                {{-- Business Right: Seats D, F --}}
-                                                @foreach(['D', 'F'] as $col)
+                                                {{-- Business Port (Bottom / LH): Seats C (aisle), A (window) --}}
+                                                @foreach(['C', 'A'] as $col)
                                                     @php
                                                         $sId = sprintf('%02d%s', $row, $col);
                                                         $sData = $cabinSeatMap[$sId] ?? null;
@@ -2269,11 +2656,11 @@
                                                         $hasClosed = $sData && $sData['closed'] > 0;
                                                         $isSelected = ($detailSeat === $sId);
                                                         $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
-                                                        $tooltip = 'Bisnis ' . $sId . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
+                                                        $tooltip = 'Bisnis ' . $sId . ' (LH)' . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
                                                     @endphp
                                                     <button
                                                         type="button"
-                                                        wire:click="selectCabinSeat('{{ $sId }}')"
+                                                        @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }"
                                                         class="ach-seat-btn ach-business-seat {{ $seatClass }}"
                                                         title="{{ $tooltip }}"
                                                     >
@@ -2288,7 +2675,7 @@
 
                                         {{-- Class Divider Curtain --}}
                                         <div
-                                            wire:click="selectCabinZone('curtain_divider')"
+                                            @click="pickZone('curtain_divider', 'Tirai Pembatas Kelas')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'curtain_divider' }"
                                             class="ach-curtain-divider {{ $detailZone === 'curtain_divider' ? 'is-active' : '' }} {{ ($cabinComponentMap['curtain_divider']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
                                             title="Tirai Pembatas Kelas (Class Divider Curtain) — Klik untuk filter"
                                         >
@@ -2302,53 +2689,59 @@
                                         </div>
                                     @endif
 
-                                    {{-- ECONOMY CLASS (Rows start to max_row, 3-3 Configuration) --}}
+                                    {{-- ECONOMY CLASS (Top=RH F,E,D | Aisle | Bottom=LH C,B,A) --}}
                                     @php
-                                        $ecoStart = $oemLayout['has_business'] ? ($oemLayout['business_rows'] + 1) : 1;
+                                        $ecoStart = $oemLayout['economy_start_row'] ?? ($oemLayout['has_business'] ? ($oemLayout['business_rows'] + 1) : 1);
+                                        $missingSeatSet = array_flip($oemLayout['missing_seats'] ?? []);
                                     @endphp
                                     @for($row = $ecoStart; $row <= $oemLayout['max_row']; $row++)
+                                        @continue(in_array($row, $oemLayout['skip_rows'] ?? [], true))
                                         {{-- Overwing Exit Row Marker --}}
                                         @if(in_array($row, $oemLayout['exit_rows'], true))
                                             <div class="ach-exit-divider" title="Pintu Darurat Sayap (Overwing Exit Row {{ $row }})">EXIT</div>
                                         @endif
 
-                                        {{-- Boeing 737-900ER / MAX 9 Mid-Cabin Emergency Exit Doors (Door 3L/3R) --}}
+                                        {{-- Boeing 737-900ER / MAX 9 Mid-Cabin Emergency Exit Doors (Door 3R Top / Door 3L Bottom) --}}
                                         @if(isset($oemLayout['mid_exit_row']) && $row === $oemLayout['mid_exit_row'])
-                                            <div class="ach-mid-exit-block" wire:click="selectCabinZone('mid_exit')" title="Mid-Cabin Emergency Exit Doors 3L/3R (Row {{ $row }})">
-                                                <span class="ach-mid-exit-tag">DOOR 3L</span>
-                                                <div class="ach-exit-divider" style="margin: 4px 0;">EXIT 3</div>
+                                            <div class="ach-mid-exit-block" @click="pickZone('mid_exit', 'Mid-Cabin Exit 3R/3L')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'mid_exit' }" title="Mid-Cabin Emergency Exit Doors 3R/3L (Row {{ $row }})">
                                                 <span class="ach-mid-exit-tag">DOOR 3R</span>
+                                                <div class="ach-exit-divider" style="margin: 4px 0;">EXIT 3</div>
+                                                <span class="ach-mid-exit-tag">DOOR 3L</span>
                                             </div>
                                         @endif
 
                                         <div class="ach-seat-col-group">
-                                            {{-- Left: A, B, C --}}
-                                            @foreach($oemLayout['left_cols'] as $col)
-                                                @php
-                                                    $sId = sprintf('%02d%s', $row, $col);
-                                                    $sData = $cabinSeatMap[$sId] ?? null;
-                                                    $hasOpen = $sData && $sData['open'] > 0;
-                                                    $hasClosed = $sData && $sData['closed'] > 0;
-                                                    $isSelected = ($detailSeat === $sId);
-                                                    $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
-                                                    $tooltip = $sId . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
-                                                @endphp
-                                                <button
-                                                    type="button"
-                                                    wire:click="selectCabinSeat('{{ $sId }}')"
-                                                    class="ach-seat-btn {{ $seatClass }}"
-                                                    title="{{ $tooltip }}"
-                                                >
-                                                    {{ $col }}
-                                                    @if($hasOpen)
-                                                        <span class="ach-seat-pulse"></span>
-                                                    @endif
-                                                </button>
+                                            {{-- Starboard (Top / RH): F (window), E (middle), D (aisle) --}}
+                                            @foreach(array_reverse($oemLayout['right_cols']) as $col)
+                                                @php $sId = sprintf('%02d%s', $row, $col); @endphp
+                                                @if(isset($missingSeatSet[$sId]))
+                                                    <span style="width: 26px; height: 24px; display: inline-block; opacity: 0.16; border: 1px dashed var(--cbm-card-border); border-radius: 0.3rem;" title="{{ $sId }} (Omitted per LOPA)"></span>
+                                                @else
+                                                    @php
+                                                        $sData = $cabinSeatMap[$sId] ?? null;
+                                                        $hasOpen = $sData && $sData['open'] > 0;
+                                                        $hasClosed = $sData && $sData['closed'] > 0;
+                                                        $isSelected = ($detailSeat === $sId);
+                                                        $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
+                                                        $tooltip = $sId . ' (RH)' . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
+                                                    @endphp
+                                                    <button
+                                                        type="button"
+                                                        @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }"
+                                                        class="ach-seat-btn {{ $seatClass }}"
+                                                        title="{{ $tooltip }}"
+                                                    >
+                                                        {{ $col }}
+                                                        @if($hasOpen)
+                                                            <span class="ach-seat-pulse"></span>
+                                                        @endif
+                                                    </button>
+                                                @endif
                                             @endforeach
 
                                             {{-- Central Aisle Row Label & Ceiling Light Rail --}}
                                             <div
-                                                wire:click="selectCabinZone('ceiling_light')"
+                                                @click="pickZone('ceiling_light', 'Ceiling Light')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'ceiling_light' }"
                                                 class="ach-aisle-label"
                                                 title="Row {{ $row }} &bull; Ceiling Light Track"
                                                 style="cursor: pointer;"
@@ -2356,47 +2749,41 @@
                                                 {{ $row }}
                                             </div>
 
-                                            {{-- Right: D, E, F --}}
-                                            @foreach($oemLayout['right_cols'] as $col)
-                                                @php
-                                                    $sId = sprintf('%02d%s', $row, $col);
-                                                    $sData = $cabinSeatMap[$sId] ?? null;
-                                                    $hasOpen = $sData && $sData['open'] > 0;
-                                                    $hasClosed = $sData && $sData['closed'] > 0;
-                                                    $isSelected = ($detailSeat === $sId);
-                                                    $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
-                                                    $tooltip = $sId . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
-                                                @endphp
-                                                <button
-                                                    type="button"
-                                                    wire:click="selectCabinSeat('{{ $sId }}')"
-                                                    class="ach-seat-btn {{ $seatClass }}"
-                                                    title="{{ $tooltip }}"
-                                                >
-                                                    {{ $col }}
-                                                    @if($hasOpen)
-                                                        <span class="ach-seat-pulse"></span>
-                                                    @endif
-                                                </button>
+                                            {{-- Port (Bottom / LH): C (aisle), B (middle), A (window) --}}
+                                            @foreach(array_reverse($oemLayout['left_cols']) as $col)
+                                                @php $sId = sprintf('%02d%s', $row, $col); @endphp
+                                                @if(isset($missingSeatSet[$sId]))
+                                                    <span style="width: 26px; height: 24px; display: inline-block; opacity: 0.16; border: 1px dashed var(--cbm-card-border); border-radius: 0.3rem;" title="{{ $sId }} (Omitted per LOPA)"></span>
+                                                @else
+                                                    @php
+                                                        $sData = $cabinSeatMap[$sId] ?? null;
+                                                        $hasOpen = $sData && $sData['open'] > 0;
+                                                        $hasClosed = $sData && $sData['closed'] > 0;
+                                                        $isSelected = ($detailSeat === $sId);
+                                                        $seatClass = $isSelected ? 'is-selected-seat' : ($hasOpen ? 'ach-seat-open' : ($hasClosed ? 'ach-seat-closed' : ''));
+                                                        $tooltip = $sId . ' (LH)' . ($hasOpen ? " ({$sData['open']} Defect Open)" : ($hasClosed ? " ({$sData['closed']} Closed)" : ''));
+                                                    @endphp
+                                                    <button
+                                                        type="button"
+                                                        @click="pickSeat('{{ $sId }}', 'Kursi {{ $sId }}')" :class="{ 'is-selected-seat': selectedKind === 'seat' && selectedKey === '{{ $sId }}' }"
+                                                        class="ach-seat-btn {{ $seatClass }}"
+                                                        title="{{ $tooltip }}"
+                                                    >
+                                                        {{ $col }}
+                                                        @if($hasOpen)
+                                                            <span class="ach-seat-pulse"></span>
+                                                        @endif
+                                                    </button>
+                                                @endif
                                             @endforeach
                                         </div>
                                     @endfor
                                 </div>
 
-                                {{-- AFT Lavatories right behind passenger seats (LH Port & RH Starboard) --}}
+                                {{-- AFT Lavatories right behind passenger seats (RH Starboard Top & LH Port Bottom) --}}
                                 <div class="ach-aft-lav-col">
                                     <div
-                                        wire:click="selectCabinZone('lav_b')"
-                                        class="ach-comp-box {{ $detailZone === 'lav_b' ? 'is-active' : '' }} {{ ($cabinComponentMap['lav_b']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
-                                        title="{{ $oemLayout['family'] === 'A320' ? 'SpaceFlex AFT Lavatory L (LH)' : 'AFT Lavatory B (LH Port)' }}"
-                                    >
-                                        {{ $oemLayout['family'] === 'A320' ? 'LAV L (LH)' : 'LAV B (LH)' }}
-                                        @if(($cabinComponentMap['lav_b']['open'] ?? 0) > 0)
-                                            <span class="ach-seat-pulse"></span>
-                                        @endif
-                                    </div>
-                                    <div
-                                        wire:click="selectCabinZone('lav_c')"
+                                        @click="pickZone('lav_c', '{{ $oemLayout['family'] === 'A320' ? 'SpaceFlex AFT Lavatory R (RH)' : 'AFT Lavatory C (RH)' }}')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'lav_c' }"
                                         class="ach-comp-box {{ $detailZone === 'lav_c' ? 'is-active' : '' }} {{ ($cabinComponentMap['lav_c']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
                                         title="{{ $oemLayout['family'] === 'A320' ? 'SpaceFlex AFT Lavatory R (RH)' : 'AFT Lavatory C (RH Starboard)' }}"
                                     >
@@ -2405,11 +2792,21 @@
                                             <span class="ach-seat-pulse"></span>
                                         @endif
                                     </div>
+                                    <div
+                                        @click="pickZone('lav_b', '{{ $oemLayout['family'] === 'A320' ? 'SpaceFlex AFT Lavatory L (LH)' : 'AFT Lavatory B (LH)' }}')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'lav_b' }"
+                                        class="ach-comp-box {{ $detailZone === 'lav_b' ? 'is-active' : '' }} {{ ($cabinComponentMap['lav_b']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
+                                        title="{{ $oemLayout['family'] === 'A320' ? 'SpaceFlex AFT Lavatory L (LH)' : 'AFT Lavatory B (LH Port)' }}"
+                                    >
+                                        {{ $oemLayout['family'] === 'A320' ? 'LAV L (LH)' : 'LAV B (LH)' }}
+                                        @if(($cabinComponentMap['lav_b']['open'] ?? 0) > 0)
+                                            <span class="ach-seat-pulse"></span>
+                                        @endif
+                                    </div>
                                 </div>
 
                                 {{-- Aft Curtain Divider (TIRAI AFT) --}}
                                 <div
-                                    wire:click="selectCabinZone('curtain_aft')"
+                                    @click="pickZone('curtain_aft', 'Tirai Pembatas Belakang')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'curtain_aft' }"
                                     class="ach-curtain-divider {{ $detailZone === 'curtain_aft' ? 'is-active' : '' }} {{ ($cabinComponentMap['curtain_aft']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
                                     title="Tirai Pembatas Belakang (Aft Cabin Curtain) — Klik untuk filter"
                                 >
@@ -2422,35 +2819,35 @@
                                     @endif
                                 </div>
 
-                                {{-- AFT Vestibule: Doors 2L/2R on outer walls + Jumpseats FA 3 & FA 4 --}}
+                                {{-- AFT Vestibule: Doors 2R (Top RH) / 2L (Bottom LH) + Jumpseats FA 4 & FA 3 --}}
                                 <div class="ach-aft-vestibule">
-                                    {{-- Port Side (Top / LH): Entry Door 2L + FA 3 Jumpseat & POB --}}
+                                    {{-- Starboard Side (Top / RH): Service Door 2R + FA 4 Jumpseat & FAK --}}
                                     <div style="display: flex; flex-direction: column; gap: 3px;">
                                         <div
-                                            wire:click="selectCabinZone('entry_light_aft')"
-                                            class="ach-door-node {{ $detailZone === 'entry_light_aft' ? 'is-active' : '' }} {{ ($cabinComponentMap['entry_light_aft']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
-                                            title="AFT Passenger Door 2L & Entry Light"
-                                        >
-                                            DOOR 2L
-                                        </div>
-                                        <div style="display: flex; gap: 2px; width: 100%;">
-                                            <div wire:click="selectCabinZone('jumpseat')" class="ach-equip-badge" style="font-size: 0.52rem;" title="Flight Attendant 3 Jumpseat">FA 3</div>
-                                            <div wire:click="selectCabinZone('pob')" class="ach-equip-badge" style="font-size: 0.52rem;" title="Portable Oxygen Bottle">POB</div>
-                                        </div>
-                                    </div>
-
-                                    {{-- Starboard Side (Bottom / RH): FA 4 Jumpseat & FAK + Service Door 2R --}}
-                                    <div style="display: flex; flex-direction: column; gap: 3px;">
-                                        <div style="display: flex; gap: 2px; width: 100%;">
-                                            <div wire:click="selectCabinZone('jumpseat')" class="ach-equip-badge" style="font-size: 0.52rem;" title="Flight Attendant 4 Jumpseat">FA 4</div>
-                                            <div wire:click="selectCabinZone('fak')" class="ach-equip-badge" style="font-size: 0.52rem;" title="First Aid Kit">FAK</div>
-                                        </div>
-                                        <div
-                                            wire:click="selectCabinZone('entry_light_aft')"
+                                            @click="pickZone('entry_light_aft', 'AFT Service Door 2R')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'entry_light_aft' }"
                                             class="ach-door-node {{ $detailZone === 'entry_light_aft' ? 'is-active' : '' }}"
                                             title="AFT Service Door 2R"
                                         >
                                             DOOR 2R
+                                        </div>
+                                        <div style="display: flex; gap: 2px; width: 100%;">
+                                            <div @click="pickZone('jumpseat', 'FA Jumpseat')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'jumpseat' }" class="ach-equip-badge" style="font-size: 0.52rem;" title="Flight Attendant 4 Jumpseat">FA 4</div>
+                                            <div @click="pickZone('fak', 'First Aid Kit')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'fak' }" class="ach-equip-badge" style="font-size: 0.52rem;" title="First Aid Kit">FAK</div>
+                                        </div>
+                                    </div>
+
+                                    {{-- Port Side (Bottom / LH): FA 3 Jumpseat & POB + Entry Door 2L --}}
+                                    <div style="display: flex; flex-direction: column; gap: 3px;">
+                                        <div style="display: flex; gap: 2px; width: 100%;">
+                                            <div @click="pickZone('jumpseat', 'FA Jumpseat')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'jumpseat' }" class="ach-equip-badge" style="font-size: 0.52rem;" title="Flight Attendant 3 Jumpseat">FA 3</div>
+                                            <div @click="pickZone('pob', 'Portable Oxygen Bottle')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'pob' }" class="ach-equip-badge" style="font-size: 0.52rem;" title="Portable Oxygen Bottle">POB</div>
+                                        </div>
+                                        <div
+                                            @click="pickZone('entry_light_aft', 'AFT Passenger Door 2L')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'entry_light_aft' }"
+                                            class="ach-door-node {{ $detailZone === 'entry_light_aft' ? 'is-active' : '' }} {{ ($cabinComponentMap['entry_light_aft']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
+                                            title="AFT Passenger Door 2L & Entry Light"
+                                        >
+                                            DOOR 2L
                                         </div>
                                     </div>
                                 </div>
@@ -2458,7 +2855,7 @@
                                 {{-- Rear Galley Complex --}}
                                 <div class="ach-aft-galley-complex">
                                     <div
-                                        wire:click="selectCabinZone('aft_galley')"
+                                        @click="pickZone('aft_galley', 'AFT Galley Complex')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'aft_galley' }"
                                         class="ach-comp-box {{ $detailZone === 'aft_galley' ? 'is-active' : '' }} {{ ($cabinZoneStats['aft_galley']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
                                         style="height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.5rem 0.2rem;"
                                         title="AFT Galley Complex (G2 Galley)"
@@ -2480,24 +2877,24 @@
                             @endif
                         </div>
 
-                        {{-- Bottom Track: Window Light RH (Starboard Side) --}}
+                        {{-- Bottom Track: Window Light LH (Port Side — BOTTOM when nose faces LEFT) --}}
                         <div
-                            wire:click="selectCabinZone('window_light_rh')"
-                            class="ach-window-strip ach-window-strip-rh {{ $detailZone === 'window_light_rh' ? 'is-active' : '' }} {{ ($cabinComponentMap['window_light_rh']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
-                            title="Window Light RH (Starboard Side) — Klik untuk filter riwayat lampu jendela kanan"
+                            @click="pickZone('window_light_lh', 'Window Light LH (Port)')" :class="{ 'is-active': selectedKind === 'zone' && selectedKey === 'window_light_lh' }"
+                            class="ach-window-strip ach-window-strip-bottom {{ $detailZone === 'window_light_lh' ? 'is-active' : '' }} {{ ($cabinComponentMap['window_light_lh']['open'] ?? 0) > 0 ? 'has-open' : '' }}"
+                            title="Window Light LH (Port Side) — Klik untuk filter riwayat lampu jendela kiri"
                         >
                             <div class="ach-light-label">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="4"/></svg>
-                                <span>WINDOW LIGHT RH (STARBOARD) &bull; {{ $oemLayout['name'] }}</span>
+                                <span>WINDOW LIGHT LH (PORT) &bull; {{ $oemLayout['name'] }}</span>
                             </div>
                             <div class="ach-window-dots">
                                 @for($i = 1; $i <= $oemLayout['max_row']; $i++)
-                                    <span class="ach-wdot" title="Window Light Row {{ $i }}"></span>
+                                    <span class="ach-wdot" title="Window Light LH Row {{ $i }}"></span>
                                 @endfor
                             </div>
-                            @if(($cabinComponentMap['window_light_rh']['open'] ?? 0) > 0)
+                            @if(($cabinComponentMap['window_light_lh']['open'] ?? 0) > 0)
                                 <span class="ach-z-badge" style="background: rgba(245, 158, 11, 0.25); color: #d97706; font-weight: 800; font-size: 0.65rem;">
-                                    {{ $cabinComponentMap['window_light_rh']['open'] }} Open
+                                    {{ $cabinComponentMap['window_light_lh']['open'] }} Open
                                 </span>
                             @else
                                 <span class="ach-light-status">OK</span>
@@ -2505,12 +2902,22 @@
                         </div>
                     </div>
                 </div>
+
+                {{-- Instant 0ms Cabin Location Defect Inspector Panel --}}
+                @include('livewire.aircraft.partials.location-inspector-panel', ['panelScope' => 'cabin'])
+            </div>
+            </div>
+
+            {{-- Interactive Aircraft Cabin Carpet Layout (Official A320 / A330 Drawings & Fleet Zones) --}}
+            <div x-show="blueprintTab === 'carpet' || blueprintTab === 'both'" x-cloak x-transition.opacity.duration.150ms>
+                @include('livewire.aircraft.partials.carpet-blueprint')
             </div>
 
             {{-- Detailed Aircraft Exterior View & Painting Indicators (R11) --}}
-            @include('livewire.aircraft.partials.exterior-blueprint')
+            <div x-show="blueprintTab === 'exterior' || blueprintTab === 'both'" x-cloak x-transition.opacity.duration.150ms>
+                @include('livewire.aircraft.partials.exterior-blueprint')
             </div>
-        @endif
+            </div>
 
         {{-- ========================================================== --}}
         {{-- MODAL 1: INSPECT JOB DETAIL (RINCIAN LENGKAP PENGERJAAN)   --}}

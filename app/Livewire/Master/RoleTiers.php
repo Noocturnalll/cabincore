@@ -2,13 +2,18 @@
 
 namespace App\Livewire\Master;
 
+use App\Helpers\RoleHelper;
 use App\Models\Airport;
+use App\Models\AuditLog;
 use App\Models\RoleTier;
 use App\Services\Auth\RbacTierService;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class RoleTiers extends Component
 {
+    #[Locked]
     public ?int $editingId = null;
 
     public string $roleName = '';
@@ -30,22 +35,49 @@ class RoleTiers extends Component
 
     public string $flashMessage = '';
 
+    private function authorizeManage(): void
+    {
+        abort_unless(auth()->user()?->hasRole(RoleHelper::SUPER_ADMIN), 403, 'Hanya Super Admin yang dapat mengelola RBAC Tier.');
+    }
+
+    public function mount(): void
+    {
+        $this->authorizeManage();
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeManage();
+    }
+
     public function saveTier(RbacTierService $service): void
     {
+        $this->authorizeManage();
+
+        $allowedPermKeys = array_keys(RbacTierService::availableModulePermissions());
+
         $this->validate([
             'roleName' => 'required|string|max:100',
             'tierLevel' => 'required|integer|min:1|max:10',
             'tierName' => 'required|string|max:120',
             'description' => 'nullable|string|max:255',
             'staScopeMode' => 'required|in:assigned_sta,custom_stas,all',
+            'selectedPermissions' => ['array'],
+            'selectedPermissions.*' => ['string', Rule::in($allowedPermKeys)],
         ]);
+
+        if (strcasecmp(trim($this->roleName), RoleHelper::SUPER_ADMIN) === 0) {
+            $this->addError('roleName', 'Role Super Admin tidak dapat diubah melalui RBAC Tier.');
+
+            return;
+        }
 
         $customStations = array_values(array_filter(array_map(
             static fn (string $s): string => strtoupper(trim($s)),
             preg_split('/[\s,;]+/', $this->customStationsInput) ?: []
         )));
 
-        $service->upsertTier(
+        $tier = $service->upsertTier(
             roleName: $this->roleName,
             tierLevel: $this->tierLevel,
             tierName: $this->tierName,
@@ -57,6 +89,13 @@ class RoleTiers extends Component
             roleTierId: $this->editingId,
         );
 
+        AuditLog::create([
+            'user_id' => auth()->id(),
+            'action' => 'Kelola RBAC Tier',
+            'description' => "Tier '{$tier->tier_name}' (View-Only: ".($tier->is_view_only ? 'Ya' : 'Tidak').')',
+            'ip_address' => request()->ip(),
+        ]);
+
         $this->resetForm();
         $this->flashMessage = 'Konfigurasi RBAC Tier berhasil disimpan dan langsung aktif.';
         $this->dispatch('notify', ['icon' => 'success', 'message' => $this->flashMessage]);
@@ -64,6 +103,7 @@ class RoleTiers extends Component
 
     public function editTier(int $id): void
     {
+        $this->authorizeManage();
         $tier = RoleTier::with('role')->findOrFail($id);
         $this->editingId = $tier->id;
         $this->roleName = $tier->role?->name ?? '';
@@ -78,11 +118,19 @@ class RoleTiers extends Component
 
     public function deleteTier(int $id): void
     {
+        $this->authorizeManage();
         $tier = RoleTier::findOrFail($id);
+        $tierName = $tier->tier_name;
         $tier->delete();
         if ($this->editingId === $id) {
             $this->resetForm();
         }
+        AuditLog::create([
+            'user_id' => auth()->id(),
+            'action' => 'Hapus RBAC Tier',
+            'description' => "Tier '{$tierName}' dihapus",
+            'ip_address' => request()->ip(),
+        ]);
         $this->flashMessage = 'Tier RBAC berhasil dihapus.';
         $this->dispatch('notify', ['icon' => 'success', 'message' => $this->flashMessage]);
     }

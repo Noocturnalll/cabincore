@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Rotation;
 use App\Notifications\SystemNotification;
+use App\Services\Auth\RbacTierService;
 use App\Services\ExcelHtmlRenderer;
+use App\Services\RotationPdfConverter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -13,6 +15,8 @@ class ImportController extends Controller
 {
     public function aircraftRotation(Request $request)
     {
+        RbacTierService::authorizeWrite($request->user());
+
         $file = $request->file('importFile');
 
         if ($file && ! $file->isValid()) {
@@ -25,38 +29,70 @@ class ImportController extends Controller
         }
 
         $request->validate([
-            'importFile' => 'required|mimes:xlsx,xls,csv|max:50240',
+            'importFile' => 'required|file|extensions:xlsx,xls,csv,pdf|mimes:xlsx,xls,csv,pdf|max:51200',
         ]);
 
         try {
-            // Proses file Excel ke HTML memakan waktu lama untuk file besar (misal 12 sheet)
             set_time_limit(300);
 
-            Log::info('Importing Aircraft Rotation file: '.$file->getClientOriginalName());
+            $filename = basename((string) $file->getClientOriginalName());
+            $ext = strtolower((string) $file->getClientOriginalExtension());
+            Log::info('Importing Aircraft Rotation file: '.$filename);
 
-            $filename = $file->getClientOriginalName();
             $path = $file->store('rotations');
+            $absolutePath = Storage::path($path);
+            $baseName = pathinfo($path, PATHINFO_FILENAME);
 
-            $renderer = app(ExcelHtmlRenderer::class);
-            $html = $renderer->render(Storage::path($path));
+            $htmlPath = '';
+            $pdfPath = null;
 
-            $htmlPath = 'rotations/'.pathinfo($path, PATHINFO_FILENAME).'.html';
-            Storage::put($htmlPath, $html);
+            if ($ext === 'pdf') {
+                $handle = @fopen($absolutePath, 'rb');
+                $header = $handle ? (string) fread($handle, 1024) : '';
+                if ($handle) {
+                    fclose($handle);
+                }
+                if (! str_contains($header, '%PDF-')) {
+                    Storage::delete($path);
+
+                    return back()->with('error', 'File ditolak: signature biner bukan PDF yang valid.');
+                }
+                $pdfPath = $path;
+            } else {
+                $renderer = app(ExcelHtmlRenderer::class);
+                $html = $renderer->render($absolutePath);
+
+                $htmlPath = 'rotations/'.$baseName.'.html';
+                Storage::put($htmlPath, $html);
+
+                // Convert Excel -> Landscape A3 PDF automatically (LibreOffice or Headless Browser)
+                $candidatePdfRel = 'rotations/'.$baseName.'.pdf';
+                $candidatePdfAbs = Storage::path($candidatePdfRel);
+                $pdfRes = app(RotationPdfConverter::class)->convertExcelToPdf($absolutePath, $candidatePdfAbs);
+                if ($pdfRes['ok'] && Storage::exists($candidatePdfRel)) {
+                    $pdfPath = $candidatePdfRel;
+                }
+            }
 
             Rotation::create([
                 'title' => pathinfo($filename, PATHINFO_FILENAME),
                 'file_path' => $path,
                 'html_path' => $htmlPath,
+                'pdf_path' => $pdfPath,
             ]);
 
-            $msg = 'File Rotasi berhasil diunggah dan dirender.';
+            $msg = $pdfPath
+                ? 'File Rotasi berhasil diunggah, dirender identik Excel, dan dikonversi ke PDF.'
+                : 'File Rotasi berhasil diunggah dan dirender identik Excel.';
             auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => $msg]));
 
             return back()->with('message', $msg);
         } catch (\Throwable $e) {
             Log::error('Import Aircraft Rotation gagal: '.$e->getMessage(), ['trace' => $e->getTraceAsString()]);
 
-            $msg = 'Terjadi kesalahan saat memproses data: '.$e->getMessage();
+            $msg = config('app.debug')
+                ? 'Terjadi kesalahan saat memproses data: '.$e->getMessage()
+                : 'Terjadi kesalahan internal saat memproses file rotasi. Silakan periksa format file atau hubungi administrator.';
             auth()->user()->notify(new SystemNotification(['type' => 'error', 'title' => 'Sistem', 'message' => $msg]));
 
             return back()->with('error', $msg);

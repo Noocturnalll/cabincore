@@ -1621,20 +1621,8 @@
                         </table>
                     </div>
 
-                    <div style="padding:.75rem 1rem;border-top:1px solid var(--cbm-border-subtle);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;">
-                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
-                            <span>Baris per halaman:</span>
-                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
-                                <option value="15">15</option>
-                                <option value="25">25</option>
-                                <option value="50">50</option>
-                                <option value="100">100</option>
-                            </select>
-                            <span>· Total {{ number_format($employeeRecords->total()) }} karyawan</span>
-                        </div>
-                        <div>
-                            {{ $employeeRecords->links() }}
-                        </div>
+                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                        Total {{ number_format($employeeRecords->total()) }} karyawan
                     </div>
                 @else
                     {{-- FLAT ALL-RECORDS VIEW MODE --}}
@@ -1764,20 +1752,8 @@
                         </table>
                     </div>
 
-                    <div style="padding:.75rem 1rem;border-top:1px solid var(--cbm-border-subtle);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;">
-                        <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
-                            <span>Rows per page:</span>
-                            <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;" aria-label="Rows per page">
-                                <option value="15">15</option>
-                                <option value="25">25</option>
-                                <option value="50">50</option>
-                                <option value="100">100</option>
-                            </select>
-                            <span>· Total {{ number_format($records->total()) }} records</span>
-                        </div>
-                        <div>
-                            {{ $records->links() }}
-                        </div>
+                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                        Total {{ number_format($records->total()) }} data training
                     </div>
                 @endif
             @endif

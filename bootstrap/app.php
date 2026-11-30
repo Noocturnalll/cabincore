@@ -21,15 +21,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(SecurityHeaders::class);
+
         $middleware->web(append: [
             AuthenticateSession::class,
-            SecurityHeaders::class,
         ]);
-
-        // Behind nginx / a load balancer that terminates HTTPS: TRUSTED_PROXIES=* (or a comma-separated list of IPs)
-        if ($proxies = env('TRUSTED_PROXIES')) {
-            $middleware->trustProxies(at: $proxies === '*' ? '*' : array_map('trim', explode(',', $proxies)));
-        }
 
         $middleware->validateCsrfTokens(except: [
             'api/*',

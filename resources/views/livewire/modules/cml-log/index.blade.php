@@ -96,6 +96,7 @@
                             <th>A/C REG</th>
                             <th>A/C STATUS</th>
                             <th>STA</th>
+                            <th>KORHUB</th>
                             <th>SHIFT</th>
                             <th>TASK TYPE</th>
                             <th>DOC TYPE</th>
@@ -126,6 +127,14 @@
                                 <td><div class="mod-aircraft-name">{{ $log->aircraft_registration ?? '' }}</div></td>
                                 <td>{{ $log->ac_status ?? '' }}</td>
                                 <td><strong>{{ $log->station ?? '' }}</strong></td>
+                                <td>
+                                    @php $cmlKh = \App\Livewire\Modules\Painting\DailyReport::resolveOperationalKorhub($log->station ?? ''); @endphp
+                                    @if($cmlKh !== 'Unassigned')
+                                        <span style="font-size:.68rem;font-weight:700;padding:.12rem .42rem;border-radius:.3rem;background:rgba(59,130,246,0.14);color:#60a5fa;">{{ $cmlKh }}</span>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted);">-</span>
+                                    @endif
+                                </td>
                                 <td>{{ $log->shift ?? '' }}</td>
                                 <td>{{ $log->task_type ?? '' }}</td>
                                 <td>{{ $log->doc_type ?? '' }}</td>
@@ -151,7 +160,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="23">
+                                <td colspan="24">
                                     <div class="mod-empty">
                                         <div class="mod-empty-icon">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
@@ -177,25 +186,25 @@
 
     {{-- Import modal --}}
     @if($isImportModalOpen)
-        <div class="mod-modal-backdrop" wire:click.self="$set('isImportModalOpen', false)">
-            <div class="mod-modal" style="max-width:32rem;">
-                <div class="mod-modal-header">
-                    <div class="mod-modal-title">Import Data CML</div>
-                    <button type="button" class="mod-modal-close" wire:click="$set('isImportModalOpen', false)">&times;</button>
+        <div class="cbm-modal-overlay" wire:click.self="$set('isImportModalOpen', false)" style="display:flex;">
+            <div class="cbm-modal-panel" style="max-width:32rem;" @click.stop role="dialog" aria-modal="true">
+                <div class="cbm-modal-header">
+                    <h3 class="cbm-modal-title" style="margin:0;">Import Data CML</h3>
+                    <button type="button" class="cbm-modal-close" wire:click="$set('isImportModalOpen', false)" aria-label="Tutup">&times;</button>
                 </div>
-                <div class="mod-modal-body">
-                    <p style="font-size:.85rem;color:var(--cbm-text-muted);margin-bottom:1rem;">
+                <div class="cbm-modal-body">
+                    <p style="font-size:.85rem;color:var(--cbm-text-muted);margin:0 0 1rem;">
                         Unggah file Excel (<code>.xlsx</code>, <code>.xls</code>, atau <code>.csv</code>) untuk memuat data CML.
                     </p>
-                    <input type="file" wire:model="file" accept=".xlsx,.xls,.csv" style="margin-bottom:1rem;">
-                    @error('file') <span style="color:#ef4444;font-size:.8rem;display:block;margin-bottom:1rem;">{{ $message }}</span> @enderror
-                    <div style="display:flex;justify-content:flex-end;gap:.5rem;">
-                        <button type="button" class="mod-btn-outline" wire:click="$set('isImportModalOpen', false)">Batal</button>
-                        <button type="button" class="mod-btn-primary" wire:click="importCml" wire:loading.attr="disabled">
-                            <span wire:loading.remove wire:target="importCml">Import Sekarang</span>
-                            <span wire:loading wire:target="importCml">Mengimpor...</span>
-                        </button>
-                    </div>
+                    <input type="file" wire:model="file" accept=".xlsx,.xls,.csv" class="cbm-form-input" style="margin-bottom:.75rem;">
+                    @error('file') <span class="cbm-form-error" style="margin-bottom:.75rem;">{{ $message }}</span> @enderror
+                </div>
+                <div class="cbm-modal-footer">
+                    <button type="button" class="mod-btn-outline" wire:click="$set('isImportModalOpen', false)">Batal</button>
+                    <button type="button" class="mod-btn-primary" wire:click="importCml" wire:loading.attr="disabled">
+                        <span wire:loading.remove wire:target="importCml">Import Sekarang</span>
+                        <span wire:loading wire:target="importCml">Mengimpor...</span>
+                    </button>
                 </div>
             </div>
         </div>

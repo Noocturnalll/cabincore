@@ -959,9 +959,9 @@
                     <div style="display:flex; align-items:center; gap:0.5rem;">
                         <span style="font-size:0.75rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em;">Year</span>
                         <select wire:model.live="year" class="cbm-select-control">
-                            <option value="2025">2025</option>
-                            <option value="2026">2026</option>
-                            <option value="2027">2027</option>
+                            @for($y = now()->year - 2; $y <= now()->year + 2; $y++)
+                                <option value="{{ $y }}">{{ $y }}</option>
+                            @endfor
                         </select>
                     </div>
                     <div style="display:flex; align-items:center; gap:0.5rem;">
@@ -1660,10 +1660,9 @@
                 <input type="text" wire:model.live.debounce.300ms="historySearch" placeholder="Search regn, surveyor, STA..." class="cbm-input-control" style="min-width:220px;">
                 <select wire:model.live="historyAoc" class="cbm-select-control">
                     <option value="">All Operators (AOC)</option>
-                    <option value="BATIK AIR">Batik Air</option>
-                    <option value="SUPER AIR JET">Super Air Jet</option>
-                    <option value="LION AIR">Lion Air</option>
-                    <option value="WINGS AIR">Wings Air</option>
+                    @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
+                        <option value="{{ strtoupper($aocName) }}">{{ $aocName }}</option>
+                    @endforeach
                 </select>
             </div>
             <div style="font-size:0.75rem; color:var(--cbm-text-muted);">
@@ -1893,9 +1892,9 @@
                     <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
                         <span style="font-size:0.75rem; font-weight:700; color:var(--cbm-text-muted);">Tahun:</span>
                         <select wire:model.live="calYear" class="cbm-select-control" style="font-size:0.78rem; padding:0.35rem 2.1rem 0.35rem 0.75rem; min-width:85px; background-position:right 0.65rem center;">
-                            <option value="2025">2025</option>
-                            <option value="2026">2026</option>
-                            <option value="2027">2027</option>
+                            @for($y = now()->year - 2; $y <= now()->year + 2; $y++)
+                                <option value="{{ $y }}">{{ $y }}</option>
+                            @endfor
                         </select>
 
                         <span style="font-size:0.75rem; font-weight:700; color:var(--cbm-text-muted); margin-left:0.35rem;">Bulan:</span>
@@ -2111,10 +2110,9 @@
 
                         <select wire:model.live="ictOperator" class="cbm-select-control" style="min-width: 130px;">
                             <option value="">All Operators</option>
-                            <option value="JT">Lion Air (JT)</option>
-                            <option value="ID">Batik Air (ID)</option>
-                            <option value="IW">Wings Air (IW)</option>
-                            <option value="IU">Super Air Jet (IU)</option>
+                            @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
+                                <option value="{{ $aocCode }}">{{ $aocName }} ({{ $aocCode }})</option>
+                            @endforeach
                         </select>
 
                         <select wire:model.live="ictPhysicalStatus" class="cbm-select-control" style="min-width: 150px;">

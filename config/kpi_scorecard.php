@@ -13,25 +13,25 @@
  */
 return [
     'sections' => [
-        'pembina' => 'Pembina CBM',
-        'deputy' => 'Deputy CBM',
-        'inspection' => 'PIC Production Inspection',
-        'onduty' => 'PIC CBM On-Duty',
-        'supporting' => 'PIC CBM Supporting',
-        'station' => 'PIC CBM Station',
-        'painting' => 'PIC Aircraft Painting',
-        'cleaning' => 'PIC Aircraft Cleaning',
+        'pembina' => 'Cabin Dispatch & Reliability',
+        'deputy' => 'Operations & Surveillance',
+        'inspection' => 'Production Inspection',
+        'onduty' => 'Cabin On-Duty Production',
+        'supporting' => 'Supporting & Training',
+        'station' => 'Station Operations',
+        'painting' => 'Aircraft Painting',
+        'cleaning' => 'Aircraft Cleaning',
     ],
 
     'section_meta' => [
-        'pembina' => ['title' => 'Pembina CBM', 'pic' => "Nu'man Erianda", 'emp_id' => '53030503'],
-        'deputy' => ['title' => 'Deputy CBM', 'pic' => 'Moch. Abu Sofyan', 'emp_id' => '83064072'],
-        'inspection' => ['title' => 'PIC Production Inspection', 'pic' => 'Bambang Yuliardi', 'emp_id' => '53020311'],
-        'onduty' => ['title' => 'PIC CBM On-Duty', 'pic' => 'Ahmad Faturohman', 'emp_id' => '83099398'],
-        'supporting' => ['title' => 'PIC CBM Supporting', 'pic' => 'Haris Afeni', 'emp_id' => '83119910'],
-        'station' => ['title' => 'PIC CBM Station (Main & Out Sta)', 'pic' => 'M. Rokib / Wahjudi P. / Nanang M.', 'emp_id' => '83040043'],
-        'painting' => ['title' => 'PIC Aircraft Painting', 'pic' => 'Nasrudin', 'emp_id' => '145340'],
-        'cleaning' => ['title' => 'PIC Aircraft Cleaning', 'pic' => 'Jaka Suripto / Supriyatna', 'emp_id' => '83075251'],
+        'pembina' => ['title' => 'Cabin Dispatch & Reliability'],
+        'deputy' => ['title' => 'Operations & Surveillance'],
+        'inspection' => ['title' => 'Production Inspection'],
+        'onduty' => ['title' => 'Cabin On-Duty Production'],
+        'supporting' => ['title' => 'Supporting & Training'],
+        'station' => ['title' => 'Station Operations'],
+        'painting' => ['title' => 'Aircraft Painting'],
+        'cleaning' => ['title' => 'Aircraft Cleaning'],
     ],
 
     'kpis' => [
@@ -86,8 +86,13 @@ return [
     /** Sections each role answers for; roles not listed see every section. */
     'role_sections' => [
         'PIC CBM' => ['inspection', 'onduty', 'station', 'supporting'],
-        'PIC Out Sta A' => ['station'],
-        'PIC Out Sta B' => ['station'],
+        'KORHUB 1' => ['station'],
+        'KORHUB 2' => ['station'],
+        'KORHUB 3' => ['station'],
+        'KORHUB 4' => ['station'],
+        'KORHUB 5' => ['station'],
+        'KORHUB 6' => ['station'],
+        'KORHUB 7' => ['station', 'painting'],
         'PIC Painting' => ['painting'],
         'PIC AIEC' => ['pembina', 'cleaning'],
         'Admin AIEC' => ['pembina', 'cleaning'],

@@ -9,8 +9,11 @@ use App\Models\Employee;
 use App\Models\IctFinding;
 use App\Models\RegistryRecord;
 use App\Models\User;
+use App\Services\Analytics\TopDefectsByAocService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Kpi\KpiScorecard;
 use App\Services\Kpi\NsrdiPivotService;
+use App\Services\Reporting\ReportingStationStatusService;
 use App\Services\Roster\RosterManpowerService;
 use App\Support\DashboardScope;
 use Carbon\Carbon;
@@ -100,7 +103,7 @@ class Dashboard extends Component
             $missingCount = DB::table('wo_logs')
                 ->where('is_submitted', false)
                 ->where('status', '!=', 'Closed')
-                ->whereDate('date', '<=', $activeDate)
+                ->where('date', '<=', $activeDate.' 23:59:59')
                 ->where(fn ($q) => $q->whereNull('hold_reason_category')->orWhere('hold_reason_category', ''))
                 ->count();
 
@@ -138,26 +141,38 @@ class Dashboard extends Component
     public function refreshDashboard(): void
     {
         $scope = $this->scope();
-        $cacheKey = 'cbm_dash_stats_v2_'.md5(json_encode([
+        $opsVersion = app(DashboardSummarySyncService::class)->opsCacheVersion();
+        $cacheKey = "cbm_dash_stats_v{$opsVersion}_".md5(json_encode([
             'u' => auth()->id(),
             'st' => $scope->stations,
             'p' => $this->period,
             'sel_st' => $this->selectedStation,
             'sel_ar' => $this->selectedArea,
         ]));
+        Cache::forget($cacheKey.'_bundle');
         Cache::forget($cacheKey);
         Cache::forget($cacheKey.'_exec');
         Cache::forget($cacheKey.'_adv');
         Cache::forget($cacheKey.'_wf');
+        Cache::forget($cacheKey.'_support');
 
-        $stateKey = 'cbm_dash_sub_v2_'.md5(json_encode([
+        $stateKey = "cbm_dash_sub_v{$opsVersion}_".md5(json_encode([
+            'st' => $scope->stations,
+            'sel_st' => $this->selectedStation,
+            'sel_ar' => $this->selectedArea,
+            'has_kpi' => $this->has('kpi'),
+            'has_ict' => $this->has('ict'),
+        ]));
+        Cache::forget($stateKey.'_sub_bundle');
+
+        $legacyStateKey = 'cbm_dash_sub_v2_'.md5(json_encode([
             'st' => $scope->stations,
             'sel_st' => $this->selectedStation,
             'sel_ar' => $this->selectedArea,
         ]));
-        Cache::forget($stateKey.'_heatmap');
-        Cache::forget($stateKey.'_kpi');
-        Cache::forget($stateKey.'_overall');
+        Cache::forget($legacyStateKey.'_heatmap');
+        Cache::forget($legacyStateKey.'_kpi');
+        Cache::forget($legacyStateKey.'_overall');
 
         $this->dispatch('dashboard-updated');
     }
@@ -883,7 +898,7 @@ class Dashboard extends Component
             'sel_st' => $this->selectedStation,
             'sel_ar' => $this->selectedArea,
         ]));
-        $overall = Cache::remember($stateKey.'_overall', 300, function () use ($hasIct, $hasIms, $repair_waiting, $repair_progress, $repair_completed_all) {
+        $overall = $this->rememberCacheSafely($stateKey.'_overall', 300, function () use ($hasIct, $hasIms, $repair_waiting, $repair_progress, $repair_completed_all) {
             return [
                 'wo' => $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')->count(),
                 'cml' => $this->applyStationFilter(DB::table('cml_logs'), 'cml_logs')->count(),
@@ -1020,31 +1035,9 @@ class Dashboard extends Component
         arsort($openCodesCount);
         arsort($openStationsCount);
 
-        // â”€â”€â”€ 15. Top Defect / Problem (Pareto) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-        $topDefects = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
-            ->whereBetween('plan_date', [$from, $to])
-            ->whereNotNull('category')
-            ->where('category', '!=', '')
-            ->select('category', DB::raw('COUNT(*) as total'))
-            ->groupBy('category')
-            ->orderByDesc('total')
-            ->take(5)
-            ->get()
-            ->map(fn ($r) => ['category' => $r->category, 'count' => (int) $r->total])
-            ->all();
-
-        if (empty($topDefects)) {
-            $topDefects = $this->applyStationFilter(DB::table('cml_logs'), 'cml_logs')
-                ->whereBetween('date', [$from, $to])
-                ->whereNotNull('doc_type')
-                ->select('doc_type as category', DB::raw('COUNT(*) as total'))
-                ->groupBy('doc_type')
-                ->orderByDesc('total')
-                ->take(5)
-                ->get()
-                ->map(fn ($r) => ['category' => $r->category, 'count' => (int) $r->total])
-                ->all();
-        }
+        // ─── 15. Top 15 Defects by AOC (Pareto across NSRDI, WO, CML, DMI, ACSC) ──
+        $topDefectsAoc = app(TopDefectsByAocService::class)->build($from, $to, $scope->stations, 15);
+        $topDefects = $topDefectsAoc['items'];
 
         // â”€â”€â”€ 16. Capacity & RON Summary â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $ronCount = DB::table('ac_rons')->whereDate('ron_date', $targetDate)->count();
@@ -1175,6 +1168,7 @@ class Dashboard extends Component
             'dja_open_reasons' => $openCodesCount,
             'stations_dja_open' => $openStationsCount,
             'top_defects' => $topDefects,
+            'top_defects_aoc' => $topDefectsAoc,
             'capacity_summary' => $capacitySummary,
             'planning_workload' => $planningWorkload,
             'station_grid' => $stationGrid,
@@ -1741,8 +1735,47 @@ class Dashboard extends Component
         return $summary;
     }
 
+    #[On('dashboard-synced')]
+    public function refreshSummaries(): void
+    {
+        // Trigger Livewire re-render with updated ops cache version.
+    }
+
+    /**
+     * Read and write cache entries while tolerating transient SQLite write-lock contention.
+     */
+    private function rememberCacheSafely(string $key, int $ttl, callable $callback): mixed
+    {
+        try {
+            $cached = Cache::get($key);
+            if ($cached !== null) {
+                return $cached;
+            }
+        } catch (\Throwable) {
+            // Fall through and compute fresh payload if cache read fails transiently.
+        }
+
+        $value = $callback();
+
+        try {
+            Cache::put($key, $value, $ttl);
+        } catch (\Throwable) {
+            // Tolerate transient SQLite lock contention so rendering never aborts.
+        }
+
+        return $value;
+    }
+
     public function render()
     {
+        if (function_exists('set_time_limit') && PHP_SAPI !== 'cli') {
+            @set_time_limit(max(90, (int) ini_get('max_execution_time')));
+        }
+
+        $syncService = app(DashboardSummarySyncService::class);
+        $opsVersion = $syncService->opsCacheVersion();
+        $ttl = DashboardSummarySyncService::DEFAULT_TTL_SECONDS;
+
         $scope = $this->scope();
         $openIctFindings = in_array('ict', $scope->modules, true)
             ? IctFinding::where('status', 'Open')->orderBy('date', 'desc')->take(10)->get()
@@ -1758,11 +1791,12 @@ class Dashboard extends Component
         }
         $availableStations = $cbmStationsQuery->orderBy('station_code')->get();
 
-        // Build General vs Per-KORHUB filter options
+        // Build General vs Per-KORHUB filter options (dynamic from Master CBM Station & Korhub)
+        $korhubMap = CbmStation::korhubStationMap();
         if ($isGeneralScope) {
-            $availableKorhubs = RoleHelper::KORHUB_STATIONS;
+            $availableKorhubs = $korhubMap;
         } elseif (! empty($userKorhubs)) {
-            $availableKorhubs = array_intersect_key(RoleHelper::KORHUB_STATIONS, array_flip($userKorhubs));
+            $availableKorhubs = array_intersect_key($korhubMap, array_flip($userKorhubs));
         } else {
             $availableKorhubs = [];
         }
@@ -1771,7 +1805,7 @@ class Dashboard extends Component
             ? CbmStation::stationsForAreaOrKorhub($this->selectedArea)
             : null;
         $availableAreas = array_keys($availableKorhubs);
-        $cacheKey = 'cbm_dash_stats_v2_'.md5(json_encode([
+        $cacheKey = "cbm_dash_stats_v{$opsVersion}_".md5(json_encode([
             'u' => auth()->id(),
             'st' => $scope->stations,
             'p' => $this->period,
@@ -1779,27 +1813,61 @@ class Dashboard extends Component
             'sel_ar' => $this->selectedArea,
         ]));
 
-        $stats = Cache::remember($cacheKey, 60, fn () => $this->getDashboardStats());
-        $executiveInsights = Cache::remember($cacheKey.'_exec', 60, fn () => $this->getExecutiveInsights($stats));
-        $advancedAnalytics = Cache::remember($cacheKey.'_adv', 60, fn () => $this->getAdvancedAnalytics($stats));
-        $workforceSummary = Cache::remember($cacheKey.'_wf', 60, fn () => $this->getWorkforceAndHrSummary());
-        $supportSummary = Cache::remember($cacheKey.'_support', 60, fn () => $this->getOperationalSupportSummary());
+        $primaryBundle = $this->rememberCacheSafely($cacheKey.'_bundle', $ttl, function (): array {
+            $stats = $this->getDashboardStats();
 
-        $stateKey = 'cbm_dash_sub_v2_'.md5(json_encode([
+            return [
+                'stats' => $stats,
+                'executiveInsights' => $this->getExecutiveInsights($stats),
+                'advancedAnalytics' => $this->getAdvancedAnalytics($stats),
+                'workforceSummary' => $this->getWorkforceAndHrSummary(),
+                'supportSummary' => $this->getOperationalSupportSummary(),
+            ];
+        });
+        $stats = $primaryBundle['stats'];
+        $executiveInsights = $primaryBundle['executiveInsights'];
+        $advancedAnalytics = $primaryBundle['advancedAnalytics'];
+        $workforceSummary = $primaryBundle['workforceSummary'];
+        $supportSummary = $primaryBundle['supportSummary'];
+
+        $hasKpi = $this->has('kpi');
+        $hasIct = $this->has('ict');
+        $stateKey = "cbm_dash_sub_v{$opsVersion}_".md5(json_encode([
             'st' => $scope->stations,
             'sel_st' => $this->selectedStation,
             'sel_ar' => $this->selectedArea,
+            'has_kpi' => $hasKpi,
+            'has_ict' => $hasIct,
         ]));
-        $nsrdiHeatmap = Cache::remember($stateKey.'_heatmap', 60, fn () => $this->getNsrdiDjaHeatmap());
-        $kpi = $this->has('kpi')
-            ? Cache::remember($stateKey.'_kpi', 60, fn () => $this->getKpiStats())
-            : [];
-        $ictSummary = $this->has('ict')
-            ? Cache::remember('cbm_dash_ict_summary_v1', 60, fn () => $this->getIctSummary())
-            : [];
+        $secondaryBundle = $this->rememberCacheSafely($stateKey.'_sub_bundle', $ttl, fn (): array => [
+            'nsrdiHeatmap' => $this->getNsrdiDjaHeatmap(),
+            'kpi' => $hasKpi ? $this->getKpiStats() : [],
+            'ictSummary' => $hasIct ? $this->getIctSummary() : [],
+        ]);
+        $nsrdiHeatmap = $secondaryBundle['nsrdiHeatmap'];
+        $kpi = $secondaryBundle['kpi'];
+        $ictSummary = $secondaryBundle['ictSummary'];
+
+        $activeOpsDate = $stats['range'][1] ?? now()->toDateString();
+        $korhubReportingCard = $syncService->getOrCompute(
+            'korhub_reporting_card',
+            [
+                'u' => auth()->id(),
+                'area' => $this->selectedArea,
+                'stations' => $scope->stations,
+                'date' => $activeOpsDate,
+            ],
+            fn (): array => app(ReportingStationStatusService::class)->korhubReportingCard(
+                auth()->user(),
+                $activeOpsDate,
+                $this->selectedArea !== '' ? $this->selectedArea : null,
+                $scope->stations,
+            ),
+        );
 
         return view('livewire.dashboard', [
             'ictSummary' => $ictSummary,
+            'korhubReportingCard' => $korhubReportingCard,
             'stats' => $stats,
             'executiveInsights' => $executiveInsights,
             'advancedAnalytics' => $advancedAnalytics,
@@ -2535,7 +2603,7 @@ class Dashboard extends Component
         $candlestick = [];
         try {
             $catGroups = $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')
-                ->whereDate('date', '>=', $rangeFrom)->whereDate('date', '<=', $rangeTo)
+                ->where('date', '>=', $rangeFrom)->where('date', '<=', $rangeTo.' 23:59:59')
                 ->whereNotNull('wo_category')->where('wo_category', '!=', '')
                 ->where('man_hour', '>', 0)
                 ->select('wo_category', 'man_hour')->get()->groupBy('wo_category');
@@ -2703,7 +2771,7 @@ class Dashboard extends Component
         try {
             $dowExpr = $isSqlite ? "strftime('%w', date)" : 'DAYOFWEEK(date)';
             $hmRows = $this->applyStationFilter(DB::table('aircraft_cleanings'), 'aircraft_cleanings')
-                ->whereDate('date', '>=', $rangeFrom)->whereDate('date', '<=', $rangeTo)
+                ->where('date', '>=', $rangeFrom)->where('date', '<=', $rangeTo.' 23:59:59')
                 ->whereNotNull('shift')
                 ->select(DB::raw("{$dowExpr} as dow"), 'shift', DB::raw('COUNT(*) as cnt'))
                 ->groupBy('dow', 'shift')->get();

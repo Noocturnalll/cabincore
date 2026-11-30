@@ -8,9 +8,22 @@
         $statusColor = fn (?string $s) => $s === 'HITS' ? '#34d399' : ($s === 'MISSES' ? '#ef4444' : '#94a3b8');
     @endphp
 
-    <x-master.page-header title="Overview"
-        :subtitle="implode(', ', $data['roles']).' · '.($data['stations'] ? implode(', ', $data['stations']) : 'All stations').' · '.$data['month']"
-        accent="blue" eyebrow="Dashboard" />
+    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:.75rem; flex-wrap:wrap; margin-bottom:.5rem;">
+        <x-master.page-header title="Overview"
+            :subtitle="implode(', ', $data['roles']).' · '.($data['stations'] ? implode(', ', $data['stations']) : 'All stations').' · '.$data['month']"
+            accent="blue" eyebrow="Main" />
+        <div style="display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; margin-top:.35rem;">
+            @if(!empty($lastSyncedLabel))
+                <span class="mod-subtitle" style="font-size:.74rem;">Sinkron: {{ $lastSyncedLabel }}</span>
+            @endif
+            <button type="button" wire:click="syncNow" wire:loading.attr="disabled" wire:target="syncNow" class="mod-btn-outline" style="padding:.38rem .78rem; font-size:.76rem;">
+                <span wire:loading.remove wire:target="syncNow">Sinkronkan</span>
+                <span wire:loading wire:target="syncNow">Menyinkronkan...</span>
+            </button>
+        </div>
+    </div>
+
+    @include('livewire.partials.korhub-sta-reporting-card')
 
     @if($status)
         @include('livewire.partials.division-status')

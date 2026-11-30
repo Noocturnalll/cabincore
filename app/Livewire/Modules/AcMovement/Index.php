@@ -34,11 +34,15 @@ class Index extends Component
 
     public function mount(): void
     {
-        $this->sheetUrl = SyncSetting::for(SyncSetting::AcMovement)->sheetUrl() ?? '';
+        $this->sheetUrl = SyncSetting::canOverrideSheet()
+            ? (SyncSetting::for(SyncSetting::AcMovement)->sheetUrl() ?? '')
+            : '';
     }
 
     public function syncNow(AcMovementSyncService $syncService)
     {
+        SyncSetting::authorizeSheetOverride();
+
         $this->validate([
             'sheetUrl' => 'required|string',
         ]);

@@ -65,11 +65,14 @@
                     <span>Sync DJA Terakhir Gagal ({{ $freshness['minutes'] !== null ? $freshness['minutes'].' menit lalu' : 'belum pernah berhasil' }})</span>
                 </div>
                 <div style="font-size:.82rem; line-height:1.5;">
+                    @php $saEmail = \App\Models\SyncSetting::canOverrideSheet() ? \App\Services\GoogleSheetsReader::getServiceAccountEmail() : null; @endphp
                     @if(str_contains($syncSetting->last_message, '403') || str_contains($syncSetting->last_message, 'PERMISSION_DENIED') || str_contains($syncSetting->last_message, 'permission'))
-                        Izin akses ditolak (403): Google Sheet belum dibagikan ke email Service Account. Silakan buka Google Sheet Anda &rarr; Klik tombol <strong>Bagikan (Share)</strong> &rarr; Tambahkan email berikut sebagai <strong>Viewer / Pelihat</strong>:
-                        <div style="display:inline-flex; align-items:center; gap:.4rem; background:rgba(0,0,0,0.3); border-radius:4px; padding:.2rem .5rem; margin-top:.35rem; font-family:monospace; font-size:.78rem; word-break:break-all;">
-                            <span>{{ \App\Services\GoogleSheetsReader::getServiceAccountEmail() ?? 'cabin-on-duty@rock-cairn-508901-m1.iam.gserviceaccount.com' }}</span>
-                        </div>
+                        Izin akses ditolak (403): Google Sheet belum dibagikan ke Service Account sebagai <strong>Viewer / Pelihat</strong>.
+                        @if($saEmail)
+                            <div style="display:inline-flex; align-items:center; gap:.4rem; background:rgba(0,0,0,0.3); border-radius:4px; padding:.2rem .5rem; margin-top:.35rem; font-family:monospace; font-size:.78rem; word-break:break-all;">
+                                <span>{{ $saEmail }}</span>
+                            </div>
+                        @endif
                     @else
                         {{ Str::limit($syncSetting->last_message, 250) }}
                     @endif
@@ -483,6 +486,8 @@
                 </p>
 
                 {{-- Service Account Permission Instruction Card --}}
+                @php $syncSaEmail = \App\Models\SyncSetting::canOverrideSheet() ? \App\Services\GoogleSheetsReader::getServiceAccountEmail() : null; @endphp
+                @if($syncSaEmail)
                 <div style="background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.22);border-radius:.65rem;padding:.75rem .85rem;margin-bottom:1rem;" x-data="{ copied: false }">
                     <div style="font-size:.78rem;font-weight:700;color:var(--cbm-blue);margin-bottom:.25rem;display:flex;align-items:center;gap:.35rem;">
                         <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
@@ -492,12 +497,13 @@
                         Agar sistem dapat membaca sheet, bagikan (Share) Google Sheet Anda ke email service account di bawah ini sebagai <strong>Viewer / Pelihat</strong>:
                     </div>
                     <div style="display:flex;align-items:center;gap:.4rem;margin-top:.45rem;background:var(--cbm-input-bg);border:1px solid var(--cbm-input-border);border-radius:6px;padding:.3rem .55rem;">
-                        <span style="font-size:.74rem;color:var(--cbm-text);word-break:break-all;font-family:monospace;flex:1;">{{ \App\Services\GoogleSheetsReader::getServiceAccountEmail() ?? 'cabin-on-duty@rock-cairn-508901-m1.iam.gserviceaccount.com' }}</span>
-                        <button type="button" @click="navigator.clipboard.writeText('{{ \App\Services\GoogleSheetsReader::getServiceAccountEmail() ?? 'cabin-on-duty@rock-cairn-508901-m1.iam.gserviceaccount.com' }}'); copied = true; setTimeout(() => copied = false, 2000)" style="background:var(--cbm-nav-hover);border:1px solid var(--cbm-card-border);color:var(--cbm-blue);border-radius:4px;padding:.2rem .45rem;font-size:.7rem;font-weight:700;cursor:pointer;white-space:nowrap;">
+                        <span style="font-size:.74rem;color:var(--cbm-text);word-break:break-all;font-family:monospace;flex:1;">{{ $syncSaEmail }}</span>
+                        <button type="button" @click="navigator.clipboard.writeText(@js($syncSaEmail)); copied = true; setTimeout(() => copied = false, 2000)" style="background:var(--cbm-nav-hover);border:1px solid var(--cbm-card-border);color:var(--cbm-blue);border-radius:4px;padding:.2rem .45rem;font-size:.7rem;font-weight:700;cursor:pointer;white-space:nowrap;">
                             <span x-text="copied ? 'Tersalin!' : 'Salin Email'"></span>
                         </button>
                     </div>
                 </div>
+                @endif
 
                 <form wire:submit="syncNow" style="display:flex;flex-direction:column;gap:.625rem;">
                     <label style="font-size:.75rem;font-weight:700;color:var(--cbm-text-muted);">Link Google Sheet DJA:</label>

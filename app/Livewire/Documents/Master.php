@@ -77,7 +77,7 @@ class Master extends Component
     {
         return [
             'title' => ['required', 'string', 'max:255'],
-            'category' => ['required', Rule::in(array_keys(Document::CATEGORIES))],
+            'category' => ['required', Rule::in(array_keys(Document::categoriesMap()))],
             'file' => [
                 $this->documentId ? 'nullable' : 'required',
                 'file',
@@ -172,7 +172,7 @@ class Master extends Component
 
         return view('livewire.documents.master', [
             'documents' => $documents,
-            'categories' => Document::CATEGORIES,
+            'categories' => Document::categoriesMap(),
             'allowed' => strtoupper(implode(', ', Document::ALLOWED_EXTENSIONS)),
             'maxMb' => Document::MAX_KB / 1024,
         ])->layout('components.layouts.app', ['title' => 'Master Data Dokumen']);

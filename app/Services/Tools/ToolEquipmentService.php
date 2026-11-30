@@ -2,8 +2,8 @@
 
 namespace App\Services\Tools;
 
-use App\Helpers\RoleHelper;
 use App\Models\Airport;
+use App\Models\ApprovalAssignment;
 use App\Models\CbmStation;
 use App\Models\ToolEquipment;
 use App\Models\ToolPicAssignment;
@@ -13,6 +13,7 @@ use App\Models\ToolRequestLog;
 use App\Models\ToolShipment;
 use App\Models\User;
 use App\Notifications\SystemNotification;
+use App\Services\ApprovalMatrixService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -157,6 +158,10 @@ class ToolEquipmentService
             throw new InvalidArgumentException('Anda tidak memiliki wewenang otorisasi sebagai Korhub untuk station ini.');
         }
 
+        if (! $korhubUser->hasRole('Super Admin') && $request->requested_by !== null && (int) $request->requested_by === (int) $korhubUser->id) {
+            throw new InvalidArgumentException('Anda tidak diperbolehkan menyetujui request yang Anda ajukan sendiri (Self-Approval diblokir).');
+        }
+
         if ($request->status !== ToolRequest::STATUS_SUBMITTED) {
             throw new InvalidArgumentException('Hanya request berstatus submitted yang dapat disetujui Korhub.');
         }
@@ -197,6 +202,10 @@ class ToolEquipmentService
     {
         if (! $this->canUserDispatchAsPusat($pusatUser)) {
             throw new InvalidArgumentException('Hanya personel Pusat yang berwenang menyetujui request ini.');
+        }
+
+        if (! $pusatUser->hasRole('Super Admin') && $request->requested_by !== null && (int) $request->requested_by === (int) $pusatUser->id) {
+            throw new InvalidArgumentException('Anda tidak diperbolehkan menyetujui request yang Anda ajukan sendiri (Self-Approval diblokir).');
         }
 
         if (! in_array($request->status, [ToolRequest::STATUS_SUBMITTED, ToolRequest::STATUS_KORHUB_APPROVED], true)) {
@@ -462,24 +471,33 @@ class ToolEquipmentService
      */
     public function canUserApproveAsKorhub(User $user, ToolRequest $request): bool
     {
-        if ($user->can('tools.manage_all') || $user->hasRole(['Super Admin', 'Manager', 'Deputy', 'Pembina', 'PIC CBM Production'])) {
-            return true;
-        }
-
         $reqStation = strtoupper(trim((string) ($request->airport?->kode ?? '')));
-        if ($reqStation !== '') {
-            $userKorhubs = CbmStation::korhubsForUser($user);
-            foreach ($userKorhubs as $kh) {
-                if (in_array($reqStation, RoleHelper::KORHUB_STATIONS[$kh] ?? [], true)) {
+
+        return app(ApprovalMatrixService::class)->can(
+            $user,
+            ApprovalAssignment::CAP_APPROVE_TOOLS,
+            $reqStation !== '' ? $reqStation : null,
+            function () use ($user, $request, $reqStation): bool {
+                if ($user->can('tools.manage_all') || $user->hasRole(['Super Admin', 'Manager', 'Deputy', 'Pembina', 'PIC CBM Production'])) {
                     return true;
                 }
-            }
-        }
 
-        return ToolPicAssignment::where('user_id', $user->id)
-            ->where('role_type', ToolPicAssignment::ROLE_KORHUB)
-            ->where('airport_id', $request->airport_id)
-            ->exists();
+                if ($reqStation !== '') {
+                    $korhubMap = CbmStation::korhubStationMap();
+                    $userKorhubs = CbmStation::korhubsForUser($user);
+                    foreach ($userKorhubs as $kh) {
+                        if (in_array($reqStation, $korhubMap[$kh] ?? [], true)) {
+                            return true;
+                        }
+                    }
+                }
+
+                return ToolPicAssignment::where('user_id', $user->id)
+                    ->where('role_type', ToolPicAssignment::ROLE_KORHUB)
+                    ->where('airport_id', $request->airport_id)
+                    ->exists();
+            }
+        );
     }
 
     /**
@@ -487,7 +505,12 @@ class ToolEquipmentService
      */
     public function canUserDispatchAsPusat(User $user): bool
     {
-        return $user->can('tools.manage_all') || $user->hasRole(['Super Admin', 'Manager', 'Deputy', 'Admin CGK', 'Pembina', 'PIC CBM Production']);
+        return app(ApprovalMatrixService::class)->can(
+            $user,
+            ApprovalAssignment::CAP_APPROVE_TOOLS,
+            null,
+            fn (): bool => $user->can('tools.manage_all') || $user->hasRole(['Super Admin', 'Manager', 'Deputy', 'Admin CGK', 'Pembina', 'PIC CBM Production'])
+        );
     }
 
     /**
@@ -513,9 +536,10 @@ class ToolEquipmentService
 
         $reqStation = strtoupper(trim((string) ($request->airport?->kode ?? '')));
         if ($reqStation !== '') {
+            $korhubMap = CbmStation::korhubStationMap();
             $userKorhubs = CbmStation::korhubsForUser($user);
             foreach ($userKorhubs as $kh) {
-                if (in_array($reqStation, RoleHelper::KORHUB_STATIONS[$kh] ?? [], true)) {
+                if (in_array($reqStation, $korhubMap[$kh] ?? [], true)) {
                     return true;
                 }
             }
@@ -557,10 +581,11 @@ class ToolEquipmentService
         }
 
         // Check Spatie KORHUB roles first
+        $korhubMap = CbmStation::korhubStationMap();
         $userKorhubs = CbmStation::korhubsForUser($user);
         $korhubStationCodes = [];
         foreach ($userKorhubs as $kh) {
-            $korhubStationCodes = array_merge($korhubStationCodes, RoleHelper::KORHUB_STATIONS[$kh] ?? []);
+            $korhubStationCodes = array_merge($korhubStationCodes, $korhubMap[$kh] ?? []);
         }
         $korhubAirportIds = ! empty($korhubStationCodes)
             ? Airport::whereIn('kode', array_unique($korhubStationCodes))->pluck('id')->all()
@@ -587,8 +612,8 @@ class ToolEquipmentService
     }
 
     /**
-     * Official 8 Korhub units matching Cabin Maintenance organizational structure:
-     * KORHUB 1..7 (PIC Cabin Technician + PIC Aircraft Cleaning) & KORHUB A/C PAINTING (PIC Aircraft Painting).
+     * Official 7 Korhub units matching Cabin Maintenance organizational structure:
+     * KORHUB 1..6 (Cabin Maintenance & Cleaning) and KORHUB 7 (KUL, SZB & Aircraft Painting).
      */
     public const KORHUB_STRUCTURE = [
         [
@@ -629,14 +654,8 @@ class ToolEquipmentService
         ],
         [
             'code' => 'KORHUB_7',
-            'name' => 'KORHUB 7',
-            'stations' => ['KUL', 'SZB'],
-            'is_painting_hub' => false,
-        ],
-        [
-            'code' => 'KORHUB_PAINTING',
-            'name' => 'KORHUB A/C PAINTING',
-            'stations' => ['CGK', 'SUB', 'KNO', 'UPG'],
+            'name' => 'KORHUB 7 (Painting & KUL/SZB)',
+            'stations' => ['KUL', 'SZB', 'CGK', 'SUB', 'KNO', 'UPG'],
             'is_painting_hub' => true,
         ],
     ];

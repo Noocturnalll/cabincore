@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\NsrdiLog;
 
 use App\Exports\NsrdiExport;
+use App\Exports\PaintingDailyReportExport;
 use App\Livewire\Traits\ManagesLogStatus;
 use App\Livewire\Traits\QuickUnplannedEntry;
 use App\Livewire\Traits\ShowsCarryOver;
@@ -13,6 +14,7 @@ use App\Notifications\SystemNotification;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dja\DjaPersister;
 use App\Services\Nsrdi\NsrdiExcelImporter;
+use App\Services\Painting\PaintingReportImporter;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -71,23 +73,31 @@ class Index extends Component
         $this->resetPage();
     }
 
-    public function importNsrdi(NsrdiExcelImporter $importer)
+    public function importNsrdi(NsrdiExcelImporter $importer, PaintingReportImporter $paintingImporter)
     {
         RbacTierService::authorizeWrite();
 
         $this->validate([
-            'file' => 'required|mimes:xlsx,xls,csv|max:20480',
+            'file' => 'required|mimes:xlsx,xls,xlsm,csv|max:51200',
         ]);
 
         try {
-            $stats = $importer->import(
-                $this->file->getRealPath(),
-                false,
-                $this->category === 'PAINTING' ? 'PAINTING' : null
-            );
+            if ($this->category === 'PAINTING') {
+                $pStats = $paintingImporter->import(
+                    $this->file->getRealPath(),
+                    $this->file->getClientOriginalExtension()
+                );
+                $message = "Data Report Painting berhasil diimport ({$pStats['imported']} baru, {$pStats['updated']} diperbarui).";
+            } else {
+                $stats = $importer->import(
+                    $this->file->getRealPath(),
+                    false,
+                    null
+                );
+                $message = "Data NSRDI berhasil diimport: {$stats['total']} total ({$stats['dja_count']} planned, {$stats['unplanned_count']} unplanned).";
+            }
             $this->isImportModalOpen = false;
             $this->file = null;
-            $message = "Data NSRDI berhasil diimport: {$stats['total']} total ({$stats['dja_count']} planned, {$stats['unplanned_count']} unplanned).";
             $this->dispatch('notify', ['icon' => 'success', 'message' => $message]);
             auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => $message]));
         } catch (\Throwable $e) {
@@ -113,12 +123,24 @@ class Index extends Component
 
     public function exportExcel()
     {
-        $search = property_exists($this, 'search') ? $this->search : '';
-        $dateFilter = property_exists($this, 'dateFilter') ? $this->dateFilter : '';
-        $activeTab = property_exists($this, 'activeTab') ? $this->activeTab : '';
-        $prefix = $this->category === 'PAINTING' ? 'NsrdiPaintingExport' : 'NsrdiExport';
+        $search = property_exists($this, 'search') ? (string) $this->search : '';
+        $dateFilter = property_exists($this, 'dateFilter') ? (string) $this->dateFilter : '';
+        $activeTab = property_exists($this, 'activeTab') ? (string) $this->activeTab : '';
 
-        return Excel::download(new NsrdiExport($search, $dateFilter, $activeTab, $this->category), $prefix.'-'.date('Y-m-d').'.xlsx');
+        if ($this->category === 'PAINTING') {
+            $paintTab = match ($activeTab) {
+                'planned' => 'dja-painting',
+                'unplanned' => 'unplanned-painting',
+                default => 'all-painting',
+            };
+
+            return Excel::download(
+                new PaintingDailyReportExport($search, $dateFilter, $paintTab),
+                'Report-Aircraft-Painting-'.date('Y-m-d').'.xlsx'
+            );
+        }
+
+        return Excel::download(new NsrdiExport($search, $dateFilter, $activeTab, $this->category), 'NsrdiExport-'.date('Y-m-d').'.xlsx');
     }
 
     protected function nsrdiCarryOverCount(): int
@@ -201,7 +223,11 @@ class Index extends Component
         $query->orderBy('report_date', 'asc');
 
         if ($this->activeTab === 'planned') {
-            $query->whereNotNull('dja_id');
+            if ($this->category === 'PAINTING') {
+                $query->where(fn ($q) => $q->whereNotNull('dja_id')->orWhere('task_type', 'SCHEDULE'));
+            } else {
+                $query->whereNotNull('dja_id');
+            }
         } elseif ($this->activeTab === 'unplanned') {
             $query->whereNull('dja_id');
         } elseif ($this->activeTab === 'nospare') {

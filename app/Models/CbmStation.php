@@ -9,24 +9,39 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
-#[Fillable(['station_code', 'station_name', 'area', 'pic_role', 'pic_user_id', 'status', 'notes'])]
+#[Fillable(['station_code', 'station_name', 'area', 'korhub', 'is_painting_hub', 'pic_role', 'pic_user_id', 'status', 'notes'])]
 class CbmStation extends Model
 {
     use SoftDeletes;
 
-    public const AREA_BASE = 'Base (CGK)';
+    private const CACHE_KEY_KORHUB = 'master.cbm_stations.korhub.v2';
 
-    public const AREA_OUT_A = 'Out Sta A';
-
-    public const AREA_OUT_B = 'Out Sta B';
+    protected function casts(): array
+    {
+        return [
+            'is_painting_hub' => 'boolean',
+        ];
+    }
 
     public const AREAS = [
-        self::AREA_BASE,
-        self::AREA_OUT_A,
-        self::AREA_OUT_B,
+        RoleHelper::KORHUB_1,
+        RoleHelper::KORHUB_2,
+        RoleHelper::KORHUB_3,
+        RoleHelper::KORHUB_4,
+        RoleHelper::KORHUB_5,
+        RoleHelper::KORHUB_6,
+        RoleHelper::KORHUB_7,
     ];
+
+    /** @deprecated Legacy area constants kept solely for backward DB compatibility; UI and reports use KORHUB 1–7. */
+    public const AREA_BASE = RoleHelper::KORHUB_1;
+
+    public const AREA_OUT_A = RoleHelper::KORHUB_2;
+
+    public const AREA_OUT_B = RoleHelper::KORHUB_3;
 
     public function picUser(): BelongsTo
     {
@@ -60,7 +75,10 @@ class CbmStation extends Model
         ));
 
         if (! empty($roleKorhubs)) {
-            return $roleKorhubs;
+            return array_values(array_unique(array_map(
+                static fn (string $r): string => $r === RoleHelper::KORHUB_PAINTING ? RoleHelper::KORHUB_7 : $r,
+                $roleKorhubs
+            )));
         }
 
         if (Schema::hasTable('tool_pic_assignments')) {
@@ -69,6 +87,7 @@ class CbmStation extends Model
                 ->where('role_type', ToolPicAssignment::ROLE_KORHUB)
                 ->pluck('hub_name')
                 ->filter(fn ($h) => is_string($h) && array_key_exists($h, RoleHelper::KORHUB_STATIONS))
+                ->map(static fn (string $h): string => $h === RoleHelper::KORHUB_PAINTING ? RoleHelper::KORHUB_7 : $h)
                 ->unique()
                 ->values()
                 ->all();
@@ -81,6 +100,67 @@ class CbmStation extends Model
         return [];
     }
 
+    public static function flushCache(): void
+    {
+        Cache::forget(self::CACHE_KEY_KORHUB);
+    }
+
+    /**
+     * Dynamic Korhub => [station_code, ...] map backed by cbm_stations.korhub,
+     * merging with RoleHelper::KORHUB_STATIONS defaults so legacy/painting roles always resolve.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public static function korhubStationMap(): array
+    {
+        if (! Schema::hasTable('cbm_stations') || ! Schema::hasColumn('cbm_stations', 'korhub')) {
+            return RoleHelper::KORHUB_STATIONS;
+        }
+
+        return Cache::remember(self::CACHE_KEY_KORHUB, 300, function (): array {
+            $hasPaintingCol = Schema::hasColumn('cbm_stations', 'is_painting_hub');
+            $cols = $hasPaintingCol ? ['station_code', 'korhub', 'is_painting_hub'] : ['station_code', 'korhub'];
+
+            $rows = static::query()
+                ->where('status', 'Aktif')
+                ->get($cols);
+
+            $assignedRows = $rows->filter(fn ($r) => filled($r->korhub));
+            if ($assignedRows->isEmpty()) {
+                return RoleHelper::KORHUB_STATIONS;
+            }
+
+            $map = [];
+            foreach (RoleHelper::KORHUB_ROLES as $roleName) {
+                $map[$roleName] = [];
+            }
+
+            foreach ($rows as $row) {
+                $sta = strtoupper(trim((string) $row->station_code));
+                if ($sta === '') {
+                    continue;
+                }
+                $kh = trim((string) ($row->korhub ?? ''));
+                if ($kh !== '') {
+                    $map[$kh][] = $sta;
+                }
+                if ($hasPaintingCol && $row->is_painting_hub) {
+                    $map[RoleHelper::KORHUB_PAINTING][] = $sta;
+                }
+            }
+
+            foreach ($map as $kh => $codes) {
+                $map[$kh] = array_values(array_unique($codes));
+            }
+
+            if ($map[RoleHelper::KORHUB_PAINTING] === [] && ! $hasPaintingCol) {
+                $map[RoleHelper::KORHUB_PAINTING] = RoleHelper::KORHUB_STATIONS[RoleHelper::KORHUB_PAINTING] ?? [];
+            }
+
+            return array_filter($map, fn ($codes, $kh) => $codes !== [] || array_key_exists($kh, RoleHelper::KORHUB_STATIONS), ARRAY_FILTER_USE_BOTH);
+        });
+    }
+
     /**
      * Resolve the Korhub name for a given 3-letter station code.
      */
@@ -91,7 +171,7 @@ class CbmStation extends Model
             return null;
         }
 
-        foreach (RoleHelper::KORHUB_STATIONS as $korhub => $stations) {
+        foreach (static::korhubStationMap() as $korhub => $stations) {
             if (in_array($code, $stations, true)) {
                 return $korhub;
             }
@@ -107,8 +187,9 @@ class CbmStation extends Model
      */
     public static function stationsForAreaOrKorhub(string $areaOrKorhub): array
     {
-        if (array_key_exists($areaOrKorhub, RoleHelper::KORHUB_STATIONS)) {
-            return RoleHelper::KORHUB_STATIONS[$areaOrKorhub];
+        $korhubMap = static::korhubStationMap();
+        if (array_key_exists($areaOrKorhub, $korhubMap)) {
+            return $korhubMap[$areaOrKorhub];
         }
 
         return static::query()
@@ -146,9 +227,10 @@ class CbmStation extends Model
         // 0. Check Official KORHUB Role(s) or KORHUB assignment (takes precedence even on dual-role with Development)
         $korhubs = static::korhubsForUser($user);
         if (! empty($korhubs)) {
+            $korhubMap = static::korhubStationMap();
             $korhubStations = [];
             foreach ($korhubs as $kh) {
-                $korhubStations = array_merge($korhubStations, RoleHelper::KORHUB_STATIONS[$kh] ?? []);
+                $korhubStations = array_merge($korhubStations, $korhubMap[$kh] ?? RoleHelper::KORHUB_STATIONS[$kh] ?? []);
             }
 
             if (! empty($korhubStations)) {
@@ -317,21 +399,27 @@ class CbmStation extends Model
     }
 
     /**
-     * Get all active CBM stations grouped by area.
+     * Get all active CBM stations grouped by Korhub (KORHUB 1–7, with Painting mapped under KORHUB 7).
      *
      * @return array<string, array<int, array{code: string, name: string}>>
      */
     public static function getGroupedByArea(): array
     {
         $grouped = [];
-        foreach (self::AREAS as $area) {
-            $grouped[$area] = [];
+        foreach (self::AREAS as $korhub) {
+            $grouped[$korhub] = [];
         }
 
         $records = static::query()->where('status', 'Aktif')->orderBy('station_code')->get();
         foreach ($records as $r) {
-            $areaKey = in_array($r->area, self::AREAS, true) ? $r->area : self::AREA_OUT_B;
-            $grouped[$areaKey][] = [
+            $korhubKey = trim((string) ($r->korhub ?? ''));
+            if ($korhubKey === '' || $korhubKey === RoleHelper::KORHUB_PAINTING || ! in_array($korhubKey, self::AREAS, true)) {
+                $korhubKey = static::korhubForStation($r->station_code) ?? RoleHelper::KORHUB_7;
+            }
+            if ($korhubKey === RoleHelper::KORHUB_PAINTING) {
+                $korhubKey = RoleHelper::KORHUB_7;
+            }
+            $grouped[$korhubKey][] = [
                 'code' => strtoupper($r->station_code),
                 'name' => $r->station_name,
             ];

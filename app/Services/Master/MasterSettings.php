@@ -6,14 +6,15 @@ use App\Models\Division;
 use App\Models\MasterEntry;
 use App\Services\Kpi\StationKpiService;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Reads the configuration that lives in Data Master. When a list has not been filled in yet (fresh install, tests)
- * every method falls back to config/kpi.php and config/master.php defaults, so nothing breaks before the seeder ran.
+ * every method falls back to config defaults, so nothing breaks before the seeder runs.
  */
 class MasterSettings
 {
-    private const CACHE_KEY = 'master.entries.v1';
+    private const CACHE_KEY = 'master.entries.v2';
 
     /** Call after any change to master_entries so the next read sees it. */
     public static function flush(): void
@@ -24,6 +25,10 @@ class MasterSettings
     /** @return array<string, array<string, array{label: string, attrs: array, active: bool}>> type => code => entry */
     private function all(): array
     {
+        if (! Schema::hasTable('master_entries')) {
+            return [];
+        }
+
         return Cache::remember(self::CACHE_KEY, 300, function () {
             $out = [];
             foreach (MasterEntry::orderBy('sort_order')->orderBy('code')->get() as $e) {
@@ -40,6 +45,117 @@ class MasterSettings
         $rows = $this->all()[$type] ?? [];
 
         return $onlyActive ? array_filter($rows, fn ($r) => $r['active']) : $rows;
+    }
+
+    /**
+     * Active code => label map for a MasterEntry type, falling back to config defaults or explicit fallback.
+     *
+     * @param  array<string, string>  $fallback
+     * @return array<string, string>
+     */
+    public function options(string $type, array $fallback = []): array
+    {
+        $rows = $this->entries($type);
+        if ($rows !== []) {
+            return array_map(fn ($r) => (string) $r['label'], $rows);
+        }
+
+        if ($fallback !== []) {
+            return $fallback;
+        }
+
+        $defaults = (array) config("master.types.{$type}.defaults", []);
+        $out = [];
+        foreach ($defaults as $code => [$label]) {
+            $out[(string) $code] = (string) $label;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Active label list for a MasterEntry type (useful when the stored DB value is the display label).
+     *
+     * @param  array<int, string>  $fallback
+     * @return array<int, string>
+     */
+    public function labels(string $type, array $fallback = []): array
+    {
+        $rows = $this->entries($type);
+        if ($rows !== []) {
+            return array_values(array_map(fn ($r) => (string) $r['label'], $rows));
+        }
+
+        if ($fallback !== []) {
+            return $fallback;
+        }
+
+        $defaults = (array) config("master.types.{$type}.defaults", []);
+
+        return array_values(array_map(fn ($d) => (string) $d[0], $defaults));
+    }
+
+    /**
+     * Active code list for a MasterEntry type.
+     *
+     * @param  array<int, string>  $fallback
+     * @return array<int, string>
+     */
+    public function codes(string $type, array $fallback = []): array
+    {
+        $rows = $this->entries($type);
+        if ($rows !== []) {
+            return array_values(array_map('strval', array_keys($rows)));
+        }
+
+        if ($fallback !== []) {
+            return $fallback;
+        }
+
+        return array_values(array_map('strval', array_keys((array) config("master.types.{$type}.defaults", []))));
+    }
+
+    /**
+     * Numeric threshold from Data Master > Aturan Nilai & Batas Operasional.
+     */
+    public function operationalRule(string $code, float|int $default): float
+    {
+        $row = $this->entries('operational_rule')[strtoupper($code)] ?? null;
+        if ($row !== null && isset($row['attrs']['value']) && is_numeric($row['attrs']['value'])) {
+            return (float) $row['attrs']['value'];
+        }
+
+        return (float) $default;
+    }
+
+    /**
+     * Categories for SPD, Assessment, or Training schedule requests.
+     *
+     * @param  array<int, string>  $fallback
+     * @return array<int, string>
+     */
+    public function workforceCategories(string $module, array $fallback = []): array
+    {
+        $target = strtolower(trim($module));
+        $rows = $this->entries('workforce_category');
+        $labels = [];
+        foreach ($rows as $row) {
+            if (strtolower((string) ($row['attrs']['module'] ?? '')) === $target) {
+                $labels[] = (string) $row['label'];
+            }
+        }
+
+        if ($labels !== []) {
+            return $labels;
+        }
+
+        return $fallback;
+    }
+
+    /** @return array<int, string> Shift display names (e.g. ['Pagi', 'Siang', 'Malam']) */
+    public function shiftLabels(): array
+    {
+        return $this->labels('shift', ['Pagi', 'Siang', 'Malam']);
     }
 
     /** @return array<string, float> shift code => effective hours */

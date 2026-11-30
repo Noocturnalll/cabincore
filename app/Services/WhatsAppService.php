@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -17,26 +18,42 @@ class WhatsAppService
         return rtrim(preg_replace('#/send-message/?$#', '', $url), '/');
     }
 
+    private function client(int $timeout = 8): PendingRequest
+    {
+        $request = Http::timeout($timeout);
+        $secret = (string) config('services.whatsapp.service_secret', '');
+        if ($secret !== '') {
+            $request = $request->withHeaders(['X-WA-Service-Secret' => $secret]);
+        }
+
+        return $request;
+    }
+
     /**
      * Check if WhatsApp service is running and ready.
      *
-     * @return array{ready: bool, message: string, qr: ?string}
+     * @return array{ready: bool, message: string, qr_data_uri: ?string}
      */
     public function getStatus(): array
     {
         try {
-            $response = Http::timeout(5)->get($this->getBaseUrl().'/status');
+            $response = $this->client(5)->get($this->getBaseUrl().'/status');
             if ($response->successful()) {
+                $qrUri = $response->json('qr_data_uri');
+                $safeQrUri = is_string($qrUri) && str_starts_with($qrUri, 'data:image/svg+xml;base64,') ? $qrUri : null;
+
                 return [
                     'ready' => (bool) $response->json('ready'),
-                    'qr' => $response->json('qr'),
+                    'qr_data_uri' => $safeQrUri,
                     'message' => (string) $response->json('message'),
                 ];
             }
 
-            return ['ready' => false, 'qr' => null, 'message' => 'Layanan WhatsApp tidak merespons (HTTP '.$response->status().')'];
+            return ['ready' => false, 'qr_data_uri' => null, 'message' => 'Layanan WhatsApp tidak merespons (HTTP '.$response->status().')'];
         } catch (\Exception $e) {
-            return ['ready' => false, 'qr' => null, 'message' => 'Layanan WhatsApp offline: '.$e->getMessage()];
+            Log::warning('WhatsApp getStatus connection error: '.$e->getMessage());
+
+            return ['ready' => false, 'qr_data_uri' => null, 'message' => 'Layanan WhatsApp sedang offline.'];
         }
     }
 
@@ -48,14 +65,16 @@ class WhatsAppService
     public function restart(): array
     {
         try {
-            $response = Http::timeout(6)->post($this->getBaseUrl().'/restart');
+            $response = $this->client(6)->post($this->getBaseUrl().'/restart');
             if ($response->successful()) {
                 return ['success' => true, 'message' => 'Client WhatsApp di-restart, silakan tunggu QR code.'];
             }
 
             return ['success' => false, 'message' => 'Gagal restart service (HTTP '.$response->status().')'];
         } catch (\Exception $e) {
-            return ['success' => false, 'message' => 'Gagal terhubung ke service: '.$e->getMessage()];
+            Log::warning('WhatsApp restart connection error: '.$e->getMessage());
+
+            return ['success' => false, 'message' => 'Gagal terhubung ke layanan WhatsApp.'];
         }
     }
 
@@ -67,7 +86,7 @@ class WhatsAppService
     public function getGroups(): array
     {
         try {
-            $response = Http::timeout(8)->get($this->getBaseUrl().'/groups');
+            $response = $this->client(8)->get($this->getBaseUrl().'/groups');
             if ($response->successful()) {
                 return $response->json('groups') ?? [];
             }
@@ -94,7 +113,7 @@ class WhatsAppService
         try {
             $url = $this->getBaseUrl().'/send-message';
 
-            $response = Http::timeout(12)->post($url, [
+            $response = $this->client(12)->post($url, [
                 'number' => $number,
                 'message' => $message,
             ]);

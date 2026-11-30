@@ -21,37 +21,23 @@
         {{-- Navigation --}}
         <nav class="cbm-sidebar-nav" style="padding-bottom: 2rem;">
 
-            {{-- 1. UTAMA (Dashboard, KPI & Monthly Report prioritized - R7) --}}
+            {{-- 1. UTAMA (Overview & Dashboard terpisah) --}}
             <div class="cbm-nav-section-label">Main</div>
-            <a href="{{ route('dashboard') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('dashboard') ? 'cbm-active' : '' }}">
+            @can('kpi.view')
+            <a href="{{ route('overview.index') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('overview.index') ? 'cbm-active' : '' }}">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                    <path fill-rule="evenodd" d="M3 6a3 3 0 013-3h2.25a3 3 0 013 3v2.25a3 3 0 01-3 3H6a3 3 0 01-3-3V6zm9.75 0a3 3 0 013-3H18a3 3 0 013 3v2.25a3 3 0 01-3 3h-2.25a3 3 0 01-3-3V6zM3 15.75a3 3 0 013-3h2.25a3 3 0 013 3V18a3 3 0 01-3 3H6a3 3 0 01-3-3v-2.25zm9.75 0a3 3 0 013-3H18a3 3 0 013 3V18a3 3 0 01-3 3h-2.25a3 3 0 01-3-3v-2.25z" clip-rule="evenodd" />
+                </svg>
+                Overview
+            </a>
+            @endcan
+            <a href="{{ route('dashboard') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs(['dashboard', 'kpi.dashboard', 'reports.kpi-scorecard', 'reports.monthly']) ? 'cbm-active' : '' }}">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
                     <path d="M11.47 3.84a.75.75 0 011.06 0l8.69 8.69a.75.75 0 101.06-1.06l-8.689-8.69a2.25 2.25 0 00-3.182 0l-8.69 8.69a.75.75 0 001.061 1.06l8.69-8.69z" />
                     <path d="M12 5.432l8.159 8.159c.03.03.06.058.091.086v6.198c0 1.035-.84 1.875-1.875 1.875H15a.75.75 0 01-.75-.75v-4.5a.75.75 0 00-.75-.75h-3a.75.75 0 00-.75.75V21a.75.75 0 01-.75.75H5.625a1.875 1.875 0 01-1.875-1.875v-6.198a2.29 2.29 0 00.091-.086L12 5.43z" />
                 </svg>
                 Dashboard
             </a>
-            @can('kpi.view')
-            <a href="{{ route('kpi.dashboard') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('kpi.dashboard') ? 'cbm-active' : '' }}">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M18.375 2.25c-1.035 0-1.875.84-1.875 1.875v15.75c0 1.035.84 1.875 1.875 1.875h.75c1.035 0 1.875-.84 1.875-1.875V4.125c0-1.036-.84-1.875-1.875-1.875h-.75zM9.75 8.625c0-1.036.84-1.875 1.875-1.875h.75c1.036 0 1.875.84 1.875 1.875v11.25c0 1.035-.84 1.875-1.875 1.875h-.75a1.875 1.875 0 01-1.875-1.875V8.625zM3 13.125c0-1.036.84-1.875 1.875-1.875h.75c1.036 0 1.875.84 1.875 1.875v6.75c0 1.035-.84 1.875-1.875 1.875h-.75A1.875 1.875 0 013 19.875v-6.75z" />
-                </svg>
-                KPI Dashboard
-            </a>
-            <a href="{{ route('reports.kpi-scorecard') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('reports.kpi-scorecard') ? 'cbm-active' : '' }}">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                    <path fill-rule="evenodd" d="M2.25 13.5a8.25 8.25 0 018.25-8.25.75.75 0 01.75.75v6.75H18a.75.75 0 01.75.75 8.25 8.25 0 01-16.5 0z" clip-rule="evenodd" />
-                    <path fill-rule="evenodd" d="M12.75 3a.75.75 0 01.75-.75 8.25 8.25 0 018.25 8.25.75.75 0 01-.75.75h-7.5a.75.75 0 01-.75-.75V3z" clip-rule="evenodd" />
-                </svg>
-                KPI Scorecard
-            </a>
-            <a href="{{ route('reports.monthly') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('reports.monthly') ? 'cbm-active' : '' }}">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                    <path fill-rule="evenodd" d="M5.625 1.5c-1.036 0-1.875.84-1.875 1.875v17.25c0 1.035.84 1.875 1.875 1.875h12.75c1.035 0 1.875-.84 1.875-1.875V12.75A3.75 3.75 0 0016.5 9h-1.875a1.875 1.875 0 01-1.875-1.875V5.25A3.75 3.75 0 009 1.5H5.625zM7.5 15a.75.75 0 01.75-.75h7.5a.75.75 0 010 1.5h-7.5A.75.75 0 017.5 15zm.75 2.25a.75.75 0 000 1.5H12a.75.75 0 000-1.5H8.25z" clip-rule="evenodd" />
-                    <path d="M12.971 1.816A5.23 5.23 0 0114.25 5.25v1.875c0 .207.168.375.375.375H16.5a5.23 5.23 0 013.434 1.279 9.768 9.768 0 00-6.963-6.963z" />
-                </svg>
-                Monthly Report
-            </a>
-            @endcan
             @if(Route::has('aircraft.history'))
             <a href="{{ route('aircraft.history') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('aircraft.history') ? 'cbm-active' : '' }}">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
@@ -73,7 +59,7 @@
                         </svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Production</span>
                     </div>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="open ? 'transform: rotate(180deg)' : 'transform: rotate(0deg)'">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }">
                         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                     </svg>
                 </button>
@@ -197,7 +183,7 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7.5 5.25a3 3 0 013-3h3a3 3 0 013 3v.205c.933.085 1.857.197 2.774.334 1.454.218 2.476 1.483 2.476 2.917v3.033c0 1.211-.734 2.352-1.936 2.752A24.726 24.726 0 0112 15.75c-2.73 0-5.36-.442-7.814-1.259-1.202-.4-1.936-1.541-1.936-2.752V8.706c0-1.434 1.022-2.7 2.476-2.917A48.814 48.814 0 017.5 5.455V5.25zm7.5 0v.09a49.488 49.488 0 00-6 0v-.09a1.5 1.5 0 011.5-1.5h3a1.5 1.5 0 011.5 1.5zm-3 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd" /><path d="M3 18.4v-2.796a4.3 4.3 0 00.713.31A26.226 26.226 0 0012 17.25c2.892 0 5.68-.468 8.287-1.335.252-.084.49-.189.713-.311V18.4c0 1.452-1.047 2.728-2.523 2.923-2.12.282-4.282.427-6.477.427a49.19 49.19 0 01-6.477-.427C4.047 21.128 3 19.852 3 18.4z" /></svg>
                                 <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Daily Report</span>
                             </div>
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 0.9rem; height: 0.9rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="openDr ? 'transform: rotate(180deg)' : 'transform: rotate(0deg)'">
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 0.9rem; height: 0.9rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="{ transform: openDr ? 'rotate(180deg)' : 'rotate(0deg)' }">
                                 <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                             </svg>
                         </button>
@@ -258,7 +244,7 @@
                         </svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Inspection</span>
                     </div>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="open ? 'transform: rotate(180deg)' : 'transform: rotate(0deg)'">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }">
                         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                     </svg>
                 </button>
@@ -301,7 +287,7 @@
                         </svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Development</span>
                     </div>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="open ? 'transform: rotate(180deg)' : 'transform: rotate(0deg)'">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }">
                         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                     </svg>
                 </button>
@@ -387,7 +373,7 @@
                         </svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Supporting</span>
                     </div>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="open ? 'transform: rotate(180deg)' : 'transform: rotate(0deg)'">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }">
                         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                     </svg>
                 </button>
@@ -434,7 +420,7 @@
                         </svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Analytics &amp; Reporting</span>
                     </div>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="open ? 'transform: rotate(180deg)' : 'transform: rotate(0deg)'">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }">
                         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                     </svg>
                 </button>
@@ -445,12 +431,6 @@
                         Weekly Production
                     </a>
                     @endcanany
-                    @can('kpi.view')
-                    <a href="{{ route('reports.kpi-scorecard') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('reports.kpi-scorecard') ? 'cbm-active' : '' }}">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2.25 13.5a8.25 8.25 0 018.25-8.25.75.75 0 01.75.75v6.75H18a.75.75 0 01.75.75 8.25 8.25 0 01-16.5 0z" clip-rule="evenodd"/><path fill-rule="evenodd" d="M12.75 3a.75.75 0 01.75-.75 8.25 8.25 0 018.25 8.25.75.75 0 01-.75.75h-7.5a.75.75 0 01-.75-.75V3z" clip-rule="evenodd"/></svg>
-                        KPI Scorecard
-                    </a>
-                    @endcan
                     @canany(['reports.executive.view', 'menu.analytics'])
                     <a href="{{ route('reports.executive') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('reports.executive') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M18.375 2.25c-1.035 0-1.875.84-1.875 1.875v15.75c0 1.035.84 1.875 1.875 1.875h.75c1.035 0 1.875-.84 1.875-1.875V4.125c0-1.036-.84-1.875-1.875-1.875h-.75zM9.75 8.625c0-1.036.84-1.875 1.875-1.875h.75c1.036 0 1.875.84 1.875 1.875v11.25c0 1.035-.84 1.875-1.875 1.875h-.75a1.875 1.875 0 01-1.875-1.875V8.625zM3 13.125c0-1.036.84-1.875 1.875-1.875h.75c1.036 0 1.875.84 1.875 1.875v6.75c0 1.035-.84 1.875-1.875 1.875h-.75A1.875 1.875 0 013 19.875v-6.75z" /></svg>
@@ -506,30 +486,53 @@
             <div class="cbm-nav-section-label" style="margin-top: .75rem;">System Administration</div>
 
             {{-- 7. DATA MASTER & SISTEM --}}
-            @if(auth()->user()?->canAny(['master.airports.view', 'master.aircraft.view', 'master.categories.view', 'master.divisions.view', 'master.positions.view', 'master.capacity.view', 'sources.view', 'master.system.view']))
-            <div x-data="{ open: {{ request()->routeIs(['master.airports', 'master.cbm-stations', 'master.aircraft', 'master.categories', 'master.divisions', 'master.positions', 'master.capacity-config', 'sources.index', 'master.data']) ? 'true' : 'false' }} }">
-                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['master.airports', 'master.cbm-stations', 'master.aircraft', 'master.categories', 'master.divisions', 'master.positions', 'master.capacity-config', 'sources.index', 'master.data']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
+            @if(auth()->user()?->canAny(['master.airports.view', 'master.aircraft.view', 'master.categories.view', 'master.divisions.view', 'master.positions.view', 'master.capacity.view', 'sources.view', 'master.system.view']) || auth()->user()?->hasAnyRole([\App\Helpers\RoleHelper::SUPER_ADMIN, \App\Helpers\RoleHelper::MANAGER, \App\Helpers\RoleHelper::DEPUTY]))
+            @php
+                $isMasterNavActive = request()->routeIs(['master.*', 'sources.index']) && ! request()->routeIs(['master.rbac-tiers', 'master.ppt-themes']);
+            @endphp
+            <div x-data="{ open: {{ $isMasterNavActive ? 'true' : 'false' }} }">
+                <button type="button" @click="open = !open" class="cbm-nav-item {{ $isMasterNavActive ? 'cbm-active' : '' }}" style="justify-content: space-between;">
                     <div style="display: flex; align-items: center; gap: .75rem; min-width: 0;">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M2.25 5.25a3 3 0 013-3h13.5a3 3 0 013 3V15a3 3 0 01-3 3H5.25a3 3 0 01-3-3V5.25zM4.5 15a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM19.5 15a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM4.5 9a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM19.5 9a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" />
                         </svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Master Data</span>
                     </div>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="open ? 'transform: rotate(180deg)' : 'transform: rotate(0deg)'">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }">
                         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                     </svg>
                 </button>
                 <div x-show="open" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 -translate-y-1" x-transition:leave="transition ease-in duration-150" style="margin-left: 1rem; padding-left: .75rem; border-left: 1.5px solid var(--cbm-card-border, rgba(255,255,255,.08)); margin-top: 0.25rem; display: flex; flex-direction: column; gap: 0.2rem;">
+                    <a href="{{ route('master.hub') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.hub') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M3 6a3 3 0 013-3h2.25a3 3 0 013 3v2.25a3 3 0 01-3 3H6a3 3 0 01-3-3V6zm9.75 0a3 3 0 013-3H18a3 3 0 013 3v2.25a3 3 0 01-3 3h-2.25a3 3 0 01-3-3V6zM3 15.75a3 3 0 013-3h2.25a3 3 0 013 3V18a3 3 0 01-3 3H6a3 3 0 01-3-3v-2.25zm9.75 0a3 3 0 013-3H18a3 3 0 013 3V18a3 3 0 01-3 3h-2.25a3 3 0 01-3-3v-2.25z" clip-rule="evenodd" /></svg>
+                        Pusat Master Data
+                    </a>
+                    @if(auth()->user()?->hasAnyRole([\App\Helpers\RoleHelper::SUPER_ADMIN, \App\Helpers\RoleHelper::MANAGER, \App\Helpers\RoleHelper::DEPUTY, \App\Helpers\RoleHelper::PEMBINA]) || auth()->user()?->canAny(['security.roles.view', 'master.system.view']))
+                    <a href="{{ route('master.approvals') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.approvals') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm13.36-1.814a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clip-rule="evenodd" /></svg>
+                        Master Approval
+                    </a>
+                    <a href="{{ route('master.ims-stock') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.ims-stock') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12.378 1.602a.75.75 0 00-.756 0L3.372 6.416a.75.75 0 00-.372.648v9.872a.75.75 0 00.372.648l8.25 4.814a.75.75 0 00.756 0l8.25-4.814a.75.75 0 00.372-.648V7.064a.75.75 0 00-.372-.648l-8.25-4.814z" /></svg>
+                        Pengatur Stok IMS
+                    </a>
+                    @endif
+                    @if(auth()->user()?->hasAnyRole([\App\Helpers\RoleHelper::SUPER_ADMIN, \App\Helpers\RoleHelper::MANAGER, \App\Helpers\RoleHelper::DEPUTY]) || auth()->user()?->canAny(['master.aircraft.view', 'master.system.view']))
+                    <a href="{{ route('master.aocs') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.aocs') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M3.478 2.405a.75.75 0 00-.926.94l2.432 7.905H13.5a.75.75 0 010 1.5H4.984l-2.432 7.905a.75.75 0 00.926.94 60.519 60.519 0 0018.445-8.986.75.75 0 000-1.218A60.517 60.517 0 003.478 2.405z" /></svg>
+                        Maskapai (AOC)
+                    </a>
+                    @endif
                     @can('master.airports.view')
                     <a href="{{ route('master.airports') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.airports') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M11.54 22.351l.07.04.028.016a.76.76 0 00.723 0l.028-.015.071-.041a16.975 16.975 0 001.144-.742 19.58 19.58 0 002.683-2.282c1.944-1.99 3.963-4.98 3.963-8.827a8.25 8.25 0 00-16.5 0c0 3.846 2.02 6.837 3.963 8.827a19.58 19.58 0 002.682 2.282 16.975 16.975 0 001.145.742zM12 13.5a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" /></svg>
-                        Stations
+                        Stations &amp; Timezone
                     </a>
                     @endcan
                     @if(auth()->user()?->hasAnyRole([\App\Helpers\RoleHelper::SUPER_ADMIN, \App\Helpers\RoleHelper::MANAGER, \App\Helpers\RoleHelper::DEPUTY, \App\Helpers\RoleHelper::PEMBINA, \App\Helpers\RoleHelper::PIC_CBM_PRODUCTION, \App\Helpers\RoleHelper::PIC_CBM_DEVELOPMENT]))
                     <a href="{{ route('master.cbm-stations') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.cbm-stations') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M4.5 2.25a.75.75 0 000 1.5v16.5h-.75a.75.75 0 000 1.5h16.5a.75.75 0 000-1.5h-.75V3.75a.75.75 0 000-1.5H4.5zm3 3.75a.75.75 0 01.75-.75h1.5a.75.75 0 01.75.75v1.5a.75.75 0 01-.75.75h-1.5a.75.75 0 01-.75-.75V6zm6 0a.75.75 0 01.75-.75h1.5a.75.75 0 01.75.75v1.5a.75.75 0 01-.75.75h-1.5a.75.75 0 01-.75-.75V6zm-6 6a.75.75 0 01.75-.75h1.5a.75.75 0 01.75.75v1.5a.75.75 0 01-.75.75h-1.5a.75.75 0 01-.75-.75v-1.5zm6 0a.75.75 0 01.75-.75h1.5a.75.75 0 01.75.75v1.5a.75.75 0 01-.75.75h-1.5a.75.75 0 01-.75-.75v-1.5zm-6 6a.75.75 0 01.75-.75h1.5a.75.75 0 01.75.75v1.5a.75.75 0 01-.75.75h-1.5a.75.75 0 01-.75-.75v-1.5zm6 0a.75.75 0 01.75-.75h1.5a.75.75 0 01.75.75v1.5a.75.75 0 01-.75.75h-1.5a.75.75 0 01-.75-.75v-1.5z" clip-rule="evenodd" /></svg>
-                        CBM Station Areas
+                        CBM Station &amp; Korhub
                     </a>
                     @endif
                     @can('master.aircraft.view')
@@ -538,6 +541,24 @@
                         Aircraft Registry
                     </a>
                     @endcan
+                    @if(auth()->user()?->hasAnyRole([\App\Helpers\RoleHelper::SUPER_ADMIN, \App\Helpers\RoleHelper::MANAGER, \App\Helpers\RoleHelper::DEPUTY, \App\Helpers\RoleHelper::PEMBINA, \App\Helpers\RoleHelper::PIC_CBM_PRODUCTION]) || auth()->user()?->can('master.system.view'))
+                    <a href="{{ route('master.checklists') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.checklists') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7.502 6h7.128A3.375 3.375 0 0118 9.375v9.375a3 3 0 003-3V6.108c0-1.505-1.125-2.811-2.664-2.94a48.972 48.972 0 00-.673-.05A3 3 0 0015 1.5h-1.5a3 3 0 00-2.663 1.618c-.225.015-.45.032-.673.05C8.662 3.295 7.554 4.542 7.502 6zM13.5 3A1.5 1.5 0 0012 4.5h4.5A1.5 1.5 0 0015 3h-1.5z" clip-rule="evenodd" /><path fill-rule="evenodd" d="M3 9.375C3 8.339 3.84 7.5 4.875 7.5h9.75c1.036 0 1.875.84 1.875 1.875v11.25c0 1.035-.84 1.875-1.875 1.875h-9.75A1.875 1.875 0 013 20.625V9.375zm6.75 4.125a.75.75 0 00-1.06 0l-1.72 1.72-.72-.72a.75.75 0 00-1.06 1.06l1.25 1.25a.75.75 0 001.06 0l2.25-2.25a.75.75 0 000-1.06z" clip-rule="evenodd" /></svg>
+                        Checklist Inspeksi
+                    </a>
+                    <a href="{{ route('master.compliance-kpi') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.compliance-kpi') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M2.25 13.5a8.25 8.25 0 018.25-8.25.75.75 0 01.75.75v6.75H18a.75.75 0 01.75.75 8.25 8.25 0 01-16.5 0z" clip-rule="evenodd" /><path fill-rule="evenodd" d="M12.75 3a.75.75 0 01.75-.75 8.25 8.25 0 018.25 8.25.75.75 0 01-.75.75h-7.5a.75.75 0 01-.75-.75V3z" clip-rule="evenodd" /></svg>
+                        Compliance &amp; KPI
+                    </a>
+                    <a href="{{ route('master.codes') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.codes') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M5.25 2.25a3 3 0 00-3 3v4.318a3 3 0 00.879 2.121l9.58 9.581c.92.92 2.39 1.186 3.548.428a18.849 18.849 0 005.441-5.44c.758-1.16.492-2.629-.428-3.548l-9.58-9.581a3 3 0 00-2.122-.879H5.25zM6.375 7.5a1.125 1.125 0 100-2.25 1.125 1.125 0 000 2.25z" clip-rule="evenodd" /></svg>
+                        Defect &amp; Shift Codes
+                    </a>
+                    <a href="{{ route('master.workshop') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.workshop') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12.378 1.602a.75.75 0 00-.756 0L3.372 6.416a.75.75 0 00-.372.648v9.872a.75.75 0 00.372.648l8.25 4.814a.75.75 0 00.756 0l8.25-4.814a.75.75 0 00.372-.648V7.064a.75.75 0 00-.372-.648l-8.25-4.814z" /></svg>
+                        Workshop Catalog &amp; Racks
+                    </a>
+                    @endif
                     @can('master.categories.view')
                     <a href="{{ route('master.categories') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.categories') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M19.5 21a3 3 0 003-3V9a3 3 0 00-3-3h-5.379a1.5 1.5 0 01-1.06-.44l-2.122-2.12a1.5 1.5 0 00-1.06-.44H4.5A3 3 0 001.5 6v12a3 3 0 003 3h15z" clip-rule="evenodd" /></svg>
@@ -556,54 +577,48 @@
                         Positions
                     </a>
                     @endcan
-                    @can('master.capacity.view')
-                    <a href="{{ route('master.capacity-config') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.capacity-config') ? 'cbm-active' : '' }}">
+                    @if(auth()->user()?->hasAnyRole([\App\Helpers\RoleHelper::SUPER_ADMIN, \App\Helpers\RoleHelper::MANAGER, \App\Helpers\RoleHelper::DEPUTY, \App\Helpers\RoleHelper::PEMBINA, \App\Helpers\RoleHelper::PIC_PAINTING, \App\Helpers\RoleHelper::PIC_AIEC]) || auth()->user()?->can('master.capacity.view'))
+                    <a href="{{ route('master.capacity-config') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs(['master.capacity-config', 'master.painting-aiec-capacity']) ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M3 10.5a.75.75 0 01.75-.75h1.5a.75.75 0 01.75.75v8.25a.75.75 0 01-.75.75h-1.5a.75.75 0 01-.75-.75v-8.25zm5.25-4.5a.75.75 0 01.75-.75h1.5a.75.75 0 01.75.75v12.75a.75.75 0 01-.75.75h-1.5a.75.75 0 01-.75-.75V6zm5.25-3a.75.75 0 01.75-.75h1.5a.75.75 0 01.75.75v15.75a.75.75 0 01-.75.75h-1.5a.75.75 0 01-.75-.75V3z" clip-rule="evenodd" /></svg>
                         Capacity Settings
                     </a>
-                    @endcan
+                    @endif
+                    @if(auth()->user()?->hasAnyRole([\App\Helpers\RoleHelper::SUPER_ADMIN, \App\Helpers\RoleHelper::COD]))
+                    <a href="{{ route('master.ron-config') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.ron-config') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M9.528 1.718a.75.75 0 01.162.819A8.97 8.97 0 009 6a9 9 0 009 9 8.97 8.97 0 003.463-.69.75.75 0 01.981.98 10.503 10.503 0 01-9.694 6.46c-5.799 0-10.5-4.701-10.5-10.5 0-4.368 2.667-8.112 6.46-9.694a.75.75 0 01.818.162z" clip-rule="evenodd" /></svg>
+                        RON Config
+                    </a>
+                    @endif
                     @can('sources.view')
                     <a href="{{ route('sources.index') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('sources.index') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M4.755 10.059a7.5 7.5 0 0112.548-3.364l1.903 1.903h-3.183a.75.75 0 100 1.5h4.992a.75.75 0 00.75-.75V4.356a.75.75 0 00-1.5 0v3.18l-1.9-1.9A9 9 0 003.306 9.67a.75.75 0 101.45.388zm15.408 3.352a.75.75 0 00-.919.53 7.5 7.5 0 01-12.548 3.364l-1.902-1.903h3.183a.75.75 0 000-1.5H2.984a.75.75 0 00-.75.75v4.992a.75.75 0 001.5 0v-3.18l1.9 1.9a9 9 0 0013.621-4.004.75.75 0 00-.53-.919z" clip-rule="evenodd" /></svg>
                         Data Sources
                     </a>
                     @endcan
-                    @can('master.system.view')
-                        @php
-                            $masterTypeEnglishLabels = [
-                                'team' => 'Work Teams',
-                                'shift' => 'Shifts & Hours',
-                                'attendance_status' => 'Attendance Statuses',
-                                'attendance_rule' => 'Discipline Rules',
-                                'asset_category' => 'Asset Categories',
-                                'asset_condition' => 'Asset Conditions',
-                                'integration' => 'Integration Settings',
-                                'kpi_target' => 'Daily Targets',
-                            ];
-                            $masterTypes = collect(config('master.types'))->filter(fn ($d, $t) => auth()->user()?->can("master.$t.view"));
-                        @endphp
-                        @foreach($masterTypes as $t => $d)
-                            <a href="{{ route('master.data', $t) }}" wire:navigate class="cbm-nav-item {{ request()->is('master/data/'.$t) ? 'cbm-active' : '' }}">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M3 6a3 3 0 013-3h12a3 3 0 013 3v12a3 3 0 01-3 3H6a3 3 0 01-3-3V6zm14.25 1.5a.75.75 0 00-1.5 0v1.5a.75.75 0 001.5 0V7.5zm0 4.5a.75.75 0 00-1.5 0v1.5a.75.75 0 001.5 0V12zm0 4.5a.75.75 0 00-1.5 0v1.5a.75.75 0 001.5 0v-1.5z" clip-rule="evenodd" /></svg>
-                                {{ $masterTypeEnglishLabels[$t] ?? $d['label'] }}
-                            </a>
-                        @endforeach
-                    @endcan
+                    @if(auth()->user()?->can('master.system.view') || auth()->user()?->hasAnyRole([\App\Helpers\RoleHelper::SUPER_ADMIN, \App\Helpers\RoleHelper::MANAGER, \App\Helpers\RoleHelper::DEPUTY]))
+                    <a href="{{ route('master.data', 'hold_reason') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('master.data') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M3 6a3 3 0 013-3h12a3 3 0 013 3v12a3 3 0 01-3 3H6a3 3 0 01-3-3V6zm14.25 1.5a.75.75 0 00-1.5 0v1.5a.75.75 0 001.5 0V7.5zm0 4.5a.75.75 0 00-1.5 0v1.5a.75.75 0 001.5 0V12zm0 4.5a.75.75 0 00-1.5 0v1.5a.75.75 0 001.5 0v-1.5z" clip-rule="evenodd" /></svg>
+                        Pilihan Dropdown &amp; Aturan
+                    </a>
+                    @endif
                 </div>
             </div>
             @endif
 
             {{-- 8. SISTEM & KEAMANAN --}}
             @if(auth()->user()?->canAny(['security.users.view', 'security.roles.view', 'security.audit.view']))
-            <div x-data="{ open: {{ request()->routeIs(['users.index', 'roles.index', 'audit.index']) ? 'true' : 'false' }} }">
-                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['users.index', 'roles.index', 'audit.index']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
+            @php
+                $isSecurityNavActive = request()->routeIs(['users.index', 'roles.index', 'audit.index', 'master.rbac-tiers', 'master.ppt-themes']);
+            @endphp
+            <div x-data="{ open: {{ $isSecurityNavActive ? 'true' : 'false' }} }">
+                <button type="button" @click="open = !open" class="cbm-nav-item {{ $isSecurityNavActive ? 'cbm-active' : '' }}" style="justify-content: space-between;">
                     <div style="display: flex; align-items: center; gap: .75rem; min-width: 0;">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
                             <path fill-rule="evenodd" d="M12.516 2.17a.75.75 0 00-1.032 0 11.209 11.209 0 01-7.877 3.08.75.75 0 00-.722.515A12.74 12.74 0 002.25 9.75c0 5.942 4.064 10.933 9.563 12.348a.749.749 0 00.374 0c5.499-1.415 9.563-6.406 9.563-12.348 0-1.39-.223-2.73-.635-3.985a.75.75 0 00-.722-.516l-.143.001c-2.996 0-5.717-1.17-7.734-3.08zm3.094 8.016a.75.75 0 10-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 00-1.06 1.06l2.25 2.25a.75.75 0 001.14-.094l3.75-5.25z" clip-rule="evenodd" />
                         </svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">System &amp; Security</span>
                     </div>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="open ? 'transform: rotate(180deg)' : 'transform: rotate(0deg)'">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }">
                         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                     </svg>
                 </button>
@@ -651,7 +666,7 @@
                         </svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Documents &amp; Profile</span>
                     </div>
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="open ? 'transform: rotate(180deg)' : 'transform: rotate(0deg)'">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }">
                         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
                     </svg>
                 </button>

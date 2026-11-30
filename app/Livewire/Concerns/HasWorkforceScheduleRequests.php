@@ -10,6 +10,8 @@ use App\Models\Employee;
 use App\Models\RosterScheduleRequest;
 use App\Models\TrainingCourse;
 use App\Models\TrainingSession;
+use App\Services\ApprovalMatrixService;
+use App\Services\Master\MasterSettings;
 use App\Services\Roster\RosterManpowerService;
 use App\Services\Roster\RosterScheduleRequestService;
 use App\Services\Training\TrainingConflictService;
@@ -35,7 +37,7 @@ trait HasWorkforceScheduleRequests
     public string $reqTeamFilter = '';
 
     #[Url(as: 'rpp')]
-    public int $reqPerPage = 25;
+    public int $reqPerPage = 1000;
 
     /** @var array<int, int> */
     public array $selectedRequestIds = [];
@@ -97,7 +99,7 @@ trait HasWorkforceScheduleRequests
 
     public function clampedReqPerPage(): int
     {
-        return in_array($this->reqPerPage, [15, 25, 50, 100], true) ? $this->reqPerPage : 25;
+        return in_array($this->reqPerPage, [15, 25, 50, 100, 1000], true) ? $this->reqPerPage : 1000;
     }
 
     public function updatingReqPerPage(): void
@@ -292,11 +294,10 @@ trait HasWorkforceScheduleRequests
         ]);
     }
 
-    public function canApproveWorkforce(): bool
+    public function canApproveWorkforce(?string $moduleType = null, ?string $station = null): bool
     {
-        $user = auth()->user();
-
-        return $user !== null && $user->can('workforce.approve');
+        return app(ApprovalMatrixService::class)
+            ->canApproveWorkforce(auth()->user(), $moduleType, $station);
     }
 
     /**
@@ -304,7 +305,7 @@ trait HasWorkforceScheduleRequests
      */
     public function workforceCategoriesFor(string $moduleType): array
     {
-        return match ($moduleType) {
+        $fallback = match ($moduleType) {
             RosterScheduleRequest::MODULE_SPD => [
                 'Operational Support',
                 'Station Audit',
@@ -330,6 +331,8 @@ trait HasWorkforceScheduleRequests
                 'Other',
             ],
         };
+
+        return app(MasterSettings::class)->workforceCategories($moduleType, $fallback);
     }
 
     public function openCreateRequestModal(?string $moduleType = null): void
@@ -606,16 +609,16 @@ trait HasWorkforceScheduleRequests
 
     public function openDecisionModal(int $id, string $action): void
     {
+        $req = RosterScheduleRequest::findOrFail($id);
         $action = in_array($action, ['approve', 'reject', 'cancel'], true) ? $action : 'approve';
         if (in_array($action, ['approve', 'reject'], true)) {
-            abort_unless($this->canApproveWorkforce(), 403);
+            abort_unless($this->canApproveWorkforce($req->module_type, $req->station), 403);
         } else {
-            abort_unless($this->canRequestWorkforce() || $this->canApproveWorkforce(), 403);
+            abort_unless($this->canRequestWorkforce() || $this->canApproveWorkforce($req->module_type, $req->station), 403);
         }
 
-        $req = RosterScheduleRequest::findOrFail($id);
         $staLimit = $this->workforceStationLimit();
-        if ($staLimit !== null && strtoupper((string) $req->station) !== $staLimit) {
+        if ($staLimit !== null && strtoupper((string) $req->station) !== $staLimit && ! $this->canApproveWorkforce($req->module_type, $req->station)) {
             abort(403);
         }
 
@@ -644,7 +647,7 @@ trait HasWorkforceScheduleRequests
 
         $req = RosterScheduleRequest::findOrFail($this->decisionRequestId);
         $staLimit = $this->workforceStationLimit();
-        if ($staLimit !== null && strtoupper((string) $req->station) !== $staLimit) {
+        if ($staLimit !== null && strtoupper((string) $req->station) !== $staLimit && ! $this->canApproveWorkforce($req->module_type, $req->station)) {
             abort(403);
         }
 
@@ -653,17 +656,17 @@ trait HasWorkforceScheduleRequests
         $overrideReason = $this->decisionOverrideReason !== '' ? $this->decisionOverrideReason : null;
 
         if ($this->decisionAction === 'approve') {
-            abort_unless($this->canApproveWorkforce(), 403);
+            abort_unless($this->canApproveWorkforce($req->module_type, $req->station), 403);
             $updated = $service->approve($req, $user, $notes, $overrideReason);
             $msg = "Approved {$updated->request_no}: {$updated->employee_name} roster updated to {$updated->target_code}.";
             session()->flash('success', $msg);
             $this->dispatch('cbm-approved', ['title' => 'Approved', 'message' => $msg]);
         } elseif ($this->decisionAction === 'reject') {
-            abort_unless($this->canApproveWorkforce(), 403);
+            abort_unless($this->canApproveWorkforce($req->module_type, $req->station), 403);
             $updated = $service->reject($req, $user, $notes);
             session()->flash('success', "Rejected {$updated->request_no}. Prior roster schedule remains active.");
         } else {
-            abort_unless($this->canRequestWorkforce() || $this->canApproveWorkforce(), 403);
+            abort_unless($this->canRequestWorkforce() || $this->canApproveWorkforce($req->module_type, $req->station), 403);
             $updated = $service->cancel($req, $user, $notes);
             session()->flash('success', "Cancelled {$updated->request_no}. Prior roster schedule restored if previously synced.");
         }
@@ -673,11 +676,11 @@ trait HasWorkforceScheduleRequests
 
     public function approveRequestNow(RosterScheduleRequestService $service, int $id): void
     {
-        abort_unless($this->canApproveWorkforce(), 403);
-
         $req = RosterScheduleRequest::findOrFail($id);
+        abort_unless($this->canApproveWorkforce($req->module_type, $req->station), 403);
+
         $staLimit = $this->workforceStationLimit();
-        if ($staLimit !== null && strtoupper((string) $req->station) !== $staLimit) {
+        if ($staLimit !== null && strtoupper((string) $req->station) !== $staLimit && ! $this->canApproveWorkforce($req->module_type, $req->station)) {
             abort(403);
         }
 
@@ -702,11 +705,11 @@ trait HasWorkforceScheduleRequests
 
     public function rejectRequestNow(RosterScheduleRequestService $service, int $id): void
     {
-        abort_unless($this->canApproveWorkforce(), 403);
-
         $req = RosterScheduleRequest::findOrFail($id);
+        abort_unless($this->canApproveWorkforce($req->module_type, $req->station), 403);
+
         $staLimit = $this->workforceStationLimit();
-        if ($staLimit !== null && strtoupper((string) $req->station) !== $staLimit) {
+        if ($staLimit !== null && strtoupper((string) $req->station) !== $staLimit && ! $this->canApproveWorkforce($req->module_type, $req->station)) {
             abort(403);
         }
 
@@ -775,8 +778,8 @@ trait HasWorkforceScheduleRequests
         $errors = [];
 
         foreach ($requests as $req) {
-            if ($staLimit !== null && strtoupper(trim((string) $req->station)) !== $staLimit) {
-                $errors[] = "{$req->request_no}: outside your station scope ({$staLimit}).";
+            if (! $this->canApproveWorkforce($req->module_type, $req->station)) {
+                $errors[] = "{$req->request_no}: Anda tidak terdaftar sebagai approver untuk modul/station ini.";
 
                 continue;
             }
@@ -821,7 +824,7 @@ trait HasWorkforceScheduleRequests
 
         $rejected = 0;
         foreach ($requests as $req) {
-            if ($staLimit !== null && strtoupper(trim((string) $req->station)) !== $staLimit) {
+            if (! $this->canApproveWorkforce($req->module_type, $req->station)) {
                 continue;
             }
             $service->reject($req, $user, 'Bulk rejected by approver');

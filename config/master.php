@@ -1,19 +1,51 @@
 <?php
 
 /**
- * Master data: the lookup lists the system is configured from. Nothing here is hard-coded in the screens - change a
- * value in Data Master and the calculations follow. Each type gets two permissions, master.<type>.view and
- * master.<type>.manage, so a role can be allowed to read a list without being able to change it.
+ * Master data: daftar pilihan dan aturan dinamis yang dapat dikelola langsung dari menu Master Data.
+ * Mengubah data di sini otomatis mengikuti di seluruh form, filter, dan perhitungan tanpa perlu ubah kode.
  *
- *  label    menu / page title
+ *  group    kelompok tampilan: operasional | inspeksi | hr | sistem
+ *  label    judul halaman & menu
+ *  subtitle keterangan singkat tempat data ini digunakan
  *  fields   attribute key => [label, type text|number|select, required, options]
- *  defaults rows created by MasterDataSeeder (code => [label, attrs])
+ *  defaults data awal yang dibuat oleh MasterDataSeeder (code => [label, attrs])
  */
 return [
+    'groups' => [
+        'operasional' => 'Operasional & Produksi',
+        'inspeksi' => 'Inspeksi, Painting & Analitik',
+        'hr' => 'HR, Roster & Workforce',
+        'sistem' => 'Dokumen, Aset, Tools & Sistem',
+    ],
+
     'types' => [
+        // --- OPERASIONAL & PRODUKSI ---
+        'hold_reason' => [
+            'group' => 'operasional',
+            'label' => 'Kode Alasan Open (DJA / NSRDI / CML / DMI / WO)',
+            'subtitle' => 'Daftar kode alasan wajib saat pekerjaan berstatus Open pada log DJA, NSRDI, CML, DMI, dan WO.',
+            'fields' => [
+                'description' => ['Keterangan singkat', 'text', false],
+            ],
+            'defaults' => [
+                'AUTHOR' => ['Authorization / Approval', ['description' => 'Menunggu persetujuan / otorisasi']],
+                'DEFFECT' => ['Defect / Technical Issue', ['description' => 'Temuan teknis / defect tambahan']],
+                'GSE' => ['GSE Not Available', ['description' => 'Kendala ketersediaan GSE']],
+                'IRR' => ['Irregularity / Ops Delay', ['description' => 'Perubahan jadwal / irregularity operasional']],
+                'LT' => ['Limited Ground Time', ['description' => 'Waktu ground time tidak mencukupi']],
+                'MP' => ['Manpower Limitation', ['description' => 'Keterbatasan personel / teknisi']],
+                'NS' => ['No Spare / Material', ['description' => 'Material / suku cadang belum tersedia']],
+                'NT' => ['No Tools / Equipment', ['description' => 'Peralatan kerja belum tersedia']],
+                'OCT' => ['Aircraft Operational Change', ['description' => 'Perubahan rotasi / operasional pesawat']],
+                'TC' => ['Technical / Task Card Pending', ['description' => 'Menunggu kelengkapan task card / teknis']],
+                'WT' => ['Weather Condition', ['description' => 'Kendala cuaca di apron / lapangan']],
+            ],
+        ],
+
         'team' => [
+            'group' => 'operasional',
             'label' => 'Tim Kerja',
-            'subtitle' => 'Tim yang tampil di roster dan dashboard. "Hitung kapasitas" menentukan apakah timnya masuk perhitungan man hours.',
+            'subtitle' => 'Tim yang tampil di roster dan dashboard. "Hitung kapasitas" menentukan apakah tim masuk perhitungan man hours.',
             'fields' => [
                 'capacity' => ['Hitung kapasitas', 'select', true, ['Ya', 'Tidak']],
                 'division' => ['Divisi pemilik', 'text', false],
@@ -30,8 +62,9 @@ return [
         ],
 
         'shift' => [
+            'group' => 'operasional',
             'label' => 'Shift & Jam Efektif',
-            'subtitle' => 'Jam efektif per orang per shift (shift 12 jam dikurangi istirahat dan serah terima). Dipakai untuk kapasitas man hours.',
+            'subtitle' => 'Daftar shift kerja dan jam efektif per teknisi per shift. Dipakai di Cleaning, Compliance, dan kapasitas man hours.',
             'fields' => [
                 'effective_hours' => ['Jam efektif', 'number', true],
             ],
@@ -42,7 +75,131 @@ return [
             ],
         ],
 
+        'fumigation_chemical' => [
+            'group' => 'operasional',
+            'label' => 'Bahan Kimia & Vendor Fumigasi',
+            'subtitle' => 'Pilihan bahan kimia / insektisida yang muncul di form input Fumigasi Pesawat.',
+            'fields' => [
+                'vendor' => ['Vendor / Supplier Default', 'text', false],
+            ],
+            'defaults' => [
+                'PERMETHRIN_10' => ['Permethrin 10%', ['vendor' => '']],
+                'DELTAMETHRIN' => ['Deltamethrin', ['vendor' => '']],
+                'D_PHENOTHRIN' => ['d-Phenothrin 2% (Aerosol)', ['vendor' => '']],
+                'CYPERMETHRIN' => ['Cypermethrin', ['vendor' => '']],
+            ],
+        ],
+
+        'aircraft_type' => [
+            'group' => 'operasional',
+            'label' => 'Tipe Pesawat (Fleet Types)',
+            'subtitle' => 'Daftar tipe armada pesawat untuk dropdown Manual Reference (AMM/IPC/CMM) dan filter armada.',
+            'fields' => [],
+            'defaults' => [
+                'B737-800' => ['B737-800', []],
+                'B737-900ER' => ['B737-900ER', []],
+                'B737-MAX' => ['B737-MAX', []],
+                'A320' => ['A320', []],
+                'A330-300' => ['A330-300', []],
+                'A330-900NEO' => ['A330-900neo', []],
+                'ATR72' => ['ATR 72-500/600', []],
+                'GENERAL' => ['General / All Fleet', []],
+            ],
+        ],
+
+        'kpi_target' => [
+            'group' => 'operasional',
+            'label' => 'Target Closed per Hari',
+            'subtitle' => 'Target NSRDI/WO closed per hari per station dan AOC. Kode: STATION-AOC, contoh CGK-JT.',
+            'fields' => [
+                'station' => ['Station', 'text', true],
+                'aoc' => ['AOC', 'text', true],
+                'target' => ['Target / hari', 'number', true],
+            ],
+            'defaults' => [],
+        ],
+
+        // --- INSPEKSI, PAINTING & ANALITIK ---
+        'surveyor' => [
+            'group' => 'inspeksi',
+            'label' => 'Daftar Surveyor Inspeksi (ACSC)',
+            'subtitle' => 'Daftar nama surveyor yang muncul pada form Aircraft Cabin Surveillance (ACSC). Tambah atau nonaktifkan langsung di sini.',
+            'fields' => [
+                'station' => ['Base Station', 'text', false],
+            ],
+            'defaults' => [
+                'DILA' => ['Dila', ['station' => 'CGK']],
+                'DINA' => ['Dina', ['station' => 'CGK']],
+                'FAJAR' => ['Fajar', ['station' => 'CGK']],
+                'DODI' => ['Dodi', ['station' => 'CGK']],
+                'ARFI' => ['Arfi', ['station' => 'CGK']],
+                'IQBAL' => ['Iqbal', ['station' => 'CGK']],
+                'DENI' => ['Deni', ['station' => 'CGK']],
+                'JIHAN' => ['Jihan', ['station' => 'CGK']],
+            ],
+        ],
+
+        'painting_area' => [
+            'group' => 'inspeksi',
+            'label' => 'Area Painting (PPO)',
+            'subtitle' => 'Pilihan area eksterior pesawat pada modul jadwal Paint Peel Off (PPO).',
+            'fields' => [],
+            'defaults' => [
+                'RADOME' => ['Radome', []],
+                'ENGINE_COWLING' => ['Engine Cowling', []],
+                'WING_TIP' => ['Wing Tip / Winglet', []],
+                'LEADING_EDGE' => ['Leading Edge', []],
+                'PAX_DOOR' => ['Passenger Door Surround', []],
+                'CARGO_DOOR' => ['Cargo Door Surround', []],
+                'VERTICAL_STAB' => ['Vertical Stabilizer / Rudder', []],
+                'FUSELAGE_BELLY' => ['Fuselage / Belly Fairing', []],
+                'OTHER' => ['Other / General', []],
+            ],
+        ],
+
+        'painting_category' => [
+            'group' => 'inspeksi',
+            'label' => 'Kategori Pekerjaan Painting',
+            'subtitle' => 'Kategori jenis pekerjaan painting yang muncul di form Daily Reporting.',
+            'fields' => [],
+            'defaults' => [
+                'PPO' => ['Paint Peel Off (PPO)', []],
+                'LIVERY' => ['Livery & Exterior Marking', []],
+                'PLACARDS' => ['Placards & Signage', []],
+                'TOUCH_UP' => ['Paint Touch Up', []],
+                'INTERIOR_PAINT' => ['Interior Painting', []],
+                'REPAINT' => ['Repaint / General Paint', []],
+            ],
+        ],
+
+        'pn_issue_category' => [
+            'group' => 'inspeksi',
+            'label' => 'Kategori Masalah P/N (P/N Investigate)',
+            'subtitle' => 'Pilihan jenis kendala Part Number pada modul Investigasi P/N.',
+            'fields' => [],
+            'defaults' => [
+                'MISSING_EMRO' => ['Missing P/N on EMRO', []],
+                'NOT_IN_INVENTORY' => ['P/N Not in EMRO Inventory Query', []],
+                'PN_MISMATCH' => ['P/N Mismatch with Required Part', []],
+                'NSRDI_INVESTIGATE' => ['NSRDI Status Investigate', []],
+                'ALTERNATIVE_PN' => ['Alternative / Interchangeable P/N Validation', []],
+            ],
+        ],
+
+        'defect_alias' => [
+            'group' => 'inspeksi',
+            'label' => 'Aturan Pengelompokan Top Defect & Area',
+            'subtitle' => 'Kata kunci tambahan untuk mengelompokkan nama defect & bagian pesawat di grafik Top 10-15 Defects by AOC. Pisahkan kata kunci dengan koma.',
+            'fields' => [
+                'area' => ['Bagian / Area Pesawat', 'select', true, ['Seat', 'Window & Blind', 'Lavatory', 'Galley', 'Ceiling & Bin', 'Sidewall & Floor', 'Door & Slide', 'Lighting & PSU', 'Placard & Safety', 'IFE & Cabin Sys', 'Cockpit', 'Exterior & Paint', 'Lainnya']],
+                'keywords' => ['Kata kunci (pisahkan koma)', 'text', true],
+            ],
+            'defaults' => [],
+        ],
+
+        // --- HR, ROSTER & WORKFORCE ---
         'attendance_status' => [
+            'group' => 'hr',
             'label' => 'Status Presensi',
             'subtitle' => 'Kode status yang dikenali impor presensi dan roster, beserta kelompoknya untuk perhitungan disiplin.',
             'fields' => [
@@ -61,8 +218,9 @@ return [
         ],
 
         'attendance_rule' => [
+            'group' => 'hr',
             'label' => 'Aturan Disiplin',
-            'subtitle' => 'Ambang batas penilaian presensi. Nilai diubah di sini tanpa mengubah program.',
+            'subtitle' => 'Ambang batas penilaian presensi. Ubah nilai di sini tanpa mengubah program.',
             'fields' => [
                 'value' => ['Nilai', 'number', true],
                 'unit' => ['Satuan', 'text', false],
@@ -77,9 +235,153 @@ return [
             ],
         ],
 
+        'hr_entity' => [
+            'group' => 'hr',
+            'label' => 'Perusahaan / Entity Pegawai',
+            'subtitle' => 'Pilihan entity perusahaan pada Data Pegawai dan Dokumen PAS.',
+            'fields' => [],
+            'defaults' => [
+                'BAT' => ['BAT (Batam Aero Technic)', []],
+                'AAS' => ['AAS (Angkasa Aviation Services)', []],
+            ],
+        ],
+
+        'employment_type' => [
+            'group' => 'hr',
+            'label' => 'Status Kontrak Pegawai',
+            'subtitle' => 'Pilihan jenis ikatan kerja pada Data Pegawai.',
+            'fields' => [],
+            'defaults' => [
+                'PKWT' => ['PKWT (Kontrak)', []],
+                'PKWTT' => ['PKWTT (Tetap)', []],
+            ],
+        ],
+
+        'pas_area_code' => [
+            'group' => 'hr',
+            'label' => 'Kode Area PAS Bandara',
+            'subtitle' => 'Daftar kode area PAS Bandara untuk validasi dan pembacaan impor HR.',
+            'fields' => [],
+            'defaults' => [
+                'PU' => ['PU - Publik / Umum', []],
+                'AD' => ['AD - Apron / Airside Domestic', []],
+                'BD' => ['BD - Baggage / Building Domestic', []],
+                'A' => ['A - Area A (Apron)', []],
+                'B' => ['B - Area B (Terminal)', []],
+                'P' => ['P - Area P (Parkir / Perimeter)', []],
+            ],
+        ],
+
+        'workforce_category' => [
+            'group' => 'hr',
+            'label' => 'Kategori Pengajuan (SPD, Assessment & Training)',
+            'subtitle' => 'Pilihan kategori saat membuat pengajuan SPD, Assessment, atau Training.',
+            'fields' => [
+                'module' => ['Modul', 'select', true, ['spd', 'assessment', 'training']],
+            ],
+            'defaults' => [
+                'SPD_OPS' => ['Operational Support', ['module' => 'spd']],
+                'SPD_AUDIT' => ['Station Audit', ['module' => 'spd']],
+                'SPD_AOG' => ['AOG / Recovery', ['module' => 'spd']],
+                'SPD_TRN' => ['Training Travel', ['module' => 'spd']],
+                'SPD_MEET' => ['Coordination / Meeting', ['module' => 'spd']],
+                'SPD_OTHER' => ['Other', ['module' => 'spd']],
+                'ASM_INT' => ['Internal Assessment', ['module' => 'assessment']],
+                'ASM_HC' => ['HC Assessment', ['module' => 'assessment']],
+                'ASM_PRAC' => ['Practical Skill Test', ['module' => 'assessment']],
+                'ASM_AUTH' => ['Authorization / License', ['module' => 'assessment']],
+                'ASM_PROMO' => ['Promotion Evaluation', ['module' => 'assessment']],
+                'ASM_OTHER' => ['Other', ['module' => 'assessment']],
+                'TRN_MAND' => ['Mandatory Recurrent', ['module' => 'training']],
+                'TRN_TECH' => ['Technical Qualification', ['module' => 'training']],
+                'TRN_HF' => ['Human Factors & SMS', ['module' => 'training']],
+                'TRN_LEAD' => ['Leadership & Management', ['module' => 'training']],
+                'TRN_EXT' => ['External Certification', ['module' => 'training']],
+                'TRN_OTHER' => ['Other', ['module' => 'training']],
+            ],
+        ],
+
+        'spd_transport_mode' => [
+            'group' => 'hr',
+            'label' => 'Moda Transportasi SPD',
+            'subtitle' => 'Pilihan transportasi saat mengajukan Surat Perjalanan Dinas (SPD).',
+            'fields' => [],
+            'defaults' => [
+                'FLIGHT' => ['Flight', []],
+                'COMPANY_CAR' => ['Company Car', []],
+                'TRAIN' => ['Train', []],
+                'BUS' => ['Bus', []],
+                'FERRY' => ['Ferry', []],
+                'OTHER' => ['Other', []],
+            ],
+        ],
+
+        'resign_reason' => [
+            'group' => 'hr',
+            'label' => 'Alasan Resign Pegawai',
+            'subtitle' => 'Pilihan alasan pengunduran diri pada pencatatan HR & Attendance.',
+            'fields' => [],
+            'defaults' => [
+                'NEW_JOB' => ['New employment opportunity', []],
+                'RELOCATION' => ['Relocation', []],
+                'EDUCATION' => ['Continuing education', []],
+                'PERSONAL' => ['Personal / family reason', []],
+                'HEALTH' => ['Health reason', []],
+                'CONTRACT_END' => ['Contract ended', []],
+                'RETIREMENT' => ['Retirement', []],
+            ],
+        ],
+
+        // --- DOKUMEN, ASET, TOOLS & SISTEM ---
+        'manual_doc_type' => [
+            'group' => 'sistem',
+            'label' => 'Jenis Dokumen Manual (AMM / IPC / CMM)',
+            'subtitle' => 'Pilihan jenis dokumen teknis PDF pada halaman Manual Reference.',
+            'fields' => [],
+            'defaults' => [
+                'AMM' => ['AMM - Aircraft Maintenance Manual', []],
+                'IPC' => ['IPC - Illustrated Parts Catalog', []],
+                'CMM' => ['CMM - Component Maintenance Manual', []],
+                'SRM' => ['SRM - Structural Repair Manual', []],
+                'SB' => ['SB - Service Bulletin', []],
+                'OTHER' => ['Other Technical Manual', []],
+            ],
+        ],
+
+        'document_category' => [
+            'group' => 'sistem',
+            'label' => 'Kategori Pusat Dokumen (CMPM & SOP)',
+            'subtitle' => 'Kategori dokumen pada menu CMPM & SOP Documents.',
+            'fields' => [],
+            'defaults' => [
+                'TEMPLATE' => ['Template Excel', []],
+                'SOP' => ['SOP & Panduan', []],
+                'CMPM' => ['CMPM', []],
+                'REGULASI' => ['Regulasi', []],
+                'LAINNYA' => ['Lainnya', []],
+            ],
+        ],
+
+        'tool_category' => [
+            'group' => 'sistem',
+            'label' => 'Kategori Tools & Equipment',
+            'subtitle' => 'Kategori peralatan kerja pada modul Tools & Equipment.',
+            'fields' => [],
+            'defaults' => [
+                'HAND_TOOLS' => ['Hand Tools', []],
+                'POWER_TOOLS' => ['Power Tools', []],
+                'GSE' => ['GSE / Ground Support', []],
+                'MEASURING' => ['Measuring & Calibration', []],
+                'CONSUMABLE' => ['Consumable', []],
+                'SAFETY' => ['Safety / PPE', []],
+                'OTHER' => ['Other', []],
+            ],
+        ],
+
         'asset_category' => [
+            'group' => 'sistem',
             'label' => 'Kategori Asset',
-            'subtitle' => 'Pengelompokan asset (Stretcher, GSE, Tools, APD, ...).',
+            'subtitle' => 'Pengelompokan asset (Stretcher, GSE, Tools, APD, IT, ...).',
             'fields' => [],
             'defaults' => [
                 'STRETCHER' => ['Stretcher (tandu pesawat)', []],
@@ -88,44 +390,58 @@ return [
                 'APD' => ['Alat Pelindung Diri', []],
                 'CHEMICAL' => ['Chemical & Consumable', []],
                 'IT' => ['Perangkat IT', []],
-                'LAINNYA' => ['Lainnya', []],
+                'GENERAL' => ['General / Umum', []],
             ],
         ],
 
         'asset_condition' => [
+            'group' => 'sistem',
             'label' => 'Kondisi Asset',
             'subtitle' => 'Kondisi yang dipilih saat mendata asset. "Bisa dipinjamkan" menentukan apakah asset ikut dihitung tersedia.',
             'fields' => [
                 'available' => ['Bisa dipinjamkan', 'select', true, ['Ya', 'Tidak']],
             ],
             'defaults' => [
-                'BAIK' => ['Baik', ['available' => 'Ya']],
-                'PERBAIKAN' => ['Perlu perbaikan', ['available' => 'Tidak']],
-                'RUSAK' => ['Rusak', ['available' => 'Tidak']],
-                'HILANG' => ['Hilang', ['available' => 'Tidak']],
+                'GOOD' => ['Baik (Good)', ['available' => 'Ya']],
+                'UNDER REPAIR' => ['Perlu Perbaikan (Under Repair)', ['available' => 'Tidak']],
+                'BAD' => ['Rusak (Bad)', ['available' => 'Tidak']],
+                'LOST' => ['Hilang (Lost)', ['available' => 'Tidak']],
+            ],
+        ],
+
+        'operational_rule' => [
+            'group' => 'sistem',
+            'label' => 'Aturan Nilai & Batas Operasional',
+            'subtitle' => 'Parameter angka sistem (penalti defect ACSC, batas grade A/B/C, threshold pencocokan ICT, dan peringatan masa berlaku HR).',
+            'fields' => [
+                'value' => ['Nilai', 'number', true],
+                'unit' => ['Satuan', 'text', false],
+            ],
+            'defaults' => [
+                'ACSC_DEFECT_PENALTY' => ['ACSC: Pengurangan nilai per open defect', ['value' => 2, 'unit' => 'poin']],
+                'ACSC_MAX_PHOTOS' => ['ACSC: Maksimal foto per defect', ['value' => 3, 'unit' => 'foto']],
+                'ACSC_GRADE_A' => ['ACSC: Batas minimal Grade A', ['value' => 90, 'unit' => 'skor']],
+                'ACSC_GRADE_B' => ['ACSC: Batas minimal Grade B', ['value' => 80, 'unit' => 'skor']],
+                'ACSC_GRADE_C' => ['ACSC: Batas minimal Grade C', ['value' => 60, 'unit' => 'skor']],
+                'ICT_MATCH_THRESHOLD' => ['ICT PI: Kemiripan minimal dianggap cocok', ['value' => 85, 'unit' => '%']],
+                'ICT_HINT_THRESHOLD' => ['ICT PI: Kemiripan minimal tampil petunjuk', ['value' => 70, 'unit' => '%']],
+                'ICT_LOOKBACK_DAYS' => ['ICT PI: Rentang hari cek dokumen mundur', ['value' => 3, 'unit' => 'hari']],
+                'KPI_MAX_JOB_HOURS' => ['KPI Man Hours: Batas jam maksimal 1 pekerjaan', ['value' => 14, 'unit' => 'jam']],
+                'HR_PASSPORT_WARN_MONTHS' => ['HR: Peringatan masa berlaku Paspor', ['value' => 6, 'unit' => 'bulan']],
+                'HR_DEFAULT_WARN_MONTHS' => ['HR: Peringatan Kontrak / ID / Training / Assessment', ['value' => 3, 'unit' => 'bulan']],
             ],
         ],
 
         'integration' => [
+            'group' => 'sistem',
             'label' => 'Pengaturan Integrasi',
-            'subtitle' => 'Saklar sinkronisasi otomatis. "Ya" = hasil sheet langsung diterapkan; "Tidak" = disiapkan sebagai pratinjau dan menunggu tombol Terapkan di Laporan Leader.',
+            'subtitle' => 'Saklar sinkronisasi otomatis. "Ya" = hasil sheet langsung diterapkan; "Tidak" = menunggu konfirmasi di Laporan Leader.',
             'fields' => [
                 'value' => ['Nilai', 'select', true, ['Ya', 'Tidak']],
             ],
             'defaults' => [
                 'AUTO_APPLY_CBM_CLOSING' => ['Terapkan otomatis closing CBM dari sheet', ['value' => 'Tidak']],
             ],
-        ],
-
-        'kpi_target' => [
-            'label' => 'Target Closed per Hari',
-            'subtitle' => 'Target NSRDI/WO closed per hari per station dan AOC (dari workbook resume). Kode: STATION-AOC, contoh CGK-JT.',
-            'fields' => [
-                'station' => ['Station', 'text', true],
-                'aoc' => ['AOC', 'text', true],
-                'target' => ['Target / hari', 'number', true],
-            ],
-            'defaults' => [],
         ],
     ],
 ];

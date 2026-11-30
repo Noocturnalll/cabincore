@@ -3,7 +3,9 @@
 namespace App\Services\Compliance;
 
 use App\Models\ComplianceEntry;
+use App\Models\ComplianceStationConfig;
 use App\Models\RosterEntry;
+use App\Services\Master\MasterSettings;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -153,7 +155,7 @@ class ComplianceReport
         $out = [];
 
         if (($cfg['source'] ?? '') === 'config') {
-            foreach (config('compliance.stations') as $code => $station) {
+            foreach (ComplianceStationConfig::activeStationsMap() as $code => $station) {
                 if ($onlyStations !== null && ! in_array($code, $onlyStations, true)) {
                     continue;
                 }
@@ -170,9 +172,10 @@ class ComplianceReport
         }
 
         if (($cfg['source'] ?? '') === 'roster' && $lastExpected->gte($from)) {
+            $shifts = app(MasterSettings::class)->shiftLabels();
             $rows = RosterEntry::query()
                 ->whereIn('team', (array) ($cfg['teams'] ?? []))
-                ->whereIn(DB::raw('UPPER(shift)'), array_map('strtoupper', config('compliance.shifts')))
+                ->whereIn(DB::raw('UPPER(shift)'), array_map('strtoupper', $shifts))
                 ->whereDate('work_date', '>=', $from->toDateString())->whereDate('work_date', '<=', $lastExpected->toDateString())
                 ->when($onlyStations !== null, fn ($q) => $q->whereIn('station', $onlyStations))
                 ->select('station', DB::raw('DATE(work_date) as d'), DB::raw('UPPER(shift) as s'))->distinct()

@@ -98,7 +98,7 @@ class DjaNsrdiR00SyncService
         if (! $this->reader->isReady()) {
             return [
                 'success' => false,
-                'message' => 'Google Sheets API belum terkonfigurasi. Pastikan storage/app/google-credentials.json tersedia.',
+                'message' => 'Integrasi Google Sheets API belum terkonfigurasi pada server.',
                 'total_read' => 0,
                 'created' => 0,
                 'updated' => 0,

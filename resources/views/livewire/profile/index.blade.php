@@ -104,7 +104,7 @@
             background: var(--cbm-nav-hover);
             transition: background 0.2s;
         }
-        .faq-question:hover { background: var(--cbm-nav-active); }
+        .faq-question:hover { background: rgba(53, 91, 245, 0.08); color: var(--cbm-text); }
         .faq-answer {
             padding: 1rem 1.25rem;
             font-size: 0.875rem;

@@ -3,6 +3,7 @@
 namespace App\Livewire\Traits;
 
 use App\Models\Ims\Item;
+use App\Services\ApprovalMatrixService;
 
 /**
  * Searchable item dropdown shared by the IMS stock forms (receive / opname / transfer).
@@ -36,9 +37,11 @@ trait WithItemPicker
         return $items;
     }
 
-    /** Server-side guard: the view hides these pages by permission, the action must too. */
+    /** Server-side guard: honors Master Approval & Pengatur Stok IMS + legacy permission fallback. */
     protected function authorizeStockAction(string $permission): void
     {
-        abort_unless(auth()->user()?->can($permission), 403, 'Anda tidak memiliki akses untuk aksi ini.');
+        $allowed = app(ApprovalMatrixService::class)
+            ->canManageImsStock(auth()->user(), null, null, $permission);
+        abort_unless($allowed, 403, 'Anda tidak memiliki akses untuk aksi ini.');
     }
 }

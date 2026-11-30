@@ -257,7 +257,7 @@ class GoogleSheetsSyncService
         $this->lastStats = [];
 
         if (! $this->service) {
-            $this->lastError = 'File kredensial Google (storage/app/google-credentials.json) tidak ditemukan.';
+            $this->lastError = 'Integrasi Google Sheets belum terkonfigurasi pada server.';
             Log::error('Cannot sync: Missing Google Credentials or SDK.');
 
             return false;
@@ -267,14 +267,15 @@ class GoogleSheetsSyncService
             $tabs = $this->reader->resolveTabs(self::Tabs, $this->reader->tabTitles($spreadsheetId));
         } catch (\Throwable $e) {
             $msg = $e->getMessage();
-            $email = GoogleSheetsReader::getServiceAccountEmail() ?? 'cabin-on-duty@rock-cairn-508901-m1.iam.gserviceaccount.com';
+            $email = GoogleSheetsReader::getServiceAccountEmail();
+            $shareHint = $email ? " Tambahkan email Service Account ({$email}) sebagai Viewer." : ' Pastikan Service Account telah diberi akses Viewer.';
 
             if (str_contains($msg, '403') || str_contains($msg, 'PERMISSION_DENIED') || str_contains($msg, 'does not have permission')) {
-                $this->lastError = "Izin ditolak (403): Google Sheet belum di-share ke email Service Account. Silakan buka Sheet Anda -> Klik Bagikan (Share) -> Tambahkan email: {$email} (Viewer).";
+                $this->lastError = 'Izin ditolak (403): Google Sheet belum dibagikan ke Service Account.'.$shareHint;
             } elseif (str_contains($msg, '404') || str_contains($msg, 'NOT_FOUND')) {
                 $this->lastError = 'Spreadsheet tidak ditemukan (404). Pastikan URL atau ID Google Sheet sudah benar.';
             } else {
-                $this->lastError = 'Spreadsheet tidak bisa dibuka. Pastikan sheet valid dan dapat diakses. Detail: '.mb_substr($msg, 0, 180);
+                $this->lastError = 'Spreadsheet tidak bisa dibuka. Pastikan sheet valid dan dapat diakses.';
             }
 
             Log::error("DJA sync: cannot open spreadsheet {$spreadsheetId}: ".$e->getMessage());

@@ -170,14 +170,17 @@ class Index extends Component
             $this->reset('file');
             $this->activeTab = 'data';
             $this->resetPage();
-        } catch (\Exception $e) {
-            $this->notifyUser('error', 'Gagal mengimport data: '.$e->getMessage());
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('DJA Excel import failed: '.$e->getMessage());
+            $this->notifyUser('error', 'Gagal mengimport data Excel. Pastikan format file sesuai template DJA.');
         }
     }
 
     public function mount(): void
     {
-        $this->sheetUrl = SyncSetting::for(SyncSetting::Dja)->sheetUrl() ?? '';
+        $this->sheetUrl = SyncSetting::canOverrideSheet()
+            ? (SyncSetting::for(SyncSetting::Dja)->sheetUrl() ?? '')
+            : '';
 
         if (in_array(request('tab'), ['data', 'sortir', 'review', 'sync'], true)) {
             $this->activeTab = (string) request('tab');
@@ -205,6 +208,8 @@ class Index extends Component
 
     public function syncNow(GoogleSheetsSyncService $syncService)
     {
+        SyncSetting::authorizeSheetOverride();
+
         $this->validate([
             'sheetUrl' => 'required|string',
         ]);

@@ -265,10 +265,9 @@
                         <div class="cbm-form-group" style="margin-bottom:0;">
                             <label class="cbm-form-label">Operator (AOC)</label>
                             <select wire:model="r_aoc" class="cbm-select-control" style="width:100%;">
-                                <option value="JT">Lion Air (JT)</option>
-                                <option value="ID">Batik Air (ID)</option>
-                                <option value="IU">Super Air Jet (IU)</option>
-                                <option value="IW">Wings Air (IW)</option>
+                                @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
+                                    <option value="{{ $aocCode }}">{{ $aocName }} ({{ $aocCode }})</option>
+                                @endforeach
                             </select>
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">

@@ -2,18 +2,23 @@
 
 namespace App\Livewire\Modules\Ppo;
 
+use App\Helpers\RoleHelper;
 use App\Models\Aircraft;
 use App\Models\Airport;
 use App\Models\PpoCapacityTarget;
 use App\Models\PpoSchedule;
 use App\Models\PpoStation;
 use App\Models\ToolEquipment;
+use App\Services\Auth\RbacTierService;
+use App\Services\Reports\CapacityMeetingRecapService;
 use Carbon\Carbon;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use Spatie\Permission\Models\Role;
 
 class Index extends Component
 {
@@ -39,6 +44,7 @@ class Index extends Component
     // Schedule Modal state
     public bool $showScheduleModal = false;
 
+    #[Locked]
     public ?int $selectedScheduleId = null;
 
     public string $m_acreg = '';
@@ -126,11 +132,14 @@ class Index extends Component
 
     public string $logAreaFilter = '';
 
+    public string $meetingWeekStart = '';
+
     // ──────────────────────────────────────────────
     // 4. DATA MASTER STATION PAINTING
     // ──────────────────────────────────────────────
     public bool $showStationManageModal = false;
 
+    #[Locked]
     public ?int $editingStationId = null;
 
     public string $sta_code = '';
@@ -153,6 +162,7 @@ class Index extends Component
     {
         $now = Carbon::now();
         $this->weekStart = $now->copy()->startOfWeek(Carbon::MONDAY)->toDateString();
+        $this->meetingWeekStart = $this->weekStart;
 
         $this->quarterYear = $now->year;
         $this->quarter = (int) ceil($now->month / 3);
@@ -162,8 +172,13 @@ class Index extends Component
 
     public function setTab(string $tab): void
     {
-        $this->activeTab = in_array($tab, ['schedule', 'quarterly', 'logs'], true) ? $tab : 'schedule';
+        $this->activeTab = in_array($tab, ['schedule', 'meeting', 'quarterly', 'logs'], true) ? $tab : 'schedule';
         $this->resetPage();
+    }
+
+    public function shiftMeetingWeek(int $days): void
+    {
+        $this->meetingWeekStart = Carbon::parse($this->meetingWeekStart ?: $this->weekStart)->addDays($days)->toDateString();
     }
 
     // ──────────────────────────────────────────────
@@ -311,8 +326,7 @@ class Index extends Component
             $this->m_scope = 'Paint Peel Off & Touch-up';
             $this->m_component_area = PpoSchedule::AREA_RADOME;
             $this->m_severity = 'Medium';
-            $this->m_technician = PpoStation::where('station_code', $targetSta)->value('pic_lead_name')
-                ?: ($targetSta === 'CGK' ? 'Budi Santoso' : ($targetSta === 'SUB' ? 'Ahmad Fikri' : 'Painting Lead'));
+            $this->m_technician = PpoStation::where('station_code', $targetSta)->value('pic_lead_name') ?: 'Painting Lead';
             $this->m_manpower = 2;
             $this->m_notes = '';
             $this->m_photo_before = null;
@@ -359,8 +373,7 @@ class Index extends Component
             $photoAfterPath = $this->photo_after_upload->store('ppo_photos', 'public');
         }
 
-        $leadFallback = PpoStation::where('station_code', $this->m_station)->value('pic_lead_name')
-            ?: ($this->m_station === 'CGK' ? 'Budi Santoso' : ($this->m_station === 'SUB' ? 'Ahmad Fikri' : 'Painting Lead'));
+        $leadFallback = PpoStation::where('station_code', $this->m_station)->value('pic_lead_name') ?: 'Painting Lead';
 
         $payload = [
             'ac_reg' => $reg,
@@ -400,14 +413,53 @@ class Index extends Component
         $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
     }
 
+    private function authorizePpoAdmin(): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+        if (Role::count() === 0) {
+            return;
+        }
+        abort_unless(
+            $user !== null && (
+                $user->can('menu.painting')
+                || $user->hasAnyRole([
+                    RoleHelper::SUPER_ADMIN,
+                    RoleHelper::MANAGER,
+                    RoleHelper::DEPUTY,
+                    RoleHelper::PEMBINA,
+                    RoleHelper::PIC_PAINTING,
+                    RoleHelper::PIC_CBM_PRODUCTION,
+                    RoleHelper::KORHUB_PAINTING,
+                ])
+            ),
+            403,
+            'Hanya Tim Painting / Manajemen yang berwenang mengubah target kapasitas atau master station PPO.'
+        );
+    }
+
     public function deleteSchedule(int $id): void
     {
+        $this->authorizePpoAdmin();
         PpoSchedule::findOrFail($id)->delete();
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Jadwal PPO berhasil dihapus.']);
     }
 
     public function updateStatus(int $id, string $status): void
     {
+        RbacTierService::authorizeWrite();
+        abort_unless(
+            in_array($status, [
+                PpoSchedule::STATUS_PLANNED,
+                PpoSchedule::STATUS_IN_PROGRESS,
+                PpoSchedule::STATUS_COMPLETED,
+                PpoSchedule::STATUS_DELAYED,
+                PpoSchedule::STATUS_CANCELLED,
+            ], true),
+            422,
+            'Status jadwal PPO tidak valid.'
+        );
+
         $sched = PpoSchedule::findOrFail($id);
         $sched->update([
             'status' => $status,
@@ -479,6 +531,7 @@ class Index extends Component
 
     public function saveQuarterCapacity(): void
     {
+        $this->authorizePpoAdmin();
         $this->validate([
             'inputCapacityCgk' => 'required|integer|min:1|max:500',
             'inputCapacitySub' => 'required|integer|min:1|max:500',
@@ -576,6 +629,7 @@ class Index extends Component
 
     public function saveStation(): void
     {
+        $this->authorizePpoAdmin();
         $this->validate([
             'sta_code' => [
                 'required',
@@ -619,6 +673,7 @@ class Index extends Component
 
     public function toggleStation(int $id): void
     {
+        $this->authorizePpoAdmin();
         $station = PpoStation::findOrFail($id);
         $station->update(['is_active' => ! $station->is_active]);
 
@@ -631,6 +686,7 @@ class Index extends Component
 
     public function deleteStation(int $id): void
     {
+        $this->authorizePpoAdmin();
         $station = PpoStation::findOrFail($id);
 
         $scheduleCount = PpoSchedule::where('station', $station->station_code)->count();
@@ -894,7 +950,11 @@ class Index extends Component
             ->when($this->logStatusFilter !== '', fn ($q) => $q->where('status', $this->logStatusFilter))
             ->when($this->logAreaFilter !== '', fn ($q) => $q->where('component_area', $this->logAreaFilter))
             ->orderByDesc('plan_date')
-            ->paginate(15);
+            ->paginate(1000);
+
+        $recapService = app(CapacityMeetingRecapService::class);
+        $meetingStart = Carbon::parse($this->meetingWeekStart ?: $this->weekStart)->startOfDay();
+        $staFilter = $this->stationFilter !== '' ? $this->stationFilter : null;
 
         return view('livewire.modules.ppo.index', [
             'weekDays' => $weekDays,
@@ -909,6 +969,8 @@ class Index extends Component
             'activeStations' => $activeStations,
             'activeStationsMap' => $activeStationsMap,
             'allMasterStations' => PpoStation::orderBy('sort_order')->get(),
+            'meetingRecap' => $recapService->ppoWeeklyMeetingRecap($meetingStart, $staFilter),
+            'paintingCapacityMatrix' => $recapService->paintingCapacityMatrix($meetingStart, $staFilter),
         ])->layout('components.layouts.app', ['title' => 'Paint Peel Off (PPO)']);
     }
 }

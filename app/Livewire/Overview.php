@@ -2,20 +2,14 @@
 
 namespace App\Livewire;
 
-use App\Models\DjaNsrdiR00;
-use App\Models\Document;
-use App\Models\RosterEntry;
-use App\Models\SpecialistProject;
-use App\Models\ToolEquipment;
-use App\Models\TransitCheck;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Kpi\DivisionStatus;
 use App\Services\Kpi\RoleOverview;
 use App\Services\Kpi\WeeklyProduction;
-use App\Services\Roster\RosterManpowerService;
-use App\Services\Roster\RosterScheduleRequestService;
+use App\Services\Reporting\ReportingStationStatusService;
 use App\Support\DashboardScope;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\Schema;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 /** First tab of the dashboard: the division status, the KPIs the role answers for, and this week's production. */
@@ -90,14 +84,38 @@ class Overview extends Component
         return $this->statusDate !== '' ? Carbon::parse($this->statusDate) : DivisionStatus::defaultAnchor();
     }
 
+    #[On('dashboard-synced')]
+    public function refreshSummaries(): void
+    {
+        // Trigger Livewire re-render after DashboardHub invalidates module snapshots.
+    }
+
+    public function syncNow(DashboardSummarySyncService $syncService): void
+    {
+        $syncService->invalidateAll();
+        $this->dispatch('notify', icon: 'success', title: 'Ringkasan Overview berhasil disinkronkan.');
+    }
+
     public function render(
         RoleOverview $overview,
         DivisionStatus $divisionStatus,
-        RosterManpowerService $manpowerService,
-        RosterScheduleRequestService $requestService
+        DashboardSummarySyncService $syncService,
     ) {
         $user = auth()->user();
-        $data = $overview->build($user);
+        $scopeStations = DashboardScope::for($user)->stations;
+        $userRoles = $user->getRoleNames()->sort()->values()->all();
+        $todayDate = now()->toDateString();
+
+        $data = $syncService->getOrCompute(
+            DashboardSummarySyncService::MODULE_ROLE_OVERVIEW,
+            [
+                'roles' => $userRoles,
+                'stations' => $scopeStations,
+                'date' => $todayDate,
+            ],
+            fn (): array => $overview->build($user),
+        );
+
         $doc = in_array($this->doc, WeeklyProduction::DOCS, true) ? $this->doc : 'NSRDI';
         $aoc = in_array($this->aoc, WeeklyProduction::AOCS, true) ? $this->aoc : 'ALL';
 
@@ -109,52 +127,43 @@ class Overview extends Component
             'kpi.view', 'hr.view', 'attendance.view', 'workforce.request', 'workforce.approve',
             'menu.production', 'menu.painting', 'menu.cleaning',
         ])) {
-            $today = now()->toDateString();
-            $hasToday = RosterEntry::whereDate('work_date', $today)->exists();
-            $latest = $hasToday ? $today : RosterEntry::max('work_date');
-            $wfDate = $latest ? Carbon::parse($latest)->toDateString() : $today;
-
-            $scopeStations = DashboardScope::for($user)->stations;
             $wfStation = is_array($scopeStations) && count($scopeStations) === 1
                 ? strtoupper(trim((string) $scopeStations[0]))
                 : (! $user->can('registry.view_all') && $user->station ? strtoupper(trim((string) $user->station)) : null);
 
-            $wfDaily = $manpowerService->dailySummary($wfDate, $wfStation);
-            $wfCross = $requestService->crossModuleSummary($wfDate, $wfStation);
-            $wfAlerts = $manpowerService->unrecordedRosterAlerts($wfDate, $wfDate, $wfStation, capAtToday: false);
-            $wfLeave = $manpowerService->leaveAndSickSummary($wfDate, $wfDate, $wfStation);
-
-            $workforceWidget = [
-                'date' => $wfDate,
-                'station' => $wfStation,
-                'working' => (int) ($wfDaily['kpis']['working'] ?? 0),
-                'training' => (int) ($wfDaily['kpis']['training'] ?? 0),
-                'spd' => (int) ($wfDaily['kpis']['spd'] ?? 0),
-                'assessment' => (int) ($wfDaily['kpis']['assessment'] ?? 0),
-                'pending_requests' => (int) ($wfCross['total_pending'] ?? 0),
-                'unresolved_alerts' => (int) ($wfAlerts['summary']['unresolved'] ?? 0),
-                'cuti' => (int) ($wfLeave['cuti_count'] ?? 0),
-                'sakit' => (int) ($wfLeave['sakit_count'] ?? 0),
-            ];
+            $workforceWidget = $syncService->getOrCompute(
+                DashboardSummarySyncService::MODULE_WORKFORCE,
+                [
+                    'station' => $wfStation,
+                    'date' => $todayDate,
+                ],
+                fn (): array => $syncService->buildWorkforceSummary($wfStation),
+            );
         }
 
-        $supportWidget = null;
-        if (Schema::hasTable('dja_nsrdi_r00s')) {
-            $r00Total = DjaNsrdiR00::count();
-            $r00Decided = DjaNsrdiR00::whereIn('readiness_status', ['OK', 'NOT OK'])->count();
-            $r00Rate = $r00Decided > 0
-                ? round((DjaNsrdiR00::where('readiness_status', 'OK')->count() / $r00Decided) * 100)
-                : 0;
+        $supportBundle = $syncService->getOrCompute(
+            DashboardSummarySyncService::MODULE_SUPPORT,
+            ['scope' => 'global'],
+            fn (): array => ['data' => $syncService->buildSupportSummary()],
+        );
+        $supportWidget = $supportBundle['data'] ?? null;
 
-            $supportWidget = [
-                'r00_total' => $r00Total,
-                'r00_rate' => $r00Rate,
-                'transit_total' => Schema::hasTable('transit_checks') ? TransitCheck::count() : 0,
-                'specialist_active' => Schema::hasTable('specialist_projects') ? SpecialistProject::where('status', 'On Progress')->count() : 0,
-                'tools_available' => Schema::hasTable('tools_equipment') ? ToolEquipment::where('status', 'Available')->count() : 0,
-                'documents_active' => Schema::hasTable('documents') ? Document::count() : 0,
-            ];
-        }
+        $korhubDate = $this->statusDate !== '' ? $this->statusDate : $todayDate;
+        $korhubReportingCard = $syncService->getOrCompute(
+            'korhub_reporting_card',
+            [
+                'user_id' => $user?->id,
+                'roles' => $userRoles,
+                'stations' => $scopeStations,
+                'date' => $korhubDate,
+            ],
+            fn (): array => app(ReportingStationStatusService::class)->korhubReportingCard(
+                $user,
+                $korhubDate,
+                null,
+                $scopeStations,
+            ),
+        );
 
         return view('livewire.overview', [
             'data' => $data,
@@ -167,11 +176,14 @@ class Overview extends Component
             'aocs' => WeeklyProduction::AOCS,
             'workforceWidget' => $workforceWidget,
             'supportWidget' => $supportWidget,
-        ] + $this->status($divisionStatus, DashboardScope::for($user)->stations));
+            'korhubReportingCard' => $korhubReportingCard,
+            'lastSyncedLabel' => $syncService->lastSyncedAt()?->format('d M Y H:i'),
+        ] + $this->status($divisionStatus, $syncService, $scopeStations))
+            ->layout('components.layouts.app', ['title' => 'Overview']);
     }
 
     /** The status block: numbers of the chosen period, the previous period for comparison, and its charts. */
-    private function status(DivisionStatus $service, ?array $stations): array
+    private function status(DivisionStatus $service, DashboardSummarySyncService $syncService, ?array $stations): array
     {
         $divisions = DivisionStatus::divisionsFor(auth()->user());
         if ($divisions === []) {
@@ -181,8 +193,22 @@ class Overview extends Component
         $period = in_array($this->statusPeriod, ['day', 'week', 'month'], true) ? $this->statusPeriod : 'day';
         $anchor = $this->anchor();
 
-        $now = $service->build($division, $period, $anchor, $stations);
-        $before = $service->build($division, $period, DivisionStatus::previousAnchor($period, $anchor), $stations);
+        $bundle = $syncService->getOrCompute(
+            DashboardSummarySyncService::MODULE_DIVISION_STATUS,
+            [
+                'division' => $division,
+                'period' => $period,
+                'anchor' => $anchor->toDateString(),
+                'stations' => $stations,
+            ],
+            fn (): array => [
+                'now' => $service->build($division, $period, $anchor, $stations),
+                'before' => $service->build($division, $period, DivisionStatus::previousAnchor($period, $anchor), $stations),
+            ],
+        );
+
+        $now = $bundle['now'];
+        $before = $bundle['before'];
 
         if ($division === 'cleaning') {
             $view = ['main' => $now['jobs'], 'prev' => $before['jobs']['rate'] ?? null, 'by_aoc' => $now['by_aoc'], 'by_station' => $now['by_station']];

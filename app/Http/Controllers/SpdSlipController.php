@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\RoleHelper;
+use App\Models\CbmStation;
 use App\Models\RosterScheduleRequest;
 use App\Services\Roster\RosterManpowerService;
 use Illuminate\View\View;
@@ -16,12 +18,24 @@ class SpdSlipController extends Controller
         abort_unless($scheduleRequest->module_type === RosterScheduleRequest::MODULE_SPD, 404);
 
         $user = auth()->user();
-        $seesAll = $user !== null && ($user->can('registry.view_all') || ! $user->station);
-        if (! $seesAll && $user?->station && $scheduleRequest->station) {
-            abort_unless(
-                strtoupper(trim((string) $scheduleRequest->station)) === strtoupper(trim((string) $user->station)),
-                403
-            );
+        abort_unless($user !== null, 403);
+
+        $isGlobalScope = $user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES)
+            || $user->canAny(['registry.view_all', 'hr.view_all', 'workforce.approve']);
+
+        if (! $isGlobalScope) {
+            $isOwnSlip = strtoupper(trim((string) $user->nik)) !== ''
+                && strtoupper(trim((string) $user->nik)) === strtoupper(trim((string) $scheduleRequest->employee_nik));
+
+            if (! $isOwnSlip) {
+                $allowedStations = CbmStation::hrStationsForUser($user);
+                $targetStation = strtoupper(trim((string) $scheduleRequest->station));
+
+                abort_unless(
+                    is_array($allowedStations) && $targetStation !== '' && in_array($targetStation, $allowedStations, true),
+                    403
+                );
+            }
         }
 
         $scheduleRequest->loadMissing([

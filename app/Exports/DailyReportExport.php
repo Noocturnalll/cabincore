@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Exports\Helpers\PivotBuilder;
 use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
+use App\Livewire\Modules\Painting\DailyReport;
 use App\Models\CmlLog;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
@@ -65,13 +66,22 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
         $stationKey = isset($first['plan_station']) ? 'plan_station' : (isset($first['station']) ? 'station' : 'act_station');
         $statusKey = isset($first['status']) ? 'status' : 'work_group';
 
+        $matrixKorhub = PivotBuilder::buildMatrix(
+            $data,
+            'korhub',
+            $statusKey,
+            ['Open', 'Closed'],
+            'Wilayah Korhub',
+            '1. Matriks Rekapitulasi: Korhub vs '.strtoupper(str_replace('_', ' ', $statusKey))
+        );
+
         $matrixStation = PivotBuilder::buildMatrix(
             $data,
             $stationKey,
             $statusKey,
             ['Open', 'Closed'],
             'Station / STA',
-            '1. Matriks Rekapitulasi: Station vs '.strtoupper(str_replace('_', ' ', $statusKey))
+            '2. Matriks Rekapitulasi: Station vs '.strtoupper(str_replace('_', ' ', $statusKey))
         );
 
         $regKey = isset($first['registration']) ? 'registration' : (isset($first['operator']) ? 'operator' : 'aircraft_registration');
@@ -79,10 +89,10 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
             $data,
             $regKey,
             strtoupper(str_replace('_', ' ', $regKey)),
-            '2. Rekapitulasi per '.strtoupper(str_replace('_', ' ', $regKey))
+            '3. Rekapitulasi per '.strtoupper(str_replace('_', ' ', $regKey))
         );
 
-        $tables = [$matrixStation, $breakdownReg];
+        $tables = [$matrixKorhub, $matrixStation, $breakdownReg];
 
         return [
             new PivotRekapSheet($this->sheetTitle('Pivot'), 'REKAPITULASI & PIVOT DAILY REPORT ('.strtoupper($this->activeTab).')', $metadata, $tables),
@@ -116,6 +126,8 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                 }
 
                 return $query->latest()->get()->map(function ($item) {
+                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
+
                     return [
                         'date' => $item->date,
                         'registration' => $item->aircraft_registration,
@@ -124,8 +136,10 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                         'description' => $item->description,
                         'plan_station' => $item->plan_station,
                         'act_station' => $item->act_station,
+                        'korhub' => DailyReport::resolveOperationalKorhub($sta),
                         'operator' => $item->operator,
                         'status' => $item->status,
+                        'action_taken' => $item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: '')),
                     ];
                 });
 
@@ -146,6 +160,8 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                 }
 
                 return $query->orderBy('date', 'desc')->get()->map(function ($item) {
+                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
+
                     return [
                         'date' => $item->date,
                         'registration' => $item->aircraft_registration,
@@ -154,8 +170,10 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                         'description' => $item->description,
                         'plan_station' => $item->plan_station,
                         'act_station' => $item->act_station,
+                        'korhub' => DailyReport::resolveOperationalKorhub($sta),
                         'operator' => $item->operator,
                         'status' => $item->status,
+                        'action_taken' => $item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: '')),
                     ];
                 });
 
@@ -179,6 +197,8 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                 }
 
                 return $query->latest()->get()->map(function ($item) {
+                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
+
                     return [
                         'date' => $item->date,
                         'registration' => $item->aircraft_registration,
@@ -186,8 +206,10 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                         'description' => $item->description,
                         'plan_station' => $item->plan_station,
                         'act_station' => $item->act_station,
+                        'korhub' => DailyReport::resolveOperationalKorhub($sta),
                         'category' => $item->category,
                         'status' => $item->status,
+                        'action_taken' => $item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: '')),
                     ];
                 });
 
@@ -207,6 +229,8 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                 }
 
                 return $query->orderBy('date', 'desc')->get()->map(function ($item) {
+                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
+
                     return [
                         'date' => $item->date,
                         'registration' => $item->aircraft_registration,
@@ -214,8 +238,10 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                         'description' => $item->description,
                         'plan_station' => $item->plan_station,
                         'act_station' => $item->act_station,
+                        'korhub' => DailyReport::resolveOperationalKorhub($sta),
                         'category' => $item->category,
                         'status' => $item->status,
+                        'action_taken' => $item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: '')),
                     ];
                 });
 
@@ -252,6 +278,9 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                 }
 
                 return $query->orderByRaw('COALESCE(plan_date, created_at) DESC')->orderBy('id')->get()->map(function ($item) {
+                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
+                    $isPaint = strtoupper((string) $item->category) === 'PAINTING';
+
                     return [
                         'plan_date' => $item->plan_date,
                         'registration' => $item->aircraft_registration,
@@ -259,9 +288,11 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                         'description' => $item->description,
                         'plan_station' => $item->plan_station,
                         'act_station' => $item->act_station,
+                        'korhub' => DailyReport::resolveOperationalKorhub($sta, $isPaint),
                         'category' => $item->category,
                         'aoc' => $item->aoc,
                         'status' => $item->status,
+                        'action_taken' => $item->action_taken ?: ($item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: ''))),
                     ];
                 });
 
@@ -287,6 +318,9 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                 }
 
                 return $query->orderByRaw('COALESCE(plan_date, report_date) DESC')->orderBy('id')->get()->map(function ($item) {
+                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
+                    $isPaint = strtoupper((string) $item->category) === 'PAINTING';
+
                     return [
                         'date' => $item->plan_date ?? $item->report_date,
                         'registration' => $item->aircraft_registration,
@@ -294,9 +328,11 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                         'description' => $item->description,
                         'plan_station' => $item->plan_station,
                         'act_station' => $item->act_station,
+                        'korhub' => DailyReport::resolveOperationalKorhub($sta, $isPaint),
                         'category' => $item->category,
                         'aoc' => $item->aoc,
                         'status' => $item->status,
+                        'action_taken' => $item->action_taken ?: ($item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: ''))),
                     ];
                 });
 
@@ -325,9 +361,10 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                         'doc_type' => $item->doc_type,
                         'no_doc' => $item->no_doc,
                         'station' => $item->station,
+                        'korhub' => DailyReport::resolveOperationalKorhub((string) ($item->station ?? '')),
                         'operator' => $item->operator,
                         'status' => $item->status,
-                        'description' => $item->description,
+                        'action_taken' => $item->description,
                         'ac_type' => $item->ac_type,
                         'shift' => $item->shift,
                         'task_type' => $item->task_type,
@@ -347,16 +384,16 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
         switch ($this->activeTab) {
             case 'dja-wo':
             case 'unplanned-wo':
-                return ['Date', 'Aircraft Registration', 'WO Number', 'Work Group', 'Description', 'Plan Station', 'Act Station', 'Operator', 'Status'];
+                return ['Date', 'Aircraft Registration', 'WO Number', 'Work Group', 'Description', 'Plan Station', 'Act Station', 'Korhub', 'Operator', 'Status', 'Action Taken / Reason'];
             case 'dja-dmi':
             case 'unplanned-dmi':
-                return ['Date', 'Aircraft Registration', 'DMI Number', 'Description', 'Plan Station', 'Act Station', 'Category', 'Status'];
+                return ['Date', 'Aircraft Registration', 'DMI Number', 'Description', 'Plan Station', 'Act Station', 'Korhub', 'Category', 'Status', 'Action Taken / Reason'];
             case 'dja-nsrdi':
             case 'unplanned-nsrdi':
-                return ['Date', 'Aircraft Registration', 'NSRDI Number', 'Description', 'Plan Station', 'Act Station', 'Category', 'AOC', 'Status'];
+                return ['Date', 'Aircraft Registration', 'NSRDI Number', 'Description', 'Plan Station', 'Act Station', 'Korhub', 'Category', 'AOC', 'Status', 'Action Taken / Reason'];
             case 'cml':
             default:
-                return ['Date', 'Aircraft Registration', 'Doc Type', 'No Doc', 'Station', 'Operator', 'Status', 'Description', 'A/C Type', 'Shift', 'Task Type', 'Start Perform', 'Finish Perform', 'MP 1', 'MP 2', 'MP 3', 'MP 4', 'MP 5', 'Total MP', 'Individual MHRS', 'Actual MHRS'];
+                return ['Date', 'Aircraft Registration', 'Doc Type', 'No Doc', 'Station', 'Korhub', 'Operator', 'Status', 'Action Taken / Reason', 'A/C Type', 'Shift', 'Task Type', 'Start Perform', 'Finish Perform', 'MP 1', 'MP 2', 'MP 3', 'MP 4', 'MP 5', 'Total MP', 'Individual MHRS', 'Actual MHRS'];
         }
     }
 }

@@ -14,20 +14,20 @@ class WhatsAppWebhookController extends Controller
      */
     public function handle(Request $request, WhatsAppEvidenceProcessor $processor): JsonResponse
     {
-        // Webhook secret verification (constant-time comparison; fail-closed in production)
+        // Always fail-closed: webhook secret must be configured and match in constant time
         $secret = (string) config('services.whatsapp.webhook_secret', '');
-        if ($secret !== '' || app()->isProduction()) {
-            $headerSecret = (string) ($request->header('X-WhatsApp-Token') ?? $request->header('X-Hub-Signature-256') ?? '');
-            if ($secret === '' || ! hash_equals($secret, $headerSecret)) {
-                return response()->json(['error' => 'Unauthorized webhook token'], 401);
-            }
+        $headerSecret = (string) ($request->header('X-WhatsApp-Token') ?? $request->header('X-Hub-Signature-256') ?? '');
+        if ($secret === '' || ! hash_equals($secret, $headerSecret)) {
+            return response()->json(['error' => 'Unauthorized webhook token'], 401);
         }
 
         $payload = $request->all();
 
-        // Support webhook verification challenges (e.g. Meta / webhook ping)
+        // Support webhook verification challenges safely as plain text (no arbitrary JSON reflection)
         if ($request->has('hub_challenge')) {
-            return response()->json($request->input('hub_challenge'));
+            $challenge = $request->input('hub_challenge');
+
+            return response()->json(is_scalar($challenge) ? mb_substr((string) $challenge, 0, 256) : '');
         }
 
         try {
@@ -39,8 +39,8 @@ class WhatsAppWebhookController extends Controller
             ]);
         } catch (\Exception $e) {
             Log::error('WhatsApp Webhook Processing Exception: '.$e->getMessage(), [
-                'trace' => $e->getTraceAsString(),
-                'payload' => $payload,
+                'payload_keys' => array_keys($payload),
+                'ip' => $request->ip(),
             ]);
 
             return response()->json([

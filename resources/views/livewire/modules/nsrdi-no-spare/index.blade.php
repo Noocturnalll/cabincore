@@ -147,7 +147,7 @@
     </div>
 
     {{-- ═══════ Status Open modal ═══════ --}}
-    <x-log-status-modal :show="$isModalOpen" :codes="$this::REASON_CODES" />
+    <x-log-status-modal :show="$isModalOpen" :codes="$this->openReasonCodes()" />
 
     {{-- ═══════ Import Modal ═══════ --}}
     @if($isImportModalOpen)

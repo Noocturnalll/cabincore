@@ -17,8 +17,11 @@ class GoogleSheetSyncController extends Controller
         $sheetName = $request->input('sheet_name');
         $rowsData = $request->input('data');
 
-        if (empty($sheetName) || ! is_array($rowsData)) {
-            return response()->json(['status' => 'error', 'message' => 'Missing sheet_name or data'], 422);
+        if (empty($sheetName) || ! is_array($rowsData) || $rowsData === [] || count($rowsData) > 5000) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid payload: sheet_name required and data must be a non-empty array of at most 5000 rows.',
+            ], 422);
         }
 
         Log::info("Webhook Sync triggered for sheet: {$sheetName}", ['rows' => count($rowsData)]);

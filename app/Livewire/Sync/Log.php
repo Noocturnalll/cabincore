@@ -20,6 +20,11 @@ class Log extends Component
         abort_unless(self::allowed(), 403);
     }
 
+    public function hydrate(): void
+    {
+        abort_unless(self::allowed(), 403);
+    }
+
     public static function allowed(): bool
     {
         $u = auth()->user();
@@ -34,6 +39,7 @@ class Log extends Component
 
     public function resolve(int $id): void
     {
+        abort_unless(self::allowed(), 403);
         SheetSyncLog::whereKey($id)->whereNull('resolved_at')->update(['resolved_at' => now()]);
     }
 
@@ -49,7 +55,7 @@ class Log extends Component
         $dja = SyncSetting::for(SyncSetting::Dja);
 
         return view('livewire.sync.log', [
-            'rows' => $q->paginate(25),
+            'rows' => $q->paginate(1000),
             'open' => SheetSyncLog::whereIn('event', ['failed', 'conflict'])->whereNull('resolved_at')->count(),
             'lastStatus' => $dja->last_status ?? null,
             'lastMessage' => $dja->last_message ?? null,

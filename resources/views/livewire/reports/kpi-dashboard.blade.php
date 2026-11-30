@@ -78,6 +78,8 @@
         </nav>
     </div>
 
+    @include('livewire.partials.korhub-sta-reporting-card')
+
     {{-- What needs chasing today --}}
     @if(count($attention))
         <section class="kd-panel" id="sec-attention" data-kd-sec aria-label="Perlu perhatian" style="margin-bottom:1rem;">

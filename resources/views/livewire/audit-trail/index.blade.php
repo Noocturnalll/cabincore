@@ -8,9 +8,28 @@
             </div>
             <div>
                 <h1 class="cbm-greeting" style="font-size: 1.5rem;">Audit Trail</h1>
-                <p class="cbm-greeting-sub">Riwayat aktivitas dan perubahan data sistem</p>
+                <p class="cbm-greeting-sub">Riwayat aktivitas dan perubahan data sistem (Append-Only HMAC-SHA256 Hash Chain)</p>
             </div>
         </div>
+        @if(!empty($chainStatus))
+            <div style="margin-top: 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: 0.75rem; border: 1px solid {{ $chainStatus['valid'] ? 'rgba(16,185,129,0.35)' : 'rgba(239,68,68,0.4)' }}; background: {{ $chainStatus['valid'] ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)' }};">
+                <div style="font-size: 0.8125rem; color: var(--cbm-text);">
+                    @if($chainStatus['valid'])
+                        <strong style="color: #10b981;">Integritas Ledger Terverifikasi:</strong>
+                        {{ number_format($chainStatus['checked']) }} blok rantai hash valid (Head: <code>{{ substr($chainStatus['head_hash'], 0, 16) }}</code>)
+                    @else
+                        <strong style="color: #ef4444;">Peringatan Integritas Ledger:</strong>
+                        {{ $chainStatus['reason'] ?? 'Anomali terdeteksi' }}
+                        @if(!empty($chainStatus['tampered_id']))
+                            (ID #{{ $chainStatus['tampered_id'] }})
+                        @endif
+                    @endif
+                </div>
+                <button type="button" wire:click="verifyLedger" style="padding: 0.375rem 0.75rem; border-radius: 0.5rem; font-size: 0.75rem; font-weight: 600; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg); color: var(--cbm-text); cursor: pointer;">
+                    Verifikasi Ulang Rantai Hash
+                </button>
+            </div>
+        @endif
     </div>
 
     <div class="cbm-card" style="padding: 0; overflow: hidden; border: 1px solid var(--cbm-card-border);">

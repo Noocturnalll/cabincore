@@ -39,23 +39,18 @@
         @if($active)
             <button type="button" wire:click="clearFilters" class="mod-btn-outline mod-btn-sm">Reset filter</button>
         @endif
-        <span wire:loading wire:target="search, dateFilter, dateStart, dateEnd, filterStation, perPage, setTab" class="cbm-spinner" aria-label="Memuat"></span>
+        <span wire:loading wire:target="search, dateFilter, dateStart, dateEnd, filterStation, setTab" class="cbm-spinner" aria-label="Memuat"></span>
     </div>
 
     @if($logs)
     <div class="mod-meta">
         <span class="mod-record-count">
             @if($logs->total() > 0)
-                {{ number_format($logs->firstItem()) }}–{{ number_format($logs->lastItem()) }} dari {{ number_format($logs->total()) }} data
+                {{ number_format($logs->total()) }} data
             @else
                 0 data
             @endif
         </span>
-        <label class="mod-perpage"><span>Per halaman</span>
-            <select wire:model.live="perPage" class="mod-search-input mod-input-plain">
-                @foreach([25, 50, 100, 200] as $n)<option value="{{ $n }}">{{ $n }}</option>@endforeach
-            </select>
-        </label>
     </div>
     @endif
 </div>

@@ -2,12 +2,14 @@
 
 namespace App\Livewire\Profile;
 
+use App\Livewire\Users\Index as UsersIndex;
 use App\Models\AuditLog;
 use App\Models\CbmStation;
 use App\Models\Employee;
 use App\Notifications\SystemNotification;
 use App\Services\Auth\RbacTierService;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 use Livewire\Component;
 
 class Index extends Component
@@ -23,18 +25,28 @@ class Index extends Component
     public function changePassword()
     {
         $this->validate([
-            'current_password' => 'required|current_password',
-            'password' => 'required|min:8|confirmed',
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'string', Password::defaults(), 'confirmed'],
         ], [
             'current_password.current_password' => 'Password saat ini salah.',
             'password.min' => 'Password baru minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi password baru tidak cocok.',
         ]);
 
+        if (defined(UsersIndex::class.'::DEFAULT_PASSWORD') && $this->password === UsersIndex::DEFAULT_PASSWORD) {
+            $this->addError('password', 'Password baru tidak boleh sama dengan password default.');
+
+            return;
+        }
+
         $user = auth()->user();
         $user->update([
             'password' => Hash::make($this->password),
+            'is_default_password' => false,
         ]);
+
+        session()->regenerate();
+        session()->regenerateToken();
 
         AuditLog::create([
             'user_id' => $user->id,
@@ -50,7 +62,7 @@ class Index extends Component
 
     public function setTab($tab)
     {
-        $this->activeTab = $tab;
+        $this->activeTab = in_array($tab, ['info', 'security', 'audit', 'faq'], true) ? $tab : 'info';
     }
 
     public function render()
@@ -60,26 +72,50 @@ class Index extends Component
         $isViewOnly = RbacTierService::isViewOnly($user);
         $allowedStations = CbmStation::hrStationsForUser($user);
 
-        $staEmployeesQuery = Employee::query()->with(['division:id,name', 'position:id,name'])->orderBy('name');
+        // Only expose station personnel profiles when strictly station-scoped or authorized for HR views
+        $canViewUnboundedHr = $user->canAny(['hr.view', 'hr.view_all']);
         if ($allowedStations !== null) {
-            $staEmployeesQuery->whereIn('station', $allowedStations);
+            $staProfiles = Employee::query()
+                ->with(['division:id,name', 'position:id,name'])
+                ->whereIn('station', $allowedStations)
+                ->orderBy('name')
+                ->limit(50)
+                ->get();
         } elseif (! empty($user->station)) {
-            $staEmployeesQuery->where('station', strtoupper(trim((string) $user->station)));
+            $staProfiles = Employee::query()
+                ->with(['division:id,name', 'position:id,name'])
+                ->where('station', strtoupper(trim((string) $user->station)))
+                ->orderBy('name')
+                ->limit(50)
+                ->get();
+        } elseif ($canViewUnboundedHr) {
+            $staProfiles = Employee::query()
+                ->with(['division:id,name', 'position:id,name'])
+                ->orderBy('name')
+                ->limit(50)
+                ->get();
+        } else {
+            $staProfiles = collect();
         }
 
-        // Dummy data for Personal Audit Trail
-        $auditLogs = [
-            ['id' => 1, 'action' => 'Melakukan login ke sistem', 'created_at' => now()->subMinutes(5)],
-            ['id' => 2, 'action' => 'Mengubah profil pengguna', 'created_at' => now()->subDays(1)],
-            ['id' => 3, 'action' => 'Melakukan login ke sistem', 'created_at' => now()->subDays(2)],
-        ];
+        $auditLogs = AuditLog::query()
+            ->where('user_id', $user->id)
+            ->latest('id')
+            ->limit(15)
+            ->get()
+            ->map(static fn (AuditLog $log): array => [
+                'id' => $log->id,
+                'action' => $log->action.($log->description ? ' — '.$log->description : ''),
+                'created_at' => $log->created_at,
+            ])
+            ->all();
 
         return view('livewire.profile.index', [
             'user' => $user,
             'activeTier' => $activeTier,
             'isViewOnly' => $isViewOnly,
             'allowedStations' => $allowedStations,
-            'staProfiles' => $staEmployeesQuery->limit(50)->get(),
+            'staProfiles' => $staProfiles,
             'auditLogs' => $auditLogs,
         ])->layout('components.layouts.app', ['title' => 'Profil Saya']);
     }

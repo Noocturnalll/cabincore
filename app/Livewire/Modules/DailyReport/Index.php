@@ -12,6 +12,7 @@ use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\SheetSyncLog;
 use App\Models\WoLog;
+use App\Services\Auth\RbacTierService;
 use App\Services\Dja\CodReportService;
 use App\Services\Dja\DailyReportArchiver;
 use App\Services\TelegramService;
@@ -48,6 +49,8 @@ class Index extends Component
 
     public $manualWaTarget = '';
 
+    public const DEFAULT_WA_GROUP_TOKEN = '__DEFAULT_COD_GROUP__';
+
     public $telegramChatId = '';
 
     public $feedbackDate = '';
@@ -58,14 +61,12 @@ class Index extends Component
 
     public function mount()
     {
-        $this->telegramChatId = (string) config('services.telegram.chat_id', '');
-        $defaultGroup = config('services.whatsapp.report_group');
-        if ($defaultGroup) {
+        if (filled(config('services.whatsapp.report_group'))) {
             $this->waGroups[] = [
-                'id' => $defaultGroup,
-                'name' => 'Default WAG COD (.env)',
+                'id' => self::DEFAULT_WA_GROUP_TOKEN,
+                'name' => 'Grup Default COD',
             ];
-            $this->selectedWaGroups[] = $defaultGroup;
+            $this->selectedWaGroups[] = self::DEFAULT_WA_GROUP_TOKEN;
         }
     }
 
@@ -141,6 +142,7 @@ class Index extends Component
 
     public function dismissAnomaly(int $id): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         SheetSyncLog::where('id', $id)->where('direction', 'import')->update(['resolved_at' => now()]);
     }
 
@@ -164,6 +166,7 @@ class Index extends Component
 
     public function openWaModal(): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $date = $this->dateFilter ?: CodReportService::getDefaultOperationalDate();
         $this->dispatch('open-wa-report-modal',
             module: 'cbm',
@@ -175,6 +178,7 @@ class Index extends Component
 
     public function generateCodReport(?string $targetDate = null)
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $codService = app(CodReportService::class);
         $this->codReportDate = $targetDate ?: ($this->codReportDate ?: ($this->dateFilter ?: CodReportService::getDefaultOperationalDate()));
         $this->codReportText = $codService->generateReportText($this->codReportDate);
@@ -197,6 +201,7 @@ class Index extends Component
 
     public function loadWhatsAppGroups()
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $waService = app(WhatsAppService::class);
         $groups = $waService->getGroups();
 
@@ -220,6 +225,7 @@ class Index extends Component
 
     public function addManualWaTarget()
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $target = trim($this->manualWaTarget);
         if (! $target) {
             return;
@@ -243,6 +249,7 @@ class Index extends Component
 
     public function toggleSelectAllWaGroups()
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $allIds = collect($this->waGroups)->pluck('id')->all();
         if (count($this->selectedWaGroups) === count($allIds)) {
             $this->selectedWaGroups = [];
@@ -253,6 +260,7 @@ class Index extends Component
 
     public function sendCodReportToSelectedGroups()
     {
+        RbacTierService::authorizeWrite(auth()->user());
         if (empty($this->selectedWaGroups)) {
             $this->dispatch('notify', ['icon' => 'warning', 'message' => 'Silakan pilih minimal 1 grup WhatsApp tujuan!']);
 
@@ -260,11 +268,18 @@ class Index extends Component
         }
 
         $waService = app(WhatsAppService::class);
+        $defaultGroup = (string) config('services.whatsapp.report_group', '');
         $success = 0;
         $failed = 0;
 
         foreach ($this->selectedWaGroups as $targetId) {
-            $sent = $waService->sendMessage($targetId, $this->codReportText);
+            $resolvedTarget = $targetId === self::DEFAULT_WA_GROUP_TOKEN ? $defaultGroup : (string) $targetId;
+            if ($resolvedTarget === '') {
+                $failed++;
+
+                continue;
+            }
+            $sent = $waService->sendMessage($resolvedTarget, $this->codReportText);
             if ($sent) {
                 $success++;
             } else {
@@ -285,20 +300,21 @@ class Index extends Component
         } else {
             $this->dispatch('notify', [
                 'icon' => 'error',
-                'message' => 'Gagal mengirim laporan ke WhatsApp. Pastikan whatsapp-service aktif dan terhubung.',
+                'message' => 'Gagal mengirim laporan ke WhatsApp. Pastikan gateway WhatsApp aktif dan terhubung.',
             ]);
         }
     }
 
     public function sendCodReportViaTelegram()
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $teleService = app(TelegramService::class);
-        $chatId = $this->telegramChatId ?: config('services.telegram.chat_id');
+        $chatId = trim((string) $this->telegramChatId) ?: config('services.telegram.chat_id');
         $sent = $teleService->sendMessage($chatId, $this->codReportText);
         if ($sent) {
             $this->dispatch('notify', ['icon' => 'success', 'message' => 'Laporan COD berhasil dikirim ke Telegram!']);
         } else {
-            $this->dispatch('notify', ['icon' => 'error', 'message' => 'Gagal mengirim ke Telegram. Pastikan TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID terisi di .env']);
+            $this->dispatch('notify', ['icon' => 'error', 'message' => 'Gagal mengirim ke Telegram. Pastikan integrasi bot Telegram telah dikonfigurasi di server.']);
         }
     }
 

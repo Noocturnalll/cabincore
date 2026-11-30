@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AcscDefect;
 use App\Models\AcscInspection;
+use App\Models\CbmStation;
 use App\Services\Acsc\AcscDefectAttachmentService;
 use App\Services\Acsc\AcscInspectionService;
 use Carbon\Carbon;
@@ -18,6 +19,12 @@ class AcscPdfReportController extends Controller
     public function __invoke(Request $request, int $id, AcscDefectAttachmentService $attachmentService, AcscInspectionService $inspectionService): View
     {
         $inspection = AcscInspection::with(['items', 'defects'])->findOrFail($id);
+
+        $allowedStations = CbmStation::operationalStationsForUser($request->user());
+        if ($allowedStations !== null) {
+            $sta = strtoupper(trim((string) $inspection->sta_sector));
+            abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403);
+        }
 
         // Keep status and score current with CBM before printing them
         $inspectionService->refreshDefectStatuses($inspection);

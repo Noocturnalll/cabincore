@@ -4,6 +4,7 @@ namespace App\Livewire\Reports;
 
 use App\Helpers\RoleHelper;
 use App\Models\CbmStation;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Kpi\AttentionList;
 use App\Services\Kpi\CapacityOverview;
 use App\Services\Kpi\ModuleTiles;
@@ -12,7 +13,9 @@ use App\Services\Kpi\OperationalPivot;
 use App\Services\Kpi\ReportPeriod;
 use App\Services\Kpi\StationKpiService;
 use App\Services\Master\MasterSettings;
+use App\Services\Reporting\ReportingStationStatusService;
 use Carbon\Carbon;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -137,22 +140,56 @@ class KpiDashboard extends Component
         $this->sort = $key;
     }
 
-    public function render(StationKpiService $service)
+    #[On('dashboard-synced')]
+    public function refreshSummaries(): void
+    {
+        // Re-render from fresh module snapshots after DashboardHub sync.
+    }
+
+    public function render(StationKpiService $service, DashboardSummarySyncService $syncService)
     {
         $period = ReportPeriod::of($this->kind, Carbon::parse($this->date ?: now()));
         [$stations, $team] = $this->scope();
 
-        $data = $service->build($period, $stations, $team);
-        $tiles = app(ModuleTiles::class)->build(auth()->user(), $period, $stations);
-        $attention = app(AttentionList::class)->build(auth()->user(), $stations);
-        $pivot = app(OperationalPivot::class)->build(auth()->user(), $period, $stations);
+        $user = auth()->user();
+        $userRoles = $user->getRoleNames()->sort()->values()->all();
+
+        $bundle = $syncService->getOrCompute(
+            DashboardSummarySyncService::MODULE_KPI_DASHBOARD,
+            [
+                'kind' => $this->kind,
+                'date' => $this->date ?: now()->toDateString(),
+                'stations' => $stations,
+                'team' => $team,
+                'user_roles' => $userRoles,
+            ],
+            function () use ($service, $user, $period, $stations, $team): array {
+                $data = $service->build($period, $stations, $team);
+                $tiles = app(ModuleTiles::class)->build($user, $period, $stations);
+                $attention = app(AttentionList::class)->build($user, $stations);
+                $pivot = app(OperationalPivot::class)->build($user, $period, $stations);
+                $charts = app(OperationalCharts::class)->build($pivot, $data['rows']);
+
+                return [
+                    'data' => $data,
+                    'tiles' => $tiles,
+                    'attention' => $attention,
+                    'pivot' => $pivot,
+                    'charts' => $charts,
+                ];
+            },
+        );
+
+        $data = $bundle['data'];
+        $tiles = $bundle['tiles'];
+        $attention = $bundle['attention'];
+        $pivot = $bundle['pivot'];
+        $charts = $bundle['charts'];
 
         $sortable = ['station', 'mp_avg', 'capacity', 'used', 'utilisation', 'accuracy', 'lgt_cbm', 'compliance'];
         $key = in_array($this->sort, $sortable, true) ? $this->sort : 'capacity';
-        $charts = app(OperationalCharts::class)->build($pivot, $data['rows']);
         $rows = collect($data['rows'])->sortBy(fn ($r) => $r[$key] ?? ($this->dir === 'asc' ? PHP_INT_MAX : -1), SORT_NATURAL, $this->dir === 'desc')->values();
 
-        $user = auth()->user();
         $userKorhubs = CbmStation::korhubsForUser($user);
         $isKorhubScoped = ! empty($userKorhubs) && ! $user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES);
         $stationOptions = $isKorhubScoped
@@ -161,8 +198,27 @@ class KpiDashboard extends Component
                 ? collect(CbmStation::stationsForAreaOrKorhub($this->korhub))->sort()->values()
                 : collect(config('compliance.stations'))->keys()->merge(['UPG', 'DPS', 'PLM', 'PDG', 'SOC', 'SRG', 'LOP', 'PKU', 'YIA', 'KUL', 'CBN', 'PNK', 'BDJ', 'DMK', 'SZB'])->unique()->sort()->values());
 
+        $korhubDate = $this->date ?: now()->toDateString();
+        $korhubReportingCard = $syncService->getOrCompute(
+            'korhub_reporting_card',
+            [
+                'user_id' => $user?->id,
+                'roles' => $userRoles,
+                'korhub' => $this->korhub,
+                'stations' => $stations,
+                'date' => $korhubDate,
+            ],
+            fn (): array => app(ReportingStationStatusService::class)->korhubReportingCard(
+                $user,
+                $korhubDate,
+                $this->korhub !== '' ? $this->korhub : null,
+                $stations,
+            ),
+        );
+
         return view('livewire.reports.kpi-dashboard', [
             'period' => $period,
+            'korhubReportingCard' => $korhubReportingCard,
             'tiles' => $tiles,
             'attention' => $attention,
             'pivot' => $pivot,
@@ -170,7 +226,7 @@ class KpiDashboard extends Component
             'canPickStation' => $this->seesAll() || $this->leadsDivision(),
             'isGeneralScope' => $this->seesAll() && ! $isKorhubScoped,
             'userKorhubs' => $userKorhubs,
-            'korhubOptions' => RoleHelper::KORHUB_STATIONS,
+            'korhubOptions' => CbmStation::korhubStationMap(),
             'tileGroups' => ModuleTiles::GROUPS,
             'rows' => $rows,
             'total' => $data['total'],

@@ -3,21 +3,27 @@
 namespace App\Livewire\Modules\Inspection;
 
 use App\Exports\SelfAuditExport;
+use App\Helpers\RoleHelper;
+use App\Models\CbmStation;
 use App\Models\SelfAudit as SelfAuditModel;
 use App\Models\SelfAuditDefect;
+use App\Services\Auth\RbacTierService;
 use App\Services\Ict\IctFindingFileImporter;
+use App\Services\Inspection\SelfAuditFindingSummaryService;
 use App\Services\Inspection\SelfAuditService;
 use App\Services\Kpi\NsrdiPivotService;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use Spatie\Permission\Models\Role;
 
 class SelfAudit extends Component
 {
     use WithFileUploads, WithPagination;
 
-    // Navigation Tab: 'history', 'form', 'findings'
+    // Navigation Tab: 'history', 'defects', 'summary', 'form'
     public string $activeTab = 'history';
 
     // Filters & Search
@@ -33,9 +39,27 @@ class SelfAudit extends Component
 
     public string $dateEnd = '';
 
+    // Summary Matrix (Cluster DE) Filters & Drill-Down
+    public int $summaryYear = 0;
+
+    public int $summaryMonth = 0;
+
+    public int $summaryWeek = 0; // 0 = All Weeks, 1..5 = Week 1..5
+
+    public string $summarySource = 'all'; // 'all' | 'self_audit' | 'pi'
+
+    public string $summaryStation = '';
+
+    public string $summarySort = 'total_desc'; // 'total_desc' | 'standard'
+
+    public string $drillPart = '';
+
+    public string $drillAoc = '';
+
     // Detail Modal State
     public bool $showDetailModal = false;
 
+    #[Locked]
     public ?int $selectedAuditId = null;
 
     // Photo Preview Modal in Detail
@@ -89,6 +113,8 @@ class SelfAudit extends Component
         $this->f_inspector_name = auth()->user()?->name ?? 'Auditor';
         $this->f_station = 'CGK';
         $this->f_provider = 'JT';
+        $this->summaryYear = (int) now()->year;
+        $this->summaryMonth = (int) now()->month;
 
         $this->initChecklist($service);
     }
@@ -120,8 +146,51 @@ class SelfAudit extends Component
 
     public function setTab(string $tab): void
     {
-        $this->activeTab = $tab;
+        $this->activeTab = in_array($tab, ['history', 'defects', 'summary', 'form'], true) ? $tab : 'history';
         $this->resetPage();
+    }
+
+    public function updatedSummaryYear(): void
+    {
+        $this->clearMatrixDrill();
+    }
+
+    public function updatedSummaryMonth(): void
+    {
+        $this->clearMatrixDrill();
+    }
+
+    public function updatedSummaryWeek(): void
+    {
+        $this->clearMatrixDrill();
+    }
+
+    public function updatedSummarySource(): void
+    {
+        $this->clearMatrixDrill();
+    }
+
+    public function updatedSummaryStation(): void
+    {
+        $this->clearMatrixDrill();
+    }
+
+    public function selectMatrixCell(string $part, string $aoc = ''): void
+    {
+        if ($this->drillPart === $part && $this->drillAoc === $aoc) {
+            $this->clearMatrixDrill();
+
+            return;
+        }
+
+        $this->drillPart = $part;
+        $this->drillAoc = strtoupper(trim($aoc));
+    }
+
+    public function clearMatrixDrill(): void
+    {
+        $this->drillPart = '';
+        $this->drillAoc = '';
     }
 
     public function resetFilters(): void
@@ -174,15 +243,56 @@ class SelfAudit extends Component
     }
 
     /**
-     * @return array{defect_description: string, severity: string, corrective_action: string}
+     * @return array{defect_description: string, severity: string, corrective_action: string, part_category: string}
      */
     private function blankDefect(): array
     {
-        return ['defect_description' => '', 'severity' => 'Minor', 'corrective_action' => ''];
+        return ['defect_description' => '', 'severity' => 'Minor', 'corrective_action' => '', 'part_category' => ''];
+    }
+
+    private function authorizeSelfAuditWrite(?string $station = null, bool $requireAdmin = false): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+
+        if (Role::count() > 0) {
+            abort_unless($user !== null && $user->canAny(['menu.production', 'menu.cleaning', 'menu.painting', 'menu.ict']), 403);
+
+            if ($requireAdmin) {
+                abort_unless(
+                    $user->hasAnyRole([
+                        RoleHelper::SUPER_ADMIN,
+                        RoleHelper::MANAGER,
+                        RoleHelper::DEPUTY,
+                        RoleHelper::PEMBINA,
+                        RoleHelper::ADMIN_CGK,
+                        RoleHelper::ADMIN_ICT,
+                        RoleHelper::PIC_CBM,
+                        RoleHelper::PIC_CBM_PRODUCTION,
+                        RoleHelper::PIC_PAINTING,
+                        RoleHelper::PIC_AIEC,
+                        ...RoleHelper::COD_DESK,
+                        ...RoleHelper::KORHUB_ROLES,
+                    ]),
+                    403,
+                    'Hanya Admin / PIC / Korhub yang berwenang menghapus audit atau mengimpor temuan massal.'
+                );
+            }
+        }
+
+        if ($user && $station !== null) {
+            $allowedStations = CbmStation::operationalStationsForUser($user);
+            if ($allowedStations !== null) {
+                $sta = strtoupper(trim($station));
+                abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403, 'Anda tidak memiliki akses untuk memodifikasi Self Audit di station ini.');
+            }
+        }
     }
 
     public function saveAudit(SelfAuditService $service): void
     {
+        $this->authorizeSelfAuditWrite($this->f_station);
+
         $this->validate([
             'f_plan_date' => 'required|date',
             'f_provider' => 'required|string|max:10',
@@ -268,10 +378,12 @@ class SelfAudit extends Component
 
     public function toggleDefectStatus(int $defectId, SelfAuditService $service): void
     {
-        $defect = SelfAuditDefect::find($defectId);
+        $defect = SelfAuditDefect::with('selfAudit:id,station')->find($defectId);
         if (! $defect) {
             return;
         }
+
+        $this->authorizeSelfAuditWrite($defect->selfAudit?->station);
 
         $newStatus = $defect->is_closed ? 'Open' : 'Closed';
         $service->updateDefectStatus($defectId, $newStatus);
@@ -282,6 +394,7 @@ class SelfAudit extends Component
     public function deleteAudit(int $id, SelfAuditService $service): void
     {
         $audit = SelfAuditModel::find($id);
+        $this->authorizeSelfAuditWrite($audit?->station, requireAdmin: true);
         $noRec = $audit?->no_rec ?? "#{$id}";
 
         $service->deleteAudit($id);
@@ -298,6 +411,7 @@ class SelfAudit extends Component
      */
     public function importPi(IctFindingFileImporter $importer): void
     {
+        $this->authorizeSelfAuditWrite(null, requireAdmin: true);
         $this->validate(['importFile' => 'required|mimes:xlsx,xls,csv|max:10240']);
 
         try {
@@ -346,7 +460,7 @@ class SelfAudit extends Component
             ->orderBy('plan_date', 'desc')
             ->orderBy('id', 'desc');
 
-        $audits = $historyQuery->paginate(12);
+        $audits = $historyQuery->paginate(1000);
 
         // ── 2. Query Temuan Finding ICT dari Self Audit ──
         $findingsQuery = SelfAuditDefect::with(['selfAudit.items', 'ictFinding'])
@@ -365,7 +479,7 @@ class SelfAudit extends Component
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
             ->orderBy('id', 'desc');
 
-        $defectFindings = $findingsQuery->paginate(15, ['*'], 'findings_page');
+        $defectFindings = $findingsQuery->paginate(1000, ['*'], 'findings_page');
 
         // ── 3. Agregat KPI Statistik ──
         $nowMonth = now()->month;
@@ -414,6 +528,17 @@ class SelfAudit extends Component
             ->all();
         $stationOptions = array_values(array_unique(array_merge(NsrdiPivotService::STATION_ORDER, $dbStations)));
 
+        $year = $this->summaryYear > 0 ? $this->summaryYear : (int) now()->year;
+        $month = $this->summaryMonth >= 1 && $this->summaryMonth <= 12 ? $this->summaryMonth : (int) now()->month;
+        $summaryMatrix = app(SelfAuditFindingSummaryService::class)->buildSummary(
+            $year,
+            $month,
+            $this->summaryWeek,
+            $this->summarySource,
+            $this->summaryStation,
+            $this->summarySort
+        );
+
         return view('livewire.modules.inspection.self-audit', [
             'audits' => $audits,
             'defectFindings' => $defectFindings,
@@ -421,6 +546,8 @@ class SelfAudit extends Component
             'formSummary' => $formSummary,
             'selectedAudit' => $selectedAudit,
             'stationOptions' => $stationOptions,
+            'summaryMatrix' => $summaryMatrix,
+            'partCategories' => SelfAuditFindingSummaryService::PART_CATEGORIES,
         ])->layout('components.layouts.app', ['title' => 'Self Audit']);
     }
 

@@ -136,11 +136,9 @@
                 <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari part, P/N, S/N, A/C Reg, kode..." class="cbm-input-control" style="min-width: 240px;">
                 <select wire:model.live="stationFilter" class="cbm-select-control">
                     <option value="">All Station / Hangar</option>
-                    <option value="BTH">BTH &mdash; Hangar 2</option>
-                    <option value="CGK">CGK &mdash; Soekarno-Hatta</option>
-                    <option value="SUB">SUB &mdash; Juanda</option>
-                    <option value="DPS">DPS &mdash; Ngurah Rai</option>
-                    <option value="UPG">UPG &mdash; Hasanuddin</option>
+                    @foreach(\App\Models\Airport::where('status', 'Aktif')->orderBy('kode')->get(['kode', 'nama']) as $ap)
+                        <option value="{{ $ap->kode }}">{{ $ap->kode }} &mdash; {{ $ap->nama }}</option>
+                    @endforeach
                 </select>
                 <select wire:model.live="priorityFilter" class="cbm-select-control">
                     <option value="">All Priority</option>
@@ -153,7 +151,7 @@
                 @if($activeTab === 'incoming')
                     Antrean part unserviceable masuk workshop.
                 @elseif($activeTab === 'in_repair')
-                    Part kabin dalam pengerjaan workshop.
+                    Part kabin <strong>Sedang di-Repair</strong> di workshop.
                 @elseif($activeTab === 'robbing')
                     Pencatatan transfer part robbing donor &rarr; recipient.
                 @else
@@ -164,42 +162,22 @@
 
         {{-- Table Content --}}
         <div class="mod-table-wrap">
-            <table class="mod-table">
+            <table class="mod-table" style="width: 100%; table-layout: auto;">
                 <thead>
                     <tr>
-                        <th style="width: 50px;">NO</th>
-                        <th>CODE / WO</th>
-                        <th>PART NAME &amp; SPEC</th>
-                        @if($activeTab === 'robbing')
-                            <th>DONOR &rarr; RECIPIENT</th>
-                        @else
-                            <th>SOURCE A/C REG</th>
-                        @endif
-                        <th>QTY</th>
-                        <th>STATION</th>
-                        @if($activeTab === 'incoming')
-                            <th>STAGING RACK</th>
-                            <th>DEFECT DESCRIPTION</th>
-                            <th>PRIORITY</th>
-                            <th style="text-align: right;">ACTION</th>
-                        @elseif($activeTab === 'in_repair')
-                            <th>TARGET DATE</th>
-                            <th style="width: 170px;">PROGRESS</th>
-                            <th>PIC / LEAD</th>
-                            <th>REPAIR ACTION</th>
-                            <th style="text-align: right;">ACTION</th>
-                        @elseif($activeTab === 'robbing')
-                            <th>STATUS</th>
-                            <th>PRIORITY</th>
-                            <th>JUSTIFICATION</th>
-                            <th>PIC / LEAD</th>
-                        @else
-                            <th>READY RACK</th>
-                            <th>CONDITION</th>
-                            <th>COMPLETED</th>
-                            <th>ALLOCATION</th>
-                            <th style="text-align: right;">ACTION</th>
-                        @endif
+                        <th style="width: 44px; text-align: center;">NO</th>
+                        <th style="width: 145px;">CODE / WO</th>
+                        <th style="min-width: 180px; width: 20%;">PART NAME &amp; SPEC</th>
+                        <th style="min-width: 230px; width: 28%;">DESKRIPSI &amp; CATATAN REPAIR</th>
+                        <th style="width: 135px;">
+                            @if($activeTab === 'robbing')
+                                DONOR &rarr; RECIPIENT
+                            @else
+                                A/C REG &amp; QTY
+                            @endif
+                        </th>
+                        <th style="min-width: 150px; width: 15%;">STATION &amp; RAK</th>
+                        <th style="min-width: 185px; text-align: right;">STATUS &amp; ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -207,165 +185,190 @@
                         @php
                             $pBadge = $item->priorityBadge();
                             $cBadge = $item->conditionBadge();
+                            $partDisplay = $item->part_name ?: $item->title;
+                            $titleSub = ($item->title && $item->part_name && mb_strtolower(trim($item->title)) !== mb_strtolower(trim($item->part_name)))
+                                ? $item->title
+                                : null;
                         @endphp
                         <tr wire:key="sp-item-{{ $item->id }}">
-                            <td>{{ $items->firstItem() + $index }}</td>
-                            <td>
-                                <div style="font-weight: 700; font-family: monospace; font-size: 0.82rem; color: var(--cbm-blue);">
+                            <td style="text-align: center; font-weight: 700; color: var(--cbm-text-muted); vertical-align: top; padding-top: 0.9rem;">
+                                {{ $items->firstItem() + $index }}
+                            </td>
+
+                            {{-- COL 2: CODE / WO / PRIORITY --}}
+                            <td style="vertical-align: top; padding-top: 0.85rem;">
+                                <div style="font-weight: 800; font-family: monospace; font-size: 0.82rem; color: var(--cbm-blue);">
                                     {{ $item->code }}
                                 </div>
                                 @if($item->wo_number)
-                                    <div style="margin-top: 0.2rem;">
+                                    <div style="margin-top: 0.25rem;">
                                         <span class="wf-badge wf-badge-info" style="font-size: 0.66rem; font-family: monospace;">
                                             WO: {{ $item->wo_number }}
                                         </span>
                                     </div>
                                 @endif
-                            </td>
-                            <td style="white-space: normal; min-width: 14rem;">
-                                <div style="font-weight: 700; color: var(--cbm-text); font-size: 0.85rem;">
-                                    {{ $item->part_name ?: $item->title }}
+                                <div style="margin-top: 0.28rem;">
+                                    <span class="wf-badge" style="font-size: 0.64rem; padding: 0.1rem 0.45rem; {{ $pBadge['style'] }}">
+                                        {{ $pBadge['label'] }}
+                                    </span>
                                 </div>
-                                <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.15rem;">
+                            </td>
+
+                            {{-- COL 3: PART NAME & SPEC --}}
+                            <td style="white-space: normal; vertical-align: top; padding-top: 0.85rem;">
+                                <div style="font-weight: 800; color: var(--cbm-text); font-size: 0.86rem; line-height: 1.35;">
+                                    {{ $partDisplay }}
+                                </div>
+                                @if($titleSub)
+                                    <div style="font-size: 0.75rem; font-weight: 600; color: var(--cbm-text-muted); margin-top: 0.15rem;">
+                                        {{ $titleSub }}
+                                    </div>
+                                @endif
+                                <div style="font-size: 0.73rem; color: var(--cbm-text-muted); margin-top: 0.25rem; display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center;">
                                     @if($item->part_number)
-                                        <span style="color: var(--cbm-blue); font-weight: 600;">P/N: {{ $item->part_number }}</span>
+                                        <span style="color: var(--cbm-blue); font-weight: 700; font-family: monospace;">P/N: {{ $item->part_number }}</span>
                                     @endif
                                     @if($item->serial_number)
-                                        &bull; <span>S/N: {{ $item->serial_number }}</span>
+                                        <span style="font-family: monospace;">&bull; S/N: {{ $item->serial_number }}</span>
                                     @endif
                                 </div>
                             </td>
 
-                            {{-- Registration Column --}}
-                            @if($activeTab === 'robbing')
-                                <td>
-                                    <div style="display: flex; align-items: center; gap: 0.35rem;">
-                                        <span class="wf-badge wf-badge-warning" style="font-weight: 800;">
+                            {{-- COL 4: DESKRIPSI & CATATAN REPAIR (Always visible on all 4 tabs) --}}
+                            <td style="white-space: normal; vertical-align: top; padding-top: 0.85rem;">
+                                @if($item->damage_description)
+                                    <div style="font-size: 0.78rem; color: var(--cbm-text); line-height: 1.4; margin-bottom: 0.25rem;">
+                                        <span style="font-weight: 800; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: #f59e0b;">Temuan:</span>
+                                        {{ Str::limit($item->damage_description, 110) }}
+                                    </div>
+                                @endif
+                                @if($item->repair_action)
+                                    <div style="font-size: 0.77rem; color: var(--cbm-text); line-height: 1.4; margin-bottom: 0.25rem;">
+                                        <span style="font-weight: 800; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: #10b981;">Tindakan:</span>
+                                        {{ Str::limit($item->repair_action, 110) }}
+                                    </div>
+                                @endif
+                                @if($item->description && $item->description !== $item->damage_description && $item->description !== $item->repair_action)
+                                    <div style="font-size: 0.75rem; color: var(--cbm-text-muted); line-height: 1.38;">
+                                        {{ Str::limit($item->description, 110) }}
+                                    </div>
+                                @elseif(! $item->damage_description && ! $item->repair_action)
+                                    <div style="font-size: 0.76rem; color: var(--cbm-text-muted);">
+                                        {{ $item->description ?: 'Komponen kabin hasil pemeriksaan & perbaikan workshop.' }}
+                                    </div>
+                                @endif
+                            </td>
+
+                            {{-- COL 5: A/C REG & QTY --}}
+                            <td style="vertical-align: top; padding-top: 0.85rem;">
+                                @if($activeTab === 'robbing')
+                                    <div style="display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap;">
+                                        <span class="wf-badge wf-badge-warning" style="font-weight: 800; font-size: 0.72rem;">
                                             {{ $item->donor_reg ?: '-' }}
                                         </span>
                                         <span style="color: var(--cbm-text-muted); font-weight: 700;">&rarr;</span>
-                                        <span class="wf-badge wf-badge-info" style="font-weight: 800;">
+                                        <span class="wf-badge wf-badge-info" style="font-weight: 800; font-size: 0.72rem;">
                                             {{ $item->recipient_reg ?: '-' }}
                                         </span>
                                     </div>
-                                </td>
-                            @else
-                                <td>
-                                    <strong style="color: var(--cbm-blue);">
+                                @else
+                                    <div style="font-weight: 800; font-size: 0.85rem; color: var(--cbm-blue);">
                                         {{ $item->donor_reg ?: ($item->reg ?: '-') }}
-                                    </strong>
-                                </td>
-                            @endif
+                                    </div>
+                                @endif
+                                <div style="margin-top: 0.28rem; font-size: 0.75rem; color: var(--cbm-text-muted); font-weight: 700;">
+                                    Qty: <strong style="color: var(--cbm-text);">{{ $item->quantity }}</strong> unit
+                                </div>
+                            </td>
 
-                            <td><strong>{{ $item->quantity }}</strong></td>
-                            <td>{{ $item->station }}</td>
+                            {{-- COL 6: STATION & RAK --}}
+                            <td style="white-space: normal; vertical-align: top; padding-top: 0.85rem;">
+                                <div style="font-weight: 700; font-size: 0.8rem; color: var(--cbm-text);">
+                                    {{ $item->station ?: '-' }}
+                                </div>
+                                @if($item->rack_location)
+                                    <div style="margin-top: 0.25rem;">
+                                        <span class="{{ $activeTab === 'ready' ? 'mod-badge-closed' : 'wf-badge wf-badge-warning' }}" style="font-size: 0.68rem;">
+                                            {{ $item->rack_location }}
+                                        </span>
+                                    </div>
+                                @endif
+                                @if($item->asset)
+                                    <div style="margin-top: 0.25rem;">
+                                        <span class="wf-badge wf-badge-info" style="font-size: 0.65rem;">
+                                            Asset: {{ $item->asset->code }}
+                                        </span>
+                                    </div>
+                                @endif
+                            </td>
 
-                            {{-- TAB 1: INCOMING COLUMNS --}}
-                            @if($activeTab === 'incoming')
-                                <td>
-                                    <span class="wf-badge wf-badge-warning">
-                                        {{ $item->rack_location ?: 'Staging Area' }}
-                                    </span>
-                                </td>
-                                <td style="white-space: normal; max-width: 18rem; font-size: 0.78rem; color: var(--cbm-text-muted);">
-                                    {{ Str::limit($item->damage_description ?: $item->description, 65) }}
-                                </td>
-                                <td>
-                                    <span class="wf-badge" style="{{ $pBadge['style'] }}">
-                                        {{ $pBadge['label'] }}
-                                    </span>
-                                </td>
-                                <td style="text-align: right;">
+                            {{-- COL 7: STATUS & ACTION --}}
+                            <td style="text-align: right; vertical-align: top; padding-top: 0.85rem;">
+                                @if($activeTab === 'incoming')
+                                    <div style="margin-bottom: 0.4rem;">
+                                        <span class="wf-badge" style="font-size: 0.68rem; {{ $cBadge['style'] }}">
+                                            {{ $cBadge['label'] }}
+                                        </span>
+                                    </div>
                                     <button type="button" wire:click="startRepair({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">
                                         Mulai Repair
                                     </button>
-                                </td>
-
-                            {{-- TAB 2: IN REPAIR COLUMNS --}}
-                            @elseif($activeTab === 'in_repair')
-                                <td>{{ $item->target_date ? $item->target_date->format('d M Y') : '-' }}</td>
-                                <td>
-                                    <div style="display: flex; align-items: center; gap: 0.5rem;">
-                                        <div style="flex: 1; height: 7px; background: var(--cbm-bg-subtle); border-radius: 999px; overflow: hidden;">
+                                @elseif($activeTab === 'in_repair')
+                                    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 0.45rem; margin-bottom: 0.3rem;">
+                                        <div style="width: 85px; height: 7px; background: var(--cbm-bg-subtle); border-radius: 999px; overflow: hidden;">
                                             <div style="width: {{ $item->progress }}%; height: 100%; background: {{ $item->progress >= 80 ? '#10b981' : 'var(--cbm-blue)' }}; border-radius: 999px;"></div>
                                         </div>
-                                        <span style="font-size: 0.75rem; font-weight: 800; min-width: 36px; color: var(--cbm-text);">
+                                        <span style="font-size: 0.75rem; font-weight: 800; color: var(--cbm-text);">
                                             {{ $item->progress }}%
                                         </span>
                                     </div>
-                                </td>
-                                <td>{{ $item->lead ?: '-' }}</td>
-                                <td style="white-space: normal; max-width: 16rem; font-size: 0.78rem; color: var(--cbm-text-muted);">
-                                    {{ Str::limit($item->repair_action ?: $item->description, 60) }}
-                                </td>
-                                <td style="text-align: right;">
+                                    <div style="font-size: 0.71rem; color: var(--cbm-text-muted); margin-bottom: 0.4rem;">
+                                        PIC: <strong style="color: var(--cbm-text);">{{ $item->lead ?: '-' }}</strong>
+                                        @if($item->target_date)
+                                            &bull; Target {{ $item->target_date->format('d M') }}
+                                        @endif
+                                    </div>
                                     <button type="button" wire:click="openProgressModal({{ $item->id }})" class="wf-btn wf-btn-xs">
                                         Update Progress
                                     </button>
-                                </td>
-
-                            {{-- TAB 3: ROBBING COLUMNS --}}
-                            @elseif($activeTab === 'robbing')
-                                <td>
-                                    @if($item->status === SpecialistProject::STATUS_INSTALLED)
-                                        <span class="mod-badge-closed">
-                                            Installed &bull; {{ $item->recipient_reg }}
-                                        </span>
-                                    @else
-                                        <span class="mod-badge-info">
-                                            In Progress
-                                        </span>
-                                    @endif
-                                </td>
-                                <td>
-                                    <span class="wf-badge" style="{{ $pBadge['style'] }}">
-                                        {{ $pBadge['label'] }}
-                                    </span>
-                                </td>
-                                <td style="white-space: normal; max-width: 18rem; font-size: 0.78rem; color: var(--cbm-text-muted);">
-                                    {{ Str::limit($item->description ?: $item->repair_action, 70) }}
-                                </td>
-                                <td>{{ $item->lead ?: '-' }}</td>
-
-                            {{-- TAB 4: READY STOCK COLUMNS --}}
-                            @else
-                                <td>
-                                    <span class="mod-badge-closed">
-                                        {{ $item->rack_location ?: 'Ready Rack' }}
-                                    </span>
-                                    @if($item->asset)
-                                        <div style="margin-top: 0.25rem;">
-                                            <span class="wf-badge wf-badge-info" style="font-size: 0.66rem;">
-                                                Asset: {{ $item->asset->code }}
+                                @elseif($activeTab === 'robbing')
+                                    <div style="margin-bottom: 0.25rem;">
+                                        @if($item->status === SpecialistProject::STATUS_INSTALLED)
+                                            <span class="mod-badge-closed" style="font-size: 0.7rem;">
+                                                Installed &bull; {{ $item->recipient_reg }}
                                             </span>
-                                        </div>
-                                    @endif
-                                </td>
-                                <td>
-                                    <span class="wf-badge" style="{{ $cBadge['style'] }}">
-                                        {{ $cBadge['label'] }}
-                                    </span>
-                                </td>
-                                <td style="font-size: 0.78rem; color: var(--cbm-text-muted);">
-                                    {{ $item->completed_at ? $item->completed_at->format('d M Y H:i') : ($item->target_date ? $item->target_date->format('d M Y') : '-') }}
-                                </td>
-                                <td>
-                                    @if($item->status === SpecialistProject::STATUS_INSTALLED)
-                                        <span class="mod-badge-info">Installed &bull; {{ $item->recipient_reg }}</span>
-                                    @else
-                                        <span class="mod-badge-closed">Available</span>
-                                    @endif
-                                </td>
-                                <td style="text-align: right;">
+                                        @else
+                                            <span class="mod-badge-info" style="font-size: 0.7rem;">
+                                                In Progress
+                                            </span>
+                                        @endif
+                                    </div>
+                                    <div style="font-size: 0.72rem; color: var(--cbm-text-muted);">
+                                        PIC: <strong style="color: var(--cbm-text);">{{ $item->lead ?: '-' }}</strong>
+                                    </div>
+                                @else
+                                    <div style="display: flex; justify-content: flex-end; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.3rem;">
+                                        <span class="wf-badge" style="font-size: 0.66rem; {{ $cBadge['style'] }}">
+                                            {{ $cBadge['label'] }}
+                                        </span>
+                                        @if($item->status === SpecialistProject::STATUS_INSTALLED)
+                                            <span class="mod-badge-info" style="font-size: 0.68rem;">Installed &bull; {{ $item->recipient_reg }}</span>
+                                        @else
+                                            <span class="mod-badge-closed" style="font-size: 0.68rem;">Available</span>
+                                        @endif
+                                    </div>
+                                    <div style="font-size: 0.7rem; color: var(--cbm-text-muted); margin-bottom: 0.4rem;">
+                                        Selesai: {{ $item->completed_at ? $item->completed_at->format('d M Y') : ($item->target_date ? $item->target_date->format('d M Y') : '-') }}
+                                    </div>
                                     <button type="button" wire:click="openDispatchModal({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">
                                         Alokasi Part
                                     </button>
-                                </td>
-                            @endif
+                                @endif
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11">
+                            <td colspan="7">
                                 <div class="mod-empty">
                                     <div class="mod-empty-icon">
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"/></svg>

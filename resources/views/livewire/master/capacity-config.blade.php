@@ -1,9 +1,27 @@
 <div>
-    <x-master.page-header title="Capacity Settings" subtitle="Station tabel Capacity, target NSRDI harian, dan target surveillance ACSC per maskapai." accent="purple" eyebrow="Master Data" />
+    <x-master.page-header title="Capacity Settings" subtitle="Pengaturan Master Capacity terpisah untuk 3 divisi: Capacity CBM, Capacity Painting, dan Capacity AIEC." accent="purple" eyebrow="Master Data" />
 
     <x-flash />
 
-    <div class="cbm-seg" role="tablist" aria-label="Pengaturan capacity">
+    {{-- 3 Tab Utama Divisi (CBM | Painting | AIEC) --}}
+    <div style="display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:1.1rem; padding-bottom:.85rem; border-bottom:1px solid var(--cbm-card-border, rgba(255,255,255,.08));">
+        <button type="button" wire:click="setDivisionTab('cbm')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'cbm' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);font-weight:800;' : '' }}">
+            Capacity CBM
+        </button>
+        <button type="button" wire:click="setDivisionTab('painting')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'painting' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);font-weight:800;' : '' }}">
+            Capacity Painting
+        </button>
+        <button type="button" wire:click="setDivisionTab('aiec')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'aiec' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);font-weight:800;' : '' }}">
+            Capacity AIEC
+        </button>
+    </div>
+
+    @if($divisionTab === 'painting')
+        <livewire:master.painting-aiec-capacity forced-tab="painting" :embedded="true" wire:key="cap-master-painting" />
+    @elseif($divisionTab === 'aiec')
+        <livewire:master.painting-aiec-capacity forced-tab="aiec" :embedded="true" wire:key="cap-master-aiec" />
+    @else
+    <div class="cbm-seg" role="tablist" aria-label="Pengaturan capacity CBM">
         <button type="button" role="tab" wire:click="setTab('stations')" class="cbm-seg-btn {{ $activeTab === 'stations' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'stations' ? 'true' : 'false' }}">Station <span class="cbm-tab-count">{{ $stations->count() }}</span></button>
         <button type="button" role="tab" wire:click="setTab('targets')" class="cbm-seg-btn {{ $activeTab === 'targets' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'targets' ? 'true' : 'false' }}">Target NSRDI</button>
         <button type="button" role="tab" wire:click="setTab('surveillance')" class="cbm-seg-btn {{ $activeTab === 'surveillance' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'surveillance' ? 'true' : 'false' }}">Target Surveillance</button>
@@ -180,5 +198,6 @@
                 </button>
             </form>
         </div>
+    @endif
     @endif
 </div>

@@ -116,7 +116,7 @@ class Divisions extends Component
         $divisions = Division::where('name', 'like', '%'.$this->search.'%')
             ->withCount('users')
             ->orderBy('name', 'asc')
-            ->paginate(15);
+            ->paginate(1000);
 
         return view('livewire.master.divisions', [
             'divisions' => $divisions,

@@ -2,6 +2,8 @@
 
 namespace App\Livewire\Components;
 
+use App\Models\SyncSetting;
+use App\Services\Auth\RbacTierService;
 use App\Services\WhatsApp\UniversalWhatsAppReportService;
 use App\Services\WhatsAppService;
 use Livewire\Attributes\On;
@@ -33,7 +35,7 @@ class WhatsAppReportModal extends Component
 
     public string $botMessage = 'Memeriksa koneksi bot...';
 
-    public ?string $botQr = null;
+    public ?string $botQrDataUri = null;
 
     public bool $showQrSection = false;
 
@@ -58,6 +60,7 @@ class WhatsAppReportModal extends Component
         ?string $endDate = null,
         ?string $station = null
     ): void {
+        RbacTierService::authorizeWrite(auth()->user());
         $this->module = $module;
         $this->startDate = $startDate ?: now()->toDateString();
         $this->endDate = $endDate ?: $this->startDate;
@@ -74,12 +77,14 @@ class WhatsAppReportModal extends Component
     public function close(): void
     {
         $this->isOpen = false;
+        $this->botQrDataUri = null;
         $this->sendSuccessMessage = null;
         $this->sendErrorMessage = null;
     }
 
     public function generateReportContent(): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $service = app(UniversalWhatsAppReportService::class);
         $res = $service->generateReport($this->module, [
             'start_date' => $this->startDate,
@@ -95,26 +100,28 @@ class WhatsAppReportModal extends Component
 
     public function refreshBotStatus(): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $waService = app(WhatsAppService::class);
         $status = $waService->getStatus();
+        $canManageGateway = SyncSetting::canOverrideSheet();
 
         $this->botReady = (bool) ($status['ready'] ?? false);
         $this->botMessage = (string) ($status['message'] ?? 'Status tidak diketahui');
-        $this->botQr = $status['qr'] ?? null;
+        $this->botQrDataUri = $canManageGateway ? ($status['qr_data_uri'] ?? null) : null;
 
         if ($this->botReady) {
             $this->showQrSection = false;
-            // Auto fetch groups if ready and empty
             if (empty($this->waGroups)) {
                 $this->loadWhatsAppGroups();
             }
-        } elseif ($this->botQr) {
+        } elseif ($this->botQrDataUri && $canManageGateway) {
             $this->showQrSection = true;
         }
     }
 
     public function restartBotClient(): void
     {
+        SyncSetting::authorizeSheetOverride();
         $waService = app(WhatsAppService::class);
         $res = $waService->restart();
 
@@ -133,6 +140,7 @@ class WhatsAppReportModal extends Component
 
     public function toggleQrSection(): void
     {
+        SyncSetting::authorizeSheetOverride();
         $this->showQrSection = ! $this->showQrSection;
         if ($this->showQrSection) {
             $this->refreshBotStatus();
@@ -141,6 +149,7 @@ class WhatsAppReportModal extends Component
 
     public function loadWhatsAppGroups(): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $waService = app(WhatsAppService::class);
         $groups = $waService->getGroups();
 
@@ -161,6 +170,7 @@ class WhatsAppReportModal extends Component
 
     public function addManualWaTarget(): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $target = trim($this->manualWaTarget);
         if (! $target) {
             return;
@@ -183,6 +193,7 @@ class WhatsAppReportModal extends Component
 
     public function toggleSelectAllGroups(): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $allIds = collect($this->waGroups)->pluck('id')->all();
         if (count($this->selectedWaGroups) === count($allIds)) {
             $this->selectedWaGroups = [];
@@ -193,6 +204,7 @@ class WhatsAppReportModal extends Component
 
     public function sendReportToSelectedGroups(): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $this->sendSuccessMessage = null;
         $this->sendErrorMessage = null;
 

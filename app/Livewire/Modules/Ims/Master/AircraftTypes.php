@@ -5,14 +5,25 @@ namespace App\Livewire\Modules\Ims\Master;
 use App\Models\Ims\AircraftType;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class AircraftTypes extends Component
 {
-    public function mount()
+    private function authorizeMaster(): void
     {
         abort_unless(auth()->user()?->can('ims.master.manage'), 403, 'Anda tidak memiliki akses ke halaman ini.');
+    }
+
+    public function mount()
+    {
+        $this->authorizeMaster();
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeMaster();
     }
 
     use WithPagination;
@@ -23,6 +34,7 @@ class AircraftTypes extends Component
 
     public $isEdit = false;
 
+    #[Locked]
     public $editId = null;
 
     public $form = [
@@ -60,6 +72,7 @@ class AircraftTypes extends Component
 
     public function save()
     {
+        $this->authorizeMaster();
         $this->validate([
             'form.code' => 'required|string|max:255',
             'form.manufacturer' => 'required|string|max:255',
@@ -81,6 +94,7 @@ class AircraftTypes extends Component
 
     public function delete($id)
     {
+        $this->authorizeMaster();
         $record = AircraftType::findOrFail($id);
 
         if (DB::table('ims_item_aircraft_type')->where('aircraft_type_id', $record->id)->exists()) {
@@ -117,7 +131,7 @@ class AircraftTypes extends Component
         }
 
         return view('livewire.modules.ims.master.'.strtolower('AircraftTypes'), [
-            'records' => $query->paginate(15),
+            'records' => $query->paginate(1000),
         ])->layout('components.layouts.app', ['title' => 'Tipe Pesawat - IMS Master']);
     }
 }

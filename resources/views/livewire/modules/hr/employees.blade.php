@@ -250,8 +250,9 @@
                 <div class="cbm-select-wrap">
                     <select wire:model.live="companyFilter" class="cbm-form-select" aria-label="Filter company">
                         <option value="">All Companies</option>
-                        <option value="BAT">BAT</option>
-                        <option value="AAS">AAS</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('hr_entity', ['BAT' => 'BAT', 'AAS' => 'AAS']) as $entCode => $entLabel)
+                            <option value="{{ $entCode }}">{{ $entCode }}</option>
+                        @endforeach
                     </select>
                 </div>
 
@@ -553,20 +554,8 @@
                 </table>
             </div>
 
-            <div style="padding:.75rem 1rem;border-top:1px solid var(--cbm-border-subtle);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;">
-                <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
-                    <span>Rows per page:</span>
-                    <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;width:auto;" aria-label="Rows per page">
-                        <option value="15">15</option>
-                        <option value="25">25</option>
-                        <option value="50">50</option>
-                        <option value="100">100</option>
-                    </select>
-                    <span>· Total {{ number_format($quickExpiryItems->total()) }} expiring items</span>
-                </div>
-                @if($quickExpiryItems->hasPages())
-                    <div class="mod-pagination" style="padding:0;border-top:none;">{{ $quickExpiryItems->links('pagination::tailwind') }}</div>
-                @endif
+            <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                Total {{ number_format($quickExpiryItems->total()) }} item akan habis masa berlaku
             </div>
         @else
         <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Employee expiry monitoring table">
@@ -793,20 +782,8 @@
             </table>
         </div>
 
-        <div style="padding:.75rem 1rem;border-top:1px solid var(--cbm-border-subtle);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;">
-            <div style="display:flex;align-items:center;gap:.5rem;font-size:.8rem;color:var(--cbm-text-muted);">
-                <span>Rows per page:</span>
-                <select wire:model.live="perPage" class="cbm-form-select" style="padding:.2rem .5rem;font-size:.8rem;width:auto;" aria-label="Rows per page">
-                    <option value="15">15</option>
-                    <option value="25">25</option>
-                    <option value="50">50</option>
-                    <option value="100">100</option>
-                </select>
-                <span>· Total {{ number_format($employees->total()) }} personnel</span>
-            </div>
-            @if($employees->hasPages())
-                <div class="mod-pagination" style="padding:0;border-top:none;">{{ $employees->links('pagination::tailwind') }}</div>
-            @endif
+        <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+            Total {{ number_format($employees->total()) }} karyawan
         </div>
         @endif
     </div>
@@ -854,8 +831,9 @@
                     <label class="cbm-form-label" for="em-con-only-type">Contract Type *</label>
                     <div class="cbm-select-wrap">
                         <select id="em-con-only-type" wire:model.live="contract_type" class="cbm-form-select">
-                            <option value="PKWT">PKWT</option>
-                            <option value="PKWTT">PKWTT</option>
+                            @foreach(app(\App\Services\Master\MasterSettings::class)->options('employment_type', ['PKWT' => 'PKWT', 'PKWTT' => 'PKWTT']) as $etCode => $etLabel)
+                                <option value="{{ $etCode }}">{{ $etCode }}</option>
+                            @endforeach
                         </select>
                     </div>
                 </div>
@@ -900,8 +878,9 @@
                 <div class="cbm-select-wrap">
                     <select id="em-company" wire:model="company" class="cbm-form-select">
                         <option value="">Auto (Follow Division)</option>
-                        <option value="BAT">BAT</option>
-                        <option value="AAS">AAS</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('hr_entity', ['BAT' => 'BAT', 'AAS' => 'AAS']) as $entCode => $entLabel)
+                            <option value="{{ $entCode }}">{{ $entLabel }}</option>
+                        @endforeach
                     </select>
                 </div>
                 @error('company') <span class="mod-field-error">{{ $message }}</span> @enderror
@@ -962,8 +941,9 @@
                 <label class="cbm-form-label" for="em-ctype">Contract Type *</label>
                 <div class="cbm-select-wrap">
                     <select id="em-ctype" wire:model.live="contract_type" class="cbm-form-select">
-                        <option value="PKWT">PKWT</option>
-                        <option value="PKWTT">PKWTT</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('employment_type', ['PKWT' => 'PKWT', 'PKWTT' => 'PKWTT']) as $etCode => $etLabel)
+                            <option value="{{ $etCode }}">{{ $etCode }}</option>
+                        @endforeach
                     </select>
                 </div>
             </div>

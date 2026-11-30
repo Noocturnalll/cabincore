@@ -50,6 +50,10 @@ class DashboardExportController extends Controller
         $scopeLabel = $scope->stations === null ? 'Semua Station' : implode(', ', $scope->stations);
         $filePath = $pptxService->generate($report, PptTheme::active(), $scopeLabel);
 
+        if (! app()->runningUnitTests() && ob_get_level() > 0 && ob_get_length()) {
+            @ob_clean();
+        }
+
         return response()->download(
             $filePath,
             sprintf('CBM-Dashboard-KPI-%d-%02d.pptx', $year, $month),

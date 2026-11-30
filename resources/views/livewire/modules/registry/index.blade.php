@@ -237,21 +237,8 @@
                 </tbody>
             </table>
         </div>
-        <div class="mod-pagination" style="display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.75rem 1rem;">
-            <label style="display:inline-flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--cbm-text-muted);">
-                <span>Rows per page</span>
-                <select wire:model.live="perPage" class="cbm-form-select" style="width:auto;padding:.25rem .5rem;">
-                    <option value="15">15</option>
-                    <option value="25">25</option>
-                    <option value="50">50</option>
-                    <option value="100">100</option>
-                </select>
-            </label>
-            <div>
-                @if($records->hasPages())
-                    {{ $records->links('pagination::tailwind') }}
-                @endif
-            </div>
+        <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+            Total {{ number_format($records->total()) }} data
         </div>
     </div>
 

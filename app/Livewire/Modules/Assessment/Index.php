@@ -36,7 +36,7 @@ class Index extends Component
     public string $station = '';
 
     #[Url(as: 'pp')]
-    public int $perPage = 25;
+    public int $perPage = 1000;
 
     public string $scoreSearch = '';
 
@@ -84,8 +84,8 @@ class Index extends Component
             $latest = $hasToday ? $today : RosterEntry::max('work_date');
             $this->activeDate = $latest ? Carbon::parse($latest)->toDateString() : $today;
         }
-        if (! in_array($this->perPage, [15, 25, 50, 100], true)) {
-            $this->perPage = 25;
+        if (! in_array($this->perPage, [15, 25, 50, 100, 1000], true)) {
+            $this->perPage = 1000;
         }
         $this->reqModuleType = RosterScheduleRequest::MODULE_ASSESSMENT;
     }
@@ -128,8 +128,8 @@ class Index extends Component
 
     public function updatedPerPage(): void
     {
-        if (! in_array($this->perPage, [15, 25, 50, 100], true)) {
-            $this->perPage = 25;
+        if (! in_array($this->perPage, [15, 25, 50, 100, 1000], true)) {
+            $this->perPage = 1000;
         }
         $this->resetPage();
     }

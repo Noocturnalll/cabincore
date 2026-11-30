@@ -5,9 +5,11 @@ namespace App\Livewire\Modules\Compliance;
 use App\Helpers\RoleHelper;
 use App\Models\Airport;
 use App\Models\ComplianceEntry;
+use App\Models\ComplianceStationConfig;
 use App\Models\SyncSetting;
 use App\Services\Compliance\ComplianceReport;
 use App\Services\Compliance\ComplianceSyncService;
+use App\Services\Master\MasterSettings;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -200,10 +202,11 @@ class Index extends Component
     {
         abort_unless($this->canUpload('EXTRA') && $this->unit === 'EXTRA', 403);
 
+        $shifts = app(MasterSettings::class)->shiftLabels();
         $data = $this->validate([
             'extraStation' => ['required', 'string', 'regex:/^[A-Za-z]{3,4}$/'],
             'extraDate' => ['required', 'date', 'before_or_equal:today', 'after_or_equal:'.now()->subDays(60)->toDateString()],
-            'extraShift' => ['required', 'in:'.implode(',', config('compliance.shifts'))],
+            'extraShift' => ['required', 'in:'.implode(',', $shifts)],
             'extraNote' => ['nullable', 'string', 'max:200'],
         ], [
             'extraStation.regex' => 'Kode station 3-4 huruf (contoh: CGK).',
@@ -239,8 +242,10 @@ class Index extends Component
     public function render(ComplianceReport $report)
     {
         $to = now()->startOfDay();
+        $stationsMap = ComplianceStationConfig::activeStationsMap();
+        $earliestSince = collect($stationsMap)->min('since') ?: now()->startOfMonth()->toDateString();
         $from = match ($this->range) {
-            'all' => Carbon::parse(collect(config('compliance.stations'))->min('since')),
+            'all' => Carbon::parse($earliestSince),
             default => $to->copy()->subDays((int) $this->range - 1),
         };
 
@@ -271,7 +276,7 @@ class Index extends Component
             'canSync' => auth()->user()->can('registry.view_all') && $this->unit === 'AIEC',
             'canUpload' => $this->canUpload($this->unit),
             'documents' => config('compliance.documents'),
-            'shifts' => config('compliance.shifts'),
+            'shifts' => app(MasterSettings::class)->shiftLabels(),
             'stationOptions' => $this->unit === 'EXTRA'
                 ? Airport::where('status', 'Aktif')->orderBy('kode')->pluck('kode')->when($allowed, fn ($c) => $c->intersect($allowed))->values()
                 : collect(),

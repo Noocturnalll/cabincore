@@ -76,6 +76,24 @@ class WhatsAppEvidenceProcessor
             ];
         }
 
+        // Verify actual binary magic bytes instead of trusting client-declared MIME type
+        $detectedMime = $this->detectAllowedMime($fileContents);
+        if ($detectedMime === null) {
+            Log::warning('Rejected WhatsApp evidence payload with disallowed binary MIME signature.', [
+                'declared_mime' => $mimeType,
+                'sender_phone' => $senderPhone,
+            ]);
+
+            return [
+                'processed' => false,
+                'reason' => 'Format file tidak diizinkan (hanya JPEG, PNG, WEBP, atau PDF valid).',
+                'parsed' => $parsed,
+            ];
+        }
+
+        $mimeType = $detectedMime;
+        $extension = $this->resolveExtension($mimeType);
+
         $docType = $parsed['doc_type'];
         $docNo = $parsed['doc_no'];
         $tcType = $parsed['tc_type'] ?: 'EVIDENCE';
@@ -224,12 +242,42 @@ class WhatsAppEvidenceProcessor
             return null;
         }
 
-        // Prevent SSRF to loopback, private, link-local, or cloud metadata IP ranges
-        $resolvedIp = gethostbyname($host);
-        if (filter_var($resolvedIp, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
-            Log::warning("Blocked potential SSRF media download from non-public host: {$host} ({$resolvedIp})");
+        // Prevent SSRF to loopback, private, link-local, or cloud metadata IPv4/IPv6 ranges
+        $ips = [];
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            $ips[] = $host;
+        } else {
+            $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+            if (is_array($records)) {
+                foreach ($records as $rec) {
+                    if (! empty($rec['ip'])) {
+                        $ips[] = (string) $rec['ip'];
+                    }
+                    if (! empty($rec['ipv6'])) {
+                        $ips[] = (string) $rec['ipv6'];
+                    }
+                }
+            }
+            if ($ips === []) {
+                $fallback = gethostbyname($host);
+                if ($fallback !== $host) {
+                    $ips[] = $fallback;
+                }
+            }
+        }
+
+        if ($ips === []) {
+            Log::warning("Blocked media download from unresolvable host: {$host}");
 
             return null;
+        }
+
+        foreach ($ips as $resolvedIp) {
+            if (filter_var($resolvedIp, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                Log::warning("Blocked potential SSRF media download from non-public host: {$host} ({$resolvedIp})");
+
+                return null;
+            }
         }
 
         try {
@@ -357,6 +405,19 @@ class WhatsAppEvidenceProcessor
         } catch (\Exception $e) {
             Log::warning('Could not send WhatsApp ACK: '.$e->getMessage());
         }
+    }
+
+    /**
+     * Inspect binary magic bytes using fileinfo and allow only safe image/PDF formats.
+     */
+    private function detectAllowedMime(string $binary): ?string
+    {
+        $finfo = new \finfo(FILEINFO_MIME_TYPE);
+        $detected = strtolower((string) $finfo->buffer($binary));
+
+        return in_array($detected, ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'], true)
+            ? $detected
+            : null;
     }
 
     /**

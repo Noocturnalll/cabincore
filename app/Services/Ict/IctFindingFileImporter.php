@@ -4,6 +4,7 @@ namespace App\Services\Ict;
 
 use App\Models\IctFinding;
 use App\Services\Acsc\AcscInspectionService;
+use App\Services\Inspection\SelfAuditFindingSummaryService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -153,6 +154,12 @@ class IctFindingFileImporter
             'source_sheet' => $sheetTitle,
         ]);
 
+        $finding->part_category = app(SelfAuditFindingSummaryService::class)->classifyDescriptionPart(
+            $finding->defect_description,
+            $finding->scope ?: $finding->area_dept,
+            $finding->part_category
+        );
+
         $this->applyStatus($finding, $this->text($value('STATUS')), $this->parseDate($value('CLOSED_DATE')));
         $finding->save();
 
@@ -186,6 +193,12 @@ class IctFindingFileImporter
             'remarks' => $correctiveAction ?? $finding->remarks,
             'source_sheet' => $sheetTitle,
         ]);
+
+        $finding->part_category = app(SelfAuditFindingSummaryService::class)->classifyDescriptionPart(
+            $finding->defect_description,
+            $finding->scope ?: $finding->area_dept,
+            $finding->part_category
+        );
 
         $sourceStatus = $this->text($value('STATUS'));
         $this->applyStatus($finding, $sourceStatus, null);

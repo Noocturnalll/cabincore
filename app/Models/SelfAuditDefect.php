@@ -18,6 +18,7 @@ class SelfAuditDefect extends Model
         'category_code',
         'item_no',
         'checkpoint_title',
+        'part_category',
         'defect_description',
         'severity',
         'photo_path',

@@ -25,6 +25,12 @@ class TelegramController extends Controller
             return response()->json(['status' => 'ok']);
         }
 
+        if (! $this->isAuthorizedChat((string) $chatId)) {
+            Log::warning('Blocked Telegram bot command from unauthorized chat ID.', ['chat_id' => (string) $chatId]);
+
+            return response()->json(['status' => 'ok']);
+        }
+
         $botToken = config('services.telegram.bot_token');
         if (! $botToken) {
             Log::error('Telegram Bot Token is missing from config/services.php');
@@ -57,6 +63,24 @@ class TelegramController extends Controller
         }
 
         return response()->json(['status' => 'ok']);
+    }
+
+    private function isAuthorizedChat(string $chatId): bool
+    {
+        $rawList = (string) config('services.telegram.allowed_chat_ids', '');
+        $defaultChat = (string) config('services.telegram.chat_id', '');
+
+        $allowed = array_values(array_unique(array_filter(array_map(
+            static fn (string $id): string => trim($id),
+            preg_split('/[\s,;]+/', $rawList.','.$defaultChat) ?: []
+        ))));
+
+        // Always fail-closed if no authorized chat IDs are configured
+        if ($allowed === []) {
+            return false;
+        }
+
+        return in_array(trim($chatId), $allowed, true);
     }
 
     private function sendStatusReport($chatId, $botToken)

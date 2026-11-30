@@ -3,13 +3,17 @@
 namespace App\Livewire\Modules\Inspection;
 
 use App\Exports\PnInvestigationExport;
+use App\Helpers\RoleHelper;
 use App\Models\Aircraft;
 use App\Models\NsrdiLog;
 use App\Models\PnInvestigation;
+use App\Services\Auth\RbacTierService;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use Spatie\Permission\Models\Role;
 
 class PnInvestigate extends Component
 {
@@ -53,6 +57,7 @@ class PnInvestigate extends Component
     // Modal Answer / Resolve Ticket
     public bool $showAnswerModal = false;
 
+    #[Locked]
     public ?int $selectedTicketId = null;
 
     public string $a_valid_pn = '';
@@ -179,6 +184,11 @@ class PnInvestigate extends Component
 
     public function submitRequest(): void
     {
+        RbacTierService::authorizeWrite();
+        if (Role::count() > 0) {
+            abort_unless(auth()->user()?->can('menu.production'), 403);
+        }
+
         $this->validate([
             'r_request_date' => 'required|date',
             'r_ac_reg' => 'required|string|max:20',
@@ -255,6 +265,11 @@ class PnInvestigate extends Component
 
     public function submitAnswer(): void
     {
+        RbacTierService::authorizeWrite();
+        if (Role::count() > 0) {
+            abort_unless(auth()->user()?->can('menu.production'), 403);
+        }
+
         $ticket = PnInvestigation::find($this->selectedTicketId);
         if (! $ticket) {
             return;
@@ -308,9 +323,26 @@ class PnInvestigate extends Component
 
     public function deleteTicket(int $id): void
     {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
         $ticket = PnInvestigation::find($id);
         if (! $ticket) {
             return;
+        }
+
+        if (Role::count() > 0) {
+            $isOwner = $ticket->requester_id !== null && (int) $ticket->requester_id === (int) $user?->id;
+            $isAdmin = $user !== null && $user->hasAnyRole([
+                RoleHelper::SUPER_ADMIN,
+                RoleHelper::MANAGER,
+                RoleHelper::DEPUTY,
+                RoleHelper::PEMBINA,
+                RoleHelper::ADMIN_CGK,
+                RoleHelper::PIC_CBM,
+                RoleHelper::PIC_CBM_PRODUCTION,
+                ...RoleHelper::COD_DESK,
+            ]);
+            abort_unless($isOwner || $isAdmin, 403, 'Hanya pembuat tiket atau Admin / PIC yang berwenang menghapus tiket investigasi.');
         }
 
         $ticketNo = $ticket->ticket_no;
@@ -409,7 +441,7 @@ class PnInvestigate extends Component
             ->orderByDesc('request_date')
             ->orderByDesc('id');
 
-        $investigations = $query->paginate(15);
+        $investigations = $query->paginate(1000);
 
         $totalTickets = PnInvestigation::count();
         $openTickets = PnInvestigation::whereIn('status', [PnInvestigation::STATUS_OPEN, PnInvestigation::STATUS_IN_PROGRESS])->count();

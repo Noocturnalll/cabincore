@@ -48,7 +48,7 @@ class Index extends Component
     public string $urgencyFilter = ''; // '' | urgent | expired | expiring | missing | safe
 
     #[Url]
-    public int $perPage = 15;
+    public int $perPage = 1000;
 
     // PAS Create / Edit Modal
     public bool $isPasModalOpen = false;
@@ -129,7 +129,7 @@ class Index extends Component
     public function updatedPerPage(): void
     {
         $perPage = (int) $this->perPage;
-        $this->perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 15;
+        $this->perPage = in_array($perPage, [15, 25, 50, 100, 1000], true) ? $perPage : 1000;
         $this->resetPage();
     }
 
@@ -735,7 +735,7 @@ class Index extends Component
             return true;
         })->values();
 
-        $perPage = in_array($this->perPage, [15, 25, 50, 100], true) ? $this->perPage : 15;
+        $perPage = in_array($this->perPage, [15, 25, 50, 100, 1000], true) ? $this->perPage : 1000;
         $page = max(1, (int) $this->getPage());
         $rows = new LengthAwarePaginator(
             $filtered->forPage($page, $perPage)->values(),

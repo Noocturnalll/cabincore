@@ -4,6 +4,7 @@ namespace App\Livewire\Modules\CmlLog;
 
 use App\Exports\CmlExport;
 use App\Helpers\RoleHelper;
+use App\Livewire\Modules\Painting\DailyReport;
 use App\Models\CbmStation;
 use App\Models\CmlLog;
 use App\Services\Reports\ProductionExecutiveService;
@@ -187,8 +188,8 @@ class Pivot extends Component
         $monthlyOpen = $monthlyTotal - $monthlyClosed;
         $monthlyRate = $monthlyTotal > 0 ? round(($monthlyClosed / $monthlyTotal) * 100, 1) : 0.0;
 
-        // 4. Station Breakdown (18 Stations)
-        $stationAreaMap = $allStations->pluck('area', 'station_code')->all();
+        // 4. Station & Korhub Breakdown
+        $stationKorhubDbMap = $allStations->pluck('korhub', 'station_code')->all();
         $stationNameMap = $allStations->pluck('station_name', 'station_code')->all();
 
         // Distinct stations in logs + registered active stations
@@ -199,12 +200,44 @@ class Pivot extends Component
         if ($this->filterStation) {
             $mergedStations = collect([$this->filterStation]);
         } elseif ($this->filterArea) {
-            $mergedStations = $mergedStations->filter(fn ($code) => ($stationAreaMap[$code] ?? '') === $this->filterArea);
+            $korhubStations = array_map('strtoupper', CbmStation::stationsForAreaOrKorhub($this->filterArea));
+            $mergedStations = $mergedStations->filter(fn ($code) => in_array(strtoupper((string) $code), $korhubStations, true))->values();
+        }
+
+        $korhubTerritorialMap = array_filter(
+            CbmStation::korhubStationMap(),
+            static fn (string $kh): bool => $kh !== RoleHelper::KORHUB_PAINTING,
+            ARRAY_FILTER_USE_KEY
+        );
+
+        $korhubRows = [];
+        foreach ($korhubTerritorialMap as $khName => $khStations) {
+            if ($userStations !== null) {
+                $khStations = array_values(array_intersect($khStations, $userStations));
+                if ($khStations === []) {
+                    continue;
+                }
+            }
+            if ($this->filterArea && $this->filterArea !== $khName) {
+                continue;
+            }
+            $korhubRows[$khName] = [
+                'korhub' => $khName,
+                'stations' => $khStations,
+                'stations_label' => implode(', ', $khStations),
+                'daily_closed' => 0,
+                'weekly_closed' => 0,
+                'monthly_closed' => 0,
+                'monthly_total' => 0,
+                'monthly_open' => 0,
+                'rate' => 0.0,
+            ];
         }
 
         $stationRows = [];
         foreach ($mergedStations as $code) {
-            $stnLogs = $logs->where('station', $code);
+            $code = strtoupper(trim((string) $code));
+            $stnLogs = $logs->filter(fn ($l) => strtoupper(trim((string) $l->station)) === $code);
             $dCls = $stnLogs->where('date_str', $dayStr)->where('status', 'Closed')->count();
             $wCls = $stnLogs->filter(fn ($l) => $l->date_str >= $weekStart && $l->date_str <= $weekEnd)->where('status', 'Closed')->count();
             $mLogs = $stnLogs->filter(fn ($l) => $l->date_str >= $monthStart && $l->date_str <= $monthEnd);
@@ -213,12 +246,27 @@ class Pivot extends Component
             $mOpn = $mTot - $mCls;
             $r = $mTot > 0 ? round(($mCls / $mTot) * 100, 1) : 0.0;
 
+            $korhubLabel = trim((string) ($stationKorhubDbMap[$code] ?? ''));
+            if ($korhubLabel === '' || $korhubLabel === RoleHelper::KORHUB_PAINTING) {
+                $resolved = DailyReport::resolveOperationalKorhub($code);
+                $korhubLabel = $resolved !== 'Unassigned' ? $resolved : '-';
+            }
+
+            if ($korhubLabel !== '-' && isset($korhubRows[$korhubLabel])) {
+                $korhubRows[$korhubLabel]['daily_closed'] += $dCls;
+                $korhubRows[$korhubLabel]['weekly_closed'] += $wCls;
+                $korhubRows[$korhubLabel]['monthly_closed'] += $mCls;
+                $korhubRows[$korhubLabel]['monthly_total'] += $mTot;
+                $korhubRows[$korhubLabel]['monthly_open'] += $mOpn;
+            }
+
             // Only include if station has activity or is an active CBM station
-            if ($mTot > 0 || $wCls > 0 || $dCls > 0 || in_array($code, ['CGK', 'SUB', 'DPS', 'KNO', 'UPG', 'BPN', 'BTH', 'HLP', 'LOP', 'MDC', 'PDG', 'PKU', 'PLM', 'SOC', 'SRG', 'YIA', 'AMQ', 'KOE'], true)) {
+            if ($mTot > 0 || $wCls > 0 || $dCls > 0 || $configuredStationCodes->contains($code) || in_array($code, ['CGK', 'SUB', 'DPS', 'KNO', 'UPG', 'BPN', 'BTH', 'HLP', 'LOP', 'MDC', 'PDG', 'PKU', 'PLM', 'SOC', 'SRG', 'YIA', 'AMQ', 'KOE', 'DMK', 'KUL', 'SZB', 'PNK', 'BDJ', 'CBN'], true)) {
                 $stationRows[$code] = [
                     'station' => $code,
                     'name' => $stationNameMap[$code] ?? '',
-                    'area' => $stationAreaMap[$code] ?? 'Out Sta B',
+                    'korhub' => $korhubLabel,
+                    'area' => $korhubLabel,
                     'daily_closed' => $dCls,
                     'weekly_closed' => $wCls,
                     'monthly_closed' => $mCls,
@@ -228,7 +276,15 @@ class Pivot extends Component
                 ];
             }
         }
-        uasort($stationRows, fn ($a, $b) => $b['monthly_closed'] <=> $a['monthly_closed'] ?: strcmp($a['station'], $b['station']));
+
+        foreach ($korhubRows as &$khItem) {
+            $khItem['rate'] = $khItem['monthly_total'] > 0
+                ? round(($khItem['monthly_closed'] / $khItem['monthly_total']) * 100, 1)
+                : 0.0;
+        }
+        unset($khItem);
+
+        uasort($stationRows, fn ($a, $b) => $b['monthly_closed'] <=> $a['monthly_closed'] ?: strcmp($a['korhub'], $b['korhub']) ?: strcmp($a['station'], $b['station']));
 
         // 5. AOC Breakdown (Strictly 4 Core Airlines: JT, ID, IU, IW)
         $coreOps = [
@@ -313,10 +369,11 @@ class Pivot extends Component
             'monthlyOpen' => $monthlyOpen,
             'monthlyRate' => $monthlyRate,
             'stationRows' => $stationRows,
+            'korhubRows' => $korhubRows,
             'aocRows' => $aocRows,
             'categoriesMap' => $categoriesMap,
             'availableStations' => $userStations !== null ? $allStations->whereIn('station_code', $userStations)->values() : $allStations,
-            'areas' => $userStations === null ? array_keys(RoleHelper::KORHUB_STATIONS) : CbmStation::korhubsForUser($user),
+            'areas' => $userStations === null ? array_keys($korhubTerritorialMap) : array_values(array_diff(CbmStation::korhubsForUser($user), [RoleHelper::KORHUB_PAINTING])),
             'userStations' => $userStations,
         ])->layout('components.layouts.app', ['title' => 'CML Closed Summary']);
     }

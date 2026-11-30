@@ -10,12 +10,21 @@ class Index extends Component
 {
     use WithPagination;
 
+    public ?array $chainStatus = null;
+
+    public function verifyLedger(): void
+    {
+        $this->chainStatus = AuditLog::verifyChain();
+    }
+
     public function render()
     {
-        $logs = AuditLog::with('user')->orderBy('created_at', 'desc')->paginate(15);
+        $logs = AuditLog::with('user')->orderBy('created_at', 'desc')->paginate(1000);
+        $chainStatus = $this->chainStatus ?? AuditLog::verifyChain();
 
         return view('livewire.audit-trail.index', [
             'logs' => $logs,
+            'chainStatus' => $chainStatus,
         ])->layout('components.layouts.app', ['title' => 'Audit Trail']);
     }
 }

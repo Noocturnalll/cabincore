@@ -101,14 +101,14 @@ class AuthenticationTest extends TestCase
 
         Livewire::actingAs($user)
             ->test(ForcePasswordReset::class)
-            ->set('password', 'new-secure-password')
-            ->set('password_confirmation', 'new-secure-password')
+            ->set('password', 'NewSecurePass123')
+            ->set('password_confirmation', 'NewSecurePass123')
             ->call('updatePassword')
             ->assertRedirect(route('dashboard'));
 
         $user->refresh();
         $this->assertFalse((bool) $user->is_default_password);
-        $this->assertTrue(Hash::check('new-secure-password', $user->password));
+        $this->assertTrue(Hash::check('NewSecurePass123', $user->password));
     }
 
     public function test_user_cannot_reuse_default_password_on_forced_reset(): void

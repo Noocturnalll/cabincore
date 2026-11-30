@@ -147,6 +147,11 @@ class NsrdiExport implements Export, FromCollection, WithHeadings, WithMultipleS
                 'aoc' => $item->aoc,
                 'type' => $item->type,
                 'plan_station' => $item->plan_station ?: ($item->act_station ?: 'N/A'),
+                'korhub' => \App\Livewire\Modules\Painting\DailyReport::resolveOperationalKorhub(
+                    (string) ($item->act_station ?: ($item->plan_station ?: '')),
+                    strtoupper((string) $item->category) === 'PAINTING'
+                ),
+                'action_taken' => $item->action_taken ?: ($item->remarks ?: ($item->hold_remarks ?: '')),
                 'remarks' => $item->remarks,
                 'status' => $item->status,
                 'close_date' => $item->close_date,
@@ -174,6 +179,8 @@ class NsrdiExport implements Export, FromCollection, WithHeadings, WithMultipleS
             'AOC',
             'TYPE',
             'PLAN STA',
+            'KORHUB',
+            'ACTION TAKEN',
             'REMARKS',
             'STATUS',
             'CLOSE DATE',

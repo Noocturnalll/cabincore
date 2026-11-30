@@ -209,9 +209,4 @@
         @endforelse
     </div>
 
-    @if($notifications->hasPages())
-        <div style="margin-top: 2rem;">
-            {{ $notifications->links() }}
-        </div>
-    @endif
 </div>

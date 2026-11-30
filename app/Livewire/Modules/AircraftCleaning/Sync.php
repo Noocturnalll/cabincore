@@ -12,11 +12,15 @@ class Sync extends Component
 
     public function mount(): void
     {
-        $this->sheetUrl = SyncSetting::for(SyncSetting::Cleaning)->sheetUrl() ?? '';
+        $this->sheetUrl = SyncSetting::canOverrideSheet()
+            ? (SyncSetting::for(SyncSetting::Cleaning)->sheetUrl() ?? '')
+            : '';
     }
 
     public function syncNow()
     {
+        SyncSetting::authorizeSheetOverride();
+
         $this->validate([
             'sheetUrl' => 'required|string',
         ]);

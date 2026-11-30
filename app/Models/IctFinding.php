@@ -32,6 +32,7 @@ class IctFinding extends Model
         'inspector_name',
         'inspector_id',
         'area_dept',
+        'part_category',
         'responsible_dept',
         'scope',
         'due_date',

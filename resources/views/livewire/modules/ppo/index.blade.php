@@ -126,6 +126,9 @@
                 <span class="wf-tab-count">{{ $weeklyStats['total_week'] }}</span>
             @endif
         </button>
+        <button type="button" role="tab" wire:click="setTab('meeting')" class="wf-tab {{ $activeTab === 'meeting' ? 'on' : '' }}">
+            Recap Meeting (Plan &amp; Actual + Capacity)
+        </button>
         <button type="button" role="tab" wire:click="setTab('quarterly')" class="wf-tab {{ $activeTab === 'quarterly' ? 'on' : '' }}">
             Quarterly Capacity &amp; Performance
         </button>
@@ -133,6 +136,11 @@
             PPO History Log
         </button>
     </div>
+
+    @if($activeTab === 'meeting')
+        @include('livewire.modules.partials.ppo-plan-actual-tables', ['recap' => $meetingRecap, 'showWeekControls' => true])
+        @include('livewire.modules.partials.painting-capacity-table', ['matrix' => $paintingCapacityMatrix, 'showWeekControls' => false])
+    @endif
 
     {{-- ========================================================== --}}
     {{-- TAB 1: WEEKLY SCHEDULE BOARD (DRAG & DROP)                 --}}
@@ -242,7 +250,7 @@
                     $staModel = $activeStationsMap->get($sta);
                     $staName = $staModel?->station_name ?? ($sta === 'CGK' ? 'Jakarta (Soekarno-Hatta & Hangar)' : 'Surabaya (Juanda Painting Base)');
                     $staHangar = $staModel?->hangar_facility ?: 'Painting Bay';
-                    $staPic = $staModel?->pic_lead_name ?? ($sta === 'CGK' ? 'Budi Santoso' : 'Ahmad Fikri');
+                    $staPic = $staModel?->pic_lead_name ?: 'Belum ditentukan';
                 @endphp
                 <div class="cbm-card" style="padding: 1.1rem;">
                     {{-- Station Row Title --}}
@@ -397,10 +405,9 @@
                     <input type="text" wire:model.live.debounce.300ms="poolSearch" placeholder="Cari PK-..." class="cbm-input-control" style="width: 170px; font-size: 0.78rem;">
                     <select wire:model.live="poolAocFilter" class="cbm-select-control" style="font-size: 0.78rem;">
                         <option value="">All AOC</option>
-                        <option value="BATIK AIR">BATIK AIR</option>
-                        <option value="SUPER AIR JET">SUPER AIR JET</option>
-                        <option value="LION AIR">LION AIR</option>
-                        <option value="WINGS AIR">WINGS AIR</option>
+                        @foreach(\App\Models\Aoc::activeUpperNames() as $aocUpper)
+                            <option value="{{ $aocUpper }}">{{ $aocUpper }}</option>
+                        @endforeach
                     </select>
                 </div>
             </div>
@@ -452,8 +459,9 @@
                 <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
                     <span style="font-size: 0.75rem; font-weight: 700; color: var(--cbm-text-muted); text-transform: uppercase;">Periode:</span>
                     <select wire:model.live="quarterYear" class="cbm-select-control" style="font-size: 0.82rem;">
-                        <option value="2026">2026</option>
-                        <option value="2025">2025</option>
+                        @for($y = now()->year + 1; $y >= now()->year - 3; $y--)
+                            <option value="{{ $y }}">{{ $y }}</option>
+                        @endfor
                     </select>
 
                     <select wire:model.live="quarter" class="cbm-select-control" style="font-size: 0.82rem;">
@@ -881,7 +889,7 @@
                             </div>
                             <div>
                                 <label class="cbm-form-label">PIC / Lead</label>
-                                <input type="text" wire:model="m_technician" placeholder="Budi Santoso" class="cbm-form-input">
+                                <input type="text" wire:model="m_technician" placeholder="Nama PIC / Lead Painting" class="cbm-form-input">
                             </div>
                             <div>
                                 <label class="cbm-form-label">Manpower</label>

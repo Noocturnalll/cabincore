@@ -84,7 +84,7 @@ class Employees extends Component
     public string $sortBy = 'attention'; // attention, name, nik, station
 
     #[Url]
-    public int $perPage = 15;
+    public int $perPage = 1000;
 
     // Edit / Create Modal
     public bool $isOpen = false;
@@ -291,7 +291,7 @@ class Employees extends Component
     public function updatedPerPage(): void
     {
         $perPage = (int) $this->perPage;
-        $this->perPage = in_array($perPage, [15, 25, 50, 100], true) ? $perPage : 15;
+        $this->perPage = in_array($perPage, [15, 25, 50, 100, 1000], true) ? $perPage : 1000;
         $this->resetPage();
     }
 
@@ -2646,7 +2646,7 @@ class Employees extends Component
             }),
         })->values();
 
-        $perPage = in_array($this->perPage, [15, 25, 50, 100], true) ? $this->perPage : 15;
+        $perPage = in_array($this->perPage, [15, 25, 50, 100, 1000], true) ? $this->perPage : 1000;
         $page = max(1, (int) $this->getPage());
         $paged = new LengthAwarePaginator(
             $sorted->forPage($page, $perPage)->values(),

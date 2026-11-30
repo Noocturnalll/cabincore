@@ -39,16 +39,19 @@ return [
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
         'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
         'chat_id' => env('TELEGRAM_CHAT_ID'),
+        'allowed_chat_ids' => env('TELEGRAM_ALLOWED_CHAT_IDS', ''),
     ],
 
     'sheets_sync' => [
         'token' => env('SHEETS_SYNC_TOKEN'),
+        'service_account_email' => env('GOOGLE_SERVICE_ACCOUNT_EMAIL'),
     ],
 
     'whatsapp' => [
         'url' => env('WHATSAPP_SERVICE_URL', 'http://127.0.0.1:3001/send-message'),
         'report_group' => env('WHATSAPP_REPORT_GROUP', '081234567890'),
         'webhook_secret' => env('WHATSAPP_WEBHOOK_SECRET'),
+        'service_secret' => env('WHATSAPP_SERVICE_SECRET'),
         'reply_evidence_ack' => env('WHATSAPP_REPLY_EVIDENCE_ACK', true),
     ],
 

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Master;
 
+use App\Helpers\RoleHelper;
 use App\Models\MasterEntry;
 use App\Services\Master\MasterSettings;
 use Illuminate\Validation\Rule;
@@ -9,8 +10,8 @@ use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
- * One page for every list in config/master.php. Reading needs master.<type>.view, changing needs master.<type>.manage,
- * so each role only gets the lists it is meant to see or edit.
+ * One page for every lookup list in config/master.php with a quick category switcher
+ * so admins can manage all dropdown lists without leaving Master Data.
  */
 class Entries extends Component
 {
@@ -38,7 +39,7 @@ class Entries extends Component
     public function mount(string $type): void
     {
         abort_unless(array_key_exists($type, config('master.types')), 404);
-        abort_unless(auth()->user()?->can("master.$type.view"), 403);
+        abort_unless($this->canView($type), 403);
 
         $this->type = $type;
     }
@@ -46,7 +47,7 @@ class Entries extends Component
     public function hydrate(): void
     {
         abort_unless(array_key_exists($this->type, config('master.types')), 404);
-        abort_unless(auth()->user()?->can("master.{$this->type}.view"), 403);
+        abort_unless($this->canView($this->type), 403);
     }
 
     private function def(): array
@@ -54,9 +55,26 @@ class Entries extends Component
         return config("master.types.{$this->type}");
     }
 
+    private function canView(string $type): bool
+    {
+        $user = auth()->user();
+
+        return (bool) $user && (
+            $user->can("master.$type.view")
+            || $user->can('master.system.view')
+            || $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY])
+        );
+    }
+
     private function canManage(): bool
     {
-        return (bool) auth()->user()?->can("master.{$this->type}.manage");
+        $user = auth()->user();
+
+        return (bool) $user && (
+            $user->can("master.{$this->type}.manage")
+            || $user->can('master.system.manage')
+            || $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY])
+        );
     }
 
     public function create(): void
@@ -164,10 +182,16 @@ class Entries extends Component
             ->when($this->search !== '', fn ($q) => $q->where(fn ($w) => $w->where('code', 'like', "%{$this->search}%")->orWhere('label', 'like', "%{$this->search}%")))
             ->orderBy('sort_order')->orderBy('code')->get();
 
+        $allTypes = collect(config('master.types'))
+            ->filter(fn ($d, $t) => $this->canView($t))
+            ->all();
+
         return view('livewire.master.entries', [
             'def' => $this->def(),
             'entries' => $entries,
             'canManage' => $this->canManage(),
+            'allTypes' => $allTypes,
+            'groups' => (array) config('master.groups', []),
         ])->layout('components.layouts.app', ['title' => $this->def()['label']]);
     }
 }

@@ -256,11 +256,10 @@
                     <label style="font-size:.7rem; color:var(--cbm-text-muted); display:block; margin-bottom:.2rem;">Periode Bulan</label>
                     <select wire:model.live="monthFilter" style="width:100%; font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);">
                         <option value="">All Months</option>
-                        <option value="2026-10">Oktober 2026 (Berjalan)</option>
-                        <option value="2026-09">September 2026</option>
-                        <option value="2026-08">Agustus 2026</option>
-                        <option value="2026-07">Juli 2026</option>
-                        <option value="2026-06">Juni 2026</option>
+                        @for($mOffset = 0; $mOffset < 18; $mOffset++)
+                            @php $mDt = now()->startOfMonth()->subMonths($mOffset); @endphp
+                            <option value="{{ $mDt->format('Y-m') }}">{{ $mDt->translatedFormat('F Y') }}{{ $mOffset === 0 ? ' (Berjalan)' : '' }}</option>
+                        @endfor
                     </select>
                 </div>
                 <div>

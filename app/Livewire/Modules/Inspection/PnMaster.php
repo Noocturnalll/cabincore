@@ -446,7 +446,7 @@ class PnMaster extends Component
             $query->where('catalog_source', 'like', '%'.$this->catalogFilter.'%');
         }
 
-        $records = $query->orderBy('part_number')->paginate(20);
+        $records = $query->orderBy('part_number')->paginate(1000);
 
         $stats = [
             'total' => PnMasterModel::count(),

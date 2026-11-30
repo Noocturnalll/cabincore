@@ -23,6 +23,7 @@
         "power-components/livewire-powergrid": "*",
         "pusher/pusher-php-server": "^7.3",
         "sentry/sentry-laravel": "*",
+        "smalot/pdfparser": "*",
         "spatie/laravel-activitylog": "^4.12",
         "spatie/laravel-data": "*",
         "spatie/laravel-permission": "^8.3",
@@ -96,7 +97,7 @@
         }
     },
     "config": {
-        "optimize-autoloader": true,
+        "optimize-autoloader": false,
         "preferred-install": "dist",
         "sort-packages": true,
         "allow-plugins": {

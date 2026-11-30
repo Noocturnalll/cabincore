@@ -241,7 +241,12 @@
             </div>
         @endif
         @elseif($division === 'aiec')
-        {{-- AIEC Capability & Capacity Table --}}
+        {{-- Gambar 3: DCIE REPORT <DATE> --}}
+        <div style="padding: 1rem 1.25rem 0;">
+            @include('livewire.modules.partials.dcie-report-table', ['dcie' => $dcieReport, 'allowRemarkEdit' => true])
+        </div>
+
+        {{-- AIEC Capability & Capacity Detail Table --}}
         <div class="mod-table-wrap" style="margin-top:1rem;">
             <table class="mod-table capacity-table">
                 <thead>
@@ -302,54 +307,20 @@
             </table>
         </div>
         @else
-        {{-- Painting Capacity & Target Table --}}
-        <div class="mod-table-wrap" style="margin-top:1rem;">
-            <table class="mod-table capacity-table">
-                <thead>
-                    <tr>
-                        <th style="width: 50px;">NO</th>
-                        <th>STATION</th>
-                        <th>LOCATION NAME</th>
-                        <th>HANGAR / LINE CAPACITY</th>
-                        <th>AWAY (ROSTER)</th>
-                        <th>NSRDI PAINTING CLOSED</th>
-                        <th>TARGET STATUS</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @php $pNo = 1; @endphp
-                    @forelse($paintingStations as $ps)
-                        @php
-                            $realP = $paintingLogs[$ps['code']] ?? 0;
-                            $dedPaint = $rosterDeductions[$ps['code']] ?? ['training' => 0, 'spd' => 0, 'assessment' => 0, 'cuti' => 0, 'sakit' => 0, 'total_away' => 0];
-                            $awayPaint = (int) $dedPaint['total_away'];
-                            $awayTipPaint = "TR: {$dedPaint['training']}, SPD: {$dedPaint['spd']}, ASM: {$dedPaint['assessment']}, Leave: {$dedPaint['cuti']}, Sick: {$dedPaint['sakit']}";
-                        @endphp
-                        <tr wire:key="paint-cap-{{ $ps['code'] }}">
-                            <td>{{ $pNo++ }}</td>
-                            <td class="sta" style="font-weight: 800; color: #fbbf24;">{{ $ps['code'] }}</td>
-                            <td style="text-align: left; font-weight: 600;">{{ $ps['name'] }}</td>
-                            <td style="text-align: left;">{{ $ps['cap'] }}</td>
-                            <td title="{{ $awayTipPaint }}" style="color:{{ $awayPaint > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};font-weight:{{ $awayPaint > 0 ? '800' : '400' }};">
-                                {{ $awayPaint > 0 ? '-'.$awayPaint : '-' }}
-                            </td>
-                            <td style="font-weight: 800; font-size: 1rem; color: #fbbf24;">{{ $realP }} {{ $realP === 1 ? 'job' : 'jobs' }} closed</td>
-                            <td>
-                                @if($realP >= $ps['target'])
-                                    <span class="mod-badge-closed" style="background: rgba(16, 185, 129, 0.2); color: #34d399;"><span class="mod-badge-dot"></span>Target Reached ({{ $realP }}/{{ $ps['target'] }})</span>
-                                @elseif($realP > 0)
-                                    <span class="mod-badge-progress" style="background: rgba(245, 158, 11, 0.2); color: #fbbf24;"><span class="mod-badge-dot"></span>In Progress ({{ $realP }}/{{ $ps['target'] }})</span>
-                                @else
-                                    <span style="color: var(--cbm-text-muted); font-size: 0.8rem;">Standby / No Jobs</span>
-                                @endif
-                            </td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="7" class="mod-subtitle" style="padding:1.25rem;">No Painting stations match this filter.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+        {{-- Gambar 1: PAINTING CAPACITY (STA x AOC x QTY x 7 Hari) + Gambar 2: PLAN & ACTUAL PPO --}}
+        <div style="padding: 1rem 1.25rem 0;">
+            @include('livewire.modules.partials.painting-capacity-table', ['matrix' => $paintingMatrix, 'showWeekControls' => true])
+            @include('livewire.modules.partials.ppo-plan-actual-tables', ['recap' => $ppoMeetingRecap, 'showWeekControls' => false])
         </div>
         @endif
     </div>
+
+    {{-- Modal Edit Remarks Harian DCIE --}}
+    <x-master.modal :show="$showDcieRemarkModal" title="Edit Remarks DCIE ({{ $dcieRemarkStation }})" subtitle="Kosongkan jika ingin kembali memakai status otomatis (ACHIEVED / NOT ACHIEVED)." submit="saveDcieRemark" close="closeDcieRemarkModal" max-width="28rem">
+        <div class="cbm-form-group" style="margin-bottom:0;">
+            <label class="cbm-form-label" for="cap-dcie-rem">Remarks {{ $dcieRemarkStation }} ({{ $day->format('d M Y') }})</label>
+            <input id="cap-dcie-rem" type="text" wire:model="dcieRemarkText" class="cbm-form-input" placeholder="Contoh: NOT ACHIEVED, A/C OPEN DCE NILL RON RC">
+            @error('dcieRemarkText') <span class="mod-field-error">{{ $message }}</span> @enderror
+        </div>
+    </x-master.modal>
 </div>

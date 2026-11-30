@@ -27,6 +27,8 @@ class Airports extends Component
 
     public $kota;
 
+    public int $timezone_offset = 7;
+
     public $status = 'Aktif';
 
     public $isEditMode = false;
@@ -60,6 +62,7 @@ class Airports extends Component
         $this->kode = $airport->kode;
         $this->nama = $airport->nama;
         $this->kota = $airport->kota;
+        $this->timezone_offset = (int) ($airport->timezone_offset ?? 7);
         $this->status = $airport->status;
 
         $this->isOpen = true;
@@ -72,6 +75,7 @@ class Airports extends Component
             'kode' => ['required', 'string', 'max:10', Rule::unique('airports', 'kode')->ignore($this->airport_id)],
             'nama' => ['required', 'string', 'max:100'],
             'kota' => ['required', 'string', 'max:100'],
+            'timezone_offset' => ['required', 'integer', Rule::in([7, 8, 9])],
             'status' => ['required', Rule::in(self::STATUSES)],
         ];
     }
@@ -111,7 +115,8 @@ class Airports extends Component
         $this->kode = strtoupper(trim((string) $this->kode));
         $this->validate();
 
-        Airport::create($this->only(['kode', 'nama', 'kota', 'status']));
+        Airport::create($this->only(['kode', 'nama', 'kota', 'timezone_offset', 'status']));
+        Airport::flushCache();
 
         $this->close();
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Bandara berhasil ditambahkan.']);
@@ -131,7 +136,8 @@ class Airports extends Component
             return;
         }
 
-        $airport->update($this->only(['kode', 'nama', 'kota', 'status']));
+        $airport->update($this->only(['kode', 'nama', 'kota', 'timezone_offset', 'status']));
+        Airport::flushCache();
 
         $this->close();
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Bandara berhasil diperbarui.']);
@@ -148,6 +154,7 @@ class Airports extends Component
         }
 
         $airport->delete();
+        Airport::flushCache();
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Bandara berhasil dihapus.']);
     }
 
@@ -163,6 +170,7 @@ class Airports extends Component
         $this->kode = '';
         $this->nama = '';
         $this->kota = '';
+        $this->timezone_offset = 7;
         $this->status = 'Aktif';
         $this->resetValidation();
     }
@@ -176,7 +184,7 @@ class Airports extends Component
                 ->orWhere('kota', 'like', '%'.$this->search.'%')))
             ->when($this->statusFilter !== '', fn ($q) => $q->where('status', $this->statusFilter))
             ->orderBy('kode')
-            ->paginate(15);
+            ->paginate(1000);
 
         return view('livewire.master.airports', [
             'airports' => $airports,

@@ -1,12 +1,17 @@
 @php
     $isSuccess = $syncSetting->last_status === 'success';
+    $canSeeSheetSource = \App\Models\SyncSetting::canOverrideSheet();
 @endphp
 
 <div style="margin-top: 1rem; padding: 0.75rem 1rem; border-radius: 0.5rem; border: 1px solid var(--cbm-border); text-align: left; font-size: 0.75rem; line-height: 1.6; color: var(--cbm-text-muted);">
     <div>
         <strong style="color: var(--cbm-text);">Sheet aktif:</strong>
         @if ($syncSetting->spreadsheet_id)
-            <a href="{{ $syncSetting->sheetUrl() }}" target="_blank" rel="noopener" style="color: var(--cbm-blue); word-break: break-all;">{{ $syncSetting->spreadsheet_id }}</a>
+            @if ($canSeeSheetSource)
+                <a href="{{ $syncSetting->sheetUrl() }}" target="_blank" rel="noopener" style="color: var(--cbm-blue); word-break: break-all;">{{ $syncSetting->spreadsheet_id }}</a>
+            @else
+                <span>Terkonfigurasi</span>
+            @endif
         @else
             <span>belum diatur</span>
         @endif

@@ -108,6 +108,18 @@
         </div>
     </div>
 
+    {{-- Gambar 3: DCIE REPORT <TANGGAL> (Tampilan Meeting AIEC) --}}
+    @include('livewire.modules.partials.dcie-report-table', ['dcie' => $dcieReport, 'allowRemarkEdit' => true])
+
+    {{-- Modal Edit Remarks Harian DCIE --}}
+    <x-master.modal :show="$showDcieRemarkModal" title="Edit Remarks DCIE ({{ $dcieRemarkStation }})" subtitle="Kosongkan untuk kembali memakai keterangan otomatis." submit="saveDcieRemark" close="closeDcieRemarkModal" max-width="28rem">
+        <div class="cbm-form-group" style="margin-bottom:0;">
+            <label class="cbm-form-label" for="aiec-dcie-rem">Remarks {{ $dcieRemarkStation }} ({{ $date }})</label>
+            <input id="aiec-dcie-rem" type="text" wire:model="dcieRemarkText" class="cbm-form-input" placeholder="Contoh: NOT ACHIEVED, A/C OPEN DCE NILL RON RC">
+            @error('dcieRemarkText') <span class="mod-field-error">{{ $message }}</span> @enderror
+        </div>
+    </x-master.modal>
+
     {{-- Tabel Kapasitas Harian Station RON --}}
     <div class="mod-card" style="margin-bottom: 1.5rem;">
         <div class="mod-card-header">

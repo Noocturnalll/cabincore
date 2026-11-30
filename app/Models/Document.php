@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Master\MasterSettings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -31,9 +32,27 @@ class Document extends Model
         'file_extension',
     ];
 
+    /** @return array<string, string> */
+    public static function categoriesMap(): array
+    {
+        $entries = app(MasterSettings::class)->entries('document_category');
+        if ($entries === []) {
+            return self::CATEGORIES;
+        }
+
+        $map = [];
+        foreach ($entries as $code => $row) {
+            $map[strtolower($code)] = (string) $row['label'];
+        }
+
+        return $map !== [] ? $map : self::CATEGORIES;
+    }
+
     public function categoryLabel(): string
     {
-        return self::CATEGORIES[$this->category] ?? ucfirst((string) $this->category);
+        $map = self::categoriesMap();
+
+        return $map[strtolower((string) $this->category)] ?? self::CATEGORIES[$this->category] ?? ucfirst((string) $this->category);
     }
 
     public function fileExists(): bool

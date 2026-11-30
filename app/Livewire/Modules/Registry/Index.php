@@ -42,7 +42,7 @@ class Index extends Component
     public bool $onlyDue = false;
 
     #[Url(as: 'pp')]
-    public int $perPage = 15;
+    public int $perPage = 1000;
 
     public bool $isOpen = false;
 
@@ -72,8 +72,8 @@ class Index extends Component
         abort_unless(auth()->user()?->can("registry.$module.view"), 403);
 
         $this->module = $module;
-        if (! in_array($this->perPage, [15, 25, 50, 100], true)) {
-            $this->perPage = 15;
+        if (! in_array($this->perPage, [15, 25, 50, 100, 1000], true)) {
+            $this->perPage = 1000;
         }
     }
 
@@ -127,8 +127,8 @@ class Index extends Component
 
     public function updatedPerPage(): void
     {
-        if (! in_array($this->perPage, [15, 25, 50, 100], true)) {
-            $this->perPage = 15;
+        if (! in_array($this->perPage, [15, 25, 50, 100, 1000], true)) {
+            $this->perPage = 1000;
         }
         $this->resetPage();
     }
@@ -212,11 +212,20 @@ class Index extends Component
         abort_unless($this->module === 'form', 404);
         $record = $this->scoped()->findOrFail($id);
         $path = (string) ($record->data['file_path'] ?? '');
-        abort_if($path === '' || ! Storage::disk('public')->exists($path), 404, 'Attached form file not found.');
+        abort_if(
+            $path === ''
+            || ! str_starts_with($path, 'registry-forms/')
+            || str_contains($path, '..')
+            || ! Storage::disk('public')->exists($path),
+            404,
+            'Attached form file not found.'
+        );
 
-        $downloadName = (string) ($record->data['file_name'] ?? basename($path));
+        $downloadName = basename((string) ($record->data['file_name'] ?? basename($path)));
 
-        return Storage::disk('public')->download($path, $downloadName);
+        return Storage::disk('public')->download($path, $downloadName, [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     private function rules_(): array
@@ -236,7 +245,13 @@ class Index extends Component
         }
 
         if ($this->module === 'form') {
-            $rules['attachmentFile'] = ['nullable', 'file', 'mimes:pdf,doc,docx,xls,xlsx,csv,ppt,pptx,png,jpg,jpeg', 'max:10240'];
+            $rules['attachmentFile'] = [
+                'nullable',
+                'file',
+                'mimes:pdf,doc,docx,xls,xlsx,csv,ppt,pptx,png,jpg,jpeg',
+                'extensions:pdf,doc,docx,xls,xlsx,csv,ppt,pptx,png,jpg,jpeg',
+                'max:10240',
+            ];
         }
 
         return $rules;

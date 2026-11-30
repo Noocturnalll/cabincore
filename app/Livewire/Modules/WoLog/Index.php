@@ -13,6 +13,7 @@ use App\Models\JobCategory;
 use App\Models\WoLog;
 use App\Notifications\SystemNotification;
 use App\Services\Auth\RbacTierService;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -38,6 +39,7 @@ class Index extends Component
 
     public bool $isCategoryModalOpen = false;
 
+    #[Locked]
     public ?int $editingCategoryLogId = null;
 
     public string $editingWoCategory = '';
@@ -58,6 +60,7 @@ class Index extends Component
     public function openCategoryModal(int $logId): void
     {
         $log = WoLog::findOrFail($logId);
+        $this->authorizeLogMutation($log);
         $this->editingCategoryLogId = $log->id;
         $this->editingWoCategory = (string) ($log->wo_category ?? '');
         $this->customWoCategory = '';
@@ -83,6 +86,7 @@ class Index extends Component
         $value = trim($this->customWoCategory !== '' ? $this->customWoCategory : $this->editingWoCategory);
 
         $log = WoLog::findOrFail($this->editingCategoryLogId);
+        $this->authorizeLogMutation($log);
         $log->update([
             'wo_category' => $value !== '' ? strtoupper($value) : null,
         ]);
@@ -97,6 +101,7 @@ class Index extends Component
 
         $value = trim($category);
         $log = WoLog::findOrFail($logId);
+        $this->authorizeLogMutation($log);
         $log->update([
             'wo_category' => $value !== '' ? strtoupper($value) : null,
         ]);

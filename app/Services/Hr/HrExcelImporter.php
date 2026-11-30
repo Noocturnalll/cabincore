@@ -5,6 +5,7 @@ namespace App\Services\Hr;
 use App\Models\Division;
 use App\Models\Employee;
 use App\Models\RegistryRecord;
+use App\Services\Master\MasterSettings;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -392,7 +393,8 @@ class HrExcelImporter
             return '';
         }
 
-        $codes = config('hr.pasban_codes');
+        $codes = app(MasterSettings::class)->codes('pas_area_code', (array) config('hr.pasban_codes', []));
+        usort($codes, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
         $found = [];
         $i = 0;
         while ($i < strlen($text)) {

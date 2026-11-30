@@ -63,7 +63,7 @@ class Index extends Component
                 });
             });
 
-        $notifications = $query->paginate(12);
+        $notifications = $query->paginate(1000);
         $unreadCount = auth()->user()->unreadNotifications()->count();
 
         $urlResolver = static function (array $data): ?string {

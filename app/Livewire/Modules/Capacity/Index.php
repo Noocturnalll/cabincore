@@ -7,11 +7,13 @@ use App\Models\AircraftCleaning;
 use App\Models\CapacityReport;
 use App\Models\CapacityStation;
 use App\Models\CapacityTarget;
+use App\Models\DcieDailyRemark;
 use App\Models\NsrdiLog;
 use App\Models\RosterEntry;
 use App\Models\RosterScheduleRequest;
 use App\Services\Aiec\StationCapabilityService;
 use App\Services\Audit\AocResolver;
+use App\Services\Reports\CapacityMeetingRecapService;
 use App\Support\TaskStation;
 use Carbon\Carbon;
 use Livewire\Attributes\Url;
@@ -28,6 +30,15 @@ class Index extends Component
     #[Url(as: 'sta')]
     public string $stationFilter = '';
 
+    public string $paintingWeekStart = '';
+
+    // DCIE Daily Remark Modal
+    public bool $showDcieRemarkModal = false;
+
+    public string $dcieRemarkStation = '';
+
+    public string $dcieRemarkText = '';
+
     public function setDivision(string $division): void
     {
         $this->division = in_array($division, ['cbm', 'aiec', 'painting'], true) ? $division : 'cbm';
@@ -37,6 +48,50 @@ class Index extends Component
     {
         // Same "active date" rule as the dashboard: the day rolls over at 18:00
         $this->activeDate = (now()->hour >= 18 ? now() : now()->subDay())->format('Y-m-d');
+        $this->paintingWeekStart = Carbon::parse($this->activeDate)->subDays(5)->format('Y-m-d');
+    }
+
+    public function shiftPaintingWeek(int $days): void
+    {
+        $this->paintingWeekStart = Carbon::parse($this->paintingWeekStart ?: $this->activeDate)->addDays($days)->format('Y-m-d');
+    }
+
+    public function openDcieRemarkModal(string $station, string $currentRemarks = ''): void
+    {
+        $this->dcieRemarkStation = strtoupper(trim($station));
+        $this->dcieRemarkText = $currentRemarks === '-' ? '' : $currentRemarks;
+        $this->showDcieRemarkModal = true;
+    }
+
+    public function saveDcieRemark(): void
+    {
+        $this->validate([
+            'dcieRemarkStation' => ['required', 'string', 'max:10'],
+            'dcieRemarkText' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $dateStr = $this->date()->toDateString();
+        $text = trim($this->dcieRemarkText);
+
+        if ($text === '') {
+            DcieDailyRemark::whereDate('work_date', $dateStr)
+                ->where('station', $this->dcieRemarkStation)
+                ->delete();
+        } else {
+            DcieDailyRemark::updateOrCreate(
+                ['work_date' => $dateStr, 'station' => $this->dcieRemarkStation],
+                ['remarks' => $text, 'updated_by' => auth()->id()]
+            );
+        }
+
+        $this->showDcieRemarkModal = false;
+        $this->dispatch('notify', ['icon' => 'success', 'message' => "Remarks DCIE {$this->dcieRemarkStation} berhasil disimpan."]);
+    }
+
+    public function closeDcieRemarkModal(): void
+    {
+        $this->showDcieRemarkModal = false;
+        $this->resetValidation();
     }
 
     public function shiftDay(int $days): void
@@ -337,6 +392,11 @@ class Index extends Component
         $allStationCodes = array_values(array_unique(array_filter(array_merge($allStationCodes, array_keys($rosterDeductions)))));
         sort($allStationCodes);
 
+        $recapService = app(CapacityMeetingRecapService::class);
+        $weekStart = $this->paintingWeekStart !== ''
+            ? Carbon::parse($this->paintingWeekStart)->startOfDay()
+            : $dayCarbon->copy()->subDays(5)->startOfDay();
+
         return [
             'division' => $this->division,
             'stationFilter' => $this->stationFilter,
@@ -353,6 +413,9 @@ class Index extends Component
             'aiecDone' => $aiecDone,
             'paintingStations' => $paintingStations,
             'paintingLogs' => $paintingLogs,
+            'paintingMatrix' => $recapService->paintingCapacityMatrix($weekStart, $staFilter !== '' ? $staFilter : null),
+            'ppoMeetingRecap' => $recapService->ppoWeeklyMeetingRecap($weekStart, $staFilter !== '' ? $staFilter : null),
+            'dcieReport' => $recapService->dcieDailyReport($dayCarbon, $staFilter !== '' ? $staFilter : null),
             'day' => $dayCarbon,
             'stationCount' => collect($capacityData)->flatten(1)->count(),
         ];

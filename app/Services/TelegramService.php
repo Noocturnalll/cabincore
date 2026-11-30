@@ -60,11 +60,12 @@ class TelegramService
                 }
             }
 
-            Log::error('Telegram API Error: '.$response->body());
+            Log::error('Telegram API Error (HTTP '.$response->status().')');
 
             return false;
         } catch (\Exception $e) {
-            Log::error('Telegram Connection Error: '.$e->getMessage());
+            $safeMessage = str_replace((string) $botToken, '[REDACTED]', $e->getMessage());
+            Log::error('Telegram Connection Error: '.$safeMessage);
 
             return false;
         }

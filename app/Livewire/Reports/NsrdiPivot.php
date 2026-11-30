@@ -157,7 +157,7 @@ class NsrdiPivot extends Component
             'tabs' => $tabs,
             'tab' => $tab,
             'isGeneral' => $isGeneral,
-            'korhubOptions' => RoleHelper::KORHUB_STATIONS,
+            'korhubOptions' => CbmStation::korhubStationMap(),
             'userKorhubs' => CbmStation::korhubsForUser($user),
             'aocNames' => Aoc::pluck('name', 'code'),
             'stationNames' => Airport::pluck('nama', 'kode'),

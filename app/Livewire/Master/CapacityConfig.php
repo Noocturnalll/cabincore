@@ -6,10 +6,14 @@ use App\Models\Airport;
 use App\Models\CapacityStation;
 use App\Models\CapacityTarget;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 class CapacityConfig extends Component
 {
+    #[Url(as: 'div')]
+    public string $divisionTab = 'cbm';
+
     public $activeTab = 'stations';
 
     public $stations;
@@ -57,7 +61,15 @@ class CapacityConfig extends Component
 
     public function mount()
     {
+        if (! in_array($this->divisionTab, ['cbm', 'painting', 'aiec'], true)) {
+            $this->divisionTab = 'cbm';
+        }
         $this->loadData();
+    }
+
+    public function setDivisionTab(string $div): void
+    {
+        $this->divisionTab = in_array($div, ['cbm', 'painting', 'aiec'], true) ? $div : 'cbm';
     }
 
     public function loadData()

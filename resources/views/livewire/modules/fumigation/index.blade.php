@@ -32,12 +32,9 @@
                 
                 <select wire:model.live="stationFilter" class="cbm-input-control" style="width:140px; font-size:.82rem; padding:.38rem .65rem;">
                     <option value="">Semua Station</option>
-                    <option value="CGK">CGK</option>
-                    <option value="SUB">SUB</option>
-                    <option value="DPS">DPS</option>
-                    <option value="UPG">UPG</option>
-                    <option value="KNO">KNO</option>
-                    <option value="BTH">BTH</option>
+                    @foreach($stations as $st)
+                        <option value="{{ $st->kode }}">{{ $st->kode }}</option>
+                    @endforeach
                 </select>
             </div>
             <div style="font-size:.8rem; font-weight:700; color:var(--cbm-text-muted);">
@@ -138,12 +135,9 @@
                         <div>
                             <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">Station *</label>
                             <select wire:model="station" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
-                                <option value="CGK">CGK (Jakarta)</option>
-                                <option value="SUB">SUB (Surabaya)</option>
-                                <option value="DPS">DPS (Denpasar)</option>
-                                <option value="UPG">UPG (Makassar)</option>
-                                <option value="KNO">KNO (Medan)</option>
-                                <option value="BTH">BTH (Batam)</option>
+                                @foreach($stations as $st)
+                                    <option value="{{ $st->kode }}">{{ $st->kode }}{{ $st->kota ? ' ('.$st->kota.')' : '' }}</option>
+                                @endforeach
                             </select>
                         </div>
                     </div>
@@ -151,7 +145,12 @@
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:.85rem; margin-bottom:.85rem;">
                         <div>
                             <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">Chemical / Obat</label>
-                            <input type="text" wire:model="chemical_used" placeholder="Permethrin 10%" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
+                            <input type="text" wire:model="chemical_used" list="fum-chemicals-list" placeholder="Permethrin 10%" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
+                            <datalist id="fum-chemicals-list">
+                                @foreach($chemicals as $chem)
+                                    <option value="{{ $chem }}"></option>
+                                @endforeach
+                            </datalist>
                         </div>
                         <div>
                             <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">Dosis / Jumlah</label>

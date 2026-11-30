@@ -150,7 +150,7 @@ class Aircraft extends Component
                 ->orWhere('tipe', 'like', '%'.$this->search.'%')
                 ->orWhere('maskapai', 'like', '%'.$this->search.'%')))
             ->orderBy('registration')
-            ->paginate(15);
+            ->paginate(1000);
 
         return view('livewire.master.aircraft', [
             'aircrafts' => $aircrafts,

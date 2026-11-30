@@ -140,7 +140,7 @@ class Index extends Component
                 ->whereIn('id', $latestIdsSubquery)
                 ->orderByDesc('date')
                 ->orderBy('aircraft_registration')
-                ->paginate(15);
+                ->paginate(1000);
         } else {
             // Full AIEC Daily Report Log of Healthy Cleanings
             $records = (clone $baseQuery)
@@ -158,7 +158,7 @@ class Index extends Component
                 ->when($this->dateFilter, fn ($q) => $q->whereDate('date', $this->dateFilter))
                 ->orderByDesc('date')
                 ->orderByDesc('id')
-                ->paginate(20);
+                ->paginate(1000);
         }
 
         $stats = [

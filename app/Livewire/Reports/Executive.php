@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Reports;
 
-use App\Helpers\RoleHelper;
 use App\Models\Airport;
 use App\Models\CbmStation;
 use App\Services\Kpi\NsrdiPivotService;
@@ -153,8 +152,9 @@ class Executive extends Component
                 $activeStations
             )));
 
-            if ($this->korhub !== '' && array_key_exists($this->korhub, RoleHelper::KORHUB_STATIONS)) {
-                $korhubStations = RoleHelper::KORHUB_STATIONS[$this->korhub];
+            $korhubMap = CbmStation::korhubStationMap();
+            if ($this->korhub !== '' && array_key_exists($this->korhub, $korhubMap)) {
+                $korhubStations = $korhubMap[$this->korhub];
                 $stations = collect($korhubStations);
                 $scopeBadgeLabel = $this->korhub;
 
@@ -177,7 +177,7 @@ class Executive extends Component
             'report' => $report,
             'stations' => $stations,
             'canSelectKorhub' => $canSelectKorhub,
-            'korhubOptions' => array_keys(RoleHelper::KORHUB_STATIONS),
+            'korhubOptions' => array_keys(CbmStation::korhubStationMap()),
             'scopeBadgeLabel' => $scopeBadgeLabel,
         ])->layout('components.layouts.app', ['title' => 'Executive Production Meeting Report']);
     }

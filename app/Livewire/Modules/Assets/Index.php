@@ -106,6 +106,7 @@ class Index extends Component
     // Quick Update Condition Modal
     public bool $isConditionModalOpen = false;
 
+    #[Locked]
     public ?int $updateConditionAssetId = null;
 
     public string $newCondition = 'GOOD';
@@ -395,19 +396,27 @@ class Index extends Component
         $existing = null;
 
         if ($this->assetId) {
-            $existing = Asset::find($this->assetId);
-            if ($existing) {
-                $picChanged = ($existing->pic_name && $this->pic_name && trim((string) $existing->pic_name) !== trim((string) $this->pic_name))
-                    || ($existing->pic_id_number && $this->pic_id_number && trim((string) $existing->pic_id_number) !== trim((string) $this->pic_id_number));
+            $existing = $this->scoped()->findOrFail($this->assetId);
+            $picChanged = ($existing->pic_name && $this->pic_name && trim((string) $existing->pic_name) !== trim((string) $this->pic_name))
+                || ($existing->pic_id_number && $this->pic_id_number && trim((string) $existing->pic_id_number) !== trim((string) $this->pic_id_number));
 
-                if ($picChanged) {
-                    $finalItemState = 'SECOND';
-                    $this->item_state = 'SECOND';
-                    $date = now()->format('d/m/Y H:i');
-                    $oldHolder = $existing->pic_name ?: ($existing->room_name ?: 'Sebelumnya');
-                    $newHolder = $this->pic_name ?: ($this->room_name ?: 'Baru');
-                    $handoverNotes = "[{$date}] Handover alih kepemilikan dari {$oldHolder} ke {$newHolder}. Status unit dialihkan menjadi SECOND.";
-                }
+            if ($picChanged) {
+                $finalItemState = 'SECOND';
+                $this->item_state = 'SECOND';
+                $date = now()->format('d/m/Y H:i');
+                $oldHolder = $existing->pic_name ?: ($existing->room_name ?: 'Sebelumnya');
+                $newHolder = $this->pic_name ?: ($this->room_name ?: 'Baru');
+                $handoverNotes = "[{$date}] Handover alih kepemilikan dari {$oldHolder} ke {$newHolder}. Status unit dialihkan menjadi SECOND.";
+            }
+        }
+
+        if (! $this->seesAll()) {
+            $actor = auth()->user();
+            if ($actor?->division_id) {
+                $this->division_id = $actor->division_id;
+            }
+            if ($actor?->station) {
+                $this->station = strtoupper(trim((string) $actor->station));
             }
         }
 
@@ -418,7 +427,7 @@ class Index extends Component
         $photoPath = $existing?->photo_path ?? null;
         if ($this->assetPhoto) {
             $this->validate([
-                'assetPhoto' => ['image', 'max:5120'],
+                'assetPhoto' => ['image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:5120'],
             ]);
             $photoPath = $this->assetPhoto->store('assets/photos', 'public');
         }
@@ -1253,7 +1262,7 @@ class Index extends Component
             $assetQuery->where('station', $this->stationFilter);
         }
 
-        $assets = $assetQuery->orderByDesc('id')->paginate(15, ['*'], 'assets_page');
+        $assets = $assetQuery->orderByDesc('id')->paginate(1000, ['*'], 'assets_page');
 
         // Query Tab 2: Requests
         $requestQuery = AssetRequest::query();
@@ -1276,7 +1285,7 @@ class Index extends Component
             $requestQuery->where('user_type', $this->requestUserTypeFilter);
         }
 
-        $requests = $requestQuery->orderByDesc('id')->paginate(15, ['*'], 'requests_page');
+        $requests = $requestQuery->orderByDesc('id')->paginate(1000, ['*'], 'requests_page');
 
         // Summary KPI Metrics
         $totalAssets = Asset::count();

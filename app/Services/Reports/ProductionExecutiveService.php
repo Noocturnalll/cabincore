@@ -2,6 +2,7 @@
 
 namespace App\Services\Reports;
 
+use App\Livewire\Modules\Painting\DailyReport;
 use App\Models\AircraftCleaning;
 use App\Models\Airport;
 use App\Models\CmlLog;
@@ -9,6 +10,7 @@ use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\WoLog;
 use App\Services\Aiec\StationCapabilityService;
+use App\Services\Analytics\TopDefectsByAocService;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Support\TaskStation;
 use Carbon\Carbon;
@@ -243,14 +245,26 @@ class ProductionExecutiveService
                     ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr));
             });
         $applyMultiStationFilter($nsrdiPaintQ, $filterStations, true);
-        $nsrdiPaint = $this->filterStandardStations($nsrdiPaintQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
+        $nsrdiPaint = $nsrdiPaintQ->with('dailyJobAssignment')->get();
+
+        $existingPaintDocs = $nsrdiPaint->pluck('nsrdi_number')
+            ->filter()
+            ->map(static fn ($d): string => strtoupper(trim((string) $d)))
+            ->flip()
+            ->all();
+
+        $cmlPainting = $cmlPainting->filter(function ($r) use ($existingPaintDocs): bool {
+            $doc = strtoupper(trim((string) ($r->no_doc ?? '')));
+
+            return $doc === '' || ! isset($existingPaintDocs[$doc]);
+        })->values();
 
         $paintingTotal = $nsrdiPaint->count() + $cmlPainting->count();
         $paintingClosed = $nsrdiPaint->filter($isClosed)->count() + $cmlPainting->filter($isClosed)->count();
         $paintingOpen = $paintingTotal - $paintingClosed;
         $paintingClosureRate = $paintingTotal > 0 ? round(($paintingClosed / $paintingTotal) * 100, 1) : 0.0;
-        $paintingPlanned = $nsrdiPaint->whereNotNull('dja_id')->count();
-        $paintingUnplanned = $nsrdiPaint->whereNull('dja_id')->count() + $cmlPainting->count();
+        $paintingPlanned = $nsrdiPaint->filter(fn ($r) => $r->dja_id !== null || strtoupper((string) ($r->task_type ?? '')) === 'SCHEDULE')->count();
+        $paintingUnplanned = max(0, $paintingTotal - $paintingPlanned);
 
         // ----------------------------------------------------
         // 3. PILAR AIRCRAFT CLEANING (AIEC)
@@ -280,6 +294,8 @@ class ProductionExecutiveService
         // Man Hours & Man Power across all
         $totalManHours = round(
             $wo->sum('man_hour') +
+            $nsrdiCbm->sum('man_hour') +
+            $nsrdiPaint->sum('man_hour') +
             $cml->sum('man_hour') +
             $cleanings->sum('man_hour'),
             1
@@ -324,6 +340,7 @@ class ProductionExecutiveService
 
             $cbmStationMatrix[$sta] = [
                 'station' => $sta,
+                'korhub' => DailyReport::resolveOperationalKorhub($sta),
                 'nsrdi' => $sNsrdi->count(),
                 'nsrdi_closed' => $sNsrdiClosed,
                 'wo' => $sWo->count(),
@@ -357,10 +374,11 @@ class ProductionExecutiveService
                 continue;
             }
 
-            $type = self::categorizePaintingJob($p->description ?? '');
+            $type = self::categorizePaintingJob((string) ($p->description ?: ($p->action_taken ?? '')));
             if (! isset($paintingMatrix[$sta])) {
                 $paintingMatrix[$sta] = [
                     'station' => $sta,
+                    'korhub' => DailyReport::resolveOperationalKorhub($sta, true),
                     'types' => array_fill_keys($paintJobTypes, 0),
                     'total' => 0,
                     'closed' => 0,
@@ -389,24 +407,10 @@ class ProductionExecutiveService
         }
 
         // ----------------------------------------------------
-        // 7. PARETO DEFECT CABIN & TOP REASON OPEN
+        // 7. PARETO TOP 15 DEFECTS BY AOC & TOP REASON OPEN
         // ----------------------------------------------------
-        // Defect Pareto from CML + WO
-        $defectCounts = [];
-        foreach ($cmlCabin as $c) {
-            $cat = self::categorizeDefect($c->description ?? '');
-            $defectCounts[$cat] = ($defectCounts[$cat] ?? 0) + 1;
-        }
-        foreach ($wo as $w) {
-            $cat = $w->wo_category ?: self::categorizeDefect($w->description ?? '');
-            $defectCounts[$cat] = ($defectCounts[$cat] ?? 0) + 1;
-        }
-        arsort($defectCounts);
-        $topDefects = collect($defectCounts)->take(6)->map(fn ($count, $name) => [
-            'name' => $name,
-            'count' => $count,
-            'percentage' => $cbmTotal > 0 ? round(($count / $cbmTotal) * 100, 1) : 0,
-        ])->values()->all();
+        $topDefectsAoc = app(TopDefectsByAocService::class)->build($startStr, $endStr, $filterStations, 15);
+        $topDefects = $topDefectsAoc['items'];
 
         // Reason Open Pareto (Why items are not closed)
         $reasons = [];
@@ -444,6 +448,48 @@ class ProductionExecutiveService
             'reg' => $reg,
             'count' => $count,
         ])->values()->all();
+
+        // Consolidated KORHUB 1–7 matrix (Aircraft Painting mapped into KORHUB 7)
+        $korhubOrder = [
+            \App\Helpers\RoleHelper::KORHUB_1,
+            \App\Helpers\RoleHelper::KORHUB_2,
+            \App\Helpers\RoleHelper::KORHUB_3,
+            \App\Helpers\RoleHelper::KORHUB_4,
+            \App\Helpers\RoleHelper::KORHUB_5,
+            \App\Helpers\RoleHelper::KORHUB_6,
+            \App\Helpers\RoleHelper::KORHUB_7,
+        ];
+        $korhubSummary = [];
+        foreach ($korhubOrder as $khName) {
+            $korhubSummary[$khName] = [
+                'korhub' => $khName === \App\Helpers\RoleHelper::KORHUB_7 ? 'KORHUB 7 (KUL/SZB & Painting)' : $khName,
+                'cbm_total' => 0,
+                'cbm_closed' => 0,
+                'painting_total' => 0,
+                'painting_closed' => 0,
+                'total' => 0,
+                'closed' => 0,
+                'open' => 0,
+                'rate' => 0.0,
+            ];
+        }
+        foreach ($cbmStationMatrix as $mRow) {
+            $khKey = (string) ($mRow['korhub'] ?? '');
+            if (! isset($korhubSummary[$khKey])) {
+                continue;
+            }
+            $korhubSummary[$khKey]['cbm_total'] += (int) $mRow['total'];
+            $korhubSummary[$khKey]['cbm_closed'] += (int) $mRow['closed'];
+        }
+        $korhubSummary[\App\Helpers\RoleHelper::KORHUB_7]['painting_total'] = $paintingTotal;
+        $korhubSummary[\App\Helpers\RoleHelper::KORHUB_7]['painting_closed'] = $paintingClosed;
+        foreach ($korhubSummary as &$kRow) {
+            $kRow['total'] = $kRow['cbm_total'] + $kRow['painting_total'];
+            $kRow['closed'] = $kRow['cbm_closed'] + $kRow['painting_closed'];
+            $kRow['open'] = max(0, $kRow['total'] - $kRow['closed']);
+            $kRow['rate'] = $kRow['total'] > 0 ? round(($kRow['closed'] / $kRow['total']) * 100, 1) : 0.0;
+        }
+        unset($kRow);
 
         return [
             'period' => [
@@ -494,6 +540,7 @@ class ProductionExecutiveService
                 'man_hours' => $totalManHours,
             ],
             'matrices' => [
+                'korhub_summary' => array_values($korhubSummary),
                 'cbm_stations' => $cbmStationMatrix,
                 'painting_stations' => $paintingMatrix,
                 'paint_job_types' => $paintJobTypes,
@@ -501,6 +548,7 @@ class ProductionExecutiveService
             ],
             'pareto' => [
                 'top_defects' => $topDefects,
+                'top_defects_aoc' => $topDefectsAoc,
                 'top_reasons_open' => $topReasonsOpen,
                 'top_aircraft' => $topAircraft,
             ],

@@ -1,10 +1,15 @@
 *.log
 .DS_Store
 .env
-.env.backup
-.env.production
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
 .phpactor.json
 .phpunit.result.cache
+/.claude/
 /.codex
 /.cursor/
 /.idea
@@ -29,5 +34,9 @@ whatsapp-service/node_modules
 whatsapp-service/.wwebjs_auth
 database/*.sql
 !database/*.sql.gz
+database/*.sqlite*
+*.bak*
+/files/
+storage/*.json
 /scratch/
 ~$*

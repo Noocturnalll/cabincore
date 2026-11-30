@@ -3,14 +3,20 @@
 namespace App\Livewire\Modules\Stretcher;
 
 use App\Exports\StretcherExport;
+use App\Helpers\RoleHelper;
+use App\Models\Airport;
+use App\Models\CbmStation;
 use App\Models\Stretcher;
 use App\Models\StretcherTransaction;
+use App\Services\Auth\RbacTierService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
+use Spatie\Permission\Models\Role;
 
 class Index extends Component
 {
@@ -30,11 +36,12 @@ class Index extends Component
 
     public string $dateFilter = '';
 
-    public int $perPage = 15;
+    public int $perPage = 1000;
 
     // Transaction Modal State
     public bool $isTransactionModalOpen = false;
 
+    #[Locked]
     public ?int $editingTransactionId = null;
 
     public string $stretcher_id = '';
@@ -66,6 +73,7 @@ class Index extends Component
     // Unit Modal State
     public bool $isUnitModalOpen = false;
 
+    #[Locked]
     public ?int $editingUnitId = null;
 
     public string $unit_code = '';
@@ -304,10 +312,48 @@ class Index extends Component
         ]);
     }
 
+    private function authorizeStretcherUnitManage(): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+        if (Role::count() === 0) {
+            return;
+        }
+        abort_unless(
+            $user !== null && $user->hasAnyRole([
+                RoleHelper::SUPER_ADMIN,
+                RoleHelper::MANAGER,
+                RoleHelper::DEPUTY,
+                RoleHelper::PEMBINA,
+                RoleHelper::ADMIN_CGK,
+                RoleHelper::PIC_CBM,
+                RoleHelper::PIC_CBM_PRODUCTION,
+                RoleHelper::PIC_SUPPORTING,
+                ...RoleHelper::COD_DESK,
+            ]),
+            403,
+            'Hanya Admin / PIC Pusat yang berwenang mengelola Master Unit Stretcher.'
+        );
+    }
+
     public function deleteTransaction(int $id): void
     {
-        DB::transaction(function () use ($id) {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+
+        DB::transaction(function () use ($id, $user) {
             $t = StretcherTransaction::findOrFail($id);
+            $allowedStations = $user ? CbmStation::operationalStationsForUser($user) : null;
+            if ($allowedStations !== null) {
+                $orig = strtoupper(trim((string) $t->origin_station));
+                $dest = strtoupper(trim((string) $t->destination_station));
+                abort_unless(
+                    in_array($orig, $allowedStations, true) || in_array($dest, $allowedStations, true),
+                    403,
+                    'Anda tidak memiliki akses untuk menghapus transaksi stretcher milik rute station lain.'
+                );
+            }
+
             $stretcher = $t->stretcher;
             $t->delete();
 
@@ -369,6 +415,7 @@ class Index extends Component
 
     public function saveUnit(): void
     {
+        $this->authorizeStretcherUnitManage();
         try {
             $this->validate([
                 'unit_code' => [
@@ -419,6 +466,7 @@ class Index extends Component
 
     public function deleteUnit(int $id): void
     {
+        $this->authorizeStretcherUnitManage();
         $s = Stretcher::withCount('transactions')->findOrFail($id);
         if ($s->transactions_count > 0) {
             $this->dispatch('notify', [
@@ -474,8 +522,11 @@ class Index extends Component
 
         $transactions = $transactionsQuery->paginate($this->perPage);
 
-        // Common Stations for Quick Select
-        $commonStations = ['CGK', 'KNO', 'SUB', 'DPS', 'UPG', 'BTH', 'PNK', 'BPN', 'PLM', 'SRG', 'JOG', 'MDC', 'KOE'];
+        // Dynamic Stations from Master Bandara (fallback to core stations)
+        $commonStations = Airport::activeCodes();
+        if ($commonStations === []) {
+            $commonStations = ['CGK', 'KNO', 'SUB', 'DPS', 'UPG', 'BTH', 'PNK', 'BPN', 'PLM', 'SRG', 'JOG', 'MDC', 'KOE'];
+        }
 
         return view('livewire.modules.stretcher.index', [
             'stretchers' => $allStretchers,

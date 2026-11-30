@@ -124,10 +124,9 @@
 
                     <select wire:model.live="divisionFilter" class="cbm-select-control" style="font-size: 0.8rem;" aria-label="Filter Division">
                         <option value="">All Divisions</option>
-                        <option value="CBM">CBM (Cabin Technician)</option>
-                        <option value="AIEC">AIEC (Aircraft Cleaning)</option>
-                        <option value="PAINTING">Aircraft Painting</option>
-                        <option value="SUPPORTING">Supporting</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('team', ['CBM' => 'Cabin Maintenance', 'AIEC' => 'Aircraft Cleaning', 'PAINTING' => 'Aircraft Painting', 'SUPPORTING' => 'Supporting']) as $tmCode => $tmLabel)
+                            <option value="{{ $tmCode }}">{{ $tmCode }} ({{ $tmLabel }})</option>
+                        @endforeach
                     </select>
 
                     <select wire:model.live="typeFilter" class="cbm-select-control" style="font-size: 0.8rem;" aria-label="Filter Type">

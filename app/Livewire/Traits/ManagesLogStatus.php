@@ -2,13 +2,17 @@
 
 namespace App\Livewire\Traits;
 
+use App\Helpers\RoleHelper;
+use App\Models\CbmStation;
 use App\Models\DailyJobAssignment;
 use App\Models\NsrdiLog;
 use App\Models\SheetSyncLog;
+use App\Services\Auth\RbacTierService;
 use App\Services\Dja\DailyReportArchiver;
 use App\Services\Dja\DjaPersister;
 use App\Services\Dja\UnplannedSheetPusher;
 use App\Services\GoogleSheetsSyncService;
+use App\Services\Master\MasterSettings;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
@@ -23,8 +27,14 @@ use Livewire\Attributes\Locked;
  */
 trait ManagesLogStatus
 {
-    /** Reason codes offered for an Open item. */
+    /** Reason codes offered for an Open item (fallback when Master Data is empty). */
     public const REASON_CODES = ['AUTHOR', 'DEFFECT', 'GSE', 'IRR', 'LT', 'MP', 'NS', 'NT', 'OCT', 'TC', 'WT'];
+
+    /** @return array<int, string> */
+    public function openReasonCodes(): array
+    {
+        return app(MasterSettings::class)->codes('hold_reason', self::REASON_CODES);
+    }
 
     public $isModalOpen = false;
 
@@ -49,9 +59,33 @@ trait ManagesLogStatus
         return [];
     }
 
+    protected function authorizeLogMutation(Model $log): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+
+        if (! $user) {
+            return;
+        }
+
+        $allowedStations = CbmStation::operationalStationsForUser($user);
+        if ($allowedStations !== null) {
+            $sta = strtoupper(trim((string) ($log->act_station ?: $log->plan_station ?: '')));
+            if ($sta === '' && $log->dja_id) {
+                $sta = strtoupper(trim((string) DailyJobAssignment::whereKey($log->dja_id)->value('station')));
+            }
+            abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403, 'Anda tidak memiliki akses untuk mengubah log station lain.');
+        }
+
+        if ((bool) ($log->is_submitted ?? false) && ! $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, ...RoleHelper::COD_DESK])) {
+            abort(403, 'Log ini sudah terkunci pada Daily Report yang telah disubmit.');
+        }
+    }
+
     public function openStatusModal($id)
     {
         $log = ($this->statusLogModel())::findOrFail($id);
+        $this->authorizeLogMutation($log);
 
         $this->selectedLogId = $log->id;
         $this->status = 'Open';
@@ -71,7 +105,7 @@ trait ManagesLogStatus
     protected function statusRules(): array
     {
         return [
-            'hold_reason_category' => ['required', Rule::in(self::REASON_CODES)],
+            'hold_reason_category' => ['required', Rule::in($this->openReasonCodes())],
             'hold_remarks' => ['required', 'string', 'min:3', 'max:1000'],
         ];
     }
@@ -93,6 +127,7 @@ trait ManagesLogStatus
         $this->validate($this->statusRules(), $this->statusMessages());
 
         $log = ($this->statusLogModel())::findOrFail($this->selectedLogId);
+        $this->authorizeLogMutation($log);
         $this->applyStatus($log, 'Open', $this->hold_reason_category, $this->hold_remarks, $syncService);
 
         $this->isModalOpen = false;
@@ -102,6 +137,7 @@ trait ManagesLogStatus
     public function markClosed($id, GoogleSheetsSyncService $syncService)
     {
         $log = ($this->statusLogModel())::findOrFail($id);
+        $this->authorizeLogMutation($log);
         $this->applyStatus($log, 'Closed', null, null, $syncService);
     }
 

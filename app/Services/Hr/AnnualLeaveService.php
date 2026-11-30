@@ -194,7 +194,7 @@ class AnnualLeaveService
             ->get(['employee_id', 'work_date', 'shift_code']);
 
         foreach ($rosterRows as $re) {
-            if (RosterEntry::categoryFor((string) $re->shift_code) === RosterEntry::CATEGORY_CUTI) {
+            if (RosterEntry::categoryFor(null, (string) $re->shift_code) === RosterEntry::CATEGORY_CUTI) {
                 $nik = strtoupper(trim((string) $re->employee_id));
                 $ds = substr((string) $re->work_date, 0, 10);
                 $byNik[$nik][$ds] = true;

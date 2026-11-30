@@ -1,130 +1,78 @@
 <div>
     <x-master.page-header
-        title="CBM Station &amp; Area"
-        subtitle="Station Cabin Maintenance dalam 3 area: Base CGK, Out Sta A, Out Sta B."
+        title="CBM Station & Korhub"
+        subtitle="Atur pembagian Station (STA) ke masing-masing wilayah KORHUB 1–7 (Aircraft Painting tergabung dalam KORHUB 7)."
         accent="blue"
-        create-label="Tambah Station CBM"
+        eyebrow="Master Data"
+        create-label="Tambah Station"
     />
 
     <x-flash />
 
-    {{-- Organizational Structure Summary Strip (Pembina -> PIC Production / Dev & General -> KORHUB 1–7 & A/C Painting) --}}
+    {{-- Ringkasan Pembagian Wilayah Korhub (Klik untuk filter) --}}
     <div class="mod-card" style="padding: 1rem 1.25rem; margin-bottom: 1rem;">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.65rem;">
             <div>
-                <div style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-text-muted);">
-                    Struktur Organisasi Cabin Maintenance
-                </div>
-                <div style="font-size: 0.85rem; font-weight: 700; color: var(--cbm-text); margin-top: 0.15rem;">
-                    Pembina Cabin Maintenance &rarr; PIC CBM Production &amp; PIC CBM Development &amp; General
+                <div style="font-size: 0.74rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cbm-text-muted);">
+                    Pembagian STA per Korhub (Klik kartu untuk saring tabel)
                 </div>
             </div>
-            <a href="{{ route('tools.equipment', ['tab' => 'hubs']) }}" wire:navigate class="wf-btn wf-btn-xs">
-                Lihat Struktur Lengkap &rarr;
-            </a>
+            @if($korhubFilter !== '')
+                <button type="button" wire:click="$set('korhubFilter', '')" class="mod-action-btn">Tampilkan Semua Korhub</button>
+            @endif
         </div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.5rem; font-size: 0.74rem;">
-            <div style="background: var(--cbm-input-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.5rem; padding: 0.45rem 0.65rem;">
-                <strong style="color: var(--cbm-blue, #5B7FFF);">KORHUB 1:</strong> <span style="color: var(--cbm-text);">CGK, HLP, CBN</span>
-            </div>
-            <div style="background: var(--cbm-input-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.5rem; padding: 0.45rem 0.65rem;">
-                <strong style="color: var(--cbm-blue, #5B7FFF);">KORHUB 2:</strong> <span style="color: var(--cbm-text);">KNO, BTH, PLM, PDG, PKU</span>
-            </div>
-            <div style="background: var(--cbm-input-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.5rem; padding: 0.45rem 0.65rem;">
-                <strong style="color: var(--cbm-blue, #5B7FFF);">KORHUB 3:</strong> <span style="color: var(--cbm-text);">SUB, SRG, SOC, YIA, PNK</span>
-            </div>
-            <div style="background: var(--cbm-input-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.5rem; padding: 0.45rem 0.65rem;">
-                <strong style="color: var(--cbm-blue, #5B7FFF);">KORHUB 4:</strong> <span style="color: var(--cbm-text);">DPS, LOP, KOE, BDJ</span>
-            </div>
-            <div style="background: var(--cbm-input-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.5rem; padding: 0.45rem 0.65rem;">
-                <strong style="color: var(--cbm-blue, #5B7FFF);">KORHUB 5:</strong> <span style="color: var(--cbm-text);">UPG, BPN, MDC, AMQ</span>
-            </div>
-            <div style="background: var(--cbm-input-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.5rem; padding: 0.45rem 0.65rem;">
-                <strong style="color: var(--cbm-blue, #5B7FFF);">KORHUB 6:</strong> <span style="color: var(--cbm-text);">DMK</span>
-            </div>
-            <div style="background: var(--cbm-input-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.5rem; padding: 0.45rem 0.65rem;">
-                <strong style="color: var(--cbm-blue, #5B7FFF);">KORHUB 7:</strong> <span style="color: var(--cbm-text);">KUL, SZB</span>
-            </div>
-            <div style="background: var(--cbm-lavender-surface, #2E2D4D); border: 1px solid var(--cbm-lavender-border, #423F73); border-radius: 0.5rem; padding: 0.45rem 0.65rem;">
-                <strong style="color: var(--cbm-lavender-text, #DAD9FB);">KORHUB A/C PAINTING:</strong> <span style="color: var(--cbm-text);">CGK, SUB, KNO, UPG</span>
-            </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.5rem; font-size: 0.76rem;">
+            @foreach($korhubMap as $khName => $khStations)
+                <button
+                    type="button"
+                    wire:click="$set('korhubFilter', '{{ $korhubFilter === $khName ? '' : $khName }}')"
+                    style="text-align: left; cursor: pointer; background: {{ $korhubFilter === $khName ? 'var(--cbm-status-info-bg)' : (str_contains($khName, 'PAINTING') ? 'var(--cbm-lavender-surface, #2E2D4D)' : 'var(--cbm-input-bg)') }}; border: 1.5px solid {{ $korhubFilter === $khName ? 'var(--cbm-blue, #5B7FFF)' : (str_contains($khName, 'PAINTING') ? 'var(--cbm-lavender-border, #423F73)' : 'var(--cbm-card-border)') }}; border-radius: 0.55rem; padding: 0.5rem 0.7rem;"
+                >
+                    <strong style="color: {{ str_contains($khName, 'PAINTING') ? 'var(--cbm-lavender-text, #DAD9FB)' : 'var(--cbm-blue, #5B7FFF)' }};">{{ $khName }}:</strong>
+                    <span style="color: var(--cbm-text);">{{ implode(', ', $khStations) ?: '-' }}</span>
+                </button>
+            @endforeach
         </div>
     </div>
 
-    {{-- Quick Area Filter Cards --}}
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .75rem; margin-bottom: 1rem;">
-        <div wire:click="$set('areaFilter', '')" style="cursor: pointer; padding: .85rem 1rem; border-radius: .85rem; background: {{ $areaFilter === '' ? 'var(--cbm-status-info-bg)' : 'var(--cbm-card-bg)' }}; border: 1.5px solid {{ $areaFilter === '' ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }}; display: flex; justify-content: space-between; align-items: center; transition: all .2s ease;">
-            <div>
-                <div style="font-size: .72rem; text-transform: uppercase; font-weight: 700; color: var(--cbm-text-muted);">All Areas</div>
-                <div class="cbm-kpi-value" style="font-size: 1.3rem; font-weight: 700; color: var(--cbm-text);">{{ $totals['active'] }}</div>
-            </div>
-            <span class="mod-badge-neutral">Nasional</span>
-        </div>
-
-        <div wire:click="$set('areaFilter', '{{ \App\Models\CbmStation::AREA_BASE }}')" style="cursor: pointer; padding: .85rem 1rem; border-radius: .85rem; background: {{ $areaFilter === \App\Models\CbmStation::AREA_BASE ? 'var(--cbm-lavender-surface)' : 'var(--cbm-card-bg)' }}; border: 1.5px solid {{ $areaFilter === \App\Models\CbmStation::AREA_BASE ? 'var(--cbm-lavender-border)' : 'var(--cbm-card-border)' }}; display: flex; justify-content: space-between; align-items: center; transition: all .2s ease;">
-            <div>
-                <div style="font-size: .72rem; text-transform: uppercase; font-weight: 700; color: var(--cbm-lavender-text);">Base CBM</div>
-                <div class="cbm-kpi-value" style="font-size: 1.3rem; font-weight: 700; color: var(--cbm-text);">{{ $countsByArea[\App\Models\CbmStation::AREA_BASE] ?? 0 }}</div>
-            </div>
-            <span class="mod-badge-lavender">CGK / HLP / CBN</span>
-        </div>
-
-        <div wire:click="$set('areaFilter', '{{ \App\Models\CbmStation::AREA_OUT_A }}')" style="cursor: pointer; padding: .85rem 1rem; border-radius: .85rem; background: {{ $areaFilter === \App\Models\CbmStation::AREA_OUT_A ? 'var(--cbm-status-info-bg)' : 'var(--cbm-card-bg)' }}; border: 1.5px solid {{ $areaFilter === \App\Models\CbmStation::AREA_OUT_A ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }}; display: flex; justify-content: space-between; align-items: center; transition: all .2s ease;">
-            <div>
-                <div style="font-size: .72rem; text-transform: uppercase; font-weight: 700; color: var(--cbm-blue);">Out Sta A</div>
-                <div class="cbm-kpi-value" style="font-size: 1.3rem; font-weight: 700; color: var(--cbm-text);">{{ $countsByArea[\App\Models\CbmStation::AREA_OUT_A] ?? 0 }}</div>
-            </div>
-            <span class="mod-badge-info">Sumatera &amp; Int'l</span>
-        </div>
-
-        <div wire:click="$set('areaFilter', '{{ \App\Models\CbmStation::AREA_OUT_B }}')" style="cursor: pointer; padding: .85rem 1rem; border-radius: .85rem; background: {{ $areaFilter === \App\Models\CbmStation::AREA_OUT_B ? 'var(--cbm-status-success-bg)' : 'var(--cbm-card-bg)' }}; border: 1.5px solid {{ $areaFilter === \App\Models\CbmStation::AREA_OUT_B ? 'var(--cbm-status-success)' : 'var(--cbm-card-border)' }}; display: flex; justify-content: space-between; align-items: center; transition: all .2s ease;">
-            <div>
-                <div style="font-size: .72rem; text-transform: uppercase; font-weight: 700; color: var(--cbm-status-success-text);">Out Sta B</div>
-                <div class="cbm-kpi-value" style="font-size: 1.3rem; font-weight: 700; color: var(--cbm-text);">{{ $countsByArea[\App\Models\CbmStation::AREA_OUT_B] ?? 0 }}</div>
-            </div>
-            <span class="mod-badge-success">Jawa, Bali, Timur</span>
-        </div>
-    </div>
-
-    {{-- Main Card --}}
+    {{-- Tabel Station & Korhub (Ringkas & Muat Penuh) --}}
     <div class="mod-card mod-card-accent-blue">
         <div class="mod-toolbar">
             <div class="mod-filters">
                 <div class="mod-field mod-field-search">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
-                    <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Cari kode, nama bandara, atau catatan..." aria-label="Cari station CBM">
+                    <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Cari kode STA atau nama bandara..." aria-label="Cari station">
                 </div>
-                <label class="mod-field mod-field-labelled"><span>Area</span>
-                    <select wire:model.live="areaFilter" class="mod-search-input mod-input-plain">
-                        <option value="">All Areas</option>
-                        @foreach($areas as $a)
-                            <option value="{{ $a }}">{{ $a }}</option>
+                <label class="mod-field mod-field-labelled"><span>Korhub</span>
+                    <select wire:model.live="korhubFilter" class="mod-search-input mod-input-plain">
+                        <option value="">Semua Korhub</option>
+                        @foreach($allKorhubFilters as $kh)
+                            <option value="{{ $kh }}">{{ $kh }}</option>
                         @endforeach
                     </select>
                 </label>
                 <label class="mod-field mod-field-labelled"><span>Status</span>
                     <select wire:model.live="statusFilter" class="mod-search-input mod-input-plain">
-                        <option value="">All</option>
+                        <option value="">Semua</option>
                         <option value="Aktif">Aktif</option>
                         <option value="Tidak Aktif">Tidak Aktif</option>
                     </select>
                 </label>
             </div>
-            <div class="mod-meta"><span class="mod-record-count">{{ $totals['active'] }} aktif dari {{ $totals['all'] }} station CBM</span></div>
+            <div class="mod-meta"><span class="mod-record-count">{{ $totals['active'] }} aktif dari {{ $totals['all'] }} STA</span></div>
         </div>
 
         <div class="mod-table-wrap">
             <table class="mod-table">
                 <thead>
                     <tr>
-                        <th>STA</th>
-                        <th>AIRPORT NAME</th>
-                        <th>AREA CBM</th>
-                        <th>ROLE PIC</th>
-                        <th>PIC DITUGASKAN</th>
+                        <th style="width:72px;">STA</th>
+                        <th>NAMA BANDARA</th>
+                        <th>KORHUB</th>
+                        <th>A/C PAINTING</th>
                         <th>STATUS</th>
-                        <th>DESCRIPTION</th>
-                        <th style="text-align:right;">ACTION</th>
+                        <th>CATATAN</th>
+                        <th style="text-align:right; width:145px;">AKSI</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -133,23 +81,17 @@
                             <td><div class="mod-aircraft-name">{{ $s->station_code }}</div></td>
                             <td><span style="font-weight:600;">{{ $s->station_name }}</span></td>
                             <td>
-                                @if($s->area === \App\Models\CbmStation::AREA_BASE)
-                                    <span class="mod-badge-lavender">Base (CGK)</span>
-                                @elseif($s->area === \App\Models\CbmStation::AREA_OUT_A)
-                                    <span class="mod-badge-info">Out Sta A</span>
+                                @if($s->korhub)
+                                    <span class="mod-badge-info">{{ $s->korhub }}</span>
                                 @else
-                                    <span class="mod-badge-success">Out Sta B</span>
+                                    <span style="font-size:.78rem; color:var(--cbm-text-muted);">Belum diatur</span>
                                 @endif
                             </td>
                             <td>
-                                <span style="font-size:.8rem; color:var(--cbm-text-muted);">{{ $s->pic_role ?: '-' }}</span>
-                            </td>
-                            <td>
-                                @if($s->picUser)
-                                    <div style="font-weight:600; font-size:.85rem; color:var(--cbm-text);">{{ $s->picUser->name }}</div>
-                                    <div style="font-size:.7rem; color:var(--cbm-text-muted);">{{ $s->picUser->email }}</div>
+                                @if($s->is_painting_hub)
+                                    <span class="mod-badge-lavender">Ya (Painting Hub)</span>
                                 @else
-                                    <span style="font-size:.8rem; color:var(--cbm-text-sub); font-style:italic;">Default Area Role</span>
+                                    <span style="font-size:.78rem; color:var(--cbm-text-muted);">-</span>
                                 @endif
                             </td>
                             <td>
@@ -159,34 +101,31 @@
                                     <span class="mod-badge-inactive">Tidak Aktif</span>
                                 @endif
                             </td>
-                            <td style="font-size:.8rem; color:var(--cbm-text-muted); max-width:14rem;">
+                            <td style="font-size:.8rem; color:var(--cbm-text-muted); max-width:16rem; white-space:normal;">
                                 {{ $s->notes ?: '-' }}
                             </td>
                             <td style="text-align:right;">
-                                <div style="display:flex;justify-content:flex-end;gap:.5rem;">
+                                <div style="display:flex; justify-content:flex-end; gap:.45rem;">
                                     <button type="button" wire:click="edit({{ $s->id }})" class="mod-action-btn">Edit</button>
-                                    <button type="button" wire:click="delete({{ $s->id }})" wire:confirm="Hapus station CBM {{ $s->station_code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                    <button type="button" wire:click="delete({{ $s->id }})" wire:confirm="Hapus STA {{ $s->station_code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                 </div>
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="8">
+                        <tr><td colspan="7">
                             <div class="mod-empty">
-                                <div class="mod-empty-title">{{ ($search || $areaFilter || $statusFilter) ? 'Tidak ada station yang cocok' : 'Belum ada data station CBM' }}</div>
-                                <div class="mod-empty-sub">{{ ($search || $areaFilter || $statusFilter) ? 'Ubah kata kunci pencarian atau filter area.' : 'Klik "Tambah Station CBM" untuk mendaftarkan station baru.' }}</div>
+                                <div class="mod-empty-title">Tidak ada station yang cocok</div>
+                                <div class="mod-empty-sub">Ubah filter atau klik "Tambah Station" untuk mendaftarkan STA baru.</div>
                             </div>
                         </td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
-        @if($stations->hasPages())
-            <div class="mod-pagination">{{ $stations->links('pagination::tailwind') }}</div>
-        @endif
     </div>
 
-    {{-- Create / Edit Modal --}}
-    <x-master.modal :show="$isOpen" :title="$isEditMode ? 'Edit Station CBM' : 'Tambah Station CBM Baru'" subtitle="Kelola penugasan station ke salah satu dari 3 Area CBM dan tentukan PIC penanggung jawab." :submit="$isEditMode ? 'update' : 'store'" max-width="32rem">
+    {{-- Modal Tambah / Edit Station & Korhub --}}
+    <x-master.modal :show="$isOpen" :title="$isEditMode ? 'Edit Station & Korhub' : 'Tambah Station Baru'" subtitle="Tentukan STA ini masuk ke wilayah KORHUB 1–7 dan apakah termasuk hub Aircraft Painting (KORHUB 7)." :submit="$isEditMode ? 'update' : 'store'" max-width="30rem">
         <div style="display:grid; grid-template-columns: 1fr 2fr; gap:.75rem;">
             <div class="cbm-form-group">
                 <label class="cbm-form-label" for="cs-kode">Kode STA *</label>
@@ -206,45 +145,23 @@
         </div>
 
         <div class="cbm-form-group">
-            <label class="cbm-form-label" for="cs-area">Area Pembagian CBM * (3 Wilayah)</label>
+            <label class="cbm-form-label" for="cs-korhub">Wilayah Korhub *</label>
             <div class="cbm-select-wrap">
-                <select id="cs-area" wire:model.live="area" class="cbm-form-select">
-                    @foreach($areas as $a)
-                        <option value="{{ $a }}">{{ $a }}</option>
+                <select id="cs-korhub" wire:model="korhub" class="cbm-form-select">
+                    <option value="">-- Pilih Korhub --</option>
+                    @foreach($korhubOptions as $kh)
+                        <option value="{{ $kh }}">{{ $kh }}</option>
                     @endforeach
                 </select>
             </div>
-            @error('area') <span class="mod-field-error">{{ $message }}</span> @enderror
-        </div>
-
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:.75rem;">
-            <div class="cbm-form-group">
-                <label class="cbm-form-label" for="cs-role">Peran PIC</label>
-                <div class="cbm-select-wrap">
-                    <select id="cs-role" wire:model="pic_role" class="cbm-form-select">
-                        <option value="{{ \App\Helpers\RoleHelper::PIC_CBM }}">PIC CBM (Base)</option>
-                        <option value="{{ \App\Helpers\RoleHelper::PIC_OUT_STA_A }}">PIC Out Sta A</option>
-                        <option value="{{ \App\Helpers\RoleHelper::PIC_OUT_STA_B }}">PIC Out Sta B</option>
-                    </select>
-                </div>
-                @error('pic_role') <span class="mod-field-error">{{ $message }}</span> @enderror
-            </div>
-            <div class="cbm-form-group">
-                <label class="cbm-form-label" for="cs-user">User PIC Spesifik (Opsional)</label>
-                <div class="cbm-select-wrap">
-                    <select id="cs-user" wire:model="pic_user_id" class="cbm-form-select">
-                        <option value="">-- Berdasarkan Role Area --</option>
-                        @foreach($users as $u)
-                            <option value="{{ $u->id }}">{{ $u->name }} ({{ $u->station ?: 'All' }})</option>
-                        @endforeach
-                    </select>
-                </div>
-                @error('pic_user_id') <span class="mod-field-error">{{ $message }}</span> @enderror
-            </div>
+            <label style="display:flex; align-items:center; gap:.45rem; margin-top:.5rem; font-size:.82rem; color:var(--cbm-text);">
+                <input type="checkbox" wire:model="is_painting_hub"> Termasuk hub <strong>Aircraft Painting (KORHUB 7)</strong>
+            </label>
+            @error('korhub') <span class="mod-field-error">{{ $message }}</span> @enderror
         </div>
 
         <div style="display:grid; grid-template-columns: 1fr 2fr; gap:.75rem;">
-            <div class="cbm-form-group">
+            <div class="cbm-form-group" style="margin-bottom:0;">
                 <label class="cbm-form-label" for="cs-status">Status *</label>
                 <div class="cbm-select-wrap">
                     <select id="cs-status" wire:model="status" class="cbm-form-select">
@@ -254,9 +171,9 @@
                 </div>
                 @error('status') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
-            <div class="cbm-form-group">
-                <label class="cbm-form-label" for="cs-notes">Catatan / Keterangan</label>
-                <input id="cs-notes" type="text" wire:model="notes" class="cbm-form-input" placeholder="e.g. Hub Sumatera Utara">
+            <div class="cbm-form-group" style="margin-bottom:0;">
+                <label class="cbm-form-label" for="cs-notes">Catatan (Opsional)</label>
+                <input id="cs-notes" type="text" wire:model="notes" class="cbm-form-input" placeholder="Mis. Hub Sumatera Utara">
                 @error('notes') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
         </div>

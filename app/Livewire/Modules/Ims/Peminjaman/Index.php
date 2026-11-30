@@ -176,7 +176,7 @@ class Index extends Component
                 ->where('type', 'out')
                 ->where('requested_by', auth()->id() ?? 1)
                 ->orderByDesc('created_at')
-                ->paginate(10);
+                ->paginate(1000);
         }
 
         return view('livewire.modules.ims.peminjaman.index', [

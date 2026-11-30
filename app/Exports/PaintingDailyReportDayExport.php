@@ -2,25 +2,39 @@
 
 namespace App\Exports;
 
-use App\Services\Dja\DjaPersister;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
-/** One workbook for one day of the Aircraft Painting daily report: DJA and Unplanned, each with pivot and detail. */
+/** One workbook for the Aircraft Painting report: All Report, Schedule, and Unschedule, each with pivot and detail. */
 class PaintingDailyReportDayExport implements Export, WithMultipleSheets
 {
-    public const TABS = ['dja-painting' => 'DJA Painting', 'unplanned-painting' => 'Unplanned Painting'];
+    public const TABS = [
+        'all-painting' => 'All Report',
+        'dja-painting' => 'Schedule DJA',
+        'unplanned-painting' => 'Unschedule',
+    ];
 
-    public function __construct(protected string $date = '', protected string $search = '')
-    {
-        $this->date = $this->date ?: DjaPersister::activeDate();
-    }
+    public function __construct(
+        protected string $date = '',
+        protected string $search = '',
+        protected string $monthFilter = '',
+        protected string $korhubFilter = '',
+        protected string $stationFilter = '',
+    ) {}
 
     public function sheets(): array
     {
         $sheets = [];
         foreach (self::TABS as $tab => $prefix) {
-            foreach ((new PaintingDailyReportExport($this->search, $this->date, $tab))->withSheetPrefix($prefix)->sheets() as $sheet) {
+            $export = new PaintingDailyReportExport(
+                search: $this->search,
+                dateFilter: $this->date,
+                activeTab: $tab,
+                monthFilter: $this->monthFilter,
+                korhubFilter: $this->korhubFilter,
+                stationFilter: $this->stationFilter,
+            );
+            foreach ($export->withSheetPrefix($prefix)->sheets() as $sheet) {
                 $sheets[] = $sheet;
             }
         }

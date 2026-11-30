@@ -3,6 +3,7 @@
 namespace App\Livewire\Roles;
 
 use App\Helpers\RoleHelper;
+use App\Models\AuditLog;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -53,7 +54,7 @@ class Index extends Component
 
     private function authorizeSuperAdmin(): void
     {
-        abort_unless(auth()->user()?->can('security.roles.view'), 403, 'Hanya pengguna dengan izin pengelolaan peran yang dapat mengelola hak akses peran.');
+        abort_unless(auth()->user()?->hasRole(RoleHelper::SUPER_ADMIN), 403, 'Hanya Super Admin yang dapat mengelola peran dan hak akses.');
     }
 
     public function mount(): void
@@ -99,28 +100,66 @@ class Index extends Component
 
     public function saveRole(): void
     {
+        $this->authorizeSuperAdmin();
         $this->validate();
+
+        $trimmedName = trim($this->roleName);
+        if (strcasecmp($trimmedName, RoleHelper::SUPER_ADMIN) === 0) {
+            $this->addError('roleName', 'Nama role Super Admin dilindungi.');
+
+            return;
+        }
 
         if ($this->isEditRoleMode && $this->editingRoleId) {
             $role = Role::findOrFail($this->editingRoleId);
+            if ($role->name === RoleHelper::SUPER_ADMIN) {
+                session()->flash('error', 'Nama role Super Admin tidak dapat diubah.');
+
+                return;
+            }
             $oldName = $role->name;
-            $role->update(['name' => trim($this->roleName)]);
+            $role->update(['name' => $trimmedName]);
+            AuditLog::create([
+                'user_id' => auth()->id(),
+                'action' => 'Ubah Role',
+                'description' => "Role '{$oldName}' -> '{$role->name}'",
+                'ip_address' => request()->ip(),
+            ]);
             session()->flash('message', "Role '{$oldName}' berhasil diubah menjadi '{$role->name}'.");
         } else {
             $role = Role::create([
-                'name' => trim($this->roleName),
+                'name' => $trimmedName,
                 'guard_name' => 'web',
+            ]);
+            AuditLog::create([
+                'user_id' => auth()->id(),
+                'action' => 'Tambah Role',
+                'description' => "Role '{$role->name}' dibuat",
+                'ip_address' => request()->ip(),
             ]);
             session()->flash('message', "Role '{$role->name}' berhasil dibuat. Silakan atur hak aksesnya.");
         }
 
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
+        $this->closeRoleModal();
+    }
+
+    public function closeRoleModal(): void
+    {
         $this->isRoleModalOpen = false;
+        $this->resetValidation();
         $this->reset(['roleName', 'editingRoleId', 'isEditRoleMode']);
+    }
+
+    public function closeMatrixModal(): void
+    {
+        $this->isMatrixModalOpen = false;
+        $this->reset(['matrixRoleId', 'matrixRoleName', 'permissionSearch', 'selectedPermissions']);
     }
 
     public function deleteRole(int $id): void
     {
+        $this->authorizeSuperAdmin();
         $role = Role::withCount('users')->findOrFail($id);
 
         if ($role->name === RoleHelper::SUPER_ADMIN) {
@@ -140,6 +179,12 @@ class Index extends Component
         $name = $role->name;
         $role->delete();
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
+        AuditLog::create([
+            'user_id' => auth()->id(),
+            'action' => 'Hapus Role',
+            'description' => "Role '{$name}' dihapus",
+            'ip_address' => request()->ip(),
+        ]);
 
         $this->dispatch('notify', ['icon' => 'success', 'message' => "Role '{$name}' berhasil dihapus."]);
         session()->flash('success', "Role '{$name}' berhasil dihapus.");
@@ -185,18 +230,33 @@ class Index extends Component
 
     public function savePermissions(): void
     {
+        $this->authorizeSuperAdmin();
         if (! $this->matrixRoleId) {
             return;
         }
 
         $role = Role::findOrFail($this->matrixRoleId);
-        $activePerms = $this->flattenPermissions($this->selectedPermissions);
+        if ($role->name === RoleHelper::SUPER_ADMIN) {
+            session()->flash('error', 'Hak akses role Super Admin dilindungi.');
 
-        // Sync permissions
-        $role->syncPermissions($activePerms);
+            return;
+        }
+
+        $requestedPerms = $this->flattenPermissions($this->selectedPermissions);
+        $validPerms = Permission::where('guard_name', 'web')->whereIn('name', $requestedPerms)->pluck('name')->all();
+
+        // Sync only registered permissions
+        $role->syncPermissions($validPerms);
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        session()->flash('message', "Hak akses untuk role '{$role->name}' (".count($activePerms).' izin) berhasil diperbarui.');
+        AuditLog::create([
+            'user_id' => auth()->id(),
+            'action' => 'Ubah Hak Akses Role',
+            'description' => "Role '{$role->name}': ".count($validPerms).' izin disinkronkan',
+            'ip_address' => request()->ip(),
+        ]);
+
+        session()->flash('message', "Hak akses untuk role '{$role->name}' (".count($validPerms).' izin) berhasil diperbarui.');
         $this->isMatrixModalOpen = false;
         $this->reset(['matrixRoleId', 'matrixRoleName', 'selectedPermissions', 'permissionSearch']);
     }
@@ -429,7 +489,7 @@ class Index extends Component
         $roles = Role::withCount(['users', 'permissions'])
             ->when($this->search !== '', fn ($q) => $q->where('name', 'like', '%'.$this->search.'%'))
             ->orderBy('name')
-            ->paginate(12);
+            ->paginate(500);
 
         return view('livewire.roles.index', [
             'roles' => $roles,

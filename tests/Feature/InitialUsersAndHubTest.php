@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
+use App\Livewire\Auth\Login;
 use App\Livewire\DashboardHub;
 use App\Livewire\Users\Index as UsersIndex;
 use App\Models\User;
@@ -17,11 +18,15 @@ class InitialUsersAndHubTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_seeder_creates_the_eight_accounts_with_the_default_password_and_forced_reset(): void
+    public function test_seeder_creates_all_production_accounts_with_default_password_and_forced_reset(): void
     {
         $this->seed(InitialUsersSeeder::class);
 
-        $this->assertSame(8, User::whereIn('nik', ['83119910', '83099398', '145340', '83040043', '53030503', '83075251', '221927', '212223'])->count());
+        $coreNiks = ['000000', '83119910', '83099398', '145340', '83040043', '53030503', '83075251', '221927', '212223'];
+        $unassignedNiks = ['240862', '240863', '241551', '241560', '83086608', '83102208', '152475', '135040', '83063945', '83075406', '145323'];
+
+        $this->assertSame(9, User::whereIn('nik', $coreNiks)->count());
+        $this->assertSame(11, User::whereIn('nik', $unassignedNiks)->count());
 
         $owner = User::where('nik', '212223')->firstOrFail();
         $this->assertTrue($owner->hasRole(RoleHelper::SUPER_ADMIN));
@@ -32,26 +37,48 @@ class InitialUsersAndHubTest extends TestCase
         $this->assertTrue(Hash::check('Password123', $cod->password));
         $this->assertTrue((bool) $cod->is_default_password);
 
+        // Verify NIK 221927 can authenticate cleanly through the Login Livewire component
+        Livewire::test(Login::class)
+            ->set('nik', '221927')
+            ->set('password', 'Password123')
+            ->call('login')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($cod);
+
         $ahmad = User::where('nik', '83099398')->firstOrFail();
         $this->assertTrue($ahmad->hasRole(RoleHelper::PIC_SUPPORTING) && $ahmad->hasRole(RoleHelper::COD));
         $this->assertTrue(User::where('nik', '53030503')->firstOrFail()->hasRole(RoleHelper::MANAGER));
+
+        // Newly registered staff accounts start without roles so Super Admin can configure them
+        foreach ($unassignedNiks as $nik) {
+            $staff = User::where('nik', $nik)->firstOrFail();
+            $this->assertCount(0, $staff->roles, "User {$nik} should start without roles");
+            $this->assertTrue(Hash::check('Password123', $staff->password));
+            $this->assertTrue((bool) $staff->is_default_password);
+        }
 
         // first login goes to the change-password form
         $this->actingAs($cod)->get('/dashboard')->assertRedirect(route('force-password-reset'));
     }
 
-    public function test_running_the_seeder_again_does_not_reset_a_password_somebody_chose(): void
+    public function test_running_the_seeder_again_does_not_reset_passwords_or_manual_roles(): void
     {
         $this->seed(InitialUsersSeeder::class);
         $user = User::where('nik', '145340')->firstOrFail();
         $user->update(['password' => Hash::make('my-own-secret-1'), 'is_default_password' => false]);
 
+        $staff = User::where('nik', '145323')->firstOrFail();
+        $staff->assignRole(RoleHelper::COD);
+
         $this->seed(InitialUsersSeeder::class);
 
         $user->refresh();
+        $staff->refresh();
         $this->assertTrue(Hash::check('my-own-secret-1', $user->password));
         $this->assertFalse((bool) $user->is_default_password);
-        $this->assertSame(8, User::where('email', 'like', '%@bat.local')->count());
+        $this->assertTrue($staff->hasRole(RoleHelper::COD), 'manually assigned role on unassigned staff must be preserved');
+        $this->assertSame(20, User::where('email', 'like', '%@bat.local')->count());
     }
 
     public function test_the_default_password_for_new_users_is_the_agreed_one(): void

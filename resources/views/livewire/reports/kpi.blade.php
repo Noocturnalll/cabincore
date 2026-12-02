@@ -70,6 +70,72 @@
         </div>
     </div>
 
+    <div class="mod-card mod-card-accent-purple" style="margin-bottom:1rem;">
+        <div style="padding:1rem;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:1rem;border-bottom:1px solid var(--cbm-divider);">
+            <div>
+                <div style="font-size:.95rem;font-weight:800;color:var(--cbm-text);">Kapasitas Available Man-Hours per Unit Kerja</div>
+                <div class="mod-subtitle">Dihitung dari Karyawan Aktif (Employee Database) &times; Effective Days/Tahun &times; Effective Hours/Hari per Unit Kerja.</div>
+            </div>
+            <div style="display:flex;gap:1.25rem;flex-wrap:wrap;">
+                <div>
+                    <div class="mod-subtitle">Total Available / Hari</div>
+                    <div style="font-size:1.25rem;font-weight:800;color:var(--cbm-blue,#38bdf8);">{{ number_format($unitCapacity['totals']['daily_available_hours'], 1) }} jam</div>
+                </div>
+                <div>
+                    <div class="mod-subtitle">Total Available / Tahun</div>
+                    <div style="font-size:1.25rem;font-weight:800;color:#10b981;">{{ number_format($unitCapacity['totals']['annual_available_hours'], 1) }} jam</div>
+                </div>
+            </div>
+        </div>
+        <div class="mod-table-wrap">
+            <table class="mod-table">
+                <thead>
+                    <tr>
+                        <th>UNIT KERJA</th>
+                        <th style="text-align:right;">KARYAWAN AKTIF</th>
+                        <th style="text-align:right;">EFFECTIVE DAYS / THN</th>
+                        <th style="text-align:right;">EFFECTIVE HOURS / HARI</th>
+                        <th style="text-align:right;">AVAILABLE / HARI</th>
+                        <th style="text-align:right;">AVAILABLE ({{ $unitCapacity['period_days'] }} HARI)</th>
+                        <th style="text-align:right;">AVAILABLE / TAHUN</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($unitCapacity['units'] as $unit)
+                        <tr>
+                            <td style="font-weight:700;">{{ $unit['name'] }}</td>
+                            <td style="text-align:right;">{{ number_format($unit['active_employees']) }}</td>
+                            <td style="text-align:right;">{{ number_format($unit['effective_days_per_year']) }} hari</td>
+                            <td style="text-align:right;">{{ rtrim(rtrim(number_format($unit['effective_hours_per_day'], 2), '0'), '.') }} jam</td>
+                            <td style="text-align:right;color:var(--cbm-blue,#38bdf8);font-weight:700;">{{ number_format($unit['daily_available_hours'], 1) }} jam</td>
+                            <td style="text-align:right;font-weight:700;">{{ number_format($unit['period_available_hours'], 1) }} jam</td>
+                            <td style="text-align:right;color:#10b981;font-weight:800;">{{ number_format($unit['annual_available_hours'], 1) }} jam</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7" class="mod-subtitle" style="text-align:center;padding:1rem;">Belum ada data unit kerja aktif.</td></tr>
+                    @endforelse
+                </tbody>
+                @if($unitCapacity['units'] !== [])
+                <tfoot>
+                    <tr style="font-weight:800;background:var(--cbm-nav-hover);">
+                        <td>TOTAL</td>
+                        <td style="text-align:right;">{{ number_format($unitCapacity['totals']['active_employees']) }}</td>
+                        <td colspan="2"></td>
+                        <td style="text-align:right;color:var(--cbm-blue,#38bdf8);">{{ number_format($unitCapacity['totals']['daily_available_hours'], 1) }} jam</td>
+                        <td style="text-align:right;">{{ number_format($unitCapacity['totals']['period_available_hours'], 1) }} jam</td>
+                        <td style="text-align:right;color:#10b981;">{{ number_format($unitCapacity['totals']['annual_available_hours'], 1) }} jam</td>
+                    </tr>
+                </tfoot>
+                @endif
+            </table>
+        </div>
+        @if(($unitCapacity['unassigned_active_employees'] ?? 0) > 0)
+            <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.78rem;color:#f59e0b;">
+                {{ number_format($unitCapacity['unassigned_active_employees']) }} karyawan aktif belum memiliki Unit Kerja / Divisi pada Employee Database.
+            </div>
+        @endif
+    </div>
+
     <div class="mod-card">
         <div class="mod-table-wrap">
             <table class="mod-table">

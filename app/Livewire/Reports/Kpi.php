@@ -84,10 +84,12 @@ class Kpi extends Component
     public function render()
     {
         $period = ReportPeriod::of($this->kind, Carbon::parse($this->date ?: now()));
+        $manHourService = app(ManHourService::class);
 
         return view('livewire.reports.kpi', [
             'period' => $period,
-            'manHours' => app(ManHourService::class)->summary($period),
+            'manHours' => $manHourService->summary($period),
+            'unitCapacity' => $manHourService->unitWorkCapacity($period),
             'output' => $this->output($period),
         ])->layout('components.layouts.app', ['title' => 'KPI & Man Hours']);
     }

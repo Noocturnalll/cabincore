@@ -5,6 +5,8 @@ namespace App\Livewire\Master;
 use App\Models\Airport;
 use App\Models\CapacityStation;
 use App\Models\CapacityTarget;
+use App\Models\Division;
+use App\Services\Kpi\ManHourService;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -19,6 +21,9 @@ class CapacityConfig extends Component
     public $stations;
 
     public $targets;
+
+    /** @var array<int, array{effective_days_per_year: int|string, effective_hours_per_day: float|string}> */
+    public array $unitWorkConfigs = [];
 
     // For creating/editing station
     public $station_id;
@@ -61,7 +66,7 @@ class CapacityConfig extends Component
 
     public function mount()
     {
-        if (! in_array($this->divisionTab, ['cbm', 'painting', 'aiec'], true)) {
+        if (! in_array($this->divisionTab, ['cbm', 'painting', 'aiec', 'work_units'], true)) {
             $this->divisionTab = 'cbm';
         }
         $this->loadData();
@@ -69,7 +74,7 @@ class CapacityConfig extends Component
 
     public function setDivisionTab(string $div): void
     {
-        $this->divisionTab = in_array($div, ['cbm', 'painting', 'aiec'], true) ? $div : 'cbm';
+        $this->divisionTab = in_array($div, ['cbm', 'painting', 'aiec', 'work_units'], true) ? $div : 'cbm';
     }
 
     public function loadData()
@@ -86,6 +91,41 @@ class CapacityConfig extends Component
         $this->target_surv_jt = $this->targets['JT']->target_surveillance_monthly ?? 17;
         $this->target_surv_iu = $this->targets['IU']->target_surveillance_monthly ?? 17;
         $this->target_surv_iw = $this->targets['IW']->target_surveillance_monthly ?? 14;
+
+        $this->loadUnitWorkConfigs();
+    }
+
+    public function loadUnitWorkConfigs(): void
+    {
+        $configs = [];
+        foreach (Division::query()->where('status', 'Aktif')->orderBy('name')->get() as $division) {
+            $configs[(int) $division->id] = [
+                'effective_days_per_year' => $division->effectiveDaysPerYear(),
+                'effective_hours_per_day' => $division->effectiveHoursPerDay(),
+            ];
+        }
+        $this->unitWorkConfigs = $configs;
+    }
+
+    public function saveUnitWorkConfigs(): void
+    {
+        $this->validate([
+            'unitWorkConfigs.*.effective_days_per_year' => 'required|integer|min:1|max:366',
+            'unitWorkConfigs.*.effective_hours_per_day' => 'required|numeric|min:0.5|max:24',
+        ], [], [
+            'unitWorkConfigs.*.effective_days_per_year' => 'effective days / tahun',
+            'unitWorkConfigs.*.effective_hours_per_day' => 'effective hours / hari',
+        ]);
+
+        foreach ($this->unitWorkConfigs as $divisionId => $cfg) {
+            Division::query()->whereKey((int) $divisionId)->update([
+                'effective_days_per_year' => (int) $cfg['effective_days_per_year'],
+                'effective_hours_per_day' => round((float) $cfg['effective_hours_per_day'], 2),
+            ]);
+        }
+
+        $this->loadUnitWorkConfigs();
+        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Effective Days & Effective Hours per unit kerja berhasil disimpan.']);
     }
 
     public function setTab($tab)
@@ -228,6 +268,7 @@ class CapacityConfig extends Component
     {
         return view('livewire.master.capacity-config', [
             'airports' => Airport::where('status', 'Aktif')->orderBy('kode')->get(),
+            'unitCapacity' => app(ManHourService::class)->unitWorkCapacity(),
         ])->layout('components.layouts.app', ['title' => 'Master Capacity']);
     }
 }

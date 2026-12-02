@@ -3,7 +3,7 @@
 
     <x-flash />
 
-    {{-- 3 Tab Utama Divisi (CBM | Painting | AIEC) --}}
+    {{-- 4 Tab Utama (CBM | Painting | AIEC | Unit Kerja & Effective MH) --}}
     <div style="display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:1.1rem; padding-bottom:.85rem; border-bottom:1px solid var(--cbm-card-border, rgba(255,255,255,.08));">
         <button type="button" wire:click="setDivisionTab('cbm')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'cbm' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);font-weight:800;' : '' }}">
             Capacity CBM
@@ -14,12 +14,109 @@
         <button type="button" wire:click="setDivisionTab('aiec')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'aiec' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);font-weight:800;' : '' }}">
             Capacity AIEC
         </button>
+        <button type="button" wire:click="setDivisionTab('work_units')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'work_units' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);font-weight:800;' : '' }}">
+            Unit Kerja &amp; Effective MH
+        </button>
     </div>
 
     @if($divisionTab === 'painting')
         <livewire:master.painting-aiec-capacity forced-tab="painting" :embedded="true" wire:key="cap-master-painting" />
     @elseif($divisionTab === 'aiec')
         <livewire:master.painting-aiec-capacity forced-tab="aiec" :embedded="true" wire:key="cap-master-aiec" />
+    @elseif($divisionTab === 'work_units')
+        <div class="mod-card mod-card-accent-purple">
+            <div class="mod-toolbar" style="flex-wrap:wrap;gap:.75rem;">
+                <div>
+                    <div style="font-size:1rem;font-weight:800;color:var(--cbm-text);">Effective Days &amp; Effective Hours per Unit Kerja</div>
+                    <div class="mod-subtitle" style="margin-top:.15rem;">Atur hari efektif kerja dalam 1 tahun dan jam efektif kerja per hari untuk menghitung kapasitas Available Man-Hours berdasarkan karyawan aktif di Employee Database.</div>
+                </div>
+                <button type="button" wire:click="saveUnitWorkConfigs" wire:loading.attr="disabled" wire:target="saveUnitWorkConfigs" class="mod-btn-primary">
+                    <span wire:loading.remove wire:target="saveUnitWorkConfigs">Simpan Pengaturan Unit Kerja</span>
+                    <span wire:loading wire:target="saveUnitWorkConfigs"><span class="cbm-spinner"></span> Menyimpan...</span>
+                </button>
+            </div>
+
+            <div class="mod-table-wrap">
+                <table class="mod-table">
+                    <thead>
+                        <tr>
+                            <th>UNIT KERJA (DIVISI)</th>
+                            <th style="text-align:center;">KARYAWAN AKTIF</th>
+                            <th style="text-align:right;width:11rem;">EFFECTIVE DAYS / THN</th>
+                            <th style="text-align:right;width:11rem;">EFFECTIVE HOURS / HARI</th>
+                            <th style="text-align:right;">AVAILABLE MH / HARI</th>
+                            <th style="text-align:right;">RATA-RATA MH / BULAN</th>
+                            <th style="text-align:right;">AVAILABLE MH / TAHUN</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @php
+                            $liveTotalMp = 0;
+                            $liveTotalDaily = 0.0;
+                            $liveTotalMonthly = 0.0;
+                            $liveTotalAnnual = 0.0;
+                        @endphp
+                        @forelse($unitCapacity['units'] as $unit)
+                            @php
+                                $uid = $unit['id'];
+                                $inputDays = (int) ($unitWorkConfigs[$uid]['effective_days_per_year'] ?? $unit['effective_days_per_year']);
+                                $inputHours = (float) ($unitWorkConfigs[$uid]['effective_hours_per_day'] ?? $unit['effective_hours_per_day']);
+                                $mp = (int) $unit['active_employees'];
+                                $dailyMh = round($mp * max(0, $inputHours), 1);
+                                $annualMh = round($mp * max(0, $inputDays) * max(0, $inputHours), 1);
+                                $monthlyMh = round($annualMh / 12, 1);
+
+                                $liveTotalMp += $mp;
+                                $liveTotalDaily += $dailyMh;
+                                $liveTotalMonthly += $monthlyMh;
+                                $liveTotalAnnual += $annualMh;
+                            @endphp
+                            <tr wire:key="work-unit-{{ $uid }}">
+                                <td><div class="mod-aircraft-name">{{ $unit['name'] }}</div></td>
+                                <td style="text-align:center;font-weight:700;">{{ number_format($mp) }}</td>
+                                <td style="text-align:right;">
+                                    <input type="number" min="1" max="366" step="1" wire:model.live="unitWorkConfigs.{{ $uid }}.effective_days_per_year" class="cbm-form-input" style="max-width:7.5rem;margin-left:auto;text-align:right;" aria-label="Effective days {{ $unit['name'] }}">
+                                    @error("unitWorkConfigs.{$uid}.effective_days_per_year") <span class="mod-field-error">{{ $message }}</span> @enderror
+                                </td>
+                                <td style="text-align:right;">
+                                    <input type="number" min="0.5" max="24" step="0.25" wire:model.live="unitWorkConfigs.{{ $uid }}.effective_hours_per_day" class="cbm-form-input" style="max-width:7.5rem;margin-left:auto;text-align:right;" aria-label="Effective hours {{ $unit['name'] }}">
+                                    @error("unitWorkConfigs.{$uid}.effective_hours_per_day") <span class="mod-field-error">{{ $message }}</span> @enderror
+                                </td>
+                                <td style="text-align:right;font-weight:700;color:var(--cbm-blue,#38bdf8);">{{ number_format($dailyMh, 1) }} MH</td>
+                                <td style="text-align:right;font-weight:700;">{{ number_format($monthlyMh, 1) }} MH</td>
+                                <td style="text-align:right;font-weight:800;color:#10b981;">{{ number_format($annualMh, 1) }} MH</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7">
+                                    <div class="mod-empty">
+                                        <div class="mod-empty-title">Belum ada unit kerja aktif</div>
+                                        <div class="mod-empty-sub">Tambahkan unit kerja melalui Master Data &rarr; Divisions.</div>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    @if($unitCapacity['units'] !== [])
+                    <tfoot>
+                        <tr style="font-weight:800;background:var(--cbm-nav-hover);">
+                            <td>TOTAL SELURUH UNIT KERJA</td>
+                            <td style="text-align:center;">{{ number_format($liveTotalMp) }}</td>
+                            <td colspan="2" style="text-align:right;color:var(--cbm-text-muted);font-weight:600;font-size:.78rem;">Formula: MP Aktif &times; Hari Efektif &times; Jam Efektif</td>
+                            <td style="text-align:right;color:var(--cbm-blue,#38bdf8);">{{ number_format($liveTotalDaily, 1) }} MH</td>
+                            <td style="text-align:right;">{{ number_format($liveTotalMonthly, 1) }} MH</td>
+                            <td style="text-align:right;color:#10b981;">{{ number_format($liveTotalAnnual, 1) }} MH</td>
+                        </tr>
+                    </tfoot>
+                    @endif
+                </table>
+            </div>
+            @if(($unitCapacity['unassigned_active_employees'] ?? 0) > 0)
+                <div style="padding:.75rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.8rem;color:#f59e0b;">
+                    Catatan: Terdapat <strong>{{ number_format($unitCapacity['unassigned_active_employees']) }}</strong> karyawan aktif di Employee Database yang belum memiliki Unit Kerja / Divisi sehingga belum masuk ke perhitungan Available Man-Hours di atas.
+                </div>
+            @endif
+        </div>
     @else
     <div class="cbm-seg" role="tablist" aria-label="Pengaturan capacity CBM">
         <button type="button" role="tab" wire:click="setTab('stations')" class="cbm-seg-btn {{ $activeTab === 'stations' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'stations' ? 'true' : 'false' }}">Station <span class="cbm-tab-count">{{ $stations->count() }}</span></button>

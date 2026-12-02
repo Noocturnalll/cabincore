@@ -2,8 +2,11 @@
 
 namespace App\Services\Kpi;
 
+use App\Models\Division;
+use App\Models\Employee;
 use App\Services\Master\MasterSettings;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Man hours for a period.
@@ -131,6 +134,120 @@ class ManHourService
             'total_used' => $total,
             'utilisation' => $utilisation,
             'status' => AchievementStatus::for($utilisation, 100),
+        ];
+    }
+
+    /**
+     * Available Man-Hours per work unit (Division) derived from active employees,
+     * effective working days per year, and effective working hours per day.
+     *
+     * @return array{
+     *     units: array<int, array{
+     *         id: int,
+     *         name: string,
+     *         status: string,
+     *         active_employees: int,
+     *         effective_days_per_year: int,
+     *         effective_hours_per_day: float,
+     *         annual_hours_per_employee: float,
+     *         daily_available_hours: float,
+     *         monthly_available_hours: float,
+     *         period_available_hours: float,
+     *         annual_available_hours: float
+     *     }>,
+     *     unassigned_active_employees: int,
+     *     period_days: int,
+     *     totals: array{
+     *         active_employees: int,
+     *         daily_available_hours: float,
+     *         monthly_available_hours: float,
+     *         period_available_hours: float,
+     *         annual_available_hours: float
+     *     }
+     * }
+     */
+    public function unitWorkCapacity(?ReportPeriod $period = null): array
+    {
+        $periodDays = $period ? max(1, $period->days()) : 1;
+
+        if (! Schema::hasTable('divisions')) {
+            return [
+                'units' => [],
+                'unassigned_active_employees' => 0,
+                'period_days' => $periodDays,
+                'totals' => [
+                    'active_employees' => 0,
+                    'daily_available_hours' => 0.0,
+                    'monthly_available_hours' => 0.0,
+                    'period_available_hours' => 0.0,
+                    'annual_available_hours' => 0.0,
+                ],
+            ];
+        }
+
+        $hasEmployeesTable = Schema::hasTable('employees');
+
+        $query = Division::query()
+            ->where('status', 'Aktif')
+            ->orderBy('name');
+
+        if ($hasEmployeesTable) {
+            $query->withCount(['employees as active_employees_count' => fn ($q) => $q->active()]);
+        }
+
+        $units = [];
+        $totalEmployees = 0;
+        $totalDaily = 0.0;
+        $totalMonthly = 0.0;
+        $totalPeriod = 0.0;
+        $totalAnnual = 0.0;
+
+        foreach ($query->get() as $division) {
+            $activeEmployees = $hasEmployeesTable ? (int) ($division->active_employees_count ?? 0) : 0;
+            $effectiveDays = $division->effectiveDaysPerYear();
+            $effectiveHours = $division->effectiveHoursPerDay();
+            $annualPerEmployee = round($effectiveDays * $effectiveHours, 1);
+            $dailyAvailable = $division->dailyAvailableManHours($activeEmployees);
+            $annualAvailable = $division->annualAvailableManHours($activeEmployees);
+            $monthlyAvailable = round($annualAvailable / 12, 1);
+            $periodAvailable = round($dailyAvailable * $periodDays, 1);
+
+            $units[] = [
+                'id' => (int) $division->id,
+                'name' => (string) $division->name,
+                'status' => (string) $division->status,
+                'active_employees' => $activeEmployees,
+                'effective_days_per_year' => $effectiveDays,
+                'effective_hours_per_day' => $effectiveHours,
+                'annual_hours_per_employee' => $annualPerEmployee,
+                'daily_available_hours' => $dailyAvailable,
+                'monthly_available_hours' => $monthlyAvailable,
+                'period_available_hours' => $periodAvailable,
+                'annual_available_hours' => $annualAvailable,
+            ];
+
+            $totalEmployees += $activeEmployees;
+            $totalDaily += $dailyAvailable;
+            $totalMonthly += $monthlyAvailable;
+            $totalPeriod += $periodAvailable;
+            $totalAnnual += $annualAvailable;
+        }
+
+        $unassigned = $hasEmployeesTable
+            ? Employee::query()->active()->whereNull('division_id')->count()
+            : 0;
+
+        return [
+            'units' => $units,
+            'unassigned_active_employees' => $unassigned,
+            'period_days' => $periodDays,
+            'totals' => [
+                'active_employees' => $totalEmployees,
+                'daily_available_hours' => round($totalDaily, 1),
+                'monthly_available_hours' => round($totalMonthly, 1),
+                'period_available_hours' => round($totalPeriod, 1),
+                'annual_available_hours' => round($totalAnnual, 1),
+            ],
         ];
     }
 }

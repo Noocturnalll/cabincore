@@ -74,7 +74,7 @@
         <div>
             <span class="cbm-eyebrow-lime">Cabin Maintenance &middot; Operations</span>
             <div class="cbm-greeting">
-                Welcome back, <span>{{ explode(' ', auth()->user()->name)[0] }}</span> 
+                Welcome back, <span>{{ auth()->user()->name }}</span>
             </div>
             <div class="cbm-greeting-sub">Cabin Maintenance Operations &middot; {{ $stationScope }}</div>
         </div>

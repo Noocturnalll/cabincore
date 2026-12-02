@@ -46,6 +46,21 @@ class CbmStations extends Component
 
     public $isOpen = false;
 
+    public function mount(): void
+    {
+        if (! app()->runningUnitTests() && CbmStation::withTrashed()->count() === 0) {
+            CbmStation::syncFromKorhubDefaults();
+        }
+    }
+
+    public function syncFromKorhub(): void
+    {
+        $result = CbmStation::syncFromKorhubDefaults();
+        $msg = "Sinkronisasi Korhub selesai: {$result['created']} STA baru ditambahkan, {$result['updated']} STA diperbarui.";
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+        session()->flash('message', $msg);
+    }
+
     public function updatingSearch(): void
     {
         $this->resetPage();

@@ -17,9 +17,14 @@
                     Pembagian STA per Korhub (Klik kartu untuk saring tabel)
                 </div>
             </div>
-            @if($korhubFilter !== '')
-                <button type="button" wire:click="$set('korhubFilter', '')" class="mod-action-btn">Tampilkan Semua Korhub</button>
-            @endif
+            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                <button type="button" wire:click="syncFromKorhub" class="mod-action-btn" title="Isi otomatis STA yang belum terdaftar di Master Station dari pembagian wilayah Korhub 1–7">
+                    Sync STA dari Korhub
+                </button>
+                @if($korhubFilter !== '')
+                    <button type="button" wire:click="$set('korhubFilter', '')" class="mod-action-btn">Tampilkan Semua Korhub</button>
+                @endif
+            </div>
         </div>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.5rem; font-size: 0.76rem;">
             @foreach($korhubMap as $khName => $khStations)
@@ -115,7 +120,12 @@
                         <tr><td colspan="7">
                             <div class="mod-empty">
                                 <div class="mod-empty-title">Tidak ada station yang cocok</div>
-                                <div class="mod-empty-sub">Ubah filter atau klik "Tambah Station" untuk mendaftarkan STA baru.</div>
+                                <div class="mod-empty-sub">Ubah filter, klik "Sync STA dari Korhub" untuk mengisi otomatis dari daftar Korhub 1–7, atau klik "Tambah Station".</div>
+                                @if($totals['all'] === 0)
+                                    <div style="margin-top:.75rem;">
+                                        <button type="button" wire:click="syncFromKorhub" class="mod-action-btn">Sync STA dari Korhub</button>
+                                    </div>
+                                @endif
                             </div>
                         </td></tr>
                     @endforelse

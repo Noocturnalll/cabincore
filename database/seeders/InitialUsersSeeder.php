@@ -58,8 +58,12 @@ class InitialUsersSeeder extends Seeder
 
     public function run(): void
     {
-        // roles, permissions and the five divisions must exist first
-        $this->call(RegistryPermissionSeeder::class);
+        // roles, permissions, master Korhub STA stations, and baseline employee database must exist first
+        $this->call([
+            RegistryPermissionSeeder::class,
+            CbmStationSeeder::class,
+            InitialEmployeesSeeder::class,
+        ]);
 
         $hash = Hash::make(UsersIndex::DEFAULT_PASSWORD);
 

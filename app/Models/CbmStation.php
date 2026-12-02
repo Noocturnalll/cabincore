@@ -151,15 +151,163 @@ class CbmStation extends Model
             }
 
             foreach ($map as $kh => $codes) {
-                $map[$kh] = array_values(array_unique($codes));
-            }
+                $unique = array_values(array_unique($codes));
+                $defaults = RoleHelper::KORHUB_STATIONS[$kh] ?? [];
 
-            if ($map[RoleHelper::KORHUB_PAINTING] === [] && ! $hasPaintingCol) {
-                $map[RoleHelper::KORHUB_PAINTING] = RoleHelper::KORHUB_STATIONS[RoleHelper::KORHUB_PAINTING] ?? [];
+                if ($unique === [] && $defaults !== []) {
+                    $map[$kh] = $defaults;
+
+                    continue;
+                }
+
+                if ($defaults !== []) {
+                    $defaultIndex = array_flip($defaults);
+                    usort($unique, static function (string $a, string $b) use ($defaultIndex): int {
+                        $ia = $defaultIndex[$a] ?? PHP_INT_MAX;
+                        $ib = $defaultIndex[$b] ?? PHP_INT_MAX;
+
+                        return $ia === $ib ? strcmp($a, $b) : ($ia <=> $ib);
+                    });
+                }
+
+                $map[$kh] = $unique;
             }
 
             return array_filter($map, fn ($codes, $kh) => $codes !== [] || array_key_exists($kh, RoleHelper::KORHUB_STATIONS), ARRAY_FILTER_USE_BOTH);
         });
+    }
+
+    /**
+     * Default airport display names for the 24 official Korhub stations.
+     *
+     * @return array<string, string>
+     */
+    public static function defaultKorhubStationNames(): array
+    {
+        return [
+            'CGK' => 'Soekarno-Hatta International Airport',
+            'HLP' => 'Halim Perdanakusuma International Airport',
+            'CBN' => 'Cakrabhuwana / Penggung Airport',
+            'KNO' => 'Kualanamu International Airport',
+            'BTH' => 'Hang Nadim International Airport',
+            'PLM' => 'Sultan Mahmud Badaruddin II Airport',
+            'PDG' => 'Minangkabau International Airport',
+            'PKU' => 'Sultan Syarif Kasim II International Airport',
+            'SUB' => 'Juanda International Airport',
+            'SRG' => 'Jenderal Ahmad Yani International Airport',
+            'SOC' => 'Adi Soemarmo International Airport',
+            'YIA' => 'Yogyakarta International Airport',
+            'PNK' => 'Supadio International Airport',
+            'DPS' => 'I Gusti Ngurah Rai International Airport',
+            'LOP' => 'Lombok International Airport',
+            'KOE' => 'El Tari Airport',
+            'BDJ' => 'Syamsudin Noor International Airport',
+            'UPG' => 'Sultan Hasanuddin International Airport',
+            'BPN' => 'Sultan Aji Muhammad Sulaiman Sepinggan Airport',
+            'MDC' => 'Sam Ratulangi International Airport',
+            'AMQ' => 'Pattimura Airport',
+            'DMK' => 'Don Mueang International Airport',
+            'KUL' => 'Kuala Lumpur International Airport',
+            'SZB' => 'Sultan Abdul Aziz Shah Airport',
+        ];
+    }
+
+    /**
+     * Idempotently populate/backfill Master STA (cbm_stations) from RoleHelper::KORHUB_STATIONS.
+     * Adds missing official Korhub stations and fills blank korhub/painting flags without overwriting manual edits.
+     *
+     * @return array{created: int, updated: int}
+     */
+    public static function syncFromKorhubDefaults(): array
+    {
+        if (! Schema::hasTable('cbm_stations')) {
+            return ['created' => 0, 'updated' => 0];
+        }
+
+        $hasKorhubCol = Schema::hasColumn('cbm_stations', 'korhub');
+        $hasPaintingCol = Schema::hasColumn('cbm_stations', 'is_painting_hub');
+
+        $airportNames = Schema::hasTable('airports')
+            ? Airport::query()->pluck('nama', 'kode')->mapWithKeys(
+                static fn ($name, $code): array => [strtoupper(trim((string) $code)) => trim((string) $name)]
+            )->all()
+            : [];
+        $fallbackNames = static::defaultKorhubStationNames();
+        $paintingHubs = RoleHelper::KORHUB_STATIONS[RoleHelper::KORHUB_PAINTING] ?? [];
+
+        $created = 0;
+        $updated = 0;
+
+        foreach (RoleHelper::KORHUB_STATIONS as $korhub => $stations) {
+            if ($korhub === RoleHelper::KORHUB_PAINTING) {
+                continue;
+            }
+
+            foreach ($stations as $rawCode) {
+                $code = strtoupper(trim((string) $rawCode));
+                if ($code === '') {
+                    continue;
+                }
+
+                $isPainting = in_array($code, $paintingHubs, true);
+                $displayName = ($airportNames[$code] ?? '') !== ''
+                    ? $airportNames[$code]
+                    : ($fallbackNames[$code] ?? $code);
+                $picRole = $korhub === RoleHelper::KORHUB_7 ? RoleHelper::PIC_PAINTING : RoleHelper::PIC_CBM;
+                $notes = $korhub.' ('.implode(', ', $stations).')'.($isPainting ? ' & KORHUB A/C PAINTING' : '');
+
+                $existing = static::withTrashed()->where('station_code', $code)->first();
+
+                if (! $existing) {
+                    $payload = [
+                        'station_code' => $code,
+                        'station_name' => $displayName,
+                        'area' => $korhub,
+                        'pic_role' => $picRole,
+                        'status' => 'Aktif',
+                        'notes' => $notes,
+                    ];
+                    if ($hasKorhubCol) {
+                        $payload['korhub'] = $korhub;
+                    }
+                    if ($hasPaintingCol) {
+                        $payload['is_painting_hub'] = $isPainting;
+                    }
+
+                    static::create($payload);
+                    $created++;
+
+                    continue;
+                }
+
+                if ($existing->trashed()) {
+                    continue;
+                }
+
+                $dirty = [];
+                if ($hasKorhubCol && blank($existing->korhub)) {
+                    $dirty['korhub'] = $korhub;
+                }
+                if (blank($existing->area)) {
+                    $dirty['area'] = $korhub;
+                }
+                if ($hasPaintingCol && $isPainting && ! $existing->is_painting_hub) {
+                    $dirty['is_painting_hub'] = true;
+                }
+                if (blank($existing->station_name)) {
+                    $dirty['station_name'] = $displayName;
+                }
+
+                if ($dirty !== []) {
+                    $existing->update($dirty);
+                    $updated++;
+                }
+            }
+        }
+
+        static::flushCache();
+
+        return ['created' => $created, 'updated' => $updated];
     }
 
     /**

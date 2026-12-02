@@ -21,7 +21,7 @@ DB_CONNECTION=mysql          # atau tetap sqlite; lihat catatan di bawah
 composer install --no-dev --optimize-autoloader
 npm ci && npm run build
 php artisan migrate --force
-php artisan db:seed --class=InitialUsersSeeder --force  # role, permission, 20 akun produksi (9 inti + 11 staf tanpa role)
+php artisan db:seed --class=InitialUsersSeeder --force  # role, permission, 24 STA Korhub, 645 karyawan + PAS Bandara, 20 akun produksi (aman dijalankan ulang)
 php artisan stations:clean --dry-run                 # lihat dulu, lalu tanpa --dry-run
 php artisan master:missing-aircraft                  # CSV registrasi & WG yang perlu diisi
 php artisan storage:link

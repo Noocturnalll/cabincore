@@ -1363,9 +1363,9 @@
                         <div>
                             <label class="cbm-form-label" for="tr-sub-category" style="font-size:.74rem;">Category *</label>
                             <select id="tr-sub-category" wire:model="trCategory" class="cbm-form-select">
-                                <option value="Mandatory Training">Mandatory Training</option>
-                                <option value="Type Rating &amp; Systems">Type Rating &amp; Systems</option>
-                                <option value="Additional Training">Additional Training</option>
+                                @foreach(app(\App\Services\Master\MasterSettings::class)->options('training_category') as $trCatCode => $trCatLabel)
+                                    <option value="{{ $trCatCode }}">{{ $trCatLabel }}</option>
+                                @endforeach
                             </select>
                         </div>
                         <div>
@@ -1475,8 +1475,8 @@
                     <label class="cbm-form-label" for="em-asm-grade">Grade *</label>
                     <div class="cbm-select-wrap">
                         <select id="em-asm-grade" wire:model="asm_grade" class="cbm-form-select">
-                            @foreach(['A', 'B', 'C', 'D', 'E'] as $gOpt)
-                                <option value="{{ $gOpt }}">{{ $gOpt }}</option>
+                            @foreach(app(\App\Services\Master\MasterSettings::class)->options('assessment_grade') as $gCode => $gLabel)
+                                <option value="{{ $gCode }}">{{ $gCode }}</option>
                             @endforeach
                         </select>
                     </div>

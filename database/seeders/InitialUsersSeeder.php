@@ -61,6 +61,7 @@ class InitialUsersSeeder extends Seeder
         // roles, permissions, master Korhub STA stations, and baseline employee database must exist first
         $this->call([
             RegistryPermissionSeeder::class,
+            MasterDataSeeder::class,
             CbmStationSeeder::class,
             InitialEmployeesSeeder::class,
         ]);

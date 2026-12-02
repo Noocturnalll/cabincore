@@ -90,10 +90,9 @@
                     <label style="font-size:.75rem; font-weight:700; color:var(--cbm-text-muted);">AOC:</label>
                     <select wire:model.live="filterOperator" class="cbm-pivot-select" style="font-size:.8rem; padding:.35rem .6rem; min-width:9rem;">
                         <option value="">All Operators</option>
-                        <option value="LION AIR">LION AIR (JT)</option>
-                        <option value="BATIK AIR">BATIK AIR (ID)</option>
-                        <option value="SUPER AIR JET">SUPER AIR JET (IU)</option>
-                        <option value="WINGS AIR">WINGS AIR (IW)</option>
+                        @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
+                            <option value="{{ strtoupper($aocName) }}">{{ strtoupper($aocName) }} ({{ $aocCode }})</option>
+                        @endforeach
                     </select>
                 </div>
 

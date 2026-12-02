@@ -819,9 +819,9 @@
                             <div>
                                 <label class="cbm-form-label">Ground Time Slot *</label>
                                 <select wire:model="m_slot" class="cbm-form-select">
-                                    <option value="Night Transit">Night Transit (RON)</option>
-                                    <option value="Day Ground Time">Day Ground Time</option>
-                                    <option value="Hangar Check">Hangar Check</option>
+                                    @foreach(app(\App\Services\Master\MasterSettings::class)->options('ppo_slot') as $slotCode => $slotLabel)
+                                        <option value="{{ $slotCode }}">{{ $slotLabel }}</option>
+                                    @endforeach
                                 </select>
                             </div>
                         </div>

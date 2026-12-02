@@ -218,13 +218,9 @@
                         <div class="cbm-form-group" style="margin-bottom:0;">
                             <label class="cbm-form-label">Area *</label>
                             <select wire:model="f_area_dept" class="cbm-select-control" style="width:100%;">
-                                <option value="CABIN">CABIN</option>
-                                <option value="COCKPIT">COCKPIT</option>
-                                <option value="GALLEYS">GALLEYS</option>
-                                <option value="LAVATORIES">LAVATORIES</option>
-                                <option value="DOORS">DOORS</option>
-                                <option value="EXTERIOR">EXTERIOR</option>
-                                <option value="OTHERS">OTHERS</option>
+                                @foreach(app(\App\Services\Master\MasterSettings::class)->options('inspection_area_dept') as $areaCode => $areaLabel)
+                                    <option value="{{ $areaCode }}">{{ $areaLabel }}</option>
+                                @endforeach
                             </select>
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">

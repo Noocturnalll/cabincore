@@ -4,6 +4,7 @@ namespace App\Livewire\Modules\SpecialistProject;
 
 use App\Models\Aircraft;
 use App\Models\Asset;
+use App\Models\CbmStation;
 use App\Models\SpecialistProject;
 use App\Models\WorkshopCatalogItem;
 use App\Models\WorkshopRack;
@@ -61,7 +62,7 @@ class Index extends Component
 
     public string $m_type = 'Cabin Component Repair';
 
-    public string $m_station = 'BTH (Hanggar 2)';
+    public string $m_station = 'BTH';
 
     public string $m_rack_location = '';
 
@@ -532,6 +533,7 @@ class Index extends Component
             'aircraftList' => Aircraft::orderBy('registration')->pluck('registration'),
             'catalogItems' => $catalogItems,
             'workshopRacks' => $workshopRacks,
+            'stationOptions' => CbmStation::masterStationOptions(),
         ])->layout('components.layouts.app', ['title' => 'Specialist Project Workshop']);
     }
 }

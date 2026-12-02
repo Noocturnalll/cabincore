@@ -102,13 +102,9 @@
                     <label style="font-size:.68rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted); display:block; margin-bottom:.25rem;">Doc Type</label>
                     <select wire:model.live="docTypeFilter" style="width:100%; font-size:.8rem; padding:.38rem .55rem; border-radius:.4rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); color:var(--cbm-text);">
                         <option value="">All Doc Type</option>
-                        <option value="CML">CML</option>
-                        <option value="NSRDIL">NSRDIL</option>
-                        <option value="AFML">AFML</option>
-                        <option value="WO">WO</option>
-                        <option value="DMI">DMI</option>
-                        <option value="MDDR">MDDR</option>
-                        <option value="JOBCARD">JOBCARD</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('maintenance_doc_type') as $docCode => $docLabel)
+                            <option value="{{ $docCode }}">{{ $docLabel }}</option>
+                        @endforeach
                     </select>
                 </div>
 

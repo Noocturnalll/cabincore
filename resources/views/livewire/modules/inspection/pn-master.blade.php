@@ -148,9 +148,9 @@
                 {{-- Catalog Source Filter --}}
                 <select wire:model.live="catalogFilter" class="cbm-select-control" style="font-size: 0.825rem; max-width: 170px;">
                     <option value="">Semua Sumber Manual</option>
-                    <option value="AMM">AMM (Airframe)</option>
-                    <option value="CMM">CMM (Component)</option>
-                    <option value="IPC">IPC (Parts Catalog)</option>
+                    @foreach(app(\App\Services\Master\MasterSettings::class)->options('manual_doc_type') as $docCode => $docLabel)
+                        <option value="{{ $docCode }}">{{ $docLabel }}</option>
+                    @endforeach
                 </select>
             </div>
         </div>

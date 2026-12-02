@@ -477,8 +477,8 @@
                             <label class="cbm-form-label">Grade</label>
                             <select wire:model="scoreForm.grade" class="cbm-form-select">
                                 <option value="">-</option>
-                                @foreach(['A', 'B', 'C', 'D'] as $g)
-                                    <option value="{{ $g }}">{{ $g }}</option>
+                                @foreach(app(\App\Services\Master\MasterSettings::class)->options('assessment_grade') as $gCode => $gLabel)
+                                    <option value="{{ $gCode }}">{{ $gCode }}</option>
                                 @endforeach
                             </select>
                         </div>

@@ -1054,10 +1054,9 @@
                         <div>
                             <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">2. Objectivity</label>
                             <select wire:model="f_objectivity" class="cbm-select-control" style="width:100%;">
-                                <option value="BEAUTIFICATION_INSP">BEAUTIFICATION_INSP</option>
-                                <option value="SELF_AUDIT">SELF_AUDIT</option>
-                                <option value="PRE_FLIGHT">PRE_FLIGHT</option>
-                                <option value="SHIFT_CHECK">SHIFT_CHECK</option>
+                                @foreach(app(\App\Services\Master\MasterSettings::class)->options('self_audit_objectivity') as $objCode => $objLabel)
+                                    <option value="{{ $objCode }}">{{ $objLabel }}</option>
+                                @endforeach
                             </select>
                         </div>
 

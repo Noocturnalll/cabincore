@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\NsrdiOverdue;
 
 use App\Exports\NsrdiOverdueExport;
+use App\Models\Aoc;
 use App\Models\Ims\Category;
 use App\Models\Ims\Item;
 use App\Models\Ims\Location;
@@ -395,7 +396,7 @@ class Index extends Component
             }
         }
 
-        $standardAocs = ['JT', 'ID', 'IU', 'IW'];
+        $standardAocs = Aoc::activeCodes();
 
         // 1. Pivot Month-Due Matrix (Count of Open Overdue by Month)
         $monthMatrix = [];

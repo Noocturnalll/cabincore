@@ -307,9 +307,9 @@ class DocumentAccuracy extends Component
         $checkerMissedCount = max(0, $checkerTotalReported - $checkerVerifiedCount);
         $checkerAccuracy = $checkerTotalReported > 0 ? round(($checkerVerifiedCount / $checkerTotalReported) * 100, 1) : 100.0;
 
-        $stations = CbmStation::pluck('station_code')->filter()->unique()->sort()->values();
+        $stations = collect(CbmStation::masterStationCodes())->sort()->values();
         if ($stations->isEmpty()) {
-            $stations = collect(['CGK', 'HLP', 'KNO', 'BTH', 'PKU', 'PDG', 'PLM', 'SUB', 'DPS', 'UPG', 'BPN', 'BDJ', 'MDC', 'LOP']);
+            $stations = collect(array_keys(CbmStation::defaultKorhubStationNames()))->sort()->values();
         }
 
         return view('livewire.reports.document-accuracy', compact(

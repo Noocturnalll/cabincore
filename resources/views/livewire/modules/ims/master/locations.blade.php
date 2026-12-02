@@ -121,11 +121,9 @@
                         <label class="cbm-form-label">Tipe Lokasi *</label>
                         <select wire:model="form.type" class="cbm-form-select">
                             <option value="">-- Pilih Tipe --</option>
-                            <option value="warehouse">Warehouse</option>
-                            <option value="rack">Rak</option>
-                            <option value="shelf">Shelf</option>
-                            <option value="repair_area">Repair Area</option>
-                            <option value="quarantine">Quarantine</option>
+                            @foreach(app(\App\Services\Master\MasterSettings::class)->options('ims_location_type') as $locCode => $locLabel)
+                                <option value="{{ $locCode }}">{{ $locLabel }}</option>
+                            @endforeach
                         </select>
                         @error('form.type') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>

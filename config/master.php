@@ -107,6 +107,63 @@ return [
             ],
         ],
 
+        'cleaning_type' => [
+            'group' => 'operasional',
+            'label' => 'Jenis Cleaning Pesawat (AIEC)',
+            'subtitle' => 'Pilihan jenis pekerjaan cleaning pada AC Healthy dan Daily Reporting AIEC.',
+            'fields' => [],
+            'defaults' => [
+                'Transit' => ['Transit', []],
+                'General' => ['General', []],
+                'GCI' => ['GCI (General Interior)', []],
+                'GCE' => ['GCE (General Exterior)', []],
+                'DCI' => ['DCI (Deep Interior)', []],
+                'DCE' => ['DCE (Deep Exterior)', []],
+            ],
+        ],
+
+        'maintenance_doc_type' => [
+            'group' => 'operasional',
+            'label' => 'Jenis Dokumen Maintenance (Log & Painting)',
+            'subtitle' => 'Pilihan tipe dokumen referensi pada Painting Daily Report dan form Daily Reporting.',
+            'fields' => [],
+            'defaults' => [
+                'CML' => ['CML', []],
+                'NSRDIL' => ['NSRDIL', []],
+                'AFML' => ['AFML', []],
+                'WO' => ['WO', []],
+                'DMI' => ['DMI', []],
+                'MDDR' => ['MDDR', []],
+                'JOBCARD' => ['JOBCARD', []],
+            ],
+        ],
+
+        'aircraft_ops_status' => [
+            'group' => 'operasional',
+            'label' => 'Status Operasional Pesawat (RON / AOG / Transit)',
+            'subtitle' => 'Pilihan status pesawat saat pekerjaan di Daily Reporting Painting dan AIEC.',
+            'fields' => [],
+            'defaults' => [
+                'RON' => ['RON', []],
+                'STANDBY' => ['STANDBY', []],
+                'AOG' => ['AOG', []],
+                'TRANSIT' => ['TRANSIT', []],
+                'MAINTENANCE' => ['MAINTENANCE', []],
+            ],
+        ],
+
+        'ppo_slot' => [
+            'group' => 'operasional',
+            'label' => 'Slot Jadwal PPO (Painting)',
+            'subtitle' => 'Pilihan slot waktu pengerjaan jadwal Paint Peel Off (PPO).',
+            'fields' => [],
+            'defaults' => [
+                'Night Transit' => ['Night Transit (RON)', []],
+                'Day Ground Time' => ['Day Ground Time', []],
+                'Hangar Check' => ['Hangar Check', []],
+            ],
+        ],
+
         'kpi_target' => [
             'group' => 'operasional',
             'label' => 'Target Closed per Hari',
@@ -195,6 +252,35 @@ return [
                 'keywords' => ['Kata kunci (pisahkan koma)', 'text', true],
             ],
             'defaults' => [],
+        ],
+
+        'inspection_area_dept' => [
+            'group' => 'inspeksi',
+            'label' => 'Area / Dept Inspeksi (Production Surveillance)',
+            'subtitle' => 'Pilihan area / departemen temuan pada modul Production Surveillance.',
+            'fields' => [],
+            'defaults' => [
+                'CABIN' => ['CABIN', []],
+                'COCKPIT' => ['COCKPIT', []],
+                'GALLEYS' => ['GALLEYS', []],
+                'LAVATORIES' => ['LAVATORIES', []],
+                'DOORS' => ['DOORS', []],
+                'EXTERIOR' => ['EXTERIOR', []],
+                'OTHERS' => ['OTHERS', []],
+            ],
+        ],
+
+        'self_audit_objectivity' => [
+            'group' => 'inspeksi',
+            'label' => 'Objektivitas Inspeksi (Self Audit)',
+            'subtitle' => 'Pilihan tujuan / objektivitas pada form input Self Audit.',
+            'fields' => [],
+            'defaults' => [
+                'BEAUTIFICATION_INSP' => ['BEAUTIFICATION_INSP', []],
+                'SELF_AUDIT' => ['SELF_AUDIT', []],
+                'PRE_FLIGHT' => ['PRE_FLIGHT', []],
+                'SHIFT_CHECK' => ['SHIFT_CHECK', []],
+            ],
         ],
 
         // --- HR, ROSTER & WORKFORCE ---
@@ -332,6 +418,32 @@ return [
             ],
         ],
 
+        'training_category' => [
+            'group' => 'hr',
+            'label' => 'Kategori Sertifikat Training',
+            'subtitle' => 'Pilihan kategori sertifikat pelatihan pada Employee Database dan modul Training.',
+            'fields' => [],
+            'defaults' => [
+                'Mandatory Training' => ['Mandatory Training', []],
+                'Type Rating & Systems' => ['Type Rating & Systems', []],
+                'Additional Training' => ['Additional Training', []],
+            ],
+        ],
+
+        'assessment_grade' => [
+            'group' => 'hr',
+            'label' => 'Grade Penilaian Assessment',
+            'subtitle' => 'Daftar pilihan grade penilaian pada modul Assessment dan Employee Database.',
+            'fields' => [],
+            'defaults' => [
+                'A' => ['Grade A', []],
+                'B' => ['Grade B', []],
+                'C' => ['Grade C', []],
+                'D' => ['Grade D', []],
+                'E' => ['Grade E', []],
+            ],
+        ],
+
         // --- DOKUMEN, ASET, TOOLS & SISTEM ---
         'manual_doc_type' => [
             'group' => 'sistem',
@@ -406,6 +518,33 @@ return [
                 'UNDER REPAIR' => ['Perlu Perbaikan (Under Repair)', ['available' => 'Tidak']],
                 'BAD' => ['Rusak (Bad)', ['available' => 'Tidak']],
                 'LOST' => ['Hilang (Lost)', ['available' => 'Tidak']],
+            ],
+        ],
+
+        'asset_maintenance_type' => [
+            'group' => 'sistem',
+            'label' => 'Jenis Maintenance Asset',
+            'subtitle' => 'Pilihan jenis pekerjaan pemeliharaan pada modul Asset Data & Asset Tracking.',
+            'fields' => [],
+            'defaults' => [
+                'CORRECTIVE' => ['Corrective', []],
+                'PREVENTIVE' => ['Preventive', []],
+                'UPGRADE' => ['Upgrade', []],
+                'CALIBRATION' => ['Kalibrasi', []],
+            ],
+        ],
+
+        'ims_location_type' => [
+            'group' => 'sistem',
+            'label' => 'Tipe Lokasi Penyimpanan IMS',
+            'subtitle' => 'Pilihan tipe lokasi gudang / rak pada Master Lokasi IMS.',
+            'fields' => [],
+            'defaults' => [
+                'warehouse' => ['Warehouse', []],
+                'rack' => ['Rak', []],
+                'shelf' => ['Shelf', []],
+                'repair_area' => ['Repair Area', []],
+                'quarantine' => ['Quarantine', []],
             ],
         ],
 

@@ -5,8 +5,10 @@ namespace App\Livewire\Modules\Assets;
 use App\Models\Asset;
 use App\Models\AssetMaintenanceLog;
 use App\Services\Asset\QrCodeService;
+use App\Services\Master\MasterSettings;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -90,7 +92,7 @@ class Track extends Component
         abort_unless(Auth::user()?->can('asset.manage'), 403);
         $this->validate([
             'issueDescription' => 'required|string|min:5|max:1000',
-            'conditionAfter' => 'required|in:GOOD,UNDER REPAIR,BAD,LOST',
+            'conditionAfter' => ['required', Rule::in(app(MasterSettings::class)->codes('asset_condition'))],
             'status' => 'required|in:IN_PROGRESS,COMPLETED,CANCELLED',
         ]);
 

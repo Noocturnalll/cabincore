@@ -355,8 +355,9 @@
                                 <label class="cbm-form-label" for="tr-m-type">Jenis Servis *</label>
                                 <div class="cbm-select-wrap">
                                     <select id="tr-m-type" wire:model="maintenanceType" class="cbm-form-select">
-                                        <option value="CORRECTIVE">Corrective</option>
-                                        <option value="PREVENTIVE">Preventive</option>
+                                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('asset_maintenance_type') as $mtCode => $mtLabel)
+                                            <option value="{{ $mtCode }}">{{ $mtLabel }}</option>
+                                        @endforeach
                                     </select>
                                 </div>
                             </div>
@@ -399,9 +400,9 @@
                                 <label class="cbm-form-label" for="tr-m-cond">Kondisi Akhir *</label>
                                 <div class="cbm-select-wrap">
                                     <select id="tr-m-cond" wire:model="conditionAfter" class="cbm-form-select">
-                                        <option value="UNDER REPAIR">Under Repair</option>
-                                        <option value="GOOD">Good</option>
-                                        <option value="BAD">Bad</option>
+                                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('asset_condition') as $condCode => $condLabel)
+                                            <option value="{{ $condCode }}">{{ $condLabel }}</option>
+                                        @endforeach
                                     </select>
                                 </div>
                                 @error('conditionAfter')<span class="mod-field-error">{{ $message }}</span>@enderror

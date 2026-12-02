@@ -367,10 +367,9 @@
 
                     <select wire:model.live="divisionFilter" class="cbm-select-control" style="font-size: 0.8rem;" aria-label="Filter Divisi">
                         <option value="">Semua Divisi</option>
-                        <option value="CBM">CBM (Cabin Technician)</option>
-                        <option value="AIEC">AIEC (Aircraft Cleaning)</option>
-                        <option value="PAINTING">Aircraft Painting</option>
-                        <option value="SUPPORTING">Supporting</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->teamLabels() as $teamCode => $teamLabel)
+                            <option value="{{ $teamCode }}">{{ $teamCode }} ({{ $teamLabel }})</option>
+                        @endforeach
                     </select>
                 </div>
                 <div>
@@ -649,10 +648,9 @@
                         <div>
                             <label class="cbm-form-label">Divisi *</label>
                             <select wire:model.live="reqDivision" class="cbm-select-control" style="width: 100%;">
-                                <option value="CBM">CBM (Cabin Technician)</option>
-                                <option value="AIEC">AIEC (Aircraft Cleaning)</option>
-                                <option value="PAINTING">Aircraft Painting</option>
-                                <option value="SUPPORTING">Supporting</option>
+                                @foreach(app(\App\Services\Master\MasterSettings::class)->teamLabels() as $teamCode => $teamLabel)
+                                    <option value="{{ $teamCode }}">{{ $teamCode }} ({{ $teamLabel }})</option>
+                                @endforeach
                             </select>
                         </div>
 
@@ -1235,10 +1233,9 @@
                             <div>
                                 <label class="cbm-form-label">Divisi *</label>
                                 <select wire:model="division" class="cbm-select-control" style="width: 100%;">
-                                    <option value="CBM">CBM (Cabin Technician)</option>
-                                    <option value="AIEC">AIEC (Aircraft Cleaning)</option>
-                                    <option value="PAINTING">Aircraft Painting</option>
-                                    <option value="SUPPORTING">Supporting</option>
+                                    @foreach(app(\App\Services\Master\MasterSettings::class)->teamLabels() as $teamCode => $teamLabel)
+                                        <option value="{{ $teamCode }}">{{ $teamCode }} ({{ $teamLabel }})</option>
+                                    @endforeach
                                 </select>
                             </div>
 

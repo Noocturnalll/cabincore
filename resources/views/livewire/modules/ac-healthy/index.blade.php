@@ -79,12 +79,9 @@
 
                 <select wire:model.live="cleaningTypeFilter" class="cbm-select-control" style="font-size: 0.8125rem;">
                     <option value="">Semua Jenis Cleaning</option>
-                    <option value="DCI">DCI</option>
-                    <option value="DCE">DCE</option>
-                    <option value="Transit">Transit</option>
-                    <option value="General">General</option>
-                    <option value="GCI">GCI</option>
-                    <option value="GCE">GCE</option>
+                    @foreach(app(\App\Services\Master\MasterSettings::class)->options('cleaning_type') as $clCode => $clLabel)
+                        <option value="{{ $clCode }}">{{ $clLabel }}</option>
+                    @endforeach
                 </select>
 
                 <input type="date" wire:model.live="dateFilter" class="cbm-input-control" style="padding: 0.4rem 0.6rem; font-size: 0.8125rem;" title="Filter Tanggal">

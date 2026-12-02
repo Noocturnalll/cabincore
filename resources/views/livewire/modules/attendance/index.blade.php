@@ -1628,11 +1628,9 @@
                 <label class="cbm-form-label" for="rc-status">Attendance Status *</label>
                 <div class="cbm-select-wrap">
                     <select id="rc-status" wire:model="recordStatus" class="cbm-form-select">
-                        <option value="sakit">Sick (S)</option>
-                        <option value="cuti">Leave (C)</option>
-                        <option value="izin">Permit (I)</option>
-                        <option value="alpa">Absent (A)</option>
-                        <option value="hadir">Manual Present (H)</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->attendanceRecordStatusOptions() as $stKey => $stLabel)
+                            <option value="{{ $stKey }}">{{ $stLabel }}</option>
+                        @endforeach
                     </select>
                 </div>
                 @error('recordStatus') <span class="mod-field-error">{{ $message }}</span> @enderror

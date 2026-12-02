@@ -8,7 +8,9 @@ use App\Models\Ims\Location;
 use App\Models\Ims\Stock;
 use App\Models\Ims\TransactionItem;
 use App\Services\ApprovalMatrixService;
+use App\Services\Master\MasterSettings;
 use Illuminate\Database\QueryException;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -92,7 +94,7 @@ class Locations extends Component
         $this->validate([
             'form.code' => 'required|string|max:255',
             'form.name' => 'required|string|max:255',
-            'form.type' => 'required|in:warehouse,rack,shelf,repair_area,quarantine',
+            'form.type' => ['required', Rule::in(app(MasterSettings::class)->codes('ims_location_type'))],
             'form.scope_type' => 'required|in:central,station,specialist_project',
             'form.station_code' => 'nullable|string|max:10',
             'form.is_active' => 'boolean',

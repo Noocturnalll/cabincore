@@ -275,9 +275,9 @@
                     <label style="font-size:.7rem; color:var(--cbm-text-muted); display:block; margin-bottom:.2rem;">Shift Kerja</label>
                     <select wire:model.live="shiftFilter" style="width:100%; font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);">
                         <option value="">All Shifts</option>
-                        <option value="Pagi">Pagi</option>
-                        <option value="Siang">Siang (Normal)</option>
-                        <option value="Malam">Malam</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->shiftLabels() as $shiftOpt)
+                            <option value="{{ $shiftOpt }}">{{ $shiftOpt }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div>

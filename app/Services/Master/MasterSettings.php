@@ -232,6 +232,40 @@ class MasterSettings
         return array_map(fn ($r) => $r['attrs']['group'] ?? 'hadir', $rows);
     }
 
+    /**
+     * Manual attendance record status options derived from Data Master > Status Presensi.
+     *
+     * @return array<string, string> group => label (e.g. 'sakit' => 'Sakit (S)')
+     */
+    public function attendanceRecordStatusOptions(): array
+    {
+        $rows = $this->entries('attendance_status');
+        if (! $rows) {
+            foreach ((array) config('master.types.attendance_status.defaults', []) as $code => [$label, $attrs]) {
+                $rows[$code] = ['label' => $label, 'attrs' => $attrs];
+            }
+        }
+
+        $allowedGroups = ['sakit', 'cuti', 'izin', 'alpa', 'hadir'];
+        $options = [];
+        foreach ($allowedGroups as $group) {
+            foreach ($rows as $code => $entry) {
+                $entryGroup = strtolower(trim((string) ($entry['attrs']['group'] ?? '')));
+                if ($entryGroup === $group && ! isset($options[$group])) {
+                    $options[$group] = sprintf('%s (%s)', (string) ($entry['label'] ?? ucfirst($group)), $code);
+                }
+            }
+        }
+
+        return $options !== [] ? $options : [
+            'sakit' => 'Sakit (S)',
+            'cuti' => 'Cuti (C)',
+            'izin' => 'Izin (I)',
+            'alpa' => 'Alpa (A)',
+            'hadir' => 'Hadir (H)',
+        ];
+    }
+
     /** @return array<int, string> condition codes that may be lent out */
     public function lendableConditions(): array
     {

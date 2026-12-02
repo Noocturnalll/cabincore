@@ -522,10 +522,10 @@ class Index extends Component
 
         $transactions = $transactionsQuery->paginate($this->perPage);
 
-        // Dynamic Stations from Master Bandara (fallback to core stations)
-        $commonStations = Airport::activeCodes();
+        // Dynamic Stations from Master STA & Master Bandara
+        $commonStations = CbmStation::masterStationCodes();
         if ($commonStations === []) {
-            $commonStations = ['CGK', 'KNO', 'SUB', 'DPS', 'UPG', 'BTH', 'PNK', 'BPN', 'PLM', 'SRG', 'JOG', 'MDC', 'KOE'];
+            $commonStations = array_keys(CbmStation::defaultKorhubStationNames());
         }
 
         return view('livewire.modules.stretcher.index', [

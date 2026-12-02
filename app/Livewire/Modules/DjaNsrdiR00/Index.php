@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\DjaNsrdiR00;
 
+use App\Models\Aoc;
 use App\Models\CbmStation;
 use App\Models\DjaNsrdiR00;
 use App\Models\SyncSetting;
@@ -316,7 +317,7 @@ class Index extends Component
             'matchedCount' => $matchedCount,
             'stations' => $stations,
             'lastSync' => $lastSync,
-            'coreAocs' => ['JT' => 'Lion Air', 'ID' => 'Batik Air', 'IU' => 'Super Air Jet', 'IW' => 'Wings Air'],
+            'coreAocs' => Aoc::activeOptions(),
         ])->layout('components.layouts.app', ['title' => 'DJA NSRDI R00 (Pre-Release Planning)']);
     }
 }

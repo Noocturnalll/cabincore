@@ -570,12 +570,9 @@
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Operator</label>
                         <select wire:model="paintingOperator" class="cbm-select-control" style="width:100%;">
                             <option value="">Auto (dari AC Reg)</option>
-                            <option value="LION AIR">LION AIR</option>
-                            <option value="BATIK AIR">BATIK AIR</option>
-                            <option value="SUPER AIR JET">SUPER AIR JET</option>
-                            <option value="WINGS AIR">WINGS AIR</option>
-                            <option value="THAI LION">THAI LION</option>
-                            <option value="BATIK MY">BATIK MY</option>
+                            @foreach(\App\Models\Aoc::activeUpperNames() as $opName)
+                                <option value="{{ $opName }}">{{ $opName }}</option>
+                            @endforeach
                         </select>
                     </div>
 
@@ -593,10 +590,9 @@
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">AC Status</label>
                         <select wire:model="paintingAcStatus" class="cbm-select-control" style="width:100%;">
-                            <option value="RON">RON</option>
-                            <option value="STANDBY">STANDBY</option>
-                            <option value="AOG">AOG</option>
-                            <option value="TRANSIT">TRANSIT</option>
+                            @foreach(app(\App\Services\Master\MasterSettings::class)->options('aircraft_ops_status') as $stCode => $stLabel)
+                                <option value="{{ $stCode }}">{{ $stLabel }}</option>
+                            @endforeach
                         </select>
                     </div>
 
@@ -630,13 +626,9 @@
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Doc Type</label>
                         <select wire:model="paintingDocType" class="cbm-select-control" style="width:100%;">
-                            <option value="CML">CML</option>
-                            <option value="NSRDIL">NSRDIL</option>
-                            <option value="AFML">AFML</option>
-                            <option value="WO">WO</option>
-                            <option value="DMI">DMI</option>
-                            <option value="MDDR">MDDR</option>
-                            <option value="JOBCARD">JOBCARD</option>
+                            @foreach(app(\App\Services\Master\MasterSettings::class)->options('maintenance_doc_type') as $docCode => $docLabel)
+                                <option value="{{ $docCode }}">{{ $docLabel }}</option>
+                            @endforeach
                         </select>
                     </div>
 
@@ -861,30 +853,27 @@
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Shift *</label>
                         <select wire:model="aiecShift" class="cbm-select-control" style="width:100%;">
-                            <option value="Pagi">Pagi</option>
-                            <option value="Siang">Siang</option>
-                            <option value="Malam">Malam</option>
+                            @foreach(app(\App\Services\Master\MasterSettings::class)->shiftLabels() as $shiftOpt)
+                                <option value="{{ $shiftOpt }}">{{ $shiftOpt }}</option>
+                            @endforeach
                         </select>
                     </div>
 
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Tipe Cleaning *</label>
                         <select wire:model="aiecCleaningType" class="cbm-select-control" style="width:100%;">
-                            <option value="Transit">Transit</option>
-                            <option value="General">General</option>
-                            <option value="GCI">GCI (General Interior)</option>
-                            <option value="GCE">GCE (General Exterior)</option>
-                            <option value="DCI">DCI (Deep Interior)</option>
-                            <option value="DCE">DCE (Deep Exterior)</option>
+                            @foreach(app(\App\Services\Master\MasterSettings::class)->options('cleaning_type') as $clCode => $clLabel)
+                                <option value="{{ $clCode }}">{{ $clLabel }}</option>
+                            @endforeach
                         </select>
                     </div>
 
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">A/C Status</label>
                         <select wire:model="aiecAcStatus" class="cbm-select-control" style="width:100%;">
-                            <option value="RON">RON</option>
-                            <option value="TRANSIT">TRANSIT</option>
-                            <option value="MAINTENANCE">MAINTENANCE</option>
+                            @foreach(app(\App\Services\Master\MasterSettings::class)->options('aircraft_ops_status') as $stCode => $stLabel)
+                                <option value="{{ $stCode }}">{{ $stLabel }}</option>
+                            @endforeach
                         </select>
                     </div>
 

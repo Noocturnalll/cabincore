@@ -613,7 +613,7 @@ class Index extends Component
         abort_unless(auth()->user()->can('asset.manage'), 403);
         $this->validate([
             'issueDescription' => 'required|string|min:5|max:1000',
-            'mConditionAfter' => 'required|in:GOOD,UNDER REPAIR,BAD,LOST',
+            'mConditionAfter' => ['required', Rule::in(app(MasterSettings::class)->codes('asset_condition'))],
             'maintenanceStatus' => 'required|in:IN_PROGRESS,COMPLETED,WAITING_PARTS,CANCELLED',
         ]);
 

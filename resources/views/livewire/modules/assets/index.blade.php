@@ -2006,10 +2006,9 @@
                 <label class="cbm-form-label" for="cond-select">Kondisi *</label>
                 <div class="cbm-select-wrap">
                     <select id="cond-select" wire:model="newCondition" class="cbm-form-select">
-                        <option value="GOOD">Good</option>
-                        <option value="UNDER REPAIR">Under Repair</option>
-                        <option value="BAD">Bad</option>
-                        <option value="LOST">Lost</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('asset_condition') as $condCode => $condLabel)
+                            <option value="{{ $condCode }}">{{ $condLabel }}</option>
+                        @endforeach
                     </select>
                 </div>
                 @error('newCondition')<span class="mod-field-error">{{ $message }}</span>@enderror
@@ -2333,10 +2332,9 @@
                 <label class="cbm-form-label" for="m-type">Jenis Servis *</label>
                 <div class="cbm-select-wrap">
                     <select id="m-type" wire:model="maintenanceType" class="cbm-form-select">
-                        <option value="CORRECTIVE">Corrective</option>
-                        <option value="PREVENTIVE">Preventive</option>
-                        <option value="UPGRADE">Upgrade</option>
-                        <option value="CALIBRATION">Kalibrasi</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('asset_maintenance_type') as $mtCode => $mtLabel)
+                            <option value="{{ $mtCode }}">{{ $mtLabel }}</option>
+                        @endforeach
                     </select>
                 </div>
                 @error('maintenanceType')<span class="mod-field-error">{{ $message }}</span>@enderror
@@ -2353,9 +2351,9 @@
                 <label class="cbm-form-label" for="m-cond-before">Kondisi Sebelum *</label>
                 <div class="cbm-select-wrap">
                     <select id="m-cond-before" wire:model="mConditionBefore" class="cbm-form-select">
-                        <option value="GOOD">Good</option>
-                        <option value="UNDER REPAIR">Under Repair</option>
-                        <option value="BAD">Bad</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('asset_condition') as $condCode => $condLabel)
+                            <option value="{{ $condCode }}">{{ $condLabel }}</option>
+                        @endforeach
                     </select>
                 </div>
             </div>
@@ -2363,9 +2361,9 @@
                 <label class="cbm-form-label" for="m-cond-after">Kondisi Sesudah *</label>
                 <div class="cbm-select-wrap">
                     <select id="m-cond-after" wire:model="mConditionAfter" class="cbm-form-select">
-                        <option value="UNDER REPAIR">Under Repair</option>
-                        <option value="GOOD">Good</option>
-                        <option value="BAD">Bad</option>
+                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('asset_condition') as $condCode => $condLabel)
+                            <option value="{{ $condCode }}">{{ $condLabel }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="kd-sub" style="font-size:.72rem;margin-top:.2rem;">Kondisi aset otomatis ikut berubah.</div>

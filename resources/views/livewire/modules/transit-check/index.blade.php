@@ -27,11 +27,9 @@
                 <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari flight, A/C reg, personil..." class="cbm-input-control" style="min-width: 220px;">
                 <select wire:model.live="stationFilter" class="cbm-select-control">
                     <option value="">All Stations</option>
-                    <option value="CGK">CGK (Jakarta)</option>
-                    <option value="SUB">SUB (Surabaya)</option>
-                    <option value="DPS">DPS (Denpasar)</option>
-                    <option value="UPG">UPG (Makassar)</option>
-                    <option value="BTH">BTH (Batam)</option>
+                    @foreach($stationOptions as $sta)
+                        <option value="{{ $sta->kode }}">{{ $sta->kode }} ({{ $sta->nama }})</option>
+                    @endforeach
                 </select>
             </div>
             <div style="font-size: 0.8rem; color: var(--cbm-text-muted);">

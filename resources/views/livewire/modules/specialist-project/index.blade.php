@@ -470,10 +470,13 @@
                             <div>
                                 <label class="cbm-form-label">Hangar / Station *</label>
                                 <select wire:model="m_station" class="cbm-form-select" required>
-                                    <option value="BTH (Hanggar 2)">BTH &mdash; Hangar 2 Specialist</option>
-                                    <option value="CGK (Line Maintenance)">CGK &mdash; Line Maintenance</option>
-                                    <option value="SUB (Surabaya Juanda)">SUB &mdash; Juanda</option>
-                                    <option value="DPS (Bali Ngurah Rai)">DPS &mdash; Ngurah Rai</option>
+                                    <option value="">-- Pilih Station --</option>
+                                    @if($m_station && ! $stationOptions->contains('kode', $m_station))
+                                        <option value="{{ $m_station }}">{{ $m_station }}</option>
+                                    @endif
+                                    @foreach($stationOptions as $sta)
+                                        <option value="{{ $sta->kode }}">{{ $sta->kode }} &mdash; {{ $sta->nama }}</option>
+                                    @endforeach
                                 </select>
                             </div>
                         </div>
@@ -612,10 +615,13 @@
                             <div>
                                 <label class="cbm-form-label">Station *</label>
                                 <select wire:model="m_station" class="cbm-form-select" required>
-                                    <option value="CGK (Line Maintenance)">CGK &mdash; Line Maintenance</option>
-                                    <option value="SUB (Surabaya Juanda)">SUB &mdash; Juanda</option>
-                                    <option value="BTH (Hanggar 2)">BTH &mdash; Hangar 2</option>
-                                    <option value="DPS (Bali Ngurah Rai)">DPS &mdash; Ngurah Rai</option>
+                                    <option value="">-- Pilih Station --</option>
+                                    @if($m_station && ! $stationOptions->contains('kode', $m_station))
+                                        <option value="{{ $m_station }}">{{ $m_station }}</option>
+                                    @endif
+                                    @foreach($stationOptions as $sta)
+                                        <option value="{{ $sta->kode }}">{{ $sta->kode }} &mdash; {{ $sta->nama }}</option>
+                                    @endforeach
                                 </select>
                             </div>
                             <div>

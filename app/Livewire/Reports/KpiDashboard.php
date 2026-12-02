@@ -196,7 +196,7 @@ class KpiDashboard extends Component
             ? collect(CbmStation::stationsForUser($user) ?? [])->sort()->values()
             : ($this->korhub !== ''
                 ? collect(CbmStation::stationsForAreaOrKorhub($this->korhub))->sort()->values()
-                : collect(config('compliance.stations'))->keys()->merge(['UPG', 'DPS', 'PLM', 'PDG', 'SOC', 'SRG', 'LOP', 'PKU', 'YIA', 'KUL', 'CBN', 'PNK', 'BDJ', 'DMK', 'SZB'])->unique()->sort()->values());
+                : collect(CbmStation::masterStationCodes())->merge(array_keys((array) config('compliance.stations', [])))->unique()->sort()->values());
 
         $korhubDate = $this->date ?: now()->toDateString();
         $korhubReportingCard = $syncService->getOrCompute(

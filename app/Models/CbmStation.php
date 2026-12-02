@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
@@ -426,5 +427,140 @@ class CbmStation extends Model
         }
 
         return $grouped;
+    }
+
+    /**
+     * Build the dynamic station option list for user & master forms from Master STA (cbm_stations)
+     * merged with Master Bandara (airports), without any hardcoded station entries.
+     *
+     * @return Collection<int, object{kode: string, nama: string, korhub: ?string, inactive: bool}>
+     */
+    public static function masterStationOptions(?string $includeCode = null): Collection
+    {
+        $activeStatuses = ['Aktif', 'aktif', 'Active', 'active', '1'];
+        $byCode = [];
+
+        if (Schema::hasTable('cbm_stations')) {
+            $hasKorhub = Schema::hasColumn('cbm_stations', 'korhub');
+            $cols = $hasKorhub ? ['station_code', 'station_name', 'korhub'] : ['station_code', 'station_name'];
+
+            $cbmStations = static::query()
+                ->whereIn('status', $activeStatuses)
+                ->orderBy('station_code')
+                ->get($cols);
+
+            foreach ($cbmStations as $sta) {
+                $code = strtoupper(trim((string) $sta->station_code));
+                if ($code === '') {
+                    continue;
+                }
+
+                $name = trim((string) $sta->station_name);
+                $korhub = $hasKorhub && filled($sta->korhub) ? trim((string) $sta->korhub) : null;
+
+                $byCode[$code] = (object) [
+                    'kode' => $code,
+                    'nama' => $name !== '' ? $name : $code,
+                    'korhub' => $korhub,
+                    'inactive' => false,
+                ];
+            }
+        }
+
+        if (Schema::hasTable('airports')) {
+            $airports = Airport::query()
+                ->whereIn('status', $activeStatuses)
+                ->orderBy('kode')
+                ->get(['kode', 'nama']);
+
+            foreach ($airports as $ap) {
+                $code = strtoupper(trim((string) $ap->kode));
+                if ($code === '') {
+                    continue;
+                }
+
+                $name = trim((string) $ap->nama);
+
+                if (! isset($byCode[$code])) {
+                    $byCode[$code] = (object) [
+                        'kode' => $code,
+                        'nama' => $name !== '' ? $name : $code,
+                        'korhub' => null,
+                        'inactive' => false,
+                    ];
+                } elseif ($byCode[$code]->nama === $code && $name !== '') {
+                    $byCode[$code]->nama = $name;
+                }
+            }
+        }
+
+        $selectedCode = strtoupper(trim((string) $includeCode));
+        if ($selectedCode !== '' && ! isset($byCode[$selectedCode])) {
+            $inactiveStation = null;
+
+            if (Schema::hasTable('cbm_stations')) {
+                $hasKorhub = Schema::hasColumn('cbm_stations', 'korhub');
+                $cols = $hasKorhub ? ['station_code', 'station_name', 'korhub'] : ['station_code', 'station_name'];
+                $row = static::query()->where('station_code', $selectedCode)->first($cols);
+                if ($row) {
+                    $inactiveStation = (object) [
+                        'kode' => $selectedCode,
+                        'nama' => trim((string) $row->station_name) ?: $selectedCode,
+                        'korhub' => $hasKorhub && filled($row->korhub) ? trim((string) $row->korhub) : null,
+                        'inactive' => true,
+                    ];
+                }
+            }
+
+            if ($inactiveStation === null && Schema::hasTable('airports')) {
+                $row = Airport::query()->where('kode', $selectedCode)->first(['kode', 'nama']);
+                if ($row) {
+                    $inactiveStation = (object) [
+                        'kode' => $selectedCode,
+                        'nama' => trim((string) $row->nama) ?: $selectedCode,
+                        'korhub' => null,
+                        'inactive' => true,
+                    ];
+                }
+            }
+
+            if ($inactiveStation !== null) {
+                $byCode[$selectedCode] = $inactiveStation;
+            }
+        }
+
+        ksort($byCode);
+
+        return collect(array_values($byCode));
+    }
+
+    /**
+     * All valid uppercase station codes registered in Master STA (cbm_stations) or Master Bandara (airports).
+     *
+     * @return array<int, string>
+     */
+    public static function masterStationCodes(): array
+    {
+        $codes = [];
+
+        if (Schema::hasTable('cbm_stations')) {
+            foreach (static::query()->pluck('station_code') as $code) {
+                $normalized = strtoupper(trim((string) $code));
+                if ($normalized !== '') {
+                    $codes[$normalized] = $normalized;
+                }
+            }
+        }
+
+        if (Schema::hasTable('airports')) {
+            foreach (Airport::query()->pluck('kode') as $code) {
+                $normalized = strtoupper(trim((string) $code));
+                if ($normalized !== '') {
+                    $codes[$normalized] = $normalized;
+                }
+            }
+        }
+
+        return array_values($codes);
     }
 }

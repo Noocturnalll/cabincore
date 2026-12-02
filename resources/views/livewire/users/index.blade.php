@@ -156,10 +156,24 @@
                 <div class="cbm-select-wrap">
                     <select id="u-sta" wire:model="station" class="cbm-form-select">
                         <option value="">All stations</option>
-                        @foreach($stations as $s)<option value="{{ $s->kode }}">{{ $s->kode }} - {{ $s->nama }}</option>@endforeach
+                        @foreach($stations as $s)
+                            @php
+                                $staLabel = $s->kode.' - '.$s->nama
+                                    .(! empty($s->korhub) ? ' ('.$s->korhub.')' : '')
+                                    .(! empty($s->inactive) ? ' [Tidak Aktif]' : '');
+                            @endphp
+                            <option value="{{ $s->kode }}">{{ $staLabel }}</option>
+                        @endforeach
                     </select>
                 </div>
-                <span class="mod-hint-inline">Station membatasi data yang terlihat oleh pengguna di dashboard dan modul.</span>
+                @if($stations->isEmpty())
+                    <span class="mod-hint-inline">
+                        Belum ada data station aktif. Tambahkan terlebih dahulu di
+                        <a href="{{ route('master.cbm-stations') }}" wire:navigate style="color:var(--cbm-blue);text-decoration:underline;">Master STA (CBM Station &amp; Korhub)</a>.
+                    </span>
+                @else
+                    <span class="mod-hint-inline">Daftar station diambil dari Master STA (CBM Station &amp; Korhub). Station membatasi data yang terlihat oleh pengguna di dashboard dan modul.</span>
+                @endif
                 @error('station') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
             <div class="cbm-form-group" style="grid-column:1/-1;">

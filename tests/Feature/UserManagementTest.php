@@ -6,6 +6,7 @@ use App\Helpers\RoleHelper;
 use App\Livewire\Auth\Login;
 use App\Livewire\Users\Index;
 use App\Models\Airport;
+use App\Models\CbmStation;
 use App\Models\Position;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -83,6 +84,84 @@ class UserManagementTest extends TestCase
             ->set('position_id', $position->id)->set('station', 'ZZZ')->set('role', 'Root')
             ->call('store')
             ->assertHasErrors(['role', 'station']);
+    }
+
+    public function test_edit_user_loads_and_accepts_stations_from_master_cbm_stations(): void
+    {
+        $admin = $this->userWithRole(RoleHelper::SUPER_ADMIN);
+        $position = Position::create(['name' => 'Teknisi', 'status' => 'Aktif']);
+        $target = $this->userWithRole(RoleHelper::MANAGER, ['position_id' => $position->id, 'station' => null]);
+
+        CbmStation::create([
+            'station_code' => 'TKG',
+            'station_name' => 'Radin Inten II Airport',
+            'area' => RoleHelper::KORHUB_2,
+            'korhub' => RoleHelper::KORHUB_2,
+            'status' => 'Aktif',
+        ]);
+
+        Livewire::actingAs($admin)->test(Index::class)
+            ->call('edit', $target->id)
+            ->assertSee('TKG - Radin Inten II Airport (KORHUB 2)')
+            ->set('station', 'tkg')
+            ->call('update')
+            ->assertHasNoErrors();
+
+        $this->assertSame('TKG', $target->fresh()->station);
+    }
+
+    public function test_edit_user_merges_master_stations_without_duplicates_and_preserves_inactive_assigned_station(): void
+    {
+        $admin = $this->userWithRole(RoleHelper::SUPER_ADMIN);
+        $position = Position::create(['name' => 'Teknisi', 'status' => 'Aktif']);
+        $target = $this->userWithRole(RoleHelper::MANAGER, ['position_id' => $position->id, 'station' => 'PLM']);
+
+        CbmStation::create([
+            'station_code' => 'CGK',
+            'station_name' => 'Soekarno-Hatta International Airport',
+            'area' => RoleHelper::KORHUB_1,
+            'korhub' => RoleHelper::KORHUB_1,
+            'status' => 'Aktif',
+        ]);
+        Airport::create([
+            'kode' => 'CGK',
+            'nama' => 'Soekarno-Hatta Airport',
+            'kota' => 'Tangerang',
+            'status' => 'Aktif',
+        ]);
+        Airport::create([
+            'kode' => 'KUL',
+            'nama' => 'Kuala Lumpur International Airport',
+            'kota' => 'Kuala Lumpur',
+            'status' => 'Aktif',
+        ]);
+        CbmStation::create([
+            'station_code' => 'PLM',
+            'station_name' => 'Sultan Mahmud Badaruddin II',
+            'area' => RoleHelper::KORHUB_2,
+            'korhub' => RoleHelper::KORHUB_2,
+            'status' => 'Tidak Aktif',
+        ]);
+
+        $component = Livewire::actingAs($admin)->test(Index::class)
+            ->call('edit', $target->id)
+            ->assertSee('CGK - Soekarno-Hatta International Airport (KORHUB 1)')
+            ->assertSee('KUL - Kuala Lumpur International Airport')
+            ->assertSee('PLM - Sultan Mahmud Badaruddin II (KORHUB 2) [Tidak Aktif]');
+
+        $stations = $component->viewData('stations');
+        $this->assertSame(['CGK', 'KUL', 'PLM'], $stations->pluck('kode')->all());
+
+        // Saving without changing station keeps the existing inactive master station valid
+        $component->call('update')->assertHasNoErrors();
+        $this->assertSame('PLM', $target->fresh()->station);
+
+        // Switching back to All stations clears station to null
+        $component->call('edit', $target->id)
+            ->set('station', '')
+            ->call('update')
+            ->assertHasNoErrors();
+        $this->assertNull($target->fresh()->station);
     }
 
     public function test_cannot_delete_or_demote_self_or_the_last_super_admin(): void

@@ -3,8 +3,8 @@
 namespace App\Livewire\Users;
 
 use App\Helpers\RoleHelper;
-use App\Models\Airport;
 use App\Models\AuditLog;
+use App\Models\CbmStation;
 use App\Models\Division;
 use App\Models\Position;
 use App\Models\User;
@@ -127,7 +127,7 @@ class Index extends Component
         $this->email = $user->email;
         $this->position_id = $user->position_id;
         $this->division_id = $user->division_id;
-        $this->station = $user->station;
+        $this->station = $user->station ? strtoupper(trim((string) $user->station)) : '';
         $this->status = $user->status;
         $this->selectedRoles = $user->roles->pluck('name')->values()->all();
         $this->role = $this->selectedRoles[0] ?? '';
@@ -144,7 +144,7 @@ class Index extends Component
             'email' => ['required', 'email', 'max:100', Rule::unique('users', 'email')->ignore($this->user_id)],
             'position_id' => ['required', 'exists:positions,id'],
             'division_id' => ['nullable', 'exists:divisions,id'],
-            'station' => ['nullable', 'string', 'max:10', Rule::exists('airports', 'kode')],
+            'station' => ['nullable', 'string', 'max:10', Rule::in(CbmStation::masterStationCodes())],
             'role' => ['required', 'string', Rule::exists('roles', 'name')],
             'selectedRoles' => ['required', 'array', 'min:1'],
             'selectedRoles.*' => ['string', Rule::exists('roles', 'name')],
@@ -163,7 +163,8 @@ class Index extends Component
         $this->name = trim((string) $this->name);
         $this->email = strtolower(trim((string) $this->email));
         $this->division_id = $this->division_id ?: null;
-        $this->station = $this->station ?: null;
+        $station = strtoupper(trim((string) $this->station));
+        $this->station = $station !== '' ? $station : null;
         $this->selectedRoles = array_values(array_unique(array_filter(array_map('trim', $this->selectedRoles))));
         if (empty($this->selectedRoles) && trim((string) $this->role) !== '') {
             $this->selectedRoles = [trim((string) $this->role)];
@@ -334,7 +335,7 @@ class Index extends Component
         return view('livewire.users.index', [
             'users' => $users,
             'roles' => Role::orderBy('name')->get(),
-            'stations' => Airport::where('status', 'Aktif')->orderBy('kode')->get(),
+            'stations' => CbmStation::masterStationOptions($this->isEditMode ? (string) $this->station : null),
             'positions' => Position::where('status', 'Aktif')->orderBy('name')->get(),
             'divisions' => Division::where('status', 'Aktif')->orderBy('name')->get(),
             'totals' => [

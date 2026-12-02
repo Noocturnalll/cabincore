@@ -433,6 +433,9 @@ class SelfAuditService
                 app(AcscInspectionService::class)->recalculateAircraftFromIct($audit->ac_reg);
             }
 
+            // 4. Tandai Self Audit Plan (PI / divisi) yang cocok otomatis menjadi Done
+            app(SelfAuditPlanService::class)->completeMatchingPlans($audit);
+
             return $audit->fresh(['items', 'defects.ictFinding']);
         });
     }

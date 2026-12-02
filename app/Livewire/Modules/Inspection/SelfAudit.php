@@ -4,12 +4,16 @@ namespace App\Livewire\Modules\Inspection;
 
 use App\Exports\SelfAuditExport;
 use App\Helpers\RoleHelper;
+use App\Models\Aircraft;
 use App\Models\CbmStation;
 use App\Models\SelfAudit as SelfAuditModel;
 use App\Models\SelfAuditDefect;
+use App\Models\SelfAuditPlan;
 use App\Services\Auth\RbacTierService;
 use App\Services\Ict\IctFindingFileImporter;
 use App\Services\Inspection\SelfAuditFindingSummaryService;
+use App\Services\Inspection\SelfAuditManualImporter;
+use App\Services\Inspection\SelfAuditPlanService;
 use App\Services\Inspection\SelfAuditService;
 use App\Services\Kpi\NsrdiPivotService;
 use Illuminate\Support\Facades\Storage;
@@ -18,16 +22,19 @@ use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Role;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SelfAudit extends Component
 {
     use WithFileUploads, WithPagination;
 
-    // Navigation Tab: 'history', 'defects', 'summary', 'form'
+    // Navigation Tab: 'history', 'defects', 'plan', 'summary', 'form'
     public string $activeTab = 'history';
 
     // Filters & Search
     public string $search = '';
+
+    public string $divisionFilter = '';
 
     public string $stationFilter = '';
 
@@ -38,6 +45,44 @@ class SelfAudit extends Component
     public string $dateStart = '';
 
     public string $dateEnd = '';
+
+    // Self Audit Plan (PI & Multi-Division) Filters & Modal State
+    public string $planSearch = '';
+
+    public string $planDivisionFilter = '';
+
+    public string $planStationFilter = '';
+
+    public string $planStatusFilter = '';
+
+    public string $planDateFrom = '';
+
+    public string $planDateTo = '';
+
+    public bool $showPlanModal = false;
+
+    public string $p_plan_date = '';
+
+    public string $p_division = 'PI';
+
+    public string $p_registrations = '';
+
+    public string $p_station = 'CGK';
+
+    public string $p_inspector = '';
+
+    public string $p_notes = '';
+
+    public bool $p_allow_recent_overlap = false;
+
+    public int $doubleCheckWindowDays = SelfAuditPlanService::DEFAULT_DOUBLE_CHECK_WINDOW_DAYS;
+
+    // Manual / GForm Self Audit Import Modal State
+    public bool $showManualImportModal = false;
+
+    public $manualImportFile = null;
+
+    public string $manualImportDivision = 'CBM';
 
     // Summary Matrix (Cluster DE) Filters & Drill-Down
     public int $summaryYear = 0;
@@ -113,6 +158,8 @@ class SelfAudit extends Component
         $this->f_inspector_name = auth()->user()?->name ?? 'Auditor';
         $this->f_station = 'CGK';
         $this->f_provider = 'JT';
+        $this->p_plan_date = now()->toDateString();
+        $this->p_inspector = auth()->user()?->name ?? '';
         $this->summaryYear = (int) now()->year;
         $this->summaryMonth = (int) now()->month;
 
@@ -146,8 +193,263 @@ class SelfAudit extends Component
 
     public function setTab(string $tab): void
     {
-        $this->activeTab = in_array($tab, ['history', 'defects', 'summary', 'form'], true) ? $tab : 'history';
+        $this->activeTab = in_array($tab, ['history', 'defects', 'plan', 'summary', 'form'], true) ? $tab : 'history';
         $this->resetPage();
+    }
+
+    public function updatedFAcReg(string $value): void
+    {
+        $reg = SelfAuditPlan::normalizeRegistration($value);
+        if ($reg === '') {
+            return;
+        }
+
+        $ac = Aircraft::where('registration', $reg)->first();
+        if ($ac && $ac->maskapai) {
+            $m = strtoupper((string) $ac->maskapai);
+            if (str_contains($m, 'BATIK')) {
+                $this->f_provider = 'ID';
+            } elseif (str_contains($m, 'SUPER')) {
+                $this->f_provider = 'IU';
+            } elseif (str_contains($m, 'WINGS')) {
+                $this->f_provider = 'IW';
+            } elseif (str_contains($m, 'LION')) {
+                $this->f_provider = 'JT';
+            }
+        }
+    }
+
+    public function resetFilters(): void
+    {
+        $this->search = '';
+        $this->divisionFilter = '';
+        $this->stationFilter = '';
+        $this->providerFilter = '';
+        $this->statusFilter = '';
+        $this->dateStart = '';
+        $this->dateEnd = '';
+        $this->resetPage();
+    }
+
+    public function resetPlanFilters(): void
+    {
+        $this->planSearch = '';
+        $this->planDivisionFilter = '';
+        $this->planStationFilter = '';
+        $this->planStatusFilter = '';
+        $this->planDateFrom = '';
+        $this->planDateTo = '';
+        $this->resetPage('plans_page');
+    }
+
+    public function openPlanModal(): void
+    {
+        $this->p_plan_date = now()->toDateString();
+        $this->p_division = 'PI';
+        $this->p_registrations = '';
+        $this->p_station = 'CGK';
+        $this->p_inspector = auth()->user()?->name ?? '';
+        $this->p_notes = '';
+        $this->p_allow_recent_overlap = false;
+        $this->resetValidation();
+        $this->showPlanModal = true;
+    }
+
+    public function closePlanModal(): void
+    {
+        $this->showPlanModal = false;
+        $this->resetValidation();
+    }
+
+    /**
+     * Parse one or multiple aircraft registrations separated by comma, newline, semicolon, or space.
+     *
+     * @return array<int, string>
+     */
+    private function parsePlanRegistrations(string $input): array
+    {
+        $parts = preg_split('/[\s,;]+/', trim($input)) ?: [];
+        $regs = [];
+        foreach ($parts as $part) {
+            $norm = SelfAuditPlan::normalizeRegistration($part);
+            if ($norm !== '') {
+                $regs[$norm] = $norm;
+            }
+        }
+
+        return array_values($regs);
+    }
+
+    public function savePlan(SelfAuditPlanService $planService): void
+    {
+        $this->authorizeSelfAuditWrite($this->p_station);
+
+        $this->validate([
+            'p_plan_date' => 'required|date',
+            'p_division' => 'required|in:CBM,PAINTING,AIEC,PI',
+            'p_registrations' => 'required|string|max:2000',
+            'p_station' => 'required|string|max:10',
+            'p_inspector' => 'nullable|string|max:100',
+            'p_notes' => 'nullable|string|max:1000',
+        ], [
+            'p_registrations.required' => 'Minimal masukkan 1 registrasi pesawat (contoh: PK-LQP).',
+            'p_plan_date.required' => 'Tanggal rencana wajib diisi.',
+            'p_station.required' => 'Station wajib diisi.',
+        ]);
+
+        $regs = $this->parsePlanRegistrations($this->p_registrations);
+        if ($regs === []) {
+            $this->addError('p_registrations', 'Registrasi pesawat tidak valid.');
+
+            return;
+        }
+
+        $exactBlocked = [];
+        $windowBlocked = [];
+
+        foreach ($regs as $reg) {
+            $check = $planService->checkDoubleCheck($reg, $this->p_plan_date, $this->doubleCheckWindowDays);
+            if ($check['has_exact_plan']) {
+                $exactBlocked[] = $reg;
+            } elseif ($check['has_conflict'] && ! $this->p_allow_recent_overlap) {
+                $windowBlocked[] = $reg;
+            }
+        }
+
+        if ($exactBlocked !== []) {
+            $this->addError(
+                'p_registrations',
+                'Double Check terdeteksi: Registrasi '.implode(', ', $exactBlocked).' sudah terjadwal aktif pada tanggal '.$this->p_plan_date.'.'
+            );
+
+            return;
+        }
+
+        if ($windowBlocked !== []) {
+            $this->addError(
+                'p_registrations',
+                'Peringatan Double Check (±'.$this->doubleCheckWindowDays.' hari): '.implode(', ', $windowBlocked).' sudah memiliki plan/audit terbaru. Centang konfirmasi di bawah jika tetap ingin menjadwalkan.'
+            );
+
+            return;
+        }
+
+        $station = strtoupper(trim($this->p_station));
+        $aircraftMap = Aircraft::whereIn('registration', $regs)->pluck('maskapai', 'registration');
+
+        foreach ($regs as $reg) {
+            $maskapai = strtoupper((string) ($aircraftMap[$reg] ?? ''));
+            $operator = match (true) {
+                str_contains($maskapai, 'BATIK') => 'ID',
+                str_contains($maskapai, 'SUPER') => 'IU',
+                str_contains($maskapai, 'WINGS') => 'IW',
+                str_contains($maskapai, 'THAI') => 'SL',
+                str_contains($maskapai, 'MALAYSIA') || str_contains($maskapai, 'MALINDO') => 'OD',
+                $maskapai !== '' => 'JT',
+                default => null,
+            };
+
+            SelfAuditPlan::create([
+                'plan_date' => $this->p_plan_date,
+                'division' => $this->p_division,
+                'aircraft_registration' => $reg,
+                'operator' => $operator,
+                'station' => $station,
+                'assigned_inspector' => trim($this->p_inspector) ?: null,
+                'status' => SelfAuditPlan::STATUS_PLANNED,
+                'notes' => trim($this->p_notes) ?: null,
+                'created_by' => auth()->id(),
+            ]);
+        }
+
+        $count = count($regs);
+        $this->showPlanModal = false;
+        $this->p_registrations = '';
+        $this->p_allow_recent_overlap = false;
+        session()->flash('message', "{$count} registrasi berhasil ditambahkan ke Self Audit Plan ({$this->p_division}) pada {$this->p_plan_date}.");
+    }
+
+    public function startAuditFromPlan(int $planId, SelfAuditService $service): void
+    {
+        $plan = SelfAuditPlan::find($planId);
+        if (! $plan) {
+            return;
+        }
+
+        $this->initChecklist($service);
+        $this->f_schedule_type = $plan->division ?: 'PI';
+        $this->f_objectivity = 'SELF_AUDIT';
+        $this->f_plan_date = $plan->plan_date ? $plan->plan_date->toDateString() : now()->toDateString();
+        $this->f_ac_reg = $plan->aircraft_registration;
+        $this->f_station = $plan->station ?: 'CGK';
+        $this->f_provider = $plan->operator ?: 'JT';
+        $this->f_inspector_name = $plan->assigned_inspector ?: (auth()->user()?->name ?? 'Auditor');
+        $this->updatedFAcReg($this->f_ac_reg);
+        $this->activeTab = 'form';
+    }
+
+    public function markPlanStatus(int $planId, string $status): void
+    {
+        if (! in_array($status, [SelfAuditPlan::STATUS_PLANNED, SelfAuditPlan::STATUS_DONE, SelfAuditPlan::STATUS_CANCELLED], true)) {
+            return;
+        }
+
+        $plan = SelfAuditPlan::find($planId);
+        if (! $plan) {
+            return;
+        }
+
+        $this->authorizeSelfAuditWrite($plan->station);
+        $plan->update(['status' => $status]);
+        session()->flash('message', "Status plan {$plan->aircraft_registration} diubah menjadi {$status}.");
+    }
+
+    public function deletePlan(int $planId): void
+    {
+        $plan = SelfAuditPlan::find($planId);
+        if (! $plan) {
+            return;
+        }
+
+        $this->authorizeSelfAuditWrite($plan->station, requireAdmin: true);
+        $reg = $plan->aircraft_registration;
+        $plan->delete();
+        session()->flash('message', "Self Audit Plan {$reg} berhasil dihapus.");
+    }
+
+    public function importManualSelfAudit(SelfAuditManualImporter $importer): void
+    {
+        $this->authorizeSelfAuditWrite(null);
+        $this->validate([
+            'manualImportFile' => 'required|mimes:xlsx,xls,csv,txt|max:10240',
+            'manualImportDivision' => 'required|in:CBM,PAINTING,AIEC,PI',
+        ]);
+
+        try {
+            $stats = $importer->import($this->manualImportFile->getRealPath(), $this->manualImportDivision);
+        } catch (\Throwable $e) {
+            $this->addError('manualImportFile', $e->getMessage());
+
+            return;
+        }
+
+        session()->flash(
+            'message',
+            "Import GForm/Manual Self Audit berhasil: {$stats['audits_created']} sesi audit & {$stats['findings_created']} finding ICT tersimpan"
+            .($stats['skipped_rows'] > 0 ? " ({$stats['skipped_rows']} baris tanpa registrasi dilewati)." : '.')
+        );
+        $this->reset('manualImportFile', 'showManualImportModal');
+    }
+
+    public function downloadManualTemplate(): StreamedResponse
+    {
+        $csv = SelfAuditManualImporter::templateCsvContent();
+
+        return response()->streamDownload(function () use ($csv): void {
+            echo $csv;
+        }, 'Template_Self_Audit_GForm_Manual.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 
     public function updatedSummaryYear(): void
@@ -191,17 +493,6 @@ class SelfAudit extends Component
     {
         $this->drillPart = '';
         $this->drillAoc = '';
-    }
-
-    public function resetFilters(): void
-    {
-        $this->search = '';
-        $this->stationFilter = '';
-        $this->providerFilter = '';
-        $this->statusFilter = '';
-        $this->dateStart = '';
-        $this->dateEnd = '';
-        $this->resetPage();
     }
 
     /**
@@ -449,9 +740,11 @@ class SelfAudit extends Component
                         ->orWhere('ac_reg', 'like', "%{$term}%")
                         ->orWhere('station', 'like', "%{$term}%")
                         ->orWhere('inspector_name', 'like', "%{$term}%")
-                        ->orWhere('provider', 'like', "%{$term}%");
+                        ->orWhere('provider', 'like', "%{$term}%")
+                        ->orWhere('schedule_type', 'like', "%{$term}%");
                 });
             })
+            ->when($this->divisionFilter, fn ($q) => $q->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)]))
             ->when($this->stationFilter, fn ($q) => $q->where('station', $this->stationFilter))
             ->when($this->providerFilter, fn ($q) => $q->where('provider', $this->providerFilter))
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
@@ -476,10 +769,60 @@ class SelfAudit extends Component
                         });
                 });
             })
+            ->when($this->divisionFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)])))
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
             ->orderBy('id', 'desc');
 
         $defectFindings = $findingsQuery->paginate(1000, ['*'], 'findings_page');
+
+        // ── 2b. Query Self Audit Plan Registrasi (PI & Multi-Divisi) ──
+        $planService = app(SelfAuditPlanService::class);
+        $plansQuery = SelfAuditPlan::with('selfAudit:id,no_rec,score,status')
+            ->when($this->planSearch, function ($q) {
+                $term = strtolower(trim($this->planSearch));
+                $q->where(function ($sub) use ($term) {
+                    $sub->where('aircraft_registration', 'like', "%{$term}%")
+                        ->orWhere('station', 'like', "%{$term}%")
+                        ->orWhere('operator', 'like', "%{$term}%")
+                        ->orWhere('assigned_inspector', 'like', "%{$term}%")
+                        ->orWhere('notes', 'like', "%{$term}%");
+                });
+            })
+            ->when($this->planDivisionFilter, fn ($q) => $q->where('division', $this->planDivisionFilter))
+            ->when($this->planStationFilter, fn ($q) => $q->where('station', $this->planStationFilter))
+            ->when($this->planStatusFilter, fn ($q) => $q->where('status', $this->planStatusFilter))
+            ->when($this->planDateFrom, fn ($q) => $q->whereDate('plan_date', '>=', $this->planDateFrom))
+            ->when($this->planDateTo, fn ($q) => $q->whereDate('plan_date', '<=', $this->planDateTo))
+            ->orderBy('plan_date', 'desc')
+            ->orderBy('id', 'desc');
+
+        $plans = $plansQuery->paginate(1000, ['*'], 'plans_page');
+
+        $planStats = [
+            'planned' => SelfAuditPlan::where('status', SelfAuditPlan::STATUS_PLANNED)->count(),
+            'done' => SelfAuditPlan::where('status', SelfAuditPlan::STATUS_DONE)->count(),
+            'cancelled' => SelfAuditPlan::where('status', SelfAuditPlan::STATUS_CANCELLED)->count(),
+            'pi_planned' => SelfAuditPlan::where('division', 'PI')->where('status', SelfAuditPlan::STATUS_PLANNED)->count(),
+        ];
+
+        // Live Anti-Double-Check untuk Form Input & Modal Plan
+        $formDoubleCheck = $this->activeTab === 'form' && trim($this->f_ac_reg) !== ''
+            ? $planService->checkDoubleCheck($this->f_ac_reg, $this->f_plan_date ?: now()->toDateString(), $this->doubleCheckWindowDays)
+            : null;
+
+        $planPreviewConflicts = [];
+        if ($this->showPlanModal && trim($this->p_registrations) !== '') {
+            $planRefDate = $this->p_plan_date ?: now()->toDateString();
+            foreach ($this->parsePlanRegistrations($this->p_registrations) as $reg) {
+                $check = $planService->checkDoubleCheck($reg, $planRefDate, $this->doubleCheckWindowDays);
+                if ($check['has_conflict']) {
+                    $planPreviewConflicts[$reg] = $check;
+                }
+            }
+        }
+
+        // Ringkasan Kesiapan Multi-Divisi menuju Quality Inspection Feb 2027
+        $readiness = $planService->readinessSummary();
 
         // ── 3. Agregat KPI Statistik ──
         $nowMonth = now()->month;
@@ -526,7 +869,20 @@ class SelfAudit extends Component
             ->map(fn ($s) => strtoupper(trim((string) $s)))
             ->filter()
             ->all();
-        $stationOptions = array_values(array_unique(array_merge(NsrdiPivotService::STATION_ORDER, $dbStations)));
+        $masterStations = CbmStation::query()
+            ->where('is_active', true)
+            ->orderBy('station_code')
+            ->pluck('station_code')
+            ->map(fn ($s) => strtoupper(trim((string) $s)))
+            ->filter()
+            ->all();
+        $stationOptions = array_values(array_unique(array_merge(NsrdiPivotService::STATION_ORDER, $masterStations, $dbStations)));
+
+        $aircraftList = Aircraft::query()
+            ->where('status', 'Aktif')
+            ->orderBy('registration')
+            ->pluck('registration')
+            ->all();
 
         $year = $this->summaryYear > 0 ? $this->summaryYear : (int) now()->year;
         $month = $this->summaryMonth >= 1 && $this->summaryMonth <= 12 ? $this->summaryMonth : (int) now()->month;
@@ -542,6 +898,12 @@ class SelfAudit extends Component
         return view('livewire.modules.inspection.self-audit', [
             'audits' => $audits,
             'defectFindings' => $defectFindings,
+            'plans' => $plans,
+            'planStats' => $planStats,
+            'formDoubleCheck' => $formDoubleCheck,
+            'planPreviewConflicts' => $planPreviewConflicts,
+            'readiness' => $readiness,
+            'aircraftList' => $aircraftList,
             'stats' => $stats,
             'formSummary' => $formSummary,
             'selectedAudit' => $selectedAudit,

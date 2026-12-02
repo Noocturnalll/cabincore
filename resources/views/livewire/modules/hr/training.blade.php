@@ -225,7 +225,7 @@
                     <strong>Approved Roster Training Today ({{ $date }} · {{ count($activeTodayTr) }})</strong>
                     <button type="button" wire:click="setTab('assignments')" class="wf-btn wf-btn-xs">Manage TR Requests &rarr;</button>
                 </div>
-                <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Approved roster training today">
+                <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Approved roster training today">
                     <table class="mod-table">
                         <caption class="visually-hidden">Approved roster training schedules on {{ $date }}</caption>
                         <thead>
@@ -258,6 +258,49 @@
                             @endforelse
                         </tbody>
                     </table>
+                </div>
+
+                {{-- Mobile Expandable Card Grid: Approved Roster Training Today --}}
+                <div class="mcard-mobile-list" aria-label="Kartu jadwal training hari ini">
+                    @forelse($activeTodayTr as $trReq)
+                        @php
+                            $trNikKey = strtoupper(trim((string) $trReq->employee_nik));
+                            $trDiv = $trReq->employee?->division?->name ?? ($activeTrDivMap[$trNikKey] ?? '-');
+                        @endphp
+                        <x-mobile.card wire:key="mcard-trtoday-{{ $trReq->id }}" tone="ok">
+                            <x-slot:eyebrow>
+                                <code>{{ $trReq->request_no }}</code>
+                                <span class="mcard-chip">{{ $trReq->station ?: '-' }}</span>
+                            </x-slot:eyebrow>
+                            <x-slot:title>{{ $trReq->employee_name }}</x-slot:title>
+                            <x-slot:subtitle>{{ $trReq->title }} · {{ $trReq->category ?: '-' }}</x-slot:subtitle>
+                            <x-slot:badge>
+                                <span class="wf-badge wf-badge-tr">TR Aktif</span>
+                            </x-slot:badge>
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Periode</span>
+                                    <span class="mcard-stat-v">{{ $trReq->start_date->format('d M') }} – {{ $trReq->end_date->format('d M Y') }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">ID / Divisi</span>
+                                    <span class="mcard-stat-v">{{ $trReq->employee_nik ?: '-' }} · {{ $trDiv }}</span>
+                                </div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv">
+                                    <span class="mcard-k">Team</span>
+                                    <span class="mcard-v">{{ $trReq->team ?: '-' }}</span>
+                                </div>
+                                <div class="mcard-kv">
+                                    <span class="mcard-k">Approved By</span>
+                                    <span class="mcard-v">{{ $trReq->approver?->name ?? '-' }}</span>
+                                </div>
+                            </div>
+                        </x-mobile.card>
+                    @empty
+                        <div class="mcard-empty">Tidak ada jadwal TR aktif pada {{ $date }}.</div>
+                    @endforelse
                 </div>
             </div>
 
@@ -570,7 +613,7 @@
                     </div>
                 </div>
 
-                <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Available training sessions">
+                <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Available training sessions">
                     <table class="mod-table is-sortable" style="font-size:.82rem;">
                         <caption class="visually-hidden">Open and planned training batches across all stations</caption>
                         <thead>
@@ -636,6 +679,71 @@
                             @endforelse
                         </tbody>
                     </table>
+                </div>
+
+                {{-- Mobile Expandable Card Grid: Open & Planned Training Batches --}}
+                <div class="mcard-mobile-list" aria-label="Kartu ketersediaan batch training">
+                    @forelse($availabilitySessions as $sess)
+                        @php
+                            $rem = max(0, (int) $sess->capacity - (int) $sess->occupied_count);
+                            $stClass = match ($sess->status) {
+                                'open' => 'cbm-tier-safe',
+                                'planned' => 'cbm-tier-early_notice',
+                                'full' => 'cbm-tier-attention',
+                                'completed' => 'cbm-tier-safe',
+                                'cancelled' => 'cbm-tier-expired',
+                                default => 'cbm-tier-none',
+                            };
+                            $sessTone = match ($sess->status) {
+                                'cancelled' => 'danger',
+                                'full' => 'warn',
+                                'planned' => 'info',
+                                default => 'ok',
+                            };
+                        @endphp
+                        <x-mobile.card wire:key="mcard-sess-{{ $sess->id }}" :tone="$sessTone">
+                            <x-slot:eyebrow>
+                                <code>{{ $sess->session_code }}</code>
+                                <span class="mcard-chip">{{ $sess->host_station }}</span>
+                                <span>{{ strtoupper($sess->delivery_mode) }}</span>
+                            </x-slot:eyebrow>
+                            <x-slot:title>{{ $sess->title }}</x-slot:title>
+                            <x-slot:subtitle>{{ $sess->course?->name }} · {{ $sess->provider ?: 'Internal BAT' }}</x-slot:subtitle>
+                            <x-slot:badge>
+                                <span class="cbm-tier-badge {{ $stClass }}">{{ strtoupper($sess->status) }}</span>
+                            </x-slot:badge>
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Jadwal</span>
+                                    <span class="mcard-stat-v">{{ $sess->start_date->format('d M') }} – {{ $sess->end_date->format('d M Y') }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Kuota Kursi</span>
+                                    <span class="mcard-stat-v">{{ $rem }}/{{ $sess->capacity }} open</span>
+                                </div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv">
+                                    <span class="mcard-k">Terisi</span>
+                                    <span class="mcard-v">{{ $sess->occupied_count }} peserta</span>
+                                </div>
+                                <div class="mcard-kv">
+                                    <span class="mcard-k">Lokasi</span>
+                                    <span class="mcard-v">{{ $sess->location ?: '-' }}</span>
+                                </div>
+                            </div>
+                            @if($canManage || $canApprove)
+                                <x-slot:actions>
+                                    <button type="button" wire:click="openEditSessionModal({{ $sess->id }})" class="wf-btn wf-btn-xs">Edit</button>
+                                    @if($sess->status !== 'completed' && $sess->status !== 'cancelled')
+                                        <button type="button" wire:click="openCompleteSessionModal({{ $sess->id }})" class="wf-btn wf-btn-xs wf-btn-success">Complete Batch</button>
+                                    @endif
+                                </x-slot:actions>
+                            @endif
+                        </x-mobile.card>
+                    @empty
+                        <div class="mcard-empty">Belum ada batch training. Klik "+ Create Open Batch" untuk membuka jadwal.</div>
+                    @endforelse
                 </div>
             </div>
 
@@ -706,100 +814,141 @@
 
     @else
         {{-- MAIN TOOLBAR + TAB VIEW --}}
-        <div class="mod-card mod-card-accent-blue">
-            <div class="mod-toolbar" style="flex-wrap:wrap;gap:.75rem;">
-                <div class="mod-filters" style="flex-wrap:wrap;gap:.5rem;flex:1 1 60%;">
-                    <div class="mod-field mod-field-search" style="min-width:16rem;flex:1 1 auto;position:relative;">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
-                        <input id="training-search-input" wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Search name, ID, job title, or training course... (Ctrl + F)" aria-label="Search training">
-                        <span class="cbm-kbd-hint" title="Press Ctrl + F to focus search">Ctrl + F</span>
+        @php
+            $trFilterCount = collect([
+                $categoryFilter !== '',
+                $divisionFilter !== '',
+                $stationFilter !== '',
+                $companyFilter !== '',
+                $statusFilter !== '',
+                $urgencyFilter !== '',
+                $courseFilter !== '',
+                $phaseFilter !== '',
+            ])->filter()->count();
+            $trHasAnyFilter = (bool) ($search || $trFilterCount > 0);
+        @endphp
+        <div class="mod-card mod-card-accent-blue mcard-host" x-data="{ filterSheetOpen: false }" @keydown.escape.window="filterSheetOpen = false">
+            <div class="mod-toolbar mcard-toolbar-wrap" style="flex-wrap:wrap;gap:.75rem;">
+                <div class="mod-filters mcard-filters-wrap" style="flex-wrap:wrap;gap:.5rem;flex:1 1 60%;">
+                    <div class="mcard-search-row">
+                        <div class="mod-field mod-field-search" style="min-width:16rem;flex:1 1 auto;position:relative;">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
+                            <input id="training-search-input" wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Cari nama, ID, jabatan, atau modul training..." aria-label="Search training">
+                            <span class="cbm-kbd-hint" title="Press Ctrl + F to focus search">Ctrl + F</span>
+                        </div>
+                        <x-mobile.filter-trigger :count="$trFilterCount" />
                     </div>
 
-                    <div class="cbm-select-wrap">
-                        <span class="visually-hidden">QUALIFICATION CATEGORY:</span>
-                        <select wire:model.live="categoryFilter" class="cbm-form-select" aria-label="Filter category">
-                            <option value="">All Categories</option>
-                            @foreach($categories as $cat)
-                                <option value="{{ $cat }}">{{ $cat }} ({{ number_format($categoryCounts[$cat] ?? 0) }})</option>
-                            @endforeach
-                        </select>
-                    </div>
+                    <x-mobile.filter-sheet title="Filter Data Training" :count="$trFilterCount" reset-action="resetFilters" :has-reset="$trHasAnyFilter">
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Kategori Kualifikasi</span>
+                            <div class="cbm-select-wrap">
+                                <span class="visually-hidden">QUALIFICATION CATEGORY:</span>
+                                <select wire:model.live="categoryFilter" class="cbm-form-select" aria-label="Filter category">
+                                    <option value="">All Categories</option>
+                                    @foreach($categories as $cat)
+                                        <option value="{{ $cat }}">{{ $cat }} ({{ number_format($categoryCounts[$cat] ?? 0) }})</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
 
-                    <div class="cbm-select-wrap">
-                        <select wire:model.live="divisionFilter" class="cbm-form-select" aria-label="Filter division">
-                            <option value="">All Divisions</option>
-                            <option value="">All Divisions</option>
-                            @foreach($divisions as $d)
-                                <option value="{{ $d->id }}">{{ $d->name }} ({{ number_format($divisionCounts[$d->id] ?? 0) }})</option>
-                            @endforeach
-                        </select>
-                    </div>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Divisi</span>
+                            <div class="cbm-select-wrap">
+                                <select wire:model.live="divisionFilter" class="cbm-form-select" aria-label="Filter division">
+                                    <option value="">All Divisions</option>
+                                    @foreach($divisions as $d)
+                                        <option value="{{ $d->id }}">{{ $d->name }} ({{ number_format($divisionCounts[$d->id] ?? 0) }})</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
 
-                    <div class="cbm-select-wrap">
-                        <select wire:model.live="stationFilter" class="cbm-form-select" aria-label="Filter station">
-                            <option value="">All Stations</option>
-                            @foreach($stations as $stn)
-                                <option value="{{ $stn }}">{{ $stn }} ({{ number_format($stationCounts[$stn] ?? 0) }})</option>
-                            @endforeach
-                        </select>
-                    </div>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Station (STA)</span>
+                            <div class="cbm-select-wrap">
+                                <select wire:model.live="stationFilter" class="cbm-form-select" aria-label="Filter station">
+                                    <option value="">All Stations</option>
+                                    @foreach($stations as $stn)
+                                        <option value="{{ $stn }}">{{ $stn }} ({{ number_format($stationCounts[$stn] ?? 0) }})</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
 
-                    <div class="cbm-select-wrap">
-                        <select wire:model.live="companyFilter" class="cbm-form-select" aria-label="Filter company">
-                            <option value="">All Companies</option>
-                            @foreach($companies as $cmp)
-                                <option value="{{ $cmp }}">{{ $cmp }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Perusahaan</span>
+                            <div class="cbm-select-wrap">
+                                <select wire:model.live="companyFilter" class="cbm-form-select" aria-label="Filter company">
+                                    <option value="">All Companies</option>
+                                    @foreach($companies as $cmp)
+                                        <option value="{{ $cmp }}">{{ $cmp }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
 
-                    <div class="cbm-select-wrap">
-                        <select wire:model.live="statusFilter" class="cbm-form-select" aria-label="Filter status">
-                            <option value="">All Record Status</option>
-                            <option value="valid">Valid</option>
-                            <option value="expiring_soon">Expiring (&le; 3 Mo)</option>
-                            <option value="expired">Expired</option>
-                            <option value="scheduled">Scheduled</option>
-                            <option value="unscheduled">Unscheduled</option>
-                        </select>
-                    </div>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Status Rekaman</span>
+                            <div class="cbm-select-wrap">
+                                <select wire:model.live="statusFilter" class="cbm-form-select" aria-label="Filter status">
+                                    <option value="">All Record Status</option>
+                                    <option value="valid">Valid</option>
+                                    <option value="expiring_soon">Expiring (&le; 3 Mo)</option>
+                                    <option value="expired">Expired</option>
+                                    <option value="scheduled">Scheduled</option>
+                                    <option value="unscheduled">Unscheduled</option>
+                                </select>
+                            </div>
+                        </div>
 
-                    <div class="cbm-select-wrap">
-                        <select wire:model.live="urgencyFilter" class="cbm-form-select" aria-label="Filter attention tier">
-                            <option value="">All Urgency Tiers</option>
-                            <option value="urgent">All Urgent (&le; 3 Mo &amp; Expired)</option>
-                            <option value="expired">Expired (&lt; 0d)</option>
-                            <option value="critical">Critical (&le; 1 Mo)</option>
-                            <option value="attention">Need Attention (2–1 Mo)</option>
-                            <option value="early_notice">Early Notice (3–2 Mo)</option>
-                        </select>
-                    </div>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Tingkat Urgensi</span>
+                            <div class="cbm-select-wrap">
+                                <select wire:model.live="urgencyFilter" class="cbm-form-select" aria-label="Filter attention tier">
+                                    <option value="">All Urgency Tiers</option>
+                                    <option value="urgent">All Urgent (&le; 3 Mo &amp; Expired)</option>
+                                    <option value="expired">Expired (&lt; 0d)</option>
+                                    <option value="critical">Critical (&le; 1 Mo)</option>
+                                    <option value="attention">Need Attention (2–1 Mo)</option>
+                                    <option value="early_notice">Early Notice (3–2 Mo)</option>
+                                </select>
+                            </div>
+                        </div>
 
-                    <div class="cbm-select-wrap">
-                        <select wire:model.live="courseFilter" class="cbm-form-select" aria-label="Filter course">
-                            <option value="">All Courses</option>
-                            @foreach($courses as $crs)
-                                <option value="{{ $crs }}">{{ $crs }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Modul / Kursus</span>
+                            <div class="cbm-select-wrap">
+                                <select wire:model.live="courseFilter" class="cbm-form-select" aria-label="Filter course">
+                                    <option value="">All Courses</option>
+                                    @foreach($courses as $crs)
+                                        <option value="{{ $crs }}">{{ $crs }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
 
-                    <div class="cbm-select-wrap">
-                        <select wire:model.live="phaseFilter" class="cbm-form-select" aria-label="Filter phase">
-                            <option value="">All Phases</option>
-                            <option value="Initial">Initial</option>
-                            <option value="Recurrent">Recurrent</option>
-                        </select>
-                    </div>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Fase Training</span>
+                            <div class="cbm-select-wrap">
+                                <select wire:model.live="phaseFilter" class="cbm-form-select" aria-label="Filter phase">
+                                    <option value="">All Phases</option>
+                                    <option value="Initial">Initial</option>
+                                    <option value="Recurrent">Recurrent</option>
+                                </select>
+                            </div>
+                        </div>
+                    </x-mobile.filter-sheet>
 
-                    @if($search || $divisionFilter || $stationFilter || $companyFilter || $categoryFilter || $statusFilter || $urgencyFilter || $courseFilter || $phaseFilter)
-                        <button type="button" wire:click="resetFilters" class="wf-btn" style="font-size:.78rem;">
+                    @if($trHasAnyFilter)
+                        <button type="button" wire:click="resetFilters" class="wf-btn mcard-desktop-reset" style="font-size:.78rem;">
                             Reset Filters
                         </button>
                     @endif
                 </div>
 
-                <div class="mod-meta" style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;">
+                <div class="mod-meta mcard-meta-row" style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;">
                     @if($canManage)
                         <button type="button" wire:click="openImportModal" class="wf-btn wf-btn-primary">
                             Import Excel
@@ -823,7 +972,7 @@
                         </button>
                     @endif
                 </div>
-                <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Training types catalog" style="margin-top:.65rem;">
+                <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Training types catalog" style="margin-top:.65rem;">
                     <table class="mod-table is-sortable" style="font-size:.81rem;">
                         <caption class="visually-hidden">Training types catalog with validity rules, due queues, predicted batch, and open slot availability</caption>
                         <thead>
@@ -950,9 +1099,90 @@
                     </table>
                 </div>
 
+                {{-- Mobile Expandable Card Grid: Catalog / Kuota & Prediksi --}}
+                <div class="mcard-mobile-list" aria-label="Kartu modul dan kuota training">
+                    @forelse($catalogRows as $c)
+                        @php
+                            $uBadge = match ($c['prediction_urgency']) {
+                                'immediate' => ['class' => 'cbm-tier-expired', 'label' => 'Segera Training', 'tone' => 'danger'],
+                                'upcoming' => ['class' => 'cbm-tier-attention', 'label' => '1–3 Bulan Lagi', 'tone' => 'warn'],
+                                'queue' => ['class' => 'cbm-tier-early_notice', 'label' => 'Antrean Baru', 'tone' => 'info'],
+                                'forecast' => ['class' => 'cbm-tier-early_notice', 'label' => 'Terjadwal', 'tone' => 'info'],
+                                default => ['class' => 'cbm-tier-safe', 'label' => 'Aman', 'tone' => 'ok'],
+                            };
+                            $openSess = $c['next_open_session'] ?? null;
+                            $quotaHasSeats = $openSess ? ((int) $openSess['remaining_seats'] > 0) : true;
+                        @endphp
+                        <x-mobile.card wire:key="mcard-cat-{{ $c['id'] }}" :tone="$uBadge['tone']">
+                            <x-slot:eyebrow>
+                                @if($c['code'])<code>{{ $c['code'] }}</code>@endif
+                                <span class="mcard-chip">{{ $c['category'] }}</span>
+                            </x-slot:eyebrow>
+                            <x-slot:title>{{ $c['name'] }}</x-slot:title>
+                            <x-slot:subtitle>Prediksi: {{ $c['predicted_window_label'] }}</x-slot:subtitle>
+                            <x-slot:badge>
+                                <span class="cbm-tier-badge {{ $uBadge['class'] }}">{{ $uBadge['label'] }}</span>
+                            </x-slot:badge>
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Pemegang</span>
+                                    <span class="mcard-stat-v">{{ number_format($c['total_holders']) }} org</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Masa Berlaku</span>
+                                    <span class="mcard-stat-v">{{ ($c['is_recurrent'] || $c['validity_months']) ? ($c['validity_months'] ?: 24).' Bln' : 'Seumur Hidup' }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Kuota</span>
+                                    <span class="mcard-stat-v">{{ $openSess ? ($quotaHasSeats ? $openSess['remaining_seats'].'/'.$openSess['capacity'].' Kursi' : 'Penuh') : 'Tersedia' }}</span>
+                                </div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Jatuh Tempo / Rincian Peserta</span>
+                                    <span class="mcard-v" style="display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;">
+                                        <strong>{{ number_format($c['total_holders']) }} org</strong>
+                                        @if($c['expired_count'] > 0)<span class="cbm-tier-badge cbm-tier-expired">{{ $c['expired_count'] }} Exp</span>@endif
+                                        @if($c['critical_count'] > 0)<span class="cbm-tier-badge cbm-tier-critical">{{ $c['critical_count'] }} &le;1Bln</span>@endif
+                                        @if($c['attention_count'] > 0)<span class="cbm-tier-badge cbm-tier-attention">{{ $c['attention_count'] }} 2Bln</span>@endif
+                                        @if($c['early_notice_count'] > 0)<span class="cbm-tier-badge cbm-tier-early_notice">{{ $c['early_notice_count'] }} 3Bln</span>@endif
+                                    </span>
+                                </div>
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Prediksi &amp; Jadwal</span>
+                                    <span class="mcard-v">{{ !empty($c['monthly_forecast_label']) ? $c['monthly_forecast_label'] : $c['predicted_reason'] }}</span>
+                                </div>
+                                @if($openSess)
+                                    <div class="mcard-kv mcard-dl-full">
+                                        <span class="mcard-k">Batch Terbuka</span>
+                                        <span class="mcard-v"><code>{{ $openSess['session_code'] }}</code> · {{ $openSess['date_label'] }} ({{ $openSess['host_station'] }})</span>
+                                    </div>
+                                @endif
+                            </div>
+                            <x-slot:actions>
+                                <button type="button" wire:click="filterByCourseId({{ $c['id'] }}, 'matrix')" class="wf-btn wf-btn-xs">Lihat Personel</button>
+                                @if($canRequest)
+                                    <button type="button" wire:click="openCourseSchedule({{ $c['id'] }})" class="wf-btn wf-btn-xs wf-btn-primary">Ajukan Training</button>
+                                @endif
+                                @if($canRequest && ($c['due_total'] > 0 || $c['unscheduled_count'] > 0))
+                                    <button type="button" wire:click="openWavePlanner({{ $c['id'] }})" class="wf-btn wf-btn-xs">Bagi Gelombang</button>
+                                @endif
+                                @if($canManage || $canApprove || $canRequest)
+                                    <button type="button" wire:click="openCreateSessionModal({{ $c['id'] }}, '{{ $c['predicted_start'] }}', '{{ $c['predicted_end'] }}')" class="wf-btn wf-btn-xs">+ Buka Kuota</button>
+                                @endif
+                                @if($canManage || $canApprove)
+                                    <button type="button" wire:click="openCourseConfigModal({{ $c['id'] }})" class="wf-btn wf-btn-xs">Atur</button>
+                                @endif
+                            </x-slot:actions>
+                        </x-mobile.card>
+                    @empty
+                        <div class="mcard-empty">Tidak ada modul training yang sesuai filter.</div>
+                    @endforelse
+                </div>
+
             {{-- TAB VIEW B: BY EMPLOYEE DIRECTORY (1 Row per NIK/Name across All Stations) --}}
             @elseif($tab === 'by_name')
-                <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Employee training directory">
+                <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Employee training directory">
                     <table class="mod-table is-sortable" style="font-size:.82rem;">
                         <caption class="visually-hidden">All-station employee training qualification summary and nearest expiry</caption>
                         <thead>
@@ -1038,6 +1268,73 @@
                     </table>
                 </div>
 
+                {{-- Mobile Expandable Card Grid: By Employee Directory --}}
+                <div class="mcard-mobile-list" aria-label="Kartu direktori training karyawan">
+                    @forelse($byNameRows as $empRow)
+                        @php
+                            $tClass = $tierMap[$empRow['worst_tier']] ?? 'cbm-tier-safe';
+                            $pct = $empRow['total_courses'] > 0 ? round(($empRow['valid_count'] / $empRow['total_courses']) * 100) : 100;
+                            $rowTone = in_array($empRow['worst_tier'], ['expired', 'critical'], true)
+                                ? 'danger'
+                                : ($empRow['worst_tier'] === 'attention' ? 'warn' : ($empRow['worst_tier'] === 'early_notice' ? 'info' : 'ok'));
+                        @endphp
+                        <x-mobile.card wire:key="mcard-byemp-{{ $empRow['nik'] }}" :tone="$rowTone">
+                            <x-slot:eyebrow>
+                                <code>{{ $empRow['nik'] }}</code>
+                                <span class="mcard-chip">{{ $empRow['station'] ?: '-' }}</span>
+                                @if($empRow['company'])<span>{{ $empRow['company'] }}</span>@endif
+                            </x-slot:eyebrow>
+                            <x-slot:title>{{ $empRow['name'] }}</x-slot:title>
+                            <x-slot:subtitle>{{ $empRow['division_name'] ?: '-' }} · {{ $empRow['job_title'] ?: '-' }}</x-slot:subtitle>
+                            <x-slot:badge>
+                                <span class="cbm-tier-badge {{ $tClass }}">{{ $empRow['worst_meta']['label'] }}</span>
+                            </x-slot:badge>
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Valid</span>
+                                    <span class="mcard-stat-v">{{ $empRow['valid_count'] }}/{{ $empRow['total_courses'] }} ({{ $pct }}%)</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Terdekat</span>
+                                    <span class="mcard-stat-v">{{ $empRow['nearest_expiry_label'] ?: 'Aman' }}</span>
+                                </div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Modul Terdekat Expired</span>
+                                    <span class="mcard-v">
+                                        @if($empRow['nearest_course_name'])
+                                            {{ $empRow['nearest_course_name'] }} · {{ $empRow['nearest_expiry_label'] }} ({{ $empRow['worst_meta']['days_text'] }})
+                                        @else
+                                            Semua Aman / Valid
+                                        @endif
+                                    </span>
+                                </div>
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Slot / TR Aktif</span>
+                                    <span class="mcard-v">
+                                        @if($empRow['active_tr'])
+                                            {{ $empRow['active_tr']['request_no'] }} · {{ $empRow['active_tr']['status_label'] }} ({{ $empRow['active_tr']['date_label'] }})
+                                        @elseif($empRow['recommended_session'])
+                                            Open: {{ $empRow['recommended_session']['session_code'] }} · {{ $empRow['recommended_session']['date_label'] }} ({{ $empRow['recommended_session']['remaining_seats'] }} kursi)
+                                        @else
+                                            On-demand slot planner available
+                                        @endif
+                                    </span>
+                                </div>
+                            </div>
+                            <x-slot:actions>
+                                <button type="button" wire:click="openDetail('{{ $empRow['nik'] }}')" class="wf-btn wf-btn-xs">Transcript</button>
+                                @if($canRequest)
+                                    <button type="button" wire:click="openQuickSchedule('{{ $empRow['nik'] }}', {{ $empRow['nearest_course_id'] ?? 'null' }})" class="wf-btn wf-btn-xs wf-btn-primary">Schedule TR</button>
+                                @endif
+                            </x-slot:actions>
+                        </x-mobile.card>
+                    @empty
+                        <div class="mcard-empty">Tidak ada karyawan yang sesuai filter saat ini.</div>
+                    @endforelse
+                </div>
+
             {{-- TAB VIEW C: SUMMARY & QUALIFICATION PIVOT --}}
             @elseif($tab === 'pivot' && $pivots)
                 <div class="cbm-lazy-panel" style="padding:1.15rem;display:flex;flex-direction:column;gap:1.4rem;">
@@ -1066,7 +1363,7 @@
                             <span class="mod-subtitle" style="font-weight:700;">{{ count($pivots['stations']) }} Stations Registered</span>
                         </div>
 
-                        <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Qualification per station pivot">
+                        <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Qualification per station pivot">
                             <table class="mod-table is-sortable" style="font-size:.82rem;">
                                 <caption class="visually-hidden">Training qualification compliance pivot per station</caption>
                                 <thead>
@@ -1135,16 +1432,54 @@
                                 </tfoot>
                             </table>
                         </div>
+                        <div class="mcard-mobile-list mcard-compact" aria-label="Kartu pivot kualifikasi per station">
+                            @foreach($pivots['stations'] as $stnName => $stn)
+                                @php
+                                    $pRate = $stn['compliance'];
+                                    $pTone = $pRate >= 95 ? 'ok' : ($pRate >= 85 ? 'warn' : 'danger');
+                                    $pColor = $pRate >= 95 ? '#10b981' : ($pRate >= 85 ? '#f59e0b' : '#ef4444');
+                                    $clickStn = in_array($stnName, ['Unassigned', 'Tanpa Station'], true) ? '' : $stnName;
+                                @endphp
+                                <x-mobile.card wire:key="mcard-piv-stn-{{ md5($stnName) }}" :tone="$pTone">
+                                    <x-slot:eyebrow>
+                                        <span class="mcard-chip">Station</span>
+                                        <span>Total {{ number_format($stn['total']) }} sertifikat</span>
+                                    </x-slot:eyebrow>
+                                    <x-slot:title>{{ $stnName }}</x-slot:title>
+                                    <x-slot:badge>
+                                        <span style="font-size:.82rem;font-weight:800;color:{{ $pColor }};">{{ $pRate }}%</span>
+                                    </x-slot:badge>
+                                    <x-slot:summary>
+                                        <div class="mcard-stat"><span class="mcard-stat-k">Valid</span><span class="mcard-stat-v" style="color:#10b981;">{{ number_format($stn['valid']) }}</span></div>
+                                        <div class="mcard-stat"><span class="mcard-stat-k">Expiring</span><span class="mcard-stat-v" style="color:#f59e0b;">{{ number_format($stn['expiring_soon']) }}</span></div>
+                                        <div class="mcard-stat"><span class="mcard-stat-k">Expired</span><span class="mcard-stat-v" style="color:#ef4444;">{{ number_format($stn['expired']) }}</span></div>
+                                    </x-slot:summary>
+                                    <div class="mcard-dl">
+                                        <div class="mcard-kv"><span class="mcard-k">Scheduled</span><span class="mcard-v" style="color:#38bdf8;">{{ number_format($stn['scheduled']) }}</span></div>
+                                        <div class="mcard-kv"><span class="mcard-k">Unscheduled</span><span class="mcard-v">{{ number_format($stn['unscheduled']) }}</span></div>
+                                    </div>
+                                    <x-slot:actions>
+                                        <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('matrix')" class="wf-btn wf-btn-xs">Lihat Matrix</button>
+                                        @if($stn['expiring_soon'] > 0)
+                                            <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('recurrent'); $set('statusFilter','expiring_soon')" class="wf-btn wf-btn-xs" style="color:#f59e0b;">Expiring ({{ number_format($stn['expiring_soon']) }})</button>
+                                        @endif
+                                        @if($stn['expired'] > 0)
+                                            <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('recurrent'); $set('statusFilter','expired')" class="wf-btn wf-btn-xs" style="color:#ef4444;">Expired ({{ number_format($stn['expired']) }})</button>
+                                        @endif
+                                    </x-slot:actions>
+                                </x-mobile.card>
+                            @endforeach
+                        </div>
                     </div>
 
                     {{-- Pivot 2 & 3 --}}
-                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(26rem,1fr));gap:1.15rem;">
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 26rem),1fr));gap:1.15rem;">
                         <div>
                             <div style="margin-bottom:.6rem;">
                                 <div style="font-size:1rem;font-weight:700;">Pivot 2: Qualification Group</div>
                                 <div class="mod-subtitle">Mandatory Training, Type Rating &amp; Systems, and Additional Training</div>
                             </div>
-                            <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Qualification group pivot">
+                            <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Qualification group pivot">
                                 <table class="mod-table" style="font-size:.81rem;">
                                     <caption class="visually-hidden">Training qualification compliance pivot per category</caption>
                                     <thead>
@@ -1178,6 +1513,28 @@
                                     </tbody>
                                 </table>
                             </div>
+                            <div class="mcard-mobile-list mcard-compact" aria-label="Kartu pivot grup kualifikasi">
+                                @foreach($pivots['categories'] as $catName => $cat)
+                                    @php $clickCat = in_array($catName, ['Other', 'Lainnya'], true) ? '' : $catName; @endphp
+                                    <x-mobile.card wire:key="mcard-piv-cat-{{ md5($catName) }}" :tone="$cat['expired'] > 0 ? 'danger' : 'ok'">
+                                        <x-slot:eyebrow><span class="mcard-chip">Category</span><span>{{ number_format($cat['total']) }} total</span></x-slot:eyebrow>
+                                        <x-slot:title>{{ $catName }}</x-slot:title>
+                                        <x-slot:badge><strong style="font-size:.82rem;">{{ $cat['compliance'] }}%</strong></x-slot:badge>
+                                        <x-slot:summary>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Valid</span><span class="mcard-stat-v" style="color:#10b981;">{{ number_format($cat['valid']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Expiring</span><span class="mcard-stat-v" style="color:#f59e0b;">{{ number_format($cat['expiring_soon']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Expired</span><span class="mcard-stat-v" style="color:#ef4444;">{{ number_format($cat['expired']) }}</span></div>
+                                        </x-slot:summary>
+                                        <div class="mcard-dl">
+                                            <div class="mcard-kv"><span class="mcard-k">Scheduled</span><span class="mcard-v" style="color:#38bdf8;">{{ number_format($cat['scheduled']) }}</span></div>
+                                            <div class="mcard-kv"><span class="mcard-k">Unscheduled</span><span class="mcard-v">{{ number_format($cat['unscheduled']) }}</span></div>
+                                        </div>
+                                        <x-slot:actions>
+                                            <button type="button" wire:click="setCategory('{{ $clickCat }}'); setTab('matrix')" class="wf-btn wf-btn-xs">Filter Matrix</button>
+                                        </x-slot:actions>
+                                    </x-mobile.card>
+                                @endforeach
+                            </div>
                         </div>
 
                         <div>
@@ -1185,7 +1542,7 @@
                                 <div style="font-size:1rem;font-weight:700;">Pivot 3: Qualification per Division</div>
                                 <div class="mod-subtitle">Qualification compliance broken down by organizational division</div>
                             </div>
-                            <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Qualification per division pivot">
+                            <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Qualification per division pivot">
                                 <table class="mod-table" style="font-size:.81rem;">
                                     <caption class="visually-hidden">Training qualification compliance pivot per division</caption>
                                     <thead>
@@ -1218,6 +1575,27 @@
                                     </tbody>
                                 </table>
                             </div>
+                            <div class="mcard-mobile-list mcard-compact" aria-label="Kartu pivot kualifikasi per divisi">
+                                @foreach($pivots['divisions'] as $dName => $div)
+                                    <x-mobile.card wire:key="mcard-piv-div-{{ md5($dName) }}" :tone="$div['expired'] > 0 ? 'danger' : 'ok'">
+                                        <x-slot:eyebrow><span class="mcard-chip">Division</span><span>{{ number_format($div['total']) }} total</span></x-slot:eyebrow>
+                                        <x-slot:title>{{ $dName }}</x-slot:title>
+                                        <x-slot:badge><strong style="font-size:.82rem;">{{ $div['compliance'] }}%</strong></x-slot:badge>
+                                        <x-slot:summary>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Valid</span><span class="mcard-stat-v" style="color:#10b981;">{{ number_format($div['valid']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Expiring</span><span class="mcard-stat-v" style="color:#f59e0b;">{{ number_format($div['expiring_soon']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Expired</span><span class="mcard-stat-v" style="color:#ef4444;">{{ number_format($div['expired']) }}</span></div>
+                                        </x-slot:summary>
+                                        <div class="mcard-dl">
+                                            <div class="mcard-kv"><span class="mcard-k">Scheduled</span><span class="mcard-v" style="color:#38bdf8;">{{ number_format($div['scheduled']) }}</span></div>
+                                            <div class="mcard-kv"><span class="mcard-k">Unscheduled</span><span class="mcard-v">{{ number_format($div['unscheduled']) }}</span></div>
+                                        </div>
+                                        <x-slot:actions>
+                                            <button type="button" wire:click="setDivision('{{ $dName }}'); setTab('matrix')" class="wf-btn wf-btn-xs">Filter Matrix</button>
+                                        </x-slot:actions>
+                                    </x-mobile.card>
+                                @endforeach
+                            </div>
                         </div>
                     </div>
 
@@ -1236,7 +1614,7 @@
                                 </span>
                             </div>
 
-                            <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Rekap Tahunan Expire pivot">
+                            <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Rekap Tahunan Expire pivot">
                                 <table class="mod-table is-sortable" style="font-size:.82rem;">
                                     <caption class="visually-hidden">Rekap tahunan expire dan prediksi</caption>
                                     <thead>
@@ -1310,6 +1688,44 @@
                                     </tfoot>
                                 </table>
                             </div>
+                            <div class="mcard-mobile-list mcard-compact" aria-label="Kartu proyeksi expire tahunan">
+                                @foreach($pivots['annualForecast']['courses'] as $cName => $cData)
+                                    @php
+                                        $mRowTotal = 0;
+                                        $mDueNow = 0;
+                                        $curYr = (int) date('Y');
+                                        foreach ($pivots['annualForecast']['years'] as $yr) {
+                                            $cTot = $cData['forecast'][$yr]['TOTAL'] ?? 0;
+                                            $mRowTotal += $cTot;
+                                            if ($yr <= $curYr) {
+                                                $mDueNow += $cTot;
+                                            }
+                                        }
+                                    @endphp
+                                    <x-mobile.card wire:key="mcard-piv-fc-{{ md5($cName) }}" :tone="$mDueNow > 0 ? 'danger' : 'info'">
+                                        <x-slot:eyebrow><span class="mcard-chip">Forecast</span><span>CBM · BAT · AAS</span></x-slot:eyebrow>
+                                        <x-slot:title>{{ $cName }}</x-slot:title>
+                                        <x-slot:badge><strong style="color:var(--cbm-blue);">{{ number_format($mRowTotal) }}</strong></x-slot:badge>
+                                        <x-slot:summary>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">&le; {{ $curYr }}</span><span class="mcard-stat-v" style="color:{{ $mDueNow > 0 ? '#ef4444' : 'var(--cbm-text)' }};">{{ number_format($mDueNow) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">{{ $curYr + 1 }}</span><span class="mcard-stat-v" style="color:#f59e0b;">{{ number_format($cData['forecast'][$curYr + 1]['TOTAL'] ?? 0) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Total</span><span class="mcard-stat-v">{{ number_format($mRowTotal) }}</span></div>
+                                        </x-slot:summary>
+                                        <div class="mcard-dl">
+                                            @foreach($pivots['annualForecast']['years'] as $yr)
+                                                @php $cell = $cData['forecast'][$yr] ?? ['CBM' => 0, 'AIEC_BAT' => 0, 'AIEC' => 0, 'TOTAL' => 0]; @endphp
+                                                <div class="mcard-kv">
+                                                    <span class="mcard-k">Tahun {{ $yr }}</span>
+                                                    <span class="mcard-v">
+                                                        <strong>{{ number_format($cell['TOTAL']) }}</strong>
+                                                        <span style="font-size:.7rem;color:var(--cbm-text-muted);">({{ $cell['CBM'] }}·{{ $cell['AIEC_BAT'] }}·{{ $cell['AIEC'] }})</span>
+                                                    </span>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </x-mobile.card>
+                                @endforeach
+                            </div>
                         </div>
                     @endif
 
@@ -1328,7 +1744,7 @@
                                 </span>
                             </div>
 
-                            <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="CBM Training Plan 2027 pivot">
+                            <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="CBM Training Plan 2027 pivot">
                                 <table class="mod-table is-sortable" style="font-size:.8rem;">
                                     <caption class="visually-hidden">CBM Training Plan 2027</caption>
                                     <thead>
@@ -1365,6 +1781,26 @@
                                         @endforeach
                                     </tbody>
                                 </table>
+                            </div>
+                            <div class="mcard-mobile-list mcard-compact" aria-label="Kartu rencana training 2027">
+                                @foreach($pivots['plan2027'] as $plan)
+                                    <x-mobile.card wire:key="mcard-piv-p27-{{ md5($plan['course']) }}" tone="ok">
+                                        <x-slot:eyebrow><span class="mcard-chip">Plan 2027</span></x-slot:eyebrow>
+                                        <x-slot:title>{{ $plan['course'] }}</x-slot:title>
+                                        <x-slot:summary>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Total Plan</span><span class="mcard-stat-v" style="color:#10b981;">{{ number_format($plan['total_plan']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Target</span><span class="mcard-stat-v" style="color:var(--cbm-blue);">{{ number_format($plan['target']) }}</span></div>
+                                        </x-slot:summary>
+                                        <div class="mcard-dl">
+                                            @foreach(['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'] as $mon)
+                                                @php $val = $plan['monthly'][$mon] ?? 0; @endphp
+                                                @if($val > 0)
+                                                    <div class="mcard-kv"><span class="mcard-k">{{ $mon }} 2027</span><span class="mcard-v" style="color:#38bdf8;">{{ $val }}</span></div>
+                                                @endif
+                                            @endforeach
+                                        </div>
+                                    </x-mobile.card>
+                                @endforeach
                             </div>
                         </div>
                     @endif
@@ -1408,7 +1844,7 @@
 
                 @if($viewMode === 'per_employee')
                     {{-- 1 ROW PER EMPLOYEE TABLE VIEW --}}
-                    <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Tabel pelatihan karyawan per baris">
+                    <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Tabel pelatihan karyawan per baris">
                         <table class="mod-table mod-table-nosticky is-sortable">
                             <caption class="visually-hidden">Daftar training karyawan satu baris per orang dengan rincian accordion</caption>
                             <thead>
@@ -1621,12 +2057,156 @@
                         </table>
                     </div>
 
+                    {{-- Mobile Expandable Card Grid: Per-Employee Training --}}
+                    <div class="mcard-mobile-list" aria-label="Kartu training per karyawan">
+                        @forelse($employeeRecords as $emp)
+                            @php
+                                $empNikKey = strtoupper(trim((string) $emp['nik']));
+                                $isPicked = in_array($empNikKey, $quickSelectedNiks, true);
+                                $tCls = $tierMap[$emp['worst_tier']] ?? 'cbm-tier-safe';
+                                $empTrTone = in_array($emp['worst_tier'], ['expired', 'critical'], true)
+                                    ? 'danger'
+                                    : ($emp['worst_tier'] === 'attention' ? 'warn' : ($emp['worst_tier'] === 'early_notice' ? 'info' : 'ok'));
+                            @endphp
+                            <x-mobile.card wire:key="mcard-tremp-{{ $empNikKey }}" :tone="$empTrTone" :default-open="$expandedNik === $empNikKey">
+                                @if($canRequest)
+                                    <x-slot:leading>
+                                        <input type="checkbox" wire:click="toggleQuickNik('{{ $empNikKey }}')" @checked($isPicked) aria-label="Pilih {{ $emp['name'] }}">
+                                    </x-slot:leading>
+                                @endif
+                                <x-slot:eyebrow>
+                                    <code>{{ $emp['nik'] }}</code>
+                                    <span class="mcard-chip">{{ $emp['station'] }}</span>
+                                    @if(!empty($emp['company']))<span>{{ $emp['company'] }}</span>@endif
+                                </x-slot:eyebrow>
+                                <x-slot:title>{{ $emp['name'] }}</x-slot:title>
+                                <x-slot:subtitle>{{ $emp['division_name'] }} · {{ $emp['job_title'] }}</x-slot:subtitle>
+                                <x-slot:badge>
+                                    <span class="cbm-tier-badge {{ $tCls }}">{{ $emp['worst_meta']['label'] }}</span>
+                                </x-slot:badge>
+                                <x-slot:summary>
+                                    <div class="mcard-stat">
+                                        <span class="mcard-stat-k">Valid</span>
+                                        <span class="mcard-stat-v">{{ $emp['valid_count'] }}/{{ $emp['total_courses'] }} Modul</span>
+                                    </div>
+                                    <div class="mcard-stat">
+                                        <span class="mcard-stat-k">Terdekat</span>
+                                        <span class="mcard-stat-v">{{ $emp['nearest_expiry_label'] ?: 'Aman' }}</span>
+                                    </div>
+                                </x-slot:summary>
+
+                                <div class="mcard-dl">
+                                    <div class="mcard-kv mcard-dl-full">
+                                        <span class="mcard-k">Ringkasan Status Modul</span>
+                                        <span class="mcard-v" style="display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;">
+                                            <strong>{{ $emp['valid_count'] }}/{{ $emp['total_courses'] }} Valid</strong>
+                                            @if($emp['expired_count'] > 0)<span class="cbm-tier-badge cbm-tier-expired">{{ $emp['expired_count'] }} Exp</span>@endif
+                                            @if($emp['critical_count'] > 0)<span class="cbm-tier-badge cbm-tier-critical">{{ $emp['critical_count'] }} &le;1Bln</span>@endif
+                                            @if($emp['attention_count'] > 0)<span class="cbm-tier-badge cbm-tier-attention">{{ $emp['attention_count'] }} 2Bln</span>@endif
+                                            @if($emp['early_notice_count'] > 0)<span class="cbm-tier-badge cbm-tier-early_notice">{{ $emp['early_notice_count'] }} 3Bln</span>@endif
+                                        </span>
+                                    </div>
+                                    <div class="mcard-kv mcard-dl-full">
+                                        <span class="mcard-k">Training Terdekat</span>
+                                        <span class="mcard-v">
+                                            @if($emp['nearest_course_name'])
+                                                {{ $emp['nearest_course_name'] }}
+                                                @if($emp['nearest_expiry_label'])
+                                                    · {{ $emp['nearest_expiry_label'] }} ({{ $emp['worst_meta']['days_text'] }})
+                                                @endif
+                                            @else
+                                                Semua Aman / Valid
+                                            @endif
+                                        </span>
+                                    </div>
+                                    <div class="mcard-kv mcard-dl-full">
+                                        <span class="mcard-k">Status Kuota / Jadwal</span>
+                                        <span class="mcard-v">
+                                            @if($emp['recommended_session'])
+                                                Batch {{ $emp['recommended_session']['session_code'] }} ({{ $emp['recommended_session']['remaining_seats'] }} Kursi) · {{ $emp['recommended_session']['date_label'] }} ({{ $emp['recommended_session']['host_station'] }})
+                                            @elseif($emp['active_tr'])
+                                                {{ $emp['active_tr']['request_no'] }} · {{ $emp['active_tr']['status_label'] }} ({{ $emp['active_tr']['date_label'] }})
+                                            @else
+                                                Kuota Tersedia
+                                            @endif
+                                        </span>
+                                    </div>
+                                </div>
+
+                                @if($expandedNik === $empNikKey)
+                                    <div class="mcard-sublist">
+                                        <div style="font-size:.74rem;font-weight:800;color:var(--cbm-text-muted);text-transform:uppercase;letter-spacing:.04em;">
+                                            Rincian Modul ({{ count($expandedTrainings) }})
+                                        </div>
+                                        @forelse($expandedTrainings as $t)
+                                            @php
+                                                $tCfg = $statusBadge[$t->status] ?? $statusBadge['valid'];
+                                                $tTier = $t->attentionTier();
+                                                $tDays = $t->daysRemaining();
+                                                $tMeta = \App\Support\ExpiryStatus::tierMeta($tTier, $tDays);
+                                                $tClsSub = $tierMap[$tTier] ?? 'cbm-tier-safe';
+                                            @endphp
+                                            <div wire:key="mcard-subt-{{ $t->id }}" class="mcard-subitem">
+                                                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;">
+                                                    <div style="font-weight:700;font-size:.82rem;color:var(--cbm-text);">
+                                                        {{ $t->course_name }}
+                                                        <span class="cbm-tier-badge {{ $t->phaseLabel() === 'Recurrent' ? 'cbm-tier-early_notice' : 'cbm-tier-none' }}" style="font-size:.64rem;padding:.05rem .35rem;">
+                                                            {{ $t->phaseLabel() }}@if($t->completion_count >= 2) (x{{ $t->completion_count }})@endif
+                                                        </span>
+                                                    </div>
+                                                    @if($t->expiry_date && $tTier !== 'safe')
+                                                        <span class="cbm-tier-badge {{ $tClsSub }}">{{ $tMeta['label'] }}</span>
+                                                    @else
+                                                        <span class="cbm-tier-badge {{ $tCfg['class'] }}">{{ $tCfg['label'] }}</span>
+                                                    @endif
+                                                </div>
+                                                <div style="font-size:.75rem;color:var(--cbm-text-muted);">
+                                                    {{ $t->category ?: '-' }} · Sertifikat: <code>{{ $t->certificate_no ?: '-' }}</code>
+                                                </div>
+                                                <div style="font-size:.76rem;font-weight:600;">
+                                                    Expired:
+                                                    @if($t->expiry_date)
+                                                        {{ $t->expiry_date->format('d M Y') }} <span class="mod-subtitle">({{ $tMeta['days_text'] }})</span>
+                                                    @else
+                                                        Seumur Hidup
+                                                    @endif
+                                                </div>
+                                                <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.15rem;">
+                                                    @if($canRequest)
+                                                        <button type="button" wire:click="openQuickSchedule('{{ $empNikKey }}', {{ $t->training_course_id ?? 'null' }})" class="wf-btn wf-btn-xs wf-btn-primary">Ajukan Modul Ini</button>
+                                                    @endif
+                                                    @if($canManage || $canApprove)
+                                                        <button type="button" wire:click="openEditCertModal({{ $t->id }})" class="wf-btn wf-btn-xs">Update</button>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        @empty
+                                            <div class="mod-subtitle">Tidak ada catatan modul untuk karyawan ini.</div>
+                                        @endforelse
+                                    </div>
+                                @endif
+
+                                <x-slot:actions>
+                                    <button type="button" wire:click="toggleExpandNik('{{ $empNikKey }}')" class="wf-btn wf-btn-xs">
+                                        {{ $expandedNik === $empNikKey ? 'Tutup Rincian' : 'Rincian ('.$emp['total_courses'].')' }}
+                                    </button>
+                                    @if($canRequest)
+                                        <button type="button" wire:click="openQuickSchedule('{{ $empNikKey }}', {{ $emp['nearest_course_id'] ?? 'null' }})" class="wf-btn wf-btn-xs wf-btn-primary">Ajukan Training</button>
+                                    @endif
+                                    <button type="button" wire:click="openDetail('{{ $empNikKey }}')" class="wf-btn wf-btn-xs">Transkrip</button>
+                                </x-slot:actions>
+                            </x-mobile.card>
+                        @empty
+                            <div class="mcard-empty">Tidak ada data karyawan yang sesuai filter atau pencarian saat ini.</div>
+                        @endforelse
+                    </div>
+
                     <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
                         Total {{ number_format($employeeRecords->total()) }} karyawan
                     </div>
                 @else
                     {{-- FLAT ALL-RECORDS VIEW MODE --}}
-                    <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Training qualification records table">
+                    <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Training qualification records table">
                         <table class="mod-table mod-table-nosticky is-sortable">
                             <caption class="visually-hidden">Training qualification matrix, recurrent watchlist, and scheduled queue records</caption>
                             <thead>
@@ -1750,6 +2330,103 @@
                                 @endforelse
                             </tbody>
                         </table>
+                    </div>
+
+                    {{-- Mobile Expandable Card Grid: Flat All Training Records --}}
+                    <div class="mcard-mobile-list" aria-label="Kartu data kualifikasi training">
+                        @forelse($records as $r)
+                            @php
+                                $cfg = $statusBadge[$r->status] ?? $statusBadge['valid'];
+                                $tier = $r->attentionTier();
+                                $daysRem = $r->daysRemaining();
+                                $tierMeta = \App\Support\ExpiryStatus::tierMeta($tier, $daysRem);
+                                $tierCls = $tierMap[$tier] ?? 'cbm-tier-safe';
+                                $recNikKey = strtoupper(trim((string) $r->employee_nik));
+                                $recDiv = $r->employee?->division?->name ?? ($recordProfiles[$recNikKey]['division'] ?? '-');
+                                $recPos = $r->job_title ?: ($r->employee?->position?->name ?? ($recordProfiles[$recNikKey]['position'] ?? '-'));
+                                $leadMo = max(1, (int) ($r->course?->renewal_lead_months ?: 3));
+                                $predDate = $r->target_next_date ?? ($r->expiry_date ? $r->expiry_date->copy()->subMonthsNoOverflow($leadMo) : null);
+                                $qInfo = $r->training_course_id ? ($courseQuotaMap[(int) $r->training_course_id] ?? null) : null;
+                                $isPicked = in_array($recNikKey, $quickSelectedNiks, true);
+                                $recTone = in_array($tier, ['expired', 'critical'], true)
+                                    ? 'danger'
+                                    : ($tier === 'attention' ? 'warn' : ($tier === 'early_notice' ? 'info' : 'ok'));
+                            @endphp
+                            <x-mobile.card wire:key="mcard-trrec-{{ $r->id }}" :tone="$recTone">
+                                @if($canRequest)
+                                    <x-slot:leading>
+                                        <input type="checkbox" wire:click="toggleQuickNik('{{ $recNikKey }}')" @checked($isPicked) aria-label="Pilih {{ $r->employee_name }}">
+                                    </x-slot:leading>
+                                @endif
+                                <x-slot:eyebrow>
+                                    <code>{{ $r->employee_nik }}</code>
+                                    <span class="mcard-chip">{{ $r->station ?: '-' }}</span>
+                                    <span class="cbm-tier-badge {{ $r->phaseLabel() === 'Recurrent' ? 'cbm-tier-early_notice' : 'cbm-tier-none' }}" style="font-size:.64rem;padding:.05rem .38rem;">
+                                        {{ $r->phaseLabel() }}@if($r->completion_count >= 2) (x{{ $r->completion_count }})@endif
+                                    </span>
+                                </x-slot:eyebrow>
+                                <x-slot:title>{{ $r->employee_name }}</x-slot:title>
+                                <x-slot:subtitle>{{ $r->course_name }}</x-slot:subtitle>
+                                <x-slot:badge>
+                                    @if($r->expiry_date && $tier !== 'safe')
+                                        <span class="cbm-tier-badge {{ $tierCls }}">{{ $tierMeta['label'] }}</span>
+                                    @else
+                                        <span class="cbm-tier-badge {{ $cfg['class'] }}">{{ $cfg['label'] }}</span>
+                                    @endif
+                                </x-slot:badge>
+                                <x-slot:summary>
+                                    <div class="mcard-stat">
+                                        <span class="mcard-stat-k">Expired</span>
+                                        <span class="mcard-stat-v">{{ $r->expiry_date ? $r->expiry_date->format('d M Y') : '-' }}</span>
+                                    </div>
+                                    <div class="mcard-stat">
+                                        <span class="mcard-stat-k">Prediksi TR</span>
+                                        <span class="mcard-stat-v">{{ $predDate ? $predDate->format('d M Y') : 'Sesuai Kebutuhan' }}</span>
+                                    </div>
+                                    <div class="mcard-stat">
+                                        <span class="mcard-stat-k">Kuota</span>
+                                        <span class="mcard-stat-v">{{ $qInfo ? ($qInfo['available'] ? $qInfo['remaining'].'/'.$qInfo['capacity'] : 'Penuh') : 'Tersedia' }}</span>
+                                    </div>
+                                </x-slot:summary>
+                                <div class="mcard-dl">
+                                    <div class="mcard-kv">
+                                        <span class="mcard-k">Divisi</span>
+                                        <span class="mcard-v">{{ $recDiv }}</span>
+                                    </div>
+                                    <div class="mcard-kv">
+                                        <span class="mcard-k">Perusahaan</span>
+                                        <span class="mcard-v">{{ $r->company ?: ($r->employee?->resolvedCompany() ?: '-') }}</span>
+                                    </div>
+                                    <div class="mcard-kv mcard-dl-full">
+                                        <span class="mcard-k">Jabatan</span>
+                                        <span class="mcard-v">{{ $recPos }}</span>
+                                    </div>
+                                    @if($r->expiry_date)
+                                        <div class="mcard-kv">
+                                            <span class="mcard-k">Sisa Masa Berlaku</span>
+                                            <span class="mcard-v">{{ $tierMeta['days_text'] }}</span>
+                                        </div>
+                                    @endif
+                                    @if($r->schedule_status)
+                                        <div class="mcard-kv">
+                                            <span class="mcard-k">Status Jadwal</span>
+                                            <span class="mcard-v">{{ $r->schedule_status }}</span>
+                                        </div>
+                                    @endif
+                                </div>
+                                <x-slot:actions>
+                                    @if($canRequest)
+                                        <button type="button" wire:click="openQuickSchedule('{{ $r->employee_nik }}', {{ $r->training_course_id ?? 'null' }})" class="wf-btn wf-btn-xs wf-btn-primary">Ajukan Training</button>
+                                    @endif
+                                    @if($canManage || $canApprove)
+                                        <button type="button" wire:click="openEditCertModal({{ $r->id }})" class="wf-btn wf-btn-xs">Update</button>
+                                    @endif
+                                    <button type="button" wire:click="openDetail('{{ $r->employee_nik }}')" class="wf-btn wf-btn-xs">View</button>
+                                </x-slot:actions>
+                            </x-mobile.card>
+                        @empty
+                            <div class="mcard-empty">Tidak ada data kualifikasi training yang sesuai filter.</div>
+                        @endforelse
                     </div>
 
                     <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">

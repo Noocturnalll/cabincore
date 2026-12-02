@@ -25,9 +25,15 @@
     $expTo = $exportTo ?? $rangeTo ?? $expFrom;
     $expSta = $exportStation ?? '';
     $expTeam = $exportTeam ?? '';
+    $alertFilterCount = collect([
+        ($alertStationFilter ?? '') !== '',
+        ($alertDivisionFilter ?? '') !== '',
+        ($alertTeamFilter ?? '') !== '',
+        ($alertShiftFilter ?? '') !== '',
+    ])->filter()->count();
 @endphp
 
-<div class="wf-wrap">
+<div class="wf-wrap mcard-host" x-data="{ filterSheetOpen: false }" @keydown.escape.window="filterSheetOpen = false">
     {{-- Reconciliation KPI Strip (Unfiltered Totals) --}}
     <div class="wf-kpis">
         <div class="wf-kpi">
@@ -63,47 +69,65 @@
     </div>
 
     {{-- Alert & Leave Filter Bar --}}
-    <div class="wf-toolbar">
-        <div class="wf-group">
-            <input
-                type="search"
-                wire:model.live.debounce.250ms="alertSearch"
-                class="cbm-form-input"
-                style="min-width:15rem;width:auto;"
-                placeholder="Find by Name, ID, Position..."
-                aria-label="Find unrecorded staff by name or ID"
-            >
-            <select wire:model.live="alertStationFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter alert station">
-                <option value="">All Stations</option>
-                @foreach($alertOpts['stations'] as $stOpt)
-                    <option value="{{ $stOpt }}">{{ $stOpt }}</option>
-                @endforeach
-            </select>
-            <select wire:model.live="alertDivisionFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter alert division">
-                <option value="">All Divisions</option>
-                @foreach($alertOpts['divisions'] as $divOpt)
-                    <option value="{{ $divOpt }}">{{ $divOpt }}</option>
-                @endforeach
-            </select>
-            <select wire:model.live="alertTeamFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter alert team">
-                <option value="">All Teams</option>
-                @foreach($alertOpts['teams'] as $tmOpt)
-                    <option value="{{ $tmOpt }}">{{ $tmOpt }}</option>
-                @endforeach
-            </select>
-            <select wire:model.live="alertShiftFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter alert shift">
-                <option value="">All Shifts</option>
-                @foreach($alertOpts['shifts'] as $shOpt)
-                    <option value="{{ $shOpt }}">{{ $shOpt }}</option>
-                @endforeach
-            </select>
+    <div class="wf-toolbar mcard-toolbar-wrap">
+        <div class="wf-group mcard-filters-wrap">
+            <div class="mcard-search-row mcard-bar-standalone">
+                <input
+                    type="search"
+                    wire:model.live.debounce.250ms="alertSearch"
+                    class="cbm-form-input"
+                    style="min-width:15rem;width:auto;"
+                    placeholder="Cari Nama, ID, Jabatan..."
+                    aria-label="Find unrecorded staff by name or ID"
+                >
+                <x-mobile.filter-trigger :count="$alertFilterCount" />
+            </div>
+
+            <x-mobile.filter-sheet title="Filter Notifikasi & Kehadiran" :count="$alertFilterCount" reset-action="resetAlertFilters" :has-reset="$panel['has_filters']">
+                <div class="mcard-sheet-field">
+                    <span class="mcard-sheet-label">Station (STA)</span>
+                    <select wire:model.live="alertStationFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter alert station">
+                        <option value="">All Stations</option>
+                        @foreach($alertOpts['stations'] as $stOpt)
+                            <option value="{{ $stOpt }}">{{ $stOpt }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="mcard-sheet-field">
+                    <span class="mcard-sheet-label">Divisi</span>
+                    <select wire:model.live="alertDivisionFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter alert division">
+                        <option value="">All Divisions</option>
+                        @foreach($alertOpts['divisions'] as $divOpt)
+                            <option value="{{ $divOpt }}">{{ $divOpt }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="mcard-sheet-field">
+                    <span class="mcard-sheet-label">Tim</span>
+                    <select wire:model.live="alertTeamFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter alert team">
+                        <option value="">All Teams</option>
+                        @foreach($alertOpts['teams'] as $tmOpt)
+                            <option value="{{ $tmOpt }}">{{ $tmOpt }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="mcard-sheet-field">
+                    <span class="mcard-sheet-label">Shift</span>
+                    <select wire:model.live="alertShiftFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter alert shift">
+                        <option value="">All Shifts</option>
+                        @foreach($alertOpts['shifts'] as $shOpt)
+                            <option value="{{ $shOpt }}">{{ $shOpt }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </x-mobile.filter-sheet>
         </div>
-        <div class="wf-group">
+        <div class="wf-group mcard-meta-row">
             <button type="button" wire:click="exportAlertsExcel('{{ $expFrom }}', '{{ $expTo }}', '{{ $expSta }}', '{{ $expTeam }}')" class="wf-btn">
                 Export Excel
             </button>
             @if($panel['has_filters'])
-                <button type="button" wire:click="resetAlertFilters" class="wf-btn wf-btn-xs">Reset Filters</button>
+                <button type="button" wire:click="resetAlertFilters" class="wf-btn wf-btn-xs mcard-desktop-reset">Reset Filters</button>
             @endif
         </div>
     </div>
@@ -126,7 +150,7 @@
                 </button>
             @endif
         </div>
-        <div class="mod-table-wrap">
+        <div class="mod-table-wrap mcard-desktop-table">
             <table class="mod-table">
                 <thead>
                     <tr>
@@ -201,6 +225,54 @@
                 </tbody>
             </table>
         </div>
+
+        {{-- Mobile Expandable Card Grid: Unrecorded Alerts --}}
+        <div class="mcard-mobile-list" aria-label="Kartu notifikasi karyawan belum tercatat">
+            @forelse($pendingAlerts as $al)
+                <x-mobile.card wire:key="mcard-alert-{{ $al['work_date'] }}-{{ $al['employee_id'] }}" :tone="$al['station_has_dr'] ? 'warn' : 'danger'">
+                    <x-slot:eyebrow>
+                        <code>{{ $al['employee_id'] }}</code>
+                        <span class="mcard-chip">{{ $al['station'] }}</span>
+                        <span>{{ $al['work_date'] }}</span>
+                    </x-slot:eyebrow>
+                    <x-slot:title>{{ $al['employee_name'] }}</x-slot:title>
+                    <x-slot:subtitle>{{ $al['division'] ?? '-' }} · {{ $al['position'] ?: '-' }}</x-slot:subtitle>
+                    <x-slot:badge>
+                        <span class="wf-badge wf-badge-info">{{ $al['shift_code'] }}</span>
+                    </x-slot:badge>
+                    <x-slot:summary>
+                        <div class="mcard-stat">
+                            <span class="mcard-stat-k">Shift</span>
+                            <span class="mcard-stat-v">{{ $al['shift_code'] }} ({{ $al['shift'] }})</span>
+                        </div>
+                        <div class="mcard-stat">
+                            <span class="mcard-stat-k">Status DR</span>
+                            <span class="mcard-stat-v">{{ $al['station_has_dr'] ? 'DR Ada · Belum Tercatat' : 'Belum Ada DR' }}</span>
+                        </div>
+                    </x-slot:summary>
+                    <div class="mcard-dl">
+                        <div class="mcard-kv">
+                            <span class="mcard-k">Tim</span>
+                            <span class="mcard-v">{{ $al['team'] ?: '-' }}</span>
+                        </div>
+                        <div class="mcard-kv">
+                            <span class="mcard-k">Attendance Hint</span>
+                            <span class="mcard-v">{{ $al['attendance_hint'] ?: '-' }}</span>
+                        </div>
+                    </div>
+                    @if($canResolve)
+                        <x-slot:actions>
+                            <button type="button" wire:click="quickResolveDiscrepancy('{{ $al['work_date'] }}', '{{ $al['employee_id'] }}', '{{ $al['station'] }}', 'recording_error')" class="wf-btn wf-btn-xs wf-btn-primary">Present</button>
+                            <button type="button" wire:click="quickResolveDiscrepancy('{{ $al['work_date'] }}', '{{ $al['employee_id'] }}', '{{ $al['station'] }}', 'cuti')" class="wf-btn wf-btn-xs">Leave (C)</button>
+                            <button type="button" wire:click="quickResolveDiscrepancy('{{ $al['work_date'] }}', '{{ $al['employee_id'] }}', '{{ $al['station'] }}', 'sakit')" class="wf-btn wf-btn-xs wf-btn-danger">Sick (S)</button>
+                            <button type="button" wire:click="openResolveModal('{{ $al['work_date'] }}', '{{ $al['employee_id'] }}', @js($al['employee_name']), '{{ $al['station'] }}', '{{ $al['shift_code'] }}')" class="wf-btn wf-btn-xs">Notes...</button>
+                        </x-slot:actions>
+                    @endif
+                </x-mobile.card>
+            @empty
+                <div class="mcard-empty">{{ $panel['has_filters'] ? 'Tidak ada notifikasi yang cocok dengan filter.' : 'Semua personel terjadwal sudah tercatat atau terverifikasi.' }}</div>
+            @endforelse
+        </div>
         @if($pg['total'] > 0)
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;padding:.55rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.78rem;">
                 <span class="mod-subtitle">
@@ -217,7 +289,7 @@
                 <strong>Verified Discrepancy Resolutions ({{ count($resolvedAlerts) }})</strong>
                 <span class="mod-subtitle">Synced with Roster &amp; Attendance logs.</span>
             </div>
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table">
                     <thead>
                         <tr>
@@ -259,17 +331,52 @@
                     </tbody>
                 </table>
             </div>
+            <div class="mcard-mobile-list" aria-label="Kartu verifikasi selesai">
+                @foreach($resolvedAlerts as $res)
+                    <x-mobile.card wire:key="mcard-resalert-{{ $res['id'] }}" tone="ok">
+                        <x-slot:eyebrow>
+                            <code>{{ $res['employee_id'] }}</code>
+                            <span class="mcard-chip">{{ $res['station'] }}</span>
+                            <span>{{ $res['work_date'] }}</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $res['employee_name'] }}</x-slot:title>
+                        <x-slot:subtitle>{{ $res['division'] ?? '-' }} · Shift {{ $res['roster_shift_code'] }}</x-slot:subtitle>
+                        <x-slot:badge>
+                            <span class="wf-badge wf-badge-approved">{{ $res['resolution_label'] }}</span>
+                        </x-slot:badge>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Jabatan / Tim</span>
+                                <span class="mcard-v">{{ $res['position'] ?? '-' }} · {{ $res['team'] ?: '-' }}</span>
+                            </div>
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Diverifikasi Oleh</span>
+                                <span class="mcard-v">{{ $res['resolved_by'] }} · {{ $res['resolved_at'] }}</span>
+                            </div>
+                            <div class="mcard-kv mcard-dl-full">
+                                <span class="mcard-k">Catatan</span>
+                                <span class="mcard-v">{{ $res['notes'] ?: '-' }}</span>
+                            </div>
+                        </div>
+                        @if($canResolve)
+                            <x-slot:actions>
+                                <button type="button" wire:click="reopenDiscrepancy({{ $res['id'] }})" class="wf-btn wf-btn-xs wf-btn-warn">Reopen</button>
+                            </x-slot:actions>
+                        @endif
+                    </x-mobile.card>
+                @endforeach
+            </div>
         </div>
     @endif
 
     {{-- Leave & Sick Leave Dashboard Summary (shown on Dashboard only) --}}
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(24rem,1fr));gap:.85rem;">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 24rem),1fr));gap:.85rem;">
         <div class="mod-card">
             <div class="mod-toolbar">
                 <strong>Leave (C) · {{ count($cutiItems) }}</strong>
                 <span class="wf-badge wf-badge-cuti">Dashboard Overview</span>
             </div>
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table">
                     <thead>
                         <tr><th>DATE</th><th>ID</th><th>NAME</th><th>DIVISION</th><th>STATION</th><th>SOURCE</th><th>NOTES</th></tr>
@@ -291,6 +398,28 @@
                     </tbody>
                 </table>
             </div>
+            <div class="mcard-mobile-list mcard-compact" aria-label="Kartu cuti">
+                @forelse($cutiItems as $idx => $item)
+                    <x-mobile.card wire:key="mcard-cuti-{{ $item['work_date'] }}-{{ $item['employee_id'] }}-{{ $idx }}" tone="warn">
+                        <x-slot:eyebrow>
+                            <code>{{ $item['employee_id'] }}</code>
+                            <span class="mcard-chip">{{ $item['station'] }}</span>
+                            <span>{{ $item['work_date'] }}</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $item['employee_name'] }}</x-slot:title>
+                        <x-slot:subtitle>{{ $item['division'] ?? '-' }}</x-slot:subtitle>
+                        <x-slot:badge><span class="wf-badge wf-badge-cuti">{{ $item['source'] }}</span></x-slot:badge>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv mcard-dl-full">
+                                <span class="mcard-k">Catatan</span>
+                                <span class="mcard-v">{{ $item['notes'] ?: '-' }}</span>
+                            </div>
+                        </div>
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">Tidak ada data cuti pada periode ini.</div>
+                @endforelse
+            </div>
         </div>
 
         <div class="mod-card">
@@ -298,7 +427,7 @@
                 <strong>Sick Leave (S) · {{ count($sakitItems) }}</strong>
                 <span class="wf-badge wf-badge-sakit">Dashboard Overview</span>
             </div>
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table">
                     <thead>
                         <tr><th>DATE</th><th>ID</th><th>NAME</th><th>DIVISION</th><th>STATION</th><th>SOURCE</th><th>NOTES</th></tr>
@@ -319,6 +448,28 @@
                         @endforelse
                     </tbody>
                 </table>
+            </div>
+            <div class="mcard-mobile-list mcard-compact" aria-label="Kartu sakit">
+                @forelse($sakitItems as $idx => $item)
+                    <x-mobile.card wire:key="mcard-sakit-{{ $item['work_date'] }}-{{ $item['employee_id'] }}-{{ $idx }}" tone="danger">
+                        <x-slot:eyebrow>
+                            <code>{{ $item['employee_id'] }}</code>
+                            <span class="mcard-chip">{{ $item['station'] }}</span>
+                            <span>{{ $item['work_date'] }}</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $item['employee_name'] }}</x-slot:title>
+                        <x-slot:subtitle>{{ $item['division'] ?? '-' }}</x-slot:subtitle>
+                        <x-slot:badge><span class="wf-badge wf-badge-sakit">{{ $item['source'] }}</span></x-slot:badge>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv mcard-dl-full">
+                                <span class="mcard-k">Catatan</span>
+                                <span class="mcard-v">{{ $item['notes'] ?: '-' }}</span>
+                            </div>
+                        </div>
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">Tidak ada data sakit pada periode ini.</div>
+                @endforelse
             </div>
         </div>
     </div>

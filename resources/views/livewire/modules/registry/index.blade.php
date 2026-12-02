@@ -82,36 +82,57 @@
         </div>
     @endif
 
-    <div class="mod-card mod-card-accent-blue">
-        <div class="mod-toolbar">
-            <div class="mod-filters">
-                <div class="mod-field mod-field-search">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
-                    <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Search by ID, Name, Station..." aria-label="Search">
+    @php
+        $regFilterCount = collect([
+            $divisionFilter !== '',
+            $stationFilter !== '',
+            (bool) $onlyDue,
+        ])->filter()->count();
+        $regHasAnyFilter = $search !== '' || $regFilterCount > 0;
+    @endphp
+    <div class="mod-card mod-card-accent-blue mcard-host" x-data="{ filterSheetOpen: false }" @keydown.escape.window="filterSheetOpen = false">
+        <div class="mod-toolbar mcard-toolbar-wrap">
+            <div class="mod-filters mcard-filters-wrap">
+                <div class="mcard-search-row">
+                    <div class="mod-field mod-field-search">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
+                        <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Cari ID, Nama, Station..." aria-label="Search">
+                    </div>
+                    <x-mobile.filter-trigger :count="$regFilterCount" />
                 </div>
-                @if($seesAll)
-                    <div class="cbm-select-wrap">
-                        <select wire:model.live="divisionFilter" class="cbm-form-select" aria-label="Filter Division">
-                            <option value="">All Divisions</option>
-                            @foreach($divisions as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach
-                        </select>
-                    </div>
-                @endif
-                @if(!empty($stationOptions))
-                    <div class="cbm-select-wrap">
-                        <select wire:model.live="stationFilter" class="cbm-form-select" aria-label="Filter Station">
-                            <option value="">All Stations</option>
-                            @foreach($stationOptions as $stn)<option value="{{ $stn }}">{{ $stn }}</option>@endforeach
-                        </select>
-                    </div>
-                @endif
-                @if($search !== '' || $divisionFilter !== '' || $stationFilter !== '' || $onlyDue)
-                    <button type="button" wire:click="resetFilters" class="mod-btn-outline" style="padding:.4rem .75rem;font-size:.8rem;">
+
+                <x-mobile.filter-sheet title="Filter {{ $cfg['label'] }}" :count="$regFilterCount" reset-action="resetFilters" :has-reset="$regHasAnyFilter">
+                    @if($seesAll)
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Divisi</span>
+                            <div class="cbm-select-wrap">
+                                <select wire:model.live="divisionFilter" class="cbm-form-select" aria-label="Filter Division">
+                                    <option value="">All Divisions</option>
+                                    @foreach($divisions as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach
+                                </select>
+                            </div>
+                        </div>
+                    @endif
+                    @if(!empty($stationOptions))
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Station (STA)</span>
+                            <div class="cbm-select-wrap">
+                                <select wire:model.live="stationFilter" class="cbm-form-select" aria-label="Filter Station">
+                                    <option value="">All Stations</option>
+                                    @foreach($stationOptions as $stn)<option value="{{ $stn }}">{{ $stn }}</option>@endforeach
+                                </select>
+                            </div>
+                        </div>
+                    @endif
+                </x-mobile.filter-sheet>
+
+                @if($regHasAnyFilter)
+                    <button type="button" wire:click="resetFilters" class="mod-btn-outline mcard-desktop-reset" style="padding:.4rem .75rem;font-size:.8rem;">
                         ✕ Reset
                     </button>
                 @endif
             </div>
-            <div class="mod-meta" style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+            <div class="mod-meta mcard-meta-row" style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
                 <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" class="mod-btn-outline" style="padding:.4rem .75rem;font-size:.8rem;display:inline-flex;align-items:center;gap:.35rem;" title="Download Excel with Pivot Summary">
                     <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;color:var(--cbm-green,#10b981);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -131,7 +152,7 @@
             </div>
         </div>
 
-        <div class="mod-table-wrap">
+        <div class="mod-table-wrap mcard-desktop-table">
             <table class="mod-table">
                 <thead>
                     <tr>
@@ -236,6 +257,85 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+
+        {{-- Mobile Expandable Card Grid: Registry / Employee Forms --}}
+        <div class="mcard-mobile-list" aria-label="Kartu {{ $cfg['label'] }}">
+            @forelse($records as $r)
+                @php
+                    $state = $r->expiryStatus();
+                    $rm = $recordMeta[$r->id] ?? [
+                        'nik' => '-',
+                        'name' => $r->title ?: '-',
+                        'division' => $r->division?->name ?? '-',
+                        'station' => '-',
+                        'position' => '-',
+                    ];
+                    $regTone = in_array($state, ['expired', 'red'], true) ? 'danger' : ($state === 'yellow' ? 'warn' : 'info');
+                    $activeCols = $showEmployeeMeta ? $detailCols : $cols;
+                    $emp = $employees !== null ? ($employees[strtoupper(trim((string) ($r->data['nik'] ?? '')))] ?? null) : null;
+                @endphp
+                <x-mobile.card wire:key="mcard-reg-{{ $r->id }}" :tone="$regTone">
+                    <x-slot:eyebrow>
+                        @if($showEmployeeMeta)
+                            <code>{{ $rm['nik'] }}</code>
+                            <span class="mcard-chip">{{ $rm['station'] }}</span>
+                        @endif
+                        <span>{{ $showEmployeeMeta ? $rm['division'] : ($r->division?->name ?? '-') }}</span>
+                    </x-slot:eyebrow>
+                    <x-slot:title>{{ $showEmployeeMeta ? $rm['name'] : ($r->title ?: ($r->data[$cols[0] ?? ''] ?? '-')) }}</x-slot:title>
+                    <x-slot:subtitle>{{ $showEmployeeMeta ? $rm['position'] : ($r->division?->name ?? '-') }}</x-slot:subtitle>
+                    @if($hasDue && $r->due_date)
+                        <x-slot:badge>
+                            <span style="display:inline-block;padding:.15rem .55rem;border-radius:999px;font-size:.72rem;font-weight:700;color:{{ $chip[$state][0] }};background:{{ $chip[$state][1] }};">
+                                {{ $r->due_date->format('d M Y') }}
+                            </span>
+                        </x-slot:badge>
+                    @endif
+                    <div class="mcard-dl">
+                        @foreach($activeCols as $c)
+                            <div class="mcard-kv">
+                                <span class="mcard-k">{{ $c === 'airport' ? 'PAS Airport' : $fields[$c][0] }}</span>
+                                <span class="mcard-v">{!! $fmt($c, $r->data[$c] ?? null, $r) !!}</span>
+                            </div>
+                        @endforeach
+                        @if($employees !== null)
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Contract End</span>
+                                <span class="mcard-v">
+                                    @if(! $emp)
+                                        <span class="mod-subtitle">ID not registered</span>
+                                    @elseif($emp->contract_type === 'PKWTT')
+                                        PKWTT (Permanent)
+                                    @else
+                                        {!! $dateChip($emp->contract_end, $emp->contractStatus()) !!}
+                                    @endif
+                                </span>
+                            </div>
+                            <div class="mcard-kv">
+                                <span class="mcard-k">ID Card</span>
+                                <span class="mcard-v">{!! $emp ? $dateChip($emp->id_card_expiry, $emp->idCardStatus()) : '-' !!}</span>
+                            </div>
+                        @endif
+                    </div>
+                    @if($canManage || ($module === 'form' && !empty($r->data['file_path'])))
+                        <x-slot:actions>
+                            @if($module === 'form' && !empty($r->data['file_path']))
+                                <button type="button" wire:click="downloadFormFile({{ $r->id }})" class="mod-action-btn" style="color:var(--cbm-blue);">Download File</button>
+                            @endif
+                            @if($canManage)
+                                <button type="button" wire:click="edit({{ $r->id }})" class="mod-action-btn">Edit</button>
+                                <button type="button" wire:click="delete({{ $r->id }})" wire:confirm="Delete this record?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                            @endif
+                        </x-slot:actions>
+                    @endif
+                </x-mobile.card>
+            @empty
+                <div class="mcard-empty">
+                    <div class="mod-empty-title">{{ $regHasAnyFilter ? 'Tidak ada data yang cocok' : 'Belum ada data' }}</div>
+                    <div class="mod-empty-sub">{{ $canManage ? 'Klik "Add Record" untuk mulai.' : 'Data akan tampil setelah ditambahkan.' }}</div>
+                </div>
+            @endforelse
         </div>
         <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
             Total {{ number_format($records->total()) }} data

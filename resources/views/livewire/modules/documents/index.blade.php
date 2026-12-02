@@ -229,61 +229,87 @@
         </button>
     </div>
 
-    <div class="mod-card mod-card-accent-blue">
+    @php
+        $docFilterCount = collect([
+            $companyFilter !== '',
+            $divisionFilter !== '',
+            $stationFilter !== '',
+            $urgencyFilter !== '',
+        ])->filter()->count();
+        $docHasAnyFilter = $search !== '' || $docFilterCount > 0;
+    @endphp
+    <div class="mod-card mod-card-accent-blue mcard-host" x-data="{ filterSheetOpen: false }" @keydown.escape.window="filterSheetOpen = false">
         {{-- Single Clean Filter Toolbar --}}
-        <div class="mod-toolbar" style="flex-wrap:wrap;gap:.55rem;">
-            <div class="mod-filters" style="flex-wrap:wrap;gap:.45rem;flex:1 1 60%;">
-                <div class="mod-field mod-field-search" style="min-width:14rem;flex:1 1 auto;">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
-                    <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Search ID, Name, Station, Document No..." aria-label="Search documents">
-                </div>
-
-                <div class="cbm-select-wrap">
-                    <select wire:model.live="companyFilter" class="cbm-form-select" aria-label="Filter company">
-                        <option value="">All Companies</option>
-                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('hr_entity', ['BAT' => 'BAT', 'AAS' => 'AAS']) as $entCode => $entLabel)
-                            <option value="{{ $entCode }}">{{ $entCode }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                @if($seesAll || count($divisions) > 1)
-                    <div class="cbm-select-wrap">
-                        <select wire:model.live="divisionFilter" class="cbm-form-select" aria-label="Filter division">
-                            <option value="">All Divisions</option>
-                            @foreach($divisions as $d)
-                                <option value="{{ $d->id }}">{{ $d->name }}</option>
-                            @endforeach
-                        </select>
+        <div class="mod-toolbar mcard-toolbar-wrap" style="flex-wrap:wrap;gap:.55rem;">
+            <div class="mod-filters mcard-filters-wrap" style="flex-wrap:wrap;gap:.45rem;flex:1 1 60%;">
+                <div class="mcard-search-row">
+                    <div class="mod-field mod-field-search" style="min-width:14rem;flex:1 1 auto;">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
+                        <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Cari ID, Nama, Station, No. Dokumen..." aria-label="Search documents">
                     </div>
-                @endif
-
-                <div class="cbm-select-wrap">
-                    <select wire:model.live="stationFilter" class="cbm-form-select" aria-label="Filter station">
-                        <option value="">All Stations</option>
-                        @foreach($stations as $stn)
-                            <option value="{{ $stn }}">{{ $stn }}</option>
-                        @endforeach
-                    </select>
+                    <x-mobile.filter-trigger :count="$docFilterCount" />
                 </div>
 
-                <div class="cbm-select-wrap">
-                    <select wire:model.live="urgencyFilter" class="cbm-form-select" aria-label="Filter document status">
-                        <option value="">All Statuses</option>
-                        <option value="urgent">Urgent &amp; Expired</option>
-                        <option value="expired">Expired</option>
-                        <option value="expiring">Expiring Soon</option>
-                        <option value="missing">Data Missing</option>
-                        <option value="safe">Valid / Safe</option>
-                    </select>
-                </div>
+                <x-mobile.filter-sheet title="Filter Dokumen ID & Pas" :count="$docFilterCount" reset-action="resetFilters" :has-reset="$docHasAnyFilter">
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">Perusahaan</span>
+                        <div class="cbm-select-wrap">
+                            <select wire:model.live="companyFilter" class="cbm-form-select" aria-label="Filter company">
+                                <option value="">All Companies</option>
+                                @foreach(app(\App\Services\Master\MasterSettings::class)->options('hr_entity', ['BAT' => 'BAT', 'AAS' => 'AAS']) as $entCode => $entLabel)
+                                    <option value="{{ $entCode }}">{{ $entCode }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
 
-                @if($search !== '' || $companyFilter !== '' || $divisionFilter !== '' || $stationFilter !== '' || $urgencyFilter !== '')
-                    <button type="button" wire:click="resetFilters" class="wf-btn wf-btn-xs">Reset</button>
+                    @if($seesAll || count($divisions) > 1)
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Divisi</span>
+                            <div class="cbm-select-wrap">
+                                <select wire:model.live="divisionFilter" class="cbm-form-select" aria-label="Filter division">
+                                    <option value="">All Divisions</option>
+                                    @foreach($divisions as $d)
+                                        <option value="{{ $d->id }}">{{ $d->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                    @endif
+
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">Station (STA)</span>
+                        <div class="cbm-select-wrap">
+                            <select wire:model.live="stationFilter" class="cbm-form-select" aria-label="Filter station">
+                                <option value="">All Stations</option>
+                                @foreach($stations as $stn)
+                                    <option value="{{ $stn }}">{{ $stn }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">Status Dokumen</span>
+                        <div class="cbm-select-wrap">
+                            <select wire:model.live="urgencyFilter" class="cbm-form-select" aria-label="Filter document status">
+                                <option value="">All Statuses</option>
+                                <option value="urgent">Urgent &amp; Expired</option>
+                                <option value="expired">Expired</option>
+                                <option value="expiring">Expiring Soon</option>
+                                <option value="missing">Data Missing</option>
+                                <option value="safe">Valid / Safe</option>
+                            </select>
+                        </div>
+                    </div>
+                </x-mobile.filter-sheet>
+
+                @if($docHasAnyFilter)
+                    <button type="button" wire:click="resetFilters" class="wf-btn wf-btn-xs mcard-desktop-reset">Reset</button>
                 @endif
             </div>
 
-            <div class="mod-meta" style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+            <div class="mod-meta mcard-meta-row" style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
                 <button type="button" wire:click="downloadTemplate" class="wf-btn wf-btn-xs">ID Card &amp; PAS Template</button>
                 @if($canManage)
                     <button type="button" wire:click="openImport" class="wf-btn wf-btn-xs wf-btn-primary">Import Excel</button>
@@ -293,7 +319,7 @@
             </div>
         </div>
 
-        <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="ID and Pas registry table">
+        <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="ID and Pas registry table">
             <table class="mod-table mod-table-nosticky doc-table-sticky" style="font-size:.82rem;">
                 <caption class="visually-hidden">ID &amp; Pas records with sticky identity columns</caption>
                 <thead>
@@ -391,6 +417,93 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+
+        {{-- Mobile Expandable Card Grid: ID & Pas --}}
+        <div class="mcard-mobile-list" aria-label="Daftar kartu dokumen ID dan Pas">
+            @forelse($rows as $idx => $r)
+                @php
+                    $docTone = str_contains((string) $r['meta']['badge_class'], 'expired') || str_contains((string) $r['meta']['badge_class'], 'critical')
+                        ? 'danger'
+                        : (str_contains((string) $r['meta']['badge_class'], 'attention') ? 'warn' : (str_contains((string) $r['meta']['badge_class'], 'early') ? 'info' : 'ok'));
+                    $docNoLabel = $tab === 'pas' ? 'No. PAS' : ($tab === 'id_card' ? 'No. ID Card' : 'No. Passport');
+                @endphp
+                <x-mobile.card wire:key="mcard-doc-{{ $tab }}-{{ $r['record_id'] ?? $r['employee_id'] ?? $idx }}" :tone="$docTone">
+                    <x-slot:eyebrow>
+                        <code>{{ $r['nik'] }}</code>
+                        <span class="mcard-chip">{{ $r['station'] }}</span>
+                        @if($r['company'] !== '')
+                            <span class="cbm-tier-badge {{ $r['company'] === 'AAS' ? 'exp-tier-early' : 'exp-tier-safe' }}" style="font-size:.66rem;padding:.08rem .42rem;">{{ $r['company'] }}</span>
+                        @endif
+                    </x-slot:eyebrow>
+                    <x-slot:title>{{ $r['name'] }}</x-slot:title>
+                    <x-slot:subtitle>{{ $r['division_name'] }} · {{ $r['position'] }}</x-slot:subtitle>
+                    <x-slot:badge>
+                        <span class="cbm-tier-badge {{ $r['meta']['badge_class'] }}">
+                            {{ $r['meta']['icon'] }} {{ $r['meta']['short_label'] }}
+                        </span>
+                    </x-slot:badge>
+                    <x-slot:summary>
+                        <div class="mcard-stat">
+                            <span class="mcard-stat-k">{{ $docNoLabel }}</span>
+                            <span class="mcard-stat-v">{{ $r['doc_no'] }}</span>
+                        </div>
+                        <div class="mcard-stat">
+                            <span class="mcard-stat-k">Berlaku s/d</span>
+                            <span class="mcard-stat-v">{{ $r['expiry_label'] }}</span>
+                        </div>
+                    </x-slot:summary>
+
+                    <div class="mcard-dl">
+                        <div class="mcard-kv">
+                            <span class="mcard-k">Divisi</span>
+                            <span class="mcard-v">{{ $r['division_name'] }}</span>
+                        </div>
+                        <div class="mcard-kv">
+                            <span class="mcard-k">Jabatan</span>
+                            <span class="mcard-v">{{ $r['position'] }}</span>
+                        </div>
+                        <div class="mcard-kv">
+                            <span class="mcard-k">{{ $docNoLabel }}</span>
+                            <span class="mcard-v">{{ $r['doc_no'] }}</span>
+                        </div>
+                        <div class="mcard-kv">
+                            <span class="mcard-k">Masa Berlaku</span>
+                            <span class="mcard-v">
+                                {{ $r['expiry_label'] }}
+                                @if($r['meta']['days_text'] && $r['expiry_label'] !== '-')
+                                    <span class="mod-subtitle">({{ $r['meta']['days_text'] }})</span>
+                                @endif
+                            </span>
+                        </div>
+                        @if($tab === 'pas')
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Area Codes</span>
+                                <span class="mcard-v"><code>{{ $r['codes'] }}</code></span>
+                            </div>
+                            <div class="mcard-kv">
+                                <span class="mcard-k">PAS Type</span>
+                                <span class="mcard-v">{{ $r['pas_type'] }}</span>
+                            </div>
+                        @endif
+                    </div>
+
+                    @if($canManage)
+                        <x-slot:actions>
+                            @if($tab === 'pas')
+                                <button type="button" wire:click="quickExtendPas({{ $r['record_id'] }}, 12)" class="doc-btn-extend">+1 Yr</button>
+                                <button type="button" wire:click="openEditPasModal({{ $r['record_id'] }})" class="doc-btn-edit">Edit</button>
+                                <button type="button" wire:click="deletePasRecord({{ $r['record_id'] }})" wire:confirm="Remove Airport Pass for {{ $r['name'] }}?" class="doc-btn-del">Hapus</button>
+                            @else
+                                <button type="button" wire:click="quickExtendEmployeeDoc({{ $r['employee_id'] }}, '{{ $tab }}', 12)" class="doc-btn-extend">+1 Yr</button>
+                                <button type="button" wire:click="openEditEmployeeDocModal({{ $r['employee_id'] }}, '{{ $tab }}')" class="doc-btn-edit">Edit</button>
+                            @endif
+                        </x-slot:actions>
+                    @endif
+                </x-mobile.card>
+            @empty
+                <div class="mcard-empty">Tidak ada dokumen yang sesuai filter saat ini.</div>
+            @endforelse
         </div>
 
         <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">

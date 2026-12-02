@@ -224,7 +224,7 @@
             <div style="padding:.55rem 1.25rem;border-bottom:1px solid var(--cbm-card-border);font-size:.75rem;color:var(--cbm-text-muted);background:var(--cbm-bg-subtle);">
                 Ketentuan Cuti Tahunan (Kemnaker): Jatah <strong>12 hari/tahun</strong>. Sisa cuti akhir tahun otomatis dibawa ke <strong>3 bulan pertama tahun berikutnya (1 Jan &ndash; 31 Mar)</strong> dan <strong>hangus</strong> jika tidak digunakan melewati 31 Maret.
             </div>
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table">
                     <caption class="visually-hidden">Top 10 karyawan berdasarkan filter Sakit atau Cuti beserta kalkulasi jatah cuti tahunan 12 hari</caption>
                     <thead>
@@ -302,6 +302,64 @@
                     </tbody>
                 </table>
             </div>
+
+            {{-- Mobile Expandable Card Grid: Top 10 Sakit / Cuti --}}
+            <div class="mcard-mobile-list" aria-label="Kartu Top 10 Sakit dan Cuti">
+                @forelse($topList as $idx => $tp)
+                    @php
+                        $leaveInfo = $annualLeaveMap[strtoupper(trim((string) $tp['nik']))] ?? null;
+                        $cutiVal = $tp['cuti_days'] ?? $tp['leave_days'];
+                    @endphp
+                    <x-mobile.card wire:key="mcard-top-{{ $topCategory }}-{{ $tp['nik'] }}-{{ $idx }}" :tone="$topCategory === 'sakit' ? 'danger' : 'info'">
+                        <x-slot:eyebrow>
+                            <span class="mcard-chip">#{{ $idx + 1 }}</span>
+                            <code>{{ $tp['nik'] }}</code>
+                            <span class="mcard-chip">{{ $tp['station'] }}</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $tp['name'] }}</x-slot:title>
+                        <x-slot:subtitle>{{ $tp['division'] }}</x-slot:subtitle>
+                        <x-slot:badge>
+                            <span class="wf-badge {{ ($leaveInfo['available_balance'] ?? 0) > 0 ? 'wf-badge-info' : 'wf-badge-rejected' }}">
+                                Sisa {{ $leaveInfo['available_balance'] ?? 12 }}h
+                            </span>
+                        </x-slot:badge>
+                        <x-slot:summary>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Sakit</span>
+                                <span class="mcard-stat-v" style="{{ $topCategory === 'sakit' ? 'color:#ef4444;' : '' }}">{{ $tp['sick_days'] }} hari</span>
+                            </div>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Cuti Bln Ini</span>
+                                <span class="mcard-stat-v" style="{{ $topCategory === 'cuti' ? 'color:#5B7FFF;' : '' }}">{{ $cutiVal }} hari</span>
+                            </div>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Hadir DR</span>
+                                <span class="mcard-stat-v" style="color:#34d399;">{{ $tp['present_dr_days'] }}/{{ $tp['scheduled_days'] }}</span>
+                            </div>
+                        </x-slot:summary>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Jatah / Tahun</span>
+                                <span class="mcard-v">{{ $leaveInfo['entitlement'] ?? 12 }} hari</span>
+                            </div>
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Terpakai Thn Ini</span>
+                                <span class="mcard-v">{{ $leaveInfo['total_used'] ?? 0 }} hari</span>
+                            </div>
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Carry-Over Q1</span>
+                                <span class="mcard-v">{{ ($leaveInfo['carried_over_initial'] ?? 0) > 0 ? $leaveInfo['carried_over_remaining'].'/'.$leaveInfo['carried_over_initial'] : 0 }}</span>
+                            </div>
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Hangus (&gt;31 Mar)</span>
+                                <span class="mcard-v" style="color:{{ ($leaveInfo['carried_over_expired'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};">{{ $leaveInfo['carried_over_expired'] ?? 0 }}</span>
+                            </div>
+                        </div>
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">Tidak ada data karyawan kategori {{ $topCategory === 'cuti' ? 'Cuti' : 'Sakit' }} pada periode ini.</div>
+                @endforelse
+            </div>
         </div>
 
         {{-- Pending Approvals Quick Queue --}}
@@ -310,7 +368,7 @@
                 <strong>Pending Approval Queue ({{ count($pendingQueue) }})</strong>
                 <button type="button" wire:click="setTab('requests')" class="wf-btn wf-btn-xs">Manage All Requests &rarr;</button>
             </div>
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table">
                     <caption class="visually-hidden">Pending schedule approval queue across TR, SPD, and ASM</caption>
                     <thead>
@@ -359,6 +417,51 @@
                         @endforelse
                     </tbody>
                 </table>
+            </div>
+
+            {{-- Mobile Expandable Card Grid: Pending Approval Queue --}}
+            <div class="mcard-mobile-list" aria-label="Kartu antrean approval pending">
+                @forelse($pendingQueue as $pq)
+                    @php
+                        $pqNikKey = strtoupper(trim((string) $pq->employee_nik));
+                        $pqDivName = $pq->employee?->division?->name ?? ($pendingDivMap[$pqNikKey] ?? '-');
+                    @endphp
+                    <x-mobile.card wire:key="mcard-pq-{{ $pq->id }}" tone="warn">
+                        <x-slot:eyebrow>
+                            <code>{{ $pq->request_no }}</code>
+                            <span class="mcard-chip">{{ $pq->station }}</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $pq->employee_name }}</x-slot:title>
+                        <x-slot:subtitle>{{ $pq->title }} · {{ $pq->employee_nik }}</x-slot:subtitle>
+                        <x-slot:badge>
+                            <span class="wf-badge wf-badge-pending">{{ $pq->moduleLabel() }} &rarr; {{ $pq->target_code }}</span>
+                        </x-slot:badge>
+                        <x-slot:summary>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Tanggal</span>
+                                <span class="mcard-stat-v">{{ $pq->start_date->format('d M') }} – {{ $pq->end_date->format('d M Y') }}</span>
+                            </div>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Divisi / Tim</span>
+                                <span class="mcard-stat-v">{{ $pqDivName }} · {{ $pq->team ?: '-' }}</span>
+                            </div>
+                        </x-slot:summary>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv mcard-dl-full">
+                                <span class="mcard-k">Judul / Keperluan</span>
+                                <span class="mcard-v">{{ $pq->title }}</span>
+                            </div>
+                        </div>
+                        @if($canApprove)
+                            <x-slot:actions>
+                                <button type="button" wire:click="approveRequestNow({{ $pq->id }})" class="wf-btn wf-btn-xs wf-btn-success">Approve</button>
+                                <button type="button" wire:click="openDecisionModal({{ $pq->id }}, 'reject')" class="wf-btn wf-btn-xs wf-btn-danger">Reject</button>
+                            </x-slot:actions>
+                        @endif
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">Tidak ada antrean pengajuan menunggu approval.</div>
+                @endforelse
             </div>
         </div>
 

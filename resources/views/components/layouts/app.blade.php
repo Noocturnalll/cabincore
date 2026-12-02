@@ -3409,6 +3409,599 @@
         animation: cbmApproveBar var(--cbm-approve-dur, 2600ms) linear forwards;
     }
 
+    /* ═══════════════════════════════════════════════════
+       RESPONSIVE MOBILE CARDS, STICKY SEARCH & BOTTOM-SHEET FILTER
+       (Desktop >= 768px keeps original table/inline layout untouched)
+    ═══════════════════════════════════════════════════ */
+    .mcard-mobile-list,
+    .mcard-filter-btn,
+    .mcard-sheet-backdrop,
+    .mcard-sheet-header,
+    .mcard-sheet-footer,
+    .mcard-sheet-label {
+        display: none;
+    }
+
+    @media (min-width: 768px) {
+        .mcard-search-row,
+        .mcard-sheet,
+        .mcard-sheet-body,
+        .mcard-sheet-field {
+            display: contents;
+        }
+    }
+
+    @keyframes mcardSheetUp {
+        from { transform: translateY(100%); opacity: .7; }
+        to   { transform: translateY(0); opacity: 1; }
+    }
+    @keyframes mcardFadeIn {
+        from { opacity: 0; }
+        to   { opacity: 1; }
+    }
+
+    @media (max-width: 767px) {
+        /* Allow position:sticky inside cards/panels on mobile */
+        .mod-card.mcard-host,
+        .cbm-card.mcard-host,
+        .kd-panel.mcard-host {
+            overflow: visible !important;
+        }
+
+        /* Hide desktop table; show flexible CSS Grid card list */
+        .mcard-desktop-table {
+            display: none !important;
+        }
+        .mcard-mobile-list {
+            display: grid !important;
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+            gap: .75rem;
+            padding: .8rem;
+        }
+        .mcard-mobile-list.mcard-compact {
+            padding: .65rem;
+            gap: .6rem;
+        }
+
+        /* Unwrap toolbar & filters on mobile so .mcard-search-row sticks directly inside .mcard-host */
+        .mcard-toolbar-wrap,
+        .mcard-filters-wrap {
+            display: contents !important;
+        }
+
+        /* Sticky search + filter trigger bar right below .cbm-topbar (no backdrop-filter so fixed sheet stays viewport-anchored) */
+        .mcard-search-row {
+            position: sticky !important;
+            top: 3.5rem;
+            z-index: 45;
+            display: flex;
+            align-items: center;
+            gap: .5rem;
+            width: 100%;
+            background: var(--cbm-card-bg);
+            border-bottom: 1px solid var(--cbm-divider);
+            border-radius: 1.05rem 1.05rem 0 0;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, .14);
+            padding: .65rem .75rem;
+            box-sizing: border-box;
+        }
+        .cbm-light .mcard-search-row {
+            box-shadow: 0 4px 14px rgba(37, 41, 67, .06);
+        }
+        .mcard-search-row.mcard-bar-standalone {
+            border-radius: .95rem;
+            border: 1px solid var(--cbm-card-border);
+            margin-bottom: .65rem;
+        }
+        .mcard-search-row .mod-field-search,
+        .mcard-search-row > input[type="search"] {
+            flex: 1 1 auto !important;
+            min-width: 0 !important;
+            max-width: none !important;
+            width: 100% !important;
+        }
+        .mcard-search-row .mod-search-input,
+        .mcard-search-row > input[type="search"] {
+            width: 100% !important;
+            min-height: 2.5rem;
+            font-size: .875rem;
+        }
+        .mcard-search-row > input[type="search"] {
+            background: var(--cbm-input-bg);
+            color: var(--cbm-text);
+            border: 1px solid var(--cbm-input-border);
+            border-radius: .75rem;
+            padding: .5rem .8rem;
+            box-sizing: border-box;
+        }
+        .mcard-search-row .cbm-kbd-hint {
+            display: none !important;
+        }
+        .mcard-meta-row {
+            display: flex !important;
+            align-items: center;
+            gap: .4rem;
+            width: 100%;
+            padding: .55rem .75rem;
+            border-bottom: 1px solid var(--cbm-divider);
+            overflow-x: auto;
+            flex-wrap: nowrap !important;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            box-sizing: border-box;
+        }
+        .mcard-meta-row::-webkit-scrollbar { display: none; }
+        .mcard-meta-row > * { flex-shrink: 0; }
+        .mcard-desktop-reset {
+            display: none !important;
+        }
+
+        /* Mobile Filter Trigger Button */
+        .mcard-filter-btn {
+            display: inline-flex !important;
+            align-items: center;
+            justify-content: center;
+            gap: .38rem;
+            flex-shrink: 0;
+            min-height: 2.5rem;
+            padding: 0 .85rem;
+            border-radius: .75rem;
+            border: 1px solid var(--cbm-input-border);
+            background: var(--cbm-input-bg);
+            color: var(--cbm-text);
+            font-size: .82rem;
+            font-weight: 700;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: border-color .15s, background .15s, color .15s;
+        }
+        .mcard-filter-btn:active {
+            transform: scale(.97);
+        }
+        .mcard-filter-btn.has-active {
+            border-color: var(--cbm-blue);
+            background: rgba(91, 127, 255, .14);
+            color: var(--cbm-blue);
+        }
+        .cbm-light .mcard-filter-btn.has-active {
+            background: rgba(53, 91, 245, .1);
+            color: #2648D6;
+        }
+        .mcard-filter-btn svg {
+            width: 1rem;
+            height: 1rem;
+            flex-shrink: 0;
+        }
+        .mcard-filter-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 1.25rem;
+            height: 1.25rem;
+            padding: 0 .35rem;
+            border-radius: 999px;
+            background: var(--cbm-blue);
+            color: #FFFFFF;
+            font-size: .68rem;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        /* Secondary toolbar actions strip (non-sticky below search) */
+        .mcard-meta-strip {
+            display: flex;
+            align-items: center;
+            gap: .4rem;
+            padding: .55rem .8rem;
+            border-bottom: 1px solid var(--cbm-divider);
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            background: var(--cbm-card-bg);
+        }
+        .mcard-meta-strip::-webkit-scrollbar { display: none; }
+        .mcard-meta-strip > * { flex-shrink: 0; }
+        .mcard-toolbar-sticky .mod-meta {
+            width: 100%;
+            overflow-x: auto;
+            flex-wrap: nowrap !important;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            padding-bottom: .1rem;
+        }
+        .mcard-toolbar-sticky .mod-meta::-webkit-scrollbar { display: none; }
+        .mcard-toolbar-sticky .mod-meta > * { flex-shrink: 0; }
+
+        /* Bottom-Sheet Backdrop & Drawer */
+        .mcard-sheet-backdrop.is-open {
+            display: block !important;
+            position: fixed;
+            inset: 0;
+            z-index: 1050;
+            background: rgba(10, 10, 18, .62);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            animation: mcardFadeIn .18s ease-out;
+        }
+        .mcard-sheet {
+            display: none;
+        }
+        .mcard-sheet.is-open {
+            display: flex !important;
+            flex-direction: column;
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 1060;
+            max-height: 82dvh;
+            background: var(--cbm-card-bg);
+            border-top: 1px solid var(--cbm-card-border);
+            border-radius: 1.35rem 1.35rem 0 0;
+            box-shadow: 0 -16px 48px rgba(0, 0, 0, .48);
+            animation: mcardSheetUp .24s cubic-bezier(.16, 1, .3, 1);
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
+        .cbm-light .mcard-sheet.is-open {
+            box-shadow: 0 -14px 42px rgba(23, 22, 27, .16);
+        }
+        .mcard-sheet-header {
+            display: flex !important;
+            flex-direction: column;
+            align-items: center;
+            padding: .55rem 1rem .75rem;
+            border-bottom: 1px solid var(--cbm-divider);
+            flex-shrink: 0;
+        }
+        .mcard-sheet-handle {
+            width: 2.5rem;
+            height: .28rem;
+            border-radius: 999px;
+            background: var(--cbm-card-border);
+            margin-bottom: .6rem;
+        }
+        .mcard-sheet-head-row {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .5rem;
+        }
+        .mcard-sheet-title {
+            font-size: .95rem;
+            font-weight: 800;
+            color: var(--cbm-text);
+            display: inline-flex;
+            align-items: center;
+            gap: .45rem;
+        }
+        .mcard-sheet-close {
+            width: 2rem;
+            height: 2rem;
+            border-radius: 999px;
+            border: 1px solid var(--cbm-card-border);
+            background: var(--cbm-input-bg);
+            color: var(--cbm-text-muted);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .mcard-sheet-body {
+            display: grid !important;
+            grid-template-columns: 1fr;
+            gap: .75rem;
+            padding: .9rem 1rem 1.1rem;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            flex: 1 1 auto;
+        }
+        .mcard-sheet-body .cbm-select-wrap,
+        .mcard-sheet-body select,
+        .mcard-sheet-body input[type="date"],
+        .mcard-sheet-body input[type="month"],
+        .mcard-sheet-body input[type="text"] {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+        }
+        .mcard-sheet-body select,
+        .mcard-sheet-body input[type="date"],
+        .mcard-sheet-body input[type="month"] {
+            min-height: 2.6rem;
+            font-size: .875rem;
+        }
+        .mcard-sheet-label {
+            display: block !important;
+            font-size: .72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: var(--cbm-text-muted);
+            margin-bottom: .3rem;
+        }
+        .mcard-sheet-footer {
+            display: flex !important;
+            align-items: center;
+            gap: .6rem;
+            padding: .75rem 1rem;
+            border-top: 1px solid var(--cbm-divider);
+            background: var(--cbm-card-bg);
+            flex-shrink: 0;
+        }
+        .mcard-sheet-footer .mcard-sheet-apply {
+            flex: 1 1 auto;
+            min-height: 2.6rem;
+            border-radius: .75rem;
+            border: 0;
+            background: var(--cbm-blue);
+            color: #FFFFFF;
+            font-size: .88rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .mcard-sheet-footer .mcard-sheet-reset {
+            min-height: 2.6rem;
+            padding: 0 1rem;
+            border-radius: .75rem;
+            border: 1px solid var(--cbm-card-border);
+            background: var(--cbm-input-bg);
+            color: var(--cbm-text);
+            font-size: .84rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        /* Expandable Mobile Card (.mcard) */
+        .mcard {
+            background: var(--cbm-card-bg);
+            border: 1px solid var(--cbm-card-border);
+            border-radius: 1rem;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, .12);
+            overflow: hidden;
+            transition: border-color .18s ease, box-shadow .18s ease;
+            position: relative;
+        }
+        .cbm-light .mcard {
+            box-shadow: 0 2px 10px rgba(37, 41, 67, .05);
+        }
+        .mcard.is-open {
+            border-color: var(--cbm-blue);
+            box-shadow: 0 8px 24px -8px rgba(53, 91, 245, .24);
+        }
+        .mcard-tone-danger { border-left: 3.5px solid #ef4444; }
+        .mcard-tone-warn   { border-left: 3.5px solid #f59e0b; }
+        .mcard-tone-info   { border-left: 3.5px solid #5B7FFF; }
+        .mcard-tone-ok     { border-left: 3.5px solid #10b981; }
+
+        .mcard-head {
+            display: flex;
+            flex-direction: column;
+            gap: .55rem;
+            padding: .85rem .95rem;
+            cursor: pointer;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .mcard-head:active {
+            background: var(--cbm-row-hover);
+        }
+        .mcard-head-top {
+            display: flex;
+            align-items: flex-start;
+            gap: .6rem;
+            width: 100%;
+        }
+        .mcard-leading {
+            padding-top: .15rem;
+            flex-shrink: 0;
+        }
+        .mcard-leading input[type="checkbox"] {
+            width: 1.1rem;
+            height: 1.1rem;
+            cursor: pointer;
+            accent-color: var(--cbm-blue);
+        }
+        .mcard-head-main {
+            flex: 1 1 auto;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: .2rem;
+        }
+        .mcard-eyebrow {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: .35rem;
+            font-size: .72rem;
+            color: var(--cbm-text-muted);
+        }
+        .mcard-eyebrow code {
+            font-size: .72rem;
+            font-weight: 700;
+            padding: .08rem .38rem;
+            border-radius: .35rem;
+            background: var(--cbm-input-bg);
+            border: 1px solid var(--cbm-card-border);
+            color: var(--cbm-text);
+        }
+        .mcard-chip {
+            display: inline-flex;
+            align-items: center;
+            padding: .08rem .42rem;
+            border-radius: 999px;
+            font-size: .68rem;
+            font-weight: 800;
+            background: rgba(91, 127, 255, .14);
+            color: var(--cbm-blue);
+        }
+        .mcard-title {
+            font-size: .95rem;
+            font-weight: 800;
+            color: var(--cbm-text);
+            line-height: 1.3;
+            word-break: break-word;
+        }
+        .mcard-sub {
+            font-size: .77rem;
+            color: var(--cbm-text-muted);
+            line-height: 1.35;
+            word-break: break-word;
+        }
+        .mcard-head-right {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: .35rem;
+            flex-shrink: 0;
+        }
+        .mcard-chevron {
+            width: 1.7rem;
+            height: 1.7rem;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--cbm-input-bg);
+            border: 1px solid var(--cbm-card-border);
+            color: var(--cbm-text-muted);
+            transition: transform .2s ease, background .15s ease, color .15s ease;
+        }
+        .mcard-chevron svg {
+            width: .95rem;
+            height: .95rem;
+        }
+        .mcard.is-open .mcard-chevron {
+            transform: rotate(180deg);
+            background: var(--cbm-blue);
+            border-color: var(--cbm-blue);
+            color: #FFFFFF;
+        }
+
+        /* Summary Grid inside collapsed header */
+        .mcard-summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(5.6rem, 1fr));
+            gap: .4rem;
+            padding-top: .5rem;
+            border-top: 1px dashed var(--cbm-divider);
+        }
+        .mcard-stat {
+            background: var(--cbm-input-bg);
+            border: 1px solid var(--cbm-divider);
+            border-radius: .6rem;
+            padding: .4rem .55rem;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: .1rem;
+        }
+        .mcard-stat-k {
+            font-size: .64rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: var(--cbm-text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .mcard-stat-v {
+            font-size: .78rem;
+            font-weight: 700;
+            color: var(--cbm-text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Expanded Detail Body */
+        .mcard-body {
+            border-top: 1px solid var(--cbm-divider);
+            padding: .8rem .95rem .95rem;
+            background: rgba(91, 127, 255, .025);
+        }
+        .cbm-light .mcard-body {
+            background: #FAFBFD;
+        }
+        .mcard-dl {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: .65rem .75rem;
+        }
+        .mcard-dl-full {
+            grid-column: 1 / -1;
+        }
+        .mcard-kv {
+            display: flex;
+            flex-direction: column;
+            gap: .15rem;
+            min-width: 0;
+        }
+        .mcard-k {
+            font-size: .66rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: var(--cbm-text-muted);
+        }
+        .mcard-v {
+            font-size: .81rem;
+            font-weight: 600;
+            color: var(--cbm-text);
+            line-height: 1.38;
+            word-break: break-word;
+        }
+        .mcard-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .45rem;
+            margin-top: .85rem;
+            padding-top: .75rem;
+            border-top: 1px solid var(--cbm-divider);
+        }
+        .mcard-actions > button,
+        .mcard-actions > a {
+            flex: 1 1 auto;
+            min-height: 2.25rem;
+            justify-content: center;
+            text-align: center;
+            font-size: .78rem !important;
+            padding: .35rem .75rem !important;
+        }
+        .mcard-empty {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 1.75rem 1rem;
+            color: var(--cbm-text-muted);
+            font-size: .85rem;
+        }
+        .mcard-sublist {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: .5rem;
+            margin-top: .65rem;
+        }
+        .mcard-subitem {
+            background: var(--cbm-card-bg);
+            border: 1px solid var(--cbm-card-border);
+            border-radius: .75rem;
+            padding: .65rem .75rem;
+            display: flex;
+            flex-direction: column;
+            gap: .35rem;
+        }
+    }
+
+    @media (min-width: 640px) and (max-width: 767px) {
+        .mcard-search-row {
+            top: 4rem;
+        }
+    }
+
     /* 10. Respect Reduced Motion Accessibility Preference */
     @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after {

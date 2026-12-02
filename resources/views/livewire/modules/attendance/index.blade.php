@@ -1,4 +1,4 @@
-<div class="kd" wire:loading.class="kd-busy">
+<div class="kd mcard-host" wire:loading.class="kd-busy" x-data="{ filterSheetOpen: false }" @keydown.escape.window="filterSheetOpen = false">
     <x-kd-styles />
     <style>
         .kd-flag { display:inline-block; margin:.1rem .2rem .1rem 0; padding:.12rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; white-space:nowrap; }
@@ -49,8 +49,17 @@
 
     <x-flash />
 
-    <div class="kd-bar">
-        <div class="kd-group">
+    @php
+        $attFilterCount = collect([
+            $seesAll && $station !== '',
+            $divisionFilter !== '',
+            $supervisorFilter !== '',
+            $flag !== '',
+        ])->filter()->count();
+        $attHasAnyFilter = $attFilterCount > 0 || $search !== '';
+    @endphp
+    <div class="kd-bar mcard-toolbar-wrap">
+        <div class="kd-group mcard-meta-row" style="padding-left:0;padding-right:0;border-bottom:0;">
             <div class="kd-seg" role="tablist" aria-label="Period">
                 @foreach(['week' => 'Week', 'month' => 'Month', 'quarter' => 'Quarter', 'year' => 'Year'] as $k => $l)
                     <button type="button" role="tab" aria-selected="{{ $kind === $k ? 'true' : 'false' }}" wire:click="setKind('{{ $k }}')" class="{{ $kind === $k ? 'on' : '' }}">{{ $l }}</button>
@@ -62,58 +71,74 @@
                 <button type="button" wire:click="move(1)" aria-label="Next period">›</button>
             </div>
         </div>
-        <div class="kd-group">
-            @if($seesAll)
-                <select wire:model.live="station" aria-label="Filter station">
-                    <option value="">All Stations</option>
-                    @foreach($stationOptions as $s)<option value="{{ $s }}">{{ $s }}</option>@endforeach
-                </select>
-            @endif
+        <div class="kd-group mcard-filters-wrap">
+            <div class="mcard-search-row mcard-bar-standalone">
+                <input type="search" wire:model.live.debounce.250ms="search" placeholder="Cari nama, ID, divisi..." aria-label="Search employee" style="min-width:10.5rem;">
+                <x-mobile.filter-trigger :count="$attFilterCount" />
+            </div>
 
-            <select wire:model.live="divisionFilter" aria-label="Filter division">
-                <option value="">All Divisions</option>
-                @foreach($divisions as $d)
-                    <option value="{{ $d->id }}">{{ $d->name }}</option>
-                @endforeach
-            </select>
+            <x-mobile.filter-sheet title="Filter Presensi & Disiplin" :count="$attFilterCount" reset-action="resetFilters" :has-reset="$attHasAnyFilter">
+                @if($seesAll)
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">Station (STA)</span>
+                        <select wire:model.live="station" aria-label="Filter station">
+                            <option value="">All Stations</option>
+                            @foreach($stationOptions as $s)<option value="{{ $s }}">{{ $s }}</option>@endforeach
+                        </select>
+                    </div>
+                @endif
 
-            <select wire:model.live="supervisorFilter" aria-label="Filter supervisor">
-                <option value="">All Atasan Langsung</option>
-                @foreach($supervisorOptions as $spv)
-                    <option value="{{ $spv }}">{{ $spv }}</option>
-                @endforeach
-            </select>
+                <div class="mcard-sheet-field">
+                    <span class="mcard-sheet-label">Divisi</span>
+                    <select wire:model.live="divisionFilter" aria-label="Filter division">
+                        <option value="">All Divisions</option>
+                        @foreach($divisions as $d)
+                            <option value="{{ $d->id }}">{{ $d->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-            <input type="search" wire:model.live.debounce.250ms="search" placeholder="Search name, ID, division..." aria-label="Search employee" style="min-width:10.5rem;">
+                <div class="mcard-sheet-field">
+                    <span class="mcard-sheet-label">Atasan Langsung</span>
+                    <select wire:model.live="supervisorFilter" aria-label="Filter supervisor">
+                        <option value="">All Atasan Langsung</option>
+                        @foreach($supervisorOptions as $spv)
+                            <option value="{{ $spv }}">{{ $spv }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </x-mobile.filter-sheet>
 
-            @if(($seesAll && $station !== '') || $divisionFilter !== '' || $supervisorFilter !== '' || $flag !== '' || $search !== '')
-                <button type="button" wire:click="resetFilters" class="kd-act-btn" title="Clear active filters">
+            @if($attHasAnyFilter)
+                <button type="button" wire:click="resetFilters" class="kd-act-btn mcard-desktop-reset" title="Clear active filters">
                     ✕ Reset
                 </button>
             @endif
 
-            <button type="button" wire:click="exportExcel" class="kd-act-btn" title="Download full attendance & discipline workbook with Pivot sheets" style="background:#107c41;color:#fff;border-color:#107c41;">
-                Export Excel
-            </button>
-            <button type="button" wire:click="exportCsv" class="kd-act-btn" title="Download current tab as CSV">
-                Export CSV
-            </button>
+            <div class="mcard-meta-row" style="display:inline-flex;gap:.45rem;align-items:center;border-bottom:0;">
+                <button type="button" wire:click="exportExcel" class="kd-act-btn" title="Download full attendance & discipline workbook with Pivot sheets" style="background:#107c41;color:#fff;border-color:#107c41;">
+                    Export Excel
+                </button>
+                <button type="button" wire:click="exportCsv" class="kd-act-btn" title="Download current tab as CSV">
+                    Export CSV
+                </button>
 
-            @if($canImport)
-                <button type="button" wire:click="openImportModal" class="kd-act-btn" style="background:#5B7FFF;color:#fff;border-color:#5B7FFF;font-weight:600;" title="Import file spreadsheet attendance (.xlsx, .xls, .csv)">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                    Import Attendance
-                </button>
-            @endif
+                @if($canImport)
+                    <button type="button" wire:click="openImportModal" class="kd-act-btn" style="background:#5B7FFF;color:#fff;border-color:#5B7FFF;font-weight:600;" title="Import file spreadsheet attendance (.xlsx, .xls, .csv)">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                        Import Attendance
+                    </button>
+                @endif
 
-            @if($canManage)
-                <button type="button" wire:click="openRecordModal" class="kd-act-btn" title="Record manual sick, leave, permit, or absent status">
-                    <span>+</span> Record Attendance
-                </button>
-                <button type="button" wire:click="openResignModal" class="kd-act-btn" title="Record resigned staff">
-                    Record Resignation
-                </button>
-            @endif
+                @if($canManage)
+                    <button type="button" wire:click="openRecordModal" class="kd-act-btn" title="Record manual sick, leave, permit, or absent status">
+                        <span>+</span> Record Attendance
+                    </button>
+                    <button type="button" wire:click="openResignModal" class="kd-act-btn" title="Record resigned staff">
+                        Record Resignation
+                    </button>
+                @endif
+            </div>
         </div>
     </div>
 
@@ -193,7 +218,7 @@
                     <span>Attendance Trends ({{ $kind === 'week' ? 'Daily' : ($kind === 'month' ? 'Weekly' : 'Monthly') }})</span>
                     <span class="kd-sub">Attendance, punctuality, and man hours breakdown</span>
                 </h2>
-                <div class="kd-wrap">
+                <div class="kd-wrap mcard-desktop-table">
                     <table class="kd-table">
                         <thead>
                             <tr>
@@ -225,6 +250,39 @@
                         </tbody>
                     </table>
                 </div>
+                <div class="mcard-mobile-list mcard-compact" aria-label="Kartu tren kehadiran">
+                    @foreach($weeklyBreakdown as $wb)
+                        <x-mobile.card wire:key="mcard-wb-{{ $wb['key'] }}" :tone="$wb['absent'] ? 'danger' : 'info'">
+                            <x-slot:title>{{ $wb['label'] }}</x-slot:title>
+                            <x-slot:subtitle>{{ $wb['working'] }} working days</x-slot:subtitle>
+                            <x-slot:badge>{!! $chip($wb['attendance_rate']) !!}</x-slot:badge>
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">On Time</span>
+                                    <span class="mcard-stat-v">{{ $wb['on_time_rate'] !== null ? rtrim(rtrim(number_format($wb['on_time_rate'], 1), '0'), '.').'%' : '–' }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Sakit / Cuti</span>
+                                    <span class="mcard-stat-v">{{ $wb['sick'] }} / {{ $wb['leave'] }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Alpa</span>
+                                    <span class="mcard-stat-v" style="{{ $wb['absent'] ? 'color:#ef4444;' : '' }}">{{ $wb['absent'] }}</span>
+                                </div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv">
+                                    <span class="mcard-k">Late</span>
+                                    <span class="mcard-v">{{ $wb['late'] }}</span>
+                                </div>
+                                <div class="mcard-kv">
+                                    <span class="mcard-k">Man Hours</span>
+                                    <span class="mcard-v">{{ $wb['man_hours'] ? number_format($wb['man_hours'], 1) : '–' }}</span>
+                                </div>
+                            </div>
+                        </x-mobile.card>
+                    @endforeach
+                </div>
             </section>
         @endif
 
@@ -235,7 +293,7 @@
                     <span>Ringkasan Kehadiran per Atasan Langsung</span>
                     <span class="kd-sub">Tracking ringkasan kehadiran & ketidakhadiran (Sakit, Cuti, Izin, Alpa, TR, ASM) under Atasan Langsung</span>
                 </h2>
-                <div class="kd-wrap">
+                <div class="kd-wrap mcard-desktop-table">
                     <table class="kd-table">
                         <thead>
                             <tr>
@@ -303,6 +361,44 @@
                         </tfoot>
                     </table>
                 </div>
+                <div class="mcard-mobile-list mcard-compact" aria-label="Kartu ringkasan per atasan langsung">
+                    @foreach($bySupervisor as $bs)
+                        <x-mobile.card wire:key="mcard-spv-{{ md5($bs['supervisor']) }}" :tone="($bs['absent'] ?? 0) > 0 ? 'danger' : 'info'">
+                            <x-slot:eyebrow>
+                                <span class="mcard-chip">{{ $bs['people'] ?? 0 }} Anggota</span>
+                            </x-slot:eyebrow>
+                            <x-slot:title>{{ $bs['supervisor'] === 'TANPA ATASAN' ? 'TANPA ATASAN' : 'Under ' . $bs['supervisor'] }}</x-slot:title>
+                            <x-slot:badge>{!! $chip($bs['on_time'] ?? null) !!}</x-slot:badge>
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Hadir</span>
+                                    <span class="mcard-stat-v" style="color:#059669;">{{ $bs['present'] ?? 0 }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Tdk Hadir</span>
+                                    <span class="mcard-stat-v" style="{{ ($bs['not_present'] ?? ($bs['total_not_present'] ?? 0)) > 0 ? 'color:#ef4444;' : '' }}">{{ $bs['not_present'] ?? ($bs['total_not_present'] ?? 0) }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">TR / ASM</span>
+                                    <span class="mcard-stat-v">{{ $bs['training'] ?? 0 }} / {{ $bs['assessment'] ?? 0 }}</span>
+                                </div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv"><span class="mcard-k">Sakit (S)</span><span class="mcard-v">{{ $bs['sick'] ?? 0 }}</span></div>
+                                <div class="mcard-kv"><span class="mcard-k">Cuti (C)</span><span class="mcard-v">{{ $bs['leave'] ?? 0 }}</span></div>
+                                <div class="mcard-kv"><span class="mcard-k">Izin (I)</span><span class="mcard-v">{{ $bs['permit'] ?? 0 }}</span></div>
+                                <div class="mcard-kv"><span class="mcard-k">Alpa (A)</span><span class="mcard-v" style="{{ ($bs['absent'] ?? 0) > 0 ? 'color:#ef4444;' : '' }}">{{ $bs['absent'] ?? 0 }}</span></div>
+                            </div>
+                            <x-slot:actions>
+                                @if($supervisorFilter === $bs['supervisor'])
+                                    <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="background:#ef4444;color:#fff;border-color:#ef4444;">✕ Reset Filter</button>
+                                @else
+                                    <button type="button" wire:click="$set('supervisorFilter', '{{ $bs['supervisor'] === 'TANPA ATASAN' ? '' : $bs['supervisor'] }}')" class="kd-act-btn">Filter Tim Ini</button>
+                                @endif
+                            </x-slot:actions>
+                        </x-mobile.card>
+                    @endforeach
+                </div>
             </section>
         @endif
 
@@ -313,7 +409,7 @@
                     <span>Ringkasan Kehadiran per Station (STA)</span>
                     <span class="kd-sub">Tracking kehadiran & ketidakhadiran tim per station (CGK, DPS, SUB, UPG, KNO, dll.)</span>
                 </h2>
-                <div class="kd-wrap">
+                <div class="kd-wrap mcard-desktop-table">
                     <table class="kd-table">
                         <thead>
                             <tr>
@@ -381,6 +477,44 @@
                         </tfoot>
                     </table>
                 </div>
+                <div class="mcard-mobile-list mcard-compact" aria-label="Kartu ringkasan per station">
+                    @foreach($byStation as $b)
+                        <x-mobile.card wire:key="mcard-bs-{{ $b['station'] }}" :tone="($b['absent'] ?? 0) > 0 ? 'danger' : 'info'">
+                            <x-slot:eyebrow>
+                                <span class="mcard-chip">{{ $b['people'] ?? 0 }} Personel</span>
+                            </x-slot:eyebrow>
+                            <x-slot:title>Station {{ $b['station'] }}</x-slot:title>
+                            <x-slot:badge>{!! $chip($b['on_time'] ?? null) !!}</x-slot:badge>
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Hadir</span>
+                                    <span class="mcard-stat-v" style="color:#059669;">{{ $b['present'] ?? 0 }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Tdk Hadir</span>
+                                    <span class="mcard-stat-v" style="{{ ($b['not_present'] ?? ($b['total_not_present'] ?? 0)) > 0 ? 'color:#ef4444;' : '' }}">{{ $b['not_present'] ?? ($b['total_not_present'] ?? 0) }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">TR / ASM</span>
+                                    <span class="mcard-stat-v">{{ $b['training'] ?? 0 }} / {{ $b['assessment'] ?? 0 }}</span>
+                                </div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv"><span class="mcard-k">Sakit (S)</span><span class="mcard-v">{{ $b['sick'] ?? 0 }}</span></div>
+                                <div class="mcard-kv"><span class="mcard-k">Cuti (C)</span><span class="mcard-v">{{ $b['leave'] ?? 0 }}</span></div>
+                                <div class="mcard-kv"><span class="mcard-k">Izin (I)</span><span class="mcard-v">{{ $b['permit'] ?? 0 }}</span></div>
+                                <div class="mcard-kv"><span class="mcard-k">Alpa (A)</span><span class="mcard-v" style="{{ ($b['absent'] ?? 0) > 0 ? 'color:#ef4444;' : '' }}">{{ $b['absent'] ?? 0 }}</span></div>
+                            </div>
+                            <x-slot:actions>
+                                @if($station === $b['station'])
+                                    <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="background:#ef4444;color:#fff;border-color:#ef4444;">✕ Reset Filter</button>
+                                @else
+                                    <button type="button" wire:click="$set('station', '{{ $b['station'] }}')" class="kd-act-btn">Filter STA {{ $b['station'] }}</button>
+                                @endif
+                            </x-slot:actions>
+                        </x-mobile.card>
+                    @endforeach
+                </div>
             </section>
         @endif
 
@@ -393,10 +527,10 @@
 
         <section class="kd-panel" aria-label="Employee attendance list">
             <h2><span>{{ $rows->count() }} Employees</span><span class="kd-sub">click a row to inspect profile</span></h2>
-            <div class="kd-wrap">
-                @if($rows->isEmpty())
-                    <div class="kd-empty">No roster or attendance records match the current period or filters.<br><span class="kd-sub">Import a roster schedule and attendance spreadsheet first.</span></div>
-                @else
+            @if($rows->isEmpty())
+                <div class="kd-empty">No roster or attendance records match the current period or filters.<br><span class="kd-sub">Import a roster schedule and attendance spreadsheet first.</span></div>
+            @else
+                <div class="kd-wrap mcard-desktop-table">
                     <table class="kd-table">
                         <thead>
                             <tr>
@@ -445,12 +579,78 @@
                             @endforeach
                         </tbody>
                     </table>
+                </div>
 
-                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                        Total {{ number_format($pagedRows->total()) }} data
-                    </div>
-                @endif
-            </div>
+                {{-- Mobile Expandable Card Grid: Employee Attendance List --}}
+                <div class="mcard-mobile-list" aria-label="Kartu presensi karyawan">
+                    @foreach($pagedRows as $r)
+                        @php
+                            $rowTone = $r['absent'] > 0
+                                ? 'danger'
+                                : (in_array('sering_terlambat', $r['flags'], true) || in_array('banyak_sakit', $r['flags'], true) || in_array('banyak_cuti', $r['flags'], true)
+                                    ? 'warn'
+                                    : 'ok');
+                        @endphp
+                        <x-mobile.card wire:key="mcard-at-{{ $r['nik'] }}" :tone="$rowTone">
+                            <x-slot:eyebrow>
+                                <code>{{ $r['nik'] }}</code>
+                                <span class="mcard-chip">{{ $r['station'] }}</span>
+                                <span>{{ $r['division'] }}</span>
+                            </x-slot:eyebrow>
+                            <x-slot:title>{{ $r['name'] }}</x-slot:title>
+                            <x-slot:subtitle>{{ $r['position'] }} · {{ $r['team'] }}</x-slot:subtitle>
+                            <x-slot:badge>{!! $chip($r['on_time']) !!}</x-slot:badge>
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Work Days</span>
+                                    <span class="mcard-stat-v">{{ $r['working'] }}d</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Sakit / Cuti</span>
+                                    <span class="mcard-stat-v">{{ $r['sick'] }} / {{ $r['leave'] }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Alpa</span>
+                                    <span class="mcard-stat-v" style="{{ $r['absent'] ? 'color:#ef4444;' : '' }}">{{ $r['absent'] }}</span>
+                                </div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv">
+                                    <span class="mcard-k">Atasan Langsung</span>
+                                    <span class="mcard-v">{{ $r['supervisor'] ?? '–' }}</span>
+                                </div>
+                                <div class="mcard-kv">
+                                    <span class="mcard-k">Late</span>
+                                    <span class="mcard-v">{{ $r['late'] }}@if($r['late_minutes']) ({{ $r['late_minutes'] }}m)@endif</span>
+                                </div>
+                                <div class="mcard-kv">
+                                    <span class="mcard-k">Man Hours</span>
+                                    <span class="mcard-v">{{ $r['man_hours'] ? number_format($r['man_hours'], 1) : '–' }}</span>
+                                </div>
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Flags &amp; Catatan</span>
+                                    <span class="mcard-v">
+                                        @forelse($r['flags'] as $f)
+                                            <span class="kd-flag" style="color:{{ $tones[$flagTone[$f]] }};background:{{ $bgs[$flagTone[$f]] }};">{{ $flags[$f] }}</span>
+                                        @empty
+                                            <span class="kd-sub">-</span>
+                                        @endforelse
+                                        @if($r['assumed'])<span class="kd-sub"> · from roster</span>@endif
+                                        @if($r['unrecorded'])<span class="kd-sub"> · {{ $r['unrecorded'] }} unrecorded day(s)</span>@endif
+                                    </span>
+                                </div>
+                            </div>
+                            <x-slot:actions>
+                                <button type="button" wire:click="pick('{{ $r['nik'] }}')" class="kd-act-btn kd-act-btn-primary">Lihat Detail Harian</button>
+                            </x-slot:actions>
+                        </x-mobile.card>
+                    @endforeach
+                </div>
+
+                <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                    Total {{ number_format($pagedRows->total()) }} data
+                </div>
+            @endif
         </section>
 
     {{-- TAB: RINGKASAN SUMMARY (ATASAN & STATION) --}}
@@ -494,7 +694,7 @@
                 <span>Ringkasan Summary per Atasan Langsung</span>
                 <span class="kd-sub">Rekapitulasi total personel, hadir, tidak hadir (Sakit, Cuti, Izin, Alpa), serta Training &amp; Assessment</span>
             </h2>
-            <div class="kd-wrap">
+            <div class="kd-wrap mcard-desktop-table">
                 <table class="kd-table">
                     <thead>
                         <tr>
@@ -564,6 +764,35 @@
                     </tfoot>
                 </table>
             </div>
+            <div class="mcard-mobile-list mcard-compact" aria-label="Kartu summary atasan">
+                @forelse($bySupervisor as $bs)
+                    <x-mobile.card wire:key="mcard-sumspv-{{ md5($bs['supervisor']) }}" :tone="($bs['absent'] ?? 0) > 0 ? 'danger' : 'info'">
+                        <x-slot:eyebrow><span class="mcard-chip">{{ $bs['people'] ?? 0 }} Anggota</span></x-slot:eyebrow>
+                        <x-slot:title>{{ $bs['supervisor'] === 'TANPA ATASAN' ? 'TANPA ATASAN' : 'Under ' . $bs['supervisor'] }}</x-slot:title>
+                        <x-slot:badge>{!! $chip($bs['on_time'] ?? null) !!}</x-slot:badge>
+                        <x-slot:summary>
+                            <div class="mcard-stat"><span class="mcard-stat-k">Hadir</span><span class="mcard-stat-v" style="color:#059669;">{{ $bs['present'] ?? 0 }}</span></div>
+                            <div class="mcard-stat"><span class="mcard-stat-k">Tdk Hadir</span><span class="mcard-stat-v">{{ $bs['not_present'] ?? ($bs['total_not_present'] ?? 0) }}</span></div>
+                            <div class="mcard-stat"><span class="mcard-stat-k">TR / ASM</span><span class="mcard-stat-v">{{ $bs['training'] ?? 0 }} / {{ $bs['assessment'] ?? 0 }}</span></div>
+                        </x-slot:summary>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv"><span class="mcard-k">Sakit (S)</span><span class="mcard-v">{{ $bs['sick'] ?? 0 }}</span></div>
+                            <div class="mcard-kv"><span class="mcard-k">Cuti (C)</span><span class="mcard-v">{{ $bs['leave'] ?? 0 }}</span></div>
+                            <div class="mcard-kv"><span class="mcard-k">Izin (I)</span><span class="mcard-v">{{ $bs['permit'] ?? 0 }}</span></div>
+                            <div class="mcard-kv"><span class="mcard-k">Alpa (A)</span><span class="mcard-v">{{ $bs['absent'] ?? 0 }}</span></div>
+                        </div>
+                        <x-slot:actions>
+                            @if($supervisorFilter === $bs['supervisor'])
+                                <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="background:#ef4444;color:#fff;border-color:#ef4444;">✕ Reset Filter</button>
+                            @else
+                                <button type="button" wire:click="$set('supervisorFilter', '{{ $bs['supervisor'] === 'TANPA ATASAN' ? '' : $bs['supervisor'] }}')" class="kd-act-btn">Filter</button>
+                            @endif
+                        </x-slot:actions>
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">Tidak ada data atasan langsung untuk periode ini.</div>
+                @endforelse
+            </div>
         </section>
 
         {{-- TABEL 2: RINGKASAN PER STATION (STA) --}}
@@ -572,7 +801,7 @@
                 <span>Ringkasan Summary per Station (STA)</span>
                 <span class="kd-sub">Rekapitulasi total personel, hadir, tidak hadir (Sakit, Cuti, Izin, Alpa), serta Training &amp; Assessment per station</span>
             </h2>
-            <div class="kd-wrap">
+            <div class="kd-wrap mcard-desktop-table">
                 <table class="kd-table">
                     <thead>
                         <tr>
@@ -642,6 +871,35 @@
                     </tfoot>
                 </table>
             </div>
+            <div class="mcard-mobile-list mcard-compact" aria-label="Kartu summary station">
+                @forelse($byStation as $b)
+                    <x-mobile.card wire:key="mcard-sumbs-{{ $b['station'] }}" :tone="($b['absent'] ?? 0) > 0 ? 'danger' : 'info'">
+                        <x-slot:eyebrow><span class="mcard-chip">{{ $b['people'] ?? 0 }} Personel</span></x-slot:eyebrow>
+                        <x-slot:title>Station {{ $b['station'] }}</x-slot:title>
+                        <x-slot:badge>{!! $chip($b['on_time'] ?? null) !!}</x-slot:badge>
+                        <x-slot:summary>
+                            <div class="mcard-stat"><span class="mcard-stat-k">Hadir</span><span class="mcard-stat-v" style="color:#059669;">{{ $b['present'] ?? 0 }}</span></div>
+                            <div class="mcard-stat"><span class="mcard-stat-k">Tdk Hadir</span><span class="mcard-stat-v">{{ $b['not_present'] ?? ($b['total_not_present'] ?? 0) }}</span></div>
+                            <div class="mcard-stat"><span class="mcard-stat-k">TR / ASM</span><span class="mcard-stat-v">{{ $b['training'] ?? 0 }} / {{ $b['assessment'] ?? 0 }}</span></div>
+                        </x-slot:summary>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv"><span class="mcard-k">Sakit (S)</span><span class="mcard-v">{{ $b['sick'] ?? 0 }}</span></div>
+                            <div class="mcard-kv"><span class="mcard-k">Cuti (C)</span><span class="mcard-v">{{ $b['leave'] ?? 0 }}</span></div>
+                            <div class="mcard-kv"><span class="mcard-k">Izin (I)</span><span class="mcard-v">{{ $b['permit'] ?? 0 }}</span></div>
+                            <div class="mcard-kv"><span class="mcard-k">Alpa (A)</span><span class="mcard-v">{{ $b['absent'] ?? 0 }}</span></div>
+                        </div>
+                        <x-slot:actions>
+                            @if($station === $b['station'])
+                                <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="background:#ef4444;color:#fff;border-color:#ef4444;">✕ Reset Filter</button>
+                            @else
+                                <button type="button" wire:click="$set('station', '{{ $b['station'] }}')" class="kd-act-btn">Filter STA {{ $b['station'] }}</button>
+                            @endif
+                        </x-slot:actions>
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">Tidak ada data station untuk periode ini.</div>
+                @endforelse
+            </div>
         </section>
 
         {{-- TABEL 3: MATRIKS SILANG ATASAN LANGSUNG X STATION --}}
@@ -650,7 +908,7 @@
                 <span>Detail Matriks: Atasan Langsung &times; Station (STA)</span>
                 <span class="kd-sub">Pemetaan persebaran tim atasan langsung di masing-masing station penugasan</span>
             </h2>
-            <div class="kd-wrap">
+            <div class="kd-wrap mcard-desktop-table">
                 <table class="kd-table">
                     <thead>
                         <tr>
@@ -692,6 +950,31 @@
                     </tbody>
                 </table>
             </div>
+            <div class="mcard-mobile-list mcard-compact" aria-label="Kartu matriks atasan per station">
+                @forelse($bySupervisorStation as $bss)
+                    <x-mobile.card wire:key="mcard-bss-{{ md5($bss['supervisor'].$bss['station']) }}" :tone="$bss['absent'] > 0 ? 'danger' : 'info'">
+                        <x-slot:eyebrow>
+                            <span class="mcard-chip">{{ $bss['station'] }}</span>
+                            <span>{{ $bss['people'] }} Anggota</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $bss['supervisor'] === 'TANPA ATASAN' ? 'TANPA ATASAN' : 'Under ' . $bss['supervisor'] }}</x-slot:title>
+                        <x-slot:badge>{!! $chip($bss['on_time']) !!}</x-slot:badge>
+                        <x-slot:summary>
+                            <div class="mcard-stat"><span class="mcard-stat-k">Hadir</span><span class="mcard-stat-v" style="color:#059669;">{{ $bss['present'] }}</span></div>
+                            <div class="mcard-stat"><span class="mcard-stat-k">Tdk Hadir</span><span class="mcard-stat-v">{{ $bss['not_present'] ?? 0 }}</span></div>
+                            <div class="mcard-stat"><span class="mcard-stat-k">TR / ASM</span><span class="mcard-stat-v">{{ $bss['training'] }} / {{ $bss['assessment'] }}</span></div>
+                        </x-slot:summary>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv"><span class="mcard-k">Sakit</span><span class="mcard-v">{{ $bss['sick'] }}</span></div>
+                            <div class="mcard-kv"><span class="mcard-k">Cuti</span><span class="mcard-v">{{ $bss['leave'] }}</span></div>
+                            <div class="mcard-kv"><span class="mcard-k">Izin</span><span class="mcard-v">{{ $bss['permit'] }}</span></div>
+                            <div class="mcard-kv"><span class="mcard-k">Alpa</span><span class="mcard-v">{{ $bss['absent'] }}</span></div>
+                        </div>
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">Tidak ada data matriks.</div>
+                @endforelse
+            </div>
         </section>
 
     {{-- TAB 2: SICK LEAVE --}}
@@ -723,10 +1006,10 @@
                     </button>
                 @endif
             </h2>
-            <div class="kd-wrap">
-                @if($sakitList->isEmpty())
-                    <div class="kd-empty">No sick leave records found for this period.</div>
-                @else
+            @if($sakitList->isEmpty())
+                <div class="kd-empty">No sick leave records found for this period.</div>
+            @else
+                <div class="kd-wrap mcard-desktop-table">
                     <table class="kd-table">
                         <thead>
                             <tr>
@@ -791,12 +1074,64 @@
                             @endforeach
                         </tbody>
                     </table>
+                </div>
 
-                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                        Total {{ number_format($pagedSakit->total()) }} data
-                    </div>
-                @endif
-            </div>
+                <div class="mcard-mobile-list" aria-label="Kartu daftar karyawan sakit">
+                    @foreach($pagedSakit as $s)
+                        <x-mobile.card wire:key="mcard-sakit-{{ $s['nik'] }}" :tone="$s['exceeded_limit'] ? 'danger' : 'warn'">
+                            <x-slot:eyebrow>
+                                <code>{{ $s['nik'] }}</code>
+                                <span class="mcard-chip">{{ $s['station'] }}</span>
+                                <span>{{ $s['division'] }}</span>
+                            </x-slot:eyebrow>
+                            <x-slot:title>{{ $s['name'] }}</x-slot:title>
+                            <x-slot:subtitle>{{ $s['position'] }}{{ !empty($s['team']) && $s['team'] !== '-' ? ' · '.$s['team'] : '' }}</x-slot:subtitle>
+                            <x-slot:badge>
+                                @if($s['exceeded_limit'])
+                                    <span class="kd-flag" style="color:{{ $tones['red'] }};background:{{ $bgs['red'] }};">Exceeded (&gt;{{ $limits['sick'] }}d)</span>
+                                @else
+                                    <span class="kd-flag" style="color:{{ $tones['green'] }};background:{{ $bgs['green'] }};">Within Limit</span>
+                                @endif
+                            </x-slot:badge>
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Total Sakit</span>
+                                    <span class="mcard-stat-v" style="color:{{ $s['exceeded_limit'] ? '#ef4444' : 'var(--cbm-text)' }};">{{ $s['count'] }} day(s)</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Atasan</span>
+                                    <span class="mcard-stat-v">{{ $s['supervisor'] ?? '-' }}</span>
+                                </div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv"><span class="mcard-k">Division</span><span class="mcard-v">{{ $s['division'] }}</span></div>
+                                <div class="mcard-kv"><span class="mcard-k">Team</span><span class="mcard-v">{{ $s['team'] ?: '-' }}</span></div>
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Tanggal Sakit</span>
+                                    <span class="mcard-v">
+                                        @foreach($s['dates'] as $dt)
+                                            <span class="kd-date-tag">{{ \Carbon\Carbon::parse($dt)->format('d M') }}</span>
+                                        @endforeach
+                                    </span>
+                                </div>
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Catatan</span>
+                                    <span class="mcard-v">{{ !empty($s['notes']) ? implode(', ', $s['notes']) : '-' }}</span>
+                                </div>
+                            </div>
+                            @if($canManage)
+                                <x-slot:actions>
+                                    <button type="button" wire:click="openRecordModal('{{ $s['nik'] }}', 'sakit')" class="kd-act-btn">+ Add Sick Record</button>
+                                </x-slot:actions>
+                            @endif
+                        </x-mobile.card>
+                    @endforeach
+                </div>
+
+                <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                    Total {{ number_format($pagedSakit->total()) }} data
+                </div>
+            @endif
         </section>
 
     {{-- TAB 3: ANNUAL LEAVE --}}
@@ -828,10 +1163,10 @@
                     </button>
                 @endif
             </h2>
-            <div class="kd-wrap">
-                @if($cutiList->isEmpty())
-                    <div class="kd-empty">No leave records found for this period.</div>
-                @else
+            @if($cutiList->isEmpty())
+                <div class="kd-empty">No leave records found for this period.</div>
+            @else
+                <div class="kd-wrap mcard-desktop-table">
                     <table class="kd-table">
                         <thead>
                             <tr>
@@ -896,12 +1231,64 @@
                             @endforeach
                         </tbody>
                     </table>
+                </div>
 
-                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                        Total {{ number_format($pagedCuti->total()) }} data
-                    </div>
-                @endif
-            </div>
+                <div class="mcard-mobile-list" aria-label="Kartu daftar karyawan cuti">
+                    @foreach($pagedCuti as $c)
+                        <x-mobile.card wire:key="mcard-cuti-{{ $c['nik'] }}" :tone="$c['exceeded_limit'] ? 'warn' : 'info'">
+                            <x-slot:eyebrow>
+                                <code>{{ $c['nik'] }}</code>
+                                <span class="mcard-chip">{{ $c['station'] }}</span>
+                                <span>{{ $c['division'] }}</span>
+                            </x-slot:eyebrow>
+                            <x-slot:title>{{ $c['name'] }}</x-slot:title>
+                            <x-slot:subtitle>{{ $c['position'] }}{{ !empty($c['team']) && $c['team'] !== '-' ? ' · '.$c['team'] : '' }}</x-slot:subtitle>
+                            <x-slot:badge>
+                                @if($c['exceeded_limit'])
+                                    <span class="kd-flag" style="color:{{ $tones['yellow'] }};background:{{ $bgs['yellow'] }};">Exceeded (&gt;{{ $limits['leave'] }}d)</span>
+                                @else
+                                    <span class="kd-flag" style="color:{{ $tones['green'] }};background:{{ $bgs['green'] }};">Within Quota</span>
+                                @endif
+                            </x-slot:badge>
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Total Cuti</span>
+                                    <span class="mcard-stat-v" style="color:{{ $c['exceeded_limit'] ? '#f59e0b' : 'var(--cbm-text)' }};">{{ $c['count'] }} day(s)</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Atasan</span>
+                                    <span class="mcard-stat-v">{{ $c['supervisor'] ?? '-' }}</span>
+                                </div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv"><span class="mcard-k">Division</span><span class="mcard-v">{{ $c['division'] }}</span></div>
+                                <div class="mcard-kv"><span class="mcard-k">Team</span><span class="mcard-v">{{ $c['team'] ?: '-' }}</span></div>
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Tanggal Cuti</span>
+                                    <span class="mcard-v">
+                                        @foreach($c['dates'] as $dt)
+                                            <span class="kd-date-tag">{{ \Carbon\Carbon::parse($dt)->format('d M') }}</span>
+                                        @endforeach
+                                    </span>
+                                </div>
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Catatan</span>
+                                    <span class="mcard-v">{{ !empty($c['notes']) ? implode(', ', $c['notes']) : 'Annual Leave' }}</span>
+                                </div>
+                            </div>
+                            @if($canManage)
+                                <x-slot:actions>
+                                    <button type="button" wire:click="openRecordModal('{{ $c['nik'] }}', 'cuti')" class="kd-act-btn">+ Add Leave</button>
+                                </x-slot:actions>
+                            @endif
+                        </x-mobile.card>
+                    @endforeach
+                </div>
+
+                <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                    Total {{ number_format($pagedCuti->total()) }} data
+                </div>
+            @endif
         </section>
 
     {{-- TAB 4: ABSENT (ALPA) --}}
@@ -928,10 +1315,10 @@
                     </button>
                 @endif
             </h2>
-            <div class="kd-wrap">
-                @if($alpaList->isEmpty())
-                    <div class="kd-empty">No unexcused absences recorded in this period.</div>
-                @else
+            @if($alpaList->isEmpty())
+                <div class="kd-empty">No unexcused absences recorded in this period.</div>
+            @else
+                <div class="kd-wrap mcard-desktop-table">
                     <table class="kd-table">
                         <thead>
                             <tr>
@@ -990,12 +1377,60 @@
                             @endforeach
                         </tbody>
                     </table>
+                </div>
 
-                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                        Total {{ number_format($pagedAlpa->total()) }} data
-                    </div>
-                @endif
-            </div>
+                <div class="mcard-mobile-list" aria-label="Kartu daftar karyawan alpa">
+                    @foreach($pagedAlpa as $a)
+                        <x-mobile.card wire:key="mcard-alpa-{{ $a['nik'] }}" tone="danger">
+                            <x-slot:eyebrow>
+                                <code>{{ $a['nik'] }}</code>
+                                <span class="mcard-chip">{{ $a['station'] }}</span>
+                                <span>{{ $a['division'] }}</span>
+                            </x-slot:eyebrow>
+                            <x-slot:title>{{ $a['name'] }}</x-slot:title>
+                            <x-slot:subtitle>{{ $a['position'] }}{{ !empty($a['team']) && $a['team'] !== '-' ? ' · '.$a['team'] : '' }}</x-slot:subtitle>
+                            <x-slot:badge>
+                                <span class="kd-flag" style="color:{{ $tones['red'] }};background:{{ $bgs['red'] }};">Warning</span>
+                            </x-slot:badge>
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Total Alpa</span>
+                                    <span class="mcard-stat-v" style="color:#ef4444;">{{ $a['count'] }} day(s)</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Atasan</span>
+                                    <span class="mcard-stat-v">{{ $a['supervisor'] ?? '-' }}</span>
+                                </div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv"><span class="mcard-k">Division</span><span class="mcard-v">{{ $a['division'] }}</span></div>
+                                <div class="mcard-kv"><span class="mcard-k">Team</span><span class="mcard-v">{{ $a['team'] ?: '-' }}</span></div>
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Tanggal Alpa</span>
+                                    <span class="mcard-v">
+                                        @foreach($a['dates'] as $dt)
+                                            <span class="kd-date-tag" style="border-color:#ef4444;color:#ef4444;">{{ \Carbon\Carbon::parse($dt)->format('d M') }}</span>
+                                        @endforeach
+                                    </span>
+                                </div>
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Catatan</span>
+                                    <span class="mcard-v">{{ !empty($a['notes']) ? implode(', ', $a['notes']) : 'No explanation provided' }}</span>
+                                </div>
+                            </div>
+                            @if($canManage)
+                                <x-slot:actions>
+                                    <button type="button" wire:click="openRecordModal('{{ $a['nik'] }}', 'sakit')" class="kd-act-btn">Clarify Status</button>
+                                </x-slot:actions>
+                            @endif
+                        </x-mobile.card>
+                    @endforeach
+                </div>
+
+                <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                    Total {{ number_format($pagedAlpa->total()) }} data
+                </div>
+            @endif
         </section>
 
     {{-- TAB 5: RESIGNED STAFF --}}
@@ -1022,10 +1457,10 @@
                     </button>
                 @endif
             </h2>
-            <div class="kd-wrap">
-                @if($resignList->isEmpty())
-                    <div class="kd-empty">No resigned staff records found.</div>
-                @else
+            @if($resignList->isEmpty())
+                <div class="kd-empty">No resigned staff records found.</div>
+            @else
+                <div class="kd-wrap mcard-desktop-table">
                     <table class="kd-table">
                         <thead>
                             <tr>
@@ -1076,12 +1511,46 @@
                             @endforeach
                         </tbody>
                     </table>
+                </div>
 
-                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                        Total {{ number_format($pagedResign->total()) }} data
-                    </div>
-                @endif
-            </div>
+                <div class="mcard-mobile-list" aria-label="Kartu daftar karyawan resign">
+                    @foreach($pagedResign as $r)
+                        <x-mobile.card wire:key="mcard-resign-{{ $r['id'] }}" :tone="$r['is_period_resign'] ? 'danger' : null">
+                            <x-slot:eyebrow>
+                                <code>{{ $r['nik'] }}</code>
+                                <span class="mcard-chip">{{ $r['station'] }}</span>
+                                <span>{{ $r['division'] ?? $r['department'] }}</span>
+                            </x-slot:eyebrow>
+                            <x-slot:title>{{ $r['name'] }}</x-slot:title>
+                            <x-slot:subtitle>{{ $r['job_title'] }}</x-slot:subtitle>
+                            @if($r['is_period_resign'])
+                                <x-slot:badge>
+                                    <span class="kd-flag" style="color:{{ $tones['red'] }};background:{{ $bgs['red'] }};">In Period</span>
+                                </x-slot:badge>
+                            @endif
+                            <x-slot:summary>
+                                <div class="mcard-stat"><span class="mcard-stat-k">Resign</span><span class="mcard-stat-v">{{ $r['resign_date'] ?? '–' }}</span></div>
+                                <div class="mcard-stat"><span class="mcard-stat-k">Tenure</span><span class="mcard-stat-v">{{ $r['tenure'] }}</span></div>
+                                <div class="mcard-stat"><span class="mcard-stat-k">Join</span><span class="mcard-stat-v">{{ $r['join_date'] ?? '–' }}</span></div>
+                            </x-slot:summary>
+                            <div class="mcard-dl">
+                                <div class="mcard-kv mcard-dl-full"><span class="mcard-k">Alasan</span><span class="mcard-v">{{ $r['resign_reason'] ?: '–' }}</span></div>
+                                <div class="mcard-kv mcard-dl-full"><span class="mcard-k">Catatan</span><span class="mcard-v">{{ $r['notes'] ?: '–' }}</span></div>
+                            </div>
+                            @if($canManage)
+                                <x-slot:actions>
+                                    <button type="button" wire:click="openResignModal({{ $r['id'] }})" class="kd-act-btn">Edit</button>
+                                    <button type="button" wire:click="revertResign({{ $r['id'] }})" wire:confirm="Restore this employee status back to Active?" class="kd-act-btn" style="color:#34d399;">Reactivate</button>
+                                </x-slot:actions>
+                            @endif
+                        </x-mobile.card>
+                    @endforeach
+                </div>
+
+                <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
+                    Total {{ number_format($pagedResign->total()) }} data
+                </div>
+            @endif
         </section>
     @endif
 

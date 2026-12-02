@@ -90,7 +90,7 @@
                 <strong>Staff on Approved SPD ({{ $date }} · {{ count($activeTodaySpd) }})</strong>
                 <button type="button" wire:click="setTab('requests')" class="wf-btn wf-btn-xs">View Request Queue &rarr;</button>
             </div>
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table">
                     <thead>
                         <tr><th>REQUEST NO</th><th>ID</th><th>NAME</th><th>DIVISION</th><th>STATION</th><th>TEAM</th><th>PERIOD</th><th>DESTINATION / PURPOSE</th><th>APPROVED BY</th><th style="text-align:right;">ACTION</th></tr>
@@ -129,6 +129,56 @@
                     </tbody>
                 </table>
             </div>
+
+            {{-- Mobile Expandable Card Grid: Active SPD Today --}}
+            <div class="mcard-mobile-list" aria-label="Kartu SPD aktif hari ini">
+                @forelse($activeTodaySpd as $spd)
+                    @php
+                        $spdNikKey = strtoupper(trim((string) $spd->employee_nik));
+                        $spdDiv = $spd->employee?->division?->name ?? ($activeSpdDivMap[$spdNikKey] ?? '-');
+                    @endphp
+                    <x-mobile.card wire:key="mcard-spdtoday-{{ $spd->id }}" tone="ok">
+                        <x-slot:eyebrow>
+                            <code>{{ $spd->request_no }}</code>
+                            <span class="mcard-chip">{{ $spd->station ?: '-' }}</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $spd->employee_name }}</x-slot:title>
+                        <x-slot:subtitle>{{ $spd->title }} · {{ $spd->origin_station ? $spd->origin_station.' → ' : '' }}{{ $spd->location ?: '-' }}</x-slot:subtitle>
+                        <x-slot:badge>
+                            <span class="wf-badge wf-badge-spd">SPD Aktif</span>
+                        </x-slot:badge>
+                        <x-slot:summary>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Periode</span>
+                                <span class="mcard-stat-v">{{ $spd->start_date->format('d M') }} – {{ $spd->end_date->format('d M Y') }}</span>
+                            </div>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Divisi / Tim</span>
+                                <span class="mcard-stat-v">{{ $spdDiv }} · {{ $spd->team ?: '-' }}</span>
+                            </div>
+                        </x-slot:summary>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv">
+                                <span class="mcard-k">ID Karyawan</span>
+                                <span class="mcard-v"><code>{{ $spd->employee_nik ?: '-' }}</code></span>
+                            </div>
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Kategori / Transport</span>
+                                <span class="mcard-v">{{ $spd->category ?: '-' }}@if($spd->transport_mode) · {{ $spd->transport_mode }}@endif</span>
+                            </div>
+                            <div class="mcard-kv mcard-dl-full">
+                                <span class="mcard-k">Approved By</span>
+                                <span class="mcard-v">{{ $spd->approver?->name ?? '-' }}</span>
+                            </div>
+                        </div>
+                        <x-slot:actions>
+                            <a href="{{ route('modules.spd.slip', $spd->id) }}" target="_blank" rel="noopener" class="wf-btn wf-btn-xs wf-btn-primary">Cetak Slip SPD</a>
+                        </x-slot:actions>
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">Tidak ada personel SPD aktif pada {{ $date }}.</div>
+                @endforelse
+            </div>
         </div>
 
         {{-- Leave, Sick Leave & Unrecorded Staff Alerts on Dashboard --}}
@@ -150,31 +200,50 @@
             'canApprove' => $canApprove,
         ])
     @else
-        <div class="mod-card mod-card-accent-blue">
-            <div class="mod-toolbar" style="flex-wrap:wrap;gap:.5rem;">
-                <strong>Roster Entries Synced as SPD ({{ $month }})</strong>
-                <div class="wf-group" style="flex-wrap:wrap;gap:.45rem;">
-                    <input type="search" wire:model.live.debounce.250ms="logSearch" class="cbm-form-input" style="min-width:13rem;width:auto;" placeholder="Find by ID, Name, Team, Notes..." aria-label="Search synced SPD roster">
-                    <select wire:model.live="logDivisionFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter Division">
-                        <option value="">All Divisions</option>
-                        @foreach($divisions as $d)
-                            <option value="{{ $d->id }}">{{ $d->name }}</option>
-                        @endforeach
-                    </select>
-                    <select wire:model.live="logTeamFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter Team">
-                        <option value="">All Teams</option>
-                        @foreach($teamOptions as $tm)
-                            <option value="{{ $tm }}">{{ $tm }}</option>
-                        @endforeach
-                    </select>
-                    @if($logSearch !== '' || $logDivisionFilter !== '' || $logTeamFilter !== '')
-                        <button type="button" wire:click="resetLogFilters" class="wf-btn wf-btn-xs">✕ Reset Filters</button>
+        @php
+            $spdLogFilterCount = collect([$logDivisionFilter !== '', $logTeamFilter !== ''])->filter()->count();
+            $spdLogHasAnyFilter = $logSearch !== '' || $spdLogFilterCount > 0;
+        @endphp
+        <div class="mod-card mod-card-accent-blue mcard-host" x-data="{ filterSheetOpen: false }" @keydown.escape.window="filterSheetOpen = false">
+            <div class="mod-toolbar mcard-toolbar-wrap" style="flex-wrap:wrap;gap:.5rem;">
+                <strong style="padding:.25rem .25rem 0;">Roster Entries Synced as SPD ({{ $month }})</strong>
+                <div class="wf-group mcard-filters-wrap" style="flex-wrap:wrap;gap:.45rem;">
+                    <div class="mcard-search-row">
+                        <input type="search" wire:model.live.debounce.250ms="logSearch" class="cbm-form-input" style="min-width:13rem;width:auto;" placeholder="Cari ID, Nama, Tim, Catatan..." aria-label="Search synced SPD roster">
+                        <x-mobile.filter-trigger :count="$spdLogFilterCount" />
+                    </div>
+
+                    <x-mobile.filter-sheet title="Filter Roster Log SPD" :count="$spdLogFilterCount" reset-action="resetLogFilters" :has-reset="$spdLogHasAnyFilter">
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Divisi</span>
+                            <select wire:model.live="logDivisionFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter Division">
+                                <option value="">All Divisions</option>
+                                @foreach($divisions as $d)
+                                    <option value="{{ $d->id }}">{{ $d->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Tim</span>
+                            <select wire:model.live="logTeamFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter Team">
+                                <option value="">All Teams</option>
+                                @foreach($teamOptions as $tm)
+                                    <option value="{{ $tm }}">{{ $tm }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </x-mobile.filter-sheet>
+
+                    @if($spdLogHasAnyFilter)
+                        <button type="button" wire:click="resetLogFilters" class="wf-btn wf-btn-xs mcard-desktop-reset">✕ Reset Filters</button>
                     @endif
-                    <button type="button" wire:click="exportSpdExcel" class="wf-btn wf-btn-xs">Export Excel</button>
-                    <a href="{{ route('modules.roster', ['m' => $month]) }}" wire:navigate class="wf-btn wf-btn-xs">Open Monthly Matrix</a>
+                    <div class="mcard-meta-row" style="display:inline-flex;gap:.4rem;align-items:center;">
+                        <button type="button" wire:click="exportSpdExcel" class="wf-btn wf-btn-xs">Export Excel</button>
+                        <a href="{{ route('modules.roster', ['m' => $month]) }}" wire:navigate class="wf-btn wf-btn-xs">Open Monthly Matrix</a>
+                    </div>
                 </div>
             </div>
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table">
                     <thead>
                         <tr><th>DATE</th><th>ID</th><th>NAME</th><th>DIVISION</th><th>STATION</th><th>POSITION</th><th>TEAM</th><th>ROSTER CODE</th><th>NOTES</th></tr>
@@ -201,6 +270,44 @@
                         @endforelse
                     </tbody>
                 </table>
+            </div>
+
+            {{-- Mobile Expandable Card Grid: Synced SPD Roster Log --}}
+            <div class="mcard-mobile-list" aria-label="Kartu log roster SPD">
+                @forelse($rosterLog as $idx => $re)
+                    @php
+                        $logNikKey = strtoupper(trim((string) $re->employee_id));
+                        $logProfile = $rosterLogProfiles[$logNikKey] ?? null;
+                    @endphp
+                    <x-mobile.card wire:key="mcard-spdlog-{{ $re->id ?? $idx }}" tone="info">
+                        <x-slot:eyebrow>
+                            <code>{{ $re->employee_id ?: '-' }}</code>
+                            <span class="mcard-chip">{{ $re->station ?: '-' }}</span>
+                            <span>{{ $re->work_date->format('d M Y') }}</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $re->employee_name }}</x-slot:title>
+                        <x-slot:subtitle>{{ $logProfile['division'] ?? '-' }} · {{ $re->position ?: ($logProfile['position'] ?? '-') }}</x-slot:subtitle>
+                        <x-slot:badge>
+                            <span class="wf-badge wf-badge-spd">{{ $re->shift_code }}</span>
+                        </x-slot:badge>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Tim</span>
+                                <span class="mcard-v">{{ $re->team ?: '-' }}</span>
+                            </div>
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Tanggal</span>
+                                <span class="mcard-v">{{ $re->work_date->format('Y-m-d') }}</span>
+                            </div>
+                            <div class="mcard-kv mcard-dl-full">
+                                <span class="mcard-k">Catatan</span>
+                                <span class="mcard-v">{{ $re->notes ?: '-' }}</span>
+                            </div>
+                        </div>
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">Belum ada entri roster SPD pada bulan {{ $month }}.</div>
+                @endforelse
             </div>
             @if($rosterLog instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator)
                 <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">

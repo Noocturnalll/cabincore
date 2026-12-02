@@ -47,7 +47,7 @@
     .kd-nav button { width: 2.25rem; height: 2.25rem; border-radius: .65rem; border: 1px solid var(--cbm-input-border); background: var(--cbm-input-bg); color: var(--cbm-text); font-size: 1.1rem; cursor: pointer; }
     .kd-nav button:active { transform: scale(.94); }
     .kd-label { font-weight: 700; color: var(--cbm-text); min-width: 8.5rem; text-align: center; }
-    .kd select, .kd input[type=date] { background: var(--cbm-input-bg); color: var(--cbm-text); border: 1px solid var(--cbm-input-border); border-radius: .65rem; padding: .45rem .65rem; font-size: .85rem; }
+    .kd select, .kd input[type=date], .kd input[type=search] { background: var(--cbm-input-bg); color: var(--cbm-text); border: 1px solid var(--cbm-input-border); border-radius: .65rem; padding: .45rem .65rem; font-size: .85rem; }
     .kd-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: .75rem; margin-bottom: 1rem; }
     .kd-card { position: relative; padding: 1rem 1.15rem; border-radius: 1.125rem; background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); box-shadow: var(--cbm-card-shadow); overflow: hidden; }
     .kd-card::before { display: none; }

@@ -239,102 +239,141 @@
     </div>
 
     {{-- Main Data Table Card --}}
-    <div class="mod-card mod-card-accent-blue">
-        <div class="mod-toolbar" style="flex-wrap:wrap;gap:.65rem;">
-            <div class="mod-filters" style="flex-wrap:wrap;gap:.45rem;flex:1 1 58%;">
-                <div class="mod-field mod-field-search" style="min-width:15rem;flex:1 1 auto;">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
-                    <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Find by ID, Name, Job Title, Station, ID Card, PAS..." aria-label="Search employee">
-                </div>
-
-                <div class="cbm-select-wrap">
-                    <select wire:model.live="companyFilter" class="cbm-form-select" aria-label="Filter company">
-                        <option value="">All Companies</option>
-                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('hr_entity', ['BAT' => 'BAT', 'AAS' => 'AAS']) as $entCode => $entLabel)
-                            <option value="{{ $entCode }}">{{ $entCode }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                @if($seesAll || count($divisions) > 1)
-                    <div class="cbm-select-wrap">
-                        <select wire:model.live="divisionFilter" class="cbm-form-select" aria-label="Filter division">
-                            <option value="">All Divisions</option>
-                            @foreach($divisions as $d)
-                                @if(($tabCounts[$d->id] ?? 0) > 0 || (string) $divisionFilter === (string) $d->id)
-                                    <option value="{{ $d->id }}">{{ $d->name }}</option>
-                                @endif
-                            @endforeach
-                        </select>
+    @php
+        $empFilterCount = collect([
+            $companyFilter !== '',
+            $divisionFilter !== '',
+            $stationFilter !== '',
+            $expiryFilter !== '',
+            $tierFilter !== '',
+            $statusFilter !== '',
+            $sortBy !== 'attention',
+            $quickWindowFilter !== '',
+        ])->filter()->count();
+        $empHasAnyFilter = (bool) ($search || $empFilterCount > 0);
+    @endphp
+    <div class="mod-card mod-card-accent-blue mcard-host" x-data="{ filterSheetOpen: false }" @keydown.escape.window="filterSheetOpen = false">
+        <div class="mod-toolbar mcard-toolbar-wrap" style="flex-wrap:wrap;gap:.65rem;">
+            <div class="mod-filters mcard-filters-wrap" style="flex-wrap:wrap;gap:.45rem;flex:1 1 58%;">
+                <div class="mcard-search-row">
+                    <div class="mod-field mod-field-search" style="min-width:15rem;flex:1 1 auto;">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
+                        <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Cari ID, Nama, Jabatan, Station, ID Card, PAS..." aria-label="Search employee">
                     </div>
-                @endif
-
-                <div class="cbm-select-wrap">
-                    <select wire:model.live="stationFilter" class="cbm-form-select" aria-label="Filter station">
-                        <option value="">All Stations</option>
-                        @foreach($stations as $stn)
-                            <option value="{{ $stn }}">{{ $stn }}</option>
-                        @endforeach
-                    </select>
+                    <x-mobile.filter-trigger :count="$empFilterCount" />
                 </div>
 
-                <div class="cbm-select-wrap">
-                    <select wire:model.live="expiryFilter" class="cbm-form-select" aria-label="Filter domain">
-                        <option value="">Semua Dokumen</option>
-                        <option value="any">Segera Habis / Expired (Terdekat)</option>
-                        <option value="pas">Airport Pass (Terdekat)</option>
-                        <option value="contract">Contract (Terdekat)</option>
-                        <option value="id_card">ID Card (Terdekat)</option>
-                        <option value="id_card_missing">ID Card (Belum Diisi)</option>
-                        <option value="assessment">Assessment (Terdekat)</option>
-                        <option value="passport">Passport (Terdekat)</option>
-                    </select>
-                </div>
+                <x-mobile.filter-sheet title="Filter Database Karyawan" :count="$empFilterCount" reset-action="resetFilters" :has-reset="$empHasAnyFilter">
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">Perusahaan / Entity</span>
+                        <div class="cbm-select-wrap">
+                            <select wire:model.live="companyFilter" class="cbm-form-select" aria-label="Filter company">
+                                <option value="">All Companies</option>
+                                @foreach(app(\App\Services\Master\MasterSettings::class)->options('hr_entity', ['BAT' => 'BAT', 'AAS' => 'AAS']) as $entCode => $entLabel)
+                                    <option value="{{ $entCode }}">{{ $entCode }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
 
-                <div class="cbm-select-wrap">
-                    <select wire:model.live="tierFilter" class="cbm-form-select" aria-label="Filter attention tier">
-                        <option value="">Semua Status</option>
-                        <option value="urgent">Segera Habis &amp; Expired</option>
-                        <option value="expired">Expired</option>
-                        <option value="critical">&le; 1 Bulan</option>
-                        <option value="attention">1–2 Bulan</option>
-                        <option value="early_notice">2–3 Bulan</option>
-                        <option value="missing">Belum Diisi</option>
-                    </select>
-                </div>
+                    @if($seesAll || count($divisions) > 1)
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Divisi</span>
+                            <div class="cbm-select-wrap">
+                                <select wire:model.live="divisionFilter" class="cbm-form-select" aria-label="Filter division">
+                                    <option value="">All Divisions</option>
+                                    @foreach($divisions as $d)
+                                        @if(($tabCounts[$d->id] ?? 0) > 0 || (string) $divisionFilter === (string) $d->id)
+                                            <option value="{{ $d->id }}">{{ $d->name }}</option>
+                                        @endif
+                                    @endforeach
+                                </select>
+                            </div>
+                        </div>
+                    @endif
 
-                <div class="cbm-select-wrap">
-                    <select wire:model.live="statusFilter" class="cbm-form-select" aria-label="Filter employment status">
-                        <option value="">All Statuses</option>
-                        <option value="Aktif">Active</option>
-                        <option value="Cuti">On Leave</option>
-                        <option value="Nonaktif">Inactive</option>
-                        <option value="Resign">Resigned</option>
-                    </select>
-                </div>
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">Station (STA)</span>
+                        <div class="cbm-select-wrap">
+                            <select wire:model.live="stationFilter" class="cbm-form-select" aria-label="Filter station">
+                                <option value="">All Stations</option>
+                                @foreach($stations as $stn)
+                                    <option value="{{ $stn }}">{{ $stn }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
 
-                <div class="cbm-select-wrap">
-                    <select wire:model.live="sortBy" class="cbm-form-select" aria-label="Sort personnel">
-                        <option value="attention">Sort: Prioritas</option>
-                        <option value="pas">Sort: Airport Pass (Terdekat)</option>
-                        <option value="contract">Sort: Contract (Terdekat)</option>
-                        <option value="id_card">Sort: ID Card (Terdekat)</option>
-                        <option value="passport">Sort: Passport (Terdekat)</option>
-                        <option value="assessment">Sort: Assessment (Terdekat)</option>
-                        <option value="name">Sort: Nama (A–Z)</option>
-                        <option value="nik">Sort: ID</option>
-                        <option value="station">Sort: Station</option>
-                    </select>
-                </div>
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">Dokumen / Masa Berlaku</span>
+                        <div class="cbm-select-wrap">
+                            <select wire:model.live="expiryFilter" class="cbm-form-select" aria-label="Filter domain">
+                                <option value="">Semua Dokumen</option>
+                                <option value="any">Segera Habis / Expired (Terdekat)</option>
+                                <option value="pas">Airport Pass (Terdekat)</option>
+                                <option value="contract">Contract (Terdekat)</option>
+                                <option value="id_card">ID Card (Terdekat)</option>
+                                <option value="id_card_missing">ID Card (Belum Diisi)</option>
+                                <option value="assessment">Assessment (Terdekat)</option>
+                                <option value="passport">Passport (Terdekat)</option>
+                            </select>
+                        </div>
+                    </div>
 
-                @if($search || $companyFilter || $divisionFilter || $stationFilter || $expiryFilter || $tierFilter || $statusFilter || $sortBy !== 'attention' || $quickWindowFilter !== '')
-                    <button type="button" wire:click="resetFilters" class="wf-btn wf-btn-xs">
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">Urgensi Dokumen</span>
+                        <div class="cbm-select-wrap">
+                            <select wire:model.live="tierFilter" class="cbm-form-select" aria-label="Filter attention tier">
+                                <option value="">Semua Status</option>
+                                <option value="urgent">Segera Habis &amp; Expired</option>
+                                <option value="expired">Expired</option>
+                                <option value="critical">&le; 1 Bulan</option>
+                                <option value="attention">1–2 Bulan</option>
+                                <option value="early_notice">2–3 Bulan</option>
+                                <option value="missing">Belum Diisi</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">Status Karyawan</span>
+                        <div class="cbm-select-wrap">
+                            <select wire:model.live="statusFilter" class="cbm-form-select" aria-label="Filter employment status">
+                                <option value="">All Statuses</option>
+                                <option value="Aktif">Active</option>
+                                <option value="Cuti">On Leave</option>
+                                <option value="Nonaktif">Inactive</option>
+                                <option value="Resign">Resigned</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">Urutkan Berdasarkan</span>
+                        <div class="cbm-select-wrap">
+                            <select wire:model.live="sortBy" class="cbm-form-select" aria-label="Sort personnel">
+                                <option value="attention">Sort: Prioritas</option>
+                                <option value="pas">Sort: Airport Pass (Terdekat)</option>
+                                <option value="contract">Sort: Contract (Terdekat)</option>
+                                <option value="id_card">Sort: ID Card (Terdekat)</option>
+                                <option value="passport">Sort: Passport (Terdekat)</option>
+                                <option value="assessment">Sort: Assessment (Terdekat)</option>
+                                <option value="name">Sort: Nama (A–Z)</option>
+                                <option value="nik">Sort: ID</option>
+                                <option value="station">Sort: Station</option>
+                            </select>
+                        </div>
+                    </div>
+                </x-mobile.filter-sheet>
+
+                @if($empHasAnyFilter)
+                    <button type="button" wire:click="resetFilters" class="wf-btn wf-btn-xs mcard-desktop-reset">
                         Reset Filters
                     </button>
                 @endif
             </div>
 
-            <div class="mod-meta" style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+            <div class="mod-meta mcard-meta-row" style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
                 <a href="{{ route('hr.documents') }}" wire:navigate class="wf-btn wf-btn-xs" title="Kelola ID Card &amp; PAS Bandara">
                     ID &amp; Pas
                 </a>
@@ -450,7 +489,7 @@
                 @endif
             </div>
 
-            <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Quick access expiring items across 5 domains">
+            <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Quick access expiring items across 5 domains">
                 <table class="mod-table mod-table-nosticky emp-table-sticky {{ $canManage ? '' : 'emp-qtable-nochk' }}" style="font-size:.8rem;">
                     <caption class="visually-hidden">Unified 4–2–1 month expiring items across Airport Pass, Contract, ID Card, Training, and Assessment</caption>
                     <thead>
@@ -554,11 +593,90 @@
                 </table>
             </div>
 
+            {{-- Mobile Expandable Card Grid: Quick Expiry --}}
+            <div class="mcard-mobile-list" aria-label="Daftar kartu masa berlaku dokumen">
+                @forelse($quickExpiryItems as $idx => $item)
+                    @php
+                        $qTone = str_contains((string) $item['badge_class'], 'expired') || str_contains((string) $item['badge_class'], 'critical')
+                            ? 'danger'
+                            : (str_contains((string) $item['badge_class'], 'attention') ? 'warn' : 'info');
+                    @endphp
+                    <x-mobile.card wire:key="mcard-qexp-{{ $item['item_key'] }}-{{ $idx }}" :tone="$qTone">
+                        @if($canManage)
+                            <x-slot:leading>
+                                <input type="checkbox" wire:model.live="selectedQuickKeys" value="{{ $item['item_key'] }}" aria-label="Select {{ $item['name'] }} {{ $item['domain_label'] }}">
+                            </x-slot:leading>
+                        @endif
+                        <x-slot:eyebrow>
+                            <code>{{ $item['nik'] }}</code>
+                            <span class="mcard-chip">{{ $item['station'] }}</span>
+                            @if(($item['company'] ?? '-') !== '-')
+                                <span class="cbm-tier-badge {{ $item['company'] === 'AAS' ? 'exp-tier-early' : 'exp-tier-safe' }}" style="font-size:.66rem;padding:.08rem .42rem;">{{ $item['company'] }}</span>
+                            @endif
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $item['name'] }}</x-slot:title>
+                        <x-slot:subtitle>{{ $item['domain_label'] }} · {{ $item['item_title'] }}</x-slot:subtitle>
+                        <x-slot:badge>
+                            <span class="cbm-tier-badge {{ $item['badge_class'] }}">{{ $item['window_label'] }}</span>
+                        </x-slot:badge>
+                        <x-slot:summary>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Expired</span>
+                                <span class="mcard-stat-v">{{ $item['expiry_label'] }}</span>
+                            </div>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Sisa Waktu</span>
+                                <span class="mcard-stat-v">{{ $item['days_text'] }}</span>
+                            </div>
+                        </x-slot:summary>
+
+                        <div class="mcard-dl">
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Divisi</span>
+                                <span class="mcard-v">{{ $item['division_name'] }}</span>
+                            </div>
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Jabatan</span>
+                                <span class="mcard-v">{{ $item['position'] ?: '-' }}</span>
+                            </div>
+                            <div class="mcard-kv mcard-dl-full">
+                                <span class="mcard-k">Detail Dokumen</span>
+                                <span class="mcard-v">{{ $item['item_title'] }}</span>
+                            </div>
+                            @if(!empty($item['in_renewal_process']))
+                                <div class="mcard-kv mcard-dl-full">
+                                    <span class="mcard-k">Status Proses</span>
+                                    <span class="mcard-v"><span class="cbm-tier-badge exp-tier-early">Renewal In Progress</span></span>
+                                </div>
+                            @endif
+                        </div>
+
+                        @if($canManage || ($item['domain_key'] === 'training' && $canRequestTr))
+                            <x-slot:actions>
+                                @if($canManage)
+                                    <button type="button" wire:click="quickExtendItem({{ $item['employee_id'] }}, '{{ $item['domain_key'] }}', 12, {{ $item['training_record_id'] ?? 'null' }})" class="wf-btn wf-btn-xs" style="color:#33A4FA;border-color:rgba(51,164,250,.35);">+1 Yr</button>
+                                    <button type="button" wire:click="toggleRenewalInProgress({{ $item['employee_id'] }}, '{{ $item['domain_key'] }}', {{ $item['training_record_id'] ?? 'null' }})" class="wf-btn wf-btn-xs">Renewal</button>
+                                    <button type="button" wire:click="edit({{ $item['employee_id'] }}, '{{ $item['modal_tab'] }}')" class="wf-btn wf-btn-xs wf-btn-primary">Update</button>
+                                @endif
+                                @if($item['domain_key'] === 'training' && $canRequestTr)
+                                    <button type="button" wire:click="openQuickTrModal('{{ $item['nik'] }}', {{ $item['training_course_id'] ?? 'null' }})" class="wf-btn wf-btn-xs">+ TR</button>
+                                @endif
+                            </x-slot:actions>
+                        @endif
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">
+                        <div class="mod-empty-title">Tidak ada dokumen mendekati masa berlaku</div>
+                        <div class="mod-empty-sub">Semua data Airport Pass, Contract, ID Card, Training, dan Assessment aman untuk filter saat ini.</div>
+                    </div>
+                @endforelse
+            </div>
+
             <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
                 Total {{ number_format($quickExpiryItems->total()) }} item akan habis masa berlaku
             </div>
         @else
-        <div class="mod-table-wrap cbm-table-scroll" tabindex="0" role="region" aria-label="Employee expiry monitoring table">
+        <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Employee expiry monitoring table">
             <table class="mod-table mod-table-nosticky emp-table-sticky" style="font-size:.8rem;">
                 <caption class="visually-hidden">Master personnel registry covering Airport Pass, Contract, ID Card, and Assessment expiry tiers</caption>
                 <thead>
@@ -780,6 +898,173 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+
+        {{-- Mobile Expandable Card Grid: Employee Database --}}
+        <div class="mcard-mobile-list" aria-label="Daftar kartu karyawan">
+            @forelse($employees as $e)
+                @php
+                    $m = $metaById[$e->id];
+                    $pas = $m['pas'];
+                    $pasMeta = $m['pas_meta'];
+                    $conMeta = $m['contract_meta'];
+                    $idMeta = $m['id_card_meta'];
+                    $asm = $m['asm'] ?? null;
+                    $asmDue = $m['asm_due'] ?? null;
+                    $ov = $m['overall'];
+                    $ovMeta = $ov['meta'];
+                    $empComp = $e->resolvedCompany();
+                    $empTone = $ovMeta['key'] === 'expired'
+                        ? 'danger'
+                        : (in_array($ovMeta['key'], ['critical', 'attention'], true) ? 'warn' : 'ok');
+                @endphp
+                <x-mobile.card wire:key="mcard-emp-{{ $e->id }}" :tone="$empTone">
+                    <x-slot:eyebrow>
+                        <code>{{ $e->nik }}</code>
+                        <span class="mcard-chip">{{ $e->station ?: '-' }}</span>
+                        @if($empComp)
+                            <span class="cbm-tier-badge {{ $empComp === 'AAS' ? 'exp-tier-early' : 'exp-tier-safe' }}" style="font-size:.66rem;padding:.08rem .42rem;">{{ $empComp }}</span>
+                        @endif
+                        @if($e->status === 'Resign' || $e->resign_date)
+                            <span class="cbm-tier-badge exp-tier-expired" style="font-size:.64rem;padding:1px 6px;">Resigned</span>
+                        @elseif($e->isSeparated())
+                            <span class="cbm-tier-badge exp-tier-missing" style="font-size:.64rem;padding:1px 6px;">Inactive</span>
+                        @endif
+                    </x-slot:eyebrow>
+                    <x-slot:title>{{ $e->name }}</x-slot:title>
+                    <x-slot:subtitle>{{ $e->division?->name ?? 'Unassigned' }} · {{ $e->job_title ?? $e->position?->name ?? '-' }}</x-slot:subtitle>
+                    <x-slot:badge>
+                        @if($ovMeta['key'] === 'expired')
+                            <span class="cbm-tier-badge exp-tier-expired">Expired</span>
+                        @elseif(in_array($ovMeta['key'], ['critical', 'attention']))
+                            <span class="cbm-tier-badge exp-tier-attention">Akan Expire</span>
+                        @else
+                            <span class="cbm-tier-badge exp-tier-safe">Aman</span>
+                        @endif
+                    </x-slot:badge>
+                    <x-slot:summary>
+                        <div class="mcard-stat">
+                            <span class="mcard-stat-k">Airport Pass</span>
+                            <span class="mcard-stat-v">{{ $pas && $pas->due_date ? $pas->due_date->format('d M Y') : '-' }}</span>
+                        </div>
+                        <div class="mcard-stat">
+                            <span class="mcard-stat-k">Contract</span>
+                            <span class="mcard-stat-v">
+                                @if($e->contract_type === 'PKWTT')
+                                    Permanent
+                                @elseif($e->contract_end)
+                                    {{ $e->contract_end->format('d M Y') }}
+                                @else
+                                    -
+                                @endif
+                            </span>
+                        </div>
+                        <div class="mcard-stat">
+                            <span class="mcard-stat-k">ID Card</span>
+                            <span class="mcard-stat-v">{{ $e->id_card_expiry ? $e->id_card_expiry->format('d M Y') : '-' }}</span>
+                        </div>
+                    </x-slot:summary>
+
+                    <div class="mcard-dl">
+                        <div class="mcard-kv">
+                            <span class="mcard-k">Divisi</span>
+                            <span class="mcard-v">{{ $e->division?->name ?? 'Unassigned' }}</span>
+                        </div>
+                        <div class="mcard-kv">
+                            <span class="mcard-k">Jabatan</span>
+                            <span class="mcard-v">{{ $e->job_title ?? $e->position?->name ?? '-' }}</span>
+                        </div>
+                        <div class="mcard-kv">
+                            <span class="mcard-k">Airport Pass</span>
+                            <span class="mcard-v">
+                                @if($pas && $pas->due_date)
+                                    {{ $pas->due_date->format('d M Y') }}
+                                    @if(!empty($pasMeta['days_text']))
+                                        <span class="emp-muted">({{ $pasMeta['days_text'] }})</span>
+                                    @endif
+                                    @if(!empty($pas->data['codes']))
+                                        <div class="emp-muted">Area: {{ $pas->data['codes'] }}</div>
+                                    @endif
+                                @else
+                                    -
+                                @endif
+                            </span>
+                        </div>
+                        <div class="mcard-kv">
+                            <span class="mcard-k">Contract</span>
+                            <span class="mcard-v">
+                                @if($e->contract_type === 'PKWTT')
+                                    Permanent (PKWTT)
+                                @elseif($e->contract_end)
+                                    {{ $e->contract_end->format('d M Y') }}
+                                    @if(!empty($conMeta['days_text']))
+                                        <span class="emp-muted">({{ $conMeta['days_text'] }})</span>
+                                    @endif
+                                @else
+                                    -
+                                @endif
+                            </span>
+                        </div>
+                        <div class="mcard-kv">
+                            <span class="mcard-k">ID Card</span>
+                            <span class="mcard-v">
+                                @if($e->id_card_expiry)
+                                    {{ $e->id_card_expiry->format('d M Y') }}
+                                    @if(!empty($idMeta['days_text']))
+                                        <span class="emp-muted">({{ $idMeta['days_text'] }})</span>
+                                    @endif
+                                    @if($e->id_card_no)
+                                        <div class="emp-muted">No: {{ $e->id_card_no }}</div>
+                                    @endif
+                                @else
+                                    -
+                                @endif
+                            </span>
+                        </div>
+                        <div class="mcard-kv">
+                            <span class="mcard-k">Passport</span>
+                            <span class="mcard-v">
+                                @if($e->passport_expiry)
+                                    {{ $e->passport_expiry->format('d M Y') }}
+                                    @if($e->passport_no)
+                                        <div class="emp-muted">No: {{ $e->passport_no }}</div>
+                                    @endif
+                                @else
+                                    -
+                                @endif
+                            </span>
+                        </div>
+                        <div class="mcard-kv mcard-dl-full">
+                            <span class="mcard-k">Assessment</span>
+                            <span class="mcard-v">
+                                @if($asmDue)
+                                    {{ $asmDue->format('d M Y') }}@if(!empty($asm->data['grade'])) · Grade {{ $asm->data['grade'] }}@endif
+                                @elseif($asm)
+                                    Grade {{ $asm->data['grade'] ?? '-' }}
+                                @else
+                                    -
+                                @endif
+                            </span>
+                        </div>
+                    </div>
+
+                    @if($canManage)
+                        <x-slot:actions>
+                            <button type="button" wire:click="edit({{ $e->id }})" class="wf-btn wf-btn-xs wf-btn-primary">Edit Karyawan</button>
+                            <button type="button" wire:click="delete({{ $e->id }})" wire:confirm="Delete employee {{ $e->name }}?" class="wf-btn wf-btn-xs wf-btn-danger">Hapus</button>
+                        </x-slot:actions>
+                    @endif
+                </x-mobile.card>
+            @empty
+                <div class="mcard-empty">
+                    <div class="mod-empty-title">
+                        {{ $empHasAnyFilter ? 'Tidak ada karyawan yang sesuai filter' : 'Belum ada data karyawan' }}
+                    </div>
+                    <div class="mod-empty-sub">
+                        {{ $canManage ? 'Klik "Add Employee" atau "Import Excel" untuk mulai.' : 'Data akan tampil setelah ditambahkan oleh HR Admin.' }}
+                    </div>
+                </div>
+            @endforelse
         </div>
 
         <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">

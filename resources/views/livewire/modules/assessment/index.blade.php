@@ -91,7 +91,7 @@
                 <strong>Approved Assessment Sessions Today ({{ $date }} · {{ count($activeTodayAsm) }})</strong>
                 <button type="button" wire:click="setTab('requests')" class="wf-btn wf-btn-xs">View All Schedules &rarr;</button>
             </div>
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table">
                     <thead>
                         <tr><th>REQUEST NO</th><th>ID</th><th>NAME</th><th>DIVISION</th><th>STATION</th><th>TEAM</th><th>PERIOD</th><th>ASSESSMENT TITLE</th><th>APPROVED BY</th>@if($canManageAnyScore)<th style="text-align:right;">ACTION</th>@endif</tr>
@@ -133,6 +133,60 @@
                     </tbody>
                 </table>
             </div>
+
+            {{-- Mobile Expandable Card Grid: Approved Assessment Today --}}
+            <div class="mcard-mobile-list" aria-label="Kartu jadwal assessment hari ini">
+                @forelse($activeTodayAsm as $asm)
+                    @php
+                        $asmNikKey = strtoupper(trim((string) $asm->employee_nik));
+                        $asmDiv = $asm->employee?->division?->name ?? ($activeAsmDivMap[$asmNikKey] ?? '-');
+                    @endphp
+                    <x-mobile.card wire:key="mcard-asmtoday-{{ $asm->id }}" :tone="$asm->isCompleted() ? 'ok' : 'warn'">
+                        <x-slot:eyebrow>
+                            <code>{{ $asm->request_no }}</code>
+                            <span class="mcard-chip">{{ $asm->station ?: '-' }}</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $asm->employee_name }}</x-slot:title>
+                        <x-slot:subtitle>{{ $asm->title }} · {{ $asm->category ?: '-' }}</x-slot:subtitle>
+                        <x-slot:badge>
+                            <span class="wf-badge {{ $asm->isCompleted() ? 'wf-badge-approved' : 'wf-badge-asm' }}">
+                                {{ $asm->isCompleted() ? 'Completed' : 'ASM Aktif' }}
+                            </span>
+                        </x-slot:badge>
+                        <x-slot:summary>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Periode</span>
+                                <span class="mcard-stat-v">{{ $asm->start_date->format('d M') }} – {{ $asm->end_date->format('d M Y') }}</span>
+                            </div>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Divisi / Tim</span>
+                                <span class="mcard-stat-v">{{ $asmDiv }} · {{ $asm->team ?: '-' }}</span>
+                            </div>
+                        </x-slot:summary>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv">
+                                <span class="mcard-k">ID Karyawan</span>
+                                <span class="mcard-v"><code>{{ $asm->employee_nik ?: '-' }}</code></span>
+                            </div>
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Lokasi</span>
+                                <span class="mcard-v">{{ $asm->location ?: '-' }}</span>
+                            </div>
+                            <div class="mcard-kv mcard-dl-full">
+                                <span class="mcard-k">Approved By</span>
+                                <span class="mcard-v">{{ $asm->approver?->name ?? '-' }}</span>
+                            </div>
+                        </div>
+                        @if($canManageAnyScore && ! $asm->isCompleted())
+                            <x-slot:actions>
+                                <button type="button" wire:click="openCompleteToScoreModal({{ $asm->id }})" class="wf-btn wf-btn-xs wf-btn-primary">Complete &amp; Score</button>
+                            </x-slot:actions>
+                        @endif
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">Tidak ada jadwal assessment aktif pada {{ $date }}.</div>
+                @endforelse
+            </div>
         </div>
 
         @include('livewire.modules.workforce.partials.notifications-leave-panel', [
@@ -155,28 +209,46 @@
         ])
     @else
         {{-- Sub-modules: Internal Assessment or HC Assessment Scores (reusing existing RegistryRecord data) --}}
-        <div class="wf-toolbar">
-            <div class="wf-group">
-                <input type="search" wire:model.live.debounce.250ms="scoreSearch" class="cbm-form-input" style="min-width:14rem;width:auto;" placeholder="Find by ID, Name, Period, Assessor...">
-                @if($seesAllDivs)
-                    <select wire:model.live="scoreDivisionFilter" class="cbm-form-select" style="width:auto;">
-                        <option value="">All Divisions</option>
-                        @foreach($divisions as $d)
-                            <option value="{{ $d->id }}">{{ $d->name }}</option>
-                        @endforeach
-                    </select>
-                @endif
-                <select wire:model.live="scoreStationFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter Score Station">
-                    <option value="">All Stations</option>
-                    @foreach($stationOptions as $sta)
-                        <option value="{{ $sta }}">{{ $sta }}</option>
-                    @endforeach
-                </select>
-                @if($scoreSearch !== '' || $scoreDivisionFilter !== '' || $scoreStationFilter !== '')
-                    <button type="button" wire:click="resetScoreFilters" class="wf-btn wf-btn-xs">Reset Filters</button>
+        @php
+            $asmScoreFilterCount = collect([$scoreDivisionFilter !== '', $scoreStationFilter !== ''])->filter()->count();
+            $asmScoreHasAnyFilter = $scoreSearch !== '' || $asmScoreFilterCount > 0;
+        @endphp
+        <div class="wf-wrap mcard-host" x-data="{ filterSheetOpen: false }" @keydown.escape.window="filterSheetOpen = false">
+        <div class="wf-toolbar mcard-toolbar-wrap">
+            <div class="wf-group mcard-filters-wrap">
+                <div class="mcard-search-row mcard-bar-standalone">
+                    <input type="search" wire:model.live.debounce.250ms="scoreSearch" class="cbm-form-input" style="min-width:14rem;width:auto;" placeholder="Cari ID, Nama, Periode, Assessor...">
+                    <x-mobile.filter-trigger :count="$asmScoreFilterCount" />
+                </div>
+
+                <x-mobile.filter-sheet title="Filter Skor Assessment" :count="$asmScoreFilterCount" reset-action="resetScoreFilters" :has-reset="$asmScoreHasAnyFilter">
+                    @if($seesAllDivs)
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Divisi</span>
+                            <select wire:model.live="scoreDivisionFilter" class="cbm-form-select" style="width:auto;">
+                                <option value="">All Divisions</option>
+                                @foreach($divisions as $d)
+                                    <option value="{{ $d->id }}">{{ $d->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endif
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">Station (STA)</span>
+                        <select wire:model.live="scoreStationFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter Score Station">
+                            <option value="">All Stations</option>
+                            @foreach($stationOptions as $sta)
+                                <option value="{{ $sta }}">{{ $sta }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </x-mobile.filter-sheet>
+
+                @if($asmScoreHasAnyFilter)
+                    <button type="button" wire:click="resetScoreFilters" class="wf-btn wf-btn-xs mcard-desktop-reset">Reset Filters</button>
                 @endif
             </div>
-            <div class="wf-group">
+            <div class="wf-group mcard-meta-row">
                 <button type="button" wire:click="exportScores('{{ $activeScoreModule }}')" class="wf-btn">Export Excel</button>
                 @if($canManageScore)
                     <button type="button" wire:click="openImportScoreModal('{{ $activeScoreModule }}')" class="wf-btn">Import Excel</button>
@@ -192,7 +264,7 @@
                 <strong>{{ $activeScoreModule === 'assess_hc' ? 'HC Assessment Scores' : 'Internal Assessment Scores' }}</strong>
                 <span class="mod-subtitle">Synchronized with Assessment Registry records.</span>
             </div>
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table">
                     <thead>
                         <tr>
@@ -263,11 +335,76 @@
                     </tbody>
                 </table>
             </div>
+
+            {{-- Mobile Expandable Card Grid: Assessment Scores --}}
+            <div class="mcard-mobile-list" aria-label="Kartu nilai assessment">
+                @forelse($scoreRecords as $rec)
+                    @php
+                        $sp = $scoreProfiles[$rec->id] ?? ['nik' => '-', 'station' => '-', 'division' => ($rec->division?->name ?? '-'), 'position' => '-'];
+                        $asmDue = $rec->due_date ?? (!empty($rec->data['valid_until']) ? \Carbon\Carbon::parse($rec->data['valid_until']) : null);
+                        $asmTier = \App\Support\ExpiryStatus::tier($asmDue, 3, 2, 1, today());
+                        $asmDays = \App\Support\ExpiryStatus::daysRemaining($asmDue, today());
+                        $asmMeta = \App\Support\ExpiryStatus::tierMeta($asmTier, $asmDays);
+                        $asmTone = in_array($asmTier, ['expired', 'critical'], true)
+                            ? 'danger'
+                            : ($asmTier === 'attention' ? 'warn' : 'ok');
+                    @endphp
+                    <x-mobile.card wire:key="mcard-asmscore-{{ $rec->id }}" :tone="$asmTone">
+                        <x-slot:eyebrow>
+                            <code>{{ $sp['nik'] }}</code>
+                            <span class="mcard-chip">{{ $sp['station'] }}</span>
+                            <span>{{ $rec->data['period'] ?? '-' }}</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $rec->data['employee'] ?? $rec->title }}</x-slot:title>
+                        <x-slot:subtitle>{{ $sp['division'] }} · {{ $sp['position'] ?? '-' }}</x-slot:subtitle>
+                        <x-slot:badge>
+                            @if(!empty($rec->data['grade']))
+                                <span class="wf-badge wf-badge-info">Grade {{ $rec->data['grade'] }}</span>
+                            @else
+                                <span class="wf-badge wf-badge-info">{{ $rec->data['score'] ?? '-' }}</span>
+                            @endif
+                        </x-slot:badge>
+                        <x-slot:summary>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Skor</span>
+                                <span class="mcard-stat-v">{{ $rec->data['score'] ?? '-' }}</span>
+                            </div>
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Berlaku s/d</span>
+                                <span class="mcard-stat-v">{{ $asmDue ? $asmDue->format('d M Y') : '-' }}</span>
+                            </div>
+                        </x-slot:summary>
+                        <div class="mcard-dl">
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Assessor</span>
+                                <span class="mcard-v">{{ $rec->data['assessor'] ?? '-' }}</span>
+                            </div>
+                            <div class="mcard-kv">
+                                <span class="mcard-k">Status Masa Berlaku</span>
+                                <span class="mcard-v">{{ $asmDue ? $asmMeta['short_label'].($asmMeta['days_text'] ? ' · '.$asmMeta['days_text'] : '') : '-' }}</span>
+                            </div>
+                            <div class="mcard-kv mcard-dl-full">
+                                <span class="mcard-k">Catatan</span>
+                                <span class="mcard-v">{{ $rec->data['notes'] ?? '-' }}</span>
+                            </div>
+                        </div>
+                        @if($canManageScore)
+                            <x-slot:actions>
+                                <button type="button" wire:click="editScoreRecord({{ $rec->id }})" class="wf-btn wf-btn-xs wf-btn-primary">Edit</button>
+                                <button type="button" wire:click="deleteScoreRecord({{ $rec->id }})" wire:confirm="Delete this assessment score record?" class="wf-btn wf-btn-xs wf-btn-danger">Hapus</button>
+                            </x-slot:actions>
+                        @endif
+                    </x-mobile.card>
+                @empty
+                    <div class="mcard-empty">Belum ada data nilai assessment.</div>
+                @endforelse
+            </div>
             @if($scoreRecords && $scoreRecords->total() > 0)
                 <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
                     Total {{ number_format($scoreRecords->total()) }} data
                 </div>
             @endif
+        </div>
         </div>
     @endif
 

@@ -672,8 +672,11 @@
                 @endforelse
             </div>
 
-            <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                Total {{ number_format($quickExpiryItems->total()) }} item akan habis masa berlaku
+            <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+                <span>Menampilkan {{ $quickExpiryItems->firstItem() ?? 0 }}–{{ $quickExpiryItems->lastItem() ?? 0 }} dari {{ number_format($quickExpiryItems->total()) }} item akan habis masa berlaku</span>
+                @if($quickExpiryItems->hasPages())
+                    <div class="mod-pagination" style="padding:0;border:0;">{{ $quickExpiryItems->links() }}</div>
+                @endif
             </div>
         @else
         <div class="mod-table-wrap cbm-table-scroll mcard-desktop-table" tabindex="0" role="region" aria-label="Employee expiry monitoring table">
@@ -1067,8 +1070,11 @@
             @endforelse
         </div>
 
-        <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-            Total {{ number_format($employees->total()) }} karyawan
+        <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+            <span>Menampilkan {{ $employees->firstItem() ?? 0 }}–{{ $employees->lastItem() ?? 0 }} dari {{ number_format($employees->total()) }} karyawan</span>
+            @if($employees->hasPages())
+                <div class="mod-pagination" style="padding:0;border:0;">{{ $employees->links() }}</div>
+            @endif
         </div>
         @endif
     </div>

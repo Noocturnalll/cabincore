@@ -41,7 +41,7 @@ class Index extends Component
 
     public string $logTeamFilter = '';
 
-    public int $logPerPage = 1000;
+    public int $logPerPage = 30;
 
     public function mount(): void
     {
@@ -218,7 +218,7 @@ class Index extends Component
         $rosterLog = collect();
         $rosterLogProfiles = [];
         if ($this->tab === 'roster_log') {
-            $logPerPage = in_array($this->logPerPage, [15, 30, 50, 100, 1000], true) ? $this->logPerPage : 1000;
+            $logPerPage = in_array($this->logPerPage, [15, 30, 50, 100, 1000], true) ? $this->logPerPage : 30;
             $rosterLog = $this->rosterLogQuery($staLimit, $month)->paginate($logPerPage);
 
             $rosterLogProfiles = $manpowerService->resolveEmployeeProfileMap(

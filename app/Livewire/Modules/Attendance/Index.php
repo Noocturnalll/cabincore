@@ -56,7 +56,7 @@ class Index extends Component
     public string $search = '';
 
     #[Url]
-    public int $perPage = 1000;
+    public int $perPage = 25;
 
     public string $sort = 'on_time';
 
@@ -131,7 +131,7 @@ class Index extends Component
     public function updatedPerPage(): void
     {
         $perPage = (int) $this->perPage;
-        $this->perPage = in_array($perPage, [15, 25, 50, 100, 1000], true) ? $perPage : 1000;
+        $this->perPage = in_array($perPage, [15, 25, 50, 100, 1000], true) ? $perPage : 25;
         $this->resetPage();
     }
 
@@ -575,7 +575,7 @@ class Index extends Component
         $alpaList = $result['alpa_list']->filter($matchesDiv)->filter($matchesSpv)->filter($matchesSearch)->values();
         $resignList = $result['resign_list']->filter($matchesDiv)->filter($matchesSearch)->values();
 
-        $perPage = in_array((int) $this->perPage, [15, 25, 50, 100, 1000], true) ? (int) $this->perPage : 1000;
+        $perPage = in_array((int) $this->perPage, [15, 25, 50, 100, 1000], true) ? (int) $this->perPage : 25;
         $pagedRows = $this->paginateCollection($rows, $perPage);
         $pagedSakit = $this->paginateCollection($sakitList, $perPage);
         $pagedCuti = $this->paginateCollection($cutiList, $perPage);

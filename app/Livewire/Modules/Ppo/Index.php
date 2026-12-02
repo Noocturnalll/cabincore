@@ -950,7 +950,7 @@ class Index extends Component
             ->when($this->logStatusFilter !== '', fn ($q) => $q->where('status', $this->logStatusFilter))
             ->when($this->logAreaFilter !== '', fn ($q) => $q->where('component_area', $this->logAreaFilter))
             ->orderByDesc('plan_date')
-            ->paginate(1000);
+            ->paginate(25);
 
         $recapService = app(CapacityMeetingRecapService::class);
         $meetingStart = Carbon::parse($this->meetingWeekStart ?: $this->weekStart)->startOfDay();

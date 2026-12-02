@@ -140,7 +140,7 @@ class Index extends Component
         $import = $this->importId ? LeaderReportImport::find($this->importId) : null;
         $rows = $import
             ? $import->rows()->when($this->outcomeFilter === 'check', fn ($q) => $q->where('category_check', true))
-                ->when($this->outcomeFilter !== '' && $this->outcomeFilter !== 'check', fn ($q) => $q->where('outcome', $this->outcomeFilter))->orderBy('id')->paginate(1000)
+                ->when($this->outcomeFilter !== '' && $this->outcomeFilter !== 'check', fn ($q) => $q->where('outcome', $this->outcomeFilter))->orderBy('id')->paginate(25)
             : null;
 
         return view('livewire.modules.leader-report.index', [

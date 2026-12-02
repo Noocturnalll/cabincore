@@ -330,7 +330,7 @@ class Index extends Component
             ->when($this->roleFilter !== '', fn ($q) => $q->role($this->roleFilter))
             ->when($this->statusFilter !== '', fn ($q) => $q->where('status', $this->statusFilter))
             ->orderBy('name')
-            ->paginate(1000);
+            ->paginate(50);
 
         return view('livewire.users.index', [
             'users' => $users,

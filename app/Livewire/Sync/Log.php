@@ -55,7 +55,7 @@ class Log extends Component
         $dja = SyncSetting::for(SyncSetting::Dja);
 
         return view('livewire.sync.log', [
-            'rows' => $q->paginate(1000),
+            'rows' => $q->paginate(25),
             'open' => SheetSyncLog::whereIn('event', ['failed', 'conflict'])->whereNull('resolved_at')->count(),
             'lastStatus' => $dja->last_status ?? null,
             'lastMessage' => $dja->last_message ?? null,

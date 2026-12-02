@@ -506,8 +506,11 @@
             @endforelse
         </div>
 
-        <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-            Total {{ number_format($rows->total()) }} data
+        <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+            <span>Menampilkan {{ $rows->firstItem() ?? 0 }}–{{ $rows->lastItem() ?? 0 }} dari {{ number_format($rows->total()) }} data</span>
+            @if($rows->hasPages())
+                <div class="mod-pagination" style="padding:0;border:0;">{{ $rows->links() }}</div>
+            @endif
         </div>
     </div>
 

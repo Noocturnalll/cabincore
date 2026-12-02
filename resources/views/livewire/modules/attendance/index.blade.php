@@ -647,8 +647,11 @@
                     @endforeach
                 </div>
 
-                <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                    Total {{ number_format($pagedRows->total()) }} data
+                <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+                    <span>Menampilkan {{ $pagedRows->firstItem() ?? 0 }}–{{ $pagedRows->lastItem() ?? 0 }} dari {{ number_format($pagedRows->total()) }} data</span>
+                    @if($pagedRows->hasPages())
+                        <div class="mod-pagination" style="padding:0;border:0;">{{ $pagedRows->links() }}</div>
+                    @endif
                 </div>
             @endif
         </section>
@@ -1128,8 +1131,11 @@
                     @endforeach
                 </div>
 
-                <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                    Total {{ number_format($pagedSakit->total()) }} data
+                <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+                    <span>Menampilkan {{ $pagedSakit->firstItem() ?? 0 }}–{{ $pagedSakit->lastItem() ?? 0 }} dari {{ number_format($pagedSakit->total()) }} data</span>
+                    @if($pagedSakit->hasPages())
+                        <div class="mod-pagination" style="padding:0;border:0;">{{ $pagedSakit->links() }}</div>
+                    @endif
                 </div>
             @endif
         </section>
@@ -1285,8 +1291,11 @@
                     @endforeach
                 </div>
 
-                <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                    Total {{ number_format($pagedCuti->total()) }} data
+                <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+                    <span>Menampilkan {{ $pagedCuti->firstItem() ?? 0 }}–{{ $pagedCuti->lastItem() ?? 0 }} dari {{ number_format($pagedCuti->total()) }} data</span>
+                    @if($pagedCuti->hasPages())
+                        <div class="mod-pagination" style="padding:0;border:0;">{{ $pagedCuti->links() }}</div>
+                    @endif
                 </div>
             @endif
         </section>
@@ -1427,8 +1436,11 @@
                     @endforeach
                 </div>
 
-                <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                    Total {{ number_format($pagedAlpa->total()) }} data
+                <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+                    <span>Menampilkan {{ $pagedAlpa->firstItem() ?? 0 }}–{{ $pagedAlpa->lastItem() ?? 0 }} dari {{ number_format($pagedAlpa->total()) }} data</span>
+                    @if($pagedAlpa->hasPages())
+                        <div class="mod-pagination" style="padding:0;border:0;">{{ $pagedAlpa->links() }}</div>
+                    @endif
                 </div>
             @endif
         </section>
@@ -1547,8 +1559,11 @@
                     @endforeach
                 </div>
 
-                <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                    Total {{ number_format($pagedResign->total()) }} data
+                <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+                    <span>Menampilkan {{ $pagedResign->firstItem() ?? 0 }}–{{ $pagedResign->lastItem() ?? 0 }} dari {{ number_format($pagedResign->total()) }} data</span>
+                    @if($pagedResign->hasPages())
+                        <div class="mod-pagination" style="padding:0;border:0;">{{ $pagedResign->links() }}</div>
+                    @endif
                 </div>
             @endif
         </section>

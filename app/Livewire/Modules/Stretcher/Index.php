@@ -36,7 +36,7 @@ class Index extends Component
 
     public string $dateFilter = '';
 
-    public int $perPage = 1000;
+    public int $perPage = 25;
 
     // Transaction Modal State
     public bool $isTransactionModalOpen = false;

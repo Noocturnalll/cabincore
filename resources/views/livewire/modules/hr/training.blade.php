@@ -2201,8 +2201,11 @@
                         @endforelse
                     </div>
 
-                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                        Total {{ number_format($employeeRecords->total()) }} karyawan
+                    <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+                        <span>Menampilkan {{ $employeeRecords->firstItem() ?? 0 }}–{{ $employeeRecords->lastItem() ?? 0 }} dari {{ number_format($employeeRecords->total()) }} karyawan</span>
+                        @if($employeeRecords->hasPages())
+                            <div class="mod-pagination" style="padding:0;border:0;">{{ $employeeRecords->links() }}</div>
+                        @endif
                     </div>
                 @else
                     {{-- FLAT ALL-RECORDS VIEW MODE --}}
@@ -2429,8 +2432,11 @@
                         @endforelse
                     </div>
 
-                    <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                        Total {{ number_format($records->total()) }} data training
+                    <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+                        <span>Menampilkan {{ $records->firstItem() ?? 0 }}–{{ $records->lastItem() ?? 0 }} dari {{ number_format($records->total()) }} data training</span>
+                        @if($records->hasPages())
+                            <div class="mod-pagination" style="padding:0;border:0;">{{ $records->links() }}</div>
+                        @endif
                     </div>
                 @endif
             @endif

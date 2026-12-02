@@ -488,7 +488,7 @@ class IctFindings extends Component
             ->orderByRaw("CASE WHEN status = 'Open' THEN 0 ELSE 1 END")
             ->orderBy('date', 'desc')
             ->orderByDesc('id')
-            ->paginate(1000);
+            ->paginate(25);
 
         $stationOptions = IctFinding::whereNotNull('station')->where('station', '!=', '')->distinct()->pluck('station')->sort()->values()->all();
         $operatorOptions = IctFinding::whereNotNull('operator')->where('operator', '!=', '')->distinct()->pluck('operator')->sort()->values()->all();

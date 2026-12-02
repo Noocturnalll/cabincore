@@ -753,7 +753,7 @@ class SelfAudit extends Component
             ->orderBy('plan_date', 'desc')
             ->orderBy('id', 'desc');
 
-        $audits = $historyQuery->paginate(1000);
+        $audits = $historyQuery->paginate(25);
 
         // ── 2. Query Temuan Finding ICT dari Self Audit ──
         $findingsQuery = SelfAuditDefect::with(['selfAudit.items', 'ictFinding'])
@@ -773,7 +773,7 @@ class SelfAudit extends Component
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
             ->orderBy('id', 'desc');
 
-        $defectFindings = $findingsQuery->paginate(1000, ['*'], 'findings_page');
+        $defectFindings = $findingsQuery->paginate(25, ['*'], 'findings_page');
 
         // ── 2b. Query Self Audit Plan Registrasi (PI & Multi-Divisi) ──
         $planService = app(SelfAuditPlanService::class);
@@ -796,7 +796,7 @@ class SelfAudit extends Component
             ->orderBy('plan_date', 'desc')
             ->orderBy('id', 'desc');
 
-        $plans = $plansQuery->paginate(1000, ['*'], 'plans_page');
+        $plans = $plansQuery->paginate(25, ['*'], 'plans_page');
 
         $planStats = [
             'planned' => SelfAuditPlan::where('status', SelfAuditPlan::STATUS_PLANNED)->count(),

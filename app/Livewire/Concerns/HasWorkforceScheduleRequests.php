@@ -37,7 +37,7 @@ trait HasWorkforceScheduleRequests
     public string $reqTeamFilter = '';
 
     #[Url(as: 'rpp')]
-    public int $reqPerPage = 1000;
+    public int $reqPerPage = 25;
 
     /** @var array<int, int> */
     public array $selectedRequestIds = [];
@@ -99,7 +99,7 @@ trait HasWorkforceScheduleRequests
 
     public function clampedReqPerPage(): int
     {
-        return in_array($this->reqPerPage, [15, 25, 50, 100, 1000], true) ? $this->reqPerPage : 1000;
+        return in_array($this->reqPerPage, [15, 25, 50, 100, 1000], true) ? $this->reqPerPage : 25;
     }
 
     public function updatingReqPerPage(): void

@@ -8,7 +8,7 @@ namespace App\Livewire\Traits;
  */
 trait WithLogTable
 {
-    public int $perPage = 500;
+    public int $perPage = 25;
 
     public function updatedSearch(): void
     {
@@ -42,7 +42,7 @@ trait WithLogTable
 
     public function updatedPerPage(): void
     {
-        $this->perPage = in_array($this->perPage, [25, 50, 100, 200, 500], true) ? $this->perPage : 500;
+        $this->perPage = in_array($this->perPage, [25, 50, 100, 200, 500], true) ? $this->perPage : 25;
         $this->resetPage();
     }
 

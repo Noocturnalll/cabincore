@@ -387,8 +387,11 @@
             @endforelse
         </div>
         @if($requests instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator)
-            <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                Total {{ number_format($requests->total()) }} pengajuan
+            <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+                <span>Menampilkan {{ $requests->firstItem() ?? 0 }}–{{ $requests->lastItem() ?? 0 }} dari {{ number_format($requests->total()) }} pengajuan</span>
+                @if($requests->hasPages())
+                    <div class="mod-pagination" style="padding:0;border:0;">{{ $requests->links() }}</div>
+                @endif
             </div>
         @endif
     </div>

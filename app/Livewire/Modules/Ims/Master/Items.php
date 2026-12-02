@@ -205,7 +205,7 @@ class Items extends Component
             ->orderBy('part_number');
 
         return view('livewire.modules.ims.master.items', [
-            'records' => $query->paginate(1000),
+            'records' => $query->paginate(50),
             'categories' => Category::where('is_active', true)->orderBy('name')->get(),
             'units' => Unit::where('is_active', true)->orderBy('code')->get(),
             'locations' => Location::where('is_active', true)->orderBy('code')->get(),

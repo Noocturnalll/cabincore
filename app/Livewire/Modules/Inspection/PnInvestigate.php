@@ -441,7 +441,7 @@ class PnInvestigate extends Component
             ->orderByDesc('request_date')
             ->orderByDesc('id');
 
-        $investigations = $query->paginate(1000);
+        $investigations = $query->paginate(25);
 
         $totalTickets = PnInvestigation::count();
         $openTickets = PnInvestigation::whereIn('status', [PnInvestigation::STATUS_OPEN, PnInvestigation::STATUS_IN_PROGRESS])->count();

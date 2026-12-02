@@ -261,10 +261,10 @@ class Index extends Component
                 ->orWhereHas('item', fn ($i) => $i->where('name', 'like', $term)->orWhere('part_number', 'like', $term))));
 
         $items = match ($this->activeTab) {
-            'process' => $searchable(RepairInProgress::with(['item', 'vendor', 'technician']))->orderByRaw("CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END")->orderBy('started_at')->paginate(1000),
-            'completed' => $searchable(RepairCompleted::with(['item', 'location']))->orderByRaw('returned_to_stock_at IS NOT NULL')->orderByDesc('completed_at')->paginate(1000),
-            'waiting' => $searchable(RepairWaiting::with(['item'])->whereNotNull('accepted_at'))->orderByRaw("CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END")->orderBy('received_at')->paginate(1000),
-            default => $searchable(RepairWaiting::with(['item'])->whereNull('accepted_at'))->orderByRaw("CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END")->orderBy('received_at')->paginate(1000),
+            'process' => $searchable(RepairInProgress::with(['item', 'vendor', 'technician']))->orderByRaw("CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END")->orderBy('started_at')->paginate(25),
+            'completed' => $searchable(RepairCompleted::with(['item', 'location']))->orderByRaw('returned_to_stock_at IS NOT NULL')->orderByDesc('completed_at')->paginate(25),
+            'waiting' => $searchable(RepairWaiting::with(['item'])->whereNotNull('accepted_at'))->orderByRaw("CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END")->orderBy('received_at')->paginate(25),
+            default => $searchable(RepairWaiting::with(['item'])->whereNull('accepted_at'))->orderByRaw("CASE priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END")->orderBy('received_at')->paginate(25),
         };
 
         return view('livewire.modules.ims.repair.index', [

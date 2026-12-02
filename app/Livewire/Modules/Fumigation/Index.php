@@ -111,7 +111,7 @@ class Index extends Component
         $records = $query
             ->orderByDesc('date')
             ->orderByDesc('id')
-            ->paginate(1000);
+            ->paginate(25);
 
         $stations = Airport::where('status', 'Aktif')->orderBy('kode')->get(['kode', 'kota']);
         $chemicals = app(MasterSettings::class)->labels('fumigation_chemical', ['Permethrin 10%']);

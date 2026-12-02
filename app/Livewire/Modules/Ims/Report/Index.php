@@ -120,7 +120,7 @@ class Index extends Component
             if ($this->endDate) {
                 $query->whereDate('created_at', '<=', $this->endDate);
             }
-            $movements = $query->paginate(1000);
+            $movements = $query->paginate(25);
         } elseif ($this->activeTab == 'pivot_stock') {
             $locations = Location::where('is_active', true)->orderBy('name')->get();
             $query = Item::with('stocks.location')->where('is_active', true);
@@ -128,7 +128,7 @@ class Index extends Component
                 $query->where(fn ($q) => $q->where('name', 'like', '%'.$this->searchPivot.'%')
                     ->orWhere('part_number', 'like', '%'.$this->searchPivot.'%'));
             }
-            $pivotStockItems = $query->orderBy('name')->paginate(1000);
+            $pivotStockItems = $query->orderBy('name')->paginate(25);
         } elseif ($this->activeTab == 'pivot_trx') {
             // Get last 6 months
             for ($i = 5; $i >= 0; $i--) {
@@ -141,7 +141,7 @@ class Index extends Component
                     ->orWhere('part_number', 'like', '%'.$this->searchPivot.'%'));
             }
 
-            $pivotTrxItems = $query->orderBy('name')->paginate(1000);
+            $pivotTrxItems = $query->orderBy('name')->paginate(25);
 
             // Get movements for these items within last 6 months
             $itemIds = $pivotTrxItems->pluck('id')->toArray();

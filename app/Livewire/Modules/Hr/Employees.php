@@ -84,7 +84,7 @@ class Employees extends Component
     public string $sortBy = 'attention'; // attention, name, nik, station
 
     #[Url]
-    public int $perPage = 1000;
+    public int $perPage = 25;
 
     // Edit / Create Modal
     public bool $isOpen = false;
@@ -291,7 +291,7 @@ class Employees extends Component
     public function updatedPerPage(): void
     {
         $perPage = (int) $this->perPage;
-        $this->perPage = in_array($perPage, [15, 25, 50, 100, 1000], true) ? $perPage : 1000;
+        $this->perPage = in_array($perPage, [15, 25, 50, 100, 1000], true) ? $perPage : 25;
         $this->resetPage();
     }
 
@@ -2119,21 +2119,30 @@ class Employees extends Component
                 ->get(['id', 'employee_nik', 'training_course_id', 'course_name', 'phase', 'completion_count', 'expiry_date', 'status', 'schedule_status'])
                 ->each(function (object $t) use (&$nearestTrainByNik, &$dueCoursesByNik, &$due4MoCoursesByNik, $today, $d90Str, $d120Str, $earlyTrainMonths, $yellowTrainMonths, $redTrainMonths): void {
                     $k = strtoupper(trim((string) $t->employee_nik));
-                    $expCarbon = $t->expiry_date ? Carbon::parse((string) $t->expiry_date)->startOfDay() : null;
+                    $rawExp = $t->expiry_date ? trim((string) $t->expiry_date) : null;
+                    $expStr = ($rawExp !== null && strlen($rawExp) >= 10 && preg_match('/^\d{4}-\d{2}-\d{2}/', $rawExp))
+                        ? substr($rawExp, 0, 10)
+                        : ($rawExp ? Carbon::parse($rawExp)->toDateString() : null);
+
+                    $needNearest = $expStr !== null && ! isset($nearestTrainByNik[$k]);
+                    $isDue90 = ($expStr !== null && $expStr <= $d90Str)
+                        || in_array($t->status, ['expired', 'expiring_soon'], true);
+                    $isDue120 = $isDue90 || ($expStr !== null && $expStr <= $d120Str);
+
+                    if (! $needNearest && ! $isDue120) {
+                        return;
+                    }
+
+                    $expCarbon = $expStr !== null ? Carbon::createFromFormat('Y-m-d', $expStr)->startOfDay() : null;
                     $t->expiry_date = $expCarbon;
                     $phaseLabel = (strcasecmp((string) ($t->phase ?? ''), EmployeeTraining::PHASE_RECURRENT) === 0 || (int) ($t->completion_count ?? 1) >= 2)
                         ? EmployeeTraining::PHASE_RECURRENT
                         : EmployeeTraining::PHASE_INITIAL;
                     $t->phase = $phaseLabel;
 
-                    if ($expCarbon !== null && ! isset($nearestTrainByNik[$k])) {
+                    if ($needNearest) {
                         $nearestTrainByNik[$k] = $t;
                     }
-
-                    $expStr = $expCarbon?->toDateString();
-                    $isDue90 = ($expStr !== null && $expStr <= $d90Str)
-                        || in_array($t->status, ['expired', 'expiring_soon'], true);
-                    $isDue120 = $isDue90 || ($expStr !== null && $expStr <= $d120Str);
 
                     if ($isDue120) {
                         $tier = $expCarbon
@@ -2646,7 +2655,7 @@ class Employees extends Component
             }),
         })->values();
 
-        $perPage = in_array($this->perPage, [15, 25, 50, 100, 1000], true) ? $this->perPage : 1000;
+        $perPage = in_array($this->perPage, [15, 25, 50, 100, 1000], true) ? $this->perPage : 25;
         $page = max(1, (int) $this->getPage());
         $paged = new LengthAwarePaginator(
             $sorted->forPage($page, $perPage)->values(),

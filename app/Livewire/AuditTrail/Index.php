@@ -19,7 +19,7 @@ class Index extends Component
 
     public function render()
     {
-        $logs = AuditLog::with('user')->orderBy('created_at', 'desc')->paginate(1000);
+        $logs = AuditLog::with('user')->orderBy('created_at', 'desc')->paginate(25);
         $chainStatus = $this->chainStatus ?? AuditLog::verifyChain();
 
         return view('livewire.audit-trail.index', [

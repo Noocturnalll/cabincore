@@ -54,7 +54,7 @@ class Index extends Component
 
     public string $search = '';
 
-    public int $perPage = 1000;
+    public int $perPage = 25;
 
     public int $dailyPage = 1;
 
@@ -648,7 +648,7 @@ class Index extends Component
      */
     private function sliceRows(array $rows, int $page, int $perPage): array
     {
-        $perPage = in_array($perPage, [15, 25, 50, 100, 1000], true) ? $perPage : 1000;
+        $perPage = in_array($perPage, [15, 25, 50, 100, 1000], true) ? $perPage : 25;
         $total = count($rows);
         $lastPage = max(1, (int) ceil($total / $perPage));
         $currentPage = min(max(1, $page), $lastPage);
@@ -759,7 +759,7 @@ class Index extends Component
             $drView = $this->buildDailyReportTabData($service, $staLimit, $teamLimit);
         }
 
-        $perPage = in_array($this->perPage, [15, 25, 50, 100, 1000], true) ? $this->perPage : 1000;
+        $perPage = in_array($this->perPage, [15, 25, 50, 100, 1000], true) ? $this->perPage : 25;
         $dailyPg = $daily ? $this->sliceRows($daily['employees'] ?? [], $this->dailyPage, $perPage) : null;
         if ($dailyPg !== null) {
             $this->dailyPage = $dailyPg['meta']['page'];

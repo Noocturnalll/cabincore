@@ -122,6 +122,11 @@
             </table>
         </div>
 
+        @if($roles->hasPages())
+            <div class="mod-pagination" style="padding:.75rem 1.25rem;border-top:1px solid var(--cbm-divider);">
+                {{ $roles->links() }}
+            </div>
+        @endif
     </div>
 
     {{-- Modal Tambah / Edit Role --}}

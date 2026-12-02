@@ -118,7 +118,7 @@ class Index extends Component
             default => null,
         };
 
-        $items = $query->orderBy('name')->paginate(1000);
+        $items = $query->orderBy('name')->paginate(25);
 
         return view('livewire.modules.ims.katalog.index', [
             'items' => $items,

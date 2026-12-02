@@ -316,22 +316,25 @@
         }
     }, { capture: true, passive: true });
 
-    // Global Skeleton Mask Controller (Livewire Navigate & Slow Requests)
+    // Global Skeleton Mask Controller (Livewire full-page navigation only; never blocks AJAX/lazy loads)
     var skelTimer = null;
-    var activeRequests = 0;
+    var skelSafetyTimer = null;
 
     function showPageSkeleton(delayMs) {
         clearTimeout(skelTimer);
+        clearTimeout(skelSafetyTimer);
         skelTimer = setTimeout(function () {
             var el = document.getElementById('cbm-page-skeleton');
             if (el) {
                 el.classList.add('is-active');
+                skelSafetyTimer = setTimeout(hidePageSkeleton, 4500);
             }
-        }, typeof delayMs === 'number' ? delayMs : 140);
+        }, typeof delayMs === 'number' ? delayMs : 220);
     }
 
     function hidePageSkeleton() {
         clearTimeout(skelTimer);
+        clearTimeout(skelSafetyTimer);
         var el = document.getElementById('cbm-page-skeleton');
         if (el) {
             el.classList.remove('is-active');
@@ -339,13 +342,13 @@
     }
 
     document.addEventListener('livewire:navigate', function () {
-        showPageSkeleton(100);
+        showPageSkeleton(220);
     });
 
     document.addEventListener('livewire:navigating', function (event) {
         saveSidebarScroll();
         window.cbmCharts = null;
-        showPageSkeleton(80);
+        showPageSkeleton(220);
 
         if (event && event.detail && typeof event.detail.onSwap === 'function') {
             event.detail.onSwap(function () {
@@ -388,34 +391,6 @@
             return;
         }
         window.__cbmLivewireAlertsBound = true;
-
-        if (typeof Livewire.hook === 'function') {
-            Livewire.hook('request', function (ctx) {
-                var isModalOpen = !!document.querySelector('.cbm-modal-overlay');
-                if (isModalOpen) {
-                    return;
-                }
-                activeRequests++;
-                showPageSkeleton(220);
-
-                var settled = false;
-                var done = function () {
-                    if (settled) {
-                        return;
-                    }
-                    settled = true;
-                    activeRequests = Math.max(0, activeRequests - 1);
-                    if (activeRequests === 0) {
-                        hidePageSkeleton();
-                    }
-                };
-
-                setTimeout(done, 12000);
-                if (ctx && typeof ctx.succeed === 'function') ctx.succeed(done);
-                if (ctx && typeof ctx.fail === 'function') ctx.fail(done);
-                if (ctx && typeof ctx.respond === 'function') ctx.respond(done);
-            });
-        }
 
         Livewire.on('cbm-approved', function (event) {
             const data = Array.isArray(event) ? event[0] : event;

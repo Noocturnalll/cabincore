@@ -181,7 +181,7 @@ class Locations extends Component
             ->orderBy('code');
 
         return view('livewire.modules.ims.master.locations', [
-            'records' => $query->paginate(1000),
+            'records' => $query->paginate(50),
             'airports' => Airport::where('status', 'Aktif')->orderBy('kode')->get(['kode', 'nama']),
         ])->layout('components.layouts.app', ['title' => 'Lokasi & Rak - IMS Master']);
     }

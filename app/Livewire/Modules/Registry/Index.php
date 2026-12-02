@@ -42,7 +42,7 @@ class Index extends Component
     public bool $onlyDue = false;
 
     #[Url(as: 'pp')]
-    public int $perPage = 1000;
+    public int $perPage = 25;
 
     public bool $isOpen = false;
 
@@ -73,7 +73,7 @@ class Index extends Component
 
         $this->module = $module;
         if (! in_array($this->perPage, [15, 25, 50, 100, 1000], true)) {
-            $this->perPage = 1000;
+            $this->perPage = 25;
         }
     }
 
@@ -128,7 +128,7 @@ class Index extends Component
     public function updatedPerPage(): void
     {
         if (! in_array($this->perPage, [15, 25, 50, 100, 1000], true)) {
-            $this->perPage = 1000;
+            $this->perPage = 25;
         }
         $this->resetPage();
     }

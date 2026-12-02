@@ -298,7 +298,7 @@ class Index extends Component
             });
         }
 
-        $logs = $listQuery->orderBy('plan_station')->orderBy('aoc')->orderBy('id')->paginate(1000);
+        $logs = $listQuery->orderBy('plan_station')->orderBy('aoc')->orderBy('id')->paginate(25);
 
         $stations = CbmStation::active()
             ->when($allowedStations !== null, fn ($q) => $q->whereIn('station_code', $allowedStations))

@@ -184,7 +184,7 @@ class Airports extends Component
                 ->orWhere('kota', 'like', '%'.$this->search.'%')))
             ->when($this->statusFilter !== '', fn ($q) => $q->where('status', $this->statusFilter))
             ->orderBy('kode')
-            ->paginate(1000);
+            ->paginate(50);
 
         return view('livewire.master.airports', [
             'airports' => $airports,

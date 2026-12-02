@@ -1958,7 +1958,7 @@ class History extends Component
                 });
             }
 
-            $pagedFleet = $masterQuery->orderBy('registration')->paginate(1000);
+            $pagedFleet = $masterQuery->orderBy('registration')->paginate(25);
         }
 
         $selectedAircraft = null;

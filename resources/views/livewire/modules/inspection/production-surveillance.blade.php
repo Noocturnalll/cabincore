@@ -167,6 +167,11 @@
             </table>
         </div>
 
+        @if($findings->hasPages())
+            <div class="mod-pagination" style="padding:.75rem 1.25rem;border-top:1px solid var(--cbm-divider);">
+                {{ $findings->links() }}
+            </div>
+        @endif
     </div>
 
     {{-- Modal Create / Edit Production Surveillance Finding --}}

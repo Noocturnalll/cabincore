@@ -512,7 +512,7 @@ class Index extends Component
             ->when($this->priorityFilter !== '', fn ($q) => $q->where('priority', $this->priorityFilter))
             ->orderByDesc('id');
 
-        $items = $query->paginate(1000);
+        $items = $query->paginate(25);
 
         // Stats across all 4 operational states
         $stats = [

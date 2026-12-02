@@ -198,7 +198,7 @@ class ProductionSurveillance extends Component
             ->orderByDesc('date')
             ->orderByDesc('id');
 
-        $findings = $query->paginate(5000);
+        $findings = $query->paginate(25);
 
         $totalCount = IctFinding::where('category', 'PI')->count();
         $openCount = IctFinding::where('category', 'PI')->where('status', 'Open')->count();

@@ -292,7 +292,7 @@ class Index extends Component
             ->whereDoesntHave('returns', fn ($q) => $q->where('usage_type', 'loan_return'));
 
         return view('livewire.modules.ims.approval.index', [
-            'transactions' => $query->paginate(1000),
+            'transactions' => $query->paginate(25),
             'counts' => [
                 'pending' => Transaction::where('status', 'pending_approval')->count(),
                 'loans' => (clone $loansOutstanding)->count(),

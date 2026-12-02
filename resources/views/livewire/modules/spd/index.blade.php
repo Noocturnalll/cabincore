@@ -310,8 +310,11 @@
                 @endforelse
             </div>
             @if($rosterLog instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator)
-                <div style="padding:.55rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);">
-                    Total {{ number_format($rosterLog->total()) }} data
+                <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-border-subtle);font-size:.78rem;color:var(--cbm-text-muted);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;">
+                    <span>Menampilkan {{ $rosterLog->firstItem() ?? 0 }}–{{ $rosterLog->lastItem() ?? 0 }} dari {{ number_format($rosterLog->total()) }} data</span>
+                    @if($rosterLog->hasPages())
+                        <div class="mod-pagination" style="padding:0;border:0;">{{ $rosterLog->links() }}</div>
+                    @endif
                 </div>
             @endif
         </div>

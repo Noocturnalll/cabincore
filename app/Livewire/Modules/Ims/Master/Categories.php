@@ -131,7 +131,7 @@ class Categories extends Component
         }
 
         return view('livewire.modules.ims.master.'.strtolower('Categories'), [
-            'records' => $query->paginate(1000),
+            'records' => $query->paginate(50),
         ])->layout('components.layouts.app', ['title' => 'Kategori Barang - IMS Master']);
     }
 }

@@ -2618,7 +2618,7 @@
         background: var(--cbm-bg);
         opacity: 0;
         transition: opacity .18s ease;
-        pointer-events: auto;
+        pointer-events: none;
     }
     .cbm-skeleton-mask-overlay.is-active {
         display: block;
@@ -4065,7 +4065,7 @@
 
                 {{-- Notifications --}}
                 @php
-                    $unreadNotifCount = auth()->check() ? auth()->user()->unreadNotifications->count() : 0;
+                    $unreadNotifCount = auth()->check() ? auth()->user()->unreadNotifications()->count() : 0;
                 @endphp
                 <div class="cbm-dropdown-container" x-data="{ open: false }">
                     <button class="cbm-icon-btn" @click="open = !open" @click.outside="open = false" style="position: relative;">

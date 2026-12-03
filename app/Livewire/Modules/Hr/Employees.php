@@ -15,6 +15,7 @@ use App\Models\RegistryRecord;
 use App\Models\RosterScheduleRequest;
 use App\Models\TrainingCourse;
 use App\Models\TrainingSession;
+use App\Services\Hr\EmployeeSqlExporter;
 use App\Services\Hr\HrExcelImporter;
 use App\Services\Roster\RosterManpowerService;
 use App\Services\Roster\RosterScheduleRequestService;
@@ -32,6 +33,7 @@ use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Employee Database (Development & GA): unifies personnel profiles with the 4 mandatory
@@ -240,6 +242,14 @@ class Employees extends Component
     public function mount(): void
     {
         abort_unless(auth()->user()?->can('hr.view'), 403);
+
+        if (! app()->runningUnitTests() && Employee::withTrashed()->count() === 0) {
+            try {
+                app(\Database\Seeders\InitialEmployeesSeeder::class)->run();
+            } catch (\Throwable) {
+                // Keep page available if auto-seeding encounters a transient issue.
+            }
+        }
     }
 
     public function updatingSearch(): void
@@ -1918,6 +1928,20 @@ class Employees extends Component
             : "Data karyawan sudah sinkron. Total karyawan terdaftar: {$after}.";
 
         $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+    }
+
+    public function exportSql(EmployeeSqlExporter $exporter): StreamedResponse
+    {
+        abort_unless($this->canManage(), 403);
+
+        $sql = $exporter->buildMysqlDump();
+        $filename = 'employees_data_mysql_'.now()->format('Y-m-d').'.sql';
+
+        return response()->streamDownload(function () use ($sql): void {
+            echo $sql;
+        }, $filename, [
+            'Content-Type' => 'application/sql; charset=UTF-8',
+        ]);
     }
 
     public function importExcel(HrExcelImporter $importer): void

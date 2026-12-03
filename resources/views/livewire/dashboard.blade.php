@@ -2157,20 +2157,53 @@
     @include('livewire.partials.dashboard-kpi')
 @endif
 
-@if($has('ict'))
-{{-- ════ BOTTOM TABLE: Open ICT ════ --}}
-<div class="cbm-bottom-table" style="margin-top: 1rem;">
-    <div class="cbm-card-header" style="margin-bottom:1.125rem;">
+@if($canViewIctFindings || $canViewRoomFindings)
+{{-- ════ BOTTOM TABLE: Open Findings ════ --}}
+<div class="cbm-bottom-table" style="margin-top: 1rem;" x-data="{ activeFindingTab: '{{ $canViewIctFindings ? 'ict' : 'room' }}' }">
+    <div class="cbm-card-header" style="margin-bottom:1.125rem; flex-wrap:wrap; gap:.75rem;">
         <div>
-            <div class="cbm-card-title">Open ICT Findings Priority</div>
-            <div class="cbm-card-sub">Active Open ICT findings requiring operational follow-up</div>
+            <div class="cbm-card-title">Open Findings</div>
+            <div class="cbm-card-sub">Daftar temuan berstatus Open yang memerlukan tindak lanjut operasional</div>
         </div>
-        <div style="display:flex;gap:.875rem;">
-            <a href="{{ route('modules.ict-pi') }}" style="font-size:.75rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">PI →</a>
-            <a href="{{ route('modules.ict-qaa') }}" style="font-size:.75rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">QAA →</a>
+        <div style="display:flex;align-items:center;gap:.875rem;flex-wrap:wrap;">
+            <div style="display:inline-flex;align-items:center;gap:0.2rem;background:var(--cbm-bg-subtle);padding:0.2rem;border-radius:0.55rem;border:1px solid var(--cbm-card-border);">
+                @if($canViewIctFindings)
+                    <button type="button" @click="activeFindingTab = 'ict'"
+                        :style="{ background: activeFindingTab === 'ict' ? '#0f172a' : 'transparent', color: activeFindingTab === 'ict' ? '#fff' : 'var(--cbm-text-muted)' }"
+                        style="display:inline-flex;align-items:center;gap:.35rem;border:0;border-radius:0.4rem;padding:0.28rem 0.65rem;font-size:0.75rem;font-weight:700;cursor:pointer;">
+                        <span>ICT</span>
+                        <span style="padding:.05rem .4rem;border-radius:9999px;font-size:.68rem;font-weight:800;background:rgba(59,130,246,.16);color:#60a5fa;">{{ number_format((int) ($openFindingsCounts['ict'] ?? 0)) }}</span>
+                    </button>
+                    <button type="button" @click="activeFindingTab = 'qaa'"
+                        :style="{ background: activeFindingTab === 'qaa' ? '#0f172a' : 'transparent', color: activeFindingTab === 'qaa' ? '#fff' : 'var(--cbm-text-muted)' }"
+                        style="display:inline-flex;align-items:center;gap:.35rem;border:0;border-radius:0.4rem;padding:0.28rem 0.65rem;font-size:0.75rem;font-weight:700;cursor:pointer;">
+                        <span>QAA</span>
+                        <span style="padding:.05rem .4rem;border-radius:9999px;font-size:.68rem;font-weight:800;background:rgba(245,158,11,.16);color:#f59e0b;">{{ number_format((int) ($openFindingsCounts['qaa'] ?? 0)) }}</span>
+                    </button>
+                @endif
+                @if($canViewRoomFindings)
+                    <button type="button" @click="activeFindingTab = 'room'"
+                        :style="{ background: activeFindingTab === 'room' ? '#0f172a' : 'transparent', color: activeFindingTab === 'room' ? '#fff' : 'var(--cbm-text-muted)' }"
+                        style="display:inline-flex;align-items:center;gap:.35rem;border:0;border-radius:0.4rem;padding:0.28rem 0.65rem;font-size:0.75rem;font-weight:700;cursor:pointer;">
+                        <span>Room</span>
+                        <span style="padding:.05rem .4rem;border-radius:9999px;font-size:.68rem;font-weight:800;background:rgba(16,185,129,.16);color:#10b981;">{{ number_format((int) ($openFindingsCounts['room'] ?? 0)) }}</span>
+                    </button>
+                @endif
+            </div>
+            <div style="display:flex;gap:.875rem;">
+                @if($canViewIctFindings)
+                    <a href="{{ route('modules.ict-pi') }}" style="font-size:.75rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">PI →</a>
+                    <a href="{{ route('modules.ict-qaa') }}" style="font-size:.75rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">QAA →</a>
+                @endif
+                @if($canViewRoomFindings)
+                    <a href="{{ route('modules.inspection.self-audit') }}" style="font-size:.75rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Self Audit →</a>
+                @endif
+            </div>
         </div>
     </div>
-    <div style="overflow-x:auto;">
+
+    @if($canViewIctFindings)
+    <div x-show="activeFindingTab === 'ict'" style="overflow-x:auto;">
         <table style="width:100%;text-align:left;border-collapse:collapse;font-size:.8375rem;">
             <thead>
                 <tr style="border-bottom:1px solid var(--cbm-divider);color:var(--cbm-text-muted);font-size:.65rem;text-transform:uppercase;letter-spacing:.07em;">
@@ -2188,25 +2221,132 @@
                     <td style="padding: .75rem .625rem; color: var(--cbm-text-muted);">{{ $index + 1 }}</td>
                     <td style="padding: .75rem .625rem;">
                         <div style="font-weight: 700; color: var(--cbm-blue); font-size:.8375rem;">{{ $finding->no_finding }} <span class="cbm-stat-chip" style="margin-left:.25rem;">{{ $finding->category ?: 'PI' }}</span></div>
-                        <div style="font-size: .7rem; color: var(--cbm-text-muted); margin-top: .2rem;">Reg: {{ $finding->aircraft_registration }}</div>
+                        <div style="font-size: .7rem; color: var(--cbm-text-muted); margin-top: .2rem;">Reg: {{ $finding->aircraft_registration ?: '-' }}</div>
                     </td>
                     <td style="padding: .75rem .625rem; font-size:.8rem; color:var(--cbm-text);">{{ $finding->operator ?? '-' }}</td>
-                    <td style="padding: .75rem .625rem; font-size:.8rem; color:var(--cbm-text-muted);">{{ \Carbon\Carbon::parse($finding->date)->format('d M Y') }}</td>
+                    <td style="padding: .75rem .625rem; font-size:.8rem; color:var(--cbm-text-muted);">{{ $finding->date ? \Carbon\Carbon::parse($finding->date)->format('d M Y') : '-' }}</td>
                     <td style="padding: .75rem .625rem;"><span class="cbm-badge-open">Open</span></td>
                     <td style="padding: .75rem .625rem; text-align: right;">
-                        <a href="{{ route($finding->category === 'QAA' ? 'modules.ict-qaa' : 'modules.ict-pi') }}" style="color: var(--cbm-blue); font-weight: 600; font-size:.8rem; text-decoration:none;">Update →</a>
+                        <a href="{{ route('modules.ict-pi') }}" style="color: var(--cbm-blue); font-weight: 600; font-size:.8rem; text-decoration:none;">Update →</a>
                     </td>
                 </tr>
                 @empty
                 <tr>
                     <td colspan="6" style="padding: 1.5rem .625rem; text-align: center; color: var(--cbm-text-muted); font-size:.8125rem;">
-                        No open ICT findings recorded in this period.
+                        Tidak ada temuan ICT berstatus Open.
                     </td>
                 </tr>
                 @endforelse
             </tbody>
         </table>
     </div>
+
+    <div x-show="activeFindingTab === 'qaa'" x-cloak style="overflow-x:auto;">
+        <table style="width:100%;text-align:left;border-collapse:collapse;font-size:.8375rem;">
+            <thead>
+                <tr style="border-bottom:1px solid var(--cbm-divider);color:var(--cbm-text-muted);font-size:.65rem;text-transform:uppercase;letter-spacing:.07em;">
+                    <th style="padding:.625rem .625rem;font-weight:700;">No</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Finding / Aircraft</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Airline</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Date</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Status</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;text-align:right;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($openQaaFindings ?? [] as $index => $finding)
+                <tr style="border-bottom: 1px solid var(--cbm-border);" onmouseover="this.style.background='var(--cbm-nav-hover)'" onmouseout="this.style.background=''">
+                    <td style="padding: .75rem .625rem; color: var(--cbm-text-muted);">{{ $index + 1 }}</td>
+                    <td style="padding: .75rem .625rem;">
+                        <div style="font-weight: 700; color: var(--cbm-blue); font-size:.8375rem;">{{ $finding->no_finding }} <span class="cbm-stat-chip" style="margin-left:.25rem;">{{ $finding->category ?: 'QAA' }}</span></div>
+                        <div style="font-size: .7rem; color: var(--cbm-text-muted); margin-top: .2rem;">Reg: {{ $finding->aircraft_registration ?: '-' }}</div>
+                    </td>
+                    <td style="padding: .75rem .625rem; font-size:.8rem; color:var(--cbm-text);">{{ $finding->operator ?? '-' }}</td>
+                    <td style="padding: .75rem .625rem; font-size:.8rem; color:var(--cbm-text-muted);">{{ $finding->date ? \Carbon\Carbon::parse($finding->date)->format('d M Y') : '-' }}</td>
+                    <td style="padding: .75rem .625rem;"><span class="cbm-badge-open">Open</span></td>
+                    <td style="padding: .75rem .625rem; text-align: right;">
+                        <a href="{{ route('modules.ict-qaa') }}" style="color: var(--cbm-blue); font-weight: 600; font-size:.8rem; text-decoration:none;">Update →</a>
+                    </td>
+                </tr>
+                @empty
+                <tr>
+                    <td colspan="6" style="padding: 1.5rem .625rem; text-align: center; color: var(--cbm-text-muted); font-size:.8125rem;">
+                        Tidak ada temuan QAA berstatus Open.
+                    </td>
+                </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+    @endif
+
+    @if($canViewRoomFindings)
+    <div x-show="activeFindingTab === 'room'" x-cloak style="overflow-x:auto;">
+        <table style="width:100%;text-align:left;border-collapse:collapse;font-size:.8375rem;">
+            <thead>
+                <tr style="border-bottom:1px solid var(--cbm-divider);color:var(--cbm-text-muted);font-size:.65rem;text-transform:uppercase;letter-spacing:.07em;">
+                    <th style="padding:.625rem .625rem;font-weight:700;">No</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Finding / Room</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">STA &amp; Divisi</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Area &amp; Temuan</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Severity</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Date</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;">Status</th>
+                    <th style="padding:.625rem .625rem;font-weight:700;text-align:right;">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($openRoomFindings ?? [] as $index => $defect)
+                @php
+                    $roomAudit = $defect->selfAudit;
+                    $sev = ucfirst(strtolower(trim((string) ($defect->severity ?? 'Minor'))));
+                    $sevBg = match ($sev) {
+                        'Critical' => 'rgba(239,68,68,.14)',
+                        'Major' => 'rgba(245,158,11,.14)',
+                        default => 'rgba(59,130,246,.12)',
+                    };
+                    $sevColor = match ($sev) {
+                        'Critical' => '#ef4444',
+                        'Major' => '#d97706',
+                        default => '#2563eb',
+                    };
+                @endphp
+                <tr style="border-bottom: 1px solid var(--cbm-border);" onmouseover="this.style.background='var(--cbm-nav-hover)'" onmouseout="this.style.background=''">
+                    <td style="padding: .75rem .625rem; color: var(--cbm-text-muted);">{{ $index + 1 }}</td>
+                    <td style="padding: .75rem .625rem;">
+                        <div style="font-weight: 700; color: var(--cbm-blue); font-size:.8375rem;">{{ $defect->no_finding ?: '-' }}</div>
+                        <div style="font-size: .7rem; color: var(--cbm-text-muted); margin-top: .2rem;">
+                            {{ $roomAudit?->room_name ?: '-' }}@if($roomAudit?->room_location) &middot; {{ $roomAudit->room_location }}@endif
+                        </div>
+                    </td>
+                    <td style="padding: .75rem .625rem; font-size:.8rem; color:var(--cbm-text);">
+                        <span style="font-weight:700;">{{ $roomAudit?->station ?: '-' }}</span>
+                        <span class="cbm-stat-chip" style="margin-left:.25rem;">{{ $roomAudit?->schedule_type ?: '-' }}</span>
+                    </td>
+                    <td style="padding: .75rem .625rem;">
+                        <div style="font-weight:600; font-size:.8rem; color:var(--cbm-text);">{{ $defect->checkpoint_title ?: '-' }}</div>
+                        <div style="font-size:.72rem; color:var(--cbm-text-muted); margin-top:.15rem;">{{ \Illuminate\Support\Str::limit((string) ($defect->defect_description ?? '-'), 75) }}</div>
+                    </td>
+                    <td style="padding: .75rem .625rem;">
+                        <span style="display:inline-block;padding:.18rem .5rem;border-radius:9999px;font-size:.7rem;font-weight:700;background:{{ $sevBg }};color:{{ $sevColor }};">{{ $sev }}</span>
+                    </td>
+                    <td style="padding: .75rem .625rem; font-size:.8rem; color:var(--cbm-text-muted);">{{ $roomAudit?->plan_date ? \Carbon\Carbon::parse($roomAudit->plan_date)->format('d M Y') : '-' }}</td>
+                    <td style="padding: .75rem .625rem;"><span class="cbm-badge-open">{{ $defect->status ?: 'Open' }}</span></td>
+                    <td style="padding: .75rem .625rem; text-align: right;">
+                        <a href="{{ route('modules.inspection.self-audit') }}" style="color: var(--cbm-blue); font-weight: 600; font-size:.8rem; text-decoration:none;">Buka →</a>
+                    </td>
+                </tr>
+                @empty
+                <tr>
+                    <td colspan="8" style="padding: 1.5rem .625rem; text-align: center; color: var(--cbm-text-muted); font-size:.8125rem;">
+                        Tidak ada temuan Room Self Audit berstatus Open.
+                    </td>
+                </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+    @endif
 </div>
 @endif
 

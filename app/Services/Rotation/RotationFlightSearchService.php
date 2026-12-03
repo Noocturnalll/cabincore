@@ -57,7 +57,7 @@ class RotationFlightSearchService
 
         $absPath = Storage::path($filePath);
         $mtime = @filemtime($absPath) ?: 0;
-        $cacheKey = "rotation_legs_v1_{$rotation->id}_{$mtime}";
+        $cacheKey = "rotation_legs_v2_{$rotation->id}_{$mtime}";
 
         return Cache::remember($cacheKey, 3600, function () use ($absPath): array {
             return $this->parseWorkbook($absPath);
@@ -188,6 +188,7 @@ class RotationFlightSearchService
 
             $haystackText = strtoupper(implode(' ', [
                 $leg['full_flight_no'] ?? '',
+                $leg['flight_note'] ?? '',
                 $leg['airline_code'] ?? '',
                 $leg['airline_name'] ?? '',
                 $leg['origin'] ?? '',
@@ -262,10 +263,16 @@ class RotationFlightSearchService
                         }
 
                         $upperVal = strtoupper($val);
-                        if (($c - $regCol) % 3 === 0 && preg_match('/^[A-Z]{3}$/', $upperVal) && ! in_array($upperVal, self::NON_STATION_TOKENS, true)) {
-                            $stationsByCol[$c] = $upperVal;
+                        if (($c - $regCol) % 3 === 0) {
+                            $parsedSta = $this->extractStationCode($val);
+                            if ($parsedSta !== null) {
+                                $stationsByCol[$c] = $parsedSta[0];
+                                if ($parsedSta[1] !== null) {
+                                    $remarkParts[] = "{$parsedSta[0]} {$parsedSta[1]}";
+                                }
 
-                            continue;
+                                continue;
+                            }
                         }
 
                         if (strlen($val) > 3 || str_contains($val, ' ') || in_array($upperVal, ['MAINT', 'C-CHECK', 'MAINTENANCE'], true)) {
@@ -293,10 +300,12 @@ class RotationFlightSearchService
                         $origin = $stationsByCol[$colA];
                         $destination = $stationsByCol[$colB];
 
-                        $rawFlight = $this->findFlightCell($flightRow, $colA);
-                        if ($rawFlight === null) {
+                        $flightInfo = $this->findFlightCell($flightRow, $colA);
+                        if ($flightInfo === null) {
                             continue;
                         }
+                        $rawFlight = $flightInfo['flight'];
+                        $flightNote = $flightInfo['note'];
 
                         [$airlineCode, $fullFlightNo, $normalizedFlightNo, $resolvedReg] = $this->resolveAirlineAndFlight(
                             $rawFlight,
@@ -308,12 +317,17 @@ class RotationFlightSearchService
 
                         $etd = $this->formatExcelTime($timeRow[$colA + 1] ?? ($altTimeRow[$colA + 1] ?? null));
                         $eta = $this->formatExcelTime($timeRow[$colB] ?? ($altTimeRow[$colB] ?? null));
+                        $legRemarks = $remarks;
+                        if ($flightNote !== null && $flightNote !== '') {
+                            $legRemarks = $legRemarks !== '' ? "{$flightNote} | {$legRemarks}" : $flightNote;
+                        }
 
                         $legs[] = [
                             'airline_code' => $airlineCode,
                             'airline_name' => self::AIRLINE_NAMES[$airlineCode] ?? $airlineCode,
                             'flight_no' => $normalizedFlightNo,
                             'full_flight_no' => $fullFlightNo,
+                            'flight_note' => $flightNote,
                             'origin' => $origin,
                             'destination' => $destination,
                             'route' => "{$origin} → {$destination}",
@@ -323,7 +337,7 @@ class RotationFlightSearchService
                             'short_reg' => $shortReg,
                             'sheet_name' => $sheetTitle,
                             'rotation_chain' => $chain,
-                            'remarks' => $remarks,
+                            'remarks' => $legRemarks,
                         ];
                     }
                 }
@@ -390,28 +404,56 @@ class RotationFlightSearchService
     }
 
     /**
-     * Detect aircraft short/full registration in columns 0..4 followed by a 3-letter station at regCol + 3.
+     * Extract a 3-letter IATA station code (and optional operational note like "RON" or "*") from a cell.
+     *
+     * @return array{0: string, 1: ?string}|null
+     */
+    private function extractStationCode(string $raw): ?array
+    {
+        $clean = strtoupper(trim((string) preg_replace('/\s+/', ' ', $raw)));
+        if ($clean === '') {
+            return null;
+        }
+
+        if (preg_match('/^([A-Z]{3})$/', $clean, $m)) {
+            return in_array($m[1], self::NON_STATION_TOKENS, true) ? null : [$m[1], null];
+        }
+
+        if (preg_match('/^([A-Z]{3})(?:\*+|\s*[\/\(]\s*([^)]+?)\)?|\s+(T[123]|RON|STRETCHER|STRECHER|VIP|CHARTER|FERRY|DLY|CNL|BASE|HGR|HANGAR))$/', $clean, $m)) {
+            if (in_array($m[1], self::NON_STATION_TOKENS, true)) {
+                return null;
+            }
+
+            $note = trim((string) ($m[2] ?? ($m[3] ?? '')));
+
+            return [$m[1], $note !== '' ? $note : null];
+        }
+
+        return null;
+    }
+
+    /**
+     * Detect aircraft short/full registration or unassigned placeholder in columns 0..5 followed by a valid station at regCol + 3.
      *
      * @param  array<int, mixed>  $row
      * @return array{0: int, 1: string, 2: ?string}|null [regCol, shortReg, fullRegIfPresent]
      */
     private function detectRegistrationCell(array $row): ?array
     {
-        for ($c = 0; $c <= 4; $c++) {
-            $raw = strtoupper(trim((string) ($row[$c] ?? '')));
+        for ($c = 0; $c <= 5; $c++) {
+            $raw = strtoupper(trim((string) preg_replace('/\s+/', ' ', (string) ($row[$c] ?? ''))));
             if ($raw === '' || in_array($raw, self::NON_REG_TOKENS, true)) {
                 continue;
             }
 
-            if (preg_match('/^(?:(PK|9M|HS)[-\s]?)?([A-Z]{3})$/', $raw, $m)) {
+            if (preg_match('/^(?:(PK|9M|HS)[-\s]?)?([A-Z]{3})(?:\*+|\s*[\/\(].*)?$/', $raw, $m)) {
                 $short = $m[2];
                 if (in_array($short, self::NON_REG_TOKENS, true)) {
                     continue;
                 }
 
-                // Confirm a station/status cell exists at regCol + 3 so headers don't false-match
-                $firstStation = strtoupper(trim((string) ($row[$c + 3] ?? '')));
-                if (! preg_match('/^[A-Z]{3}$/', $firstStation)) {
+                // Confirm a valid station cell exists at regCol + 3 so headers don't false-match
+                if ($this->extractStationCode((string) ($row[$c + 3] ?? '')) === null) {
                     continue;
                 }
 
@@ -419,23 +461,93 @@ class RotationFlightSearchService
 
                 return [$c, $short, $full];
             }
+
+            if (preg_match('/^(MINUS\s*A(?:IRCRAFT|\/C)|TBN|TBA|SPARE|BACKUP|UNASSIGNED)(?:\s*\d+)?$/', $raw)) {
+                if ($this->extractStationCode((string) ($row[$c + 3] ?? '')) === null) {
+                    continue;
+                }
+
+                return [$c, $raw, $raw];
+            }
         }
 
         return null;
     }
 
     /**
-     * Read the flight number bridging column A and column A + 3 from the row directly above.
+     * Read the flight number (and optional annotation like STRECHER/CHT) bridging column A and column A + 3 from the row directly above.
      *
      * @param  array<int, mixed>  $flightRow
+     * @return array{flight: string, note: ?string}|null
      */
-    private function findFlightCell(array $flightRow, int $colA): ?string
+    private function findFlightCell(array $flightRow, int $colA): ?array
     {
         foreach ([$colA + 2, $colA + 1, $colA + 3] as $colIdx) {
-            $val = strtoupper(trim((string) ($flightRow[$colIdx] ?? '')));
-            if ($val !== '' && preg_match('/^(?:[A-Z]{2}\s*-?\s*)?\d{1,4}[A-Z]?$/', $val)) {
-                return $val;
+            $parsed = $this->parseFlightToken($flightRow[$colIdx] ?? null);
+            if ($parsed !== null) {
+                return $parsed;
             }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{flight: string, note: ?string}|null
+     */
+    private function parseFlightToken(mixed $raw): ?array
+    {
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+
+        if (is_numeric($raw) && (float) $raw < 2 && str_contains((string) $raw, '.')) {
+            return null;
+        }
+
+        $clean = strtoupper(trim((string) preg_replace('/\s+/', ' ', (string) $raw)));
+        if ($clean === '') {
+            return null;
+        }
+
+        if (
+            preg_match('/^\d{1,2}[:.]\d{2}(?::\d{2})?$/', $clean)
+            || preg_match('/^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}$/', $clean)
+            || preg_match('/^\d{4}-\d{2}-\d{2}$/', $clean)
+        ) {
+            return null;
+        }
+
+        $airlines = 'JT|ID|IU|IW|OD|SL';
+
+        if (preg_match("/^(?:({$airlines})\s*-?\s*)?(\d{1,4}[A-Z]?)\**$/", $clean, $m)) {
+            return [
+                'flight' => ($m[1] ?? '').$m[2],
+                'note' => null,
+            ];
+        }
+
+        if (preg_match("/^(?:({$airlines})\s*-?\s*)?(\d{2,4}[A-Z]?)\s*(?:[\/\-|•*]+|\(|\s)\s*(.+?)[\)\*]*$/", $clean, $m)) {
+            $note = trim((string) preg_replace('/^[\s\/\-\(|•*]+|[\s\)\*]+$/', '', $m[3]));
+
+            return [
+                'flight' => ($m[1] ?? '').$m[2],
+                'note' => $note !== '' ? $note : null,
+            ];
+        }
+
+        if (preg_match("/^(?!B-?73\d|A-?3[23]\d|ATR|PK\b|9M\b|HS\b|ENG|SEAT|MAX|MIN|RWY)([A-Z][A-Z0-9\s\.\-]{0,18}?)\s*(?:[\/\-|]+|\s)\s*(?:({$airlines})\s*-?\s*)?(\d{2,4}[A-Z]?)(?:\s*(?:[\/\-|•*]+|\(|\s)\s*(.+?)[\)\*]*)?$/", $clean, $m)) {
+            $prefixNote = trim((string) preg_replace('/^[\s\/\-\(|•*]+|[\s\)\*]+$/', '', $m[1]));
+            $suffixNote = trim((string) preg_replace('/^[\s\/\-\(|•*]+|[\s\)\*]+$/', '', $m[4] ?? ''));
+            $notes = array_values(array_filter(
+                [$prefixNote, $suffixNote],
+                static fn (string $n): bool => $n !== ''
+            ));
+
+            return [
+                'flight' => ($m[2] ?? '').$m[3],
+                'note' => $notes !== [] ? implode(' · ', $notes) : null,
+            ];
         }
 
         return null;

@@ -6,6 +6,7 @@ use App\Helpers\RoleHelper;
 use App\Models\Airport;
 use App\Models\CbmStation;
 use App\Models\User;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -34,6 +35,10 @@ class CbmStations extends Component
 
     public bool $is_painting_hub = false;
 
+    public bool $has_cbm = true;
+
+    public bool $has_aiec = false;
+
     public $pic_role = RoleHelper::PIC_CBM;
 
     public $pic_user_id = null;
@@ -56,6 +61,7 @@ class CbmStations extends Component
     public function syncFromKorhub(): void
     {
         $result = CbmStation::syncFromKorhubDefaults();
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $msg = "Sinkronisasi Korhub selesai: {$result['created']} STA baru ditambahkan, {$result['updated']} STA diperbarui.";
         $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
         session()->flash('message', $msg);
@@ -119,6 +125,8 @@ class CbmStations extends Component
         $this->area = $record->area;
         $this->korhub = (string) ($record->korhub ?? '');
         $this->is_painting_hub = (bool) $record->is_painting_hub;
+        $this->has_cbm = (bool) ($record->has_cbm ?? true);
+        $this->has_aiec = (bool) ($record->has_aiec ?? false);
         $this->pic_role = $record->pic_role;
         $this->pic_user_id = $record->pic_user_id;
         $this->status = $record->status;
@@ -181,12 +189,15 @@ class CbmStations extends Component
             'area' => $this->area,
             'korhub' => $khTrimmed ?: null,
             'is_painting_hub' => $this->is_painting_hub,
+            'has_cbm' => $this->has_cbm,
+            'has_aiec' => $this->has_aiec,
             'pic_role' => $this->pic_role,
             'pic_user_id' => $this->pic_user_id ?: null,
             'status' => $this->status,
             'notes' => $this->notes,
         ]);
         CbmStation::flushCache();
+        app(DashboardSummarySyncService::class)->invalidateAll();
 
         $this->close();
         $khLabel = $khTrimmed !== '' ? $khTrimmed : 'daftar CBM';
@@ -211,12 +222,15 @@ class CbmStations extends Component
             'area' => $this->area,
             'korhub' => trim((string) $this->korhub) ?: null,
             'is_painting_hub' => $this->is_painting_hub,
+            'has_cbm' => $this->has_cbm,
+            'has_aiec' => $this->has_aiec,
             'pic_role' => $this->pic_role,
             'pic_user_id' => $this->pic_user_id ?: null,
             'status' => $this->status,
             'notes' => $this->notes,
         ]);
         CbmStation::flushCache();
+        app(DashboardSummarySyncService::class)->invalidateAll();
 
         $this->close();
         $this->dispatch('notify', ['icon' => 'success', 'message' => "Data station {$this->station_code} berhasil diperbarui."]);
@@ -228,6 +242,7 @@ class CbmStations extends Component
         $code = $station->station_code;
         $station->delete();
         CbmStation::flushCache();
+        app(DashboardSummarySyncService::class)->invalidateAll();
 
         $this->dispatch('notify', ['icon' => 'success', 'message' => "Station {$code} berhasil dihapus dari data CBM."]);
     }
@@ -246,6 +261,8 @@ class CbmStations extends Component
         $this->area = CbmStation::AREA_BASE;
         $this->korhub = '';
         $this->is_painting_hub = false;
+        $this->has_cbm = true;
+        $this->has_aiec = false;
         $this->pic_role = RoleHelper::PIC_CBM;
         $this->pic_user_id = null;
         $this->status = 'Aktif';

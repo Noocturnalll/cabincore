@@ -391,6 +391,9 @@
                         <span wire:loading.remove wire:target="syncInitialEmployees">Sync Data Karyawan</span>
                         <span wire:loading wire:target="syncInitialEmployees">Menarik Data...</span>
                     </button>
+                    <button type="button" wire:click="exportSql" class="wf-btn wf-btn-xs" title="Unduh file SQL siap import untuk MySQL data karyawan">
+                        Export SQL
+                    </button>
                     <button type="button" wire:click="openImport" class="wf-btn wf-btn-xs wf-btn-primary">
                         Import Excel
                     </button>

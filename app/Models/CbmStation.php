@@ -13,7 +13,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
-#[Fillable(['station_code', 'station_name', 'area', 'korhub', 'is_painting_hub', 'pic_role', 'pic_user_id', 'status', 'notes'])]
+#[Fillable(['station_code', 'station_name', 'area', 'korhub', 'is_painting_hub', 'has_cbm', 'has_aiec', 'pic_role', 'pic_user_id', 'status', 'notes'])]
 class CbmStation extends Model
 {
     use SoftDeletes;
@@ -24,6 +24,8 @@ class CbmStation extends Model
     {
         return [
             'is_painting_hub' => 'boolean',
+            'has_cbm' => 'boolean',
+            'has_aiec' => 'boolean',
         ];
     }
 
@@ -234,6 +236,18 @@ class CbmStation extends Model
             : [];
         $fallbackNames = static::defaultKorhubStationNames();
         $paintingHubs = RoleHelper::KORHUB_STATIONS[RoleHelper::KORHUB_PAINTING] ?? [];
+        $hasCbmCol = Schema::hasColumn('cbm_stations', 'has_cbm');
+        $hasAiecCol = Schema::hasColumn('cbm_stations', 'has_aiec');
+        $aiecStations = Schema::hasTable('aiec_station_capacities')
+            ? AiecStationCapacity::query()
+                ->whereNotNull('station')
+                ->pluck('station')
+                ->map(static fn ($s): string => strtoupper(trim((string) $s)))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all()
+            : [];
 
         $created = 0;
         $updated = 0;
@@ -250,6 +264,7 @@ class CbmStation extends Model
                 }
 
                 $isPainting = in_array($code, $paintingHubs, true);
+                $isAiec = in_array($code, $aiecStations, true);
                 $displayName = ($airportNames[$code] ?? '') !== ''
                     ? $airportNames[$code]
                     : ($fallbackNames[$code] ?? $code);
@@ -272,6 +287,12 @@ class CbmStation extends Model
                     }
                     if ($hasPaintingCol) {
                         $payload['is_painting_hub'] = $isPainting;
+                    }
+                    if ($hasCbmCol) {
+                        $payload['has_cbm'] = true;
+                    }
+                    if ($hasAiecCol) {
+                        $payload['has_aiec'] = $isAiec;
                     }
 
                     static::create($payload);

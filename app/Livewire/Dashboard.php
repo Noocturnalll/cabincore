@@ -8,6 +8,8 @@ use App\Models\CbmStation;
 use App\Models\Employee;
 use App\Models\IctFinding;
 use App\Models\RegistryRecord;
+use App\Models\SelfAudit;
+use App\Models\SelfAuditDefect;
 use App\Models\User;
 use App\Services\Analytics\TopDefectsByAocService;
 use App\Services\Dashboard\DashboardSummarySyncService;
@@ -1777,9 +1779,74 @@ class Dashboard extends Component
         $ttl = DashboardSummarySyncService::DEFAULT_TTL_SECONDS;
 
         $scope = $this->scope();
-        $openIctFindings = in_array('ict', $scope->modules, true)
-            ? IctFinding::where('status', 'Open')->orderBy('date', 'desc')->take(10)->get()
-            : collect();
+        $canViewIctFindings = in_array('ict', $scope->modules, true);
+        $canViewRoomFindings = $canViewIctFindings || (auth()->user()?->canAny([
+            'menu.production',
+            'menu.cleaning',
+            'menu.painting',
+            'kpi.view',
+        ]) ?? false);
+
+        $openIctFindings = collect();
+        $openIctCount = 0;
+        $openQaaFindings = collect();
+        $openQaaCount = 0;
+
+        if ($canViewIctFindings && $this->tableExists('ict_findings')) {
+            $ictBaseQuery = IctFinding::query()
+                ->where('status', 'Open')
+                ->where(fn ($q) => $q->whereNull('category')->orWhere('category', '!=', 'QAA'));
+
+            $openIctCount = (clone $ictBaseQuery)->count();
+            $openIctFindings = (clone $ictBaseQuery)
+                ->orderBy('date', 'desc')
+                ->orderBy('id', 'desc')
+                ->take(10)
+                ->get();
+
+            $qaaBaseQuery = IctFinding::query()
+                ->where('status', 'Open')
+                ->where('category', 'QAA');
+
+            $openQaaCount = (clone $qaaBaseQuery)->count();
+            $openQaaFindings = (clone $qaaBaseQuery)
+                ->orderBy('date', 'desc')
+                ->orderBy('id', 'desc')
+                ->take(10)
+                ->get();
+        }
+
+        $openRoomFindings = collect();
+        $openRoomCount = 0;
+
+        if ($canViewRoomFindings && $this->tableExists('self_audit_defects') && $this->tableExists('self_audits')) {
+            $lockedDivision = RoleHelper::selfAuditDivisionScope(auth()->user());
+
+            $roomBaseQuery = SelfAuditDefect::with('selfAudit')
+                ->where('status', '!=', 'Closed')
+                ->whereHas('selfAudit', function ($aq) use ($scope, $lockedDivision): void {
+                    $aq->where('audit_type', SelfAudit::TYPE_ROOM);
+
+                    if ($scope->stations !== null) {
+                        if ($scope->stations === []) {
+                            $aq->whereRaw('1 = 0');
+                        } else {
+                            $placeholders = implode(', ', array_fill(0, count($scope->stations), '?'));
+                            $aq->whereRaw("UPPER(TRIM(station)) IN ({$placeholders})", $scope->stations);
+                        }
+                    }
+
+                    if ($lockedDivision !== null) {
+                        $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [$lockedDivision]);
+                    }
+                });
+
+            $openRoomCount = (clone $roomBaseQuery)->count();
+            $openRoomFindings = (clone $roomBaseQuery)
+                ->orderBy('id', 'desc')
+                ->take(10)
+                ->get();
+        }
 
         $baseScope = DashboardScope::for(auth()->user());
         $userKorhubs = CbmStation::korhubsForUser(auth()->user());
@@ -1875,7 +1942,16 @@ class Dashboard extends Component
             'supportSummary' => $supportSummary,
             'nsrdiHeatmap' => $nsrdiHeatmap,
             'kpi' => $kpi,
+            'canViewIctFindings' => $canViewIctFindings,
+            'canViewRoomFindings' => $canViewRoomFindings,
             'openIctFindings' => $openIctFindings,
+            'openQaaFindings' => $openQaaFindings,
+            'openRoomFindings' => $openRoomFindings,
+            'openFindingsCounts' => [
+                'ict' => $openIctCount,
+                'qaa' => $openQaaCount,
+                'room' => $openRoomCount,
+            ],
             'scope' => $scope,
             'isGeneralScope' => $isGeneralScope,
             'userKorhubs' => $userKorhubs,

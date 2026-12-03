@@ -205,7 +205,6 @@ class UnifiedReportingHubTest extends TestCase
             ->test(ReportingIndex::class)
             ->call('setDivision', 'aiec')
             ->set('reportDate', $date)
-            ->set('aiecImportTargetSheet', 'ALL')
             ->set('aiecImportFile', $csvFile)
             ->call('importAiecExcel')
             ->assertHasNoErrors();
@@ -396,7 +395,6 @@ class UnifiedReportingHubTest extends TestCase
             ->test(ReportingIndex::class)
             ->call('setDivision', 'aiec')
             ->set('reportDate', $date)
-            ->set('aiecImportTargetSheet', 'ALL')
             ->set('aiecImportFile', $xlsxFile)
             ->call('importAiecExcel')
             ->assertHasNoErrors()
@@ -563,7 +561,6 @@ class UnifiedReportingHubTest extends TestCase
             ->test(ReportingIndex::class)
             ->call('setDivision', 'aiec')
             ->set('reportDate', $date)
-            ->set('aiecImportTargetSheet', 'ALL')
             ->set('aiecImportFile', $aiecStaFile)
             ->call('importAiecExcel')
             ->assertHasNoErrors()

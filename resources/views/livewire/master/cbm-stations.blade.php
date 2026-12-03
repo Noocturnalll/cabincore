@@ -74,7 +74,7 @@
                         <th style="width:72px;">STA</th>
                         <th>NAMA BANDARA</th>
                         <th>KORHUB</th>
-                        <th>A/C PAINTING</th>
+                        <th>DIVISI REPORTING</th>
                         <th>STATUS</th>
                         <th>CATATAN</th>
                         <th style="text-align:right; width:145px;">AKSI</th>
@@ -93,11 +93,20 @@
                                 @endif
                             </td>
                             <td>
-                                @if($s->is_painting_hub)
-                                    <span class="mod-badge-lavender">Ya (Painting Hub)</span>
-                                @else
-                                    <span style="font-size:.78rem; color:var(--cbm-text-muted);">-</span>
-                                @endif
+                                <div style="display:flex; flex-wrap:wrap; gap:.3rem;">
+                                    @if($s->has_cbm ?? true)
+                                        <span class="mod-badge-info">CBM</span>
+                                    @endif
+                                    @if($s->is_painting_hub)
+                                        <span class="mod-badge-lavender">Painting</span>
+                                    @endif
+                                    @if($s->has_aiec ?? false)
+                                        <span class="mod-badge-closed">AIEC</span>
+                                    @endif
+                                    @if(! ($s->has_cbm ?? true) && ! $s->is_painting_hub && ! ($s->has_aiec ?? false))
+                                        <span style="font-size:.78rem; color:var(--cbm-text-muted);">-</span>
+                                    @endif
+                                </div>
                             </td>
                             <td>
                                 @if($s->status === 'Aktif')
@@ -164,10 +173,23 @@
                     @endforeach
                 </select>
             </div>
-            <label style="display:flex; align-items:center; gap:.45rem; margin-top:.5rem; font-size:.82rem; color:var(--cbm-text);">
-                <input type="checkbox" wire:model="is_painting_hub"> Termasuk hub <strong>Aircraft Painting (KORHUB 7)</strong>
-            </label>
             @error('korhub') <span class="mod-field-error">{{ $message }}</span> @enderror
+        </div>
+
+        <div class="cbm-form-group">
+            <label class="cbm-form-label">Divisi Aktif di Denah Reporting</label>
+            <div style="display:flex; flex-wrap:wrap; gap:.85rem; margin-top:.35rem;">
+                <label style="display:inline-flex; align-items:center; gap:.4rem; font-size:.82rem; color:var(--cbm-text); cursor:pointer;">
+                    <input type="checkbox" wire:model="has_cbm"> <span>CBM</span>
+                </label>
+                <label style="display:inline-flex; align-items:center; gap:.4rem; font-size:.82rem; color:var(--cbm-text); cursor:pointer;">
+                    <input type="checkbox" wire:model="is_painting_hub"> <span>Painting</span>
+                </label>
+                <label style="display:inline-flex; align-items:center; gap:.4rem; font-size:.82rem; color:var(--cbm-text); cursor:pointer;">
+                    <input type="checkbox" wire:model="has_aiec"> <span>AIEC</span>
+                </label>
+            </div>
+            <span class="mod-hint-inline">Centang divisi agar STA ini muncul di denah reporting divisi terkait.</span>
         </div>
 
         <div style="display:grid; grid-template-columns: 1fr 2fr; gap:.75rem;">

@@ -207,7 +207,7 @@
                     <span style="font-size:.74rem;font-weight:700;color:var(--cbm-text-muted);">({{ $divisionStatus['date'] }})</span>
                 </div>
                 <div style="font-size:.76rem;color:var(--cbm-text-muted);margin-top:.15rem;">
-                    Hanya menampilkan <strong>{{ $divisionStatus['total_stations'] }} STA</strong> yang memiliki MP aktif pada divisi {{ strtoupper($activeDivision) }}. Klik STA untuk mengisi form secara langsung.
+                    Menampilkan <strong>{{ $divisionStatus['total_stations'] }} STA</strong> aktif sesuai pengaturan Master STA untuk divisi {{ strtoupper($activeDivision) }}. Klik STA untuk mengisi form secara langsung.
                 </div>
             </div>
 
@@ -750,54 +750,32 @@
     {{-- ===================================================================== --}}
     @if($activeDivision === 'aiec')
         {{-- Import Excel AIEC (dipusatkan dari Daily Report AIEC ke Reporting) --}}
-        <div class="mod-card mod-card-accent-green" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;margin-bottom:.85rem;">
+        <div class="mod-card mod-card-accent-green" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;" x-data="{ uploadError: '' }" x-on:livewire-upload-start="uploadError = ''" x-on:livewire-upload-error="uploadError = 'Gagal mengunggah file ke server. Periksa ukuran file atau koneksi lalu coba lagi.'">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
                 <div>
-                    <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; AIEC Report 2026</div>
+                    <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; AIEC Report</div>
                     <div style="font-size:.76rem;color:var(--cbm-text-muted);margin-top:.2rem;">
                         Header Standar STA: <code>DATE</code>, <code>REG A/C</code>, <code>STA</code>, <code>DOC TYPE</code>, <code>STATUS</code>, <code>NO. DOC</code>, <code>ACTION TAKEN / REASON</code>, <code>MP 1&ndash;MP 5</code>, <code>ACTUAL MH</code>.
                     </div>
                 </div>
-                <button type="button" wire:click="downloadAiecTemplate" class="mod-btn-outline" style="font-size:.78rem;padding:.42rem .8rem;">
-                    Download Template AIEC
-                </button>
-            </div>
-
-            <form wire:submit="importAiecExcel" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.85rem;align-items:end;">
-                <div>
-                    <label style="display:block;font-size:.75rem;font-weight:700;margin-bottom:.3rem;">Target Sheet Excel</label>
-                    <select wire:model="aiecImportTargetSheet" class="cbm-select-control" style="width:100%;">
-                        <option value="ALL">All Monthly Sheets</option>
-                        <option value="DATABASE">Sheet: DATABASE (Berjalan)</option>
-                        @for($mOffset = 0; $mOffset < 12; $mOffset++)
-                            @php
-                                $dt = now()->startOfMonth()->subMonths($mOffset);
-                                $sheetCode = strtoupper($dt->format('M')).' '.$dt->format('y');
-                            @endphp
-                            <option value="{{ $sheetCode }}">Sheet: {{ $sheetCode }} ({{ $dt->translatedFormat('F Y') }})</option>
-                        @endfor
-                    </select>
-                </div>
-
-                <div x-data="{ uploadError: '' }" x-on:livewire-upload-start="uploadError = ''" x-on:livewire-upload-error="uploadError = 'Gagal mengunggah file ke server. Periksa ukuran file atau koneksi lalu coba lagi.'">
-                    <label style="display:block;font-size:.75rem;font-weight:700;margin-bottom:.3rem;">File Excel / CSV AIEC *</label>
-                    <input type="file" wire:model="aiecImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="width:100%;font-size:.8rem;padding:.38rem .55rem;" />
-                    <div wire:loading wire:target="aiecImportFile" style="color:var(--cbm-blue,#355BF5);font-size:.74rem;font-weight:700;margin-top:.25rem;">Sedang mengupload file Excel AIEC ke server...</div>
-                    @if($aiecImportFile && method_exists($aiecImportFile, 'getClientOriginalName'))
-                        <div style="color:var(--cbm-status-success,#10b981);font-size:.74rem;font-weight:700;margin-top:.25rem;">File siap diimport: {{ $aiecImportFile->getClientOriginalName() }}</div>
-                    @endif
-                    <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.74rem;margin-top:.25rem;display:none;"></div>
-                    @error('aiecImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
-                </div>
-
-                <div style="display:flex;justify-content:flex-end;">
-                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importAiecExcel,aiecImportFile" style="width:100%;">
+                <form wire:submit="importAiecExcel" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
+                    <button type="button" wire:click="downloadAiecTemplate" class="mod-btn-outline" style="font-size:.78rem;padding:.42rem .8rem;">
+                        Download Template AIEC
+                    </button>
+                    <input type="file" wire:model="aiecImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
+                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importAiecExcel,aiecImportFile">
                         <span wire:loading.remove wire:target="importAiecExcel,aiecImportFile">Import Excel AIEC</span>
                         <span wire:loading wire:target="aiecImportFile">Mengupload file...</span>
                         <span wire:loading wire:target="importAiecExcel">Memproses Data AIEC...</span>
                     </button>
-                </div>
-            </form>
+                </form>
+            </div>
+            <div wire:loading wire:target="aiecImportFile" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;">Sedang mengupload file Excel AIEC ke server...</div>
+            @if($aiecImportFile && method_exists($aiecImportFile, 'getClientOriginalName'))
+                <div style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;">File siap diimport: {{ $aiecImportFile->getClientOriginalName() }}</div>
+            @endif
+            <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.74rem;margin-top:.4rem;display:none;"></div>
+            @error('aiecImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
         </div>
 
         {{-- Input Manual AIEC --}}

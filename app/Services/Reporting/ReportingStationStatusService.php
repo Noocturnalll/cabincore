@@ -16,6 +16,7 @@ use App\Models\PpoStation;
 use App\Models\User;
 use App\Models\WoLog;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ReportingStationStatusService
 {
@@ -49,6 +50,75 @@ class ReportingStationStatusService
             : null;
 
         $mpByStation = $this->activeEmployeeCountsByStation($division);
+
+        if (
+            Schema::hasTable('cbm_stations')
+            && Schema::hasColumn('cbm_stations', 'has_cbm')
+            && Schema::hasColumn('cbm_stations', 'has_aiec')
+            && CbmStation::query()->where('status', 'Aktif')->exists()
+        ) {
+            $flagCol = match ($division) {
+                self::DIVISION_PAINTING => 'is_painting_hub',
+                self::DIVISION_AIEC => 'has_aiec',
+                default => 'has_cbm',
+            };
+
+            $masterQuery = CbmStation::query()
+                ->where('status', 'Aktif')
+                ->where($flagCol, true);
+
+            if ($allowedUpper !== null) {
+                if ($allowedUpper === []) {
+                    return [];
+                }
+                $placeholders = implode(', ', array_fill(0, count($allowedUpper), '?'));
+                $masterQuery->whereRaw("UPPER(TRIM(station_code)) IN ({$placeholders})", $allowedUpper);
+            }
+
+            $masterStations = $masterQuery->get(['station_code', 'station_name']);
+            if ($masterStations->isEmpty()) {
+                return [];
+            }
+
+            $codes = $masterStations
+                ->map(static fn (CbmStation $s): string => strtoupper(trim((string) $s->station_code)))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+
+            $airportNames = Airport::query()
+                ->whereIn('kode', $codes)
+                ->pluck('nama', 'kode')
+                ->mapWithKeys(static fn ($name, $code): array => [strtoupper(trim((string) $code)) => (string) $name])
+                ->all();
+
+            $rows = [];
+            foreach ($masterStations as $sta) {
+                $code = strtoupper(trim((string) $sta->station_code));
+                if ($code === '') {
+                    continue;
+                }
+
+                $stationName = trim((string) ($sta->station_name ?? ''));
+                $rows[$code] = [
+                    'code' => $code,
+                    'name' => $stationName !== '' ? $stationName : ($airportNames[$code] ?? $code),
+                    'mp_count' => (int) ($mpByStation[$code] ?? 0),
+                ];
+            }
+
+            $rows = array_values($rows);
+            usort($rows, static function (array $a, array $b): int {
+                if ($a['mp_count'] !== $b['mp_count']) {
+                    return $b['mp_count'] <=> $a['mp_count'];
+                }
+
+                return strcmp($a['code'], $b['code']);
+            });
+
+            return $rows;
+        }
 
         if ($mpByStation === []) {
             $fallbackCodes = match ($division) {

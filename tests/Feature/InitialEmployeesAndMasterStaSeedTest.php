@@ -9,8 +9,11 @@ use App\Models\Aircraft;
 use App\Models\Aoc;
 use App\Models\CbmStation;
 use App\Models\Employee;
+use App\Models\EmployeeTraining;
+use App\Models\EmployeeTrainingHistory;
 use App\Models\MasterEntry;
 use App\Models\RegistryRecord;
+use App\Models\TrainingCourse;
 use App\Models\User;
 use Database\Seeders\CbmStationSeeder;
 use Database\Seeders\InitialEmployeesSeeder;
@@ -154,5 +157,90 @@ class InitialEmployeesAndMasterStaSeedTest extends TestCase
             ->assertViewHas('employees', fn ($paginator): bool => $paginator->count() > 25 && $paginator->total() === 645);
 
         $this->assertSame(645, Employee::count());
+    }
+
+    public function test_employee_sql_exporter_builds_mysql_dump_and_employees_page_downloads_it(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $this->seed(InitialEmployeesSeeder::class);
+
+        $firstEmp = Employee::orderBy('id')->firstOrFail();
+        $firstEmp->update([
+            'passport_no' => 'A1234567',
+            'passport_expiry' => '2029-12-31',
+            'id_card_no' => 'ID-CGK-001',
+            'id_card_expiry' => '2028-06-30',
+        ]);
+
+        $course = TrainingCourse::create([
+            'code' => 'HF-01',
+            'name' => 'Human Factors Test',
+            'category' => 'Mandatory',
+            'is_mandatory' => true,
+            'is_recurrent' => true,
+            'validity_months' => 24,
+            'is_active' => true,
+        ]);
+
+        $training = EmployeeTraining::create([
+            'employee_id' => $firstEmp->id,
+            'employee_nik' => $firstEmp->nik,
+            'employee_name' => $firstEmp->name,
+            'station' => $firstEmp->station,
+            'company' => 'BAT',
+            'category' => 'Mandatory',
+            'course_name' => $course->name,
+            'training_course_id' => $course->id,
+            'course_date' => '2025-01-10',
+            'expiry_date' => '2027-01-10',
+            'status' => 'valid',
+        ]);
+
+        EmployeeTrainingHistory::create([
+            'employee_training_id' => $training->id,
+            'employee_id' => $firstEmp->id,
+            'employee_nik' => $firstEmp->nik,
+            'training_course_id' => $course->id,
+            'company' => 'BAT',
+            'course_name' => $course->name,
+            'phase' => 'Initial',
+            'sequence_no' => 1,
+            'completed_at' => '2025-01-10',
+            'expiry_date' => '2027-01-10',
+            'certificate_no' => 'CERT-HF-001',
+        ]);
+
+        $admin = User::factory()->create(['status' => 'active', 'is_default_password' => false]);
+        $admin->assignRole(RoleHelper::SUPER_ADMIN);
+
+        $dump = app(\App\Services\Hr\EmployeeSqlExporter::class)->buildMysqlDump();
+        $this->assertStringContainsString('SET NAMES utf8mb4;', $dump);
+        $this->assertStringContainsString('INSERT INTO `divisions`', $dump);
+        $this->assertStringContainsString('INSERT IGNORE INTO `employees`', $dump);
+        $this->assertStringContainsString('SELECT `id` FROM `divisions`', $dump);
+        $this->assertStringContainsString('A1234567', $dump);
+        $this->assertStringContainsString('ID-CGK-001', $dump);
+        $this->assertStringContainsString('INSERT INTO `registry_records`', $dump);
+        $this->assertStringContainsString('INSERT IGNORE INTO `training_courses`', $dump);
+        $this->assertStringContainsString('INSERT IGNORE INTO `employee_trainings`', $dump);
+        $this->assertStringContainsString('INSERT INTO `employee_training_histories`', $dump);
+        $this->assertStringContainsString('UPDATE `employee_trainings` `et` INNER JOIN `employees`', $dump);
+        $this->assertStringContainsString('UPDATE `employee_training_histories` `eth` INNER JOIN `employee_trainings`', $dump);
+        $this->assertSame(645, substr_count($dump, 'INSERT IGNORE INTO `employees`'));
+
+        Livewire::actingAs($admin)
+            ->test(\App\Livewire\Modules\Hr\Employees::class)
+            ->call('exportSql')
+            ->assertFileDownloaded('employees_data_mysql_'.now()->format('Y-m-d').'.sql');
+
+        // Fallback still produces full 645 rows from compressed dataset even when table is empty
+        EmployeeTrainingHistory::query()->delete();
+        EmployeeTraining::query()->delete();
+        TrainingCourse::query()->delete();
+        Employee::query()->forceDelete();
+        RegistryRecord::where('module', 'pas')->forceDelete();
+
+        $fallbackDump = app(\App\Services\Hr\EmployeeSqlExporter::class)->buildMysqlDump();
+        $this->assertSame(645, substr_count($fallbackDump, 'INSERT IGNORE INTO `employees`'));
     }
 }

@@ -151,9 +151,6 @@ class Index extends Component
 
     public $aiecImportFile = null;
 
-    /** Target sheet for AIEC workbook: ALL, DATABASE, SEP, AUG 26, JUL 26, JUN 26 */
-    public string $aiecImportTargetSheet = 'ALL';
-
     public string $successMessage = '';
 
     public string $errorMessage = '';
@@ -825,13 +822,17 @@ class Index extends Component
             $stats = $importer->import(
                 $resolved['path'],
                 false,
-                $this->aiecImportTargetSheet,
                 $this->aiecImportFile->getClientOriginalExtension()
             );
             app(DashboardSummarySyncService::class)->invalidateAll();
 
             if ($stats['saved'] === 0) {
-                $this->errorMessage = 'Tidak ada data AIEC yang berhasil diimport. Pastikan file/sheet target memiliki kolom DATE, A/C REG, dan ACTION TAKEN / REASON.';
+                $skippedSummary = '';
+                if (! empty($stats['skipped'])) {
+                    $topSkipped = array_slice(array_keys($stats['skipped']), 0, 5);
+                    $skippedSummary = ' Contoh nilai dilewati: '.implode(', ', $topSkipped).'.';
+                }
+                $this->errorMessage = 'Tidak ada data AIEC yang berhasil diimport. Pastikan file memiliki kolom DATE, A/C REG atau REG A/C, serta ACTION TAKEN / REASON atau DOC TYPE AIEC.'.$skippedSummary;
                 $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
 
                 Auth::user()?->notify(new SystemNotification([
@@ -847,7 +848,7 @@ class Index extends Component
             $sheetList = implode(', ', array_keys($stats['sheets']));
             $rangeNote = $stats['from'] ? " Periode {$stats['from']} s/d {$stats['to']}." : '';
             $this->successMessage = "{$stats['saved']} data AIEC berhasil diimport"
-                .($sheetList !== '' ? " (sheet: {$sheetList})" : '')
+                .($sheetList !== '' ? " dari sheet {$sheetList}" : '')
                 .".{$rangeNote} Indikator STA diperbarui otomatis.";
             $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
 
@@ -865,6 +866,10 @@ class Index extends Component
                 'title' => 'Import AIEC Gagal',
                 'message' => $this->errorMessage,
             ]));
+        } finally {
+            if (is_array($resolved) && ! empty($resolved['cleanup']) && is_string($resolved['path'] ?? null)) {
+                @unlink($resolved['path']);
+            }
         }
     }
 

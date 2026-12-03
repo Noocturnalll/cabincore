@@ -132,7 +132,12 @@
                         <tbody>
                             @forelse($searchResult['legs'] as $leg)
                                 <tr>
-                                    <td><strong style="color:var(--cbm-blue);font-size:.92rem;">{{ $leg['full_flight_no'] }}</strong></td>
+                                    <td>
+                                        <strong style="color:var(--cbm-blue);font-size:.92rem;">{{ $leg['full_flight_no'] }}</strong>
+                                        @if(! empty($leg['flight_note']))
+                                            <span class="mod-badge-neutral" style="margin-left:.35rem;font-size:.68rem;">{{ $leg['flight_note'] }}</span>
+                                        @endif
+                                    </td>
                                     <td><span class="mod-badge-neutral">{{ $leg['airline_code'] }} &middot; {{ $leg['airline_name'] }}</span></td>
                                     <td><strong>{{ $leg['origin'] }} &rarr; {{ $leg['destination'] }}</strong></td>
                                     <td>{{ $leg['etd'] ?? '-' }}</td>

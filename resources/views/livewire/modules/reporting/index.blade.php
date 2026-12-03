@@ -85,50 +85,13 @@
         .rp-hub input[type="file"].cbm-input::file-selector-button:hover {
             background: rgba(53, 91, 245, 0.18);
         }
-        .rp-hub .mod-btn-primary {
-            background: linear-gradient(135deg, #355BF5 0%, #2648D6 100%) !important;
-            color: #ffffff !important;
-            border: 1px solid rgba(53, 91, 245, 0.5) !important;
-            border-radius: 0.65rem !important;
-            padding: 0.58rem 1.15rem !important;
-            font-size: 0.82rem !important;
-            font-weight: 700 !important;
-            box-shadow: 0 4px 12px rgba(53, 91, 245, 0.22);
-            transition: transform 0.12s ease, box-shadow 0.15s ease, filter 0.15s ease;
-            cursor: pointer;
-        }
-        .rp-hub .mod-btn-primary:hover:not(:disabled) {
-            filter: brightness(1.06);
-            box-shadow: 0 6px 16px rgba(53, 91, 245, 0.3);
-        }
         .rp-hub .cbm-tabs {
             display: flex;
             flex-wrap: wrap;
             gap: 0.45rem;
             padding: 0.85rem 1.25rem;
             border-bottom: 1px solid var(--cbm-card-border);
-            background: var(--cbm-bg-subtle, rgba(148, 163, 184, 0.05));
-        }
-        .rp-hub .cbm-tab {
-            padding: 0.48rem 1rem;
-            border-radius: 0.6rem;
-            font-size: 0.81rem;
-            font-weight: 700;
-            border: 1px solid var(--cbm-card-border);
-            background: var(--cbm-card-bg);
-            color: var(--cbm-text-muted);
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-        .rp-hub .cbm-tab:hover {
-            color: var(--cbm-text);
-            border-color: rgba(53, 91, 245, 0.35);
-        }
-        .rp-hub .cbm-tab.active {
-            background: var(--cbm-blue, #355BF5) !important;
-            color: #ffffff !important;
-            border-color: var(--cbm-blue, #355BF5) !important;
-            box-shadow: 0 3px 10px rgba(53, 91, 245, 0.25);
+            background: var(--cbm-bg-subtle);
         }
         .rp-hub .rp-form-grid {
             display: grid;
@@ -249,7 +212,7 @@
             </div>
 
             <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
-                <button type="button" wire:click="setStationStatusFilter('all')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;{{ $stationStatusFilter === 'all' ? 'border-color:#38bdf8;color:#38bdf8;' : '' }}">
+                <button type="button" wire:click="setStationStatusFilter('all')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;{{ $stationStatusFilter === 'all' ? 'border-color:var(--cbm-blue);color:var(--cbm-blue);' : '' }}">
                     Semua ({{ $divisionStatus['total_stations'] }})
                 </button>
                 <button type="button" wire:click="setStationStatusFilter('reported')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;display:inline-flex;align-items:center;gap:.35rem;{{ $stationStatusFilter === 'reported' ? 'border-color:#10b981;color:#10b981;background:rgba(16,185,129,0.1);' : '' }}">
@@ -329,11 +292,13 @@
                 <form wire:submit="importCbmExcel" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
                     <input type="file" wire:model="cbmImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
                     <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importCbmExcel,cbmImportFile">
-                        <span wire:loading.remove wire:target="importCbmExcel">Import Excel CBM</span>
+                        <span wire:loading.remove wire:target="importCbmExcel,cbmImportFile">Import Excel CBM</span>
+                        <span wire:loading wire:target="cbmImportFile">Mengupload file...</span>
                         <span wire:loading wire:target="importCbmExcel">Mengimport...</span>
                     </button>
                 </form>
             </div>
+            <div wire:loading wire:target="cbmImportFile" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;">Sedang mengupload file Excel CBM ke server...</div>
             @error('cbmImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
         </div>
 
@@ -543,11 +508,13 @@
                 <form wire:submit="importPaintingExcel" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
                     <input type="file" wire:model="paintingImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
                     <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importPaintingExcel,paintingImportFile">
-                        <span wire:loading.remove wire:target="importPaintingExcel">Import Excel Painting</span>
+                        <span wire:loading.remove wire:target="importPaintingExcel,paintingImportFile">Import Excel Painting</span>
+                        <span wire:loading wire:target="paintingImportFile">Mengupload file...</span>
                         <span wire:loading wire:target="importPaintingExcel">Mengimport...</span>
                     </button>
                 </form>
             </div>
+            <div wire:loading wire:target="paintingImportFile" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;">Sedang mengupload file Excel Painting ke server...</div>
             @error('paintingImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
         </div>
 
@@ -795,13 +762,15 @@
 
                 <div>
                     <label style="display:block;font-size:.75rem;font-weight:700;margin-bottom:.3rem;">File Excel / CSV AIEC *</label>
-                    <input type="file" wire:model="aiecImportFile" accept=".xlsx,.xls,.csv" class="cbm-input" style="width:100%;font-size:.8rem;padding:.38rem .55rem;" />
+                    <input type="file" wire:model="aiecImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="width:100%;font-size:.8rem;padding:.38rem .55rem;" />
+                    <div wire:loading wire:target="aiecImportFile" style="color:var(--cbm-blue,#355BF5);font-size:.74rem;font-weight:700;margin-top:.25rem;">Sedang mengupload file Excel AIEC ke server...</div>
                     @error('aiecImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                 </div>
 
                 <div style="display:flex;justify-content:flex-end;">
                     <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importAiecExcel,aiecImportFile" style="width:100%;">
-                        <span wire:loading.remove wire:target="importAiecExcel">Import Excel AIEC</span>
+                        <span wire:loading.remove wire:target="importAiecExcel,aiecImportFile">Import Excel AIEC</span>
+                        <span wire:loading wire:target="aiecImportFile">Mengupload file...</span>
                         <span wire:loading wire:target="importAiecExcel">Memproses Data AIEC...</span>
                     </button>
                 </div>

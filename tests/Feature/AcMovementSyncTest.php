@@ -133,4 +133,58 @@ class AcMovementSyncTest extends TestCase
 
         $this->assertSame($newId, SyncSetting::spreadsheetIdFor(SyncSetting::AcMovement));
     }
+
+    public function test_parse_date_handles_day_first_single_digit_and_indonesian_months(): void
+    {
+        $this->assertSame('2026-10-03', GoogleSheetsReader::parseDate('3/10/2026'));
+        $this->assertSame('2026-10-01', GoogleSheetsReader::parseDate('01 OKT 2026'));
+        $this->assertSame('2026-09-05', GoogleSheetsReader::parseDate('Senin, 5-Sept-26'));
+    }
+
+    public function test_multi_date_movement_is_grouped_by_date_without_no_seq_interleaving(): void
+    {
+        SyncSetting::saveSpreadsheetId(SyncSetting::AcMovement, self::SheetId);
+
+        $this->fakeSheet([
+            'TERMINAL 1' => [
+                ['DATE', 'NO', 'REGISTRASI', 'FLIGHT NO (IN)', 'STA', 'ETA', 'PLAN PS', 'FLIGHT NO (OUT)', 'STD', 'ATD'],
+                ['01/10/2026', '1', 'PK-LHY', 'JT690', '07:00', '', 'P1', 'JT691', '08:00', ''],
+                ['', '2', 'PK-LHI', 'JT798', '09:00', '', 'P2', 'JT799', '10:00', ''],
+                ['DATE', 'NO', 'REGISTRASI', 'FLIGHT NO (IN)', 'STA', 'ETA', 'PLAN PS', 'FLIGHT NO (OUT)', 'STD', 'ATD'],
+                ['02/10/2026', '1', 'PK-LOP', 'JT020', '07:30', '', 'P3', 'JT021', '08:30', ''],
+                ['', '2', 'PK-LOQ', 'JT890', '11:00', '', 'P4', 'JT891', '12:00', ''],
+            ],
+            'AC STBY' => [
+                ['NO', 'REG FLT', 'PARKING', 'PLAN RTS', 'REMARKS'],
+                ['LION AIR'],
+                ['2', 'PK-LGG', 'R1', '12:00', 'C-Check'],
+                ['BATIK AIR'],
+                ['1', 'PK-LDW', 'R2', '14:00', 'AOG'],
+            ],
+        ]);
+
+        $this->artisan('sync:ac-movement')->assertSuccessful();
+
+        // Repeated mid-sheet header row must be skipped
+        $this->assertSame(4, TerminalMovement::where('terminal_name', 'TERMINAL 1')->count());
+
+        $user = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
+        $component = Livewire::actingAs($user)->test(Index::class);
+
+        // Default date_desc keeps 02 Oct rows (PK-LOP, PK-LOQ) together before 01 Oct rows (PK-LHY, PK-LHI)
+        $regsDesc = $component->viewData('terminal1')->pluck('registration')->all();
+        $this->assertSame(['PK-LOP', 'PK-LOQ', 'PK-LHY', 'PK-LHI'], $regsDesc);
+
+        // Date filter isolates a single date cleanly
+        $regsFiltered = $component->set('dateFilter', '2026-10-01')->viewData('terminal1')->pluck('registration')->all();
+        $this->assertSame(['PK-LHY', 'PK-LHI'], $regsFiltered);
+
+        // Sheet mode restores exact synced row order from the Google Sheet
+        $regsSheet = $component->set('dateFilter', '')->set('sortMode', 'sheet')->viewData('terminal1')->pluck('registration')->all();
+        $this->assertSame(['PK-LHY', 'PK-LHI', 'PK-LOP', 'PK-LOQ'], $regsSheet);
+
+        // AC STBY preserves exact synced sheet order instead of sorting by no_seq
+        $standbyRegs = $component->set('activeTab', 'standby')->viewData('acStandby')->pluck('reg_flt')->all();
+        $this->assertSame(['PK-LGG', 'PK-LDW'], $standbyRegs);
+    }
 }

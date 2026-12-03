@@ -23,9 +23,9 @@
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
-            <div class="mod-title-accent mod-title-accent-purple">Operations</div>
+            <div class="mod-title-accent mod-title-accent-lavender">Operations</div>
             <div class="mod-title">Aircraft Rotation</div>
-            <div class="mod-subtitle">Upload dan preview jadwal rotasi dari Excel.</div>
+            <div class="mod-subtitle">Cari flight per rute dan lihat jadwal rotasi dari file Excel.</div>
         </div>
     </div>
 
@@ -64,11 +64,102 @@
     </div>
 
     @if($rotations->isNotEmpty())
+        {{-- Flight & Route Search Card --}}
+        <div class="mod-card" style="margin-bottom:1.25rem;">
+            <div class="mod-card-header">
+                <div>
+                    <h3 class="mod-card-title">Cari Flight &amp; Rute</h3>
+                    <p class="mod-card-subtitle">
+                        Sumber: <strong>{{ $selectedRotation?->title ?? '-' }}</strong> &middot; Contoh: <code>CGK SUB</code>, <code>798</code>, <code>JT798</code>, atau <code>PK-LHY</code>
+                    </p>
+                </div>
+                <div style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;">
+                    @foreach(['' => 'Semua', 'JT' => 'JT · Lion', 'ID' => 'ID · Batik', 'IU' => 'IU · SAJ', 'IW' => 'IW · Wings', 'OD' => 'OD', 'SL' => 'SL'] as $code => $label)
+                        <button type="button"
+                                wire:click="setAirlineFilter('{{ $code }}')"
+                                class="cbm-tab {{ $airlineFilter === $code ? 'active' : '' }}"
+                                style="padding:.32rem .75rem;font-size:.75rem;">
+                            {{ $label }}
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+
+            <div class="mod-toolbar">
+                <div class="mod-filters" style="flex:1 1 auto;">
+                    <div class="mod-field mod-field-search" style="flex:1 1 20rem;max-width:34rem;">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
+                        <input wire:model.live.debounce.300ms="flightSearch"
+                               class="mod-search-input"
+                               style="width:100%;"
+                               type="search"
+                               placeholder="Cari rute CGK SUB, flight 798 atau JT798, atau A/C Reg"
+                               aria-label="Cari flight atau rute">
+                    </div>
+                    @if($searchResult && $searchResult['parsed_origin'] && $searchResult['parsed_dest'])
+                        <button type="button" wire:click="swapRoute" class="mod-action-btn" title="Balik arah rute">
+                            Balik {{ $searchResult['parsed_dest'] }} &rarr; {{ $searchResult['parsed_origin'] }}@if($searchResult['reverse_count'] > 0) &middot; {{ $searchResult['reverse_count'] }}@endif
+                        </button>
+                    @endif
+                    @if($flightSearch !== '' || $airlineFilter !== '')
+                        <button type="button" wire:click="clearFlightSearch" class="mod-btn-outline" style="padding:.4rem .8rem;font-size:.76rem;">Reset</button>
+                    @endif
+                    <span wire:loading wire:target="flightSearch, airlineFilter, selectRotation, swapRoute, clearFlightSearch" class="cbm-spinner" aria-label="Mencari"></span>
+                </div>
+                @if($searchResult !== null)
+                    <div class="mod-meta">
+                        <span class="mod-record-count">{{ count($searchResult['legs']) }} flight ditemukan dari {{ number_format($searchResult['total_legs']) }} leg</span>
+                    </div>
+                @endif
+            </div>
+
+            @if($searchResult !== null)
+                <div class="mod-table-wrap" style="max-height:24rem;">
+                    <table class="mod-table" style="white-space:nowrap;">
+                        <thead>
+                            <tr>
+                                <th>FLIGHT</th>
+                                <th>MASKAPAI</th>
+                                <th>RUTE</th>
+                                <th>STD / ETD</th>
+                                <th>STA / ETA</th>
+                                <th>A/C REG</th>
+                                <th>SHEET / FLEET</th>
+                                <th>ROTASI HARIAN</th>
+                                <th>REMARKS</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($searchResult['legs'] as $leg)
+                                <tr>
+                                    <td><strong style="color:var(--cbm-blue);font-size:.92rem;">{{ $leg['full_flight_no'] }}</strong></td>
+                                    <td><span class="mod-badge-neutral">{{ $leg['airline_code'] }} &middot; {{ $leg['airline_name'] }}</span></td>
+                                    <td><strong>{{ $leg['origin'] }} &rarr; {{ $leg['destination'] }}</strong></td>
+                                    <td>{{ $leg['etd'] ?? '-' }}</td>
+                                    <td>{{ $leg['eta'] ?? '-' }}</td>
+                                    <td><span class="mod-aircraft-name">{{ $leg['registration'] }}</span></td>
+                                    <td style="font-size:.78rem;color:var(--cbm-text-muted);">{{ $leg['sheet_name'] }}</td>
+                                    <td style="font-size:.76rem;color:var(--cbm-text-muted);white-space:normal;min-width:14rem;">{{ $leg['rotation_chain'] }}</td>
+                                    <td style="font-size:.76rem;color:var(--cbm-text-muted);white-space:normal;min-width:12rem;">{{ $leg['remarks'] ?: '-' }}</td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="9" style="text-align:center;padding:1.75rem;color:var(--cbm-text-muted);">
+                                        Tidak ada flight yang cocok dengan pencarian <strong>"{{ $flightSearch }}"</strong>.
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+
         <div class="rot-layout" x-data="{
-                current: {{ $rotations->first()->id }},
-                mode: '{{ $rotations->first()->html_path ? 'excel' : 'pdf' }}',
+                current: {{ $selectedRotation?->id ?? $rotations->first()->id }},
+                mode: '{{ ($selectedRotation ?? $rotations->first())->html_path ? 'excel' : 'pdf' }}',
                 src(id) { return '{{ url('/rotations') }}/' + id + (this.mode === 'pdf' ? '/pdf' : '/view'); },
-                pick(id, hasHtml) { this.current = id; if (!hasHtml) { this.mode = 'pdf'; } },
+                pick(id, hasHtml) { this.current = id; if (!hasHtml) { this.mode = 'pdf'; } this.$wire.selectRotation(id); },
                 item(id) { return document.querySelector('.rot-item[data-id=\'' + id + '\']'); },
                 title() { return this.item(this.current)?.dataset.title || 'Pratinjau'; },
                 hasHtml() { return this.item(this.current)?.dataset.html === '1'; },

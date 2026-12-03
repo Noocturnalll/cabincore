@@ -58,11 +58,13 @@ class InitialUsersSeeder extends Seeder
 
     public function run(): void
     {
-        // roles, permissions, master Korhub STA stations, and baseline employee database must exist first
+        // roles, permissions, master airlines, fleet types, airports/stations, and baseline employees must exist first
         $this->call([
             RegistryPermissionSeeder::class,
             MasterDataSeeder::class,
+            AirportSeeder::class,
             CbmStationSeeder::class,
+            AircraftMasterSeeder::class,
             InitialEmployeesSeeder::class,
         ]);
 

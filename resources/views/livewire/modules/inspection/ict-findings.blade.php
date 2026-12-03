@@ -6,7 +6,7 @@
                 Inspection &bull; Quality &amp; Defect Database
             </span>
             <h1 class="mod-title" style="margin-top: 0.25rem;">ICT Findings</h1>
-            <p class="mod-subtitle">Findings from our team (PI, Self Audit) and Quality (QAA), with documents connected to the Daily Report.</p>
+            <p class="mod-subtitle">Findings from PI, Self Audit, and QAA, with documents connected to the Daily Report.</p>
         </div>
         <div class="mod-actions" style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
             <button type="button"
@@ -58,7 +58,7 @@
             <button type="button"
                     wire:click="openCreateModal"
                     class="mod-btn-primary"
-                    style="background: #0284c7; border-color: #0369a1; display: inline-flex; align-items: center; gap: 0.4rem;">
+                    style="display: inline-flex; align-items: center; gap: 0.4rem;">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1.1rem; height: 1.1rem;">
                     <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
                 </svg>
@@ -76,25 +76,25 @@
 
     {{-- Stats Cards (4 Cards) --}}
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
-        <div class="cbm-card" style="padding: 1.15rem; border-radius: 0.75rem; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg);">
-            <div style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cbm-text-muted);">Total Findings</div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.25rem;">{{ $stats['total'] }}</div>
-            <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.35rem;">Category: {{ $activeCategory }}</div>
+        <div class="cbm-card cbm-stat-card-blue" style="padding: 1.15rem;">
+            <div class="stat-label">Total Findings</div>
+            <div class="stat-value">{{ $stats['total'] }}</div>
+            <div class="stat-sub">Category: {{ $activeCategory }}</div>
         </div>
 
-        <div class="cbm-card {{ $stats['open_ict'] > 0 ? 'cbm-stat-card-amber' : 'cbm-stat-card-green' }}" style="padding: 1.15rem; border-radius: 0.75rem;">
+        <div class="cbm-card {{ $stats['open_ict'] > 0 ? 'cbm-stat-card-amber' : 'cbm-stat-card-green' }}" style="padding: 1.15rem;">
             <div class="stat-label">Open ICT Findings</div>
             <div class="stat-value">{{ $stats['open_ict'] }}</div>
             <div class="stat-sub">Awaiting Follow-Up Document</div>
         </div>
 
-        <div class="cbm-card {{ $stats['physically_open'] > 0 ? 'cbm-stat-card-red' : 'cbm-stat-card-green' }}" style="padding: 1.15rem; border-radius: 0.75rem;">
+        <div class="cbm-card {{ $stats['physically_open'] > 0 ? 'cbm-stat-card-red' : 'cbm-stat-card-green' }}" style="padding: 1.15rem;">
             <div class="stat-label">Physically Open on A/C</div>
             <div class="stat-value">{{ $stats['physically_open'] }}</div>
             <div class="stat-sub">Penalizing AC Score Rate</div>
         </div>
 
-        <div class="cbm-card cbm-stat-card-green" style="padding: 1.15rem; border-radius: 0.75rem;">
+        <div class="cbm-card cbm-stat-card-green" style="padding: 1.15rem;">
             <div class="stat-label">Closed &amp; Resolved</div>
             <div class="stat-value">{{ $stats['closed_resolved'] }}</div>
             <div class="stat-sub">Physical Defect Cleared</div>
@@ -332,7 +332,7 @@
                                         <div style="margin-top:0.25rem;">
                                             <button type="button"
                                                     wire:click="openPhotoPreview('{{ Storage::url($finding->photo_path) }}', '{{ $finding->no_finding }}')"
-                                                    style="background:none; border:none; padding:0; font-size:0.72rem; font-weight:700; color:#0284c7; text-decoration:underline; cursor:pointer; display:inline-flex; align-items:center; gap:0.25rem;">
+                                                    style="background:none; border:none; padding:0; font-size:0.72rem; font-weight:700; color:var(--cbm-blue); text-decoration:underline; cursor:pointer; display:inline-flex; align-items:center; gap:0.25rem;">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                                                 Photo Evidence
                                             </button>
@@ -414,8 +414,8 @@
                     <div class="cbm-form-group">
                         <label class="cbm-form-label">Category</label>
                         <select wire:model.live="f_category" class="cbm-select-control" style="width:100%;">
-                            <option value="PI">PI (Production)</option>
-                            <option value="QAA">QAA (Quality)</option>
+                            <option value="PI">PI</option>
+                            <option value="QAA">QAA</option>
                         </select>
                         @error('f_category') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>

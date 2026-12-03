@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
+use App\Livewire\Master\Aocs;
 use App\Livewire\Master\CbmStations;
+use App\Models\Aircraft;
+use App\Models\Aoc;
 use App\Models\CbmStation;
 use App\Models\Employee;
+use App\Models\MasterEntry;
 use App\Models\RegistryRecord;
 use App\Models\User;
 use Database\Seeders\CbmStationSeeder;
@@ -95,5 +99,43 @@ class InitialEmployeesAndMasterStaSeedTest extends TestCase
         $this->assertSame(20, User::count());
         $this->assertSame(24, CbmStation::count());
         $this->assertSame(645, Employee::count());
+        $this->assertGreaterThanOrEqual(6, Aoc::count());
+        $this->assertGreaterThanOrEqual(300, Aircraft::count());
+        $this->assertGreaterThanOrEqual(15, MasterEntry::where('type', 'aircraft_type')->count());
+    }
+
+    public function test_master_aocs_sync_master_fleet_populates_real_airlines_and_types_idempotently(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $admin = User::factory()->create(['status' => 'active', 'is_default_password' => false]);
+        $admin->assignRole(RoleHelper::SUPER_ADMIN);
+
+        Livewire::actingAs($admin)
+            ->test(Aocs::class)
+            ->call('syncMasterFleet')
+            ->assertDispatched('notify')
+            ->assertSee('JT')
+            ->assertSee('ID')
+            ->assertSee('IU')
+            ->assertSee('IW')
+            ->assertSee('OD')
+            ->assertSee('SL')
+            ->assertSee('B739ER')
+            ->assertSee('A320');
+
+        $this->assertGreaterThanOrEqual(6, Aoc::count());
+        $this->assertGreaterThanOrEqual(300, Aircraft::count());
+        $this->assertGreaterThanOrEqual(15, MasterEntry::where('type', 'aircraft_type')->count());
+
+        // Calling syncMasterFleet a second time remains idempotent
+        $beforeAocCount = Aoc::count();
+        $beforeAircraftCount = Aircraft::count();
+        Livewire::actingAs($admin)
+            ->test(Aocs::class)
+            ->call('syncMasterFleet')
+            ->assertDispatched('notify');
+
+        $this->assertSame($beforeAocCount, Aoc::count());
+        $this->assertSame($beforeAircraftCount, Aircraft::count());
     }
 }

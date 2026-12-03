@@ -521,34 +521,11 @@ class SelfAuditService
                     $findingMonth
                 );
 
-                $ictFinding = IctFinding::create([
-                    'category' => 'SELF_AUDIT',
-                    'date' => $audit->plan_date,
-                    'no_finding' => $noFinding,
-                    'operator' => $provider,
-                    'aircraft_registration' => $audit->room_name ?: 'ROOM',
-                    'defect_description' => $description,
-                    'remarks' => $correctiveAction,
-                    'status' => 'Open',
-                    'station' => $audit->station,
-                    'inspector_name' => $audit->inspector_name,
-                    'inspector_id' => $audit->inspector_id,
-                    'area_dept' => $area,
-                    'part_category' => 'ROOM FACILITY',
-                    'no_rec' => $audit->no_rec,
-                    'periode' => $audit->periode,
-                    'perform_date' => $audit->plan_date,
-                    'schedule_type' => $audit->schedule_type,
-                    'provider' => $provider,
-                    'no_doc' => null,
-                    'doc_source' => 'Room Self Audit',
-                    'scope' => $area,
-                ]);
-
+                // Room audits track their own facility findings and do not push into ICT Findings
                 SelfAuditDefect::create([
                     'self_audit_id' => $audit->id,
                     'self_audit_item_id' => null,
-                    'ict_finding_id' => $ictFinding->id,
+                    'ict_finding_id' => null,
                     'no_finding' => $noFinding,
                     'category_code' => 'RM',
                     'item_no' => $itemNo,

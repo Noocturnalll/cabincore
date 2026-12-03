@@ -14,9 +14,9 @@ $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $tables = $pdo->query(
     "SELECT name FROM sqlite_master
      WHERE type = 'table'
-       AND name NOT LIKE 'sqlite_%'
-       AND name NOT LIKE 'telescope_%'
-       AND name NOT LIKE '%_fts%'
+       AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
+       AND name NOT LIKE 'telescope\\_%' ESCAPE '\\'
+       AND name NOT LIKE '%\\_fts%' ESCAPE '\\'
        AND (sql IS NULL OR UPPER(sql) NOT LIKE 'CREATE VIRTUAL TABLE%')
      ORDER BY name"
 )->fetchAll(PDO::FETCH_COLUMN);

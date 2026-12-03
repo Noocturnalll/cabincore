@@ -6,8 +6,11 @@ use App\Helpers\RoleHelper;
 use App\Livewire\Modules\AircraftCleaning\DailyReport as AiecDailyReport;
 use App\Livewire\Modules\Reporting\Index as ReportingIndex;
 use App\Models\AircraftCleaning;
+use App\Models\CmlLog;
 use App\Models\Division;
+use App\Models\DmiLog;
 use App\Models\Employee;
+use App\Models\NsrdiLog;
 use App\Models\RoleTier;
 use App\Models\User;
 use App\Models\WoLog;
@@ -15,6 +18,8 @@ use App\Services\Reporting\ReportingStationStatusService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -259,5 +264,190 @@ class UnifiedReportingHubTest extends TestCase
             ->set('aiecStation', 'CGK')
             ->call('submitAiecReport')
             ->assertForbidden();
+    }
+
+    /**
+     * @param  array<string, array<int, array<int, mixed>>>  $sheets
+     */
+    private function makeUploadedXlsx(string $filename, array $sheets): UploadedFile
+    {
+        $spreadsheet = new Spreadsheet;
+        $first = true;
+        foreach ($sheets as $title => $rows) {
+            $ws = $first ? $spreadsheet->getActiveSheet() : $spreadsheet->createSheet();
+            $first = false;
+            $ws->setTitle($title);
+            $ws->fromArray($rows, null, 'A1');
+        }
+
+        $tmpPath = tempnam(sys_get_temp_dir(), 'rp_test_').'.xlsx';
+        (new Xlsx($spreadsheet))->save($tmpPath);
+        $content = (string) file_get_contents($tmpPath);
+        @unlink($tmpPath);
+
+        return UploadedFile::fake()->createWithContent($filename, $content);
+    }
+
+    public function test_cbm_excel_templates_and_multi_sheet_workbook_import_through_reporting_hub(): void
+    {
+        $this->seedDivisionManpower();
+        $admin = $this->createSuperAdmin();
+        $date = '2026-11-20';
+
+        $xlsxFile = $this->makeUploadedXlsx('cbm_production.xlsx', [
+            'WO' => [
+                ['TITLE BANNER'],
+                ['DATE', 'AIRCRAFT REGISTRATION', 'WO NUMBER', 'WORK GROUP', 'DESCRIPTION', 'PLAN STATION', 'ACT STATION', 'STATUS', 'ACTION TAKEN / REASON', 'HOLD CODE'],
+                ['20/11/2026', 'PK-LUV', 'WO-TMPL-01', 'CBM', 'SEAT 12A RECLINE INOP', 'CGK', 'CGK', 'Closed', 'REPLACED LOCK', ''],
+            ],
+            'DMI CBM' => [
+                ['INPUT DATE', 'REG', 'DMI NO', 'DMI DESCRIPTION', 'STA', 'STATUS DMI', 'PLAN DATE'],
+                ['2026-11-20', 'PK-LUV', 'DMI-TMPL-01', 'OVERHEAD BIN LATCH', 'SUB', 'Closed', '2026-11-20'],
+            ],
+            'NSRDI' => [
+                ['PLAN DATE', 'AIRCRAFT REGISTRATION', 'NSRDI NUMBER', 'DESCRIPTION', 'CATEGORY', 'ACT STATION', 'STATUS'],
+                ['2026-11-20', 'PK-LUV', 'NLA099881', 'CARPET AISLE WORN', 'CBM', 'DPS', 'Closed'],
+            ],
+            'DAILY REPORT' => [
+                ['DATE', 'A/C REG', 'STA', 'DOC TYPE', 'TASK TYPE', 'NO.DOC', 'ACTION TAKEN / REASON', 'STATUS'],
+                ['2026-11-20', 'PK-LUV', 'CGK', 'CML', 'DBI', 'C099881', 'PERFORMED BEAUTIFICATION INSPECTION DAILY CHECK', 'CLOSED'],
+            ],
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(ReportingIndex::class)
+            ->set('activeDivision', 'cbm')
+            ->set('reportDate', $date)
+            ->set('cbmImportFile', $xlsxFile)
+            ->call('importCbmExcel')
+            ->assertHasNoErrors()
+            ->assertSet('errorMessage', '')
+            ->assertSeeHtml('data-sta-code="CGK"')
+            ->assertSeeHtml('data-sta-status="green"');
+
+        $this->assertTrue(WoLog::where('wo_number', 'WO-TMPL-01')->where('act_station', 'CGK')->exists());
+        $this->assertTrue(DmiLog::where('dmi_number', 'DMI-TMPL-01')->where('act_station', 'SUB')->exists());
+        $this->assertTrue(NsrdiLog::where('nsrdi_number', 'NLA099881')->where('act_station', 'DPS')->exists());
+        $this->assertTrue(CmlLog::where('kind', 'DBI')->where('no_doc', 'C099881')->where('station', 'CGK')->exists());
+
+        $status = app(ReportingStationStatusService::class)->statusForDivision('cbm', $date);
+        $this->assertSame(3, $status['reported_count']);
+    }
+
+    public function test_painting_multisheet_xlsx_import_with_aliases_and_dmy_date_through_reporting_hub(): void
+    {
+        $this->seedDivisionManpower();
+        $admin = $this->createSuperAdmin();
+        $date = '2026-11-20';
+
+        $xlsxFile = $this->makeUploadedXlsx('painting_report.xlsx', [
+            'Summary' => [
+                ['SUMMARY REPORT OF AIRCRAFT PAINTING'],
+                ['Total Jobs', '1'],
+            ],
+            'Data Painting' => [
+                ['Date', 'OPERATOR', 'A/C TYPE', 'A/C REG', 'A/C Status', 'STATION', 'SHIFT', 'TASK TYPE', 'DOC TYPE', 'DOC NUMBER', 'STATUS', 'DEFECT FINDING', 'ACTION TAKEN', 'START', 'FINISH', 'MP 1'],
+                ['20/11/2026', 'BATIK AIR', 'A320', 'PK-LAM', 'RON', 'CGK', 'NIGHT', 'UNSCHEDULE', 'CML', 'C900111', 'CLOSED', 'NOSE CONE PAINT PEEL OFF', 'REPAINT NOSE CONE', '21:00', '23:00', '83102118'],
+            ],
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(ReportingIndex::class)
+            ->call('setDivision', 'painting')
+            ->set('reportDate', $date)
+            ->set('paintingImportFile', $xlsxFile)
+            ->call('importPaintingExcel')
+            ->assertHasNoErrors()
+            ->assertSet('errorMessage', '')
+            ->assertSeeHtml('data-sta-code="CGK"')
+            ->assertSeeHtml('data-sta-status="green"');
+
+        $this->assertDatabaseHas('nsrdi_logs', [
+            'category' => 'PAINTING',
+            'nsrdi_number' => 'C900111',
+            'aircraft_registration' => 'PK-LAM',
+            'act_station' => 'CGK',
+            'plan_date' => $date,
+        ]);
+    }
+
+    public function test_aiec_multisheet_xlsx_import_with_dec_nov_sheets_through_reporting_hub(): void
+    {
+        $this->seedDivisionManpower();
+        $admin = $this->createSuperAdmin();
+        $date = '2026-11-20';
+
+        $xlsxFile = $this->makeUploadedXlsx('aiec_multi_2026.xlsx', [
+            'MANHOURS' => [
+                ['SUMMARY ONLY'],
+            ],
+            'DEC 26' => [
+                ['DAILY REPORT AIEC 2026'],
+                ['DATE', 'OPERATOR', 'A/C TYPE', 'A/C REG', 'A/C Status', 'STA', 'SHIFT', 'ACTION TAKEN / REASON', 'NO. DOC', 'STATUS', 'START PERFORM', 'FINISH PERFORM', 'MP 1', 'MP 2'],
+                ['20/11/2026', 'LION AIR', 'B737', 'PK-LQP', 'RON', 'CGK', 'MALAM', 'DCI', 'DOC-DEC-1', 'CLOSED', 0.25, 0.2916666667, '250409', '83117667'],
+            ],
+            'NOV 26' => [
+                ['DATE', 'A/C REG', 'OPERATOR', 'STA', 'SHIFT', 'ACTION TAKEN / REASON', 'A/C STATUS', 'TASK TYPE', 'NO. DOC', 'STATUS', 'TOTAL MP', 'ACTUAL MHRS'],
+                ['2026-11-20', 'PK-WJY', 'WINGS AIR', 'KNO', 'PAGI', 'TRANSIT', 'TRANSIT', 'UNSCHEDULE', 'IW-901', 'CLOSED', 3, 1.5],
+            ],
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(ReportingIndex::class)
+            ->call('setDivision', 'aiec')
+            ->set('reportDate', $date)
+            ->set('aiecImportTargetSheet', 'ALL')
+            ->set('aiecImportFile', $xlsxFile)
+            ->call('importAiecExcel')
+            ->assertHasNoErrors()
+            ->assertSet('errorMessage', '')
+            ->assertSeeHtml('data-sta-code="CGK"')
+            ->assertSeeHtml('data-sta-status="green"');
+
+        $this->assertTrue(AircraftCleaning::where('aircraft_registration', 'PK-LQP')->where('station', 'CGK')->where('type', 'DCI')->exists());
+        $this->assertTrue(AircraftCleaning::where('aircraft_registration', 'PK-WJY')->where('station', 'KNO')->where('type', 'Transit')->exists());
+
+        $status = app(ReportingStationStatusService::class)->statusForDivision('aiec', $date);
+        $this->assertSame(2, $status['reported_count']);
+    }
+
+    public function test_zero_row_uploads_show_error_message_instead_of_false_success(): void
+    {
+        $this->seedDivisionManpower();
+        $admin = $this->createSuperAdmin();
+
+        $emptyCbm = $this->makeUploadedXlsx('empty_cbm.xlsx', [
+            'Sheet1' => [['NOTES'], ['No CBM columns here']],
+        ]);
+        $emptyPainting = $this->makeUploadedXlsx('empty_painting.xlsx', [
+            'Sheet1' => [['NOTES'], ['No Painting columns here']],
+        ]);
+        $emptyAiec = $this->makeUploadedXlsx('empty_aiec.xlsx', [
+            'Sheet1' => [['NOTES'], ['No AIEC columns here']],
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(ReportingIndex::class)
+            ->set('activeDivision', 'cbm')
+            ->set('cbmImportFile', $emptyCbm)
+            ->call('importCbmExcel')
+            ->assertSet('successMessage', '')
+            ->assertNotSet('errorMessage', '');
+
+        Livewire::actingAs($admin)
+            ->test(ReportingIndex::class)
+            ->call('setDivision', 'painting')
+            ->set('paintingImportFile', $emptyPainting)
+            ->call('importPaintingExcel')
+            ->assertSet('successMessage', '')
+            ->assertNotSet('errorMessage', '');
+
+        Livewire::actingAs($admin)
+            ->test(ReportingIndex::class)
+            ->call('setDivision', 'aiec')
+            ->set('aiecImportFile', $emptyAiec)
+            ->call('importAiecExcel')
+            ->assertSet('successMessage', '')
+            ->assertNotSet('errorMessage', '');
     }
 }

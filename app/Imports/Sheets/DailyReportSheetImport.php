@@ -26,16 +26,36 @@ use PhpOffice\PhpSpreadsheet\Shared\Date;
 class DailyReportSheetImport implements OnEachRow
 {
     private const DATE_COLUMNS = [
-        'date', 'refresh_date', 'report_date', 'due_date', 'plan_date', 'close_date',
+        'date', 'refresh_date', 'report_date', 'reported_date', 'due_date', 'plan_date', 'close_date', 'deploy_date', 'input_date', 'tanggal',
     ];
 
-    private const STRING_ID_COLUMNS = ['wo', 'no_doc', 'dmi_no', 'nsrdi', 'nsrdi_no', 'dbi_no', 'task_id'];
+    private const STRING_ID_COLUMNS = [
+        'wo', 'wo_number', 'wo_no', 'no_doc', 'nodoc', 'doc_no', 'doc_number', 'dmi_no', 'dmi_number',
+        'nsrdi', 'nsrdi_no', 'nsrdi_number', 'dbi_no', 'task_id', 'mddr', 'defect',
+    ];
 
     private array $headers = [];
 
-    private array $stats = ['read' => 0, 'skipped' => 0, 'saved' => 0];
+    /** @var array{read: int, skipped: int, saved: int, open_held: int, duplicate: int, dates: array<int, string>} */
+    private array $stats = ['read' => 0, 'skipped' => 0, 'saved' => 0, 'open_held' => 0, 'duplicate' => 0, 'dates' => []];
 
-    public function __construct(private string $type) {}
+    /** @var \Closure(array<string, mixed>): void|null */
+    private ?\Closure $onComplete = null;
+
+    public function __construct(
+        private string $type,
+        ?\Closure $onComplete = null,
+    ) {
+        $this->onComplete = $onComplete;
+    }
+
+    /**
+     * @return array{read: int, skipped: int, saved: int, open_held: int, duplicate: int, dates: array<int, string>, has_headers: bool}
+     */
+    public function getStats(): array
+    {
+        return $this->stats + ['has_headers' => $this->headers !== []];
+    }
 
     public function onRow(Row $row): void
     {
@@ -47,7 +67,7 @@ class DailyReportSheetImport implements OnEachRow
 
         $data = $this->readRow($row);
 
-        $reg = $data['ac_reg'] ?? $data['reg'] ?? null;
+        $reg = $data['ac_reg'] ?? $data['reg'] ?? $data['aircraft_registration'] ?? $data['registration'] ?? $data['a_c'] ?? $data['ac'] ?? null;
         if ($reg === null) {
             $this->stats['skipped']++;
 
@@ -67,13 +87,17 @@ class DailyReportSheetImport implements OnEachRow
         foreach ($it as $cell) {
             $text = trim((string) $cell->getValue());
             if ($text !== '') {
-                $found[$cell->getColumn()] = Str::slug($text, '_');
+                $slug = Str::slug($text, '_');
+                if ($slug === 'nodoc') {
+                    $slug = 'no_doc';
+                }
+                $found[$cell->getColumn()] = $slug;
             }
         }
 
         $values = array_values($found);
-        $hasDate = array_intersect($values, ['date', 'refresh_date', 'plan_date', 'report_date']) !== [];
-        $hasReg = array_intersect($values, ['ac_reg', 'reg']) !== [];
+        $hasDate = array_intersect($values, ['date', 'refresh_date', 'plan_date', 'report_date', 'reported_date', 'deploy_date', 'input_date', 'close_date', 'tanggal']) !== [];
+        $hasReg = array_intersect($values, ['ac_reg', 'reg', 'aircraft_registration', 'registration', 'a_c', 'ac']) !== [];
 
         Log::info("Membaca baris ke-{$row->getIndex()} untuk header sheet {$this->type}", [
             'found' => $found,
@@ -121,7 +145,7 @@ class DailyReportSheetImport implements OnEachRow
     {
         if (is_string($value)) {
             $value = trim($value);
-            if ($value === '') {
+            if ($value === '' || $value === '---' || str_starts_with($value, '#')) {
                 return null;
             }
         }
@@ -155,10 +179,20 @@ class DailyReportSheetImport implements OnEachRow
             }
 
             if (is_numeric($value)) {
-                return Carbon::instance(Date::excelToDateTimeObject((float) $value))->toDateString();
+                $num = (float) $value;
+                if ($num > 25000 && $num < 70000) {
+                    return Carbon::instance(Date::excelToDateTimeObject($num))->toDateString();
+                }
+
+                return null;
             }
 
             $text = trim((string) $value);
+            if ($text === '' || $text === '-' || $text === '---') {
+                return null;
+            }
+
+            $text = $this->translateIndonesianMonths($text);
 
             if (preg_match('/^\d{1,2}-[A-Za-z]{3}-(\d{2}|\d{4})$/', $text, $m)) {
                 $format = strlen($m[1]) === 2 ? 'j-M-y' : 'j-M-Y';
@@ -166,8 +200,14 @@ class DailyReportSheetImport implements OnEachRow
                 return Carbon::createFromFormat($format, $text)->toDateString();
             }
 
-            if (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/', $text, $m)) {
-                return Carbon::createFromFormat('d/m/Y', $text)->toDateString();
+            if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $text, $m)) {
+                $first = (int) $m[1];
+                $second = (int) $m[2];
+                if ($first > 12) {
+                    return Carbon::createFromFormat('j/n/Y', "{$first}/{$second}/{$m[3]}")->toDateString();
+                }
+
+                return Carbon::createFromFormat('j/n/Y', "{$first}/{$second}/{$m[3]}")->toDateString();
             }
 
             return Carbon::parse($text)->toDateString();
@@ -176,6 +216,30 @@ class DailyReportSheetImport implements OnEachRow
 
             return null;
         }
+    }
+
+    private function translateIndonesianMonths(string $text): string
+    {
+        $map = [
+            '/\bJanuari\b/i' => 'January',
+            '/\bFebruari\b/i' => 'February',
+            '/\bPebruari\b/i' => 'February',
+            '/\bMaret\b/i' => 'March',
+            '/\bMei\b/i' => 'May',
+            '/\bJuni\b/i' => 'June',
+            '/\bJuli\b/i' => 'July',
+            '/\bAgustus\b/i' => 'August',
+            '/\bAgu\b/i' => 'Aug',
+            '/\bAgst\b/i' => 'Aug',
+            '/\bOkt\b/i' => 'Oct',
+            '/\bOktober\b/i' => 'October',
+            '/\bNop\b/i' => 'Nov',
+            '/\bNopember\b/i' => 'November',
+            '/\bDes\b/i' => 'Dec',
+            '/\bDesember\b/i' => 'December',
+        ];
+
+        return (string) preg_replace(array_keys($map), array_values($map), $text);
     }
 
     private function resolveTarget(array $data): string
@@ -211,6 +275,11 @@ class DailyReportSheetImport implements OnEachRow
 
     private function detectStreamType(array $data): string
     {
+        $taskType = strtoupper(trim((string) ($data['task_type'] ?? '')));
+        if ($taskType === 'DBI') {
+            return 'dbi';
+        }
+
         $explicitType = strtoupper(trim((string) ($data['doc_type'] ?? $data['type'] ?? '')));
         if (in_array($explicitType, ['WO', 'R01', 'WORK ORDER', 'R01/WO'], true)) {
             return 'wo';
@@ -228,18 +297,18 @@ class DailyReportSheetImport implements OnEachRow
             return 'cml';
         }
 
-        if (! empty($data['dmi_no'])) {
+        if (! empty($data['dmi_no']) || ! empty($data['dmi_number'])) {
             return 'dmi';
         }
-        if (! empty($data['wo'])) {
+        if (! empty($data['wo']) || ! empty($data['wo_number']) || ! empty($data['wo_no'])) {
             return 'wo';
         }
-        if (! empty($data['nsrdi'])) {
+        if (! empty($data['nsrdi']) || ! empty($data['nsrdi_number']) || ! empty($data['nsrdi_no']) || ! empty($data['mddr'])) {
             return 'nsrdi';
         }
 
-        $noDoc = trim((string) ($data['no_doc'] ?? ''));
-        $desc = trim((string) ($data['finding_description'] ?? $data['defect_description'] ?? $data['action_taken'] ?? $data['description'] ?? ''));
+        $noDoc = trim((string) ($data['no_doc'] ?? $data['doc_no'] ?? $data['doc_number'] ?? $data['defect'] ?? ''));
+        $desc = trim((string) ($data['finding_description'] ?? $data['defect_description'] ?? $data['action_taken'] ?? $data['action_taken_reason'] ?? $data['description'] ?? ''));
 
         if (preg_match('/\bDBI\b|BEAUTIFICATION/i', $desc) || str_starts_with(strtoupper($noDoc), 'DBI')) {
             return 'dbi';
@@ -280,17 +349,22 @@ class DailyReportSheetImport implements OnEachRow
 
     private function storeNsrdi(array $d, string $source): void
     {
-        $nsrdiNumber = $d['nsrdi'] ?? $d['no_doc'] ?? $d['nsrdi_no'] ?? null;
+        $nsrdiNumber = $d['nsrdi'] ?? $d['nsrdi_number'] ?? $d['nsrdi_no'] ?? $d['mddr'] ?? $d['no_doc'] ?? $d['doc_no'] ?? $d['doc_number'] ?? null;
         if (! $nsrdiNumber) {
             return;
         }
 
         $isUnplannedSource = ($source === 'unplanned');
-        $planDate = $d['plan_date'] ?? $d['date'] ?? null;
-        $acReg = $d['ac_reg'] ?? $d['reg'] ?? null;
-        $desc = $d['finding_description'] ?? $d['deffect_description'] ?? $d['defect_description'] ?? $d['description'] ?? null;
+        $planDate = $d['plan_date'] ?? $d['date'] ?? $d['deploy_date'] ?? $d['report_date'] ?? $d['reported_date'] ?? $d['refresh_date'] ?? $d['tanggal'] ?? null;
+        $acReg = $d['ac_reg'] ?? $d['reg'] ?? $d['aircraft_registration'] ?? $d['registration'] ?? $d['a_c'] ?? $d['ac'] ?? null;
+        $desc = $d['finding_description'] ?? $d['deffect_description'] ?? $d['defect_description'] ?? $d['description'] ?? $d['action_taken_reason'] ?? null;
         $status = $this->status($d['status'] ?? 'Closed') ?? 'Closed';
         $mhInfo = $this->computeCrewAndManHours($d);
+        $actSta = $d['act_sta'] ?? $d['act_station'] ?? $d['sta'] ?? $d['station'] ?? null;
+        $planSta = $d['plan_sta'] ?? $d['plan_station'] ?? $actSta;
+        $workGroup = $d['wg'] ?? $d['work_group'] ?? null;
+        $reasonOpen = $d['reason_open'] ?? $d['remarks'] ?? null;
+        $codeOpen = $d['code_open'] ?? $d['hold_code'] ?? null;
 
         $dja = DailyJobAssignment::where('task_id', $nsrdiNumber)->first()
             ?? app(DjaPersister::class)->promoteFromReviewIfClosed('nsrdi', (string) $nsrdiNumber, $status);
@@ -305,7 +379,7 @@ class DailyReportSheetImport implements OnEachRow
         // If not in DJA and not already in DB, verify cabin classification
         if (! $dja && ! $existing) {
             $classifier = app(DjaClassifier::class);
-            $nsrdiCheck = $classifier->classify('nsrdi', null, $d['category'] ?? null, $desc, $d['wg'] ?? null);
+            $nsrdiCheck = $classifier->classify('nsrdi', null, $d['category'] ?? $d['cat'] ?? null, $desc, $workGroup);
             if ($nsrdiCheck['action'] === DjaClassifier::REJECT) {
                 return;
             }
@@ -317,8 +391,8 @@ class DailyReportSheetImport implements OnEachRow
                     'status' => $status,
                     'is_submitted' => true,
                 ];
-                if (! empty($d['act_sta']) || ! empty($d['sta'])) {
-                    $updateData['act_station'] = $d['act_sta'] ?? $d['sta'];
+                if (! empty($actSta)) {
+                    $updateData['act_station'] = $actSta;
                 }
                 if ($mhInfo['man_hour'] !== null) {
                     $updateData['man_hour'] = $mhInfo['man_hour'];
@@ -329,13 +403,13 @@ class DailyReportSheetImport implements OnEachRow
                 if ($status === 'Closed' && empty($existing->close_date)) {
                     $updateData['close_date'] = $d['close_date'] ?? $planDate ?? now()->toDateString();
                 }
-                if (! empty($d['reason_open'])) {
-                    $updateData['reason_open'] = $d['reason_open'];
-                    $updateData['hold_remarks'] = $d['reason_open'];
+                if (! empty($reasonOpen)) {
+                    $updateData['reason_open'] = $reasonOpen;
+                    $updateData['hold_remarks'] = $reasonOpen;
                 }
-                if (! empty($d['code_open'])) {
-                    $updateData['code_open'] = $d['code_open'];
-                    $updateData['hold_reason_category'] = $d['code_open'];
+                if (! empty($codeOpen)) {
+                    $updateData['code_open'] = $codeOpen;
+                    $updateData['hold_reason_category'] = $codeOpen;
                 }
                 if (empty($existing->dja_id)) {
                     $updateData['dja_id'] = $dja->id;
@@ -347,35 +421,35 @@ class DailyReportSheetImport implements OnEachRow
                     'dja_id' => $dja->id,
                     'aircraft_registration' => $acReg ?? $dja->aircraft_registration,
                     'nsrdi_number' => $nsrdiNumber,
-                    'work_group' => $d['wg'] ?? null,
+                    'work_group' => $workGroup,
                     'description' => $desc ?? $dja->description,
-                    'category' => $d['category'] ?? null,
+                    'category' => $d['category'] ?? $d['cat'] ?? null,
                     'refresh_date' => $d['refresh_date'] ?? null,
-                    'report_date' => $d['report_date'] ?? null,
+                    'report_date' => $d['report_date'] ?? $d['reported_date'] ?? null,
                     'due_date' => $d['due_date'] ?? null,
                     'part_number' => $d['part_number'] ?? null,
                     'part_description' => $d['part_description'] ?? null,
                     'defer' => $d['defer'] ?? $d['status_material'] ?? null,
-                    'aoc' => $d['aoc'] ?? null,
-                    'type' => $d['type'] ?? null,
+                    'aoc' => $d['aoc'] ?? $d['operator'] ?? null,
+                    'type' => $d['type'] ?? $d['ac_type'] ?? $d['a_c_type'] ?? null,
                     'plan_station' => $dja->station,
                     'plan_date' => $dja->date,
-                    'act_station' => $d['act_sta'] ?? $d['sta'] ?? $dja->station,
+                    'act_station' => $actSta ?? $dja->station,
                     'remarks' => $d['remarks'] ?? null,
                     'status' => $status,
                     'close_date' => $status === 'Closed' ? ($d['close_date'] ?? $planDate ?? now()->toDateString()) : null,
                     'man_power' => $mhInfo['man_power'],
                     'man_hour' => $mhInfo['man_hour'],
-                    'reason_open' => $d['reason_open'] ?? null,
-                    'code_open' => $d['code_open'] ?? null,
-                    'hold_remarks' => $d['reason_open'] ?? null,
-                    'hold_reason_category' => $d['code_open'] ?? null,
+                    'reason_open' => $reasonOpen,
+                    'code_open' => $codeOpen,
+                    'hold_remarks' => $reasonOpen,
+                    'hold_reason_category' => $codeOpen,
                     'is_submitted' => true,
                     'import_source' => 'dja',
                 ]);
             }
             $this->syncCrew('nsrdi_log', $logRecord->id, $mhInfo, $planDate ?? $dja->date?->toDateString(), $logRecord->act_station);
-            $this->stats['saved']++;
+            $this->recordSaved($planDate ?? $dja->date?->toDateString());
 
             return;
         }
@@ -394,7 +468,7 @@ class DailyReportSheetImport implements OnEachRow
                 $this->resolveOpenHeld('nsrdi', $nsrdiNumber);
                 $this->syncCrew('nsrdi_log', $existing->id, $mhInfo, $planDate, $existing->act_station);
                 app(UnplannedSheetPusher::class)->push($existing);
-                $this->stats['saved']++;
+                $this->recordSaved($planDate ?? $existing->plan_date?->toDateString());
 
                 return;
             }
@@ -423,29 +497,29 @@ class DailyReportSheetImport implements OnEachRow
             'dja_id' => null,
             'aircraft_registration' => $acReg,
             'nsrdi_number' => $nsrdiNumber,
-            'work_group' => $d['wg'] ?? null,
+            'work_group' => $workGroup,
             'description' => $desc,
-            'category' => $d['category'] ?? null,
+            'category' => $d['category'] ?? $d['cat'] ?? null,
             'refresh_date' => $d['refresh_date'] ?? null,
-            'report_date' => $d['report_date'] ?? null,
+            'report_date' => $d['report_date'] ?? $d['reported_date'] ?? null,
             'due_date' => $d['due_date'] ?? null,
             'part_number' => $d['part_number'] ?? null,
             'part_description' => $d['part_description'] ?? null,
             'defer' => $d['defer'] ?? $d['status_material'] ?? null,
-            'aoc' => $d['aoc'] ?? null,
-            'type' => $d['type'] ?? null,
-            'plan_station' => $d['plan_sta'] ?? null,
+            'aoc' => $d['aoc'] ?? $d['operator'] ?? null,
+            'type' => $d['type'] ?? $d['ac_type'] ?? $d['a_c_type'] ?? null,
+            'plan_station' => $planSta,
             'plan_date' => $planDate,
-            'act_station' => $d['act_sta'] ?? $d['sta'] ?? null,
+            'act_station' => $actSta,
             'remarks' => $d['remarks'] ?? null,
             'status' => 'Closed',
             'close_date' => $d['close_date'] ?? $planDate ?? now()->toDateString(),
             'man_power' => $mhInfo['man_power'],
             'man_hour' => $mhInfo['man_hour'],
-            'reason_open' => $d['reason_open'] ?? null,
-            'code_open' => $d['code_open'] ?? null,
-            'hold_remarks' => $d['reason_open'] ?? null,
-            'hold_reason_category' => $d['code_open'] ?? null,
+            'reason_open' => $reasonOpen,
+            'code_open' => $codeOpen,
+            'hold_remarks' => $reasonOpen,
+            'hold_reason_category' => $codeOpen,
             'is_submitted' => true,
             'import_source' => 'unplanned',
         ]);
@@ -453,21 +527,26 @@ class DailyReportSheetImport implements OnEachRow
         $this->syncCrew('nsrdi_log', $logRecord->id, $mhInfo, $planDate, $logRecord->act_station);
         // Only Unplanned NSRDI is synced to DJA R01 Unplaned NSRD tab
         app(UnplannedSheetPusher::class)->push($logRecord);
-        $this->stats['saved']++;
+        $this->recordSaved($planDate);
     }
 
     private function storeWo(array $row, bool $forceUnplanned = false): void
     {
-        $woNumber = $row['wo'] ?? $row['no_doc'] ?? null;
+        $woNumber = $row['wo'] ?? $row['wo_number'] ?? $row['wo_no'] ?? $row['no_doc'] ?? $row['doc_no'] ?? $row['doc_number'] ?? null;
         if (! $woNumber) {
             return;
         }
 
-        $date = $row['date'] ?? null;
-        $acReg = $row['ac_reg'] ?? $row['reg'] ?? null;
-        $desc = $row['wo_description'] ?? $row['defect_description'] ?? $row['action_taken'] ?? null;
-        $status = $this->status($row['status'] ?? 'Closed') ?? 'Closed';
+        $date = $row['date'] ?? $row['plan_date'] ?? $row['report_date'] ?? $row['refresh_date'] ?? $row['close_date'] ?? $row['tanggal'] ?? null;
+        $acReg = $row['ac_reg'] ?? $row['reg'] ?? $row['aircraft_registration'] ?? $row['registration'] ?? $row['a_c'] ?? $row['ac'] ?? null;
+        $desc = $row['wo_description'] ?? $row['defect_description'] ?? $row['deffect_description'] ?? $row['description'] ?? $row['action_taken'] ?? $row['action_taken_reason'] ?? null;
+        $status = $this->status($row['status'] ?? $row['status_wo'] ?? 'Closed') ?? 'Closed';
         $mhInfo = $this->computeCrewAndManHours($row);
+        $actSta = $row['act_sta'] ?? $row['act_station'] ?? $row['sta'] ?? $row['station'] ?? $row['plan_sta'] ?? $row['plan_station'] ?? null;
+        $planSta = $row['plan_sta'] ?? $row['plan_station'] ?? $actSta;
+        $workGroup = $row['wg'] ?? $row['work_group'] ?? null;
+        $codeOpen = $row['code_open'] ?? $row['hold_code'] ?? null;
+        $reasonOpen = $row['reason_open'] ?? $row['remarks'] ?? $row['action_taken_reason'] ?? null;
 
         $dja = DailyJobAssignment::where('task_id', $woNumber)->first()
             ?? app(DjaPersister::class)->promoteFromReviewIfClosed('wo', (string) $woNumber, $status);
@@ -475,7 +554,7 @@ class DailyReportSheetImport implements OnEachRow
 
         if (! $dja && ! $existing) {
             $classifier = app(DjaClassifier::class);
-            $woCheck = $classifier->classify('wo', null, $row['wo_cat'] ?? null, $desc, $row['wg'] ?? null);
+            $woCheck = $classifier->classify('wo', null, $row['wo_cat'] ?? $row['category'] ?? null, $desc, $workGroup);
             if ($woCheck['action'] === DjaClassifier::REJECT) {
                 return;
             }
@@ -487,8 +566,8 @@ class DailyReportSheetImport implements OnEachRow
                     'status' => $status,
                     'is_submitted' => true,
                 ];
-                if (! empty($row['act_sta']) || ! empty($row['sta'])) {
-                    $updateData['act_station'] = $row['act_sta'] ?? $row['sta'];
+                if (! empty($actSta)) {
+                    $updateData['act_station'] = $actSta;
                 }
                 if ($mhInfo['man_hour'] !== null) {
                     $updateData['man_hour'] = $mhInfo['man_hour'];
@@ -499,11 +578,11 @@ class DailyReportSheetImport implements OnEachRow
                 if ($status === 'Closed' && empty($existing->close_date)) {
                     $updateData['close_date'] = $row['close_date'] ?? $date ?? now()->toDateString();
                 }
-                if (! empty($row['code_open'])) {
-                    $updateData['hold_reason_category'] = $row['code_open'];
+                if (! empty($codeOpen)) {
+                    $updateData['hold_reason_category'] = $codeOpen;
                 }
-                if (! empty($row['reason_open']) || ! empty($row['remarks'])) {
-                    $updateData['hold_remarks'] = $row['reason_open'] ?? $row['remarks'];
+                if (! empty($reasonOpen)) {
+                    $updateData['hold_remarks'] = $reasonOpen;
                 }
                 if (empty($existing->dja_id)) {
                     $updateData['dja_id'] = $dja->id;
@@ -515,27 +594,27 @@ class DailyReportSheetImport implements OnEachRow
                     'dja_id' => $dja->id,
                     'wo_number' => $woNumber,
                     'aircraft_registration' => $acReg ?? $dja->aircraft_registration,
-                    'act_station' => $row['act_sta'] ?? $row['sta'] ?? $dja->station,
+                    'act_station' => $actSta ?? $dja->station,
                     'plan_station' => $dja->station,
                     'description' => $desc ?? $dja->description,
                     'status' => $status,
                     'date' => $date ?? $dja->date,
                     'close_date' => $status === 'Closed' ? ($row['close_date'] ?? $date ?? now()->toDateString()) : null,
                     'operator' => $row['operator'] ?? $row['aoc'] ?? null,
-                    'work_group' => $row['wg'] ?? null,
+                    'work_group' => $workGroup,
                     'wo_category' => $row['wo_cat'] ?? null,
                     'pn_picklist' => $row['pn_picklist_no_picklist'] ?? $row['pn_picklist'] ?? null,
                     'man_power' => $mhInfo['man_power'],
                     'man_hour' => $mhInfo['man_hour'],
-                    'type' => $row['type'] ?? null,
+                    'type' => $row['type'] ?? $row['ac_type'] ?? $row['a_c_type'] ?? null,
                     'remarks_ppc_to_lm' => $row['remarks_ppc_to_lm'] ?? null,
-                    'hold_reason_category' => $row['code_open'] ?? null,
-                    'hold_remarks' => $row['reason_open'] ?? $row['remarks'] ?? null,
+                    'hold_reason_category' => $codeOpen,
+                    'hold_remarks' => $reasonOpen,
                     'is_submitted' => true,
                 ]);
             }
             $this->syncCrew('wo_log', $logRecord->id, $mhInfo, $date ?? $dja->date?->toDateString(), $logRecord->act_station);
-            $this->stats['saved']++;
+            $this->recordSaved($date ?? $dja->date?->toDateString());
 
             return;
         }
@@ -552,7 +631,7 @@ class DailyReportSheetImport implements OnEachRow
                 ]);
                 $this->resolveOpenHeld('wo', $woNumber);
                 $this->syncCrew('wo_log', $existing->id, $mhInfo, $date, $existing->act_station);
-                $this->stats['saved']++;
+                $this->recordSaved($date ?? $existing->date?->toDateString());
 
                 return;
             }
@@ -581,41 +660,44 @@ class DailyReportSheetImport implements OnEachRow
             'dja_id' => null,
             'wo_number' => $woNumber,
             'aircraft_registration' => $acReg,
-            'act_station' => $row['act_sta'] ?? $row['sta'] ?? null,
-            'plan_station' => $row['plan_sta'] ?? null,
+            'act_station' => $actSta,
+            'plan_station' => $planSta,
             'description' => $desc,
             'status' => 'Closed',
             'date' => $date,
             'close_date' => $row['close_date'] ?? $date ?? now()->toDateString(),
             'operator' => $row['operator'] ?? $row['aoc'] ?? null,
-            'work_group' => $row['wg'] ?? null,
+            'work_group' => $workGroup,
             'wo_category' => $row['wo_cat'] ?? null,
             'pn_picklist' => $row['pn_picklist_no_picklist'] ?? $row['pn_picklist'] ?? null,
             'man_power' => $mhInfo['man_power'],
             'man_hour' => $mhInfo['man_hour'],
-            'type' => $row['type'] ?? null,
+            'type' => $row['type'] ?? $row['ac_type'] ?? $row['a_c_type'] ?? null,
             'remarks_ppc_to_lm' => $row['remarks_ppc_to_lm'] ?? null,
-            'hold_reason_category' => $row['code_open'] ?? null,
-            'hold_remarks' => $row['reason_open'] ?? $row['remarks'] ?? null,
+            'hold_reason_category' => $codeOpen,
+            'hold_remarks' => $reasonOpen,
             'is_submitted' => true,
         ]);
         $this->resolveOpenHeld('wo', $woNumber);
         $this->syncCrew('wo_log', $logRecord->id, $mhInfo, $date, $logRecord->act_station);
-        $this->stats['saved']++;
+        $this->recordSaved($date);
     }
 
     private function storeDmi(array $row, bool $forceUnplanned = false): void
     {
-        $dmiNumber = $row['dmi_no'] ?? $row['no_doc'] ?? null;
+        $dmiNumber = $row['dmi_no'] ?? $row['dmi_number'] ?? $row['no_doc'] ?? $row['doc_no'] ?? $row['doc_number'] ?? null;
         if (! $dmiNumber) {
             return;
         }
 
-        $date = $row['date'] ?? null;
-        $acReg = $row['reg'] ?? $row['ac_reg'] ?? null;
-        $desc = $row['dmi_description'] ?? $row['defect_description'] ?? $row['description'] ?? null;
-        $status = $this->status($row['status'] ?? 'Closed') ?? 'Closed';
+        $date = $row['date'] ?? $row['plan_date'] ?? $row['input_date'] ?? $row['report_date'] ?? $row['close_date'] ?? $row['tanggal'] ?? null;
+        $acReg = $row['reg'] ?? $row['ac_reg'] ?? $row['aircraft_registration'] ?? $row['registration'] ?? $row['a_c'] ?? $row['ac'] ?? null;
+        $desc = $row['dmi_description'] ?? $row['wo_description'] ?? $row['defect_description'] ?? $row['deffect_description'] ?? $row['description'] ?? $row['action_taken_reason'] ?? null;
+        $status = $this->status($row['status'] ?? $row['status_dmi'] ?? $row['status_wo'] ?? 'Closed') ?? 'Closed';
         $mhInfo = $this->computeCrewAndManHours($row);
+        $actSta = $row['sta'] ?? $row['act_sta'] ?? $row['act_station'] ?? $row['station'] ?? $row['plan_sta'] ?? $row['plan_station'] ?? null;
+        $planSta = $row['plan_sta'] ?? $row['plan_station'] ?? $actSta;
+        $dmiCat = $row['dmi_cat'] ?? $row['category'] ?? null;
 
         $dja = DailyJobAssignment::where('task_id', $dmiNumber)->first()
             ?? app(DjaPersister::class)->promoteFromReviewIfClosed('dmi', (string) $dmiNumber, $status);
@@ -623,7 +705,7 @@ class DailyReportSheetImport implements OnEachRow
 
         if (! $dja && ! $existing) {
             $classifier = app(DjaClassifier::class);
-            $dmiCheck = $classifier->classify('dmi', null, $row['dmi_cat'] ?? null, $desc, null);
+            $dmiCheck = $classifier->classify('dmi', null, $dmiCat, $desc, null);
             if ($dmiCheck['action'] === DjaClassifier::REJECT) {
                 return;
             }
@@ -635,8 +717,8 @@ class DailyReportSheetImport implements OnEachRow
                     'status' => $status,
                     'is_submitted' => true,
                 ];
-                if (! empty($row['sta']) || ! empty($row['act_sta'])) {
-                    $updateData['act_station'] = $row['sta'] ?? $row['act_sta'];
+                if (! empty($actSta)) {
+                    $updateData['act_station'] = $actSta;
                 }
                 if ($mhInfo['man_hour'] !== null) {
                     $updateData['man_hour'] = $mhInfo['man_hour'];
@@ -661,7 +743,7 @@ class DailyReportSheetImport implements OnEachRow
                     'dmi_number' => $dmiNumber,
                     'aircraft_registration' => $acReg ?? $dja->aircraft_registration,
                     'plan_station' => $dja->station,
-                    'act_station' => $row['sta'] ?? $row['act_sta'] ?? $dja->station,
+                    'act_station' => $actSta ?? $dja->station,
                     'description' => $desc ?? $dja->description,
                     'status' => $status,
                     'date' => $date ?? $dja->date,
@@ -669,14 +751,14 @@ class DailyReportSheetImport implements OnEachRow
                     'man_power' => $mhInfo['man_power'],
                     'man_hour' => $mhInfo['man_hour'],
                     'pn_required' => $row['pn_required'] ?? null,
-                    'dmi_category' => $row['dmi_cat'] ?? null,
-                    'category' => $row['cat'] ?? null,
-                    'remarks' => $row['remark'] ?? $row['remarks'] ?? null,
+                    'dmi_category' => $dmiCat,
+                    'category' => $row['cat'] ?? $dmiCat,
+                    'remarks' => $row['remark'] ?? $row['remarks'] ?? $row['action_taken_reason'] ?? null,
                     'is_submitted' => true,
                 ]);
             }
             $this->syncCrew('dmi_log', $logRecord->id, $mhInfo, $date ?? $dja->date?->toDateString(), $logRecord->act_station);
-            $this->stats['saved']++;
+            $this->recordSaved($date ?? $dja->date?->toDateString());
 
             return;
         }
@@ -693,7 +775,7 @@ class DailyReportSheetImport implements OnEachRow
                 ]);
                 $this->resolveOpenHeld('dmi', $dmiNumber);
                 $this->syncCrew('dmi_log', $existing->id, $mhInfo, $date, $existing->act_station);
-                $this->stats['saved']++;
+                $this->recordSaved($date ?? $existing->date?->toDateString());
 
                 return;
             }
@@ -722,8 +804,8 @@ class DailyReportSheetImport implements OnEachRow
             'dja_id' => null,
             'dmi_number' => $dmiNumber,
             'aircraft_registration' => $acReg,
-            'plan_station' => $row['plan_sta'] ?? null,
-            'act_station' => $row['sta'] ?? $row['act_sta'] ?? null,
+            'plan_station' => $planSta,
+            'act_station' => $actSta,
             'description' => $desc,
             'status' => 'Closed',
             'date' => $date,
@@ -731,28 +813,29 @@ class DailyReportSheetImport implements OnEachRow
             'man_power' => $mhInfo['man_power'],
             'man_hour' => $mhInfo['man_hour'],
             'pn_required' => $row['pn_required'] ?? null,
-            'dmi_category' => $row['dmi_cat'] ?? null,
-            'category' => $row['cat'] ?? null,
-            'remarks' => $row['remark'] ?? $row['remarks'] ?? null,
+            'dmi_category' => $dmiCat,
+            'category' => $row['cat'] ?? $dmiCat,
+            'remarks' => $row['remark'] ?? $row['remarks'] ?? $row['action_taken_reason'] ?? null,
             'is_submitted' => true,
         ]);
         $this->resolveOpenHeld('dmi', $dmiNumber);
         $this->syncCrew('dmi_log', $logRecord->id, $mhInfo, $date, $logRecord->act_station);
-        $this->stats['saved']++;
+        $this->recordSaved($date);
     }
 
     private function storeDbi(array $row): void
     {
-        $acReg = $row['ac_reg'] ?? $row['reg'] ?? null;
+        $acReg = $row['ac_reg'] ?? $row['reg'] ?? $row['aircraft_registration'] ?? $row['registration'] ?? null;
         if (empty($acReg)) {
             return;
         }
 
-        $noDoc = $row['no_doc'] ?? $row['dbi_no'] ?? null;
-        $date = $row['date'] ?? null;
+        $noDoc = $row['no_doc'] ?? $row['doc_no'] ?? $row['doc_number'] ?? $row['dbi_no'] ?? $row['dbi_number'] ?? null;
+        $date = $row['date'] ?? $row['plan_date'] ?? $row['tanggal'] ?? null;
         $desc = $row['action_taken'] ?? $row['action_taken_reason'] ?? $row['description'] ?? 'PERFORMED BEAUTIFICATION INSPECTION DAILY CHECK HAS BEEN C/O';
         $status = $this->status($row['status'] ?? 'Closed') ?? 'Closed';
         $mhInfo = $this->computeCrewAndManHours($row);
+        $station = $row['sta'] ?? $row['station'] ?? $row['act_sta'] ?? $row['act_station'] ?? null;
 
         $existing = CmlLog::where('kind', 'DBI')
             ->where('aircraft_registration', $acReg)
@@ -783,7 +866,7 @@ class DailyReportSheetImport implements OnEachRow
             'date' => $date,
             'operator' => $row['operator'] ?? $row['aoc'] ?? null,
             'aircraft_registration' => $acReg,
-            'station' => $row['sta'] ?? $row['act_sta'] ?? null,
+            'station' => $station,
             'doc_type' => 'CML',
             'kind' => 'DBI',
             'no_doc' => $noDoc,
@@ -797,6 +880,8 @@ class DailyReportSheetImport implements OnEachRow
             'mp3' => $row['mp_3'] ?? $row['mp3'] ?? null,
             'mp4' => $row['mp_4'] ?? $row['mp4'] ?? null,
             'mp5' => $row['mp_5'] ?? $row['mp5'] ?? null,
+            'man_power' => $mhInfo['man_power'],
+            'man_hour' => $mhInfo['man_hour'],
             'description' => $desc,
             'status' => 'Closed',
         ]);
@@ -804,20 +889,21 @@ class DailyReportSheetImport implements OnEachRow
             $this->resolveOpenHeld('dbi', $noDoc);
         }
         $this->syncCrew('cml_log', $logRecord->id, $mhInfo, $date, $logRecord->station);
-        $this->stats['saved']++;
+        $this->recordSaved($date);
     }
 
     private function storeCml(array $row): void
     {
-        $acReg = $row['ac_reg'] ?? $row['reg'] ?? null;
+        $acReg = $row['ac_reg'] ?? $row['reg'] ?? $row['aircraft_registration'] ?? $row['registration'] ?? null;
         if (empty($acReg)) {
             return;
         }
 
-        $noDoc = $row['no_doc'] ?? null;
-        $date = $row['date'] ?? null;
+        $noDoc = $row['no_doc'] ?? $row['doc_no'] ?? $row['doc_number'] ?? null;
+        $date = $row['date'] ?? $row['plan_date'] ?? $row['tanggal'] ?? null;
         $status = $this->status($row['status'] ?? 'Closed') ?? 'Closed';
         $mhInfo = $this->computeCrewAndManHours($row);
+        $station = $row['sta'] ?? $row['station'] ?? $row['act_sta'] ?? $row['act_station'] ?? null;
 
         $existing = CmlLog::whereIn('kind', CmlKind::ALL_KINDS)
             ->where('aircraft_registration', $acReg)
@@ -848,9 +934,9 @@ class DailyReportSheetImport implements OnEachRow
             'date' => $date,
             'operator' => $row['operator'] ?? $row['aoc'] ?? null,
             'aircraft_registration' => $acReg,
-            'ac_status' => $row['ac_stat'] ?? $row['a_c_stat'] ?? null,
-            'station' => $row['sta'] ?? $row['act_sta'] ?? null,
-            'doc_type' => 'CML',
+            'ac_status' => $row['ac_stat'] ?? $row['a_c_stat'] ?? $row['ac_status'] ?? $row['a_c_status'] ?? null,
+            'station' => $station,
+            'doc_type' => $row['doc_type'] ?? 'CML',
             'kind' => 'CML',
             'no_doc' => $noDoc,
             'ac_type' => $row['ac_type'] ?? $row['a_c_type'] ?? null,
@@ -863,6 +949,8 @@ class DailyReportSheetImport implements OnEachRow
             'mp3' => $row['mp_3'] ?? $row['mp3'] ?? null,
             'mp4' => $row['mp_4'] ?? $row['mp4'] ?? null,
             'mp5' => $row['mp_5'] ?? $row['mp5'] ?? null,
+            'man_power' => $mhInfo['man_power'],
+            'man_hour' => $mhInfo['man_hour'],
             'description' => $row['action_taken'] ?? $row['action_taken_reason'] ?? $row['description'] ?? null,
             'status' => 'Closed',
         ]);
@@ -870,7 +958,7 @@ class DailyReportSheetImport implements OnEachRow
             $this->resolveOpenHeld('cml', $noDoc);
         }
         $this->syncCrew('cml_log', $logRecord->id, $mhInfo, $date, $logRecord->station);
-        $this->stats['saved']++;
+        $this->recordSaved($date);
     }
 
     /**
@@ -954,6 +1042,14 @@ class DailyReportSheetImport implements OnEachRow
         }
     }
 
+    private function recordSaved(?string $date): void
+    {
+        $this->stats['saved']++;
+        if ($date !== null && $date !== '' && ! in_array($date, $this->stats['dates'], true)) {
+            $this->stats['dates'][] = $date;
+        }
+    }
+
     /**
      * Records a duplicate NO DOC anomaly when a document that was already Closed is imported again.
      *
@@ -961,14 +1057,16 @@ class DailyReportSheetImport implements OnEachRow
      */
     private function recordDuplicateAnomaly(string $kind, string $docNo, ?string $prevDate, ?string $prevStation, array $row): void
     {
+        $this->stats['duplicate']++;
+
         $dateNote = $prevDate ? "pada tanggal {$prevDate}" : 'sebelumnya';
         $staNote = $prevStation ? " di station {$prevStation}" : '';
         $msg = "Data double terdeteksi: No. Doc {$docNo} sudah dimasukkan & Closed {$dateNote}{$staNote}. Import dilewati.";
 
         SheetSyncLog::note('import', 'duplicate', strtoupper($kind), $docNo, $msg, [
-            'import_date' => $row['date'] ?? null,
-            'aircraft_registration' => $row['reg'] ?? $row['ac_reg'] ?? null,
-            'station' => $row['sta'] ?? $row['act_sta'] ?? null,
+            'import_date' => $row['date'] ?? $row['plan_date'] ?? null,
+            'aircraft_registration' => $row['reg'] ?? $row['ac_reg'] ?? $row['aircraft_registration'] ?? null,
+            'station' => $row['sta'] ?? $row['station'] ?? $row['act_sta'] ?? $row['act_station'] ?? null,
             'previous_closed_date' => $prevDate,
             'previous_station' => $prevStation,
         ]);
@@ -981,15 +1079,17 @@ class DailyReportSheetImport implements OnEachRow
      */
     private function recordOpenHeld(string $kind, string $docNo, array $row): void
     {
-        $sta = $row['sta'] ?? $row['act_sta'] ?? '-';
-        $reg = $row['reg'] ?? $row['ac_reg'] ?? '-';
+        $this->stats['open_held']++;
+
+        $sta = $row['sta'] ?? $row['station'] ?? $row['act_sta'] ?? $row['act_station'] ?? '-';
+        $reg = $row['reg'] ?? $row['ac_reg'] ?? $row['aircraft_registration'] ?? '-';
         $msg = "No. Doc {$docNo} ({$reg} - {$sta}) berstatus OPEN dan tidak ada di DJA. Ditahan (tidak dihitung ke Unplanned sampai status Closed).";
 
         SheetSyncLog::note('import', 'open_held', strtoupper($kind), $docNo, $msg, [
-            'import_date' => $row['date'] ?? null,
-            'aircraft_registration' => $row['reg'] ?? $row['ac_reg'] ?? null,
-            'station' => $row['sta'] ?? $row['act_sta'] ?? null,
-            'description' => $row['description'] ?? $row['defect_description'] ?? $row['action_taken'] ?? null,
+            'import_date' => $row['date'] ?? $row['plan_date'] ?? null,
+            'aircraft_registration' => $row['reg'] ?? $row['ac_reg'] ?? $row['aircraft_registration'] ?? null,
+            'station' => $row['sta'] ?? $row['station'] ?? $row['act_sta'] ?? $row['act_station'] ?? null,
+            'description' => $row['description'] ?? $row['defect_description'] ?? $row['action_taken'] ?? $row['action_taken_reason'] ?? null,
             'remarks' => $row['remark'] ?? $row['remarks'] ?? $row['reason_open'] ?? null,
         ]);
     }
@@ -1027,6 +1127,20 @@ class DailyReportSheetImport implements OnEachRow
         $clean = str_replace(',', '.', trim((string) $value));
 
         return is_numeric($clean) ? (float) $clean : null;
+    }
+
+    /**
+     * @return array{read: int, skipped: int, saved: int, open_held: int, duplicate: int, dates: array<int, string>, has_headers: bool}
+     */
+    public function finish(): array
+    {
+        $stats = $this->getStats();
+        if ($this->onComplete !== null) {
+            ($this->onComplete)($stats);
+            $this->onComplete = null;
+        }
+
+        return $stats;
     }
 
     public function __destruct()

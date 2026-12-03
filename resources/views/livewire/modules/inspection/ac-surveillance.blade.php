@@ -988,7 +988,7 @@
                 <div style="font-size:0.7rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.35rem;">
                     TOTAL INSPECTIONS COMPLETED
                 </div>
-                <div style="font-size:1.65rem; font-weight:800; color:#38bdf8; display:flex; align-items:baseline; gap:0.4rem;">
+                <div style="font-size:1.65rem; font-weight:800; color:var(--cbm-blue); display:flex; align-items:baseline; gap:0.4rem;">
                     {{ $inspectionsList->total() }} <span style="font-size:0.8rem; font-weight:600; color:var(--cbm-text-muted);">A/C</span>
                 </div>
                 <div style="font-size:0.72rem; color:var(--cbm-text-muted); margin-top:0.25rem;">
@@ -1060,25 +1060,25 @@
         {{-- Fleet Dashboard per 4 AOC --}}
         <div class="cbm-panel-card" style="margin-bottom: 1.25rem;">
             <div style="font-size:0.92rem; font-weight:800; color:var(--cbm-text); margin-bottom:0.85rem; display:flex; align-items:center; gap:0.4rem;">
-                <span style="display:inline-block; width:0.45rem; height:0.45rem; border-radius:9999px; background:#8b5cf6;"></span>
+                <span style="display:inline-block; width:0.45rem; height:0.45rem; border-radius:9999px; background:var(--cbm-blue);"></span>
                 Fleet Surveillance Status (4 AOC)
             </div>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:1rem;">
                 @foreach($dashboardData as $aocName => $d)
                 @php
                     $aocColor = match($aocName) {
-                        'LION AIR' => '#ef4444',
-                        'BATIK AIR' => '#8b5cf6',
-                        'SUPER AIR JET' => '#f59e0b',
-                        'WINGS AIR' => '#5B7FFF',
-                        default => '#38bdf8'
+                        'LION AIR' => 'var(--cbm-status-danger)',
+                        'BATIK AIR' => 'var(--cbm-lavender-text)',
+                        'SUPER AIR JET' => 'var(--cbm-status-warning)',
+                        'WINGS AIR' => 'var(--cbm-blue)',
+                        default => 'var(--cbm-blue)'
                     };
                     $maxG = max(1, max(array_values($d['gradeCounts'])));
                 @endphp
-                <div class="cbm-sub-card" style="border-top:3px solid {{ $aocColor }}; padding:1rem;">
+                <div class="cbm-sub-card" style="padding:1rem;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
                         <span style="font-weight:800; font-size:0.95rem; color:var(--cbm-text);">{{ $aocName }}</span>
-                        <span style="font-size:0.75rem; font-weight:700; color:{{ $aocColor }}; background:{{ $aocColor }}18; padding:0.15rem 0.5rem; border-radius:4px;">
+                        <span style="font-size:0.75rem; font-weight:700; color:{{ $aocColor }}; background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); padding:0.15rem 0.5rem; border-radius:4px;">
                             Avg Score: {{ $d['avgScore'] }}
                         </span>
                     </div>
@@ -1242,7 +1242,7 @@
             <div class="cbm-panel-card" x-data="{ viewMode: 'quarter' }">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem;">
                     <div style="font-size:0.92rem; font-weight:800; color:var(--cbm-text); display:flex; align-items:center; gap:0.4rem;">
-                        <span style="display:inline-block; width:0.45rem; height:0.45rem; border-radius:9999px; background:#38bdf8;"></span>
+                        <span style="display:inline-block; width:0.45rem; height:0.45rem; border-radius:9999px; background:var(--cbm-blue);"></span>
                         Surveillance Achievement ({{ $year }})
                     </div>
                     <div class="cbm-pill-toggle">
@@ -1265,7 +1265,7 @@
                 <div class="cbm-sub-card" style="padding:0.75rem 1rem; margin-bottom:1rem;">
                     <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:0.35rem;">
                         <span style="font-weight:700; color:var(--cbm-text);">Annual Total Achievement ({{ $year }})</span>
-                        <span style="font-weight:800; color:#0284c7;">{{ $yearlyOverview['yearProgress']['done'] }} / {{ $yearlyOverview['yearProgress']['target'] }} ({{ $yearlyOverview['yearProgress']['pct'] }}%)</span>
+                        <span style="font-weight:800; color:var(--cbm-blue);">{{ $yearlyOverview['yearProgress']['done'] }} / {{ $yearlyOverview['yearProgress']['target'] }} ({{ $yearlyOverview['yearProgress']['pct'] }}%)</span>
                     </div>
                     <div class="cbm-progress-track-lg">
                         <div style="height:100%; width:{{ min(100, $yearlyOverview['yearProgress']['pct']) }}%; background:#10b981; border-radius:9999px;"></div>
@@ -1308,11 +1308,11 @@
                             @php
                                 $aocQ = $qItem['byAoc'][$aocKey] ?? ['done' => 0, 'target' => 51, 'pct' => 0];
                                 $aColor = match($aocKey) {
-                                    'BATIK AIR' => '#8b5cf6',
-                                    'SUPER AIR JET' => '#f59e0b',
-                                    'LION AIR' => '#ef4444',
-                                    'WINGS AIR' => '#5B7FFF',
-                                    default => '#0284c7'
+                                    'BATIK AIR' => 'var(--cbm-lavender-text)',
+                                    'SUPER AIR JET' => 'var(--cbm-status-warning)',
+                                    'LION AIR' => 'var(--cbm-status-danger)',
+                                    'WINGS AIR' => 'var(--cbm-blue)',
+                                    default => 'var(--cbm-blue)'
                                 };
                                 $aocShort = match($aocKey) {
                                     'BATIK AIR' => 'Batik',
@@ -1331,7 +1331,7 @@
                                 <div style="font-size:0.75rem; font-weight:800; color:{{ $isQAchieved ? '#10b981' : 'var(--cbm-text)' }}; line-height:1.1;">
                                     {{ $aocQ['done'] }}<span style="font-size:0.6rem; font-weight:600; color:var(--cbm-text-muted);">/{{ $aocQ['target'] }}</span>
                                 </div>
-                                <div style="font-size:0.6rem; font-weight:700; color:{{ $isQAchieved ? '#10b981' : ($aocQ['pct'] > 0 ? '#0284c7' : 'var(--cbm-text-muted)') }};">
+                                <div style="font-size:0.6rem; font-weight:700; color:{{ $isQAchieved ? '#10b981' : ($aocQ['pct'] > 0 ? 'var(--cbm-blue)' : 'var(--cbm-text-muted)') }};">
                                     {{ $aocQ['pct'] }}%
                                 </div>
                             </div>
@@ -1378,11 +1378,11 @@
                             @php
                                 $aocM = $mItem['byAoc'][$aocKey] ?? ['done' => 0, 'target' => 17, 'pct' => 0, 'status' => 'pending'];
                                 $aColor = match($aocKey) {
-                                    'BATIK AIR' => '#8b5cf6',
-                                    'SUPER AIR JET' => '#f59e0b',
-                                    'LION AIR' => '#ef4444',
-                                    'WINGS AIR' => '#5B7FFF',
-                                    default => '#0284c7'
+                                    'BATIK AIR' => 'var(--cbm-lavender-text)',
+                                    'SUPER AIR JET' => 'var(--cbm-status-warning)',
+                                    'LION AIR' => 'var(--cbm-status-danger)',
+                                    'WINGS AIR' => 'var(--cbm-blue)',
+                                    default => 'var(--cbm-blue)'
                                 };
                                 $aocShort = match($aocKey) {
                                     'BATIK AIR' => 'Batik',
@@ -1401,7 +1401,7 @@
                                 <div style="font-size:0.75rem; font-weight:800; color:{{ $isMAchieved ? '#10b981' : 'var(--cbm-text)' }}; line-height:1.1;">
                                     {{ $aocM['done'] }}<span style="font-size:0.62rem; font-weight:600; color:var(--cbm-text-muted);">/{{ $aocM['target'] }}</span>
                                 </div>
-                                <div style="font-size:0.6rem; font-weight:700; color:{{ $isMAchieved ? '#10b981' : ($aocM['pct'] > 0 ? '#0284c7' : 'var(--cbm-text-muted)') }};">
+                                <div style="font-size:0.6rem; font-weight:700; color:{{ $isMAchieved ? '#10b981' : ($aocM['pct'] > 0 ? 'var(--cbm-blue)' : 'var(--cbm-text-muted)') }};">
                                     {{ $aocM['pct'] }}%
                                 </div>
                             </div>
@@ -2065,25 +2065,25 @@
     <div class="cbm-tab-pane-animated">
         {{-- Stats Bar --}}
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
-            <div class="cbm-card" style="padding: 1.15rem; border-radius: 0.75rem; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg);">
-                <div style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cbm-text-muted);">Total Fleet ICT Findings</div>
-                <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.25rem;">{{ $ictStats['total'] }}</div>
-                <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.35rem;">Self Audit, PI &amp; QAA</div>
+            <div class="cbm-card cbm-stat-card-blue" style="padding: 1.15rem;">
+                <div class="stat-label">Total Fleet ICT Findings</div>
+                <div class="stat-value">{{ $ictStats['total'] }}</div>
+                <div class="stat-sub">Self Audit, PI &amp; QAA</div>
             </div>
 
-            <div class="cbm-card {{ $ictStats['open_ict'] > 0 ? 'cbm-stat-card-amber' : 'cbm-stat-card-green' }}" style="padding: 1.15rem; border-radius: 0.75rem;">
+            <div class="cbm-card {{ $ictStats['open_ict'] > 0 ? 'cbm-stat-card-amber' : 'cbm-stat-card-green' }}" style="padding: 1.15rem;">
                 <div class="stat-label">Open ICT Status</div>
                 <div class="stat-value">{{ $ictStats['open_ict'] }}</div>
                 <div class="stat-sub">Awaiting Follow-Up Document</div>
             </div>
 
-            <div class="cbm-card {{ $ictStats['physically_open'] > 0 ? 'cbm-stat-card-red' : 'cbm-stat-card-green' }}" style="padding: 1.15rem; border-radius: 0.75rem;">
+            <div class="cbm-card {{ $ictStats['physically_open'] > 0 ? 'cbm-stat-card-red' : 'cbm-stat-card-green' }}" style="padding: 1.15rem;">
                 <div class="stat-label">Physically Open on Fleet</div>
                 <div class="stat-value">{{ $ictStats['physically_open'] }}</div>
                 <div class="stat-sub">Penalizing Aircraft Score Rate</div>
             </div>
 
-            <div class="cbm-card cbm-stat-card-green" style="padding: 1.15rem; border-radius: 0.75rem;">
+            <div class="cbm-card cbm-stat-card-green" style="padding: 1.15rem;">
                 <div class="stat-label">Closed &amp; Cleared</div>
                 <div class="stat-value">{{ $ictStats['closed_resolved'] }}</div>
                 <div class="stat-sub">Docs Closed in Daily Report</div>
@@ -2104,8 +2104,8 @@
                         <select wire:model.live="ictCategory" class="cbm-select-control" style="min-width: 130px;">
                             <option value="">All Categories</option>
                             <option value="SELF_AUDIT">Self Audit</option>
-                            <option value="PI">PI (Production)</option>
-                            <option value="QAA">QAA (Quality)</option>
+                            <option value="PI">PI</option>
+                            <option value="QAA">QAA</option>
                         </select>
 
                         <select wire:model.live="ictOperator" class="cbm-select-control" style="min-width: 130px;">
@@ -2139,7 +2139,7 @@
                         </button>
                         <a href="{{ route('modules.inspection.ict-findings') }}"
                            class="mod-btn-primary"
-                           style="background: #0284c7; border-color: #0369a1; text-decoration: none;">
+                           style="text-decoration: none;">
                             Full Database &rarr;
                         </a>
                     </div>
@@ -2262,7 +2262,7 @@
                     Detail &mdash; {{ $insp->ac_reg }}
                 </h2>
                 <div style="display:flex; align-items:center; gap:0.65rem;">
-                    <a href="{{ route('modules.inspection.acsc.pdf', $insp->id) }}" target="_blank" class="mod-btn-primary" style="background:#0284c7; border-color:#0369a1; padding:0.35rem 0.85rem; font-size:0.75rem; text-decoration:none; display:inline-flex; align-items:center; gap:0.35rem;" title="Print Report">
+                    <a href="{{ route('modules.inspection.acsc.pdf', $insp->id) }}" target="_blank" class="mod-btn-primary" style="padding:0.35rem 0.85rem; font-size:0.75rem; text-decoration:none; display:inline-flex; align-items:center; gap:0.35rem;" title="Print Report">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                         <span>Print</span>
                     </a>
@@ -2328,7 +2328,7 @@
                                         @endif
                                     </span>
                                     @if(!empty($df['is_ict']))
-                                        <span style="font-size:0.65rem; font-weight:700; padding:0.1rem 0.4rem; border-radius:3px; background:rgba(56,189,248,0.15); color:#38bdf8;">
+                                        <span style="font-size:0.65rem; font-weight:700; padding:0.1rem 0.4rem; border-radius:3px; background:var(--cbm-status-info-bg); color:var(--cbm-status-info-text);">
                                             ICT: {{ $df['ict_no_finding'] }} ({{ $df['ict_status'] }})
                                         </span>
                                     @endif
@@ -2384,7 +2384,7 @@
 
             {{-- Footer (Fixed) --}}
             <div class="cbm-modal-footer">
-                <a href="{{ route('modules.inspection.acsc.pdf', $insp->id) }}" target="_blank" class="mod-btn-primary" style="display:flex; align-items:center; justify-content:center; gap:0.4rem; padding:0.65rem 1rem; border-radius:0.5rem; font-size:0.85rem; font-weight:700; background:#0284c7; border:1px solid #0369a1; color:#fff; text-decoration:none;">
+                <a href="{{ route('modules.inspection.acsc.pdf', $insp->id) }}" target="_blank" class="mod-btn-primary" style="display:flex; align-items:center; justify-content:center; gap:0.4rem; padding:0.65rem 1rem; font-size:0.85rem; text-decoration:none;">
                     <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                     <span>Print / PDF</span>
                 </a>

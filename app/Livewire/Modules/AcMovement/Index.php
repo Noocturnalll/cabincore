@@ -10,6 +10,7 @@ use App\Models\SyncSetting;
 use App\Models\TerminalMovement;
 use App\Notifications\SystemNotification;
 use App\Services\AcMovementSyncService;
+use Carbon\Carbon;
 use Livewire\Component;
 
 class Index extends Component
@@ -21,6 +22,10 @@ class Index extends Component
     public string $activeTab = 'terminal1';
 
     public string $search = '';
+
+    public string $dateFilter = '';
+
+    public string $sortMode = 'date_desc';
 
     public bool $isStretcherModalOpen = false;
 
@@ -83,6 +88,29 @@ class Index extends Component
     public function clearSearch(): void
     {
         $this->search = '';
+    }
+
+    public function clearFilters(): void
+    {
+        $this->search = '';
+        $this->dateFilter = '';
+    }
+
+    /**
+     * Sort movement/RON records by date and exact synced sheet sequence (preserving id order within each date).
+     */
+    private function applyDateOrdering($query, string $dateColumn)
+    {
+        if ($this->sortMode === 'sheet') {
+            return $query->orderBy('id', 'asc');
+        }
+
+        $direction = $this->sortMode === 'date_asc' ? 'asc' : 'desc';
+
+        return $query
+            ->orderByRaw("CASE WHEN {$dateColumn} IS NULL THEN 1 ELSE 0 END")
+            ->orderBy($dateColumn, $direction)
+            ->orderBy('id', 'asc');
     }
 
     /** Filter database query directly using SQL where clauses. */
@@ -192,10 +220,25 @@ class Index extends Component
         $ronFields = ['reg_flt', 'ex_flt', 'flt_no', 'stand', 'route', 'remarks'];
         $standbyFields = ['reg_flt', 'airline_category', 'parking', 'remarks'];
 
-        $terminal1Query = $this->applySearch(TerminalMovement::where('terminal_name', 'TERMINAL 1'), $terminalFields);
-        $terminal2Query = $this->applySearch(TerminalMovement::where('terminal_name', 'TERMINAL 2'), $terminalFields);
-        $ronQuery = $this->applySearch(AcRon::query(), $ronFields);
+        $terminal1Query = $this->applySearch(TerminalMovement::where('terminal_name', 'TERMINAL 1'), $terminalFields)
+            ->when($this->dateFilter !== '', fn ($q) => $q->whereDate('flight_date', $this->dateFilter));
+        $terminal2Query = $this->applySearch(TerminalMovement::where('terminal_name', 'TERMINAL 2'), $terminalFields)
+            ->when($this->dateFilter !== '', fn ($q) => $q->whereDate('flight_date', $this->dateFilter));
+        $ronQuery = $this->applySearch(AcRon::query(), $ronFields)
+            ->when($this->dateFilter !== '', fn ($q) => $q->whereDate('ron_date', $this->dateFilter));
         $standbyQuery = $this->applySearch(AcStandby::query(), $standbyFields);
+
+        $availableDates = match ($this->activeTab) {
+            'terminal1' => TerminalMovement::where('terminal_name', 'TERMINAL 1')->whereNotNull('flight_date')->distinct()->orderByDesc('flight_date')->pluck('flight_date'),
+            'terminal2' => TerminalMovement::where('terminal_name', 'TERMINAL 2')->whereNotNull('flight_date')->distinct()->orderByDesc('flight_date')->pluck('flight_date'),
+            'ron' => AcRon::whereNotNull('ron_date')->distinct()->orderByDesc('ron_date')->pluck('ron_date'),
+            default => collect(),
+        };
+        $availableDates = $availableDates
+            ->map(fn ($d) => Carbon::parse($d)->format('Y-m-d'))
+            ->unique()
+            ->values()
+            ->all();
 
         return view('livewire.modules.ac-movement.index', [
             'syncSetting' => $setting = SyncSetting::for(SyncSetting::AcMovement),
@@ -211,10 +254,11 @@ class Index extends Component
                 'ron' => AcRon::count(),
                 'standby' => AcStandby::count(),
             ],
-            'terminal1' => $terminal1Query->orderBy('no_seq')->get(),
-            'terminal2' => $terminal2Query->orderBy('no_seq')->get(),
-            'acRon' => $ronQuery->orderBy('no_seq')->get(),
-            'acStandby' => $standbyQuery->orderBy('no_seq')->get(),
+            'availableDates' => $availableDates,
+            'terminal1' => $this->applyDateOrdering($terminal1Query, 'flight_date')->get(),
+            'terminal2' => $this->applyDateOrdering($terminal2Query, 'flight_date')->get(),
+            'acRon' => $this->applyDateOrdering($ronQuery, 'ron_date')->get(),
+            'acStandby' => $standbyQuery->orderBy('id', 'asc')->get(),
             'openNsrdis' => $openNsrdis,
         ])->layout('components.layouts.app', ['title' => 'AC Movement & RON']);
     }

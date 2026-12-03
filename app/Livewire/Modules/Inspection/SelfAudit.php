@@ -55,7 +55,7 @@ class SelfAudit extends Component
         'Quarantine Room',
     ];
 
-    // Navigation Tab: 'history', 'defects', 'plan', 'summary', 'form'
+    // Navigation Tab: 'history', 'defects', 'room_findings', 'plan', 'summary', 'form'
     public string $activeTab = 'history';
 
     // Filters & Search
@@ -240,7 +240,7 @@ class SelfAudit extends Component
 
     public function setTab(string $tab): void
     {
-        $this->activeTab = in_array($tab, ['history', 'defects', 'plan', 'summary', 'form'], true) ? $tab : 'history';
+        $this->activeTab = in_array($tab, ['history', 'defects', 'room_findings', 'plan', 'summary', 'form'], true) ? $tab : 'history';
         $this->resetPage();
     }
 
@@ -959,8 +959,11 @@ class SelfAudit extends Component
 
         $audits = $historyQuery->paginate(25);
 
-        // ── 2. Self Audit ICT Findings Query ──
-        $findingsQuery = SelfAuditDefect::with(['selfAudit.items', 'ictFinding'])
+        // ── 2. Self Audit Aircraft Findings Query (separated from Room Findings) ──
+        $aircraftFindingsQuery = SelfAuditDefect::with(['selfAudit.items', 'ictFinding'])
+            ->whereHas('selfAudit', fn ($aq) => $aq->where(fn ($sub) => $sub
+                ->whereNull('audit_type')
+                ->orWhere('audit_type', SelfAuditModel::TYPE_AIRCRAFT)))
             ->when($this->search, function ($q) {
                 $term = strtolower(trim($this->search));
                 $q->where(function ($sub) use ($term) {
@@ -969,19 +972,41 @@ class SelfAudit extends Component
                         ->orWhere('checkpoint_title', 'like', "%{$term}%")
                         ->orWhereHas('selfAudit', function ($aq) use ($term) {
                             $aq->where('ac_reg', 'like', "%{$term}%")
-                                ->orWhere('room_name', 'like', "%{$term}%")
+                                ->orWhere('station', 'like', "%{$term}%");
+                        });
+                });
+            })
+            ->when($this->divisionFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)])))
+            ->when($this->stationFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where('station', $this->stationFilter)))
+            ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
+            ->orderByRaw("CASE WHEN status = 'Closed' THEN 1 ELSE 0 END")
+            ->orderBy('id', 'desc');
+
+        $defectFindings = $aircraftFindingsQuery->paginate(25, ['*'], 'findings_page');
+
+        // ── 2a. Self Audit Room Findings Query (standalone facility clearance tracking) ──
+        $roomFindingsQuery = SelfAuditDefect::with(['selfAudit'])
+            ->whereHas('selfAudit', fn ($aq) => $aq->where('audit_type', SelfAuditModel::TYPE_ROOM))
+            ->when($this->search, function ($q) {
+                $term = strtolower(trim($this->search));
+                $q->where(function ($sub) use ($term) {
+                    $sub->where('no_finding', 'like', "%{$term}%")
+                        ->orWhere('defect_description', 'like', "%{$term}%")
+                        ->orWhere('checkpoint_title', 'like', "%{$term}%")
+                        ->orWhereHas('selfAudit', function ($aq) use ($term) {
+                            $aq->where('room_name', 'like', "%{$term}%")
                                 ->orWhere('room_location', 'like', "%{$term}%")
                                 ->orWhere('station', 'like', "%{$term}%");
                         });
                 });
             })
-            ->when($this->auditTypeFilter === SelfAuditModel::TYPE_ROOM, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where('audit_type', SelfAuditModel::TYPE_ROOM)))
-            ->when($this->auditTypeFilter === SelfAuditModel::TYPE_AIRCRAFT, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where(fn ($sub) => $sub->whereNull('audit_type')->orWhere('audit_type', SelfAuditModel::TYPE_AIRCRAFT))))
             ->when($this->divisionFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)])))
+            ->when($this->stationFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where('station', $this->stationFilter)))
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
+            ->orderByRaw("CASE WHEN status = 'Closed' THEN 1 ELSE 0 END")
             ->orderBy('id', 'desc');
 
-        $defectFindings = $findingsQuery->paginate(25, ['*'], 'findings_page');
+        $roomFindingsList = $roomFindingsQuery->paginate(25, ['*'], 'room_findings_page');
 
         // ── 2b. Query Self Audit Plan Registrasi (PI & Multi-Divisi) ──
         $planService = app(SelfAuditPlanService::class);
@@ -1050,6 +1075,18 @@ class SelfAudit extends Component
         $totalPublishedFindings = SelfAuditDefect::count();
         $openFindingsCount = SelfAuditDefect::where('status', '!=', 'Closed')->count();
 
+        $aircraftFindingsTotal = SelfAuditDefect::whereHas('selfAudit', fn ($aq) => $aq->where(fn ($sub) => $sub
+            ->whereNull('audit_type')
+            ->orWhere('audit_type', SelfAuditModel::TYPE_AIRCRAFT)))->count();
+        $openAircraftFindingsCount = SelfAuditDefect::where('status', '!=', 'Closed')
+            ->whereHas('selfAudit', fn ($aq) => $aq->where(fn ($sub) => $sub
+                ->whereNull('audit_type')
+                ->orWhere('audit_type', SelfAuditModel::TYPE_AIRCRAFT)))->count();
+
+        $roomFindingsTotal = SelfAuditDefect::whereHas('selfAudit', fn ($aq) => $aq->where('audit_type', SelfAuditModel::TYPE_ROOM))->count();
+        $openRoomFindingsCount = SelfAuditDefect::where('status', '!=', 'Closed')
+            ->whereHas('selfAudit', fn ($aq) => $aq->where('audit_type', SelfAuditModel::TYPE_ROOM))->count();
+
         $activeTechCount = SelfAuditModel::distinct('inspector_name')->count('inspector_name');
 
         $stats = [
@@ -1058,6 +1095,10 @@ class SelfAudit extends Component
             'pass_rate' => $passRate.'%',
             'total_findings' => $totalPublishedFindings,
             'open_findings' => $openFindingsCount,
+            'aircraft_findings' => $aircraftFindingsTotal,
+            'open_aircraft_findings' => $openAircraftFindingsCount,
+            'room_findings' => $roomFindingsTotal,
+            'open_room_findings' => $openRoomFindingsCount,
             'active_technicians' => max($activeTechCount, 1),
         ];
 
@@ -1126,6 +1167,7 @@ class SelfAudit extends Component
         return view('livewire.modules.inspection.self-audit', [
             'audits' => $audits,
             'defectFindings' => $defectFindings,
+            'roomFindingsList' => $roomFindingsList,
             'plans' => $plans,
             'planStats' => $planStats,
             'formDoubleCheck' => $formDoubleCheck,

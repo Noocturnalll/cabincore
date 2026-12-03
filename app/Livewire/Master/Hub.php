@@ -101,7 +101,7 @@ class Hub extends Component
                 'title' => 'Aircraft Registry (Armada)',
                 'subtitle' => 'Daftar registrasi pesawat (PK-xxx), tipe pesawat, maskapai, dan working group.',
                 'route' => route('master.aircraft'),
-                'count' => Schema::hasTable('aircraft') ? Aircraft::count() : 0,
+                'count' => Schema::hasTable('aircrafts') ? Aircraft::count() : 0,
                 'badge' => 'Armada',
             ],
             [

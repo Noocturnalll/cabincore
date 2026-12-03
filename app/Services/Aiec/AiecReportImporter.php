@@ -2,6 +2,7 @@
 
 namespace App\Services\Aiec;
 
+use App\Models\Aircraft;
 use App\Models\AircraftCleaning;
 use App\Models\DailyJobAssignment;
 use App\Models\JobCrew;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use RuntimeException;
 
 /**
  * Imports the AIEC Report workbook: every sheet with the job table (DATE, A/C REG, STA, SHIFT, ACTION TAKEN,
@@ -20,8 +22,8 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  *
  *     man hours = people listed in MP 1..n  x  (finish - start, finish after midnight rolls to the next day)
  *
- * The action decides the cleaning type (TRANSIT, GENERAL, GENERAL EXTERIOR = GCE, DCI, DCE). Re-running replaces the
- * dates found in the file, only for rows that came from this import: records typed in by hand are never touched.
+ * Re-running replaces ONLY the exact dates found in the file for rows created by this import:
+ * records entered manually are preserved.
  */
 class AiecReportImporter
 {
@@ -41,43 +43,179 @@ class AiecReportImporter
         'DCI' => 'DCI',
         'DCE' => 'DCE',
         'DBI' => 'DBI',
+        'LGT' => 'LGT',
     ];
 
-    /** @return array{sheets: array<string, int>, saved: int, skipped: array<string, int>, from: ?string, to: ?string} */
-    public function import(string $path, bool $dryRun = false): array
+    /** @var array<int, string> */
+    private const SKIP_NON_JOB_SHEETS = [
+        'MANHOURS',
+        'DASHBOARD DCIE',
+        'AC DATABASE',
+        'ROTATION',
+        'CAPABILITY AIEC',
+        'DAILY REPORT',
+    ];
+
+    /**
+     * @return array{sheets: array<string, int>, saved: int, skipped: array<string, int>, from: ?string, to: ?string}
+     */
+    public function import(string $path, bool $dryRun = false, ?string $targetSheet = null, ?string $extensionHint = null): array
     {
-        @ini_set('memory_limit', '2G');   // a month of jobs is ~12,000 rows x 29 columns
+        if (! is_file($path)) {
+            throw new RuntimeException('File Excel AIEC tidak ditemukan.');
+        }
+
+        @ini_set('memory_limit', '1536M');
+
+        $ext = strtolower(trim((string) ($extensionHint ?: pathinfo($path, PATHINFO_EXTENSION))));
+        $aocs = app(AocResolver::class);
+        $aircraftTypes = Aircraft::query()
+            ->get(['registration', 'fleet', 'tipe', 'maskapai'])
+            ->keyBy(static fn (Aircraft $a): string => strtoupper(trim((string) $a->registration)));
+
+        $stats = ['sheets' => [], 'saved' => 0, 'skipped' => [], 'from' => null, 'to' => null];
+        $clearedDates = [];
+
+        if ($ext === 'csv' || $ext === 'txt') {
+            $reader = IOFactory::createReader('Csv');
+            $reader->setReadDataOnly(true);
+            $book = $reader->load($path);
+            $ws = $book->getActiveSheet();
+            $rows = $this->readSheet($ws, $aocs, $aircraftTypes, $stats);
+            if ($rows !== []) {
+                $sheetTitle = $ws->getTitle() ?: 'CSV';
+                $stats['sheets'][$sheetTitle] = count($rows);
+                $stats['saved'] += count($rows);
+                if (! $dryRun) {
+                    $this->store($rows, $clearedDates);
+                }
+            }
+            $book->disconnectWorksheets();
+
+            return $stats;
+        }
 
         $reader = IOFactory::createReaderForFile($path);
         $reader->setReadDataOnly(true);
-        $book = $reader->load($path);
+        $sheetNames = method_exists($reader, 'listWorksheetNames')
+            ? $reader->listWorksheetNames($path)
+            : [];
 
-        $aocs = app(AocResolver::class);
-        $stats = ['sheets' => [], 'saved' => 0, 'skipped' => [], 'from' => null, 'to' => null];
+        if ($sheetNames === []) {
+            $book = $reader->load($path);
+            foreach ($book->getAllSheets() as $ws) {
+                $rows = $this->readSheet($ws, $aocs, $aircraftTypes, $stats);
+                if ($rows === []) {
+                    continue;
+                }
+                $stats['sheets'][$ws->getTitle()] = count($rows);
+                $stats['saved'] += count($rows);
+                if (! $dryRun) {
+                    $this->store($rows, $clearedDates);
+                }
+            }
+            $book->disconnectWorksheets();
 
-        foreach ($book->getAllSheets() as $ws) {
-            $rows = $this->readSheet($ws, $aocs, $stats);
-            if (! $rows) {
+            return $stats;
+        }
+
+        $selectedSheets = $this->resolveTargetSheets($sheetNames, $targetSheet);
+
+        foreach ($selectedSheets as $sheetName) {
+            $sheetReader = IOFactory::createReaderForFile($path);
+            $sheetReader->setReadDataOnly(true);
+            if (method_exists($sheetReader, 'setLoadSheetsOnly')) {
+                $sheetReader->setLoadSheetsOnly([$sheetName]);
+            }
+
+            $book = $sheetReader->load($path);
+            $ws = $book->getSheetByName($sheetName) ?? $book->getActiveSheet();
+            $rows = $this->readSheet($ws, $aocs, $aircraftTypes, $stats);
+            $book->disconnectWorksheets();
+            unset($book, $sheetReader);
+
+            if ($rows === []) {
                 continue;
             }
-            $stats['sheets'][$ws->getTitle()] = count($rows);
+
+            $stats['sheets'][$sheetName] = count($rows);
             $stats['saved'] += count($rows);
             if (! $dryRun) {
-                $this->store($rows);
+                $this->store($rows, $clearedDates);
             }
         }
 
         return $stats;
     }
 
-    /** @return array<int, array<string, mixed>> */
-    private function readSheet(Worksheet $ws, AocResolver $aocs, array &$stats): array
+    /**
+     * @param  array<int, string>  $availableSheets
+     * @return array<int, string>
+     */
+    private function resolveTargetSheets(array $availableSheets, ?string $targetSheet): array
+    {
+        $target = trim((string) ($targetSheet ?? 'ALL'));
+        if ($target === '' || strtoupper($target) === 'ALL') {
+            return array_values(array_filter(
+                $availableSheets,
+                static fn (string $name): bool => ! in_array(strtoupper(trim($name)), self::SKIP_NON_JOB_SHEETS, true)
+            ));
+        }
+
+        $upperTarget = strtoupper($target);
+        $exactMatches = [];
+        foreach ($availableSheets as $sheetName) {
+            if (strtoupper(trim($sheetName)) === $upperTarget) {
+                $exactMatches[] = $sheetName;
+            }
+        }
+        if ($exactMatches !== []) {
+            return $exactMatches;
+        }
+
+        // Handle month labels such as 'SEP 26' matching sheet 'SEP' (and vice versa)
+        if (preg_match('/^([A-Z]{3})\s+\d{2}$/', $upperTarget, $m)) {
+            $monthOnly = $m[1];
+            foreach ($availableSheets as $sheetName) {
+                if (strtoupper(trim($sheetName)) === $monthOnly) {
+                    return [$sheetName];
+                }
+            }
+        }
+
+        throw new RuntimeException("Sheet [{$target}] tidak ditemukan di workbook. Sheet tersedia: ".implode(', ', $availableSheets));
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<string, Aircraft>  $aircraftTypes
+     * @return array<int, array<string, mixed>>
+     */
+    private function readSheet(Worksheet $ws, AocResolver $aocs, $aircraftTypes, array &$stats): array
     {
         $last = $ws->getHighestDataRow();
+        if ($last < 2) {
+            return [];
+        }
+
+        $maxCol = $ws->getHighestDataColumn();
+        if (strlen($maxCol) > 2 || strcmp($maxCol, 'AZ') > 0 && strlen($maxCol) >= 2) {
+            $maxCol = 'AZ';
+        }
+
         $header = null;
         for ($r = 1; $r <= min(6, $last); $r++) {
-            $names = array_map(fn ($v) => strtoupper(trim((string) $v)), $ws->rangeToArray('A'.$r.':AC'.$r, null, false, false, false)[0]);
-            if (in_array('DATE', $names, true) && in_array('A/C REG', $names, true) && in_array('START PERFORM', $names, true)) {
+            $names = array_map(
+                static fn ($v): string => strtoupper(trim((string) $v)),
+                $ws->rangeToArray("A{$r}:{$maxCol}{$r}", null, false, false, false)[0]
+            );
+            $hasDate = in_array('DATE', $names, true) || in_array('TANGGAL', $names, true);
+            $hasReg = in_array('A/C REG', $names, true)
+                || in_array('AC REG', $names, true)
+                || in_array('AIRCRAFT_REGISTRATION', $names, true)
+                || in_array('REGISTRATION', $names, true)
+                || in_array('REG', $names, true);
+
+            if ($hasDate && $hasReg) {
                 $header = ['row' => $r, 'names' => $names];
                 break;
             }
@@ -89,31 +227,47 @@ class AiecReportImporter
         $ix = [];
         $mp = [];
         foreach ($header['names'] as $i => $name) {
-            if (preg_match('/^MP \d+$/', $name)) {
+            if (preg_match('/^MP\s*\d+$/', $name)) {
                 $mp[] = $i;
             } elseif ($name !== '') {
                 $ix[$name] ??= $i;
             }
         }
-        foreach (['DATE', 'A/C REG', 'STA', 'SHIFT', 'ACTION TAKEN / REASON', 'START PERFORM', 'FINISH PERFORM'] as $need) {
-            if (! isset($ix[$need])) {
-                return [];
-            }
+
+        $colDate = $this->firstCol($ix, ['DATE', 'TANGGAL']);
+        $colReg = $this->firstCol($ix, ['A/C REG', 'AC REG', 'AIRCRAFT_REGISTRATION', 'REGISTRATION', 'REG']);
+        $colAction = $this->firstCol($ix, ['ACTION TAKEN / REASON', 'ACTION TAKEN / TYPE', 'ACTION TAKEN', 'TYPE', 'JENIS', 'TASK']);
+        if ($colDate === null || $colReg === null || $colAction === null) {
+            return [];
         }
 
-        $data = $ws->rangeToArray('A'.($header['row'] + 1).':AC'.$last, null, false, false, false);
+        $colSta = $this->firstCol($ix, ['STA', 'STATION', 'BANDARA']);
+        $colShift = $this->firstCol($ix, ['SHIFT', 'REGU']);
+        $colStatus = $this->firstCol($ix, ['STATUS']);
+        $colOperator = $this->firstCol($ix, ['OPERATOR', 'AIRLINE', 'AOC']);
+        $colAcType = $this->firstCol($ix, ['A/C TYPE', 'AC TYPE', 'TYPE AC', 'AIRCRAFT_TYPE']);
+        $colAcStatus = $this->firstCol($ix, ['A/C STATUS', 'AC STATUS', 'STATUS AC']);
+        $colTaskType = $this->firstCol($ix, ['TASK TYPE', 'TIPE TASK']);
+        $colNoDoc = $this->firstCol($ix, ['NO. DOC', 'NO DOC', 'NO.DOC', 'REF NO', 'FLIGHT NO', 'WO']);
+        $colStart = $this->firstCol($ix, ['START PERFORM', 'START', 'MULAI']);
+        $colFinish = $this->firstCol($ix, ['FINISH PERFORM', 'FINISH', 'SELESAI']);
+        $colTotalMp = $this->firstCol($ix, ['TOTAL MP', 'TOTAL', 'MAN POWER', 'MP']);
+        $colActualMhrs = $this->firstCol($ix, ['ACTUAL MHRS', 'MH', 'MAN HOUR', 'MAN HOURS', 'MHRS', 'INDIVIDUAL MHRS']);
+        $colMpIds = $this->firstCol($ix, ['MP IDS', 'MP_IDS', 'MP ID', 'ID MP', 'CREW']);
+
+        $data = $ws->rangeToArray('A'.($header['row'] + 1).":{$maxCol}{$last}", null, false, false, false);
         $out = [];
+
         foreach ($data as $row) {
-            $serial = $row[$ix['DATE']] ?? null;
-            $reg = strtoupper(trim((string) ($row[$ix['A/C REG']] ?? '')));
-            if (! is_numeric($serial) || $serial < 30000 || $reg === '') {
+            $date = $this->parseDateValue($row[$colDate] ?? null);
+            $reg = strtoupper(trim((string) ($row[$colReg] ?? '')));
+            if ($date === null || $reg === '') {
                 continue;
             }
-            $date = Carbon::instance(ExcelDate::excelToDateTimeObject((float) $serial))->toDateString();
 
-            $action = strtoupper(trim(preg_replace('/\s+/', ' ', (string) ($row[$ix['ACTION TAKEN / REASON']] ?? ''))));
-            $type = self::TYPES[$action] ?? null;
-            if (! $type) {
+            $action = strtoupper(trim((string) preg_replace('/\s+/', ' ', (string) ($row[$colAction] ?? ''))));
+            $type = $this->resolveCleaningType($action);
+            if ($type === null) {
                 $stats['skipped'][$action ?: '(kosong)'] = ($stats['skipped'][$action ?: '(kosong)'] ?? 0) + 1;
 
                 continue;
@@ -126,32 +280,80 @@ class AiecReportImporter
                     $v = (int) $v;
                 }
                 $v = trim((string) $v);
-                if ($v !== '') {
+                if ($v !== '' && ! str_starts_with($v, '=') && ! str_starts_with($v, '#')) {
                     $ids[] = $v;
                 }
             }
 
-            [$start, $end] = $this->window($date, $row[$ix['START PERFORM']] ?? null, $row[$ix['FINISH PERFORM']] ?? null);
-            $people = count($ids);
-            $status = strtoupper(trim((string) ($row[$ix['STATUS']] ?? 'CLOSED')));
+            if ($ids === [] && $colMpIds !== null) {
+                $rawIds = trim((string) ($row[$colMpIds] ?? ''));
+                if ($rawIds !== '' && ! in_array(strtoupper($rawIds), ['N/A', 'NA', '-', 'NONE'], true)) {
+                    $ids = CrewWriter::refs(preg_replace('/\s*[\/|]+\s*/', ', ', $rawIds));
+                }
+            }
+
+            $rawStart = $colStart !== null ? ($row[$colStart] ?? null) : null;
+            $rawFinish = $colFinish !== null ? ($row[$colFinish] ?? null) : null;
+            [$start, $end] = $this->window($date, $rawStart, $rawFinish);
+
+            $explicitMp = $colTotalMp !== null && is_numeric($row[$colTotalMp] ?? null)
+                ? (int) $row[$colTotalMp]
+                : null;
+            if ($explicitMp !== null && ($explicitMp <= 0 || $explicitMp > 50)) {
+                $explicitMp = null;
+            }
+
+            $people = count($ids) > 0 ? count($ids) : ($explicitMp ?? 0);
+
+            $explicitMh = $colActualMhrs !== null && is_numeric($row[$colActualMhrs] ?? null)
+                ? (float) $row[$colActualMhrs]
+                : null;
+            if ($explicitMh !== null && ($explicitMh < 0 || $explicitMh > 200)) {
+                $explicitMh = null;
+            }
+
+            $manHour = null;
+            if ($people > 0 && $start && $end) {
+                $manHour = round($people * (strtotime($end) - strtotime($start)) / 3600, 2);
+            } elseif ($explicitMh !== null) {
+                $manHour = round($explicitMh, 2);
+            }
+
+            $status = strtoupper(trim((string) ($colStatus !== null ? ($row[$colStatus] ?? 'CLOSED') : 'CLOSED')));
+            $rawOperator = $colOperator !== null ? trim((string) ($row[$colOperator] ?? '')) : '';
+            if ($rawOperator === '' || str_starts_with($rawOperator, '=') || str_starts_with($rawOperator, '#')) {
+                $rawOperator = (string) ($aocs->resolve($reg)?->name ?? $aircraftTypes->get($reg)?->maskapai ?? '');
+            }
+
+            $rawAcType = $colAcType !== null ? trim((string) ($row[$colAcType] ?? '')) : '';
+            if ($rawAcType === '' || str_starts_with($rawAcType, '=') || str_starts_with($rawAcType, '#')) {
+                $rawAcType = (string) ($aircraftTypes->get($reg)?->fleet ?? $aircraftTypes->get($reg)?->tipe ?? '');
+            }
+
+            $rawShift = $colShift !== null ? trim((string) ($row[$colShift] ?? '')) : '';
+            $rawStation = $colSta !== null ? strtoupper(trim((string) ($row[$colSta] ?? ''))) : '';
+            $rawAcStatus = $colAcStatus !== null ? strtoupper(trim((string) ($row[$colAcStatus] ?? ''))) : '';
+            $rawTaskType = $colTaskType !== null ? strtoupper(trim((string) ($row[$colTaskType] ?? ''))) : '';
+            $rawNoDoc = $colNoDoc !== null ? mb_substr(trim((string) ($row[$colNoDoc] ?? '')), 0, 40) : '';
 
             $out[] = [
                 'aircraft_registration' => $reg,
                 'date' => $date,
-                'station' => strtoupper(trim((string) ($row[$ix['STA']] ?? ''))) ?: null,
-                'shift' => ucfirst(strtolower(trim((string) ($row[$ix['SHIFT']] ?? '')))) ?: 'Pagi',
+                'station' => $rawStation !== '' ? $rawStation : null,
+                'shift' => ucfirst(strtolower($rawShift)) ?: 'Pagi',
                 'type' => $type,
                 'status' => $type === 'Transit' ? 'Closed' : ($status === 'OPEN' ? 'Open' : 'Closed'),
                 'remarks' => null,
-                'operator' => $aocs->resolve($reg)?->name,
+                'operator' => $rawOperator !== '' ? $rawOperator : null,
+                'aircraft_type' => $rawAcType !== '' ? $rawAcType : null,
                 'start_at' => $start,
                 'end_at' => $end,
-                'man_power' => $people ?: null,
-                'man_hour' => $people && $start && $end ? round($people * (strtotime($end) - strtotime($start)) / 3600, 2) : null,
-                'mp_ids' => $ids ? mb_substr(implode(', ', $ids), 0, 250) : null,
-                'ac_status' => strtoupper(trim((string) ($row[$ix['A/C STATUS']] ?? ''))) ?: null,
-                'task_type' => strtoupper(trim((string) ($row[$ix['TASK TYPE']] ?? ''))) ?: null,
-                'ref_no' => mb_substr(trim((string) ($row[$ix['NO. DOC']] ?? '')), 0, 40) ?: null,
+                'man_power' => $people > 0 ? $people : null,
+                'man_hour' => $manHour,
+                'mp_ids' => $ids !== [] ? mb_substr(implode(', ', $ids), 0, 250) : null,
+                'ac_status' => $rawAcStatus !== '' ? $rawAcStatus : null,
+                'task_type' => $rawTaskType !== '' ? $rawTaskType : null,
+                'ref_no' => $rawNoDoc !== '' ? $rawNoDoc : null,
                 'import_source' => self::SOURCE,
             ];
             $stats['from'] = $stats['from'] === null ? $date : min($stats['from'], $date);
@@ -161,19 +363,101 @@ class AiecReportImporter
         return $out;
     }
 
-    /** @return array{0: ?string, 1: ?string} datetimes; a finish at or before the start is the next day */
+    /**
+     * @param  array<string, int>  $indexMap
+     * @param  array<int, string>  $candidates
+     */
+    private function firstCol(array $indexMap, array $candidates): ?int
+    {
+        foreach ($candidates as $candidate) {
+            if (isset($indexMap[$candidate])) {
+                return $indexMap[$candidate];
+            }
+        }
+
+        return null;
+    }
+
+    private function resolveCleaningType(string $action): ?string
+    {
+        if (isset(self::TYPES[$action])) {
+            return self::TYPES[$action];
+        }
+
+        return null;
+    }
+
+    private function parseDateValue(mixed $raw): ?string
+    {
+        if ($raw instanceof \DateTimeInterface) {
+            return Carbon::instance($raw)->toDateString();
+        }
+
+        if (is_numeric($raw)) {
+            $serial = (float) $raw;
+            if ($serial >= 30000 && $serial <= 70000) {
+                try {
+                    return Carbon::instance(ExcelDate::excelToDateTimeObject($serial))->toDateString();
+                } catch (\Throwable) {
+                    return null;
+                }
+            }
+
+            return null;
+        }
+
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+
+        $text = trim($raw);
+        $translated = (string) preg_replace(
+            [
+                '/\bJanuari\b/i', '/\bFebruari\b/i', '/\bPebruari\b/i', '/\bMaret\b/i',
+                '/\bMei\b/i', '/\bJuni\b/i', '/\bJuli\b/i', '/\bAgustus\b/i',
+                '/\bAgu\b/i', '/\bAgst\b/i', '/\bOkt\b/i', '/\bOktober\b/i',
+                '/\bNop\b/i', '/\bNopember\b/i', '/\bDes\b/i', '/\bDesember\b/i',
+            ],
+            [
+                'January', 'February', 'February', 'March',
+                'May', 'June', 'July', 'August',
+                'Aug', 'Aug', 'Oct', 'October',
+                'Nov', 'November', 'Dec', 'December',
+            ],
+            $text
+        );
+
+        if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $translated, $m)) {
+            try {
+                return Carbon::createFromFormat('j/n/Y', ((int) $m[1]).'/'.((int) $m[2]).'/'.$m[3])->toDateString();
+            } catch (\Throwable) {
+            }
+        }
+
+        try {
+            return Carbon::parse($translated)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string} datetimes; a finish at or before the start rolls to the next day
+     */
     private function window(string $date, mixed $start, mixed $end): array
     {
-        // A time of day is a fraction of a day; a whole number such as "12" is a typo and would turn into a bogus 12-hour job
-        if (! is_numeric($start) || ! is_numeric($end) || ($start >= 1 && floor($start) === (float) $start) || ($end >= 1 && floor($end) === (float) $end)) {
+        $startMin = $this->parseTimeMinutes($start);
+        $endMin = $this->parseTimeMinutes($end);
+        if ($startMin === null || $endMin === null) {
             return [null, null];
         }
-        $s = Carbon::parse($date)->addMinutes((int) round(fmod((float) $start, 1) * 1440));
-        $e = Carbon::parse($date)->addMinutes((int) round(fmod((float) $end, 1) * 1440));
+
+        $s = Carbon::parse($date)->addMinutes($startMin);
+        $e = Carbon::parse($date)->addMinutes($endMin);
         if ($e->lte($s)) {
             $e->addDay();
         }
-        // No cleaning job takes longer than this; such a row is a data-entry slip and must not inflate the man hours
+        // No cleaning job takes longer than this; such a row is a data-entry slip and must not inflate man hours
         if ($s->diffInMinutes($e) > config('kpi.max_job_hours', 14) * 60) {
             return [null, null];
         }
@@ -181,21 +465,65 @@ class AiecReportImporter
         return [$s->toDateTimeString(), $e->toDateTimeString()];
     }
 
-    /** @param  array<int, array<string, mixed>>  $rows */
-    private function store(array $rows): void
+    private function parseTimeMinutes(mixed $raw): ?int
     {
-        $dates = array_column($rows, 'date');
-        $now = now();
+        if (is_numeric($raw)) {
+            $num = (float) $raw;
+            if ($num >= 1 && floor($num) === $num) {
+                return null;
+            }
 
+            return (int) round(fmod($num, 1) * 1440);
+        }
+
+        if (is_string($raw) && preg_match('/^(\d{1,2})[:;](\d{2})/', trim($raw), $m)) {
+            $h = (int) $m[1];
+            $min = (int) $m[2];
+            if ($h >= 0 && $h <= 23 && $min >= 0 && $min <= 59) {
+                return ($h * 60) + $min;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rows
+     * @param  array<string, bool>  $clearedDates
+     */
+    private function store(array $rows, array &$clearedDates): void
+    {
+        $distinctDates = array_values(array_unique(array_filter(array_column($rows, 'date'))));
+        if ($distinctDates === []) {
+            return;
+        }
+
+        $datesToClear = array_values(array_filter(
+            $distinctDates,
+            static fn (string $dt): bool => ! isset($clearedDates[$dt])
+        ));
+        foreach ($datesToClear as $dt) {
+            $clearedDates[$dt] = true;
+        }
+
+        $now = now();
         $crew = new CrewWriter;
 
-        DB::transaction(function () use ($rows, $dates, $now, $crew) {
-            $old = AircraftCleaning::where('import_source', self::SOURCE)
-                ->whereDate('date', '>=', min($dates))->whereDate('date', '<=', max($dates));
-            $crew->forget('aircraft_cleaning', (clone $old)->pluck('id')->all());
-            $old->delete();
+        DB::transaction(function () use ($rows, $datesToClear, $now, $crew): void {
+            foreach (array_chunk($datesToClear, 50) as $dateChunk) {
+                $old = AircraftCleaning::where('import_source', self::SOURCE)
+                    ->where(function ($q) use ($dateChunk): void {
+                        foreach ($dateChunk as $dt) {
+                            $q->orWhereDate('date', $dt);
+                        }
+                    });
+                $oldIds = (clone $old)->pluck('id')->all();
+                if ($oldIds !== []) {
+                    $crew->forget('aircraft_cleaning', $oldIds);
+                }
+                $old->delete();
+            }
 
-            // rows get ascending ids in insert order, so the ids created by a chunk line up with the chunk
             foreach (array_chunk($rows, 400) as $chunk) {
                 $before = (int) AircraftCleaning::max('id');
                 AircraftCleaning::insert(array_map(fn ($r) => $r + ['created_at' => $now, 'updated_at' => $now], $chunk));
@@ -210,8 +538,10 @@ class AiecReportImporter
                         $this->syncDciDceWoLog($r);
                     }
                 }
-                foreach (array_chunk($pivot, 500) as $part) {
-                    JobCrew::insert($part);
+                if ($pivot !== []) {
+                    foreach (array_chunk($pivot, 500) as $part) {
+                        JobCrew::insert($part);
+                    }
                 }
             }
         });

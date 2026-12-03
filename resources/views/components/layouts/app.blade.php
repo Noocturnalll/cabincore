@@ -545,6 +545,9 @@
     .cbm-section-label,
     .cbm-kpi-value,
     .mod-stat-value,
+    .stat-value,
+    .sa-stat-num,
+    .cbm-card-title,
     .wf-kpi-v {
         font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
         letter-spacing: -0.02em;
@@ -558,7 +561,7 @@
         font-weight: 700;
         line-height: 1.3;
     }
-    p, .mod-subtitle, .mod-card-subtitle, .cbm-modal-subtitle {
+    p, .mod-subtitle, .mod-card-subtitle, .cbm-modal-subtitle, .stat-label, .stat-sub {
         font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
         line-height: 1.58;
     }

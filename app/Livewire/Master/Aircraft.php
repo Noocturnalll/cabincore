@@ -5,6 +5,7 @@ namespace App\Livewire\Master;
 use App\Models\Aircraft as AircraftModel;
 use App\Models\Aoc;
 use App\Services\Audit\AircraftTypeNormalizer;
+use App\Services\Master\MasterSettings;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -41,6 +42,25 @@ class Aircraft extends Component
     {
         return Aoc::where('is_active', true)->orderBy('sort_order')->pluck('name')
             ->merge(AircraftModel::query()->distinct()->pluck('maskapai'))->push('Lainnya')->filter()->unique()->values()->all();
+    }
+
+    /** @return array<int, string> */
+    public function typeOptions(): array
+    {
+        $masterTypes = array_keys(app(MasterSettings::class)->options('aircraft_type'));
+        $fleetTypes = AircraftModel::query()
+            ->whereNotNull('tipe')
+            ->distinct()
+            ->pluck('tipe')
+            ->all();
+
+        return collect(array_merge($masterTypes, $fleetTypes))
+            ->map(static fn ($t): string => trim((string) $t))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
     }
 
     /** The form fields plus what follows from them: the airline's AOC and the fleet / variant of the type. */

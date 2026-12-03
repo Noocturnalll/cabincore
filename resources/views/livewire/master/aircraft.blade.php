@@ -64,7 +64,12 @@
         </div>
         <div class="cbm-form-group">
             <label class="cbm-form-label" for="ac-tipe">Tipe pesawat *</label>
-            <input id="ac-tipe" type="text" wire:model="tipe" class="cbm-form-input" placeholder="Boeing 737-800">
+            <input id="ac-tipe" type="text" wire:model="tipe" list="aircraftTypeOptions" class="cbm-form-input" placeholder="B737-800NG / A320 / ATR72">
+            <datalist id="aircraftTypeOptions">
+                @foreach($this->typeOptions() as $typeOpt)
+                    <option value="{{ $typeOpt }}"></option>
+                @endforeach
+            </datalist>
             @error('tipe') <span class="mod-field-error">{{ $message }}</span> @enderror
         </div>
         <div class="cbm-form-group">

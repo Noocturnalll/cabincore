@@ -2,7 +2,7 @@
     <x-master.page-header 
         title="Roles & Permissions" 
         subtitle="Kelola role dan matriks hak akses." 
-        accent="purple" 
+        accent="lavender" 
         eyebrow="System & Security" 
         create-label="Tambah Peran" 
     />
@@ -13,7 +13,7 @@
     <div class="mod-stats">
         <div class="mod-stat">
             <div class="mod-stat-label">Total Peran (Roles)</div>
-            <div class="mod-stat-value" style="color:var(--cbm-purple,#a855f7);">{{ $totalRoles }}</div>
+            <div class="mod-stat-value" style="color:var(--cbm-text);">{{ $totalRoles }}</div>
             <div class="mod-stat-sub">aktif di sistem</div>
         </div>
         <div class="mod-stat">
@@ -23,7 +23,7 @@
         </div>
         <div class="mod-stat">
             <div class="mod-stat-label">Mode Otorisasi</div>
-            <div class="mod-stat-value" style="color:#10b981;font-size:1.15rem;font-weight:800;">Role &amp; Permission</div>
+            <div class="mod-stat-value" style="color:var(--cbm-status-success-text);font-size:1.15rem;font-weight:800;">Role &amp; Permission</div>
             <div class="mod-stat-sub">Spatie dynamic matrix</div>
         </div>
     </div>
@@ -61,8 +61,8 @@
                         <tr wire:key="role-{{ $role->id }}">
                             <td>
                                 <div style="display:flex;align-items:center;gap:.75rem;">
-                                    <div style="width:2.25rem;height:2.25rem;border-radius:.625rem;background:linear-gradient(135deg,rgba(168,85,247,.2),rgba(59,130,246,.2));border:1px solid rgba(168,85,247,.3);color:var(--cbm-text);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.85rem;flex-shrink:0;">
-                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.1rem;height:1.1rem;color:var(--cbm-purple,#a855f7);">
+                                    <div style="width:2.25rem;height:2.25rem;border-radius:.625rem;background:var(--cbm-lavender-surface);border:1px solid var(--cbm-lavender-border);color:var(--cbm-lavender-text);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.85rem;flex-shrink:0;">
+                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.1rem;height:1.1rem;color:var(--cbm-lavender-text);">
                                             <path fill-rule="evenodd" d="M10 1a4.5 4.5 0 00-4.5 4.5V9H5a2 2 0 00-2 2v6a2 2 0 002 2h10a2 2 0 002-2v-6a2 2 0 00-2-2h-.5V5.5A4.5 4.5 0 0010 1zm3 8V5.5a3 3 0 10-6 0V9h6z" clip-rule="evenodd" />
                                         </svg>
                                     </div>
@@ -94,7 +94,7 @@
                             <td style="text-align:right;white-space:nowrap;">
                                 <div style="display:flex;justify-content:flex-end;gap:.5rem;align-items:center;">
                                     @if($role->name !== \App\Helpers\RoleHelper::SUPER_ADMIN)
-                                        <button type="button" wire:click="openPermissionsMatrix({{ $role->id }})" class="mod-action-btn" style="background:rgba(168,85,247,.12);color:var(--cbm-purple,#a855f7);border-color:rgba(168,85,247,.35);font-weight:700;">
+                                        <button type="button" wire:click="openPermissionsMatrix({{ $role->id }})" class="mod-action-btn" style="background:var(--cbm-lavender-surface);color:var(--cbm-lavender-text);border-color:var(--cbm-lavender-border);font-weight:700;">
                                             Atur Hak Akses
                                         </button>
                                         <button type="button" wire:click="editRole({{ $role->id }})" class="mod-action-btn">
@@ -148,7 +148,7 @@
                 <div>
                     Centang izin fitur apa saja yang boleh diakses oleh pengguna dengan role <strong>{{ $matrixRoleName }}</strong>. Setiap menu dan sub-menu sidebar dapat diatur secara spesifik.
                 </div>
-                <span class="mod-badge-closed" style="background:rgba(168,85,247,.15);color:var(--cbm-purple,#a855f7);border-color:rgba(168,85,247,.3);font-size:.8rem;font-weight:700;">
+                <span class="mod-badge-closed" style="background:var(--cbm-lavender-surface);color:var(--cbm-lavender-text);border-color:var(--cbm-lavender-border);font-size:.8rem;font-weight:700;">
                     {{ count(array_filter($selectedPermissions)) }} hak akses aktif
                 </span>
             </div>
@@ -160,7 +160,7 @@
                     <input wire:model.live.debounce.250ms="permissionSearch" class="mod-search-input" type="search" placeholder="Cari menu, sub-menu, atau kode izin..." aria-label="Cari hak akses">
                 </div>
                 <div style="display:flex;gap:.5rem;align-items:center;">
-                    <button type="button" wire:click="toggleAll(true)" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:var(--cbm-purple,#a855f7);background:rgba(168,85,247,.1);border-color:rgba(168,85,247,.25);">
+                    <button type="button" wire:click="toggleAll(true)" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:var(--cbm-lavender-text);background:var(--cbm-lavender-surface);border-color:var(--cbm-lavender-border);">
                         Select All System
                     </button>
                     <button type="button" wire:click="toggleAll(false)" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:#ef4444;background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.25);">
@@ -197,8 +197,8 @@
 
                     <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 18rem), 1fr));gap:.65rem;">
                         @foreach($group['items'] as $permKey => $permLabel)
-                            <label style="display:flex;align-items:flex-start;gap:.65rem;padding:.65rem .85rem;border-radius:.625rem;background:var(--cbm-card-bg);border:1px solid var(--cbm-card-border);cursor:pointer;transition:all .15s ease;" class="hover:border-purple-500 hover:shadow-sm">
-                                <input type="checkbox" wire:model="selectedPermissions.{{ $permKey }}" style="width:1.15rem;height:1.15rem;margin-top:.15rem;accent-color:var(--cbm-purple,#a855f7);border-radius:.35rem;flex-shrink:0;">
+                            <label style="display:flex;align-items:flex-start;gap:.65rem;padding:.65rem .85rem;border-radius:.625rem;background:var(--cbm-card-bg);border:1px solid var(--cbm-card-border);cursor:pointer;transition:all .15s ease;">
+                                <input type="checkbox" wire:model="selectedPermissions.{{ $permKey }}" style="width:1.15rem;height:1.15rem;margin-top:.15rem;accent-color:var(--cbm-blue);border-radius:.35rem;flex-shrink:0;">
                                 <div style="min-width:0;flex:1;">
                                     <div style="font-weight:700;font-size:.825rem;color:var(--cbm-text);line-height:1.25;">
                                         {{ $permLabel }}

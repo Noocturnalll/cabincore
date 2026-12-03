@@ -40,8 +40,10 @@ class AircraftMasterSeeder extends Seeder
     public function run(): void
     {
         foreach (self::aocDefinitions() as $def) {
-            Aoc::updateOrCreate(['code' => $def['code']], $def + ['include_in_report' => true, 'is_active' => true]);
+            Aoc::firstOrCreate(['code' => $def['code']], $def + ['include_in_report' => true, 'is_active' => true]);
         }
+        Aoc::flushCache();
+
         $aocs = Aoc::pluck('id', 'code');
         $aocNames = Aoc::pluck('name', 'code');
 
@@ -76,20 +78,55 @@ class AircraftMasterSeeder extends Seeder
             }
             $seen[$registration] = $signature;
 
+            $resolvedAocId = $code ? ($aocs[$code] ?? null) : null;
+            $resolvedMaskapai = $code ? ($aocNames[$code] ?? $operator) : $operator;
+
             $aircraft = Aircraft::firstOrNew(['registration' => $registration]);
-            $aircraft->fill([
-                'aoc_id' => $code ? ($aocs[$code] ?? null) : null,
-                'maskapai' => $code ? ($aocNames[$code] ?? $operator) : $operator,
-                'tipe' => $type,
-                'type_raw' => $type,
-                'fleet' => $norm['fleet'],
-                'variant' => $norm['variant'],
-            ]);
             if (! $aircraft->exists) {
-                $aircraft->status = 'Aktif';
+                $aircraft->fill([
+                    'aoc_id' => $resolvedAocId,
+                    'maskapai' => $resolvedMaskapai,
+                    'tipe' => $type,
+                    'type_raw' => $type,
+                    'fleet' => $norm['fleet'],
+                    'variant' => $norm['variant'],
+                    'status' => 'Aktif',
+                ]);
+                $aircraft->save();
+                $saved++;
+
+                continue;
             }
-            $aircraft->save();
-            $saved++;
+
+            $dirty = false;
+            if ($aircraft->aoc_id === null && $resolvedAocId !== null) {
+                $aircraft->aoc_id = $resolvedAocId;
+                $dirty = true;
+            }
+            if (trim((string) $aircraft->maskapai) === '' && $resolvedMaskapai !== '') {
+                $aircraft->maskapai = $resolvedMaskapai;
+                $dirty = true;
+            }
+            if (trim((string) $aircraft->tipe) === '' && $type !== '') {
+                $aircraft->tipe = $type;
+                $dirty = true;
+            }
+            if (trim((string) $aircraft->type_raw) === '' && $type !== '') {
+                $aircraft->type_raw = $type;
+                $dirty = true;
+            }
+            if (trim((string) $aircraft->fleet) === '' && $norm['fleet'] !== null) {
+                $aircraft->fleet = $norm['fleet'];
+                $dirty = true;
+            }
+            if ($aircraft->variant === null && $norm['variant'] !== null) {
+                $aircraft->variant = $norm['variant'];
+                $dirty = true;
+            }
+            if ($dirty) {
+                $aircraft->save();
+                $saved++;
+            }
         }
         fclose($handle);
 

@@ -44,7 +44,24 @@ class ImsMasterSeeder extends Seeder
         Location::firstOrCreate(['code' => 'QUARANTINE'], ['name' => 'Quarantine', 'type' => 'quarantine']);
 
         // Aircraft Types
-        AircraftType::firstOrCreate(['code' => 'B737-800'], ['manufacturer' => 'Boeing', 'model' => '737-800']);
-        AircraftType::firstOrCreate(['code' => 'A320-200'], ['manufacturer' => 'Airbus', 'model' => 'A320-200']);
+        $aircraftTypes = [
+            ['code' => 'B737-800', 'manufacturer' => 'Boeing', 'model' => '737-800'],
+            ['code' => 'B737-800NG', 'manufacturer' => 'Boeing', 'model' => '737-800NG'],
+            ['code' => 'B737-900ER', 'manufacturer' => 'Boeing', 'model' => '737-900ER'],
+            ['code' => 'B737-MAX-8', 'manufacturer' => 'Boeing', 'model' => '737 MAX 8'],
+            ['code' => 'B737-MAX-9', 'manufacturer' => 'Boeing', 'model' => '737 MAX 9'],
+            ['code' => 'B737-7', 'manufacturer' => 'Boeing', 'model' => '737 MAX 7'],
+            ['code' => 'A320-200', 'manufacturer' => 'Airbus', 'model' => 'A320-200'],
+            ['code' => 'A320-NEO', 'manufacturer' => 'Airbus', 'model' => 'A320neo'],
+            ['code' => 'A330-300', 'manufacturer' => 'Airbus', 'model' => 'A330-300'],
+            ['code' => 'A330-900NEO', 'manufacturer' => 'Airbus', 'model' => 'A330-900neo'],
+            ['code' => 'ATR72', 'manufacturer' => 'ATR', 'model' => 'ATR 72-500/600'],
+            ['code' => 'C172', 'manufacturer' => 'Cessna', 'model' => '172 Skyhawk'],
+            ['code' => 'BE58', 'manufacturer' => 'Beechcraft', 'model' => 'Baron 58'],
+        ];
+
+        foreach ($aircraftTypes as $aircraftType) {
+            AircraftType::firstOrCreate(['code' => $aircraftType['code']], $aircraftType);
+        }
     }
 }

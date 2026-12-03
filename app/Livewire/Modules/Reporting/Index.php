@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Modules\Reporting;
 
-use App\Imports\AircraftCleaningImport;
 use App\Imports\DailyReportImport;
 use App\Models\Aircraft;
 use App\Models\AircraftCleaning;
@@ -14,6 +13,7 @@ use App\Models\JobCategory;
 use App\Models\NsrdiLog;
 use App\Models\WoLog;
 use App\Notifications\SystemNotification;
+use App\Services\Aiec\AiecReportImporter;
 use App\Services\Audit\AocResolver;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
@@ -23,7 +23,6 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
-use Maatwebsite\Excel\Facades\Excel;
 
 class Index extends Component
 {
@@ -500,20 +499,47 @@ class Index extends Component
     {
         RbacTierService::authorizeWrite();
         $this->errorMessage = '';
+        $this->successMessage = '';
 
         $this->validate([
-            'cbmImportFile' => 'required|file|mimes:xlsx,xls,xlsm,csv|max:51200',
+            'cbmImportFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ], [], ['cbmImportFile' => 'file Excel CBM']);
 
         try {
             ini_set('memory_limit', '1024M');
             set_time_limit(300);
 
-            Excel::import(new DailyReportImport, $this->cbmImportFile);
+            $summary = DailyReportImport::importFile(
+                $this->cbmImportFile->getRealPath(),
+                $this->cbmImportFile->getClientOriginalExtension()
+            );
             app(DashboardSummarySyncService::class)->invalidateAll();
 
+            if ($summary['saved'] === 0) {
+                $notes = [];
+                if ($summary['open_held'] > 0) {
+                    $notes[] = "{$summary['open_held']} berstatus Open non-DJA ditahan";
+                }
+                if ($summary['duplicate'] > 0) {
+                    $notes[] = "{$summary['duplicate']} duplikat";
+                }
+                $reason = $notes !== []
+                    ? 'Semua baris dilewati ('.implode(', ', $notes).').'
+                    : 'Header kolom wajib (DATE / PLAN DATE & AC REG / AIRCRAFT REGISTRATION) tidak ditemukan atau tidak ada baris Closed yang valid.';
+                $this->errorMessage = 'Tidak ada data CBM yang masuk ke database. '.$reason;
+                $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+
+                return;
+            }
+
             $this->cbmImportFile = null;
-            $this->successMessage = 'File Excel Daily Report CBM berhasil diimport. Indikator STA diperbarui otomatis.';
+            $sheetList = implode(', ', array_keys($summary['sheets']));
+            $dateNote = $summary['dates'] !== []
+                ? ' Tanggal data: '.min($summary['dates']).(count($summary['dates']) > 1 ? ' s/d '.max($summary['dates']) : '').'.'
+                : '';
+            $this->successMessage = "{$summary['saved']} data CBM berhasil diimport"
+                .($sheetList !== '' ? " (sheet: {$sheetList})" : '')
+                .'.'.$dateNote.' Indikator STA diperbarui otomatis.';
             $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
         } catch (\Throwable $e) {
             $this->errorMessage = 'Gagal mengimport file CBM: '.$e->getMessage();
@@ -525,9 +551,10 @@ class Index extends Component
     {
         RbacTierService::authorizeWrite();
         $this->errorMessage = '';
+        $this->successMessage = '';
 
         $this->validate([
-            'paintingImportFile' => 'required|file|mimes:xlsx,xls,xlsm,csv|max:51200',
+            'paintingImportFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ], [], ['paintingImportFile' => 'file Excel Painting']);
 
         try {
@@ -540,11 +567,19 @@ class Index extends Component
             );
             app(DashboardSummarySyncService::class)->invalidateAll();
 
+            $totalSaved = $stats['imported'] + $stats['updated'];
+            if ($totalSaved === 0) {
+                $this->errorMessage = "Tidak ada data Painting yang berhasil diimport ({$stats['skipped']} baris dilewati). Pastikan file berisi header DATE dan AC REG / A/C REG.";
+                $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+
+                return;
+            }
+
             $this->paintingImportFile = null;
-            $summaryText = ($stats['imported'] + $stats['updated']) > 0
-                ? " ({$stats['imported']} baru, {$stats['updated']} diperbarui)"
+            $dateNote = $stats['dates'] !== []
+                ? ' Tanggal data: '.min($stats['dates']).(count($stats['dates']) > 1 ? ' s/d '.max($stats['dates']) : '').'.'
                 : '';
-            $this->successMessage = "File Excel Report Aircraft Painting{$summaryText} berhasil diimport. Indikator STA diperbarui otomatis.";
+            $this->successMessage = "File Excel Report Aircraft Painting ({$stats['imported']} baru, {$stats['updated']} diperbarui) berhasil diimport.{$dateNote} Indikator STA diperbarui otomatis.";
             $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
         } catch (\Throwable $e) {
             $this->errorMessage = 'Gagal mengimport file Painting: '.$e->getMessage();
@@ -552,25 +587,47 @@ class Index extends Component
         }
     }
 
-    public function importAiecExcel(): void
+    public function importAiecExcel(AiecReportImporter $importer): void
     {
         RbacTierService::authorizeWrite();
         $this->errorMessage = '';
+        $this->successMessage = '';
 
         $this->validate([
-            'aiecImportFile' => 'required|file|mimes:xlsx,xls,csv|max:51200',
+            'aiecImportFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ], [], ['aiecImportFile' => 'file Excel AIEC']);
 
         try {
-            ini_set('memory_limit', '1024M');
+            ini_set('memory_limit', '1536M');
             set_time_limit(300);
 
-            Excel::import(new AircraftCleaningImport($this->aiecImportTargetSheet), $this->aiecImportFile);
+            $stats = $importer->import(
+                $this->aiecImportFile->getRealPath(),
+                false,
+                $this->aiecImportTargetSheet,
+                $this->aiecImportFile->getClientOriginalExtension()
+            );
             app(DashboardSummarySyncService::class)->invalidateAll();
 
+            if ($stats['saved'] === 0) {
+                $this->errorMessage = 'Tidak ada data AIEC yang berhasil diimport. Pastikan file/sheet target memiliki kolom DATE, A/C REG, dan ACTION TAKEN / REASON.';
+                $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+
+                Auth::user()?->notify(new SystemNotification([
+                    'type' => 'error',
+                    'title' => 'Import AIEC Gagal',
+                    'message' => $this->errorMessage,
+                ]));
+
+                return;
+            }
+
             $this->aiecImportFile = null;
-            $sheetLabel = $this->aiecImportTargetSheet === 'ALL' ? 'Semua Sheet Bulanan' : $this->aiecImportTargetSheet;
-            $this->successMessage = "Data AIEC dari sheet [{$sheetLabel}] berhasil diimport. Indikator STA diperbarui otomatis.";
+            $sheetList = implode(', ', array_keys($stats['sheets']));
+            $rangeNote = $stats['from'] ? " Periode {$stats['from']} s/d {$stats['to']}." : '';
+            $this->successMessage = "{$stats['saved']} data AIEC berhasil diimport"
+                .($sheetList !== '' ? " (sheet: {$sheetList})" : '')
+                .".{$rangeNote} Indikator STA diperbarui otomatis.";
             $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
 
             Auth::user()?->notify(new SystemNotification([

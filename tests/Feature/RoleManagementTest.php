@@ -66,6 +66,23 @@ class RoleManagementTest extends TestCase
         ]);
     }
 
+    public function test_super_admin_can_open_create_role_modal_via_page_header_create_action(): void
+    {
+        Livewire::actingAs($this->superAdmin)
+            ->test(RolesIndex::class)
+            ->call('create')
+            ->assertSet('isRoleModalOpen', true)
+            ->assertSet('isEditRoleMode', false)
+            ->set('roleName', 'Shift Coordinator')
+            ->call('saveRole')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('roles', [
+            'name' => 'Shift Coordinator',
+            'guard_name' => 'web',
+        ]);
+    }
+
     public function test_super_admin_can_sync_permissions_matrix(): void
     {
         $role = Role::create(['name' => 'Field Technician', 'guard_name' => 'web']);

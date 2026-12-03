@@ -616,13 +616,32 @@ class SelfAuditModuleTest extends TestCase
         $this->assertSame('Defect Found', $findingRoom->status);
         $this->assertSame(0, $findingRoom->items()->count());
         $this->assertSame(2, $findingRoom->total_published_findings);
-        $this->assertDatabaseHas('ict_findings', [
-            'category' => 'SELF_AUDIT',
-            'provider' => 'ROOM',
+
+        // Room Self Audit findings must NOT be pushed into ICT Findings
+        $this->assertDatabaseMissing('ict_findings', [
             'aircraft_registration' => 'Chemical Room',
-            'defect_description' => 'Fire extinguisher pressure gauge in red zone',
-            'doc_source' => 'Room Self Audit',
         ]);
+        $this->assertSame(0, IctFinding::where('doc_source', 'Room Self Audit')->count());
+        $this->assertNull($findingRoom->defects()->firstOrFail()->ict_finding_id);
+
+        // Room Findings appear in dedicated Room Findings tab, NOT in Aircraft Findings tab
+        Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->assertSee('Aircraft Findings')
+            ->assertSee('Room Findings')
+            ->assertSee('2 Open')
+            ->call('setTab', 'defects')
+            ->assertDontSee('Fire extinguisher pressure gauge in red zone')
+            ->call('setTab', 'room_findings')
+            ->assertSee('Fire extinguisher pressure gauge in red zone')
+            ->assertSee('Missing SDS binder on chemical shelf');
+
+        // Clearing room defects resolves the room audit without touching ICT Findings
+        $defect = $findingRoom->defects()->firstOrFail();
+        Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->call('toggleDefectStatus', $defect->id);
+        $this->assertSame('Closed', $defect->fresh()->status);
 
         // PDF report for room audit renders Room Self Audit Report without Checklist Details appendix
         $this->actingAs($user)
@@ -761,8 +780,8 @@ class SelfAuditModuleTest extends TestCase
         $component->call('openDetail', $audit->id)
             ->assertSee('View Photo')
             ->assertSee($expectedPhotoUrl)
-            ->call('setTab', 'defects')
-            ->assertSee('Self Audit Findings')
+            ->call('setTab', 'room_findings')
+            ->assertSee('Room Findings')
             ->assertSee('View Photo')
             ->assertSee($expectedPhotoUrl);
     }

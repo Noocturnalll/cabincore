@@ -118,7 +118,7 @@ class AcMovementSyncService
         $dataRows = $this->dataRows($rows, $header);
 
         $records = [];
-        $currentDate = null;
+        $currentDate = $this->extractSheetFallbackDate($rows, $header);
 
         foreach ($dataRows as $row) {
             $cell = fn (array $names, int $fallback) => GoogleSheetsReader::cleanString($row[$col($names, $fallback)] ?? null);
@@ -127,6 +127,9 @@ class AcMovementSyncService
             $currentDate = $date ?? $currentDate;
 
             $registration = $cell(['REGISTRASI', 'REGISTRATION', 'REG', 'A/C REG'], 2);
+            if ($registration !== null && in_array(strtoupper($registration), ['REGISTRASI', 'REGISTRATION', 'REG', 'REG FLT', 'A/C REG'], true)) {
+                continue;
+            }
             $flightIn = $cell(['FLIGHT NO (IN)', 'FLIGHT NO IN', 'FLT IN', 'FLIGHT IN'], 3);
             $flightOut = $cell(['FLIGHT NO (OUT)', 'FLIGHT NO OUT', 'FLT OUT', 'FLIGHT OUT'], 7);
 
@@ -180,7 +183,7 @@ class AcMovementSyncService
         $dataRows = $this->dataRows($rows, $header);
 
         $records = [];
-        $currentDate = null;
+        $currentDate = $this->extractSheetFallbackDate($rows, $header);
 
         foreach ($dataRows as $row) {
             $cell = fn (array $names, int $fallback) => GoogleSheetsReader::cleanString($row[$col($names, $fallback)] ?? null);
@@ -189,7 +192,7 @@ class AcMovementSyncService
             $currentDate = $date ?? $currentDate;
 
             $registration = $cell(['REG FLT', 'REG', 'REGISTRASI', 'A/C REG'], 2);
-            if (! $registration) {
+            if (! $registration || in_array(strtoupper($registration), ['REGISTRASI', 'REGISTRATION', 'REG', 'REG FLT', 'A/C REG'], true)) {
                 continue;
             }
 
@@ -301,6 +304,28 @@ class AcMovementSyncService
 
             return $headerMap === [] ? $fallback : -1;
         };
+    }
+
+    /**
+     * Extract an initial sheet date from title/banner rows above the located header row.
+     *
+     * @param  array<int, array<int, mixed>>  $rows
+     * @param  array{index: int, map: array<string, int>}|null  $header
+     */
+    protected function extractSheetFallbackDate(array $rows, ?array $header): ?string
+    {
+        $headerIdx = $header['index'] ?? 0;
+        for ($i = 0; $i < $headerIdx; $i++) {
+            $line = implode(' ', array_filter(array_map(fn ($v) => trim((string) $v), $rows[$i] ?? [])));
+            if ($line !== '') {
+                $found = GoogleSheetsReader::extractDateFromText($line);
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

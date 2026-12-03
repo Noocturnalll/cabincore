@@ -2,12 +2,12 @@
 
 namespace App\Services\Painting;
 
-use App\Imports\NsrdiImport;
 use App\Models\Aircraft;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use RuntimeException;
 use XMLReader;
@@ -114,9 +114,9 @@ class PaintingReportImporter
 
     /**
      * Import an Aircraft Painting Excel/CSV file.
-     * Supports both the official "REPORT OF AIRCRAFT PAINTING" workbook (Id..MP 6) and legacy NSRDI sheets.
+     * Supports multi-sheet "REPORT OF AIRCRAFT PAINTING" workbooks (XLSX/XLSM/XLS) and CSV files.
      *
-     * @return array{imported: int, updated: int, skipped: int}
+     * @return array{imported: int, updated: int, skipped: int, dates: array<int, string>, sheets: array<int, string>}
      */
     public function import(string $filePath, ?string $extensionHint = null): array
     {
@@ -124,7 +124,7 @@ class PaintingReportImporter
             throw new RuntimeException('File Excel Painting tidak ditemukan.');
         }
 
-        $ext = strtolower($extensionHint ?: pathinfo($filePath, PATHINFO_EXTENSION));
+        $ext = strtolower(trim((string) ($extensionHint ?: pathinfo($filePath, PATHINFO_EXTENSION))));
         if (in_array($ext, ['xlsx', 'xlsm'], true)) {
             return $this->importXlsxStreaming($filePath);
         }
@@ -133,13 +133,11 @@ class PaintingReportImporter
             return $this->importCsv($filePath);
         }
 
-        Excel::import(new NsrdiImport('PAINTING'), $filePath);
-
-        return ['imported' => 0, 'updated' => 0, 'skipped' => 0];
+        return $this->importViaSpreadsheetReader($filePath);
     }
 
     /**
-     * @return array{imported: int, updated: int, skipped: int}
+     * @return array{imported: int, updated: int, skipped: int, dates: array<int, string>, sheets: array<int, string>}
      */
     private function importXlsxStreaming(string $filePath): array
     {
@@ -175,50 +173,183 @@ class PaintingReportImporter
             $xrSs->close();
         }
 
-        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
-        $zip->close();
-
-        if ($sheetXml === false) {
-            throw new RuntimeException('Worksheet pertama tidak ditemukan di dalam XLSX Painting.');
+        $sheetEntries = $this->resolveWorkbookSheetPaths($zip);
+        if ($sheetEntries === []) {
+            $zip->close();
+            throw new RuntimeException('Worksheet tidak ditemukan di dalam XLSX Painting.');
         }
 
-        $aircraftMap = Aircraft::query()
-            ->get(['registration', 'maskapai', 'tipe', 'fleet'])
-            ->keyBy(fn (Aircraft $a): string => strtoupper(trim((string) $a->registration)));
+        $aircraftMap = $this->loadAircraftMap();
+        $stats = ['imported' => 0, 'updated' => 0, 'skipped' => 0, 'dates' => [], 'sheets' => []];
 
-        $xr = new XMLReader;
-        $xr->XML($sheetXml);
-
-        $headerMap = [];
-        $batch = [];
-        $stats = ['imported' => 0, 'updated' => 0, 'skipped' => 0];
-
-        while ($xr->read()) {
-            if ($xr->nodeType !== XMLReader::ELEMENT || $xr->name !== 'row') {
+        foreach ($sheetEntries as $sheetMeta) {
+            $sheetXml = $zip->getFromName($sheetMeta['path']);
+            if ($sheetXml === false) {
                 continue;
             }
 
-            $rowNode = simplexml_load_string($xr->readOuterXML());
-            if ($rowNode === false) {
-                continue;
-            }
+            $xr = new XMLReader;
+            $xr->XML($sheetXml);
 
-            $cells = [];
-            foreach ($rowNode->c as $c) {
-                $ref = (string) $c['r'];
-                $col = preg_replace('/\d+/', '', $ref) ?: '';
-                $type = (string) $c['t'];
-                $val = '';
+            $headerMap = [];
+            $batch = [];
+            $sheetImportedBefore = $stats['imported'] + $stats['updated'];
 
-                if ($type === 'inlineStr') {
-                    $val = (string) ($c->is->t ?? '');
-                } elseif (isset($c->v)) {
-                    $raw = (string) $c->v;
-                    $val = $type === 's' ? ($shared[(int) $raw] ?? $raw) : $raw;
+            while ($xr->read()) {
+                if ($xr->nodeType !== XMLReader::ELEMENT || $xr->name !== 'row') {
+                    continue;
                 }
 
-                if ($col !== '' && trim($val) !== '') {
-                    $cells[$col] = trim(str_replace("\xC2\xA0", ' ', $val));
+                $rowNode = simplexml_load_string($xr->readOuterXML());
+                if ($rowNode === false) {
+                    continue;
+                }
+
+                $cells = [];
+                foreach ($rowNode->c as $c) {
+                    $ref = (string) $c['r'];
+                    $col = preg_replace('/\d+/', '', $ref) ?: '';
+                    $type = (string) $c['t'];
+                    $val = '';
+
+                    if ($type === 'e') {
+                        continue;
+                    } elseif ($type === 'inlineStr') {
+                        if (isset($c->is->t)) {
+                            $val = (string) $c->is->t;
+                        } elseif (isset($c->is->r)) {
+                            foreach ($c->is->r as $run) {
+                                $val .= (string) $run->t;
+                            }
+                        }
+                    } elseif (isset($c->v)) {
+                        $raw = (string) $c->v;
+                        $val = $type === 's' ? ($shared[(int) $raw] ?? $raw) : $raw;
+                    }
+
+                    $cleanVal = trim(str_replace("\xC2\xA0", ' ', $val));
+                    if ($col !== '' && $cleanVal !== '' && ! str_starts_with($cleanVal, '#')) {
+                        $cells[$col] = $cleanVal;
+                    }
+                }
+
+                if ($cells === []) {
+                    continue;
+                }
+
+                if ($headerMap === []) {
+                    $normalized = array_map(fn (string $v): string => self::normalizeHeaderKey($v), $cells);
+                    if (self::isPaintingHeader($normalized)) {
+                        $headerMap = $normalized;
+                    }
+
+                    continue;
+                }
+
+                $assoc = [];
+                foreach ($cells as $col => $v) {
+                    if (isset($headerMap[$col]) && $headerMap[$col] !== '') {
+                        $assoc[$headerMap[$col]] = $v;
+                    }
+                }
+
+                $parsed = $this->mapAssocRow($assoc, $aircraftMap);
+                if ($parsed === null) {
+                    $stats['skipped']++;
+
+                    continue;
+                }
+
+                if (! empty($parsed['plan_date']) && ! in_array($parsed['plan_date'], $stats['dates'], true)) {
+                    $stats['dates'][] = $parsed['plan_date'];
+                }
+
+                $batch[] = $parsed;
+                if (count($batch) >= 500) {
+                    $this->flushBatch($batch, $stats);
+                    $batch = [];
+                }
+            }
+
+            $xr->close();
+
+            if ($batch !== []) {
+                $this->flushBatch($batch, $stats);
+            }
+
+            if (($stats['imported'] + $stats['updated']) > $sheetImportedBefore) {
+                $stats['sheets'][] = $sheetMeta['name'];
+            }
+        }
+
+        $zip->close();
+        sort($stats['dates']);
+
+        return $stats;
+    }
+
+    /**
+     * @return array{imported: int, updated: int, skipped: int, dates: array<int, string>, sheets: array<int, string>}
+     */
+    private function importViaSpreadsheetReader(string $filePath): array
+    {
+        $reader = IOFactory::createReaderForFile($filePath);
+        $reader->setReadDataOnly(true);
+        $sheetNames = method_exists($reader, 'listWorksheetNames')
+            ? $reader->listWorksheetNames($filePath)
+            : [];
+
+        $aircraftMap = $this->loadAircraftMap();
+        $stats = ['imported' => 0, 'updated' => 0, 'skipped' => 0, 'dates' => [], 'sheets' => []];
+
+        if ($sheetNames === []) {
+            $book = $reader->load($filePath);
+            foreach ($book->getAllSheets() as $ws) {
+                $this->processSpreadsheetWorksheet($ws, $aircraftMap, $stats);
+            }
+            $book->disconnectWorksheets();
+            sort($stats['dates']);
+
+            return $stats;
+        }
+
+        foreach ($sheetNames as $sheetName) {
+            $sheetReader = IOFactory::createReaderForFile($filePath);
+            $sheetReader->setReadDataOnly(true);
+            if (method_exists($sheetReader, 'setLoadSheetsOnly')) {
+                $sheetReader->setLoadSheetsOnly([$sheetName]);
+            }
+            $book = $sheetReader->load($filePath);
+            $ws = $book->getSheetByName($sheetName) ?? $book->getActiveSheet();
+            $this->processSpreadsheetWorksheet($ws, $aircraftMap, $stats);
+            $book->disconnectWorksheets();
+            unset($book, $sheetReader);
+        }
+
+        sort($stats['dates']);
+
+        return $stats;
+    }
+
+    /**
+     * @param  Collection<string, Aircraft>  $aircraftMap
+     * @param  array{imported: int, updated: int, skipped: int, dates: array<int, string>, sheets: array<int, string>}  $stats
+     */
+    private function processSpreadsheetWorksheet(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $ws, Collection $aircraftMap, array &$stats): void
+    {
+        $headerMap = [];
+        $batch = [];
+        $sheetImportedBefore = $stats['imported'] + $stats['updated'];
+
+        foreach ($ws->getRowIterator() as $row) {
+            $it = $row->getCellIterator();
+            $it->setIterateOnlyExistingCells(true);
+
+            $cells = [];
+            foreach ($it as $cell) {
+                $val = $this->extractPhpSpreadsheetCellValue($cell);
+                if ($val !== null) {
+                    $cells[$cell->getColumn()] = $val;
                 }
             }
 
@@ -227,11 +358,8 @@ class PaintingReportImporter
             }
 
             if ($headerMap === []) {
-                $normalized = array_map(
-                    static fn (string $v): string => strtolower((string) preg_replace('/[^a-zA-Z0-9]+/', '_', trim($v))),
-                    $cells
-                );
-                if (in_array('ac_reg', $normalized, true) || in_array('aircraft_registration', $normalized, true) || in_array('nsrdi_number', $normalized, true)) {
+                $normalized = array_map(fn (string $v): string => self::normalizeHeaderKey($v), $cells);
+                if (self::isPaintingHeader($normalized)) {
                     $headerMap = $normalized;
                 }
 
@@ -252,6 +380,10 @@ class PaintingReportImporter
                 continue;
             }
 
+            if (! empty($parsed['plan_date']) && ! in_array($parsed['plan_date'], $stats['dates'], true)) {
+                $stats['dates'][] = $parsed['plan_date'];
+            }
+
             $batch[] = $parsed;
             if (count($batch) >= 500) {
                 $this->flushBatch($batch, $stats);
@@ -259,17 +391,32 @@ class PaintingReportImporter
             }
         }
 
-        $xr->close();
-
         if ($batch !== []) {
             $this->flushBatch($batch, $stats);
         }
 
-        return $stats;
+        if (($stats['imported'] + $stats['updated']) > $sheetImportedBefore) {
+            $stats['sheets'][] = $ws->getTitle();
+        }
+    }
+
+    private function extractPhpSpreadsheetCellValue(Cell $cell): ?string
+    {
+        $raw = $cell->isFormula() ? $cell->getOldCalculatedValue() : $cell->getValue();
+        if ($raw === null || is_bool($raw)) {
+            return null;
+        }
+
+        $clean = trim(str_replace("\xC2\xA0", ' ', (string) $raw));
+        if ($clean === '' || str_starts_with($clean, '#')) {
+            return null;
+        }
+
+        return $clean;
     }
 
     /**
-     * @return array{imported: int, updated: int, skipped: int}
+     * @return array{imported: int, updated: int, skipped: int, dates: array<int, string>, sheets: array<int, string>}
      */
     private function importCsv(string $filePath): array
     {
@@ -278,13 +425,11 @@ class PaintingReportImporter
             throw new RuntimeException('Gagal membaca file CSV Painting.');
         }
 
-        $aircraftMap = Aircraft::query()
-            ->get(['registration', 'maskapai', 'tipe', 'fleet'])
-            ->keyBy(fn (Aircraft $a): string => strtoupper(trim((string) $a->registration)));
+        $aircraftMap = $this->loadAircraftMap();
 
         $headerMap = [];
         $batch = [];
-        $stats = ['imported' => 0, 'updated' => 0, 'skipped' => 0];
+        $stats = ['imported' => 0, 'updated' => 0, 'skipped' => 0, 'dates' => [], 'sheets' => []];
 
         while (($row = fgetcsv($fh)) !== false) {
             $nonEmpty = array_filter($row, static fn ($v) => $v !== null && trim((string) $v) !== '');
@@ -293,11 +438,8 @@ class PaintingReportImporter
             }
 
             if ($headerMap === []) {
-                $normalized = array_map(
-                    static fn ($v): string => strtolower((string) preg_replace('/[^a-zA-Z0-9]+/', '_', trim((string) $v))),
-                    $row
-                );
-                if (in_array('ac_reg', $normalized, true) || in_array('aircraft_registration', $normalized, true) || in_array('nsrdi_number', $normalized, true)) {
+                $normalized = array_map(static fn ($v): string => self::normalizeHeaderKey((string) $v), $row);
+                if (self::isPaintingHeader($normalized)) {
                     $headerMap = $normalized;
                 }
 
@@ -319,6 +461,10 @@ class PaintingReportImporter
                 continue;
             }
 
+            if (! empty($parsed['plan_date']) && ! in_array($parsed['plan_date'], $stats['dates'], true)) {
+                $stats['dates'][] = $parsed['plan_date'];
+            }
+
             $batch[] = $parsed;
             if (count($batch) >= 500) {
                 $this->flushBatch($batch, $stats);
@@ -332,7 +478,102 @@ class PaintingReportImporter
             $this->flushBatch($batch, $stats);
         }
 
+        if (($stats['imported'] + $stats['updated']) > 0) {
+            $stats['sheets'][] = 'CSV';
+        }
+        sort($stats['dates']);
+
         return $stats;
+    }
+
+    /**
+     * @return Collection<string, Aircraft>
+     */
+    private function loadAircraftMap(): Collection
+    {
+        return Aircraft::query()
+            ->get(['registration', 'maskapai', 'tipe', 'fleet'])
+            ->keyBy(fn (Aircraft $a): string => strtoupper(trim((string) $a->registration)));
+    }
+
+    /**
+     * @return array<int, array{name: string, path: string}>
+     */
+    private function resolveWorkbookSheetPaths(ZipArchive $zip): array
+    {
+        $relsMap = [];
+        $relsXml = $zip->getFromName('xl/_rels/workbook.xml.rels');
+        if ($relsXml !== false) {
+            $relsDoc = @simplexml_load_string($relsXml);
+            if ($relsDoc !== false) {
+                foreach ($relsDoc->Relationship as $rel) {
+                    $id = (string) $rel['Id'];
+                    $target = ltrim((string) $rel['Target'], '/');
+                    if ($target !== '' && ! str_starts_with($target, 'xl/')) {
+                        $target = 'xl/'.$target;
+                    }
+                    $relsMap[$id] = $target;
+                }
+            }
+        }
+
+        $entries = [];
+        $workbookXml = $zip->getFromName('xl/workbook.xml');
+        if ($workbookXml !== false) {
+            $wbDoc = @simplexml_load_string($workbookXml);
+            if ($wbDoc !== false && isset($wbDoc->sheets->sheet)) {
+                foreach ($wbDoc->sheets->sheet as $sheet) {
+                    $attrsR = $sheet->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships');
+                    $rId = (string) ($attrsR['id'] ?? '');
+                    $path = $relsMap[$rId] ?? null;
+                    if ($path !== null && $zip->locateName($path) !== false) {
+                        $entries[] = [
+                            'name' => (string) ($sheet['name'] ?? basename($path)),
+                            'path' => $path,
+                        ];
+                    }
+                }
+            }
+        }
+
+        if ($entries !== []) {
+            return $entries;
+        }
+
+        $fallbackPaths = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = (string) $zip->getNameIndex($i);
+            if (preg_match('#^xl/worksheets/sheet\d+\.xml$#i', $name)) {
+                $fallbackPaths[] = $name;
+            }
+        }
+        natsort($fallbackPaths);
+
+        foreach ($fallbackPaths as $path) {
+            $entries[] = ['name' => basename($path, '.xml'), 'path' => $path];
+        }
+
+        return $entries;
+    }
+
+    private static function normalizeHeaderKey(string $raw): string
+    {
+        return trim((string) preg_replace('/[^a-zA-Z0-9]+/', '_', strtolower(trim($raw))), '_');
+    }
+
+    /**
+     * @param  array<array-key, string>  $normalized
+     */
+    private static function isPaintingHeader(array $normalized): bool
+    {
+        $hasReg = array_intersect($normalized, ['ac_reg', 'a_c_reg', 'aircraft_registration', 'registration', 'reg']) !== [];
+        if ($hasReg) {
+            return true;
+        }
+
+        return in_array('nsrdi_number', $normalized, true)
+            || (in_array('nsrdi', $normalized, true) && in_array('status', $normalized, true))
+            || (in_array('doc_number', $normalized, true) && in_array('defect_finding', $normalized, true));
     }
 
     /**
@@ -342,8 +583,8 @@ class PaintingReportImporter
      */
     private function mapAssocRow(array $row, $aircraftMap): ?array
     {
-        $acReg = strtoupper(trim((string) ($row['ac_reg'] ?? $row['aircraft_registration'] ?? $row['reg'] ?? '')));
-        $docNumber = strtoupper(trim((string) ($row['doc_number'] ?? $row['nsrdi_number'] ?? $row['nsrdi'] ?? $row['doc_no'] ?? '')));
+        $acReg = strtoupper(trim((string) ($row['ac_reg'] ?? $row['a_c_reg'] ?? $row['aircraft_registration'] ?? $row['registration'] ?? $row['reg'] ?? '')));
+        $docNumber = strtoupper(trim((string) ($row['doc_number'] ?? $row['nsrdi_number'] ?? $row['nsrdi'] ?? $row['nsrdi_no'] ?? $row['doc_no'] ?? $row['no_doc'] ?? $row['nodoc'] ?? '')));
 
         if ($acReg === '' && $docNumber === '') {
             return null;
@@ -352,20 +593,20 @@ class PaintingReportImporter
         $externalId = isset($row['id']) && ctype_digit((string) $row['id']) ? (int) $row['id'] : null;
 
         $dateStr = $this->parseReportDate(
-            $row['date'] ?? $row['plan_date'] ?? $row['report_date'] ?? null,
+            $row['date'] ?? $row['plan_date'] ?? $row['report_date'] ?? $row['reported_date'] ?? $row['tanggal'] ?? null,
             $row['start_time'] ?? $row['completion_time'] ?? null
         );
 
         $ac = $acReg !== '' ? $aircraftMap->get($acReg) : null;
-        $opResolved = self::resolveOperator($row['operator'] ?? $row['aoc'] ?? $ac?->maskapai, $acReg);
+        $opResolved = self::resolveOperator($row['operator'] ?? $row['aoc'] ?? $row['airline'] ?? $ac?->maskapai, $acReg);
 
-        $acType = strtoupper(trim((string) ($row['ac_type'] ?? $row['type'] ?? $ac?->fleet ?? $ac?->tipe ?? '')));
-        $acStatus = strtoupper(trim((string) ($row['ac_status'] ?? '')));
+        $acType = strtoupper(trim((string) ($row['ac_type'] ?? $row['a_c_type'] ?? $row['type'] ?? $ac?->fleet ?? $ac?->tipe ?? '')));
+        $acStatus = strtoupper(trim((string) ($row['ac_status'] ?? $row['a_c_status'] ?? '')));
         if ($acStatus === 'STBY') {
             $acStatus = 'STANDBY';
         }
 
-        $station = self::normalizeStation($row['station'] ?? $row['act_station'] ?? $row['plan_station'] ?? $row['sta'] ?? null);
+        $station = self::normalizeStation($row['station'] ?? $row['act_station'] ?? $row['plan_station'] ?? $row['act_sta'] ?? $row['plan_sta'] ?? $row['sta'] ?? null);
         $shift = strtoupper(trim((string) ($row['shift'] ?? '')));
         $taskType = strtoupper(trim((string) ($row['task_type'] ?? '')));
         $docType = strtoupper(trim((string) ($row['doc_type'] ?? '')));
@@ -376,19 +617,19 @@ class PaintingReportImporter
         $statusRaw = strtoupper(trim((string) ($row['status'] ?? 'CLOSED')));
         $status = str_contains($statusRaw, 'OPEN') ? 'Open' : 'Closed';
 
-        $defectFinding = trim((string) ($row['defect_finding'] ?? $row['finding_description'] ?? $row['description'] ?? ''));
+        $defectFinding = trim((string) ($row['defect_finding'] ?? $row['finding_description'] ?? $row['defect_description'] ?? $row['deffect_description'] ?? $row['description'] ?? ''));
         $actionTaken = trim((string) ($row['action_taken'] ?? ''));
 
         if ($defectFinding === '' && $actionTaken !== '') {
             $defectFinding = $actionTaken;
         }
 
-        $startTime = $this->normalizeTime($row['start'] ?? $row['start_'] ?? null);
+        $startTime = $this->normalizeTime($row['start'] ?? null);
         $finishTime = $this->normalizeTime($row['finish'] ?? null);
 
         $mps = [];
         for ($i = 1; $i <= 6; $i++) {
-            $val = trim((string) ($row["mp_{$i}"] ?? $row["mp_{$i}_"] ?? $row["mp{$i}"] ?? ''));
+            $val = trim((string) ($row["mp_{$i}"] ?? $row["mp{$i}"] ?? ''));
             $mps[$i] = ($val !== '' && $val !== '-') ? mb_substr($val, 0, 40) : null;
         }
 
@@ -443,32 +684,50 @@ class PaintingReportImporter
 
     private function parseReportDate(?string $rawDate, ?string $fallbackStartTimestamp): ?string
     {
-        if ($rawDate !== null && trim($rawDate) !== '') {
-            $trimmed = trim($rawDate);
+        foreach ([$rawDate, $fallbackStartTimestamp] as $candidate) {
+            if ($candidate === null || trim($candidate) === '') {
+                continue;
+            }
+
+            $trimmed = trim($candidate);
             if (is_numeric($trimmed)) {
                 $num = (float) $trimmed;
-                // Valid Excel serial date between year ~2009 (40000) and ~2050 (55000)
-                if ($num >= 38000 && $num <= 55000) {
+                if ($num >= 25000 && $num <= 70000) {
                     try {
                         return ExcelDate::excelToDateTimeObject($num)->format('Y-m-d');
                     } catch (\Throwable) {
                     }
                 }
-            } else {
+
+                continue;
+            }
+
+            $translated = (string) preg_replace(
+                [
+                    '/\bJanuari\b/i', '/\bFebruari\b/i', '/\bPebruari\b/i', '/\bMaret\b/i',
+                    '/\bMei\b/i', '/\bJuni\b/i', '/\bJuli\b/i', '/\bAgustus\b/i',
+                    '/\bAgu\b/i', '/\bAgst\b/i', '/\bOkt\b/i', '/\bOktober\b/i',
+                    '/\bNop\b/i', '/\bNopember\b/i', '/\bDes\b/i', '/\bDesember\b/i',
+                ],
+                [
+                    'January', 'February', 'February', 'March',
+                    'May', 'June', 'July', 'August',
+                    'Aug', 'Aug', 'Oct', 'October',
+                    'Nov', 'November', 'Dec', 'December',
+                ],
+                $trimmed
+            );
+
+            if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:\s+.*)?$/', $translated, $m)) {
                 try {
-                    return Carbon::parse($trimmed)->format('Y-m-d');
+                    return Carbon::createFromFormat('j/n/Y', ((int) $m[1]).'/'.((int) $m[2]).'/'.$m[3])->format('Y-m-d');
                 } catch (\Throwable) {
                 }
             }
-        }
 
-        if ($fallbackStartTimestamp !== null && is_numeric(trim($fallbackStartTimestamp))) {
-            $num = (float) trim($fallbackStartTimestamp);
-            if ($num >= 38000 && $num <= 55000) {
-                try {
-                    return ExcelDate::excelToDateTimeObject($num)->format('Y-m-d');
-                } catch (\Throwable) {
-                }
+            try {
+                return Carbon::parse($translated)->format('Y-m-d');
+            } catch (\Throwable) {
             }
         }
 

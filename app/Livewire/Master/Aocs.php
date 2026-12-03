@@ -5,6 +5,11 @@ namespace App\Livewire\Master;
 use App\Helpers\RoleHelper;
 use App\Models\Aircraft;
 use App\Models\Aoc;
+use App\Models\MasterEntry;
+use App\Services\Master\MasterSettings;
+use Database\Seeders\AircraftMasterSeeder;
+use Database\Seeders\MasterDataSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -131,6 +136,22 @@ class Aocs extends Component
         $this->dispatch('notify', ['icon' => 'success', 'message' => "Maskapai {$aoc->code} berhasil dihapus."]);
     }
 
+    public function syncMasterFleet(): void
+    {
+        abort_unless($this->canManage(), 403);
+
+        (new AircraftMasterSeeder)->run();
+        (new MasterDataSeeder)->run();
+
+        Aoc::flushCache();
+        MasterSettings::flush();
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => 'Data Master Maskapai, Tipe Pesawat, dan Armada berhasil disinkronkan.',
+        ]);
+    }
+
     public function close(): void
     {
         $this->isOpen = false;
@@ -160,8 +181,28 @@ class Aocs extends Component
             ->orderBy('code')
             ->get();
 
+        $typesByAoc = [];
+        $typeRows = Aircraft::query()
+            ->whereNotNull('aoc_id')
+            ->whereNotNull('tipe')
+            ->where('tipe', '!=', '')
+            ->select('aoc_id', 'tipe', DB::raw('COUNT(*) as total'))
+            ->groupBy('aoc_id', 'tipe')
+            ->orderByDesc('total')
+            ->get();
+
+        foreach ($typeRows as $row) {
+            $typesByAoc[(int) $row->aoc_id][$row->tipe] = (int) $row->total;
+        }
+
+        $aircraftTypesCount = MasterEntry::where('type', 'aircraft_type')
+            ->where('is_active', true)
+            ->count();
+
         return view('livewire.master.aocs', [
             'aocs' => $aocs,
+            'typesByAoc' => $typesByAoc,
+            'aircraftTypesCount' => $aircraftTypesCount,
             'canManage' => $this->canManage(),
         ])->layout('components.layouts.app', ['title' => 'Master Maskapai (AOC)']);
     }

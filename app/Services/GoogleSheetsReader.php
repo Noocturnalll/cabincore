@@ -261,7 +261,7 @@ class GoogleSheetsReader
 
     public static function parseDate(mixed $value): ?string
     {
-        $value = trim((string) $value);
+        $value = trim(preg_replace('/\s+/', ' ', (string) $value) ?? '');
 
         if ($value === '' || $value === '-') {
             return null;
@@ -271,16 +271,64 @@ class GoogleSheetsReader
             return Carbon::instance(Date::excelToDateTimeObject((float) $value))->format('Y-m-d');
         }
 
-        $normalized = str_ireplace(
-            ['Januari', 'Februari', 'Maret', 'Mei', 'Juni', 'Juli', 'Agustus', 'Oktober', 'Desember', 'Okt', 'Agu', 'Des'],
-            ['January', 'February', 'March', 'May', 'June', 'July', 'August', 'October', 'December', 'Oct', 'Aug', 'Dec'],
+        // Strip optional leading weekday prefix (e.g. "Senin, ", "Mon, ")
+        $value = trim((string) preg_replace(
+            '/^(?:Senin|Selasa|Rabu|Kamis|Jumat|Sabtu|Minggu|Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\s*[,\-\s]+/i',
+            '',
             $value
-        );
+        ));
 
-        foreach (['d/m/Y', 'd-m-Y', 'd.m.Y', 'd/m/y', 'd M Y', 'd F Y', 'j M Y', 'j F Y', 'Y-m-d'] as $format) {
+        // Explicit ISO YYYY-MM-DD or YYYY/MM/DD
+        if (preg_match('/^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})$/', $value, $m)) {
+            $y = (int) $m[1];
+            $mo = (int) $m[2];
+            $d = (int) $m[3];
+            if (checkdate($mo, $d, $y)) {
+                return sprintf('%04d-%02d-%02d', $y, $mo, $d);
+            }
+        }
+
+        // Explicit numeric day-first d/m/Y, d-m-Y, d.m.Y (including 1-digit day/month & 2-digit year)
+        if (preg_match('/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2,4})$/', $value, $m)) {
+            $p1 = (int) $m[1];
+            $p2 = (int) $m[2];
+            $year = (int) $m[3];
+            if ($year < 100) {
+                $year = $year < 70 ? 2000 + $year : 1900 + $year;
+            }
+
+            if ($p2 >= 1 && $p2 <= 12 && checkdate($p2, $p1, $year)) {
+                return sprintf('%04d-%02d-%02d', $year, $p2, $p1);
+            }
+
+            if ($p2 > 12 && $p1 >= 1 && $p1 <= 12 && checkdate($p1, $p2, $year)) {
+                return sprintf('%04d-%02d-%02d', $year, $p1, $p2);
+            }
+        }
+
+        $normalized = (string) preg_replace_callback('/\b[A-Za-z]+\b/', function (array $match): string {
+            $map = [
+                'JANUARI' => 'January', 'JAN' => 'Jan',
+                'FEBRUARI' => 'February', 'FEB' => 'Feb',
+                'MARET' => 'March', 'MAR' => 'Mar',
+                'APRIL' => 'April', 'APR' => 'Apr',
+                'MEI' => 'May',
+                'JUNI' => 'June', 'JUN' => 'Jun',
+                'JULI' => 'July', 'JUL' => 'Jul',
+                'AGUSTUS' => 'August', 'AGU' => 'Aug', 'AGT' => 'Aug',
+                'SEPTEMBER' => 'September', 'SEPT' => 'Sep', 'SEP' => 'Sep',
+                'OKTOBER' => 'October', 'OKT' => 'Oct', 'OCT' => 'Oct',
+                'NOVEMBER' => 'November', 'NOV' => 'Nov',
+                'DESEMBER' => 'December', 'DES' => 'Dec', 'DEC' => 'Dec',
+            ];
+
+            return $map[strtoupper($match[0])] ?? $match[0];
+        }, $value);
+
+        foreach (['d M Y', 'j M Y', 'd-M-Y', 'j-M-Y', 'd M y', 'j M y', 'd-M-y', 'j-M-y', 'd F Y', 'j F Y', 'd-F-Y', 'j-F-Y', 'Y-m-d'] as $format) {
             try {
                 $date = Carbon::createFromFormat('!'.$format, $normalized);
-                if ($date && $date->format($format) === $normalized) {
+                if ($date && strcasecmp($date->format($format), $normalized) === 0) {
                     return $date->format('Y-m-d');
                 }
             } catch (\Throwable) {

@@ -87,10 +87,26 @@
                         <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Cari registrasi, flight, stand..." aria-label="Cari">
                         <button type="button" wire:click="clearSearch" class="mod-clear-btn" aria-label="Hapus pencarian" x-data x-show="$wire.search" x-cloak>&times;</button>
                     </div>
-                    <span wire:loading wire:target="search, setActiveTab" class="cbm-spinner" aria-label="Memuat"></span>
+                    @if($activeTab !== 'standby')
+                        <select wire:model.live="dateFilter" class="cbm-select-control" aria-label="Filter tanggal">
+                            <option value="">Semua Tanggal</option>
+                            @foreach($availableDates as $dOpt)
+                                <option value="{{ $dOpt }}">{{ \Carbon\Carbon::parse($dOpt)->format('d M Y') }}</option>
+                            @endforeach
+                        </select>
+                        <select wire:model.live="sortMode" class="cbm-select-control" aria-label="Urutan data">
+                            <option value="date_desc">Tanggal Terbaru</option>
+                            <option value="date_asc">Tanggal Terlama</option>
+                            <option value="sheet">Sesuai Urutan Sheet</option>
+                        </select>
+                    @endif
+                    @if($search !== '' || $dateFilter !== '')
+                        <button type="button" wire:click="clearFilters" class="mod-btn-outline" style="padding:.38rem .75rem;font-size:.76rem;">Reset</button>
+                    @endif
+                    <span wire:loading wire:target="search, dateFilter, sortMode, setActiveTab" class="cbm-spinner" aria-label="Memuat"></span>
                 </div>
                 <div class="mod-meta">
-                    <span class="mod-record-count">{{ $shown->count() }}{{ $search !== '' ? ' dari '.$counts[$activeTab] : '' }} data</span>
+                    <span class="mod-record-count">{{ $shown->count() }}{{ ($search !== '' || $dateFilter !== '') ? ' dari '.$counts[$activeTab] : '' }} data</span>
                     @if($syncSetting->last_synced_at)
                         <span class="mod-record-count" title="Sinkronisasi terakhir">Sync {{ $syncSetting->last_synced_at->diffForHumans() }}</span>
                     @endif

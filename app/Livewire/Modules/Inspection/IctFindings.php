@@ -403,7 +403,15 @@ class IctFindings extends Component
 
     public function render()
     {
-        $query = IctFinding::query();
+        $baseIctQuery = fn () => IctFinding::query()
+            ->where(function ($q) {
+                $q->whereNull('doc_source')->orWhere('doc_source', '!=', 'Room Self Audit');
+            })
+            ->where(function ($q) {
+                $q->whereNull('part_category')->orWhere('part_category', '!=', 'ROOM FACILITY');
+            });
+
+        $query = $baseIctQuery();
 
         if ($this->activeCategory !== 'ALL') {
             $query->where('category', $this->activeCategory);
@@ -472,7 +480,7 @@ class IctFindings extends Component
         }
 
         // Global Stats
-        $baseStatQuery = IctFinding::query();
+        $baseStatQuery = $baseIctQuery();
         if ($this->activeCategory !== 'ALL') {
             $baseStatQuery->where('category', $this->activeCategory);
         }
@@ -490,8 +498,8 @@ class IctFindings extends Component
             ->orderByDesc('id')
             ->paginate(25);
 
-        $stationOptions = IctFinding::whereNotNull('station')->where('station', '!=', '')->distinct()->pluck('station')->sort()->values()->all();
-        $operatorOptions = IctFinding::whereNotNull('operator')->where('operator', '!=', '')->distinct()->pluck('operator')->sort()->values()->all();
+        $stationOptions = $baseIctQuery()->whereNotNull('station')->where('station', '!=', '')->distinct()->pluck('station')->sort()->values()->all();
+        $operatorOptions = $baseIctQuery()->whereNotNull('operator')->where('operator', '!=', '')->distinct()->pluck('operator')->sort()->values()->all();
 
         return view('livewire.modules.inspection.ict-findings', [
             'findings' => $findings,

@@ -72,6 +72,11 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function create(): void
+    {
+        $this->createRole();
+    }
+
     public function createRole(): void
     {
         $this->resetValidation();
@@ -388,10 +393,10 @@ class Index extends Component
             ],
             'ict' => [
                 'title' => 'Divisi ICT & IFE',
-                'desc' => 'Pencatatan dan tindak lanjut temuan Passenger Information (PI) dan status perbaikan.',
+                'desc' => 'Pencatatan dan tindak lanjut temuan ICT PI, QAA, dan status perbaikan.',
                 'items' => [
                     'menu.ict' => 'Akses Induk Modul Finding ICT',
-                    'menu.ict.pi' => 'Findings ICT PI (Passenger Information)',
+                    'menu.ict.pi' => 'Findings ICT PI',
                     'menu.ict.qaa' => 'Findings ICT QAA',
                 ],
             ],

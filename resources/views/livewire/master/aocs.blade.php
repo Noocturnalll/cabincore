@@ -17,6 +17,13 @@
                     <input wire:model.live.debounce.250ms="search" class="mod-search-input" type="search" placeholder="Cari kode atau nama maskapai..." aria-label="Cari maskapai">
                 </div>
                 <a href="{{ route('master.hub') }}" wire:navigate class="mod-action-btn">&larr; Pusat Master</a>
+                <a href="{{ route('master.data', 'aircraft_type') }}" wire:navigate class="mod-action-btn">Tipe Pesawat &middot; {{ $aircraftTypesCount }}</a>
+                <a href="{{ route('master.aircraft') }}" wire:navigate class="mod-action-btn">Armada Pesawat</a>
+                @if($canManage)
+                    <button type="button" wire:click="syncMasterFleet" class="mod-action-btn" style="color:var(--cbm-blue,#3b82f6);border-color:rgba(59,130,246,.35);">
+                        Sinkronkan Maskapai &amp; Armada
+                    </button>
+                @endif
             </div>
             <div class="mod-meta"><span class="mod-record-count">{{ $aocs->count() }} maskapai</span></div>
         </div>
@@ -28,6 +35,7 @@
                         <th>KODE AOC</th>
                         <th>NAMA MASKAPAI</th>
                         <th>ALIAS / NAMA LAIN</th>
+                        <th>TIPE PESAWAT</th>
                         <th>ARMADA</th>
                         <th>TAMPIL DI LAPORAN</th>
                         <th>STATUS</th>
@@ -36,10 +44,22 @@
                 </thead>
                 <tbody>
                     @forelse($aocs as $aoc)
+                        @php($aocTypes = $typesByAoc[$aoc->id] ?? [])
                         <tr wire:key="aoc-{{ $aoc->id }}" style="{{ $aoc->is_active ? '' : 'opacity:.55;' }}">
                             <td><div class="mod-aircraft-name">{{ $aoc->code }}</div></td>
                             <td><strong>{{ $aoc->name }}</strong></td>
                             <td style="font-size:.82rem; color:var(--cbm-text-muted);">{{ implode(', ', (array) ($aoc->aliases ?? [])) ?: '-' }}</td>
+                            <td>
+                                @if($aocTypes !== [])
+                                    <div style="display:flex; flex-wrap:wrap; gap:.3rem;">
+                                        @foreach($aocTypes as $typeLabel => $typeCnt)
+                                            <span class="mod-badge-neutral" style="font-size:.72rem;">{{ $typeLabel }} &middot; {{ $typeCnt }}</span>
+                                        @endforeach
+                                    </div>
+                                @else
+                                    <span style="font-size:.8rem; color:var(--cbm-text-muted);">-</span>
+                                @endif
+                            </td>
                             <td><span class="mod-badge-neutral">{{ $aoc->aircraft_count }} pesawat</span></td>
                             <td>
                                 @if($aoc->include_in_report)
@@ -66,7 +86,7 @@
                             @endif
                         </tr>
                     @empty
-                        <tr><td colspan="{{ $canManage ? 7 : 6 }}">
+                        <tr><td colspan="{{ $canManage ? 8 : 7 }}">
                             <div class="mod-empty">
                                 <div class="mod-empty-title">Belum ada data maskapai</div>
                                 <div class="mod-empty-sub">Klik "Tambah Maskapai" untuk menambahkan kode AOC baru.</div>

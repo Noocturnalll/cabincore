@@ -467,7 +467,7 @@
                 <span style="font-weight:700; color:#10b981;">100%</span>
             </div>
             <div class="cbm-progress-track">
-                <div class="cbm-progress-fill" style="width:{{ ($pwUnp['total'] ?? 0) > 0 ? 100 : 0 }}%;background:linear-gradient(90deg,#10b981,#059669);"></div>
+                <div class="cbm-progress-fill" style="width:{{ ($pwUnp['total'] ?? 0) > 0 ? 100 : 0 }}%;background:var(--cbm-status-success);"></div>
             </div>
         </div>
     </div>
@@ -492,7 +492,7 @@
                 <span style="font-weight:700; color:{{ ($pwCons['rate'] ?? 0) >= 80 ? '#10b981' : (($pwCons['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwCons['rate'] ?? 0 }}%</span>
             </div>
             <div class="cbm-progress-track">
-                <div class="cbm-progress-fill" style="width:{{ $pwCons['rate'] ?? 0 }}%;background:{{ ($pwCons['rate'] ?? 0) >= 80 ? 'linear-gradient(90deg,#10b981,#059669)' : (($pwCons['rate'] ?? 0) >= 50 ? 'linear-gradient(90deg,#f59e0b,#d97706)' : 'linear-gradient(90deg,#ef4444,#dc2626)') }};"></div>
+                <div class="cbm-progress-fill" style="width:{{ $pwCons['rate'] ?? 0 }}%;background:{{ ($pwCons['rate'] ?? 0) >= 80 ? 'var(--cbm-status-success)' : (($pwCons['rate'] ?? 0) >= 50 ? 'var(--cbm-status-warning)' : 'var(--cbm-status-danger)') }};"></div>
             </div>
         </div>
     </div>
@@ -632,7 +632,7 @@
                 </tr>
 
                 {{-- GRAND TOTAL --}}
-                <tr style="background:linear-gradient(90deg,rgba(59,130,246,0.06),rgba(16,185,129,0.06));font-weight:800;">
+                <tr style="background:var(--cbm-bg-subtle);font-weight:800;">
                     <td style="padding:0.875rem;color:var(--cbm-text);font-size:0.85rem;">
                         GRAND TOTAL
                     </td>
@@ -1250,7 +1250,7 @@
                     </div>
 
                     <div style="height:0.32rem;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;margin-bottom:0.4rem;">
-                        <div style="height:100%;width:{{ $barWidth }}%;border-radius:9999px;background:{{ $idx < 3 ? 'linear-gradient(90deg,#ef4444,#f97316)' : 'linear-gradient(90deg,#3b82f6,#0ea5e9)' }};"></div>
+                        <div style="height:100%;width:{{ $barWidth }}%;border-radius:9999px;background:{{ $idx < 3 ? 'var(--cbm-status-danger)' : 'var(--cbm-blue)' }};"></div>
                     </div>
 
                     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.3rem;">
@@ -1299,7 +1299,7 @@
                     </div>
 
                     <div style="height:0.32rem;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;margin-bottom:0.38rem;">
-                        <div style="height:100%;width:{{ $aBarWidth }}%;border-radius:9999px;background:{{ $aIdx < 3 ? 'linear-gradient(90deg,#ef4444,#f59e0b)' : 'linear-gradient(90deg,#0284c7,#38bdf8)' }};"></div>
+                        <div style="height:100%;width:{{ $aBarWidth }}%;border-radius:9999px;background:{{ $aIdx < 3 ? 'var(--cbm-status-danger)' : 'var(--cbm-blue)' }};"></div>
                     </div>
 
                     <div style="display:flex;flex-wrap:wrap;gap:0.25rem;margin-bottom:0.3rem;">
@@ -1415,7 +1415,7 @@
                 </div>
                 <div class="cbm-progress-bar-wrap">
                     <div class="cbm-progress-label"><span>Close Rate</span><span>{{ $acCloseRate }}%</span></div>
-                    <div class="cbm-progress-track"><div class="cbm-progress-fill" style="width:{{ $acCloseRate }}%;background:linear-gradient(90deg,#14b8a6,#10b981);"></div></div>
+                    <div class="cbm-progress-track"><div class="cbm-progress-fill" style="width:{{ $acCloseRate }}%;background:var(--cbm-status-success);"></div></div>
                 </div>
             </div>
         </div>

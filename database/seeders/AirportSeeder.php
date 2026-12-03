@@ -37,7 +37,7 @@ class AirportSeeder extends Seeder
         ];
 
         foreach ($airports as $airport) {
-            Airport::updateOrCreate(
+            Airport::firstOrCreate(
                 ['kode' => $airport['kode']],
                 $airport
             );

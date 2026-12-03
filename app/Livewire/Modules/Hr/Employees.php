@@ -84,7 +84,7 @@ class Employees extends Component
     public string $sortBy = 'attention'; // attention, name, nik, station
 
     #[Url]
-    public int $perPage = 25;
+    public int $perPage = 1000;
 
     // Edit / Create Modal
     public bool $isOpen = false;
@@ -1902,30 +1902,75 @@ class Employees extends Component
         $this->resetErrorBag();
     }
 
+    public function syncInitialEmployees(): void
+    {
+        abort_unless($this->canManage(), 403);
+
+        $before = Employee::count();
+        app(\Database\Seeders\InitialEmployeesSeeder::class)->run();
+        $after = Employee::count();
+        $added = max(0, $after - $before);
+
+        $this->resetPage();
+
+        $msg = $added > 0
+            ? "Berhasil menarik {$added} data karyawan baru. Total karyawan aktif terdaftar: {$after}."
+            : "Data karyawan sudah sinkron. Total karyawan terdaftar: {$after}.";
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+    }
+
     public function importExcel(HrExcelImporter $importer): void
     {
         abort_unless($this->canManage(), 403);
         $this->validate([
-            'importFile' => 'required|file|mimes:xlsx,xls,csv|max:20480',
-        ]);
+            'importFile' => 'required|file|extensions:xlsx,xls,csv|max:20480',
+        ], [], ['importFile' => 'file Excel karyawan']);
+
+        $tmpPath = null;
 
         try {
             $path = $this->importFile->getRealPath();
+            if (! is_string($path) || $path === '' || ! is_file($path) || ! is_readable($path)) {
+                $ext = trim((string) $this->importFile->getClientOriginalExtension());
+                $base = tempnam(sys_get_temp_dir(), 'cbm_hr_');
+                if ($base === false) {
+                    throw new \RuntimeException('Tidak dapat membuat file sementara di server.');
+                }
+                $tmpPath = $ext !== '' ? $base.'.'.$ext : $base;
+                if ($tmpPath !== $base) {
+                    @unlink($base);
+                }
+                $stream = $this->importFile->readStream();
+                if (! is_resource($stream)) {
+                    throw new \RuntimeException('File upload sementara tidak dapat dibaca.');
+                }
+                $out = fopen($tmpPath, 'wb');
+                if ($out === false) {
+                    fclose($stream);
+                    throw new \RuntimeException('Gagal menyimpan file sementara.');
+                }
+                stream_copy_to_stream($stream, $out);
+                fclose($out);
+                fclose($stream);
+                $path = $tmpPath;
+            }
+
             $stats = $importer->autoImport($path, false, ! $this->updateExisting);
 
             $this->closeImport();
             $this->resetPage();
 
             if (($stats['type'] ?? '') === 'id_card_pas') {
-                $message = "ID Card & Airport Pass import completed: {$stats['updated']} employee record(s) updated and {$stats['pas_updated']} Airport Pass record(s) synced.";
+                $message = "ID Card & Airport Pass import completed: {$stats['updated']} employee record updated and {$stats['pas_updated']} Airport Pass record synced.";
             } elseif (($stats['type'] ?? '') === 'contracts') {
-                $message = "Contract import succeeded: {$stats['updated']} employee contract(s) updated".($stats['created'] > 0 ? ", {$stats['created']} new employee(s) added." : '.');
+                $message = "Contract import succeeded: {$stats['updated']} employee contract updated".($stats['created'] > 0 ? ", {$stats['created']} new employee added." : '.');
             } elseif (($stats['type'] ?? '') === 'pasban') {
-                $message = "Passport / Airport Pass import succeeded: {$stats['pas']} Airport Pass record(s) and {$stats['passports']} passport number(s) processed.";
+                $message = "Passport / Airport Pass import succeeded: {$stats['pas']} Airport Pass record and {$stats['passports']} passport number processed.";
             } else {
                 $message = $this->updateExisting
-                    ? "Import succeeded: {$stats['created']} new record(s) added, {$stats['updated']} employee record(s) updated."
-                    : "Import succeeded: {$stats['created']} new record(s) added, {$stats['skipped']} existing record(s) kept (not overwritten).";
+                    ? "Import succeeded: {$stats['created']} new record added, {$stats['updated']} employee record updated."
+                    : "Import succeeded: {$stats['created']} new record added, {$stats['skipped']} existing record kept.";
             }
 
             $this->dispatch('swal:modal', [
@@ -1941,6 +1986,10 @@ class Employees extends Component
                 'message' => 'Failed to process Excel file: '.$e->getMessage(),
             ]);
             $this->dispatch('notify', ['icon' => 'error', 'message' => 'Import failed: '.$e->getMessage()]);
+        } finally {
+            if (is_string($tmpPath) && $tmpPath !== '') {
+                @unlink($tmpPath);
+            }
         }
     }
 
@@ -2055,7 +2104,7 @@ class Employees extends Component
                 DB::table('employee_trainings')
                     ->whereIn('employee_id', $chunk)
                     ->selectRaw($aggSelect, $aggBindings)
-                    ->groupBy('nik_key')
+                    ->groupByRaw('UPPER(employee_nik)')
                     ->get()
                     ->each(function (object $r) use (&$trainAgg): void {
                         $trainAgg[$r->nik_key] = [
@@ -2076,7 +2125,7 @@ class Employees extends Component
                 DB::table('employee_trainings')
                     ->whereIn(DB::raw('UPPER(employee_nik)'), $chunk)
                     ->selectRaw($aggSelect, $aggBindings)
-                    ->groupBy('nik_key')
+                    ->groupByRaw('UPPER(employee_nik)')
                     ->get()
                     ->each(function (object $r) use (&$trainAgg): void {
                         $trainAgg[$r->nik_key] = [

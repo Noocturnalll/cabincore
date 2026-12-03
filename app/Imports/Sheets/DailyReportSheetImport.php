@@ -67,7 +67,7 @@ class DailyReportSheetImport implements OnEachRow
 
         $data = $this->readRow($row);
 
-        $reg = $data['ac_reg'] ?? $data['reg'] ?? $data['aircraft_registration'] ?? $data['registration'] ?? $data['a_c'] ?? $data['ac'] ?? null;
+        $reg = $this->resolveReg($data);
         if ($reg === null) {
             $this->stats['skipped']++;
 
@@ -76,6 +76,29 @@ class DailyReportSheetImport implements OnEachRow
 
         $this->stats['read']++;
         $this->store($this->resolveTarget($data), $data, $row->getIndex());
+    }
+
+    /** @param array<string, mixed> $row */
+    private function resolveReg(array $row): ?string
+    {
+        foreach ([
+            'ac_reg',
+            'reg_ac',
+            'reg_a_c',
+            'a_c_reg',
+            'reg',
+            'aircraft_registration',
+            'registration',
+            'ac_registration',
+            'a_c',
+            'ac',
+        ] as $key) {
+            if (! empty($row[$key])) {
+                return (string) $row[$key];
+            }
+        }
+
+        return null;
     }
 
     private function readHeader(Row $row): void
@@ -97,7 +120,7 @@ class DailyReportSheetImport implements OnEachRow
 
         $values = array_values($found);
         $hasDate = array_intersect($values, ['date', 'refresh_date', 'plan_date', 'report_date', 'reported_date', 'deploy_date', 'input_date', 'close_date', 'tanggal']) !== [];
-        $hasReg = array_intersect($values, ['ac_reg', 'reg', 'aircraft_registration', 'registration', 'a_c', 'ac']) !== [];
+        $hasReg = array_intersect($values, ['ac_reg', 'reg_ac', 'reg_a_c', 'a_c_reg', 'reg', 'aircraft_registration', 'registration', 'ac_registration', 'a_c', 'ac']) !== [];
 
         Log::info("Membaca baris ke-{$row->getIndex()} untuk header sheet {$this->type}", [
             'found' => $found,
@@ -162,7 +185,7 @@ class DailyReportSheetImport implements OnEachRow
             return trim((string) $value);
         }
 
-        if ($key === 'man_hours' && is_string($value)) {
+        if (in_array($key, ['man_hours', 'actual_mh', 'individual_mhrs', 'man_hour', 'mh'], true) && is_string($value)) {
             $number = str_replace(',', '.', $value);
 
             return is_numeric($number) ? (float) $number : null;
@@ -284,16 +307,16 @@ class DailyReportSheetImport implements OnEachRow
         if (in_array($explicitType, ['WO', 'R01', 'WORK ORDER', 'R01/WO'], true)) {
             return 'wo';
         }
-        if (in_array($explicitType, ['DMI'], true)) {
+        if (in_array($explicitType, ['DMI', 'DMI CBM'], true)) {
             return 'dmi';
         }
-        if (in_array($explicitType, ['NSRDI', 'AOC/NSRDI', 'AOC'], true)) {
+        if (in_array($explicitType, ['NSRDI', 'NSRDIL', 'AOC/NSRDI', 'AOC', 'MDDR'], true)) {
             return 'nsrdi';
         }
         if (in_array($explicitType, ['DBI', 'DAILY BEAUTIFICATION'], true)) {
             return 'dbi';
         }
-        if (in_array($explicitType, ['CML', 'CABIN LOG'], true)) {
+        if (in_array($explicitType, ['CML', 'CABIN LOG', 'AFML'], true)) {
             return 'cml';
         }
 
@@ -324,7 +347,7 @@ class DailyReportSheetImport implements OnEachRow
             if (preg_match('/^(WO|R01|R\d+)/i', $noDoc)) {
                 return 'wo';
             }
-            if (str_starts_with(strtoupper($noDoc), 'E') && is_numeric(substr($noDoc, 1))) {
+            if ((str_starts_with(strtoupper($noDoc), 'E') && is_numeric(substr($noDoc, 1))) || str_starts_with(strtoupper($noDoc), 'AFML')) {
                 return 'cml';
             }
         }
@@ -356,7 +379,7 @@ class DailyReportSheetImport implements OnEachRow
 
         $isUnplannedSource = ($source === 'unplanned');
         $planDate = $d['plan_date'] ?? $d['date'] ?? $d['deploy_date'] ?? $d['report_date'] ?? $d['reported_date'] ?? $d['refresh_date'] ?? $d['tanggal'] ?? null;
-        $acReg = $d['ac_reg'] ?? $d['reg'] ?? $d['aircraft_registration'] ?? $d['registration'] ?? $d['a_c'] ?? $d['ac'] ?? null;
+        $acReg = $this->resolveReg($d);
         $desc = $d['finding_description'] ?? $d['deffect_description'] ?? $d['defect_description'] ?? $d['description'] ?? $d['action_taken_reason'] ?? null;
         $status = $this->status($d['status'] ?? 'Closed') ?? 'Closed';
         $mhInfo = $this->computeCrewAndManHours($d);
@@ -538,7 +561,7 @@ class DailyReportSheetImport implements OnEachRow
         }
 
         $date = $row['date'] ?? $row['plan_date'] ?? $row['report_date'] ?? $row['refresh_date'] ?? $row['close_date'] ?? $row['tanggal'] ?? null;
-        $acReg = $row['ac_reg'] ?? $row['reg'] ?? $row['aircraft_registration'] ?? $row['registration'] ?? $row['a_c'] ?? $row['ac'] ?? null;
+        $acReg = $this->resolveReg($row);
         $desc = $row['wo_description'] ?? $row['defect_description'] ?? $row['deffect_description'] ?? $row['description'] ?? $row['action_taken'] ?? $row['action_taken_reason'] ?? null;
         $status = $this->status($row['status'] ?? $row['status_wo'] ?? 'Closed') ?? 'Closed';
         $mhInfo = $this->computeCrewAndManHours($row);
@@ -691,7 +714,7 @@ class DailyReportSheetImport implements OnEachRow
         }
 
         $date = $row['date'] ?? $row['plan_date'] ?? $row['input_date'] ?? $row['report_date'] ?? $row['close_date'] ?? $row['tanggal'] ?? null;
-        $acReg = $row['reg'] ?? $row['ac_reg'] ?? $row['aircraft_registration'] ?? $row['registration'] ?? $row['a_c'] ?? $row['ac'] ?? null;
+        $acReg = $this->resolveReg($row);
         $desc = $row['dmi_description'] ?? $row['wo_description'] ?? $row['defect_description'] ?? $row['deffect_description'] ?? $row['description'] ?? $row['action_taken_reason'] ?? null;
         $status = $this->status($row['status'] ?? $row['status_dmi'] ?? $row['status_wo'] ?? 'Closed') ?? 'Closed';
         $mhInfo = $this->computeCrewAndManHours($row);
@@ -825,7 +848,7 @@ class DailyReportSheetImport implements OnEachRow
 
     private function storeDbi(array $row): void
     {
-        $acReg = $row['ac_reg'] ?? $row['reg'] ?? $row['aircraft_registration'] ?? $row['registration'] ?? null;
+        $acReg = $this->resolveReg($row);
         if (empty($acReg)) {
             return;
         }
@@ -894,7 +917,7 @@ class DailyReportSheetImport implements OnEachRow
 
     private function storeCml(array $row): void
     {
-        $acReg = $row['ac_reg'] ?? $row['reg'] ?? $row['aircraft_registration'] ?? $row['registration'] ?? null;
+        $acReg = $this->resolveReg($row);
         if (empty($acReg)) {
             return;
         }
@@ -984,7 +1007,7 @@ class DailyReportSheetImport implements OnEachRow
         }
 
         $refs = CrewWriter::refs($rawList);
-        $explicitMp = $this->int($row['mp'] ?? $row['man_power'] ?? null);
+        $explicitMp = $this->int($row['actual_mp'] ?? $row['mp'] ?? $row['man_power'] ?? null);
         if ($explicitMp !== null && $explicitMp > 50) {
             // A large number in MP column is an employee NIK/ID, not a headcount
             if ($refs === []) {
@@ -999,7 +1022,7 @@ class DailyReportSheetImport implements OnEachRow
         $finish = $row['finish_perform'] ?? $row['finish'] ?? $row['finish_time'] ?? null;
         $durationHours = ManHours::duration($start, $finish);
 
-        $explicitMh = $this->float($row['mh'] ?? $row['man_hour'] ?? $row['man_hours'] ?? null);
+        $explicitMh = $this->float($row['actual_mh'] ?? $row['mh'] ?? $row['man_hour'] ?? $row['man_hours'] ?? $row['individual_mhrs'] ?? null);
         if ($explicitMh !== null && $explicitMh > 0) {
             $manHour = round($explicitMh, 2);
         } elseif ($durationHours !== null && $durationHours > 0) {
@@ -1065,7 +1088,7 @@ class DailyReportSheetImport implements OnEachRow
 
         SheetSyncLog::note('import', 'duplicate', strtoupper($kind), $docNo, $msg, [
             'import_date' => $row['date'] ?? $row['plan_date'] ?? null,
-            'aircraft_registration' => $row['reg'] ?? $row['ac_reg'] ?? $row['aircraft_registration'] ?? null,
+            'aircraft_registration' => $this->resolveReg($row),
             'station' => $row['sta'] ?? $row['station'] ?? $row['act_sta'] ?? $row['act_station'] ?? null,
             'previous_closed_date' => $prevDate,
             'previous_station' => $prevStation,
@@ -1082,12 +1105,12 @@ class DailyReportSheetImport implements OnEachRow
         $this->stats['open_held']++;
 
         $sta = $row['sta'] ?? $row['station'] ?? $row['act_sta'] ?? $row['act_station'] ?? '-';
-        $reg = $row['reg'] ?? $row['ac_reg'] ?? $row['aircraft_registration'] ?? '-';
+        $reg = $this->resolveReg($row) ?? '-';
         $msg = "No. Doc {$docNo} ({$reg} - {$sta}) berstatus OPEN dan tidak ada di DJA. Ditahan (tidak dihitung ke Unplanned sampai status Closed).";
 
         SheetSyncLog::note('import', 'open_held', strtoupper($kind), $docNo, $msg, [
             'import_date' => $row['date'] ?? $row['plan_date'] ?? null,
-            'aircraft_registration' => $row['reg'] ?? $row['ac_reg'] ?? $row['aircraft_registration'] ?? null,
+            'aircraft_registration' => $this->resolveReg($row),
             'station' => $row['sta'] ?? $row['station'] ?? $row['act_sta'] ?? $row['act_station'] ?? null,
             'description' => $row['description'] ?? $row['defect_description'] ?? $row['action_taken'] ?? $row['action_taken_reason'] ?? null,
             'remarks' => $row['remark'] ?? $row['remarks'] ?? $row['reason_open'] ?? null,
@@ -1106,7 +1129,24 @@ class DailyReportSheetImport implements OnEachRow
 
     private function status(?string $value): ?string
     {
-        return $value === null ? null : ucfirst(strtolower($value));
+        if ($value === null) {
+            return null;
+        }
+
+        $clean = strtoupper(trim($value));
+        if ($clean === '') {
+            return null;
+        }
+
+        if (in_array($clean, ['CLOSE', 'CLOSED', 'DONE', 'COMPLETED', 'COMPLETE', 'SELESAI', 'CLEARED'], true)) {
+            return 'Closed';
+        }
+
+        if (in_array($clean, ['OPEN', 'PENDING', 'HOLD', 'IN PROGRESS', 'ON PROGRESS'], true)) {
+            return 'Open';
+        }
+
+        return ucfirst(strtolower($clean));
     }
 
     private function int(mixed $value): ?int

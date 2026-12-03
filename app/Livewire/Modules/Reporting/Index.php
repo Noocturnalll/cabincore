@@ -23,6 +23,11 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class Index extends Component
 {
@@ -495,6 +500,205 @@ class Index extends Component
         $this->aiecStatus = 'Closed';
     }
 
+    /**
+     * Resolve an uploaded TemporaryUploadedFile to a local readable filesystem path.
+     *
+     * @return array{path: string, cleanup: bool}
+     */
+    private function resolveUploadedLocalPath(mixed $uploadedFile): array
+    {
+        $realPath = method_exists($uploadedFile, 'getRealPath') ? $uploadedFile->getRealPath() : false;
+        if (is_string($realPath) && $realPath !== '' && is_file($realPath) && is_readable($realPath)) {
+            return ['path' => $realPath, 'cleanup' => false];
+        }
+
+        $ext = method_exists($uploadedFile, 'getClientOriginalExtension')
+            ? trim((string) $uploadedFile->getClientOriginalExtension())
+            : '';
+        $tmpBase = tempnam(sys_get_temp_dir(), 'cbm_imp_');
+        if ($tmpBase === false) {
+            throw new \RuntimeException('Tidak dapat membuat file sementara di server.');
+        }
+
+        $tmpPath = $ext !== '' ? $tmpBase.'.'.$ext : $tmpBase;
+        if ($tmpPath !== $tmpBase) {
+            @unlink($tmpBase);
+        }
+
+        $stream = method_exists($uploadedFile, 'readStream') ? $uploadedFile->readStream() : null;
+        if (is_resource($stream)) {
+            $out = fopen($tmpPath, 'wb');
+            if ($out === false) {
+                fclose($stream);
+                @unlink($tmpPath);
+                throw new \RuntimeException('Gagal menulis stream file sementara.');
+            }
+            stream_copy_to_stream($stream, $out);
+            fclose($out);
+            fclose($stream);
+
+            return ['path' => $tmpPath, 'cleanup' => true];
+        }
+
+        if (method_exists($uploadedFile, 'get')) {
+            file_put_contents($tmpPath, (string) $uploadedFile->get());
+
+            return ['path' => $tmpPath, 'cleanup' => true];
+        }
+
+        @unlink($tmpPath);
+        throw new \RuntimeException('File upload sementara tidak dapat dibaca.');
+    }
+
+    /** @return array<int, string> */
+    private function staDailyReportHeaders(): array
+    {
+        return [
+            'DATE', 'OPERATOR', 'A/C TYPE', 'REG A/C', 'A/C Status', 'STA', 'SHIFT',
+            'TASK TYPE', 'DOC TYPE', 'STATUS', 'NO. DOC', 'ACTION TAKEN / REASON',
+            'START PERFORM', 'FINISH PERFORM', 'MP 1', 'MP 2', 'MP 3', 'MP 4', 'MP 5',
+            'ACTUAL MP', 'Individual MHRS', 'ACTUAL MH',
+        ];
+    }
+
+    /**
+     * @param  array<int, string>  $headers
+     * @param  array<int, array<int, mixed>>  $sampleRows
+     */
+    private function streamSpreadsheet(
+        string $sheetTitle,
+        array $headers,
+        array $sampleRows,
+        string $filename,
+        int $blueEndColIndex = 19
+    ): StreamedResponse {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle($sheetTitle);
+
+        $sheet->fromArray($headers, null, 'A1');
+        $sheet->fromArray($sampleRows, null, 'A2');
+
+        $blueEndLetter = Coordinate::stringFromColumnIndex($blueEndColIndex);
+        $sheet->getStyle("A1:{$blueEndLetter}1")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1E4E79']],
+        ]);
+
+        if ($blueEndColIndex < count($headers)) {
+            $yellowStart = Coordinate::stringFromColumnIndex($blueEndColIndex + 1);
+            $lastLetter = Coordinate::stringFromColumnIndex(count($headers));
+            $sheet->getStyle("{$yellowStart}1:{$lastLetter}1")->applyFromArray([
+                'font' => ['bold' => true, 'color' => ['rgb' => '17161B']],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FFFF00']],
+            ]);
+        }
+
+        for ($colIdx = 1; $colIdx <= count($headers); $colIdx++) {
+            $colLetter = Coordinate::stringFromColumnIndex($colIdx);
+            $sheet->getColumnDimension($colLetter)->setAutoSize(true);
+        }
+
+        return response()->streamDownload(function () use ($spreadsheet): void {
+            (new Xlsx($spreadsheet))->save('php://output');
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    public function downloadCbmTemplate(): StreamedResponse
+    {
+        $headers = $this->staDailyReportHeaders();
+
+        $sampleRows = [
+            [
+                now()->toDateString(), 'Super Air Jet', 'A320', 'PK-SJV', 'RON', 'LOP', 'MALAM',
+                'ROUTINE', 'CML', 'CLOSE', '566863', 'PERFORMED DAILY CHECK/BEAUTIFICATION INSPECTION CARRIED OUT',
+                '23:40', '00:10', '23100101', '', '', '', '',
+                1, 0.50, 0.50,
+            ],
+            [
+                now()->toDateString(), 'Lion Air', 'B739ER', 'PK-LGP', 'TRANSIT', 'CGK', 'PAGI',
+                'UNROUTINE', 'WO', 'CLOSE', 'WO-2026-001', 'REPLACED SEAT COVER 12A AND TESTED SEAT BELT',
+                '08:00', '09:00', '23100101', '23100102', '', '', '',
+                2, 1.00, 2.00,
+            ],
+            [
+                now()->toDateString(), 'Batik Air', 'A320', 'PK-BKF', 'RON', 'SUB', 'MALAM',
+                'UNROUTINE', 'DMI', 'CLOSE', 'DMI-2026-014', 'FIXED TRAY TABLE LATCH 14C LOCKING PIN',
+                '22:00', '22:45', '23100103', '', '', '', '',
+                1, 0.75, 0.75,
+            ],
+            [
+                now()->toDateString(), 'Batik Air', 'B737-800', 'PK-LZM', 'RON', 'LOP', 'SIANG',
+                'UNROUTINE', 'NSRDI', 'CLOSE', 'NSRDI-2026-088', 'REPLACED READING LIGHT COVER 08F',
+                '13:30', '14:15', '23100104', '', '', '', '',
+                1, 0.75, 0.75,
+            ],
+            [
+                now()->toDateString(), 'Wings Air', 'ATR72', 'PK-WFG', 'RON', 'MDC', 'MALAM',
+                'UNROUTINE', 'AFML', 'CLOSE', 'AFML-2026-019', 'SECURED OVERHEAD COMPARTMENT HINGE 04A',
+                '21:00', '21:30', '23100105', '', '', '', '',
+                1, 0.50, 0.50,
+            ],
+        ];
+
+        return $this->streamSpreadsheet('DAILY REPORT', $headers, $sampleRows, 'Template_Daily_Report_CBM.xlsx');
+    }
+
+    public function downloadAiecTemplate(): StreamedResponse
+    {
+        $headers = $this->staDailyReportHeaders();
+
+        $sampleRows = [
+            [
+                now()->toDateString(), 'Super Air Jet', 'A320', 'PK-SJV', 'TRANSIT', 'LOP', 'PAGI',
+                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-001', 'TRANSIT CLEANING INTERIOR CARRIED OUT',
+                '07:00', '07:30', '23100201', '23100202', '', '', '',
+                2, 0.50, 1.00,
+            ],
+            [
+                now()->toDateString(), 'Lion Air', 'B739ER', 'PK-LGP', 'RON', 'CGK', 'MALAM',
+                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-002', 'DCI DEEP CLEANING INTERIOR CARRIED OUT',
+                '22:00', '23:30', '23100203', '23100204', '23100205', '', '',
+                3, 1.50, 4.50,
+            ],
+            [
+                now()->toDateString(), 'Batik Air', 'A320', 'PK-BKF', 'RON', 'SUB', 'MALAM',
+                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-003', 'GCI GENERAL CLEANING INTERIOR CARRIED OUT',
+                '23:00', '00:00', '23100206', '23100207', '', '', '',
+                2, 1.00, 2.00,
+            ],
+            [
+                now()->toDateString(), 'Batik Air', 'B737-800', 'PK-LZM', 'RON', 'LOP', 'MALAM',
+                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-004', 'GCE GENERAL CLEANING EXTERIOR CARRIED OUT',
+                '21:00', '22:00', '23100208', '23100209', '', '', '',
+                2, 1.00, 2.00,
+            ],
+        ];
+
+        return $this->streamSpreadsheet('DAILY REPORT', $headers, $sampleRows, 'Template_Daily_Report_AIEC.xlsx');
+    }
+
+    public function downloadPaintingTemplate(): StreamedResponse
+    {
+        $headers = [
+            'Date', 'OPERATOR', 'AC TYPE', 'AC REG', 'AC Status', 'STATION', 'SHIFT',
+            'TASK TYPE', 'DOC TYPE', 'DOC NUMBER', 'STATUS', 'DEFECT FINDING',
+            'ACTION TAKEN', 'START', 'FINISH', 'MP 1', 'MP 2', 'MP 3', 'MP 4', 'MP 5', 'MP 6',
+        ];
+
+        $sampleRows = [
+            [
+                now()->toDateString(), 'LION AIR', 'B739ER', 'PK-LGP', 'RON', 'CGK', 'MALAM',
+                'REPAINT', 'PPO', 'P137469', 'CLOSED', 'LH LOWER WING PAINT PEEL OFF',
+                'PERFORM REPAINT LH LOWER WING', '22:00', '01:00', '23100301', '23100302', '', '', '', '',
+            ],
+        ];
+
+        return $this->streamSpreadsheet('PAINTING REPORT', $headers, $sampleRows, 'Template_Daily_Report_Painting.xlsx', 21);
+    }
+
     public function importCbmExcel(): void
     {
         RbacTierService::authorizeWrite();
@@ -505,12 +709,15 @@ class Index extends Component
             'cbmImportFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ], [], ['cbmImportFile' => 'file Excel CBM']);
 
+        $resolved = null;
+
         try {
             ini_set('memory_limit', '1024M');
             set_time_limit(300);
 
+            $resolved = $this->resolveUploadedLocalPath($this->cbmImportFile);
             $summary = DailyReportImport::importFile(
-                $this->cbmImportFile->getRealPath(),
+                $resolved['path'],
                 $this->cbmImportFile->getClientOriginalExtension()
             );
             app(DashboardSummarySyncService::class)->invalidateAll();
@@ -544,6 +751,10 @@ class Index extends Component
         } catch (\Throwable $e) {
             $this->errorMessage = 'Gagal mengimport file CBM: '.$e->getMessage();
             $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+        } finally {
+            if (is_array($resolved) && ! empty($resolved['cleanup']) && is_string($resolved['path'] ?? null)) {
+                @unlink($resolved['path']);
+            }
         }
     }
 
@@ -557,12 +768,15 @@ class Index extends Component
             'paintingImportFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ], [], ['paintingImportFile' => 'file Excel Painting']);
 
+        $resolved = null;
+
         try {
             ini_set('memory_limit', '1024M');
             set_time_limit(300);
 
+            $resolved = $this->resolveUploadedLocalPath($this->paintingImportFile);
             $stats = $importer->import(
-                $this->paintingImportFile->getRealPath(),
+                $resolved['path'],
                 $this->paintingImportFile->getClientOriginalExtension()
             );
             app(DashboardSummarySyncService::class)->invalidateAll();
@@ -584,6 +798,10 @@ class Index extends Component
         } catch (\Throwable $e) {
             $this->errorMessage = 'Gagal mengimport file Painting: '.$e->getMessage();
             $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+        } finally {
+            if (is_array($resolved) && ! empty($resolved['cleanup']) && is_string($resolved['path'] ?? null)) {
+                @unlink($resolved['path']);
+            }
         }
     }
 
@@ -597,12 +815,15 @@ class Index extends Component
             'aiecImportFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ], [], ['aiecImportFile' => 'file Excel AIEC']);
 
+        $resolved = null;
+
         try {
             ini_set('memory_limit', '1536M');
             set_time_limit(300);
 
+            $resolved = $this->resolveUploadedLocalPath($this->aiecImportFile);
             $stats = $importer->import(
-                $this->aiecImportFile->getRealPath(),
+                $resolved['path'],
                 false,
                 $this->aiecImportTargetSheet,
                 $this->aiecImportFile->getClientOriginalExtension()

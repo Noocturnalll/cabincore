@@ -17,6 +17,7 @@ use App\Models\PpoSchedule;
 use App\Models\TransitCheck;
 use App\Models\User;
 use App\Models\WoLog;
+use App\Services\Audit\AircraftTypeNormalizer;
 use App\Services\Crew\CrewWriter;
 use App\Support\AircraftExteriorSchema;
 use App\Support\AircraftLiverySchema;
@@ -136,9 +137,83 @@ class History extends Component
         $this->resetPage();
     }
 
+    public function updatedFilterAoc(): void
+    {
+        if ($this->filterType === '') {
+            return;
+        }
+
+        $allowed = $this->resolveAvailableTypesForOperator($this->filterAoc);
+        if (! $allowed->contains($this->filterType)) {
+            $this->filterType = '';
+        }
+    }
+
     public function updatingFilterType(): void
     {
         $this->resetPage();
+    }
+
+    /**
+     * Classify raw aircraft type strings into clean, normalized fleet-variant labels.
+     */
+    private function canonicalAircraftType(
+        ?string $tipe,
+        ?string $typeRaw = null,
+        ?string $fleet = null,
+        ?string $variant = null
+    ): string {
+        $raw = trim((string) ($tipe ?: $typeRaw ?: ''));
+        $norm = (new AircraftTypeNormalizer)->normalize($raw);
+        $resolvedFleet = strtoupper(trim((string) ($norm['fleet'] ?? $fleet ?? '')));
+        $resolvedVariant = $norm['variant'] ?? $variant;
+
+        if ($resolvedFleet === 'B737') {
+            if ($resolvedVariant === '800') {
+                return 'B737-800';
+            }
+            if ($resolvedVariant === '900ER') {
+                return 'B737-900ER';
+            }
+            if (is_string($resolvedVariant) && str_starts_with($resolvedVariant, 'MAX')) {
+                return 'B737 '.$resolvedVariant;
+            }
+
+            return 'B737';
+        }
+
+        if ($resolvedFleet === 'A320') {
+            return $resolvedVariant === 'NEO' ? 'A320 NEO' : 'A320';
+        }
+
+        if (in_array($resolvedFleet, ['A330', 'ATR72'], true)) {
+            return $resolvedFleet;
+        }
+
+        if ($resolvedFleet !== '') {
+            return $resolvedFleet;
+        }
+
+        return strtoupper($raw);
+    }
+
+    /**
+     * @return Collection<int, string>
+     */
+    private function resolveAvailableTypesForOperator(string $operator = ''): Collection
+    {
+        if (! Schema::hasTable('aircrafts')) {
+            return collect();
+        }
+
+        return Aircraft::query()
+            ->when($operator !== '', fn (Builder $q) => $q->where('maskapai', $operator))
+            ->get(['tipe', 'type_raw', 'fleet', 'variant'])
+            ->map(fn (Aircraft $ac): string => $this->canonicalAircraftType($ac->tipe, $ac->type_raw, $ac->fleet, $ac->variant))
+            ->filter(static fn (string $label): bool => $label !== '' && $label !== 'GENERAL')
+            ->unique()
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
     }
 
     public function inspectAircraft(string $reg): void
@@ -1928,11 +2003,12 @@ class History extends Component
             ? Aircraft::whereNotNull('maskapai')->where('maskapai', '!=', '')->distinct()->orderBy('maskapai')->pluck('maskapai')
             : collect();
 
-        $availableTypes = Schema::hasTable('aircrafts')
-            ? Aircraft::whereNotNull('tipe')->where('tipe', '!=', '')->distinct()->orderBy('tipe')->pluck('tipe')
-            : collect();
+        $availableTypes = $this->resolveAvailableTypesForOperator($this->filterAoc);
+        if ($this->filterType !== '' && ! $availableTypes->contains($this->filterType)) {
+            $this->filterType = '';
+        }
 
-        $pagedFleet = new LengthAwarePaginator([], 0, 25, 1);
+        $pagedFleet = new LengthAwarePaginator([], 0, 1, 1);
 
         if ($this->viewMode === 'list' && Schema::hasTable('aircrafts')) {
             $masterQuery = Aircraft::query();
@@ -1951,14 +2027,24 @@ class History extends Component
                 $masterQuery->where('maskapai', $this->filterAoc);
             }
 
-            if ($this->filterType !== '') {
-                $masterQuery->where(function ($q) {
-                    $q->where('tipe', $this->filterType)
-                        ->orWhere('type_raw', $this->filterType);
+            $allFleet = $masterQuery
+                ->orderBy('registration')
+                ->get()
+                ->each(function (Aircraft $ac): void {
+                    $ac->setAttribute('canonical_type', $this->canonicalAircraftType($ac->tipe, $ac->type_raw, $ac->fleet, $ac->variant));
                 });
+
+            if ($this->filterType !== '') {
+                $selectedType = $this->filterType;
+                $allFleet = $allFleet->filter(function (Aircraft $ac) use ($selectedType): bool {
+                    return $ac->canonical_type === $selectedType
+                        || strcasecmp((string) $ac->tipe, $selectedType) === 0
+                        || strcasecmp((string) $ac->type_raw, $selectedType) === 0;
+                })->values();
             }
 
-            $pagedFleet = $masterQuery->orderBy('registration')->paginate(25);
+            $totalCount = $allFleet->count();
+            $pagedFleet = new LengthAwarePaginator($allFleet, $totalCount, max(1, $totalCount), 1);
         }
 
         $selectedAircraft = null;

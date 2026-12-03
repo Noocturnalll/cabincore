@@ -138,4 +138,21 @@ class InitialEmployeesAndMasterStaSeedTest extends TestCase
         $this->assertSame($beforeAocCount, Aoc::count());
         $this->assertSame($beforeAircraftCount, Aircraft::count());
     }
+
+    public function test_employees_sync_button_loads_all_personnel_and_renders_beyond_25_rows(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $admin = User::factory()->create(['status' => 'active', 'is_default_password' => false]);
+        $admin->assignRole(RoleHelper::SUPER_ADMIN);
+
+        $this->assertSame(0, Employee::count());
+
+        Livewire::actingAs($admin)
+            ->test(\App\Livewire\Modules\Hr\Employees::class)
+            ->call('syncInitialEmployees')
+            ->assertDispatched('notify')
+            ->assertViewHas('employees', fn ($paginator): bool => $paginator->count() > 25 && $paginator->total() === 645);
+
+        $this->assertSame(645, Employee::count());
+    }
 }

@@ -23,7 +23,7 @@
                 <button type="button" wire:click="setAlertScope('month')" class="wf-btn {{ $alertScope === 'month' ? 'wf-btn-primary' : '' }}">Monthly</button>
             </div>
 
-            @if($seesAllStations)
+            @if($seesAllStations || count($stationOptions) > 1)
                 <select wire:model.live="station" class="cbm-form-select" style="width:auto;" aria-label="Filter Station">
                     <option value="">All Stations</option>
                     @foreach($stationOptions as $sta)

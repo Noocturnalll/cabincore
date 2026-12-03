@@ -387,6 +387,10 @@
                     ID Card &amp; PAS Template
                 </button>
                 @if($canManage)
+                    <button type="button" wire:click="syncInitialEmployees" wire:loading.attr="disabled" wire:target="syncInitialEmployees" class="wf-btn wf-btn-xs" title="Tarik data master karyawan bawaan sistem secara aman tanpa menimpa perubahan">
+                        <span wire:loading.remove wire:target="syncInitialEmployees">Sync Data Karyawan</span>
+                        <span wire:loading wire:target="syncInitialEmployees">Menarik Data...</span>
+                    </button>
                     <button type="button" wire:click="openImport" class="wf-btn wf-btn-xs wf-btn-primary">
                         Import Excel
                     </button>
@@ -1718,17 +1722,21 @@
                     </div>
                     <button type="button" wire:click="closeImport" class="wf-btn" aria-label="Close import modal">&times;</button>
                 </div>
-                <form wire:submit.prevent="importExcel" style="display:flex;flex-direction:column;gap:.9rem;">
+                <form wire:submit.prevent="importExcel" x-data="{ uploadError: '' }" x-on:livewire-upload-start="uploadError = ''" x-on:livewire-upload-error="uploadError = 'Gagal mengunggah file ke server. Periksa ukuran file atau koneksi lalu coba lagi.'" style="display:flex;flex-direction:column;gap:.9rem;">
                     <div class="cbm-form-group">
-                        <label class="cbm-form-label" for="emp-file">Select Excel File (.xlsx, .xls, .csv)</label>
+                        <label class="cbm-form-label" for="emp-file">Select Excel File .xlsx, .xls, .csv</label>
                         <input id="emp-file" type="file" wire:model="importFile" accept=".xlsx,.xls,.csv" class="cbm-form-input">
                         <div wire:loading wire:target="importFile" style="font-size:.75rem;color:var(--cbm-blue);margin-top:.35rem;">Uploading file...</div>
+                        @if($importFile && method_exists($importFile, 'getClientOriginalName'))
+                            <div style="font-size:.75rem;color:var(--cbm-status-success,#10b981);font-weight:700;margin-top:.35rem;">File siap diimport: {{ $importFile->getClientOriginalName() }}</div>
+                        @endif
+                        <div x-show="uploadError" x-text="uploadError" style="font-size:.75rem;color:#ef4444;margin-top:.35rem;display:none;"></div>
                         @error('importFile') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>
 
                     <label style="display:flex;align-items:center;gap:.5rem;cursor:pointer;font-size:.82rem;">
                         <input type="checkbox" wire:model="updateExisting" style="width:1rem;height:1rem;">
-                        <span><strong>Update existing employee profile when ID matches</strong> (preserves contract, PAS, and training history)</span>
+                        <span><strong>Update existing employee profile when ID matches</strong> &mdash; preserves contract, PAS, and training history</span>
                     </label>
 
                     <div style="display:flex;justify-content:flex-end;gap:.55rem;">

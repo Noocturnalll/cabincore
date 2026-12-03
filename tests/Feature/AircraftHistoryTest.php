@@ -496,4 +496,88 @@ class AircraftHistoryTest extends TestCase
         $this->assertSame(1, $sheets[1]->collection()->count());
         $this->assertStringContainsString('Seat cushion 14A replaced', (string) $sheets[1]->collection()->first()[6]);
     }
+
+    public function test_aircraft_history_cascading_classified_types_and_full_fleet_scroll(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->createManagerUser();
+
+        $this->assertSame(
+            'Aircraft History',
+            \App\Services\Auth\RbacTierService::availableModulePermissions()['menu.aircraft_history']
+        );
+
+        $sidebar = file_get_contents(resource_path('views/components/layouts/partials/sidebar.blade.php'));
+        $this->assertIsString($sidebar);
+        $this->assertStringNotContainsString('Aircraft &amp; Station History', $sidebar);
+        $this->assertStringContainsString('Aircraft History', $sidebar);
+
+        // Seed 35 Batik Air aircraft (including raw type variants B737-800NG and B738) plus other operators
+        for ($i = 1; $i <= 20; $i++) {
+            Aircraft::create([
+                'registration' => sprintf('PK-B%02d', $i),
+                'tipe' => 'A320',
+                'maskapai' => 'Batik Air',
+                'status' => 'Aktif',
+            ]);
+        }
+        for ($i = 21; $i <= 34; $i++) {
+            Aircraft::create([
+                'registration' => sprintf('PK-B%02d', $i),
+                'tipe' => $i === 34 ? 'B738' : 'B737-800NG',
+                'maskapai' => 'Batik Air',
+                'status' => 'Aktif',
+            ]);
+        }
+        Aircraft::create([
+            'registration' => 'PK-B35',
+            'tipe' => 'A320',
+            'maskapai' => 'Batik Air',
+            'status' => 'Aktif',
+        ]);
+        Aircraft::create([
+            'registration' => 'PK-W01',
+            'tipe' => 'ATR72',
+            'maskapai' => 'Wings Air',
+            'status' => 'Aktif',
+        ]);
+        Aircraft::create([
+            'registration' => 'PK-L01',
+            'tipe' => 'B739ER',
+            'maskapai' => 'Lion Air',
+            'status' => 'Aktif',
+        ]);
+
+        // Selecting Batik Air must render ALL 35 rows (no 25-row cutoff) and only Batik Air classified types
+        $component = Livewire::actingAs($user)
+            ->test(History::class)
+            ->set('filterAoc', 'Batik Air')
+            ->assertViewHas('availableTypes', function ($types): bool {
+                $arr = $types->all();
+
+                return in_array('A320', $arr, true)
+                    && in_array('B737-800', $arr, true)
+                    && ! in_array('ATR72', $arr, true)
+                    && ! in_array('B737-900ER', $arr, true)
+                    && ! in_array('B737-800NG', $arr, true)
+                    && ! in_array('B738', $arr, true);
+            })
+            ->assertViewHas('fleetList', fn ($list): bool => $list->count() === 35 && $list->total() === 35)
+            ->assertSee('PK-B01')
+            ->assertSee('PK-B35')
+            ->assertDontSee('PK-W01');
+
+        // Filtering Batik Air + B737-800 must match both B737-800NG (PK-B21) and B738 (PK-B34)
+        $component->set('filterType', 'B737-800')
+            ->assertViewHas('fleetList', fn ($list): bool => $list->total() === 14)
+            ->assertSee('PK-B21')
+            ->assertSee('PK-B34')
+            ->assertDontSee('PK-B01');
+
+        // Switching operator to Wings Air must reset invalid B737-800 type filter automatically
+        $component->set('filterAoc', 'Wings Air')
+            ->assertSet('filterType', '')
+            ->assertViewHas('availableTypes', fn ($types): bool => $types->all() === ['ATR72'])
+            ->assertSee('PK-W01');
+    }
 }

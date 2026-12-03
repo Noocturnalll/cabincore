@@ -449,5 +449,131 @@ class UnifiedReportingHubTest extends TestCase
             ->call('importAiecExcel')
             ->assertSet('successMessage', '')
             ->assertNotSet('errorMessage', '');
+
+        $this->assertSame('local', config('livewire.temporary_file_upload.disk'));
+    }
+
+    public function test_cbm_lop_sta_format_import_and_template_download(): void
+    {
+        $this->seedDivisionManpower();
+        $admin = $this->createSuperAdmin();
+        $date = '2026-11-22';
+
+        $xlsxFile = $this->makeUploadedXlsx('daily_report_cbm_lop.xlsx', [
+            'DAILY REPORT' => [
+                [
+                    'DATE', 'OPERATOR', 'A/C TYPE', 'REG A/C', 'A/C Status', 'STA', 'SHIFT',
+                    'TASK TYPE', 'DOC TYPE', 'STATUS', 'NO. DOC', 'ACTION TAKEN / REASON',
+                    'START PERFORM', 'FINISH PERFORM', 'MP 1', 'MP 2', 'MP 3', 'MP 4', 'MP 5',
+                    'ACTUAL MP', 'Individual MHRS', 'ACTUAL MH',
+                ],
+                [
+                    $date, 'Super Air Jet', 'A320', 'PK-SJV', 'RON', 'CGK', 'MALAM',
+                    'ROUTINE', 'CML', 'CLOSE', '566863', 'PERFORMED DAILY CHECK CARRIED OUT',
+                    '23:40', '00:10', 'CBM-01', '', '', '', '',
+                    1, 0.5, 0.5,
+                ],
+                [
+                    $date, 'Lion Air', 'B739ER', 'PK-LGP', 'TRANSIT', 'CGK', 'PAGI',
+                    'UNROUTINE', 'WO', 'CLOSE', 'WO-LOP-001', 'REPLACED SEAT COVER 12A',
+                    '08:00', '09:00', 'CBM-01', 'CBM-02', '', '', '',
+                    2, 1.0, 2.0,
+                ],
+                [
+                    $date, 'Batik Air', 'A320', 'PK-BKF', 'RON', 'SUB', 'MALAM',
+                    'UNROUTINE', 'DMI', 'CLOSE', 'DMI-LOP-002', 'FIXED TRAY TABLE 14C',
+                    '22:00', '22:45', 'CBM-02', '', '', '', '',
+                    1, 0.75, 0.75,
+                ],
+                [
+                    $date, 'Batik Air', 'B737-800', 'PK-LZM', 'RON', 'CGK', 'SIANG',
+                    'UNROUTINE', 'NSRDI', 'CLOSE', 'NSRDI-LOP-003', 'REPLACED READING LIGHT 08F',
+                    '13:30', '14:15', 'CBM-01', '', '', '', '',
+                    1, 0.75, 0.75,
+                ],
+                [
+                    $date, 'Wings Air', 'ATR72', 'PK-WFG', 'RON', 'CGK', 'MALAM',
+                    'UNROUTINE', 'AFML', 'CLOSE', 'AFML-LOP-004', 'SECURED OVERHEAD HINGE 04A',
+                    '21:00', '21:30', 'CBM-01', '', '', '', '',
+                    1, 0.5, 0.5,
+                ],
+            ],
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(ReportingIndex::class)
+            ->set('activeDivision', 'cbm')
+            ->set('reportDate', $date)
+            ->set('cbmImportFile', $xlsxFile)
+            ->call('importCbmExcel')
+            ->assertHasNoErrors()
+            ->assertSet('errorMessage', '')
+            ->call('downloadCbmTemplate')
+            ->assertFileDownloaded('Template_Daily_Report_CBM.xlsx')
+            ->call('downloadAiecTemplate')
+            ->assertFileDownloaded('Template_Daily_Report_AIEC.xlsx')
+            ->call('downloadPaintingTemplate')
+            ->assertFileDownloaded('Template_Daily_Report_Painting.xlsx');
+
+        $cml = CmlLog::where('no_doc', '566863')->where('aircraft_registration', 'PK-SJV')->first();
+        $this->assertNotNull($cml);
+        $this->assertSame('Closed', $cml->status);
+        $this->assertSame(0.5, (float) $cml->man_hour);
+
+        $afml = CmlLog::where('no_doc', 'AFML-LOP-004')->where('aircraft_registration', 'PK-WFG')->first();
+        $this->assertNotNull($afml);
+        $this->assertSame('AFML', $afml->doc_type);
+        $this->assertSame('Closed', $afml->status);
+
+        $wo = WoLog::where('wo_number', 'WO-LOP-001')->where('aircraft_registration', 'PK-LGP')->first();
+        $this->assertNotNull($wo);
+        $this->assertSame('Closed', $wo->status);
+        $this->assertSame(2, (int) $wo->man_power);
+        $this->assertSame(2.0, (float) $wo->man_hour);
+
+        $dmi = DmiLog::where('dmi_number', 'DMI-LOP-002')->where('aircraft_registration', 'PK-BKF')->first();
+        $this->assertNotNull($dmi);
+        $this->assertSame('Closed', $dmi->status);
+        $this->assertSame(0.75, (float) $dmi->man_hour);
+
+        $nsrdi = NsrdiLog::where('nsrdi_number', 'NSRDI-LOP-003')->where('aircraft_registration', 'PK-LZM')->first();
+        $this->assertNotNull($nsrdi);
+        $this->assertSame('Closed', $nsrdi->status);
+        $this->assertSame(0.75, (float) $nsrdi->man_hour);
+
+        // Same 22-column STA format imported into AIEC division
+        $aiecStaFile = $this->makeUploadedXlsx('daily_report_aiec_sta.xlsx', [
+            'DAILY REPORT' => [
+                [
+                    'DATE', 'OPERATOR', 'A/C TYPE', 'REG A/C', 'A/C Status', 'STA', 'SHIFT',
+                    'TASK TYPE', 'DOC TYPE', 'STATUS', 'NO. DOC', 'ACTION TAKEN / REASON',
+                    'START PERFORM', 'FINISH PERFORM', 'MP 1', 'MP 2', 'MP 3', 'MP 4', 'MP 5',
+                    'ACTUAL MP', 'Individual MHRS', 'ACTUAL MH',
+                ],
+                [
+                    $date, 'Super Air Jet', 'A320', 'PK-SJV', 'TRANSIT', 'CGK', 'PAGI',
+                    'CLEANING', 'AIEC', 'CLOSE', 'AIEC-STA-001', 'TRANSIT CLEANING INTERIOR CARRIED OUT',
+                    '07:00', '07:30', 'AIEC-01', 'AIEC-02', '', '', '',
+                    2, 0.5, 1.0,
+                ],
+            ],
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(ReportingIndex::class)
+            ->call('setDivision', 'aiec')
+            ->set('reportDate', $date)
+            ->set('aiecImportTargetSheet', 'ALL')
+            ->set('aiecImportFile', $aiecStaFile)
+            ->call('importAiecExcel')
+            ->assertHasNoErrors()
+            ->assertSet('errorMessage', '');
+
+        $this->assertTrue(
+            AircraftCleaning::where('aircraft_registration', 'PK-SJV')
+                ->where('station', 'CGK')
+                ->where('type', 'Transit')
+                ->exists()
+        );
     }
 }

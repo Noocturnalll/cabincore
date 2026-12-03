@@ -31,19 +31,30 @@ class HrExcelImporter
     /** @return array{read: int, created: int, updated: int, skipped: int, no_division: array<string, int>} */
     public function importEmployees(string $path, bool $dryRun = false, bool $preserveExisting = false): array
     {
-        $ws = $this->sheet($path, ['DATABASE', 'DATABASE ']);
-        $rows = $this->table($ws, ['NO ID', 'NAMA']);
+        $ws = $this->sheet($path, ['DATABASE', 'DATABASE ', 'EMPLOYEES', 'KARYAWAN']);
+        $rows = null;
+        foreach ([['NO ID', 'NAMA'], ['NIK', 'NAMA'], ['STAFF ID', 'NAMA'], ['STAFF ID', 'NAME'], ['ID', 'NAMA'], ['ID', 'NAME']] as $pair) {
+            try {
+                $rows = $this->table($ws, $pair);
+                break;
+            } catch (\RuntimeException) {
+                continue;
+            }
+        }
+        if ($rows === null) {
+            throw new \RuntimeException('Header tabel karyawan tidak ditemukan.');
+        }
 
         $stats = ['read' => 0, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'no_division' => []];
         foreach ($rows as $r) {
-            $id = $this->id($r['no_id'] ?? null);
-            $name = trim((string) ($r['nama'] ?? ''));
+            $id = $this->id($r['no_id'] ?? $r['nik'] ?? $r['staff_id'] ?? $r['id'] ?? null);
+            $name = trim((string) ($r['nama'] ?? $r['name'] ?? $r['employee_name'] ?? ''));
             if (! $id || $name === '') {
                 continue;
             }
             $stats['read']++;
 
-            $title = trim((string) ($r['jabatan'] ?? ''));
+            $title = trim((string) ($r['jabatan'] ?? $r['job_title'] ?? $r['position'] ?? ''));
             $divisionId = $this->divisionFor($title);
             if (! $divisionId) {
                 $stats['no_division'][$title ?: '(kosong)'] = ($stats['no_division'][$title ?: '(kosong)'] ?? 0) + 1;
@@ -60,12 +71,12 @@ class HrExcelImporter
 
             $employee->fill([
                 'name' => $name,
-                'station' => strtoupper(trim((string) ($r['station'] ?? ''))) ?: null,
+                'station' => strtoupper(trim((string) ($r['station'] ?? $r['sta'] ?? ''))) ?: null,
                 'job_title' => $title ?: null,
-                'gender' => in_array(strtoupper(trim((string) ($r['jenis_kelamin'] ?? ''))), ['L', 'P'], true) ? strtoupper(trim((string) $r['jenis_kelamin'])) : null,
-                'directorate' => trim((string) ($r['direktorat'] ?? '')) ?: null,
-                'supervisor_name' => trim((string) ($r['atasan_langsung_pic'] ?? $r['atasan_langsung'] ?? '')) ?: null,
-                'join_date' => $this->date($r['tmt'] ?? null),
+                'gender' => in_array(strtoupper(trim((string) ($r['jenis_kelamin'] ?? $r['gender'] ?? ''))), ['L', 'P'], true) ? strtoupper(trim((string) ($r['jenis_kelamin'] ?? $r['gender']))) : null,
+                'directorate' => trim((string) ($r['direktorat'] ?? $r['directorate'] ?? '')) ?: null,
+                'supervisor_name' => trim((string) ($r['atasan_langsung_pic'] ?? $r['atasan_langsung'] ?? $r['supervisor'] ?? '')) ?: null,
+                'join_date' => $this->date($r['tmt'] ?? $r['join_date'] ?? null),
                 'division_id' => $divisionId ?? $employee->division_id,
                 'status' => 'Aktif',
             ]);
@@ -322,6 +333,19 @@ class HrExcelImporter
      */
     public function autoImport(string $path, bool $dryRun = false, bool $preserveExisting = false): array
     {
+        $reader = IOFactory::createReaderForFile($path);
+        $reader->setReadDataOnly(true);
+        $sheetNames = $reader->listWorksheetNames($path);
+
+        foreach ($sheetNames as $sn) {
+            if (in_array(strtoupper(trim((string) $sn)), ['DATABASE', 'EMPLOYEES', 'KARYAWAN'], true)) {
+                $stats = $this->importEmployees($path, $dryRun, $preserveExisting);
+                $stats['type'] = 'employees';
+
+                return $stats;
+            }
+        }
+
         $ws = $this->sheet($path, null);
         $highestCol = Coordinate::columnIndexFromString($ws->getHighestDataColumn());
 

@@ -46,11 +46,15 @@ class Dashboard extends Component
     {
         abort_unless($this->canView(), 403);
 
-        if ($this->activeDate === '') {
+        if ($this->activeDate === '' || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->activeDate)) {
             $today = now()->toDateString();
             $hasToday = RosterEntry::whereDate('work_date', $today)->exists();
             $latest = $hasToday ? $today : RosterEntry::max('work_date');
             $this->activeDate = $latest ? Carbon::parse($latest)->toDateString() : $today;
+        }
+
+        if ($this->topMonth === '' || ! preg_match('/^\d{4}-\d{2}$/', $this->topMonth)) {
+            $this->topMonth = Carbon::parse($this->activeDate)->format('Y-m');
         }
     }
 
@@ -125,25 +129,37 @@ class Dashboard extends Component
         RosterScheduleRequestService $requestService,
         AnnualLeaveService $annualLeaveService,
     ) {
-        $date = $this->activeDate ?: now()->toDateString();
-        $staLimit = $this->workforceStationLimit() ?: ($this->station !== '' ? strtoupper(trim($this->station)) : null);
+        $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($this->activeDate))
+            ? trim($this->activeDate)
+            : now()->toDateString();
+
+        $allowedStations = $this->workforceStationLimits();
+        $staScope = $allowedStations;
+        if ($this->station !== '') {
+            $chosenSta = strtoupper(trim($this->station));
+            if ($allowedStations === null || in_array($chosenSta, $allowedStations, true)) {
+                $staScope = $chosenSta;
+            } else {
+                $this->station = '';
+            }
+        }
         $teamLimit = $this->team !== '' ? strtoupper(trim($this->team)) : null;
 
         [$rangeFrom, $rangeTo] = $this->resolveScopeWindow($date);
 
-        $selectedMonth = $this->topMonth !== ''
-            ? $this->topMonth
+        $selectedMonth = preg_match('/^\d{4}-\d{2}$/', trim($this->topMonth))
+            ? trim($this->topMonth)
             : Carbon::parse($date)->format('Y-m');
         $topMonthCarbon = Carbon::parse($selectedMonth.'-01');
         $topMonthFrom = $topMonthCarbon->copy()->startOfMonth()->toDateString();
         $topMonthTo = $topMonthCarbon->copy()->endOfMonth()->toDateString();
 
-        $daily = $manpowerService->dailySummary($date, $staLimit, $teamLimit);
-        $crossSummary = $requestService->crossModuleSummary($date, $staLimit);
-        $alerts = $manpowerService->unrecordedRosterAlerts($rangeFrom, $rangeTo, $staLimit, $teamLimit, capAtToday: false);
-        $leaveSummary = $manpowerService->leaveAndSickSummary($rangeFrom, $rangeTo, $staLimit, $teamLimit);
-        $periodRollup = $manpowerService->attendanceAndRosterPeriodRollup($rangeFrom, $rangeTo, $staLimit, $teamLimit);
-        $monthlyRollup = $manpowerService->attendanceAndRosterPeriodRollup($topMonthFrom, $topMonthTo, $staLimit, $teamLimit);
+        $daily = $manpowerService->dailySummary($date, $staScope, $teamLimit);
+        $crossSummary = $requestService->crossModuleSummary($date, $staScope);
+        $alerts = $manpowerService->unrecordedRosterAlerts($rangeFrom, $rangeTo, $staScope, $teamLimit, capAtToday: false);
+        $leaveSummary = $manpowerService->leaveAndSickSummary($rangeFrom, $rangeTo, $staScope, $teamLimit);
+        $periodRollup = $manpowerService->attendanceAndRosterPeriodRollup($rangeFrom, $rangeTo, $staScope, $teamLimit);
+        $monthlyRollup = $manpowerService->attendanceAndRosterPeriodRollup($topMonthFrom, $topMonthTo, $staScope, $teamLimit);
 
         $topCategory = $this->topCategory === 'cuti' ? 'cuti' : 'sakit';
         $topList = $topCategory === 'cuti'
@@ -159,7 +175,15 @@ class Dashboard extends Component
         $pendingQueue = RosterScheduleRequest::query()
             ->with(['requester:id,name', 'employee.division:id,name'])
             ->where('status', RosterScheduleRequest::STATUS_PENDING)
-            ->when($staLimit, fn ($q) => $q->whereRaw('UPPER(station) = ?', [$staLimit]))
+            ->when(is_string($staScope) && $staScope !== '', fn ($q) => $q->whereRaw('UPPER(station) = ?', [$staScope]))
+            ->when(is_array($staScope), function ($q) use ($staScope): void {
+                if ($staScope === []) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+                $q->whereIn(DB::raw('UPPER(station)'), $staScope);
+            })
             ->when($teamLimit, fn ($q) => $q->whereRaw('UPPER(team) = ?', [$teamLimit]))
             ->orderBy('start_date')
             ->limit(15)
@@ -168,7 +192,7 @@ class Dashboard extends Component
         $pendingDivMap = $this->resolveRequestDivisionMap($pendingQueue);
 
         $requests = $this->tab === 'requests'
-            ? $this->queryWorkforceRequests(null, $staLimit)->paginate($this->clampedReqPerPage())
+            ? $this->queryWorkforceRequests(null, is_string($staScope) ? $staScope : null)->paginate($this->clampedReqPerPage())
             : $pendingQueue;
 
         $employeeDirectory = $this->showRequestModal
@@ -185,7 +209,7 @@ class Dashboard extends Component
             'date' => $date,
             'rangeFrom' => $rangeFrom,
             'rangeTo' => $rangeTo,
-            'exportStation' => $staLimit ?? '',
+            'exportStation' => is_string($staScope) ? $staScope : '',
             'exportTeam' => $teamLimit ?? '',
             'daily' => $daily,
             'crossSummary' => $crossSummary,
@@ -202,7 +226,7 @@ class Dashboard extends Component
             'canRequest' => $this->canRequestWorkforce(),
             'canApprove' => $this->canApproveWorkforce(),
             'canResolve' => $this->canResolveWorkforce(),
-            'expiryQuickSummary' => $this->fiveDomainExpirySummary($staLimit),
+            'expiryQuickSummary' => $this->fiveDomainExpirySummary($staScope),
             'periodRollup' => $periodRollup,
             'topMonth' => $selectedMonth,
             'topMonthFrom' => $topMonthFrom,
@@ -211,17 +235,51 @@ class Dashboard extends Component
             'topList' => $topList,
             'annualLeaveMap' => $annualLeaveMap,
             'monthlyRollup' => $monthlyRollup,
-            'headcountStats' => $this->personnelHeadcountSummary($staLimit),
+            'headcountStats' => $this->personnelHeadcountSummary($staScope),
         ])->layout('components.layouts.app', ['title' => 'Workforce Dashboard']);
     }
 
-    /** @return array<string, int> */
-    private function personnelHeadcountSummary(?string $stationLimit = null): array
+    /**
+     * Apply a single station string or array of stations onto a query builder.
+     *
+     * @param  string|array<int, string>|null  $stationLimit
+     */
+    private function applyStationLimitToQuery($query, string|array|null $stationLimit, string $columnExpr = 'UPPER(station)'): void
+    {
+        if (is_array($stationLimit)) {
+            $clean = array_values(array_unique(array_filter(array_map(
+                static fn ($v): string => strtoupper(trim((string) $v)),
+                $stationLimit
+            ))));
+            if ($clean === []) {
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+            if (count($clean) === 1) {
+                $query->whereRaw("{$columnExpr} = ?", [$clean[0]]);
+
+                return;
+            }
+            $placeholders = implode(', ', array_fill(0, count($clean), '?'));
+            $query->whereRaw("{$columnExpr} IN ({$placeholders})", $clean);
+
+            return;
+        }
+
+        if (is_string($stationLimit) && trim($stationLimit) !== '') {
+            $query->whereRaw("{$columnExpr} = ?", [strtoupper(trim($stationLimit))]);
+        }
+    }
+
+    /**
+     * @param  string|array<int, string>|null  $stationLimit
+     * @return array<string, int>
+     */
+    private function personnelHeadcountSummary(string|array|null $stationLimit = null): array
     {
         $q = Employee::query();
-        if ($stationLimit) {
-            $q->whereRaw('UPPER(station) = ?', [$stationLimit]);
-        }
+        $this->applyStationLimitToQuery($q, $stationLimit);
         $rows = $q->get(['status', 'resign_date', 'contract_type']);
         $activeRows = $rows->filter(fn (Employee $e): bool => ! $e->isSeparated());
         $resigned = $rows->filter(fn (Employee $e): bool => $e->isResigned())->count();
@@ -240,17 +298,19 @@ class Dashboard extends Component
         ];
     }
 
-    /** @return array<string, int> */
-    private function fiveDomainExpirySummary(?string $stationLimit = null): array
+    /**
+     * @param  string|array<int, string>|null  $stationLimit
+     * @return array<string, int>
+     */
+    private function fiveDomainExpirySummary(string|array|null $stationLimit = null): array
     {
         $cutoff = today()->addMonthsNoOverflow(4)->toDateString();
 
         $cutoffNext = today()->addMonthsNoOverflow(4)->addDay()->toDateString();
+        $hasStationScope = (is_array($stationLimit) || (is_string($stationLimit) && trim($stationLimit) !== ''));
 
         $empQuery = Employee::query()->active();
-        if ($stationLimit) {
-            $empQuery->whereRaw('UPPER(station) = ?', [$stationLimit]);
-        }
+        $this->applyStationLimitToQuery($empQuery, $stationLimit);
         $employees = $empQuery->get(['id', 'nik', 'contract_type', 'contract_end', 'id_card_expiry']);
         $nikSet = [];
         $contractDue = 0;
@@ -286,12 +346,12 @@ class Dashboard extends Component
             ->whereNotNull('due_date')
             ->where('due_date', '<', $cutoffNext)
             ->get(['module', 'due_date', 'data'])
-            ->each(function (RegistryRecord $r) use ($stationLimit, $nikSet, $separatedNiks, &$pasDue, &$asmDue): void {
+            ->each(function (RegistryRecord $r) use ($hasStationScope, $nikSet, $separatedNiks, &$pasDue, &$asmDue): void {
                 $k = strtoupper(trim((string) ($r->data['nik'] ?? '')));
                 if ($k !== '' && isset($separatedNiks[$k])) {
                     return;
                 }
-                if ($stationLimit && ($k === '' || ! isset($nikSet[$k]))) {
+                if ($hasStationScope && ($k === '' || ! isset($nikSet[$k]))) {
                     return;
                 }
                 if ($r->module === 'pas') {
@@ -327,9 +387,7 @@ class Dashboard extends Component
                 });
             }
         }
-        if ($stationLimit) {
-            $trQuery->whereRaw('UPPER(et.station) = ?', [$stationLimit]);
-        }
+        $this->applyStationLimitToQuery($trQuery, $stationLimit, 'UPPER(et.station)');
         $trainingDue = (int) $trQuery->count();
 
         return [

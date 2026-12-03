@@ -24,7 +24,7 @@ class RbacTierService
         return [
             'profile.view' => 'Profile (STA Scoped)',
             'kpi.view' => 'KPI Dashboard, KPI Scorecard & Monthly Report',
-            'menu.aircraft_history' => 'Aircraft & Station History (Cabin + Exterior)',
+            'menu.aircraft_history' => 'Aircraft History',
             'hr.view' => 'Employee Database / HR Profiles (STA Scoped)',
             'attendance.view' => 'Attendance & Discipline (View Only)',
             'menu.production' => 'Production Logs — WO, DMI, NSRDI, Daily Report (View Only)',

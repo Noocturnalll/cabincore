@@ -570,7 +570,7 @@ class RosterManpowerService
         $activeEmployees = Employee::query()
             ->where('status', '!=', 'Resign')
             ->tap(fn ($q) => $this->applyStationFilter($q, $station))
-            ->get(['id', 'nik', 'name', 'station', 'supervisor_name', 'department', 'job_title', 'position_id', 'division_id']);
+            ->get(['id', 'nik', 'name', 'station', 'supervisor_name', 'directorate', 'job_title', 'position_id', 'division_id']);
 
         $attRecords = AttendanceRecord::query()
             ->where(fn ($q) => $this->applySingleDate($q, 'work_date', $d))
@@ -807,7 +807,7 @@ class RosterManpowerService
             }
             $processedEmps[$empKey] = true;
             $sta = strtoupper(trim((string) ($emp->station ?: 'CGK')));
-            $tm = strtoupper(trim((string) ($emp->department ?: ($profileMap[$empKey]['team'] ?? 'OTHER'))));
+            $tm = strtoupper(trim((string) ($profileMap[$empKey]['division'] ?? ($emp->directorate ?: 'OTHER'))));
             $spv = $emp->supervisor_name ?: ($profileMap[$empKey]['supervisor'] ?? 'TANPA ATASAN');
 
             // Determine non-rostered status for this date from requests / attendance
@@ -991,7 +991,7 @@ class RosterManpowerService
                 $hayName = strtoupper((string) $emp->name);
                 $hayPos = strtoupper((string) ($emp->job_title ?: ($profileMap[$empKey]['position'] ?? '')));
                 $hayDiv = strtoupper((string) ($profileMap[$empKey]['division'] ?? ''));
-                $hayTeam = strtoupper((string) ($emp->department ?: ''));
+                $hayTeam = strtoupper((string) ($profileMap[$empKey]['division'] ?? ($emp->directorate ?: '')));
                 $haySpv = strtoupper((string) $spv);
                 if (
                     ! str_contains($empKey, $needle)
@@ -1014,7 +1014,7 @@ class RosterManpowerService
                 'division' => $profileMap[$empKey]['division'] ?? '-',
                 'position' => $emp->job_title ?: ($profileMap[$empKey]['position'] ?? '-'),
                 'station' => $sta,
-                'team' => $emp->department ?: ($profileMap[$empKey]['team'] ?? '-'),
+                'team' => $profileMap[$empKey]['division'] ?? ($emp->directorate ?: '-'),
                 'supervisor' => $spv,
                 'shift_code' => $shiftCode,
                 'shift' => $shift,
@@ -1626,7 +1626,7 @@ class RosterManpowerService
         // 1. job_crew (authoritative parsed crew pivot for wo_log, dmi_log, cml_log, nsrdi_log, aircraft_cleaning)
         $crewBase = DB::table('job_crew as jc')
             ->where(fn ($q) => $this->applyDateRange($q, 'jc.work_date', $fromNorm, $toNorm))
-            ->when($staNorm !== '', fn ($q) => $q->whereRaw('UPPER(jc.station) = ?', [$staNorm]));
+            ->tap(fn ($q) => $this->applyStationFilter($q, $station, 'UPPER(jc.station)'));
 
         $nsrdiCategories = [];
         $nsrdiIds = (clone $crewBase)->where('jc.jobable_type', 'nsrdi_log')->distinct()->pluck('jc.jobable_id')->all();
@@ -1716,14 +1716,26 @@ class RosterManpowerService
         unset($nsrdiCategories, $cleaningTypes);
 
         // 2. leader_report_rows (stream descending by id so first seen per doc_type|doc_no|work_date is latest without buffering rows in RAM)
+        $leaderStaList = $this->normalizeStationFilter($station);
         $leaderQuery = DB::table('leader_report_rows')
             ->where(fn ($q) => $this->applyDateRange($q, 'work_date', $fromNorm, $toNorm))
             ->whereNotNull('crew')
             ->where('crew', '!=', '')
-            ->when($staNorm !== '', function ($q) use ($staNorm): void {
-                $q->where(function ($sub) use ($staNorm): void {
-                    $sub->whereRaw('UPPER(station) = ?', [$staNorm])
-                        ->orWhereRaw('UPPER(plan_station) = ?', [$staNorm]);
+            ->when($leaderStaList !== null, function ($q) use ($leaderStaList): void {
+                if ($leaderStaList === []) {
+                    $q->whereRaw('1 = 0');
+
+                    return;
+                }
+                $q->where(function ($sub) use ($leaderStaList): void {
+                    if (count($leaderStaList) === 1) {
+                        $sub->whereRaw('UPPER(station) = ?', [$leaderStaList[0]])
+                            ->orWhereRaw('UPPER(plan_station) = ?', [$leaderStaList[0]]);
+                    } else {
+                        $placeholders = implode(', ', array_fill(0, count($leaderStaList), '?'));
+                        $sub->whereRaw("UPPER(station) IN ({$placeholders})", $leaderStaList)
+                            ->orWhereRaw("UPPER(plan_station) IN ({$placeholders})", $leaderStaList);
+                    }
                 });
             })
             ->select(['id', 'sheet', 'doc_type', 'doc_no', 'aircraft_registration', 'station', 'plan_station', 'description', 'work_date', 'man_hour', 'target_table', 'target_id', 'category', 'crew'])
@@ -1807,7 +1819,7 @@ class RosterManpowerService
             ->where(fn ($q) => $this->applyDateRange($q, 'date', $fromNorm, $toNorm))
             ->whereNotNull('mp_ids')
             ->where('mp_ids', '!=', '')
-            ->when($staNorm !== '', fn ($q) => $q->whereRaw('UPPER(station) = ?', [$staNorm]))
+            ->tap(fn ($q) => $this->applyStationFilter($q, $station))
             ->select(['id', 'date', 'station', 'type', 'ref_no', 'aircraft_registration', 'mp_ids', 'man_hour']);
 
         foreach ($acQuery->cursor() as $ac) {
@@ -2719,12 +2731,12 @@ class RosterManpowerService
     public function attendanceAndRosterPeriodRollup(
         string $from,
         string $to,
-        ?string $station = null,
+        string|array|null $station = null,
         ?string $team = null
     ): array {
-        $sta = $station !== null && $station !== '' ? strtoupper(trim($station)) : null;
+        $staKey = $this->stationCacheKey($station);
         $tm = $team !== null && $team !== '' ? strtoupper(trim($team)) : null;
-        $rollupKey = Carbon::parse($from)->toDateString().'|'.Carbon::parse($to)->toDateString().'|'.($sta ?? '').'|'.($tm ?? '');
+        $rollupKey = Carbon::parse($from)->toDateString().'|'.Carbon::parse($to)->toDateString().'|'.$staKey.'|'.($tm ?? '');
         if (isset($this->rollupCache[$rollupKey])) {
             return $this->rollupCache[$rollupKey];
         }
@@ -2733,17 +2745,17 @@ class RosterManpowerService
 
         $rosterRows = DB::table('roster_entries')
             ->where(fn ($q) => $this->applyDateRange($q, 'work_date', $from, $to))
-            ->when($sta, fn ($q) => $q->whereRaw('UPPER(station) = ?', [$sta]))
+            ->tap(fn ($q) => $this->applyStationFilter($q, $station))
             ->when($tm, fn ($q) => $q->whereRaw('UPPER(team) = ?', [$tm]))
             ->get(['work_date', 'station', 'employee_id', 'employee_name', 'team', 'shift_code', 'shift']);
 
-        $linkage = $this->collectDailyReportLinkage($from, $to, $rosterRows, $sta, includeDocs: false);
-        $alerts = $this->unrecordedRosterAlerts($from, $to, $sta, $tm, linkage: $linkage, capAtToday: false);
+        $linkage = $this->collectDailyReportLinkage($from, $to, $rosterRows, $station, includeDocs: false);
+        $alerts = $this->unrecordedRosterAlerts($from, $to, $station, $tm, linkage: $linkage, capAtToday: false);
 
         $discrepancyByKey = [];
         foreach (RosterDiscrepancy::query()
             ->where(fn ($q) => $this->applyDateRange($q, 'work_date', $from, $to))
-            ->when($sta, fn ($q) => $q->whereRaw('UPPER(station) = ?', [$sta]))
+            ->tap(fn ($q) => $this->applyStationFilter($q, $station))
             ->when($tm, fn ($q) => $q->whereRaw('UPPER(team) = ?', [$tm]))
             ->get() as $disc) {
             $discrepancyByKey[$disc->work_date->toDateString().'|'.strtoupper(trim((string) $disc->employee_nik))] = $disc;
@@ -2757,7 +2769,7 @@ class RosterManpowerService
         $attByKey = [];
         foreach (DB::table('attendance_records')
             ->where(fn ($q) => $this->applyDateRange($q, 'work_date', $from, $to))
-            ->when($sta, fn ($q) => $q->whereRaw('UPPER(station) = ?', [$sta]))
+            ->tap(fn ($q) => $this->applyStationFilter($q, $station))
             ->get(['work_date', 'station', 'employee_nik', 'employee_name', 'status_code', 'status_group', 'late_minutes']) as $att) {
             $ds = substr((string) $att->work_date, 0, 10);
             $nik = strtoupper(trim((string) $att->employee_nik));

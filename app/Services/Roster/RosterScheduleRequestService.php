@@ -87,7 +87,7 @@ class RosterScheduleRequestService
             ->active()
             ->when($staList !== null, fn ($q) => $q->whereIn(DB::raw('UPPER(station)'), $staList))
             ->orderBy('name')
-            ->get(['id', 'nik', 'name', 'division_id', 'station', 'department', 'job_title'])
+            ->get(['id', 'nik', 'name', 'division_id', 'station', 'directorate', 'job_title'])
             ->each(function (Employee $emp) use (&$map): void {
                 $nik = strtoupper(trim((string) $emp->nik));
                 if ($nik === '') {
@@ -99,7 +99,7 @@ class RosterScheduleRequestService
                     'name' => $emp->name ?: $nik,
                     'division' => $emp->division?->name,
                     'station' => strtoupper(trim((string) ($emp->station ?: 'CGK'))),
-                    'team' => $emp->department ? strtoupper(trim((string) $emp->department)) : null,
+                    'team' => $emp->directorate ? strtoupper(trim((string) $emp->directorate)) : null,
                     'position' => $emp->job_title,
                 ];
             });

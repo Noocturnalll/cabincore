@@ -156,10 +156,12 @@ class AiecReportImporter
     {
         $target = trim((string) ($targetSheet ?? 'ALL'));
         if ($target === '' || strtoupper($target) === 'ALL') {
-            return array_values(array_filter(
+            $filtered = array_values(array_filter(
                 $availableSheets,
                 static fn (string $name): bool => ! in_array(strtoupper(trim($name)), self::SKIP_NON_JOB_SHEETS, true)
             ));
+
+            return $filtered !== [] ? $filtered : $availableSheets;
         }
 
         $upperTarget = strtoupper($target);
@@ -211,6 +213,8 @@ class AiecReportImporter
             $hasDate = in_array('DATE', $names, true) || in_array('TANGGAL', $names, true);
             $hasReg = in_array('A/C REG', $names, true)
                 || in_array('AC REG', $names, true)
+                || in_array('REG A/C', $names, true)
+                || in_array('REG AC', $names, true)
                 || in_array('AIRCRAFT_REGISTRATION', $names, true)
                 || in_array('REGISTRATION', $names, true)
                 || in_array('REG', $names, true);
@@ -235,7 +239,7 @@ class AiecReportImporter
         }
 
         $colDate = $this->firstCol($ix, ['DATE', 'TANGGAL']);
-        $colReg = $this->firstCol($ix, ['A/C REG', 'AC REG', 'AIRCRAFT_REGISTRATION', 'REGISTRATION', 'REG']);
+        $colReg = $this->firstCol($ix, ['A/C REG', 'AC REG', 'REG A/C', 'REG AC', 'AIRCRAFT_REGISTRATION', 'REGISTRATION', 'REG']);
         $colAction = $this->firstCol($ix, ['ACTION TAKEN / REASON', 'ACTION TAKEN / TYPE', 'ACTION TAKEN', 'TYPE', 'JENIS', 'TASK']);
         if ($colDate === null || $colReg === null || $colAction === null) {
             return [];
@@ -251,8 +255,8 @@ class AiecReportImporter
         $colNoDoc = $this->firstCol($ix, ['NO. DOC', 'NO DOC', 'NO.DOC', 'REF NO', 'FLIGHT NO', 'WO']);
         $colStart = $this->firstCol($ix, ['START PERFORM', 'START', 'MULAI']);
         $colFinish = $this->firstCol($ix, ['FINISH PERFORM', 'FINISH', 'SELESAI']);
-        $colTotalMp = $this->firstCol($ix, ['TOTAL MP', 'TOTAL', 'MAN POWER', 'MP']);
-        $colActualMhrs = $this->firstCol($ix, ['ACTUAL MHRS', 'MH', 'MAN HOUR', 'MAN HOURS', 'MHRS', 'INDIVIDUAL MHRS']);
+        $colTotalMp = $this->firstCol($ix, ['ACTUAL MP', 'TOTAL MP', 'TOTAL', 'MAN POWER', 'MP']);
+        $colActualMhrs = $this->firstCol($ix, ['ACTUAL MH', 'ACTUAL MHRS', 'MH', 'MAN HOUR', 'MAN HOURS', 'MHRS', 'INDIVIDUAL MHRS']);
         $colMpIds = $this->firstCol($ix, ['MP IDS', 'MP_IDS', 'MP ID', 'ID MP', 'CREW']);
 
         $data = $ws->rangeToArray('A'.($header['row'] + 1).":{$maxCol}{$last}", null, false, false, false);
@@ -266,7 +270,8 @@ class AiecReportImporter
             }
 
             $action = strtoupper(trim((string) preg_replace('/\s+/', ' ', (string) ($row[$colAction] ?? ''))));
-            $type = $this->resolveCleaningType($action);
+            $rawTaskType = $colTaskType !== null ? strtoupper(trim((string) ($row[$colTaskType] ?? ''))) : '';
+            $type = $this->resolveCleaningType($action, $rawTaskType);
             if ($type === null) {
                 $stats['skipped'][$action ?: '(kosong)'] = ($stats['skipped'][$action ?: '(kosong)'] ?? 0) + 1;
 
@@ -319,7 +324,12 @@ class AiecReportImporter
                 $manHour = round($explicitMh, 2);
             }
 
-            $status = strtoupper(trim((string) ($colStatus !== null ? ($row[$colStatus] ?? 'CLOSED') : 'CLOSED')));
+            $rawStatus = strtoupper(trim((string) ($colStatus !== null ? ($row[$colStatus] ?? 'CLOSED') : 'CLOSED')));
+            $status = match ($rawStatus) {
+                'CLOSE', 'CLOSED', 'DONE', 'COMPLETED', 'SELESAI' => 'CLOSED',
+                'OPEN', 'PENDING', 'HOLD' => 'OPEN',
+                default => $rawStatus !== '' ? $rawStatus : 'CLOSED',
+            };
             $rawOperator = $colOperator !== null ? trim((string) ($row[$colOperator] ?? '')) : '';
             if ($rawOperator === '' || str_starts_with($rawOperator, '=') || str_starts_with($rawOperator, '#')) {
                 $rawOperator = (string) ($aocs->resolve($reg)?->name ?? $aircraftTypes->get($reg)?->maskapai ?? '');
@@ -333,7 +343,6 @@ class AiecReportImporter
             $rawShift = $colShift !== null ? trim((string) ($row[$colShift] ?? '')) : '';
             $rawStation = $colSta !== null ? strtoupper(trim((string) ($row[$colSta] ?? ''))) : '';
             $rawAcStatus = $colAcStatus !== null ? strtoupper(trim((string) ($row[$colAcStatus] ?? ''))) : '';
-            $rawTaskType = $colTaskType !== null ? strtoupper(trim((string) ($row[$colTaskType] ?? ''))) : '';
             $rawNoDoc = $colNoDoc !== null ? mb_substr(trim((string) ($row[$colNoDoc] ?? '')), 0, 40) : '';
 
             $out[] = [
@@ -378,10 +387,36 @@ class AiecReportImporter
         return null;
     }
 
-    private function resolveCleaningType(string $action): ?string
+    private function resolveCleaningType(string $action, string $taskType = ''): ?string
     {
         if (isset(self::TYPES[$action])) {
             return self::TYPES[$action];
+        }
+
+        if ($taskType !== '' && isset(self::TYPES[$taskType])) {
+            return self::TYPES[$taskType];
+        }
+
+        $haystack = trim($action.' '.$taskType);
+        if ($haystack === '') {
+            return null;
+        }
+
+        $patterns = [
+            '/\bDCI\b|DEEP\s+CLEANING\s+INTERIOR/i' => 'DCI',
+            '/\bDCE\b|DEEP\s+CLEANING\s+EXTERIOR/i' => 'DCE',
+            '/\bGCI\b|GENERAL\s+(?:CLEANING\s+)?INTERIOR|\bGC\s+INTERIOR\b/i' => 'GCI',
+            '/\bGCE\b|GENERAL\s+(?:CLEANING\s+)?EXTERIOR|\bGC\s+EXTERIOR\b/i' => 'GCE',
+            '/\bDBI\b|DAILY\s+BEAUTIFICATION/i' => 'DBI',
+            '/\bLGT\b|LAVATORY\s+GALLEY\s+TREATMENT/i' => 'LGT',
+            '/\bTRANSIT\b/i' => 'Transit',
+            '/\bGENERAL\s+CLEANING\b|\bGENERAL\b/i' => 'General',
+        ];
+
+        foreach ($patterns as $regex => $mapped) {
+            if (preg_match($regex, $haystack) === 1) {
+                return $mapped;
+            }
         }
 
         return null;

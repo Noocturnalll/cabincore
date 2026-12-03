@@ -308,7 +308,7 @@ class WorkforceModulesTest extends TestCase
             $this->actingAs($fx['nobody'])->get($uri)->assertForbidden();
         }
 
-        $this->actingAs($fx['manager'])->get('/dashboard')
+        $this->actingAs($fx['manager'])->get('/overview')
             ->assertOk()
             ->assertSee('Workforce, Roster &amp; Alerts', false);
 
@@ -373,5 +373,26 @@ class WorkforceModulesTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertSoftDeleted('registry_records', ['id' => $recId]);
+    }
+
+    public function test_workforce_dashboard_handles_empty_dates_korhub_scope_and_valid_employee_columns(): void
+    {
+        $fx = $this->seedWorkforceFixture();
+        $this->seed(\Database\Seeders\CbmStationSeeder::class);
+
+        $korhubUser = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+            'station' => 'CGK',
+        ]);
+        $korhubUser->assignRole(RoleHelper::KORHUB_1);
+
+        Livewire::actingAs($korhubUser)
+            ->test(WorkforceDashboard::class)
+            ->set('topMonth', '')
+            ->set('activeDate', '')
+            ->assertHasNoErrors()
+            ->assertSee('Workforce Dashboard')
+            ->assertSee('Total Roster');
     }
 }

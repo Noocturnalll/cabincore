@@ -281,15 +281,18 @@
     {{-- ===================================================================== --}}
     @if($activeDivision === 'cbm')
         {{-- Import Excel CBM --}}
-        <div class="mod-card mod-card-accent-blue" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;">
+        <div class="mod-card mod-card-accent-blue" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;" x-data="{ uploadError: '' }" x-on:livewire-upload-start="uploadError = ''" x-on:livewire-upload-error="uploadError = 'Gagal mengunggah file ke server. Periksa ukuran file atau koneksi lalu coba lagi.'">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
                 <div>
-                    <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; CBM (WO, DMI, NSRDI, CML, DBI)</div>
+                    <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; CBM &middot; WO, DMI, NSRDI, CML, DBI</div>
                     <div style="font-size:.76rem;color:var(--cbm-text-muted);margin-top:.2rem;">
-                        Header CBM: <code>DATE / PLAN_DATE</code>, <code>AC_REG</code>, <code>WO / DMI_NO / NSRDI / NO_DOC</code>, <code>PLAN_STA / ACT_STA / STA</code>, <code>DESCRIPTION</code>, <code>STATUS</code>.
+                        Header Standar STA: <code>DATE</code>, <code>REG A/C</code>, <code>STA</code>, <code>DOC TYPE</code>, <code>STATUS</code>, <code>NO. DOC</code>, <code>ACTION TAKEN / REASON</code>, <code>MP 1&ndash;MP 5</code>, <code>ACTUAL MH</code>.
                     </div>
                 </div>
                 <form wire:submit="importCbmExcel" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
+                    <button type="button" wire:click="downloadCbmTemplate" class="mod-btn-outline" style="font-size:.78rem;padding:.42rem .8rem;">
+                        Download Template CBM
+                    </button>
                     <input type="file" wire:model="cbmImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
                     <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importCbmExcel,cbmImportFile">
                         <span wire:loading.remove wire:target="importCbmExcel,cbmImportFile">Import Excel CBM</span>
@@ -299,6 +302,10 @@
                 </form>
             </div>
             <div wire:loading wire:target="cbmImportFile" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;">Sedang mengupload file Excel CBM ke server...</div>
+            @if($cbmImportFile && method_exists($cbmImportFile, 'getClientOriginalName'))
+                <div style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;">File siap diimport: {{ $cbmImportFile->getClientOriginalName() }}</div>
+            @endif
+            <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.74rem;margin-top:.4rem;display:none;"></div>
             @error('cbmImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
         </div>
 
@@ -497,7 +504,7 @@
     {{-- ===================================================================== --}}
     @if($activeDivision === 'painting')
         {{-- Import Excel Painting --}}
-        <div class="mod-card mod-card-accent-purple" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;">
+        <div class="mod-card mod-card-accent-purple" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;" x-data="{ uploadError: '' }" x-on:livewire-upload-start="uploadError = ''" x-on:livewire-upload-error="uploadError = 'Gagal mengunggah file ke server. Periksa ukuran file atau koneksi lalu coba lagi.'">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
                 <div>
                     <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; Report of Aircraft Painting</div>
@@ -506,6 +513,9 @@
                     </div>
                 </div>
                 <form wire:submit="importPaintingExcel" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
+                    <button type="button" wire:click="downloadPaintingTemplate" class="mod-btn-outline" style="font-size:.78rem;padding:.42rem .8rem;">
+                        Download Template Painting
+                    </button>
                     <input type="file" wire:model="paintingImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
                     <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importPaintingExcel,paintingImportFile">
                         <span wire:loading.remove wire:target="importPaintingExcel,paintingImportFile">Import Excel Painting</span>
@@ -515,6 +525,10 @@
                 </form>
             </div>
             <div wire:loading wire:target="paintingImportFile" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;">Sedang mengupload file Excel Painting ke server...</div>
+            @if($paintingImportFile && method_exists($paintingImportFile, 'getClientOriginalName'))
+                <div style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;">File siap diimport: {{ $paintingImportFile->getClientOriginalName() }}</div>
+            @endif
+            <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.74rem;margin-top:.4rem;display:none;"></div>
             @error('paintingImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
         </div>
 
@@ -737,11 +751,16 @@
     @if($activeDivision === 'aiec')
         {{-- Import Excel AIEC (dipusatkan dari Daily Report AIEC ke Reporting) --}}
         <div class="mod-card mod-card-accent-green" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;">
-            <div style="margin-bottom:.85rem;">
-                <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; AIEC Report 2026</div>
-                <div style="font-size:.76rem;color:var(--cbm-text-muted);margin-top:.2rem;">
-                    Header AIEC: <code>DATE</code>, <code>A/C REG</code>, <code>A/C TYPE</code>, <code>OPERATOR</code>, <code>STA</code>, <code>SHIFT</code>, <code>ACTION TAKEN / TYPE</code>, <code>A/C STATUS</code>, <code>TASK TYPE</code>, <code>NO. DOC</code>, <code>STATUS</code>, <code>TOTAL MP</code>, <code>ACTUAL MHRS</code>.
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;margin-bottom:.85rem;">
+                <div>
+                    <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; AIEC Report 2026</div>
+                    <div style="font-size:.76rem;color:var(--cbm-text-muted);margin-top:.2rem;">
+                        Header Standar STA: <code>DATE</code>, <code>REG A/C</code>, <code>STA</code>, <code>DOC TYPE</code>, <code>STATUS</code>, <code>NO. DOC</code>, <code>ACTION TAKEN / REASON</code>, <code>MP 1&ndash;MP 5</code>, <code>ACTUAL MH</code>.
+                    </div>
                 </div>
+                <button type="button" wire:click="downloadAiecTemplate" class="mod-btn-outline" style="font-size:.78rem;padding:.42rem .8rem;">
+                    Download Template AIEC
+                </button>
             </div>
 
             <form wire:submit="importAiecExcel" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.85rem;align-items:end;">
@@ -760,10 +779,14 @@
                     </select>
                 </div>
 
-                <div>
+                <div x-data="{ uploadError: '' }" x-on:livewire-upload-start="uploadError = ''" x-on:livewire-upload-error="uploadError = 'Gagal mengunggah file ke server. Periksa ukuran file atau koneksi lalu coba lagi.'">
                     <label style="display:block;font-size:.75rem;font-weight:700;margin-bottom:.3rem;">File Excel / CSV AIEC *</label>
                     <input type="file" wire:model="aiecImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="width:100%;font-size:.8rem;padding:.38rem .55rem;" />
                     <div wire:loading wire:target="aiecImportFile" style="color:var(--cbm-blue,#355BF5);font-size:.74rem;font-weight:700;margin-top:.25rem;">Sedang mengupload file Excel AIEC ke server...</div>
+                    @if($aiecImportFile && method_exists($aiecImportFile, 'getClientOriginalName'))
+                        <div style="color:var(--cbm-status-success,#10b981);font-size:.74rem;font-weight:700;margin-top:.25rem;">File siap diimport: {{ $aiecImportFile->getClientOriginalName() }}</div>
+                    @endif
+                    <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.74rem;margin-top:.25rem;display:none;"></div>
                     @error('aiecImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                 </div>
 

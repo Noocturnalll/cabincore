@@ -44,7 +44,8 @@
                     <tr>
                         <th>PENGGUNA</th>
                         <th>JABATAN &amp; DIVISI</th>
-                        <th>STATION</th>
+                        <th>STATION &amp; KORHUB</th>
+                        <th>ATASAN LANGSUNG</th>
                         <th>ROLE</th>
                         <th>STATUS</th>
                         <th style="text-align:right;">ACTION</th>
@@ -68,7 +69,18 @@
                                 <div>{{ $user->position->name ?? '-' }}</div>
                                 <div class="mod-aircraft-sub">{{ $user->division->name ?? '-' }}</div>
                             </td>
-                            <td style="font-weight:700;">{{ $user->station ?: 'All' }}</td>
+                            <td>
+                                <div style="font-weight:700;">{{ $user->station ?: 'All' }}</div>
+                                @if($user->korhub)
+                                    <div class="mod-aircraft-sub">{{ $user->korhub }}</div>
+                                @endif
+                            </td>
+                            <td>
+                                <div>{{ $user->supervisor->name ?? '-' }}</div>
+                                @if($user->supervisor)
+                                    <div class="mod-aircraft-sub">{{ $user->supervisor->nik }}</div>
+                                @endif
+                            </td>
                             <td>
                                 <div style="display:flex;flex-wrap:wrap;gap:.3rem;">
                                     @forelse($user->roles as $role)
@@ -99,7 +111,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6">
+                        <tr><td colspan="7">
                             <div class="mod-empty">
                                 <div class="mod-empty-title">{{ ($search || $roleFilter || $statusFilter) ? 'Tidak ada pengguna yang cocok' : 'Belum ada pengguna' }}</div>
                                 <div class="mod-empty-sub">{{ ($search || $roleFilter || $statusFilter) ? 'Ubah kata kunci atau reset filter.' : 'Klik "Tambah Pengguna" untuk mulai.' }}</div>
@@ -154,7 +166,7 @@
             <div class="cbm-form-group">
                 <label class="cbm-form-label" for="u-sta">Station / Bandara</label>
                 <div class="cbm-select-wrap">
-                    <select id="u-sta" wire:model="station" class="cbm-form-select">
+                    <select id="u-sta" wire:model.live="station" class="cbm-form-select">
                         <option value="">All stations</option>
                         @foreach($stations as $s)
                             @php
@@ -169,12 +181,41 @@
                 @if($stations->isEmpty())
                     <span class="mod-hint-inline">
                         Belum ada data station aktif. Tambahkan terlebih dahulu di
-                        <a href="{{ route('master.cbm-stations') }}" wire:navigate style="color:var(--cbm-blue);text-decoration:underline;">Master STA (CBM Station &amp; Korhub)</a>.
+                        <a href="{{ route('master.cbm-stations') }}" wire:navigate style="color:var(--cbm-blue);text-decoration:underline;">Master STA CBM Station &amp; Korhub</a>.
                     </span>
                 @else
-                    <span class="mod-hint-inline">Daftar station diambil dari Master STA (CBM Station &amp; Korhub). Station membatasi data yang terlihat oleh pengguna di dashboard dan modul.</span>
+                    <span class="mod-hint-inline">Daftar station diambil dari Master STA CBM Station &amp; Korhub.</span>
                 @endif
                 @error('station') <span class="mod-field-error">{{ $message }}</span> @enderror
+            </div>
+            <div class="cbm-form-group">
+                <label class="cbm-form-label" for="u-korhub">Wilayah Korhub</label>
+                <div class="cbm-select-wrap">
+                    <select id="u-korhub" wire:model="korhub" class="cbm-form-select">
+                        <option value="">-- Sesuai role atau semua wilayah --</option>
+                        @foreach($korhubOptions as $kh)
+                            <option value="{{ $kh }}">{{ $kh }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <span class="mod-hint-inline">Menentukan wilayah STA untuk PIC dan Leader.</span>
+                @error('korhub') <span class="mod-field-error">{{ $message }}</span> @enderror
+            </div>
+            <div class="cbm-form-group" style="grid-column:1/-1;">
+                <label class="cbm-form-label" for="u-supervisor">Atasan Langsung</label>
+                <div class="cbm-select-wrap">
+                    <select id="u-supervisor" wire:model.live="supervisor_id" class="cbm-form-select">
+                        <option value="">-- Tanpa atasan langsung --</option>
+                        @foreach($supervisorOptions as $sup)
+                            @php
+                                $supRoles = $sup->roles->pluck('name')->implode(', ');
+                            @endphp
+                            <option value="{{ $sup->id }}">{{ $sup->name }} &middot; {{ $sup->nik }}{{ $supRoles !== '' ? ' &middot; '.$supRoles : '' }}{{ $sup->korhub ? ' &middot; '.$sup->korhub : '' }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <span class="mod-hint-inline">Leader diarahkan ke PIC divisinya, sedangkan PIC diarahkan ke Korhub wilayah.</span>
+                @error('supervisor_id') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
             <div class="cbm-form-group" style="grid-column:1/-1;">
                 <label class="cbm-form-label">Role / Hak Akses * <span style="font-weight:500;color:var(--cbm-text-muted);font-size:.75rem;">(Bisa pilih lebih dari 1 untuk Dual Role, mis. KORHUB + PIC CBM Development &amp; General)</span></label>

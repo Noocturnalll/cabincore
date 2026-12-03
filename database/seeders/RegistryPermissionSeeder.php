@@ -36,13 +36,13 @@ class RegistryPermissionSeeder extends Seeder
 {
     /** menu permission => roles that get it (Super Admin always gets everything through Gate::before and below) */
     private const MENUS = [
-        'menu.production' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::ADMIN_CGK, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::COD_DESK, RoleHelper::KORHUB_1, RoleHelper::KORHUB_2, RoleHelper::KORHUB_3, RoleHelper::KORHUB_4, RoleHelper::KORHUB_5, RoleHelper::KORHUB_6, RoleHelper::KORHUB_7],
+        'menu.production' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::ADMIN_CGK, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::COD_DESK, RoleHelper::KORHUB_1, RoleHelper::KORHUB_2, RoleHelper::KORHUB_3, RoleHelper::KORHUB_4, RoleHelper::KORHUB_5, RoleHelper::KORHUB_6, RoleHelper::KORHUB_7, RoleHelper::LEADER_CBM],
         'menu.painting' => [RoleHelper::PIC_PAINTING, RoleHelper::KORHUB_PAINTING],
-        'menu.cleaning' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::ADMIN_CGK, RoleHelper::PIC_AIEC, RoleHelper::ADMIN_AIEC, RoleHelper::KORHUB_1, RoleHelper::KORHUB_2, RoleHelper::KORHUB_3, RoleHelper::KORHUB_4, RoleHelper::KORHUB_5, RoleHelper::KORHUB_6, RoleHelper::KORHUB_7],
+        'menu.cleaning' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::ADMIN_CGK, RoleHelper::PIC_AIEC, RoleHelper::ADMIN_AIEC, RoleHelper::KORHUB_1, RoleHelper::KORHUB_2, RoleHelper::KORHUB_3, RoleHelper::KORHUB_4, RoleHelper::KORHUB_5, RoleHelper::KORHUB_6, RoleHelper::KORHUB_7, RoleHelper::LEADER_AIEC],
         'menu.nsrdi' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::ADMIN_CGK, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::COD_DESK, RoleHelper::PIC_PAINTING, ...RoleHelper::KORHUB_ROLES],
         'menu.ict' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::ADMIN_CGK, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::COD_DESK, RoleHelper::ADMIN_ICT, RoleHelper::KORHUB_1, RoleHelper::KORHUB_2, RoleHelper::KORHUB_3, RoleHelper::KORHUB_4, RoleHelper::KORHUB_5, RoleHelper::KORHUB_6, RoleHelper::KORHUB_7],
         'menu.capacity' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT, RoleHelper::ADMIN_CGK, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::COD_DESK, RoleHelper::PIC_AIEC, RoleHelper::DEPUTY, RoleHelper::KORHUB_1, RoleHelper::KORHUB_2, RoleHelper::KORHUB_3, RoleHelper::KORHUB_4, RoleHelper::KORHUB_5, RoleHelper::KORHUB_6, RoleHelper::KORHUB_7],
-        'menu.inventory' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT, RoleHelper::ADMIN_CGK, ...RoleHelper::COD_DESK, ...RoleHelper::ALL_PIC, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::KORHUB_ROLES],
+        'menu.inventory' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT, RoleHelper::ADMIN_CGK, ...RoleHelper::COD_DESK, ...RoleHelper::ALL_PIC, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::KORHUB_ROLES, ...RoleHelper::LEADER_ROLES],
         'menu.analytics' => [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT, RoleHelper::ADMIN_CGK, ...RoleHelper::COD_DESK, ...RoleHelper::ALL_PIC, ...RoleHelper::CBM_PIC_ROLES, RoleHelper::DEPUTY, RoleHelper::ADMIN_HC, ...RoleHelper::KORHUB_ROLES],
     ];
 
@@ -150,6 +150,10 @@ class RegistryPermissionSeeder extends Seeder
             'lgt.view', 'lgt.manage', 'kpi.view', 'workforce.request',
         ], self::IMS_REQUESTER);
 
+        // Station Leaders get least-privilege permissions scoped strictly to their assigned STA & division
+        $grants[RoleHelper::LEADER_CBM] = array_merge(['profile.view', 'compliance.view', 'compliance.upload', 'leader.import'], self::IMS_REQUESTER);
+        $grants[RoleHelper::LEADER_AIEC] = array_merge(['profile.view', 'compliance.view', 'compliance.upload'], self::IMS_REQUESTER);
+
         foreach ($grants as $role => $perms) {
             $r = Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
             $r->givePermissionTo($perms);
@@ -231,7 +235,7 @@ class RegistryPermissionSeeder extends Seeder
             }
             $oldRole->delete();
         }
-        foreach (array_unique([...RoleHelper::ALL_PIC, ...RoleHelper::CBM_PIC_ROLES]) as $name) {
+        foreach (array_unique([...RoleHelper::ALL_PIC, ...RoleHelper::CBM_PIC_ROLES, ...RoleHelper::LEADER_ROLES]) as $name) {
             Role::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
         }
     }

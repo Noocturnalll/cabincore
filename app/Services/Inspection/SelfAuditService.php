@@ -2,11 +2,15 @@
 
 namespace App\Services\Inspection;
 
+use App\Helpers\RoleHelper;
+use App\Models\CbmStation;
 use App\Models\IctFinding;
 use App\Models\InspectionChecklistItem;
 use App\Models\SelfAudit;
 use App\Models\SelfAuditDefect;
 use App\Models\SelfAuditItem;
+use App\Models\User;
+use App\Notifications\SystemNotification;
 use App\Services\Acsc\AcscInspectionService;
 use App\Services\Ict\IctFindingMatcher;
 use App\Services\Ict\QaaOverlapService;
@@ -453,7 +457,7 @@ class SelfAuditService
      */
     public function storeRoomAudit(array $headerData, array $findings = []): SelfAudit
     {
-        return DB::transaction(function () use ($headerData, $findings) {
+        $saved = DB::transaction(function () use ($headerData, $findings) {
             $planDate = $headerData['plan_date'] ?? now()->toDateString();
             $scheduleType = $headerData['schedule_type'] ?? 'CBM';
             $station = strtoupper(trim((string) ($headerData['station'] ?? 'CGK')));
@@ -541,6 +545,139 @@ class SelfAuditService
 
             return $audit->fresh(['items', 'defects.ictFinding']);
         });
+
+        $this->notifyRoomAuditSuperiors($saved);
+
+        return $saved;
+    }
+
+    /**
+     * Notify direct supervisors, Korhub division PICs, and Korhub leads when a Room Self Audit is saved.
+     */
+    protected function notifyRoomAuditSuperiors(SelfAudit $audit): void
+    {
+        $authUser = auth()->user();
+        $actor = $authUser instanceof User
+            ? $authUser
+            : ($audit->created_by ? User::find($audit->created_by) : null);
+
+        $station = strtoupper(trim((string) ($audit->station ?? '')));
+        $korhub = $station !== '' ? CbmStation::korhubForStation($station) : null;
+        $division = strtoupper(trim((string) ($audit->schedule_type ?? 'CBM')));
+
+        $isUserActive = static function (User $user): bool {
+            $status = strtolower(trim((string) ($user->status ?? '')));
+
+            return ! in_array($status, ['inactive', 'nonaktif', 'disabled', 'suspended'], true);
+        };
+
+        /** @var array<int, User> $recipients */
+        $recipients = [];
+
+        $addRecipient = static function (?User $user) use (&$recipients, $actor, $isUserActive): void {
+            if (! $user instanceof User) {
+                return;
+            }
+
+            if ($actor instanceof User && $user->id === $actor->id) {
+                return;
+            }
+
+            if (! $isUserActive($user)) {
+                return;
+            }
+
+            $recipients[$user->id] = $user;
+        };
+
+        if ($actor instanceof User) {
+            $supervisorLevel1 = $actor->supervisor()->first();
+            $addRecipient($supervisorLevel1);
+
+            if ($supervisorLevel1 instanceof User) {
+                $addRecipient($supervisorLevel1->supervisor()->first());
+            }
+        }
+
+        $picRoles = match ($division) {
+            'CBM' => [RoleHelper::PIC_CBM, RoleHelper::PIC_CBM_PRODUCTION],
+            'AIEC' => [RoleHelper::PIC_AIEC],
+            'PAINTING' => [RoleHelper::PIC_PAINTING],
+            default => RoleHelper::ALL_PIC,
+        };
+
+        $picCandidates = User::query()
+            ->whereHas('roles', fn ($q) => $q->whereIn('name', $picRoles))
+            ->get();
+
+        foreach ($picCandidates as $picUser) {
+            $picKorhub = $picUser->resolvedKorhub();
+            if ($picKorhub !== null && $korhub !== null) {
+                if ($picKorhub === $korhub) {
+                    $addRecipient($picUser);
+                }
+
+                continue;
+            }
+
+            if ($station !== '' && strtoupper(trim((string) ($picUser->station ?? ''))) === $station) {
+                $addRecipient($picUser);
+            }
+        }
+
+        $korhubCandidates = User::query()
+            ->whereHas('roles', fn ($q) => $q->whereIn('name', RoleHelper::KORHUB_ROLES))
+            ->get();
+
+        foreach ($korhubCandidates as $korhubUser) {
+            $userKorhub = $korhubUser->resolvedKorhub();
+            if ($userKorhub !== null && $korhub !== null) {
+                if ($userKorhub === $korhub) {
+                    $addRecipient($korhubUser);
+                }
+
+                continue;
+            }
+
+            if ($korhub !== null && in_array($korhub, CbmStation::korhubsForUser($korhubUser), true)) {
+                $addRecipient($korhubUser);
+
+                continue;
+            }
+
+            if ($station !== '') {
+                $allowedStations = CbmStation::stationsForUser($korhubUser);
+                if (is_array($allowedStations) && in_array($station, $allowedStations, true)) {
+                    $addRecipient($korhubUser);
+                }
+            }
+        }
+
+        if ($recipients === []) {
+            return;
+        }
+
+        $findingCount = (int) $audit->total_published_findings;
+        $roomLabel = trim((string) ($audit->room_name ?? 'Ruangan')) ?: 'Ruangan';
+        $inspector = trim((string) ($audit->inspector_name ?? 'Auditor')) ?: 'Auditor';
+        $stationLabel = $station !== '' ? $station : 'N/A';
+
+        $notification = new SystemNotification([
+            'title' => $findingCount > 0
+                ? "Temuan Room Self Audit {$stationLabel}"
+                : "Room Self Audit {$stationLabel}",
+            'message' => $findingCount > 0
+                ? "{$roomLabel} di STA {$stationLabel} divisi {$division} tercatat {$findingCount} temuan oleh {$inspector}"
+                : "{$roomLabel} di STA {$stationLabel} divisi {$division} dinyatakan Passed oleh {$inspector}",
+            'type' => $findingCount > 0 ? 'warning' : 'info',
+            'domain' => 'inspection',
+            'route' => 'modules.inspection.self-audit',
+            'url' => route('modules.inspection.self-audit'),
+        ]);
+
+        foreach ($recipients as $recipient) {
+            $recipient->notify($notification);
+        }
     }
 
     /**

@@ -1782,11 +1782,14 @@
 
                             <div>
                                 <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Division *</label>
-                                <select wire:model="f_schedule_type" class="cbm-select-control" style="width:100%;">
+                                <select wire:model="f_schedule_type" class="cbm-select-control" style="width:100%;" @disabled($lockedDivision !== null)>
                                     @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
                                         <option value="{{ $divOpt }}">{{ $divOpt }}</option>
                                     @endforeach
                                 </select>
+                                @if($lockedDivision !== null)
+                                    <span style="display:block; margin-top:0.2rem; font-size:0.68rem; color:var(--cbm-text-muted);">Divisi terkunci sesuai akun</span>
+                                @endif
                             </div>
 
                             <div>
@@ -1816,7 +1819,18 @@
 
                             <div>
                                 <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Station *</label>
-                                <input type="text" list="sa-station-list" wire:model="f_station" placeholder="e.g. CGK" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
+                                @if($isStationLocked)
+                                    <input type="text" wire:model="f_station" readonly disabled class="cbm-input-control" style="width:100%; text-transform:uppercase; opacity:0.75; cursor:not-allowed;">
+                                    <span style="display:block; margin-top:0.2rem; font-size:0.68rem; color:var(--cbm-text-muted);">STA terkunci sesuai akun</span>
+                                @elseif($allowedStations !== null)
+                                    <select wire:model="f_station" class="cbm-select-control" style="width:100%; text-transform:uppercase;">
+                                        @foreach($stationOptions as $staOpt)
+                                            <option value="{{ $staOpt }}">{{ $staOpt }}</option>
+                                        @endforeach
+                                    </select>
+                                @else
+                                    <input type="text" list="sa-station-list" wire:model="f_station" placeholder="e.g. CGK" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
+                                @endif
                                 @error('f_station') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
                             </div>
 
@@ -2046,7 +2060,7 @@
 
                             <div>
                                 <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Division *</label>
-                                <select wire:model="f_schedule_type" class="cbm-select-control" style="width:100%;">
+                                <select wire:model="f_schedule_type" class="cbm-select-control" style="width:100%;" @disabled($lockedDivision !== null)>
                                     @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
                                         <option value="{{ $divOpt }}">{{ $divOpt }}</option>
                                     @endforeach
@@ -2054,6 +2068,9 @@
                                         <option value="{{ $f_schedule_type }}">{{ $f_schedule_type }}</option>
                                     @endif
                                 </select>
+                                @if($lockedDivision !== null)
+                                    <span style="display:block; margin-top:0.2rem; font-size:0.68rem; color:var(--cbm-text-muted);">Divisi terkunci sesuai akun</span>
+                                @endif
                             </div>
 
                             <div>
@@ -2097,7 +2114,18 @@
 
                             <div>
                                 <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Station *</label>
-                                <input type="text" list="sa-station-list" wire:model="f_station" placeholder="e.g. CGK" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
+                                @if($isStationLocked)
+                                    <input type="text" wire:model="f_station" readonly disabled class="cbm-input-control" style="width:100%; text-transform:uppercase; opacity:0.75; cursor:not-allowed;">
+                                    <span style="display:block; margin-top:0.2rem; font-size:0.68rem; color:var(--cbm-text-muted);">STA terkunci sesuai akun</span>
+                                @elseif($allowedStations !== null)
+                                    <select wire:model="f_station" class="cbm-select-control" style="width:100%; text-transform:uppercase;">
+                                        @foreach($stationOptions as $staOpt)
+                                            <option value="{{ $staOpt }}">{{ $staOpt }}</option>
+                                        @endforeach
+                                    </select>
+                                @else
+                                    <input type="text" list="sa-station-list" wire:model="f_station" placeholder="e.g. CGK" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
+                                @endif
                                 @error('f_station') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
                             </div>
 

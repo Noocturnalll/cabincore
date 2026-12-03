@@ -373,6 +373,13 @@ class CbmStation extends Model
             return $tierScope['stations'];
         }
 
+        // Single-station Leader accounts stay locked to their assigned STA regardless of Korhub grouping
+        if (RoleHelper::isSingleStationLeader($user)) {
+            $leaderSta = strtoupper(trim((string) ($user->station ?? '')));
+
+            return $leaderSta !== '' ? [$leaderSta] : ['__NO_STATION__'];
+        }
+
         // 0. Check Official KORHUB Role(s) or KORHUB assignment (takes precedence even on dual-role with Development)
         $korhubs = static::korhubsForUser($user);
         if (! empty($korhubs)) {
@@ -384,6 +391,28 @@ class CbmStation extends Model
 
             if (! empty($korhubStations)) {
                 return array_values(array_unique($korhubStations));
+            }
+        }
+
+        // 0b. Division PICs bound to a Korhub (directly via user.korhub or supervisor chain) see all STAs under that Korhub
+        if ($user->hasAnyRole(array_unique([...RoleHelper::ALL_PIC, ...RoleHelper::CBM_PIC_ROLES]))) {
+            $picKorhub = trim((string) ($user->korhub ?? ''));
+            if ($picKorhub === '' && $user->supervisor) {
+                $picKorhub = trim((string) ($user->supervisor->korhub ?? ''));
+                if ($picKorhub === '') {
+                    $supRole = collect($user->supervisor->getRoleNames())
+                        ->first(static fn (string $r): bool => in_array($r, RoleHelper::KORHUB_ROLES, true));
+                    if (is_string($supRole)) {
+                        $picKorhub = $supRole;
+                    }
+                }
+            }
+            if ($picKorhub !== '') {
+                $picKorhub = $picKorhub === RoleHelper::KORHUB_PAINTING ? RoleHelper::KORHUB_7 : $picKorhub;
+                $picStations = static::stationsForAreaOrKorhub($picKorhub);
+                if (! empty($picStations)) {
+                    return array_values(array_unique($picStations));
+                }
             }
         }
 

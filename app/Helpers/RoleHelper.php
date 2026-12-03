@@ -56,6 +56,16 @@ class RoleHelper
 
     public const ADMIN_AIEC = 'Admin AIEC';
 
+    /** Station-level operational leaders under division PICs */
+    public const LEADER_CBM = 'Leader CBM';
+
+    public const LEADER_AIEC = 'Leader AIEC';
+
+    public const LEADER_ROLES = [
+        self::LEADER_CBM,
+        self::LEADER_AIEC,
+    ];
+
     /** Official Organizational Structure roles (Pembina, PIC Production, PIC Dev & General, KORHUB 1–7, KORHUB A/C PAINTING) */
     public const PEMBINA = 'Pembina';
 
@@ -159,5 +169,60 @@ class RoleHelper
     public static function picMiddleware(): string
     {
         return implode('|', array_unique([...self::ALL_PIC, ...self::CBM_PIC_ROLES]));
+    }
+
+    /**
+     * Division lock applied to Self Audit / operational inspection views.
+     * Leaders and division PICs see strictly their own division, while Korhub 1-7 and Central roles see all divisions.
+     */
+    public static function selfAuditDivisionScope(?\App\Models\User $user): ?string
+    {
+        if (! $user) {
+            return null;
+        }
+
+        if ($user->hasAnyRole(array_merge(self::GENERAL_SCOPE_ROLES, [self::DEPUTY, self::ADMIN_CGK, self::ADMIN_ICT]))) {
+            return null;
+        }
+
+        $generalKorhubs = [
+            self::KORHUB_1,
+            self::KORHUB_2,
+            self::KORHUB_3,
+            self::KORHUB_4,
+            self::KORHUB_5,
+            self::KORHUB_6,
+            self::KORHUB_7,
+        ];
+        if ($user->hasAnyRole($generalKorhubs)) {
+            return null;
+        }
+
+        if ($user->hasRole(self::LEADER_CBM) || $user->hasAnyRole(self::CBM_PIC_ROLES)) {
+            return 'CBM';
+        }
+
+        if ($user->hasRole(self::LEADER_AIEC) || $user->hasRole(self::PIC_AIEC) || $user->hasRole(self::ADMIN_AIEC)) {
+            return 'AIEC';
+        }
+
+        if ($user->hasRole(self::PIC_PAINTING) || $user->hasRole(self::KORHUB_PAINTING)) {
+            return 'PAINTING';
+        }
+
+        return null;
+    }
+
+    /**
+     * Determine whether the user is a single-station Leader account whose STA cannot be switched.
+     */
+    public static function isSingleStationLeader(?\App\Models\User $user): bool
+    {
+        return $user !== null
+            && $user->hasAnyRole(self::LEADER_ROLES)
+            && ! $user->hasAnyRole(self::GENERAL_SCOPE_ROLES)
+            && ! $user->hasAnyRole(self::KORHUB_ROLES)
+            && ! $user->hasAnyRole(self::ALL_PIC)
+            && ! $user->hasAnyRole(self::CBM_PIC_ROLES);
     }
 }

@@ -45,6 +45,10 @@ class Index extends Component
 
     public $station;
 
+    public $korhub = '';
+
+    public $supervisor_id = null;
+
     public $role;
 
     /** @var array<int, string> */
@@ -117,6 +121,25 @@ class Index extends Component
         $this->selectedRoles = $val !== '' ? [$val] : [];
     }
 
+    public function updatedStation($value): void
+    {
+        $sta = strtoupper(trim((string) $value));
+        if ($sta !== '' && trim((string) $this->korhub) === '') {
+            $this->korhub = (string) (CbmStation::korhubForStation($sta) ?? '');
+        }
+    }
+
+    public function updatedSupervisorId($value): void
+    {
+        $supId = is_numeric($value) ? (int) $value : 0;
+        if ($supId > 0 && trim((string) $this->korhub) === '') {
+            $sup = User::with('roles', 'supervisor')->find($supId);
+            if ($sup) {
+                $this->korhub = (string) ($sup->resolvedKorhub() ?? '');
+            }
+        }
+    }
+
     public function edit($id)
     {
         $this->resetInputFields();
@@ -128,6 +151,8 @@ class Index extends Component
         $this->position_id = $user->position_id;
         $this->division_id = $user->division_id;
         $this->station = $user->station ? strtoupper(trim((string) $user->station)) : '';
+        $this->korhub = (string) ($user->korhub ?? '');
+        $this->supervisor_id = $user->supervisor_id;
         $this->status = $user->status;
         $this->selectedRoles = $user->roles->pluck('name')->values()->all();
         $this->role = $this->selectedRoles[0] ?? '';
@@ -145,6 +170,8 @@ class Index extends Component
             'position_id' => ['required', 'exists:positions,id'],
             'division_id' => ['nullable', 'exists:divisions,id'],
             'station' => ['nullable', 'string', 'max:10', Rule::in(CbmStation::masterStationCodes())],
+            'korhub' => ['nullable', 'string', 'max:30', Rule::in(RoleHelper::KORHUB_ROLES)],
+            'supervisor_id' => ['nullable', 'integer', 'exists:users,id'],
             'role' => ['required', 'string', Rule::exists('roles', 'name')],
             'selectedRoles' => ['required', 'array', 'min:1'],
             'selectedRoles.*' => ['string', Rule::exists('roles', 'name')],
@@ -154,7 +181,7 @@ class Index extends Component
 
     protected function validationAttributes(): array
     {
-        return ['nik' => 'ID', 'name' => 'nama', 'position_id' => 'jabatan', 'division_id' => 'divisi', 'station' => 'station', 'selectedRoles' => 'role'];
+        return ['nik' => 'ID', 'name' => 'nama', 'position_id' => 'jabatan', 'division_id' => 'divisi', 'station' => 'station', 'korhub' => 'wilayah korhub', 'supervisor_id' => 'atasan langsung', 'selectedRoles' => 'role'];
     }
 
     private function normalise(): void
@@ -165,6 +192,11 @@ class Index extends Component
         $this->division_id = $this->division_id ?: null;
         $station = strtoupper(trim((string) $this->station));
         $this->station = $station !== '' ? $station : null;
+        $korhub = trim((string) $this->korhub);
+        $this->korhub = $korhub !== '' ? $korhub : null;
+        $this->supervisor_id = is_numeric($this->supervisor_id) && (int) $this->supervisor_id > 0
+            ? (int) $this->supervisor_id
+            : null;
         $this->selectedRoles = array_values(array_unique(array_filter(array_map('trim', $this->selectedRoles))));
         if (empty($this->selectedRoles) && trim((string) $this->role) !== '') {
             $this->selectedRoles = [trim((string) $this->role)];
@@ -186,6 +218,8 @@ class Index extends Component
             'position_id' => $this->position_id,
             'division_id' => $this->division_id,
             'station' => $this->station,
+            'korhub' => $this->korhub,
+            'supervisor_id' => $this->supervisor_id,
             'status' => $this->status,
             'is_default_password' => true,
         ]);
@@ -219,6 +253,12 @@ class Index extends Component
             return;
         }
 
+        if ($this->supervisor_id !== null && (int) $this->supervisor_id === $user->id) {
+            $this->addError('supervisor_id', 'Pengguna tidak dapat menjadi atasan bagi dirinya sendiri.');
+
+            return;
+        }
+
         $user->update([
             'nik' => $this->nik,
             'name' => $this->name,
@@ -226,6 +266,8 @@ class Index extends Component
             'position_id' => $this->position_id,
             'division_id' => $this->division_id,
             'station' => $this->station,
+            'korhub' => $this->korhub,
+            'supervisor_id' => $this->supervisor_id,
             'status' => $this->status,
         ]);
         $before = $user->getRoleNames()->implode(', ');
@@ -311,6 +353,8 @@ class Index extends Component
         $this->position_id = null;
         $this->division_id = null;
         $this->station = '';
+        $this->korhub = '';
+        $this->supervisor_id = null;
         $this->role = '';
         $this->selectedRoles = [];
         $this->status = 'active';
@@ -319,23 +363,40 @@ class Index extends Component
 
     public function render()
     {
-        $users = User::with(['roles', 'division', 'position'])
+        $users = User::with(['roles', 'division', 'position', 'supervisor'])
             ->when($this->search !== '', function ($q) {
                 $term = '%'.$this->search.'%';
                 $q->where(fn ($w) => $w->where('name', 'like', $term)
                     ->orWhere('nik', 'like', $term)
                     ->orWhere('email', 'like', $term)
-                    ->orWhere('station', 'like', $term));
+                    ->orWhere('station', 'like', $term)
+                    ->orWhere('korhub', 'like', $term));
             })
             ->when($this->roleFilter !== '', fn ($q) => $q->role($this->roleFilter))
             ->when($this->statusFilter !== '', fn ($q) => $q->where('status', $this->statusFilter))
             ->orderBy('name')
             ->paginate(50);
 
+        $supervisorRoleNames = array_unique(array_merge(
+            RoleHelper::KORHUB_ROLES,
+            RoleHelper::ALL_PIC,
+            RoleHelper::CBM_PIC_ROLES,
+            [RoleHelper::MANAGER, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION]
+        ));
+
+        $supervisorOptions = User::with('roles')
+            ->where('status', 'active')
+            ->when($this->user_id, fn ($q) => $q->where('id', '!=', $this->user_id))
+            ->whereHas('roles', fn ($q) => $q->whereIn('name', $supervisorRoleNames))
+            ->orderBy('name')
+            ->get(['id', 'nik', 'name', 'station', 'korhub']);
+
         return view('livewire.users.index', [
             'users' => $users,
             'roles' => Role::orderBy('name')->get(),
             'stations' => CbmStation::masterStationOptions($this->isEditMode ? (string) $this->station : null),
+            'korhubOptions' => RoleHelper::KORHUB_ROLES,
+            'supervisorOptions' => $supervisorOptions,
             'positions' => Position::where('status', 'Aktif')->orderBy('name')->get(),
             'divisions' => Division::where('status', 'Aktif')->orderBy('name')->get(),
             'totals' => [

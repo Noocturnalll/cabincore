@@ -6,9 +6,11 @@ use App\Exports\SelfAuditExport;
 use App\Helpers\RoleHelper;
 use App\Models\Aircraft;
 use App\Models\CbmStation;
+use App\Models\Ims\Location as ImsLocation;
 use App\Models\SelfAudit as SelfAuditModel;
 use App\Models\SelfAuditDefect;
 use App\Models\SelfAuditPlan;
+use App\Models\WorkshopRack;
 use App\Services\Auth\RbacTierService;
 use App\Services\Ict\IctFindingFileImporter;
 use App\Services\Inspection\SelfAuditFindingSummaryService;
@@ -16,6 +18,7 @@ use App\Services\Inspection\SelfAuditManualImporter;
 use App\Services\Inspection\SelfAuditPlanService;
 use App\Services\Inspection\SelfAuditService;
 use App\Services\Kpi\NsrdiPivotService;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -28,11 +31,38 @@ class SelfAudit extends Component
 {
     use WithFileUploads, WithPagination;
 
+    /** @var array<int, string> */
+    public const ROOM_AREAS = [
+        'Cleanliness & Housekeeping',
+        'Layout & Organization',
+        'Safety & Emergency Readiness',
+        'Tools & Calibration',
+        'Materials & Chemical Control',
+        'Documentation & Compliance',
+        'Facility & Infrastructure',
+        'Other',
+    ];
+
+    /** @var array<int, string> */
+    public const STANDARD_ROOMS = [
+        'CBM Workshop',
+        'Cabin Store',
+        'Tool Store',
+        'Painting Booth',
+        'Chemical Room',
+        'Briefing Room',
+        'Admin Office',
+        'Locker Room',
+        'Quarantine Room',
+    ];
+
     // Navigation Tab: 'history', 'defects', 'plan', 'summary', 'form'
     public string $activeTab = 'history';
 
     // Filters & Search
     public string $search = '';
+
+    public string $auditTypeFilter = '';
 
     public string $divisionFilter = '';
 
@@ -45,6 +75,9 @@ class SelfAudit extends Component
     public string $dateStart = '';
 
     public string $dateEnd = '';
+
+    // Input Choice Modal (Aircraft vs Room)
+    public bool $showInputChoiceModal = false;
 
     // Self Audit Plan (PI & Multi-Division) Filters & Modal State
     public string $planSearch = '';
@@ -113,6 +146,8 @@ class SelfAudit extends Component
     public ?string $previewPhotoTitle = null;
 
     // ── Form Input State ──
+    public string $f_audit_type = SelfAuditModel::TYPE_AIRCRAFT;
+
     public string $f_no_rec = '';
 
     public string $f_schedule_type = 'CBM';
@@ -127,6 +162,12 @@ class SelfAudit extends Component
 
     public string $f_ac_reg = '';
 
+    public string $f_room_name = '';
+
+    public string $f_room_location = '';
+
+    public string $f_room_condition = 'passed';
+
     public string $f_station = 'CGK';
 
     public string $f_inspector_name = '';
@@ -137,7 +178,7 @@ class SelfAudit extends Component
 
     public string $f_remarks = '';
 
-    // 23 Checklist Items evaluation: [ [ 'category_code' => ..., 'implementation' => 'SAT', ... ], ... ]
+    // 23 Checklist Items evaluation (Aircraft only)
     public array $checklistItems = [];
 
     // Defect details for UN items keyed by "category_code_item_no"
@@ -145,6 +186,11 @@ class SelfAudit extends Component
 
     // Uploaded photos keyed by itemKey
     public array $defectPhotos = [];
+
+    // Room Form Findings (Room only)
+    public array $roomFindings = [];
+
+    public array $roomFindingPhotos = [];
 
     public bool $showImportModal = false;
 
@@ -164,6 +210,8 @@ class SelfAudit extends Component
         $this->summaryMonth = (int) now()->month;
 
         $this->initChecklist($service);
+        $this->roomFindings = [$this->blankRoomFinding()];
+        $this->roomFindingPhotos = [];
     }
 
     public function initChecklist(SelfAuditService $service): void
@@ -181,7 +229,7 @@ class SelfAudit extends Component
                 'category_name' => $m['category_name'],
                 'item_no' => $m['item_no'],
                 'detail_activity' => $m['detail_activity'],
-                'implementation' => 'SAT', // default Satisfied
+                'implementation' => 'SAT',
                 'remarks' => '',
             ];
 
@@ -195,6 +243,91 @@ class SelfAudit extends Component
     {
         $this->activeTab = in_array($tab, ['history', 'defects', 'plan', 'summary', 'form'], true) ? $tab : 'history';
         $this->resetPage();
+    }
+
+    public function openInputChoiceModal(): void
+    {
+        $this->showInputChoiceModal = true;
+    }
+
+    public function closeInputChoiceModal(): void
+    {
+        $this->showInputChoiceModal = false;
+    }
+
+    public function startInput(string $type, SelfAuditService $service): void
+    {
+        $normalized = strtolower(trim($type)) === SelfAuditModel::TYPE_ROOM
+            ? SelfAuditModel::TYPE_ROOM
+            : SelfAuditModel::TYPE_AIRCRAFT;
+
+        $this->f_audit_type = $normalized;
+        $this->f_ac_reg = '';
+        $this->f_room_name = '';
+        $this->f_room_location = '';
+        $this->f_remarks = '';
+        $this->f_insp_svr_no = '';
+        $this->f_room_condition = 'passed';
+        $this->roomFindings = [$this->blankRoomFinding()];
+        $this->roomFindingPhotos = [];
+
+        if ($normalized === SelfAuditModel::TYPE_ROOM) {
+            $this->f_provider = 'ROOM';
+            $this->f_checklist_no = 'ROOM-FORM';
+            $this->f_objectivity = 'SELF_AUDIT';
+            $this->f_no_rec = $service->generateNoRec();
+        } else {
+            $this->f_provider = 'JT';
+            $this->f_checklist_no = 'SELF-AUDIT';
+            $this->f_objectivity = 'BEAUTIFICATION_INSP';
+            $this->initChecklist($service);
+        }
+
+        $this->resetValidation();
+        $this->showInputChoiceModal = false;
+        $this->activeTab = 'form';
+    }
+
+    public function switchAuditType(string $type, SelfAuditService $service): void
+    {
+        $this->startInput($type, $service);
+    }
+
+    public function setRoomCondition(string $condition): void
+    {
+        $this->f_room_condition = $condition === 'finding' ? 'finding' : 'passed';
+        if ($this->f_room_condition === 'finding' && $this->roomFindings === []) {
+            $this->roomFindings = [$this->blankRoomFinding()];
+        }
+    }
+
+    public function addRoomFinding(): void
+    {
+        $this->roomFindings[] = $this->blankRoomFinding();
+    }
+
+    public function removeRoomFinding(int $index): void
+    {
+        if (count($this->roomFindings) <= 1) {
+            return;
+        }
+
+        unset($this->roomFindings[$index], $this->roomFindingPhotos[$index]);
+        $this->roomFindings = array_values($this->roomFindings);
+        $this->roomFindingPhotos = array_values($this->roomFindingPhotos);
+    }
+
+    /**
+     * @return array{area: string, defect_description: string, severity: string, corrective_action: string}
+     */
+    private function blankRoomFinding(): array
+    {
+        return [
+            'area' => self::ROOM_AREAS[0],
+            'defect_description' => '',
+            'severity' => 'Minor',
+            'corrective_action' => '',
+        ];
     }
 
     public function updatedFAcReg(string $value): void
@@ -222,6 +355,7 @@ class SelfAudit extends Component
     public function resetFilters(): void
     {
         $this->search = '';
+        $this->auditTypeFilter = '';
         $this->divisionFilter = '';
         $this->stationFilter = '';
         $this->providerFilter = '';
@@ -292,14 +426,14 @@ class SelfAudit extends Component
             'p_inspector' => 'nullable|string|max:100',
             'p_notes' => 'nullable|string|max:1000',
         ], [
-            'p_registrations.required' => 'Minimal masukkan 1 registrasi pesawat (contoh: PK-LQP).',
-            'p_plan_date.required' => 'Tanggal rencana wajib diisi.',
-            'p_station.required' => 'Station wajib diisi.',
+            'p_registrations.required' => 'Enter at least one aircraft registration such as PK-LQP.',
+            'p_plan_date.required' => 'Plan date is required.',
+            'p_station.required' => 'Station is required.',
         ]);
 
         $regs = $this->parsePlanRegistrations($this->p_registrations);
         if ($regs === []) {
-            $this->addError('p_registrations', 'Registrasi pesawat tidak valid.');
+            $this->addError('p_registrations', 'Aircraft registration is invalid.');
 
             return;
         }
@@ -319,7 +453,7 @@ class SelfAudit extends Component
         if ($exactBlocked !== []) {
             $this->addError(
                 'p_registrations',
-                'Double Check terdeteksi: Registrasi '.implode(', ', $exactBlocked).' sudah terjadwal aktif pada tanggal '.$this->p_plan_date.'.'
+                'Double check blocked: '.implode(', ', $exactBlocked).' already has an active plan on '.$this->p_plan_date.'.'
             );
 
             return;
@@ -328,7 +462,7 @@ class SelfAudit extends Component
         if ($windowBlocked !== []) {
             $this->addError(
                 'p_registrations',
-                'Peringatan Double Check (±'.$this->doubleCheckWindowDays.' hari): '.implode(', ', $windowBlocked).' sudah memiliki plan/audit terbaru. Centang konfirmasi di bawah jika tetap ingin menjadwalkan.'
+                'Double check warning within '.$this->doubleCheckWindowDays.' days: '.implode(', ', $windowBlocked).' already has a recent plan or audit. Tick the confirmation box below to schedule anyway.'
             );
 
             return;
@@ -366,7 +500,7 @@ class SelfAudit extends Component
         $this->showPlanModal = false;
         $this->p_registrations = '';
         $this->p_allow_recent_overlap = false;
-        session()->flash('message', "{$count} registrasi berhasil ditambahkan ke Self Audit Plan ({$this->p_division}) pada {$this->p_plan_date}.");
+        session()->flash('message', "{$count} aircraft registrations added to Self Audit Plan for {$this->p_division} on {$this->p_plan_date}.");
     }
 
     public function startAuditFromPlan(int $planId, SelfAuditService $service): void
@@ -376,6 +510,10 @@ class SelfAudit extends Component
             return;
         }
 
+        $this->f_audit_type = SelfAuditModel::TYPE_AIRCRAFT;
+        $this->f_room_name = '';
+        $this->f_room_location = '';
+        $this->f_checklist_no = 'SELF-AUDIT';
         $this->initChecklist($service);
         $this->f_schedule_type = $plan->division ?: 'PI';
         $this->f_objectivity = 'SELF_AUDIT';
@@ -401,7 +539,7 @@ class SelfAudit extends Component
 
         $this->authorizeSelfAuditWrite($plan->station);
         $plan->update(['status' => $status]);
-        session()->flash('message', "Status plan {$plan->aircraft_registration} diubah menjadi {$status}.");
+        session()->flash('message', "Plan status for {$plan->aircraft_registration} updated to {$status}.");
     }
 
     public function deletePlan(int $planId): void
@@ -414,7 +552,7 @@ class SelfAudit extends Component
         $this->authorizeSelfAuditWrite($plan->station, requireAdmin: true);
         $reg = $plan->aircraft_registration;
         $plan->delete();
-        session()->flash('message', "Self Audit Plan {$reg} berhasil dihapus.");
+        session()->flash('message', "Self Audit Plan for {$reg} deleted.");
     }
 
     public function importManualSelfAudit(SelfAuditManualImporter $importer): void
@@ -435,8 +573,8 @@ class SelfAudit extends Component
 
         session()->flash(
             'message',
-            "Import GForm/Manual Self Audit berhasil: {$stats['audits_created']} sesi audit & {$stats['findings_created']} finding ICT tersimpan"
-            .($stats['skipped_rows'] > 0 ? " ({$stats['skipped_rows']} baris tanpa registrasi dilewati)." : '.')
+            "Manual Self Audit import succeeded: {$stats['audits_created']} audit sessions and {$stats['findings_created']} ICT findings saved."
+            .($stats['skipped_rows'] > 0 ? " {$stats['skipped_rows']} rows without registration were skipped." : '')
         );
         $this->reset('manualImportFile', 'showManualImportModal');
     }
@@ -566,7 +704,7 @@ class SelfAudit extends Component
                         ...RoleHelper::KORHUB_ROLES,
                     ]),
                     403,
-                    'Hanya Admin / PIC / Korhub yang berwenang menghapus audit atau mengimpor temuan massal.'
+                    'Only Admin, PIC, or Korhub may delete audits or bulk import findings.'
                 );
             }
         }
@@ -575,7 +713,7 @@ class SelfAudit extends Component
             $allowedStations = CbmStation::operationalStationsForUser($user);
             if ($allowedStations !== null) {
                 $sta = strtoupper(trim($station));
-                abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403, 'Anda tidak memiliki akses untuk memodifikasi Self Audit di station ini.');
+                abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403, 'You do not have permission to modify Self Audit records at this station.');
             }
         }
     }
@@ -583,6 +721,65 @@ class SelfAudit extends Component
     public function saveAudit(SelfAuditService $service): void
     {
         $this->authorizeSelfAuditWrite($this->f_station);
+
+        if ($this->f_audit_type === SelfAuditModel::TYPE_ROOM) {
+            $rules = [
+                'f_plan_date' => 'required|date',
+                'f_room_name' => 'required|string|max:120',
+                'f_room_location' => 'nullable|string|max:120',
+                'f_station' => 'required|string|max:10',
+                'f_inspector_name' => 'required|string|max:100',
+                'f_remarks' => 'nullable|string|max:2000',
+                'roomFindingPhotos.*' => 'nullable|file|image|mimes:jpg,jpeg,png,webp|max:10240',
+            ];
+
+            if ($this->f_room_condition === 'finding') {
+                $rules['roomFindings.*.area'] = 'required|string|max:120';
+                $rules['roomFindings.*.defect_description'] = 'required|string|max:2000';
+                $rules['roomFindings.*.severity'] = 'required|in:Minor,Major,Critical';
+            }
+
+            $this->validate($rules, [
+                'f_plan_date.required' => 'Audit date is required.',
+                'f_room_name.required' => 'Room name is required.',
+                'f_station.required' => 'Station is required.',
+                'f_inspector_name.required' => 'Inspector name is required.',
+                'roomFindings.*.defect_description.required' => 'Finding description is required.',
+            ]);
+
+            $findingsPayload = [];
+            if ($this->f_room_condition === 'finding') {
+                foreach ($this->roomFindings as $idx => $findingRow) {
+                    $photoFile = $this->roomFindingPhotos[$idx] ?? null;
+                    if ($photoFile && is_object($photoFile)) {
+                        $findingRow['photo_path'] = $photoFile->store('self-audit-defects', 'public');
+                    }
+                    $findingsPayload[] = $findingRow;
+                }
+            }
+
+            $savedAudit = $service->storeRoomAudit([
+                'no_rec' => $this->f_no_rec ?: $service->generateNoRec(),
+                'schedule_type' => $this->f_schedule_type,
+                'objectivity' => $this->f_objectivity ?: 'SELF_AUDIT',
+                'insp_svr_no' => $this->f_insp_svr_no,
+                'plan_date' => $this->f_plan_date,
+                'room_name' => $this->f_room_name,
+                'room_location' => $this->f_room_location,
+                'station' => $this->f_station,
+                'inspector_name' => $this->f_inspector_name,
+                'inspector_id' => $this->f_inspector_id,
+                'remarks' => $this->f_remarks,
+            ], $findingsPayload);
+
+            session()->flash('message', "Room Self Audit {$savedAudit->no_rec} saved with {$savedAudit->total_published_findings} findings.");
+
+            $this->openDetail($savedAudit->id);
+            $this->startInput(SelfAuditModel::TYPE_ROOM, $service);
+            $this->activeTab = 'history';
+
+            return;
+        }
 
         $this->validate([
             'f_plan_date' => 'required|date',
@@ -592,12 +789,12 @@ class SelfAudit extends Component
             'f_inspector_name' => 'required|string|max:100',
             'defectPhotos.*.*' => 'nullable|file|image|mimes:jpg,jpeg,png,webp|max:10240',
         ], [
-            'f_ac_reg.required' => 'Registrasi pesawat wajib diisi.',
-            'f_station.required' => 'Station wajib diisi.',
-            'f_inspector_name.required' => 'Nama auditor/teknisi wajib diisi.',
+            'f_ac_reg.required' => 'Aircraft registration is required.',
+            'f_station.required' => 'Station is required.',
+            'f_inspector_name.required' => 'Inspector name is required.',
         ]);
 
-        // Proses unggah foto jika ada
+        // Process uploaded defect photos
         foreach ($this->defectPhotos as $key => $files) {
             foreach ((array) $files as $defectIndex => $file) {
                 if ($file && is_object($file) && isset($this->defectsData[$key][$defectIndex])) {
@@ -623,9 +820,9 @@ class SelfAudit extends Component
 
         $savedAudit = $service->storeAudit($headerData, $this->checklistItems, $this->defectsData);
 
-        session()->flash('message', "Self Audit {$savedAudit->no_rec} berhasil disimpan dengan {$savedAudit->total_published_findings} Finding ICT.");
+        session()->flash('message', "Self Audit {$savedAudit->no_rec} saved with {$savedAudit->total_published_findings} ICT findings.");
 
-        // Buka modal detail dari audit yang baru saja dibuat
+        // Open detail modal for the newly created audit
         $this->openDetail($savedAudit->id);
         $this->initChecklist($service);
         $this->activeTab = 'history';
@@ -633,8 +830,8 @@ class SelfAudit extends Component
 
     public function clearForm(SelfAuditService $service): void
     {
-        $this->initChecklist($service);
-        session()->flash('message', 'Form input Self Audit telah di-reset.');
+        $this->startInput($this->f_audit_type, $service);
+        session()->flash('message', 'Self Audit input form has been reset.');
     }
 
     public function openDetail(int $id): void
@@ -679,7 +876,7 @@ class SelfAudit extends Component
         $newStatus = $defect->is_closed ? 'Open' : 'Closed';
         $service->updateDefectStatus($defectId, $newStatus);
 
-        session()->flash('detail_message', "Status Finding {$defect->no_finding} diubah menjadi {$newStatus}.");
+        session()->flash('detail_message', "Finding {$defect->no_finding} status updated to {$newStatus}.");
     }
 
     public function deleteAudit(int $id, SelfAuditService $service): void
@@ -694,7 +891,7 @@ class SelfAudit extends Component
             $this->closeDetail();
         }
 
-        session()->flash('message', "Self Audit record {$noRec} berhasil dihapus.");
+        session()->flash('message', "Self Audit record {$noRec} deleted.");
     }
 
     /**
@@ -730,7 +927,7 @@ class SelfAudit extends Component
 
     public function render()
     {
-        // ── 1. Query Riwayat Self Audit ──
+        // ── 1. Self Audit History Query ──
         $historyQuery = SelfAuditModel::with(['items', 'defects'])
             ->when($this->search, function ($q) {
                 $term = strtolower(trim($this->search));
@@ -738,12 +935,16 @@ class SelfAudit extends Component
                     $sub->where('no_rec', 'like', "%{$term}%")
                         ->orWhere('periode', 'like', "%{$term}%")
                         ->orWhere('ac_reg', 'like', "%{$term}%")
+                        ->orWhere('room_name', 'like', "%{$term}%")
+                        ->orWhere('room_location', 'like', "%{$term}%")
                         ->orWhere('station', 'like', "%{$term}%")
                         ->orWhere('inspector_name', 'like', "%{$term}%")
                         ->orWhere('provider', 'like', "%{$term}%")
                         ->orWhere('schedule_type', 'like', "%{$term}%");
                 });
             })
+            ->when($this->auditTypeFilter === SelfAuditModel::TYPE_ROOM, fn ($q) => $q->where('audit_type', SelfAuditModel::TYPE_ROOM))
+            ->when($this->auditTypeFilter === SelfAuditModel::TYPE_AIRCRAFT, fn ($q) => $q->where(fn ($sub) => $sub->whereNull('audit_type')->orWhere('audit_type', SelfAuditModel::TYPE_AIRCRAFT)))
             ->when($this->divisionFilter, fn ($q) => $q->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)]))
             ->when($this->stationFilter, fn ($q) => $q->where('station', $this->stationFilter))
             ->when($this->providerFilter, fn ($q) => $q->where('provider', $this->providerFilter))
@@ -755,7 +956,7 @@ class SelfAudit extends Component
 
         $audits = $historyQuery->paginate(25);
 
-        // ── 2. Query Temuan Finding ICT dari Self Audit ──
+        // ── 2. Self Audit ICT Findings Query ──
         $findingsQuery = SelfAuditDefect::with(['selfAudit.items', 'ictFinding'])
             ->when($this->search, function ($q) {
                 $term = strtolower(trim($this->search));
@@ -765,10 +966,14 @@ class SelfAudit extends Component
                         ->orWhere('checkpoint_title', 'like', "%{$term}%")
                         ->orWhereHas('selfAudit', function ($aq) use ($term) {
                             $aq->where('ac_reg', 'like', "%{$term}%")
+                                ->orWhere('room_name', 'like', "%{$term}%")
+                                ->orWhere('room_location', 'like', "%{$term}%")
                                 ->orWhere('station', 'like', "%{$term}%");
                         });
                 });
             })
+            ->when($this->auditTypeFilter === SelfAuditModel::TYPE_ROOM, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where('audit_type', SelfAuditModel::TYPE_ROOM)))
+            ->when($this->auditTypeFilter === SelfAuditModel::TYPE_AIRCRAFT, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where(fn ($sub) => $sub->whereNull('audit_type')->orWhere('audit_type', SelfAuditModel::TYPE_AIRCRAFT))))
             ->when($this->divisionFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)])))
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
             ->orderBy('id', 'desc');
@@ -805,8 +1010,8 @@ class SelfAudit extends Component
             'pi_planned' => SelfAuditPlan::where('division', 'PI')->where('status', SelfAuditPlan::STATUS_PLANNED)->count(),
         ];
 
-        // Live Anti-Double-Check untuk Form Input & Modal Plan
-        $formDoubleCheck = $this->activeTab === 'form' && trim($this->f_ac_reg) !== ''
+        // Live Anti-Double-Check for Aircraft Input Form & Plan Modal
+        $formDoubleCheck = $this->activeTab === 'form' && $this->f_audit_type === SelfAuditModel::TYPE_AIRCRAFT && trim($this->f_ac_reg) !== ''
             ? $planService->checkDoubleCheck($this->f_ac_reg, $this->f_plan_date ?: now()->toDateString(), $this->doubleCheckWindowDays)
             : null;
 
@@ -884,6 +1089,26 @@ class SelfAudit extends Component
             ->pluck('registration')
             ->all();
 
+        $dbRooms = Schema::hasColumn('self_audits', 'room_name')
+            ? SelfAuditModel::query()
+                ->whereNotNull('room_name')
+                ->where('room_name', '!=', '')
+                ->distinct()
+                ->pluck('room_name')
+                ->all()
+            : [];
+        $imsLocations = Schema::hasTable('ims_locations')
+            ? ImsLocation::query()->where('is_active', true)->pluck('name')->all()
+            : [];
+        $workshopRacks = Schema::hasTable('workshop_racks')
+            ? WorkshopRack::query()->pluck('rack_name')->all()
+            : [];
+        $roomOptions = array_values(array_unique(array_filter(array_map(
+            fn ($v) => trim((string) $v),
+            array_merge(self::STANDARD_ROOMS, $dbRooms, $imsLocations, $workshopRacks)
+        ))));
+        sort($roomOptions);
+
         $year = $this->summaryYear > 0 ? $this->summaryYear : (int) now()->year;
         $month = $this->summaryMonth >= 1 && $this->summaryMonth <= 12 ? $this->summaryMonth : (int) now()->month;
         $summaryMatrix = app(SelfAuditFindingSummaryService::class)->buildSummary(
@@ -904,6 +1129,8 @@ class SelfAudit extends Component
             'planPreviewConflicts' => $planPreviewConflicts,
             'readiness' => $readiness,
             'aircraftList' => $aircraftList,
+            'roomOptions' => $roomOptions,
+            'roomAreas' => self::ROOM_AREAS,
             'stats' => $stats,
             'formSummary' => $formSummary,
             'selectedAudit' => $selectedAudit,

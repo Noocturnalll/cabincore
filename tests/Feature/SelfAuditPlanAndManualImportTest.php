@@ -204,9 +204,9 @@ class SelfAuditPlanAndManualImportTest extends TestCase
 
         $this->get(route('modules.inspection.self-audit'))
             ->assertOk()
-            ->assertSee('Self Audit Plan (PI)')
-            ->assertSee('Import GForm / Manual')
-            ->assertSee('Kesiapan Self Audit Multi-Divisi');
+            ->assertSee('Self Audit Plan')
+            ->assertSee('Import Manual')
+            ->assertSee('Multi-Division Self Audit Readiness');
 
         $csv = SelfAuditManualImporter::templateCsvContent();
         $this->assertStringContainsString('Tanggal', $csv);

@@ -1,7 +1,6 @@
 <div class="cbm-page-container">
-    {{-- Tabel detail: kolom wrap dan lebar tetap, tanpa nowrap bawaan .mod-table --}}
     <style>
-        .sa-detail-table.mod-table { min-width: 760px; table-layout: fixed; font-size: .78rem; }
+        .sa-detail-table.mod-table { min-width: 720px; table-layout: fixed; font-size: .78rem; }
         .sa-detail-table.mod-table thead th { position: static; padding: .55rem .65rem; white-space: normal; vertical-align: bottom; line-height: 1.25; letter-spacing: .05em; }
         .sa-detail-table.mod-table tbody td { padding: .6rem .65rem; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
         .sa-detail-table.mod-table tbody td:last-child { background: transparent; }
@@ -9,24 +8,132 @@
         .sa-detail-table.mod-table tbody td.sa-detail-nowrap, .sa-detail-nowrap { white-space: nowrap; overflow-wrap: normal; }
         .sa-detail-table.mod-table tfoot td { padding: .55rem .65rem; font-weight: 800; color: var(--cbm-text); border-top: 2px solid var(--cbm-divider); }
         .sa-detail-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+        .sa-header-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+        .sa-stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.9rem; margin-bottom: 1.15rem; }
+        .sa-division-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.65rem; }
+        .sa-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; }
+        .sa-choice-card {
+            display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem;
+            padding: 1.15rem; border-radius: 0.85rem; text-align: left; cursor: pointer;
+            border: 1.5px solid var(--cbm-card-border); background: var(--cbm-input-bg);
+            color: var(--cbm-text); transition: border-color .15s ease, transform .15s ease, background .15s ease;
+        }
+        .sa-choice-card:hover { border-color: var(--cbm-blue); background: var(--cbm-nav-hover); transform: translateY(-1px); }
+        .sa-choice-icon {
+            width: 2.5rem; height: 2.5rem; border-radius: 0.7rem;
+            display: inline-flex; align-items: center; justify-content: center;
+        }
+        .sa-mode-bar {
+            display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
+            margin-bottom: 1.1rem; padding: 0.75rem 1rem; border-radius: 0.75rem;
+            border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg-elevated, var(--cbm-input-bg));
+        }
+        .sa-mode-pills { display: inline-flex; border-radius: 0.65rem; border: 1px solid var(--cbm-card-border); overflow: hidden; background: var(--cbm-card-bg); }
+        .sa-mode-pill {
+            display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.48rem 0.95rem;
+            font-size: 0.8rem; font-weight: 800; border: none; cursor: pointer; background: transparent; color: var(--cbm-text-muted);
+        }
+        .sa-mode-pill.is-active-aircraft { background: #059669; color: #ffffff; }
+        .sa-mode-pill.is-active-room { background: #2563eb; color: #ffffff; }
+        .sa-form-pad { padding: 1.25rem; }
+        .sa-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.9rem; }
+        .sa-defect-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; }
+        .sa-summary-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; align-items: end; }
+        .sa-cluster-banner { display: flex; flex-wrap: wrap; align-items: stretch; border-bottom: 2px solid #cbd5e1; }
+        .sa-cluster-badge {
+            background: #c80000; color: #ffffff; min-width: 190px; padding: 0.7rem 1.25rem;
+            display: flex; align-items: center; justify-content: center; font-size: 0.95rem;
+            font-weight: 900; letter-spacing: 0.06em; text-decoration: underline; text-underline-offset: 4px;
+        }
+        .sa-matrix-sticky th:first-child,
+        .sa-matrix-sticky td:first-child { position: sticky; left: 0; z-index: 2; }
+        .sa-matrix-sticky thead th:first-child { z-index: 3; }
+        .sa-detail-hero {
+            display: flex; justify-content: space-between; align-items: flex-start; gap: 0.9rem;
+            margin-bottom: 1rem; background: var(--cbm-card-bg-elevated, rgba(148,163,200,0.06));
+            border: 1px solid var(--cbm-border, rgba(148,163,200,0.16)); border-radius: 8px; padding: 0.9rem 1.15rem;
+        }
+        .sa-detail-meta {
+            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.65rem 1rem;
+            background: var(--cbm-card-bg-elevated, rgba(148,163,200,0.04));
+            border: 1px solid var(--cbm-border, rgba(148,163,200,0.12)); border-radius: 8px;
+            padding: 0.8rem 1.1rem; margin-bottom: 1.15rem; font-size: 0.78rem;
+        }
+        .sa-plan-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.85rem; margin-bottom: 0.85rem; }
+        .sa-impl-group { display: inline-flex; border-radius: 8px; overflow: hidden; border: 1px solid var(--cbm-border); flex-shrink: 0; }
+        .sa-impl-btn {
+            padding: 0.42rem 0.8rem; font-size: 0.78rem; font-weight: 800; border: none; cursor: pointer;
+            background: transparent; color: var(--cbm-text-muted); min-height: 36px;
+        }
+        .sa-impl-btn + .sa-impl-btn { border-left: 1px solid var(--cbm-border); }
+        .sa-room-cond-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+        .sa-room-cond-btn {
+            display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem;
+            padding: 0.85rem 1rem; border-radius: 0.75rem; border: 1.5px solid var(--cbm-card-border);
+            background: var(--cbm-card-bg); color: var(--cbm-text); text-align: left; cursor: pointer;
+        }
+        .sa-room-cond-btn.is-passed { border-color: #10b981; background: rgba(16,185,129,0.12); }
+        .sa-room-cond-btn.is-finding { border-color: #ef4444; background: rgba(239,68,68,0.10); }
+
+        @media (max-width: 1023px) {
+            .sa-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+            .sa-division-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+
+        @media (max-width: 639px) {
+            .sa-header-actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
+            .sa-header-actions .sa-btn-input-primary { grid-column: 1 / -1; justify-content: center; min-height: 2.65rem; }
+            .sa-header-actions > button { justify-content: center; min-height: 2.35rem; font-size: 0.78rem !important; }
+            .sa-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+            .sa-stats-grid .cbm-card { padding: 0.85rem !important; }
+            .sa-stats-grid .stat-value,
+            .sa-stats-grid .sa-stat-num { font-size: 1.35rem !important; }
+            .sa-division-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+            .sa-readiness-head { flex-direction: column; align-items: stretch !important; }
+            .sa-readiness-head button { width: 100%; justify-content: center; }
+            .sa-choice-grid { grid-template-columns: minmax(0, 1fr); }
+            .sa-form-pad { padding: 0.85rem; }
+            .sa-form-grid,
+            .sa-defect-grid,
+            .sa-summary-filters,
+            .sa-plan-grid,
+            .sa-room-cond-grid { grid-template-columns: minmax(0, 1fr) !important; }
+            .sa-mode-bar { padding: 0.75rem; }
+            .sa-mode-pills { width: 100%; }
+            .sa-mode-pill { flex: 1 1 0; justify-content: center; min-height: 2.5rem; }
+            .sa-impl-group { width: 100%; }
+            .sa-impl-btn { flex: 1 1 0; min-height: 2.5rem; padding: 0.45rem 0.25rem; }
+            .sa-form-actions { flex-direction: column-reverse; align-items: stretch !important; }
+            .sa-form-actions > button { width: 100%; justify-content: center; min-height: 2.65rem; }
+            .sa-cluster-badge { min-width: 0; width: 100%; padding: 0.55rem 0.85rem; }
+            .sa-detail-hero { flex-direction: column; align-items: stretch; }
+            .sa-detail-hero-right { text-align: left !important; }
+            .sa-detail-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .sa-detail-header-actions { width: 100%; justify-content: flex-end; }
+        }
+
+        @media (max-width: 399px) {
+            .sa-detail-meta { grid-template-columns: minmax(0, 1fr); }
+        }
     </style>
 
     {{-- Header --}}
     <div class="mod-header" style="margin-bottom: 1.25rem;">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-green">
-                Inspection &bull; Cabin &amp; Aircraft Readiness
+                Inspection &bull; Cabin, Exterior &amp; Facility Readiness
             </span>
             <h1 class="mod-title" style="margin-top: 0.25rem;">Self Audit</h1>
-            <p class="mod-subtitle">Aircraft readiness checklist, defect logging, and automatic ICT finding synchronization.</p>
+            <p class="mod-subtitle">Aircraft checklist and room audit forms, finding tracking, and ICT synchronization.</p>
         </div>
-        <div class="mod-actions" style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+        <div class="mod-actions sa-header-actions">
             <button type="button"
                     wire:click="$set('showManualImportModal', true)"
                     class="mod-btn-outline"
                     style="display: inline-flex; align-items: center; gap: 0.4rem; font-weight:700; border-color:rgba(16,185,129,0.45); color:#10b981;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
-                Import GForm / Manual
+                Import Manual
             </button>
             <button type="button"
                     wire:click="$set('showImportModal', true)"
@@ -43,53 +150,53 @@
                 Export Excel
             </button>
             <button type="button"
-                    wire:click="setTab('form')"
-                    class="mod-btn-primary"
+                    wire:click="openInputChoiceModal"
+                    class="mod-btn-primary sa-btn-input-primary"
                     style="background: #059669; border-color: #047857; display: inline-flex; align-items: center; gap: 0.4rem; font-weight:700;">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1.1rem; height: 1.1rem;">
                     <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
                 </svg>
-                New Self Audit
+                Input
             </button>
         </div>
     </div>
 
     {{-- Flash Message Notification --}}
     @if(session()->has('message'))
-    <div style="margin-bottom:1.25rem; padding:0.85rem 1.25rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#10b981; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between;">
+    <div style="margin-bottom:1.15rem; padding:0.85rem 1.15rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#10b981; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between; gap:0.75rem;">
         <div style="display:flex; align-items:center; gap:0.6rem;">
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
             <span>{{ session('message') }}</span>
         </div>
         <button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:inherit; cursor:pointer; font-size:1.1rem;">&times;</button>
     </div>
     @endif
 
-    {{-- Stats Cards (4 Cards) --}}
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
-        <div class="cbm-card" style="padding: 1.15rem; border-radius: 0.75rem; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg);">
-            <div style="font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cbm-text-muted);">Audits This Month</div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.25rem;">{{ $stats['total_audits_month'] }} <span style="font-size: 0.82rem; font-weight:600; color:var(--cbm-text-muted);">Records</span></div>
-            <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.35rem;">All-Time Total: {{ $stats['total_audits_all'] }} Audits</div>
+    {{-- Stats Cards --}}
+    <div class="sa-stats-grid">
+        <div class="cbm-card" style="padding: 1.1rem; border-radius: 0.75rem; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg);">
+            <div style="font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cbm-text-muted);">Audits This Month</div>
+            <div class="sa-stat-num" style="font-size: 1.7rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.25rem;">{{ $stats['total_audits_month'] }} <span style="font-size: 0.8rem; font-weight:600; color:var(--cbm-text-muted);">Records</span></div>
+            <div style="font-size: 0.74rem; color: var(--cbm-text-muted); margin-top: 0.35rem;">All-Time Total: {{ $stats['total_audits_all'] }} Audits</div>
         </div>
-        <div class="cbm-card cbm-stat-card-green" style="padding: 1.15rem; border-radius: 0.75rem;">
+        <div class="cbm-card cbm-stat-card-green" style="padding: 1.1rem; border-radius: 0.75rem;">
             <div class="stat-label">Pass Rate</div>
             <div class="stat-value">{{ $stats['pass_rate'] }}</div>
             <div class="stat-sub">Zero Defect Compliance</div>
         </div>
-        <div class="cbm-card {{ $stats['open_findings'] > 0 ? 'cbm-stat-card-amber' : 'cbm-stat-card-green' }}" style="padding: 1.15rem; border-radius: 0.75rem;">
+        <div class="cbm-card {{ $stats['open_findings'] > 0 ? 'cbm-stat-card-amber' : 'cbm-stat-card-green' }}" style="padding: 1.1rem; border-radius: 0.75rem;">
             <div class="stat-label">ICT Findings</div>
-            <div class="stat-value">{{ $stats['total_findings'] }} <span style="font-size: 0.82rem; font-weight:600; color:var(--cbm-text-muted);">Findings</span></div>
+            <div class="stat-value">{{ $stats['total_findings'] }} <span style="font-size: 0.8rem; font-weight:600; color:var(--cbm-text-muted);">Findings</span></div>
             <div class="stat-sub">{{ $stats['open_findings'] }} Open &bull; {{ $stats['total_findings'] - $stats['open_findings'] }} Closed</div>
         </div>
-        <div class="cbm-card cbm-stat-card-blue" style="padding: 1.15rem; border-radius: 0.75rem;">
+        <div class="cbm-card cbm-stat-card-blue" style="padding: 1.1rem; border-radius: 0.75rem;">
             <div class="stat-label">Active Inspectors</div>
             <div class="stat-value">{{ $stats['active_technicians'] }}</div>
             <div class="stat-sub">All Stations</div>
         </div>
     </div>
 
-    {{-- Multi-Division Readiness Strip (Antisipasi Quality Inspection Feb 2027) --}}
+    {{-- Multi-Division Readiness Strip --}}
     @php
         $divBadgeMeta = [
             'CBM' => ['label' => 'CBM', 'color' => '#38bdf8', 'bg' => 'rgba(56,189,248,0.12)', 'border' => 'rgba(56,189,248,0.35)'],
@@ -98,29 +205,29 @@
             'PI' => ['label' => 'PI', 'color' => '#a855f7', 'bg' => 'rgba(168,85,247,0.12)', 'border' => 'rgba(168,85,247,0.35)'],
         ];
     @endphp
-    <div style="margin-bottom: 1.25rem; padding: 0.9rem 1.1rem; border-radius: 0.75rem; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg); display: flex; flex-direction: column; gap: 0.75rem;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+    <div style="margin-bottom: 1.15rem; padding: 0.9rem 1.05rem; border-radius: 0.75rem; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg); display: flex; flex-direction: column; gap: 0.75rem;">
+        <div class="sa-readiness-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
             <div>
                 <div style="font-size:0.78rem; font-weight:800; color:var(--cbm-text); text-transform:uppercase; letter-spacing:0.04em;">
-                    Kesiapan Self Audit Multi-Divisi &bull; Target Quality Inspection Feb 2027
+                    Multi-Division Self Audit Readiness &bull; Target Quality Inspection Feb 2027
                 </div>
-                <div style="font-size:0.73rem; color:var(--cbm-text-muted); margin-top:0.15rem;">
-                    Armada tercakup Self Audit: <strong>{{ $readiness['unique_audited_fleet'] }}</strong> / {{ $readiness['active_fleet_total'] }} pesawat aktif (<strong>{{ $readiness['fleet_coverage_pct'] }}%</strong>)
+                <div style="font-size:0.74rem; color:var(--cbm-text-muted); margin-top:0.15rem;">
+                    Audited fleet coverage: <strong>{{ $readiness['unique_audited_fleet'] }}</strong> / {{ $readiness['active_fleet_total'] }} active aircraft &bull; <strong>{{ $readiness['fleet_coverage_pct'] }}%</strong>
                     @if(($readiness['qaa_overlap']['total'] ?? 0) > 0)
-                        &middot; Pre-Found vs Quality (QAA): <strong style="color:#10b981;">{{ $readiness['qaa_overlap']['also_found'] }}/{{ $readiness['qaa_overlap']['total'] }} ({{ $readiness['qaa_overlap']['percent'] }}%)</strong>
+                        &middot; Pre-Found vs Quality QAA: <strong style="color:#10b981;">{{ $readiness['qaa_overlap']['also_found'] }}/{{ $readiness['qaa_overlap']['total'] }} &bull; {{ $readiness['qaa_overlap']['percent'] }}%</strong>
                     @endif
                 </div>
             </div>
-            <button type="button" wire:click="setTab('plan')" class="mod-action-btn" style="font-size:0.76rem; padding:0.35rem 0.75rem;">
-                Kelola Plan Registrasi PI ({{ $planStats['pi_planned'] }} Planned)
+            <button type="button" wire:click="setTab('plan')" class="mod-action-btn" style="font-size:0.76rem; padding:0.4rem 0.8rem;">
+                Manage PI Plans &bull; {{ $planStats['pi_planned'] }} Planned
             </button>
         </div>
-        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:0.65rem;">
+        <div class="sa-division-grid">
             @foreach($divBadgeMeta as $divKey => $meta)
                 @php $dStat = $readiness['divisions'][$divKey] ?? ['audits' => 0, 'unique_aircraft' => 0, 'findings' => 0, 'open_findings' => 0, 'planned' => 0]; @endphp
                 <button type="button"
                         wire:click="$set('divisionFilter', '{{ $divisionFilter === $divKey ? '' : $divKey }}')"
-                        style="text-align:left; cursor:pointer; padding:0.6rem 0.8rem; border-radius:0.6rem; border:1px solid {{ $divisionFilter === $divKey ? $meta['color'] : $meta['border'] }}; background:{{ $divisionFilter === $divKey ? $meta['bg'] : 'transparent' }}; transition:all .15s ease;">
+                        style="text-align:left; cursor:pointer; padding:0.65rem 0.8rem; border-radius:0.6rem; border:1px solid {{ $divisionFilter === $divKey ? $meta['color'] : $meta['border'] }}; background:{{ $divisionFilter === $divKey ? $meta['bg'] : 'transparent' }}; transition:all .15s ease;">
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <span style="font-size:0.75rem; font-weight:800; color:{{ $meta['color'] }};">{{ $meta['label'] }}</span>
                         <span style="font-size:0.7rem; font-weight:700; color:var(--cbm-text-muted);">{{ $dStat['unique_aircraft'] }} A/C</span>
@@ -136,14 +243,43 @@
         </div>
     </div>
 
+    @php
+        $historyFilterCount = collect([
+            $auditTypeFilter !== '',
+            $divisionFilter !== '',
+            $stationFilter !== '',
+            $providerFilter !== '',
+            $statusFilter !== '',
+            $dateStart !== '',
+            $dateEnd !== '',
+        ])->filter()->count();
+        $historyHasAnyFilter = $search !== '' || $historyFilterCount > 0;
+
+        $findingsFilterCount = collect([
+            $auditTypeFilter !== '',
+            $divisionFilter !== '',
+            $statusFilter !== '',
+        ])->filter()->count();
+        $findingsHasAnyFilter = $search !== '' || $findingsFilterCount > 0;
+
+        $planFilterCount = collect([
+            $planDivisionFilter !== '',
+            $planStationFilter !== '',
+            $planStatusFilter !== '',
+            $planDateFrom !== '',
+            $planDateTo !== '',
+        ])->filter()->count();
+        $planHasAnyFilter = $planSearch !== '' || $planFilterCount > 0;
+    @endphp
+
     {{-- Main Container Card --}}
-    <div class="mod-card mod-card-accent-green">
+    <div class="mod-card mod-card-accent-green mcard-host" x-data="{ filterSheetOpen: false }" @keydown.escape.window="filterSheetOpen = false">
         {{-- Navigation Tabs --}}
-        <div class="cbm-tabs" style="padding: 0.75rem 1.25rem 0; border-bottom: 1px solid var(--cbm-divider); display: flex; gap: 0.5rem; overflow-x: auto;">
+        <div class="cbm-tabs" style="padding: 0.75rem 1.15rem 0; border-bottom: 1px solid var(--cbm-divider); display: flex; gap: 0.5rem; overflow-x: auto;">
             <button type="button"
                     wire:click="setTab('history')"
                     class="cbm-tab {{ $activeTab === 'history' ? 'active' : '' }}"
-                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer;">
+                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer; white-space:nowrap;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                 <span>Self Audit History</span>
                 <span class="cbm-tab-count">{{ $audits->total() }}</span>
@@ -152,9 +288,9 @@
             <button type="button"
                     wire:click="setTab('defects')"
                     class="cbm-tab {{ $activeTab === 'defects' ? 'active' : '' }}"
-                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer;">
+                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer; white-space:nowrap;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                <span>ICT Findings (Self Audit)</span>
+                <span>ICT Findings</span>
                 @if($stats['open_findings'] > 0)
                 <span style="background:#ef4444; color:#fff; border-radius:10px; font-size:0.68rem; font-weight:800; padding:0.1rem 0.45rem;">
                     {{ $stats['open_findings'] }} Open
@@ -165,18 +301,18 @@
             <button type="button"
                     wire:click="setTab('plan')"
                     class="cbm-tab {{ $activeTab === 'plan' ? 'active' : '' }}"
-                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer;">
+                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer; white-space:nowrap;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                <span>Self Audit Plan (PI)</span>
+                <span>Self Audit Plan</span>
                 <span class="cbm-tab-count" style="{{ $planStats['planned'] > 0 ? 'background:rgba(168,85,247,0.2);color:#a855f7;' : '' }}">{{ $planStats['planned'] }}</span>
             </button>
 
             <button type="button"
                     wire:click="setTab('summary')"
                     class="cbm-tab {{ $activeTab === 'summary' ? 'active' : '' }}"
-                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer;">
+                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer; white-space:nowrap;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
-                <span>Summary Finding (Cluster DE)</span>
+                <span>Summary Matrix</span>
                 <span style="background: {{ ($summaryMatrix['grand_total'] ?? 0) > 0 ? '#dc2626' : '#64748b' }}; color:#fff; font-size:0.68rem; font-weight:800; padding:0.1rem 0.45rem; border-radius:999px;">
                     {{ number_format((int) ($summaryMatrix['grand_total'] ?? 0)) }}
                 </span>
@@ -185,83 +321,111 @@
             <button type="button"
                     wire:click="setTab('form')"
                     class="cbm-tab {{ $activeTab === 'form' ? 'active' : '' }}"
-                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer;">
+                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer; white-space:nowrap;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                <span>Input Self Audit</span>
+                <span>Audit Form</span>
             </button>
         </div>
 
         {{-- ════════════════════════════════════════════════════════════════════ --}}
-        {{-- TAB 1: RIWAYAT SELF AUDIT                                             --}}
+        {{-- TAB 1: SELF AUDIT HISTORY                                             --}}
         {{-- ════════════════════════════════════════════════════════════════════ --}}
         @if($activeTab === 'history')
         <div>
-            {{-- Toolbar Filter & Search --}}
-            <div class="mod-toolbar">
-                <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: center;">
-                    <input type="text"
-                           wire:model.live.debounce.300ms="search"
-                           placeholder="Search No. Rec, Periode, AC Reg, Station, Inspector..."
-                           class="cbm-input-control"
-                           style="min-width: 260px;">
+            <div class="mod-toolbar mcard-toolbar-wrap" style="flex-wrap:wrap; gap:0.6rem;">
+                <div class="mod-filters mcard-filters-wrap" style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center; flex:1 1 auto;">
+                    <div class="mcard-search-row">
+                        <input type="search"
+                               wire:model.live.debounce.300ms="search"
+                               placeholder="Search No. Rec, Period, AC Reg, Room, Station, Inspector..."
+                               class="cbm-input-control mod-search-input"
+                               style="min-width: 240px;">
+                        <x-mobile.filter-trigger :count="$historyFilterCount" />
+                    </div>
 
-                    <select wire:model.live="divisionFilter" class="cbm-select-control">
-                        <option value="">All Divisions</option>
-                        @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
-                            <option value="{{ $divOpt }}">{{ $divOpt }}</option>
-                        @endforeach
-                    </select>
+                    <x-mobile.filter-sheet title="Filter Self Audit History" :count="$historyFilterCount" reset-action="resetFilters" :has-reset="$historyHasAnyFilter" apply-label="Apply Filter" close-label="Close filter">
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Audit Type</span>
+                            <select wire:model.live="auditTypeFilter" class="cbm-select-control">
+                                <option value="">All Audit Types</option>
+                                <option value="aircraft">Aircraft</option>
+                                <option value="room">Room</option>
+                            </select>
+                        </div>
 
-                    <select wire:model.live="stationFilter" class="cbm-select-control">
-                        <option value="">All Stations</option>
-                        @foreach($stationOptions as $staOpt)
-                            <option value="{{ $staOpt }}">{{ $staOpt }}</option>
-                        @endforeach
-                    </select>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Division</span>
+                            <select wire:model.live="divisionFilter" class="cbm-select-control">
+                                <option value="">All Divisions</option>
+                                @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
+                                    <option value="{{ $divOpt }}">{{ $divOpt }}</option>
+                                @endforeach
+                            </select>
+                        </div>
 
-                    <select wire:model.live="providerFilter" class="cbm-select-control">
-                        <option value="">All Airlines (AOC)</option>
-                        @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
-                            <option value="{{ $aocCode }}">{{ $aocName }} ({{ $aocCode }})</option>
-                        @endforeach
-                    </select>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Station</span>
+                            <select wire:model.live="stationFilter" class="cbm-select-control">
+                                <option value="">All Stations</option>
+                                @foreach($stationOptions as $staOpt)
+                                    <option value="{{ $staOpt }}">{{ $staOpt }}</option>
+                                @endforeach
+                            </select>
+                        </div>
 
-                    <select wire:model.live="statusFilter" class="cbm-select-control">
-                        <option value="">All Status</option>
-                        <option value="Passed">Passed (Zero Defect)</option>
-                        <option value="Defect Found">Defect Found</option>
-                        <option value="Resolved">Resolved</option>
-                    </select>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Provider</span>
+                            <select wire:model.live="providerFilter" class="cbm-select-control">
+                                <option value="">All Providers</option>
+                                @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
+                                    <option value="{{ $aocCode }}">{{ $aocCode }} &mdash; {{ $aocName }}</option>
+                                @endforeach
+                                <option value="ROOM">ROOM &mdash; Facility Room</option>
+                            </select>
+                        </div>
 
-                    @if($search || $divisionFilter || $stationFilter || $providerFilter || $statusFilter || $dateStart || $dateEnd)
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Status</span>
+                            <select wire:model.live="statusFilter" class="cbm-select-control">
+                                <option value="">All Statuses</option>
+                                <option value="Passed">Passed</option>
+                                <option value="Defect Found">Defect Found</option>
+                                <option value="Resolved">Resolved</option>
+                            </select>
+                        </div>
+                    </x-mobile.filter-sheet>
+
+                    @if($historyHasAnyFilter)
                     <button type="button"
                             wire:click="resetFilters"
+                            class="mcard-desktop-reset"
                             style="background:transparent; border:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); padding:0.4rem 0.75rem; border-radius:6px; font-size:0.8rem; cursor:pointer;">
                         Reset
                     </button>
                     @endif
                 </div>
 
-                <div style="font-size: 0.8rem; color: var(--cbm-text-muted);">
+                <div class="mcard-meta-row" style="font-size: 0.8rem; color: var(--cbm-text-muted);">
                     Showing <strong>{{ $audits->total() }}</strong> Self Audit records
                 </div>
             </div>
 
-            {{-- Table Riwayat --}}
-            <div class="mod-table-wrap">
+            {{-- Desktop Table --}}
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table capacity-table">
                     <thead>
                         <tr>
                             <th style="width: 50px;">NO</th>
                             <th>NO_REC</th>
+                            <th>TYPE</th>
                             <th>PERIODE</th>
                             <th>PERFORM_DATE</th>
                             <th>SCHEDULE_TYPE</th>
                             <th>PROVIDER</th>
-                            <th>AC</th>
+                            <th>TARGET</th>
                             <th>STATION</th>
                             <th>INSPECTOR</th>
-                            <th style="text-align:center;">SAT / UN</th>
+                            <th style="text-align:center;">RESULT</th>
                             <th style="text-align:center;">TOTAL_FINDING</th>
                             <th style="text-align:center;">SCORE</th>
                             <th>STATUS</th>
@@ -270,33 +434,48 @@
                     </thead>
                     <tbody>
                         @forelse($audits as $index => $a)
+                            @php
+                                $isRoom = $a->isRoomAudit();
+                                $rowDiv = strtoupper(trim((string) ($a->schedule_type ?: 'CBM')));
+                                $dm = $divBadgeMeta[$rowDiv] ?? ['color' => '#94a3b8', 'bg' => 'rgba(148,163,184,0.14)', 'border' => 'rgba(148,163,184,0.3)'];
+                            @endphp
                             <tr wire:key="audit-row-{{ $a->id }}">
                                 <td>{{ $audits->firstItem() + $index }}</td>
                                 <td style="font-weight: 800; color: var(--cbm-blue);">{{ $a->no_rec }}</td>
+                                <td>
+                                    @if($isRoom)
+                                        <span style="display:inline-block; font-weight:800; font-size:0.7rem; padding:0.15rem 0.5rem; border-radius:999px; color:#60a5fa; background:rgba(59,130,246,0.14); border:1px solid rgba(59,130,246,0.35);">
+                                            Room
+                                        </span>
+                                    @else
+                                        <span style="display:inline-block; font-weight:800; font-size:0.7rem; padding:0.15rem 0.5rem; border-radius:999px; color:#34d399; background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.35);">
+                                            Aircraft
+                                        </span>
+                                    @endif
+                                </td>
                                 <td style="white-space:nowrap; font-weight:700;">{{ $a->periode ?: '-' }}</td>
                                 <td style="white-space:nowrap;">{{ \Carbon\Carbon::parse($a->plan_date)->format('d M Y') }}</td>
                                 <td>
-                                    @php
-                                        $rowDiv = strtoupper(trim((string) ($a->schedule_type ?: 'CBM')));
-                                        $dm = $divBadgeMeta[$rowDiv] ?? ['color' => '#94a3b8', 'bg' => 'rgba(148,163,184,0.14)', 'border' => 'rgba(148,163,184,0.3)'];
-                                    @endphp
                                     <span style="display:inline-block; font-weight:800; font-size:0.72rem; padding:0.15rem 0.5rem; border-radius:999px; color:{{ $dm['color'] }}; background:{{ $dm['bg'] }}; border:1px solid {{ $dm['border'] }};">
                                         {{ $rowDiv }}
                                     </span>
                                 </td>
-                                <td style="font-weight: 800;">{{ $a->provider }}</td>
+                                <td style="font-weight: 800;">{{ $a->provider ?: '-' }}</td>
                                 <td>
-                                    @if($a->ac_reg)
-                                    <span style="font-weight: 700; color: #38bdf8; background: rgba(56,189,248,0.12); padding: 0.15rem 0.45rem; border-radius: 4px; font-size: 0.75rem;">
-                                        {{ $a->ac_reg }}
-                                    </span>
+                                    @if($isRoom)
+                                        <div style="font-weight: 700; color: #60a5fa;">{{ $a->room_name ?: 'Room' }}</div>
+                                        @if($a->room_location)
+                                            <div style="font-size: 0.7rem; color: var(--cbm-text-muted);">{{ $a->room_location }}</div>
+                                        @endif
+                                    @elseif($a->ac_reg)
+                                        <span style="font-weight: 700; color: #38bdf8; background: rgba(56,189,248,0.12); padding: 0.15rem 0.45rem; border-radius: 4px; font-size: 0.75rem;">
+                                            {{ $a->ac_reg }}
+                                        </span>
                                     @else
-                                    -
+                                        -
                                     @endif
                                 </td>
-                                <td>
-                                    <span style="font-weight: 800;">{{ $a->station }}</span>
-                                </td>
+                                <td><span style="font-weight: 800;">{{ $a->station }}</span></td>
                                 <td>
                                     <div style="font-weight: 600;">{{ $a->inspector_name }}</div>
                                     @if($a->inspector_id)
@@ -304,16 +483,22 @@
                                     @endif
                                 </td>
                                 <td style="text-align:center;">
-                                    <span style="display:inline-flex; align-items:center; gap:0.35rem;">
-                                        <span style="background:rgba(16,185,129,0.2); color:#10b981; font-weight:800; font-size:0.72rem; padding:0.15rem 0.5rem; border-radius:999px;">
-                                            {{ $a->total_sat }} SAT
+                                    @if($isRoom)
+                                        <span style="background:rgba(59,130,246,0.14); color:#60a5fa; font-weight:800; font-size:0.72rem; padding:0.15rem 0.5rem; border-radius:999px;">
+                                            Room Form
                                         </span>
-                                        @if($a->total_un > 0)
-                                        <span style="background:rgba(239,68,68,0.2); color:#ef4444; font-weight:800; font-size:0.72rem; padding:0.15rem 0.5rem; border-radius:999px;">
-                                            {{ $a->total_un }} UN
+                                    @else
+                                        <span style="display:inline-flex; align-items:center; gap:0.35rem;">
+                                            <span style="background:rgba(16,185,129,0.2); color:#10b981; font-weight:800; font-size:0.72rem; padding:0.15rem 0.5rem; border-radius:999px;">
+                                                {{ $a->total_sat }} SAT
+                                            </span>
+                                            @if($a->total_un > 0)
+                                            <span style="background:rgba(239,68,68,0.2); color:#ef4444; font-weight:800; font-size:0.72rem; padding:0.15rem 0.5rem; border-radius:999px;">
+                                                {{ $a->total_un }} UN
+                                            </span>
+                                            @endif
                                         </span>
-                                        @endif
-                                    </span>
+                                    @endif
                                 </td>
                                 <td style="text-align:center;">
                                     @if($a->total_published_findings > 0)
@@ -324,8 +509,8 @@
                                     <span style="color:var(--cbm-text-muted); font-size:0.75rem;">0</span>
                                     @endif
                                 </td>
-                                <td style="text-align:center; font-weight:800; color: {{ $a->score >= 90 ? '#10b981' : ($a->score >= 75 ? '#f59e0b' : '#ef4444') }};">
-                                    {{ number_format($a->score, 2) }}%
+                                <td style="text-align:center; font-weight:800; color: {{ $isRoom ? 'var(--cbm-text-muted)' : ($a->score >= 90 ? '#10b981' : ($a->score >= 75 ? '#f59e0b' : '#ef4444')) }};">
+                                    {{ $isRoom ? '-' : number_format($a->score, 2).'%' }}
                                 </td>
                                 <td>
                                     @if($a->status === 'Passed')
@@ -347,7 +532,7 @@
                                         </button>
                                         <button type="button"
                                                 wire:click="deleteAudit({{ $a->id }})"
-                                                wire:confirm="Are you sure you want to delete Self Audit #{{ $a->no_rec }}?"
+                                                wire:confirm="Delete Self Audit #{{ $a->no_rec }}?"
                                                 title="Delete Audit"
                                                 style="padding:0.35rem 0.5rem; font-size:0.78rem; border-radius:6px; border:1px solid rgba(239,68,68,0.3); background:rgba(239,68,68,0.08); color:#ef4444; cursor:pointer;">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
@@ -357,17 +542,100 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="14" style="padding: 3rem; text-align: center; color: var(--cbm-text-muted);">
+                                <td colspan="15" style="padding: 3rem; text-align: center; color: var(--cbm-text-muted);">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin: 0 auto 0.75rem; opacity: 0.5;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                                    <div>Belum ada data Self Audit yang cocok dengan filter pencarian.</div>
-                                    <button type="button" wire:click="setTab('form')" class="mod-btn-primary" style="margin-top: 1rem; font-size: 0.8rem; padding: 0.4rem 1rem;">
-                                        Mulai Input Self Audit Sekarang
+                                    <div>No Self Audit records match the current filters.</div>
+                                    <button type="button" wire:click="openInputChoiceModal" class="mod-btn-primary" style="margin-top: 1rem; font-size: 0.8rem; padding: 0.45rem 1.1rem;">
+                                        Start Self Audit Input
                                     </button>
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
+            </div>
+
+            {{-- Mobile Cards --}}
+            <div class="mcard-mobile-list">
+                @forelse($audits as $a)
+                    @php
+                        $isRoom = $a->isRoomAudit();
+                        $tone = $a->status === 'Passed' ? 'ok' : ($a->status === 'Resolved' ? 'info' : 'danger');
+                    @endphp
+                    <x-mobile.card :tone="$tone" wire:key="audit-mcard-{{ $a->id }}">
+                        <x-slot:eyebrow>
+                            <span>#{{ $a->no_rec }}</span>
+                            <span>&bull;</span>
+                            <span>{{ $isRoom ? 'Room' : 'Aircraft' }}</span>
+                            <span>&bull;</span>
+                            <span>{{ strtoupper($a->schedule_type ?: 'CBM') }}</span>
+                        </x-slot:eyebrow>
+
+                        <x-slot:title>
+                            {{ $a->audit_target_label }}
+                        </x-slot:title>
+
+                        <x-slot:subtitle>
+                            {{ \Carbon\Carbon::parse($a->plan_date)->format('d M Y') }} &bull; {{ $a->station }}@if($isRoom && $a->room_location) &bull; {{ $a->room_location }}@elseif(! $isRoom && $a->provider) &bull; {{ $a->provider }}@endif
+                        </x-slot:subtitle>
+
+                        <x-slot:badge>
+                            <span style="font-size:0.7rem; font-weight:800; padding:0.18rem 0.55rem; border-radius:999px; background:{{ $a->status === 'Passed' ? 'rgba(16,185,129,0.16)' : ($a->status === 'Resolved' ? 'rgba(59,130,246,0.16)' : 'rgba(239,68,68,0.16)') }}; color:{{ $a->status === 'Passed' ? '#10b981' : ($a->status === 'Resolved' ? '#3b82f6' : '#ef4444') }};">
+                                {{ $a->status }}
+                            </span>
+                        </x-slot:badge>
+
+                        <x-slot:summary>
+                            <div class="mcard-stat">
+                                <div class="mcard-stat-label">{{ $isRoom ? 'Mode' : 'Score' }}</div>
+                                <div class="mcard-stat-value">{{ $isRoom ? 'Room Form' : number_format($a->score, 1).'%' }}</div>
+                            </div>
+                            <div class="mcard-stat">
+                                <div class="mcard-stat-label">Findings</div>
+                                <div class="mcard-stat-value">{{ $a->total_published_findings }}</div>
+                            </div>
+                            <div class="mcard-stat">
+                                <div class="mcard-stat-label">Inspector</div>
+                                <div class="mcard-stat-value" style="font-size:0.75rem;">{{ \Illuminate\Support\Str::limit($a->inspector_name ?: '-', 14) }}</div>
+                            </div>
+                        </x-slot:summary>
+
+                        <div class="mcard-details">
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">Period</div>
+                                <div class="mcard-kv-value">{{ $a->periode ?: '-' }}</div>
+                            </div>
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">{{ $isRoom ? 'Location' : 'SAT / UN' }}</div>
+                                <div class="mcard-kv-value">{{ $isRoom ? ($a->room_location ?: '-') : ($a->total_sat.' SAT / '.$a->total_un.' UN') }}</div>
+                            </div>
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">Inspector</div>
+                                <div class="mcard-kv-value">{{ $a->inspector_name ?: '-' }}</div>
+                            </div>
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">Checklist / Ref</div>
+                                <div class="mcard-kv-value">{{ $a->checklist_no ?: '-' }}</div>
+                            </div>
+                        </div>
+
+                        <x-slot:actions>
+                            <button type="button" wire:click="openDetail({{ $a->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.45rem 0.75rem; font-size:0.78rem;">
+                                View Detail
+                            </button>
+                            <button type="button" wire:click="deleteAudit({{ $a->id }})" wire:confirm="Delete Self Audit #{{ $a->no_rec }}?" class="mod-btn-outline" style="padding:0.45rem 0.75rem; font-size:0.78rem; color:#ef4444; border-color:rgba(239,68,68,0.35);">
+                                Delete
+                            </button>
+                        </x-slot:actions>
+                    </x-mobile.card>
+                @empty
+                    <div style="padding:2.5rem 1rem; text-align:center; color:var(--cbm-text-muted); grid-column:1 / -1;">
+                        <div style="font-weight:700; margin-bottom:0.75rem;">No Self Audit records match the current filters.</div>
+                        <button type="button" wire:click="openInputChoiceModal" class="mod-btn-primary" style="font-size:0.8rem; padding:0.45rem 1.1rem;">
+                            Start Self Audit Input
+                        </button>
+                    </div>
+                @endforelse
             </div>
 
             @if($audits->hasPages())
@@ -379,37 +647,59 @@
         @endif
 
         {{-- ════════════════════════════════════════════════════════════════════ --}}
-        {{-- TAB 2: LOG FINDING ICT DARI SELF AUDIT                               --}}
+        {{-- TAB 2: ICT FINDINGS                                                   --}}
         {{-- ════════════════════════════════════════════════════════════════════ --}}
         @if($activeTab === 'defects')
         <div>
-            <div class="mod-toolbar">
-                <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; align-items: center;">
-                    <input type="text"
-                           wire:model.live.debounce.300ms="search"
-                           placeholder="Search No. Finding, Defect Description, AC Reg..."
-                           class="cbm-input-control"
-                           style="min-width: 280px;">
+            <div class="mod-toolbar mcard-toolbar-wrap" style="flex-wrap:wrap; gap:0.6rem;">
+                <div class="mod-filters mcard-filters-wrap" style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center; flex:1 1 auto;">
+                    <div class="mcard-search-row">
+                        <input type="search"
+                               wire:model.live.debounce.300ms="search"
+                               placeholder="Search Finding No, Description, AC Reg, Room..."
+                               class="cbm-input-control mod-search-input"
+                               style="min-width: 260px;">
+                        <x-mobile.filter-trigger :count="$findingsFilterCount" />
+                    </div>
 
-                    <select wire:model.live="divisionFilter" class="cbm-select-control">
-                        <option value="">All Divisions</option>
-                        @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
-                            <option value="{{ $divOpt }}">{{ $divOpt }}</option>
-                        @endforeach
-                    </select>
+                    <x-mobile.filter-sheet title="Filter ICT Findings" :count="$findingsFilterCount" reset-action="resetFilters" :has-reset="$findingsHasAnyFilter" apply-label="Apply Filter" close-label="Close filter">
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Audit Type</span>
+                            <select wire:model.live="auditTypeFilter" class="cbm-select-control">
+                                <option value="">All Audit Types</option>
+                                <option value="aircraft">Aircraft</option>
+                                <option value="room">Room</option>
+                            </select>
+                        </div>
 
-                    <select wire:model.live="statusFilter" class="cbm-select-control">
-                        <option value="">All Status</option>
-                        <option value="Open">Status: Open</option>
-                        <option value="Closed">Status: Closed</option>
-                    </select>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Division</span>
+                            <select wire:model.live="divisionFilter" class="cbm-select-control">
+                                <option value="">All Divisions</option>
+                                @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
+                                    <option value="{{ $divOpt }}">{{ $divOpt }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Status</span>
+                            <select wire:model.live="statusFilter" class="cbm-select-control">
+                                <option value="">All Statuses</option>
+                                <option value="Open">Status: Open</option>
+                                <option value="Closed">Status: Closed</option>
+                            </select>
+                        </div>
+                    </x-mobile.filter-sheet>
                 </div>
-                <div style="font-size:0.8rem; color:var(--cbm-text-muted);">
+
+                <div class="mcard-meta-row" style="font-size:0.8rem; color:var(--cbm-text-muted);">
                     Automatic Synchronization with CML / NSRDI &amp; AC Surveillance
                 </div>
             </div>
 
-            <div class="mod-table-wrap">
+            {{-- Desktop Table --}}
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table capacity-table">
                     <thead>
                         <tr>
@@ -419,7 +709,7 @@
                             <th>PERIODE</th>
                             <th>PERFORM_DATE</th>
                             <th>PROVIDER</th>
-                            <th>AC</th>
+                            <th>TARGET</th>
                             <th>STATION</th>
                             <th>SCOPE</th>
                             <th>FINDING_DESCRIPTION</th>
@@ -438,18 +728,25 @@
                         @forelse($defectFindings as $index => $def)
                             @php
                                 $ict = $def->ictFinding;
-                                $hasPeakDoc = $ict?->hasPeakDocument() ?? false;
+                                $sa = $def->selfAudit;
+                                $isRoom = $sa?->isRoomAudit() ?? false;
                             @endphp
                             <tr wire:key="defect-log-{{ $def->id }}">
                                 <td>{{ $defectFindings->firstItem() + $index }}</td>
-                                <td>{{ $def->selfAudit?->no_rec ?? '-' }}</td>
+                                <td>{{ $sa?->no_rec ?? '-' }}</td>
                                 <td style="font-weight: 800; color: #f59e0b; white-space:nowrap;">{{ $def->no_finding }}</td>
-                                <td style="white-space:nowrap;">{{ $def->selfAudit?->periode ?: '-' }}</td>
-                                <td style="white-space:nowrap;">{{ $def->selfAudit?->plan_date?->format('d M Y') ?? '-' }}</td>
-                                <td>{{ $def->selfAudit?->provider ?? '-' }}</td>
-                                <td style="font-weight:800; color:#38bdf8;">{{ $def->selfAudit?->ac_reg ?: '-' }}</td>
-                                <td>{{ $def->selfAudit?->station ?? '-' }}</td>
-                                <td style="white-space:nowrap;" title="{{ $def->checkpoint_title }}">{{ $def->selfAudit?->items->firstWhere('category_code', $def->category_code)?->category_name ?? $def->category_code }} (Item {{ $def->item_no }})</td>
+                                <td style="white-space:nowrap;">{{ $sa?->periode ?: '-' }}</td>
+                                <td style="white-space:nowrap;">{{ $sa?->plan_date?->format('d M Y') ?? '-' }}</td>
+                                <td>{{ $sa?->provider ?? '-' }}</td>
+                                <td style="font-weight:800; color:{{ $isRoom ? '#60a5fa' : '#38bdf8' }};">{{ $sa?->audit_target_label ?? '-' }}</td>
+                                <td>{{ $sa?->station ?? '-' }}</td>
+                                <td style="white-space:nowrap;" title="{{ $def->checkpoint_title }}">
+                                    @if($isRoom)
+                                        {{ $def->checkpoint_title ?: 'General Room Area' }}
+                                    @else
+                                        {{ $sa?->items->firstWhere('category_code', $def->category_code)?->category_name ?? $def->category_code }} &bull; Item {{ $def->item_no }}
+                                    @endif
+                                </td>
                                 <td style="max-width: 280px; min-width: 220px; white-space:normal; font-size: 0.82rem; text-align:left;">
                                     {{ $def->defect_description }}
                                     @if($def->corrective_action)
@@ -464,7 +761,7 @@
                                     @endif
                                 </td>
                                 <td style="white-space:nowrap;">{{ $def->closed_at ? $def->closed_at->format('d M Y') : '-' }}</td>
-                                @if($ict)
+                                @if($ict && ! $isRoom)
                                     @include('livewire.partials.ict-doc-cells', ['finding' => $ict])
                                 @else
                                     <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
@@ -501,6 +798,73 @@
                 </table>
             </div>
 
+            {{-- Mobile Cards --}}
+            <div class="mcard-mobile-list">
+                @forelse($defectFindings as $def)
+                    @php
+                        $sa = $def->selfAudit;
+                        $ict = $def->ictFinding;
+                        $isRoom = $sa?->isRoomAudit() ?? false;
+                    @endphp
+                    <x-mobile.card :tone="$def->is_closed ? 'ok' : 'danger'" wire:key="defect-mcard-{{ $def->id }}">
+                        <x-slot:eyebrow>
+                            <span>{{ $def->no_finding }}</span>
+                            <span>&bull;</span>
+                            <span>{{ $isRoom ? 'Room' : 'Aircraft' }}</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $sa?->audit_target_label ?? '-' }}</x-slot:title>
+                        <x-slot:subtitle>{{ $sa?->plan_date?->format('d M Y') ?? '-' }} &bull; {{ $sa?->station ?? '-' }}</x-slot:subtitle>
+                        <x-slot:badge>
+                            <span style="font-size:0.7rem; font-weight:800; padding:0.18rem 0.55rem; border-radius:999px; background:{{ $def->is_closed ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)' }}; color:{{ $def->is_closed ? '#10b981' : '#ef4444' }};">
+                                {{ $def->is_closed ? 'Closed' : 'Open' }}
+                            </span>
+                        </x-slot:badge>
+
+                        <div style="font-size:0.82rem; font-weight:600; color:var(--cbm-text); line-height:1.4; margin-bottom:0.5rem;">
+                            {{ $def->defect_description }}
+                        </div>
+
+                        <div class="mcard-details">
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">Area</div>
+                                <div class="mcard-kv-value">{{ $isRoom ? ($def->checkpoint_title ?: 'General Room Area') : ('Area '.$def->category_code.' Item '.$def->item_no) }}</div>
+                            </div>
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">Severity</div>
+                                <div class="mcard-kv-value">{{ $def->severity ?: 'Minor' }}</div>
+                            </div>
+                            @if($def->corrective_action)
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">Action</div>
+                                <div class="mcard-kv-value">{{ $def->corrective_action }}</div>
+                            </div>
+                            @endif
+                            @if($ict?->no_doc)
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">Document</div>
+                                <div class="mcard-kv-value">{{ $ict->doc_source }} {{ $ict->no_doc }}</div>
+                            </div>
+                            @endif
+                        </div>
+
+                        <x-slot:actions>
+                            @if($def->photo_path)
+                            <button type="button" wire:click="openDefectPhoto({{ $def->id }})" class="mod-btn-outline" style="padding:0.4rem 0.75rem; font-size:0.76rem;">
+                                Photo
+                            </button>
+                            @endif
+                            <button type="button" wire:click="toggleDefectStatus({{ $def->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.75rem; font-size:0.76rem;">
+                                {{ $def->is_closed ? 'Reopen' : 'Close Finding' }}
+                            </button>
+                        </x-slot:actions>
+                    </x-mobile.card>
+                @empty
+                    <div style="padding:2.5rem 1rem; text-align:center; color:var(--cbm-text-muted); grid-column:1 / -1;">
+                        No ICT findings found for Self Audit.
+                    </div>
+                @endforelse
+            </div>
+
             @if($defectFindings->hasPages())
             <div style="padding: 1rem 1.25rem; border-top: 1px solid var(--cbm-divider);">
                 {{ $defectFindings->links() }}
@@ -510,77 +874,96 @@
         @endif
 
         {{-- ════════════════════════════════════════════════════════════════════ --}}
-        {{-- ════════════════════════════════════════════════════════════════════ --}}
-        {{-- TAB PLAN: SELF AUDIT PLAN REGISTRASI (PI & ANTI-DOUBLE CHECK)        --}}
+        {{-- TAB 3: SELF AUDIT PLAN                                                --}}
         {{-- ════════════════════════════════════════════════════════════════════ --}}
         @if($activeTab === 'plan')
         <div>
-            <div style="padding:0.85rem 1.25rem; background:rgba(168,85,247,0.08); border-bottom:1px solid var(--cbm-divider); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+            <div style="padding:0.85rem 1.15rem; background:rgba(168,85,247,0.08); border-bottom:1px solid var(--cbm-divider); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
                 <div style="font-size:0.8rem; color:var(--cbm-text); line-height:1.45;">
-                    <strong style="color:#a855f7;">Anti-Double Check Registrasi (±{{ $doubleCheckWindowDays }} Hari):</strong>
-                    Sistem otomatis memeriksa jadwal plan &amp; riwayat Self Audit lintas divisi (<strong>PI, CBM, PAINTING, AIEC</strong>) agar pesawat yang sama tidak diperiksa ganda.
-                    Saat Self Audit pada registrasi terkait disimpan, status Plan otomatis berubah menjadi <strong>Done</strong>.
+                    <strong style="color:#a855f7;">Anti-Double Check &bull; {{ $doubleCheckWindowDays }}-Day Window:</strong>
+                    Automatically checks active schedules and Self Audit history across <strong>PI, CBM, PAINTING, and AIEC</strong> to prevent duplicate aircraft checks. Saving an audit automatically marks matching plans as <strong>Done</strong>.
                 </div>
                 <button type="button" wire:click="openPlanModal" class="mod-btn-primary" style="background:#7c3aed; border-color:#6d28d9; font-weight:700; display:inline-flex; align-items:center; gap:0.4rem;">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z"/></svg>
-                    Tambah Plan Registrasi
+                    Add Registration Plan
                 </button>
             </div>
 
-            <div class="mod-toolbar">
-                <div style="display:flex; gap:0.65rem; flex-wrap:wrap; align-items:center;">
-                    <input type="text"
-                           wire:model.live.debounce.300ms="planSearch"
-                           placeholder="Cari Registrasi (PK-...), Station, Inspector..."
-                           class="cbm-input-control"
-                           style="min-width:230px;">
+            <div class="mod-toolbar mcard-toolbar-wrap" style="flex-wrap:wrap; gap:0.6rem;">
+                <div class="mod-filters mcard-filters-wrap" style="display:flex; gap:0.6rem; flex-wrap:wrap; align-items:center; flex:1 1 auto;">
+                    <div class="mcard-search-row">
+                        <input type="search"
+                               wire:model.live.debounce.300ms="planSearch"
+                               placeholder="Search Registration, Station, Inspector..."
+                               class="cbm-input-control mod-search-input"
+                               style="min-width:230px;">
+                        <x-mobile.filter-trigger :count="$planFilterCount" />
+                    </div>
 
-                    <select wire:model.live="planDivisionFilter" class="cbm-select-control">
-                        <option value="">All Divisions</option>
-                        @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
-                            <option value="{{ $divOpt }}">{{ $divOpt }}</option>
-                        @endforeach
-                    </select>
+                    <x-mobile.filter-sheet title="Filter Self Audit Plan" :count="$planFilterCount" reset-action="resetPlanFilters" :has-reset="$planHasAnyFilter" apply-label="Apply Filter" close-label="Close filter">
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Division</span>
+                            <select wire:model.live="planDivisionFilter" class="cbm-select-control">
+                                <option value="">All Divisions</option>
+                                @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
+                                    <option value="{{ $divOpt }}">{{ $divOpt }}</option>
+                                @endforeach
+                            </select>
+                        </div>
 
-                    <select wire:model.live="planStationFilter" class="cbm-select-control">
-                        <option value="">All Stations</option>
-                        @foreach($stationOptions as $staOpt)
-                            <option value="{{ $staOpt }}">{{ $staOpt }}</option>
-                        @endforeach
-                    </select>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Station</span>
+                            <select wire:model.live="planStationFilter" class="cbm-select-control">
+                                <option value="">All Stations</option>
+                                @foreach($stationOptions as $staOpt)
+                                    <option value="{{ $staOpt }}">{{ $staOpt }}</option>
+                                @endforeach
+                            </select>
+                        </div>
 
-                    <select wire:model.live="planStatusFilter" class="cbm-select-control">
-                        <option value="">All Status</option>
-                        <option value="Planned">Planned ({{ $planStats['planned'] }})</option>
-                        <option value="Done">Done ({{ $planStats['done'] }})</option>
-                        <option value="Cancelled">Cancelled ({{ $planStats['cancelled'] }})</option>
-                    </select>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Status</span>
+                            <select wire:model.live="planStatusFilter" class="cbm-select-control">
+                                <option value="">All Statuses</option>
+                                <option value="Planned">Planned &bull; {{ $planStats['planned'] }}</option>
+                                <option value="Done">Done &bull; {{ $planStats['done'] }}</option>
+                                <option value="Cancelled">Cancelled &bull; {{ $planStats['cancelled'] }}</option>
+                            </select>
+                        </div>
 
-                    <input type="date" wire:model.live="planDateFrom" class="cbm-input-control" title="Dari Tanggal">
-                    <input type="date" wire:model.live="planDateTo" class="cbm-input-control" title="Sampai Tanggal">
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">From Date</span>
+                            <input type="date" wire:model.live="planDateFrom" class="cbm-input-control" title="From Date">
+                        </div>
 
-                    @if($planSearch || $planDivisionFilter || $planStationFilter || $planStatusFilter || $planDateFrom || $planDateTo)
-                        <button type="button" wire:click="resetPlanFilters" class="mod-action-btn" style="font-size:0.78rem;">Reset</button>
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">To Date</span>
+                            <input type="date" wire:model.live="planDateTo" class="cbm-input-control" title="To Date">
+                        </div>
+                    </x-mobile.filter-sheet>
+
+                    @if($planHasAnyFilter)
+                        <button type="button" wire:click="resetPlanFilters" class="mod-action-btn mcard-desktop-reset" style="font-size:0.78rem;">Reset</button>
                     @endif
                 </div>
-                <div style="font-size:0.8rem; color:var(--cbm-text-muted);">
-                    <strong>{{ $plans->total() }}</strong> jadwal plan
+                <div class="mcard-meta-row" style="font-size:0.8rem; color:var(--cbm-text-muted);">
+                    <strong>{{ $plans->total() }}</strong> scheduled plans
                 </div>
             </div>
 
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table capacity-table">
                     <thead>
                         <tr>
                             <th style="width:50px;">NO</th>
                             <th>PLAN DATE</th>
-                            <th>DIVISI</th>
+                            <th>DIVISION</th>
                             <th>AC REG</th>
                             <th>AOC</th>
                             <th>STATION</th>
                             <th>ASSIGNED INSPECTOR</th>
                             <th>STATUS</th>
-                            <th>HASIL AUDIT</th>
+                            <th>AUDIT RESULT</th>
                             <th>NOTES</th>
                             <th style="text-align:right;">ACTION</th>
                         </tr>
@@ -619,10 +1002,10 @@
                                 <td>
                                     @if($plan->selfAudit)
                                         <button type="button" wire:click="openDetail({{ $plan->selfAudit->id }})" class="mod-action-btn" style="font-size:0.72rem; padding:0.2rem 0.5rem;">
-                                            {{ $plan->selfAudit->no_rec }} ({{ number_format($plan->selfAudit->score, 0) }}%)
+                                            {{ $plan->selfAudit->no_rec }} &bull; {{ number_format($plan->selfAudit->score, 0) }}%
                                         </button>
                                     @else
-                                        <span style="color:var(--cbm-text-muted); font-size:0.75rem;">Belum diaudit</span>
+                                        <span style="color:var(--cbm-text-muted); font-size:0.75rem;">Not audited yet</span>
                                     @endif
                                 </td>
                                 <td style="max-width:220px; white-space:normal; font-size:0.78rem; color:var(--cbm-text-muted);">{{ $plan->notes ?: '-' }}</td>
@@ -630,7 +1013,7 @@
                                     <div style="display:inline-flex; gap:0.35rem; align-items:center;">
                                         @if($plan->status === 'Planned')
                                             <button type="button" wire:click="startAuditFromPlan({{ $plan->id }})" class="mod-action-btn" style="background:rgba(16,185,129,0.14); color:#10b981; border-color:rgba(16,185,129,0.4); font-size:0.74rem;">
-                                                Mulai Audit
+                                                Start Audit
                                             </button>
                                             <button type="button" wire:click="markPlanStatus({{ $plan->id }}, 'Cancelled')" class="mod-action-btn" style="font-size:0.74rem; color:#f59e0b; border-color:rgba(245,158,11,0.35);">
                                                 Cancel
@@ -640,8 +1023,8 @@
                                                 Re-Plan
                                             </button>
                                         @endif
-                                        <button type="button" wire:click="deletePlan({{ $plan->id }})" wire:confirm="Hapus plan registrasi {{ $plan->aircraft_registration }}?" class="mod-action-btn" style="font-size:0.74rem; color:#ef4444; border-color:rgba(239,68,68,0.35);">
-                                            Hapus
+                                        <button type="button" wire:click="deletePlan({{ $plan->id }})" wire:confirm="Delete plan for {{ $plan->aircraft_registration }}?" class="mod-action-btn" style="font-size:0.74rem; color:#ef4444; border-color:rgba(239,68,68,0.35);">
+                                            Delete
                                         </button>
                                     </div>
                                 </td>
@@ -649,16 +1032,81 @@
                         @empty
                             <tr>
                                 <td colspan="11" style="padding:3rem; text-align:center; color:var(--cbm-text-muted);">
-                                    <div style="font-weight:700; margin-bottom:0.4rem;">Belum ada Self Audit Plan Registrasi.</div>
-                                    <div style="font-size:0.8rem; margin-bottom:1rem;">Tambahkan daftar registrasi pesawat untuk PI maupun divisi agar tidak terjadi double check.</div>
+                                    <div style="font-weight:700; margin-bottom:0.4rem;">No Self Audit registration plans found.</div>
+                                    <div style="font-size:0.8rem; margin-bottom:1rem;">Add aircraft registrations for PI or other divisions to prevent duplicate inspections.</div>
                                     <button type="button" wire:click="openPlanModal" class="mod-btn-primary" style="background:#7c3aed; border-color:#6d28d9; font-size:0.8rem; padding:0.4rem 1rem;">
-                                        + Tambah Plan Registrasi
+                                        + Add Registration Plan
                                     </button>
                                 </td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
+            </div>
+
+            <div class="mcard-mobile-list">
+                @forelse($plans as $plan)
+                    <x-mobile.card :tone="$plan->status === 'Done' ? 'ok' : ($plan->status === 'Cancelled' ? null : 'info')" wire:key="plan-mcard-{{ $plan->id }}">
+                        <x-slot:eyebrow>
+                            <span>{{ strtoupper((string) $plan->division) }}</span>
+                            <span>&bull;</span>
+                            <span>{{ $plan->plan_date ? $plan->plan_date->format('d M Y') : '-' }}</span>
+                        </x-slot:eyebrow>
+                        <x-slot:title>{{ $plan->aircraft_registration }}</x-slot:title>
+                        <x-slot:subtitle>{{ $plan->station }}@if($plan->operator) &bull; {{ $plan->operator }}@endif @if($plan->assigned_inspector) &bull; {{ $plan->assigned_inspector }}@endif</x-slot:subtitle>
+                        <x-slot:badge>
+                            <span style="font-size:0.7rem; font-weight:800; padding:0.18rem 0.55rem; border-radius:999px; background:{{ $plan->status === 'Done' ? 'rgba(16,185,129,0.16)' : ($plan->status === 'Cancelled' ? 'rgba(148,163,184,0.16)' : 'rgba(168,85,247,0.16)') }}; color:{{ $plan->status === 'Done' ? '#10b981' : ($plan->status === 'Cancelled' ? '#94a3b8' : '#a855f7') }};">
+                                {{ $plan->status }}
+                            </span>
+                        </x-slot:badge>
+
+                        @if($plan->notes || $plan->selfAudit)
+                        <div class="mcard-details">
+                            @if($plan->selfAudit)
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">Audit Record</div>
+                                <div class="mcard-kv-value">#{{ $plan->selfAudit->no_rec }} &bull; {{ number_format($plan->selfAudit->score, 0) }}%</div>
+                            </div>
+                            @endif
+                            @if($plan->notes)
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">Notes</div>
+                                <div class="mcard-kv-value">{{ $plan->notes }}</div>
+                            </div>
+                            @endif
+                        </div>
+                        @endif
+
+                        <x-slot:actions>
+                            @if($plan->status === 'Planned')
+                                <button type="button" wire:click="startAuditFromPlan({{ $plan->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.7rem; font-size:0.76rem; color:#10b981; border-color:rgba(16,185,129,0.4);">
+                                    Start Audit
+                                </button>
+                                <button type="button" wire:click="markPlanStatus({{ $plan->id }}, 'Cancelled')" class="mod-btn-outline" style="padding:0.4rem 0.7rem; font-size:0.76rem; color:#f59e0b; border-color:rgba(245,158,11,0.35);">
+                                    Cancel
+                                </button>
+                            @elseif($plan->status === 'Cancelled')
+                                <button type="button" wire:click="markPlanStatus({{ $plan->id }}, 'Planned')" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.7rem; font-size:0.76rem;">
+                                    Re-Plan
+                                </button>
+                            @elseif($plan->selfAudit)
+                                <button type="button" wire:click="openDetail({{ $plan->selfAudit->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.7rem; font-size:0.76rem;">
+                                    View Audit
+                                </button>
+                            @endif
+                            <button type="button" wire:click="deletePlan({{ $plan->id }})" wire:confirm="Delete plan for {{ $plan->aircraft_registration }}?" class="mod-btn-outline" style="padding:0.4rem 0.7rem; font-size:0.76rem; color:#ef4444; border-color:rgba(239,68,68,0.35);">
+                                Delete
+                            </button>
+                        </x-slot:actions>
+                    </x-mobile.card>
+                @empty
+                    <div style="padding:2.5rem 1rem; text-align:center; color:var(--cbm-text-muted); grid-column:1 / -1;">
+                        <div style="font-weight:700; margin-bottom:0.75rem;">No Self Audit registration plans found.</div>
+                        <button type="button" wire:click="openPlanModal" class="mod-btn-primary" style="background:#7c3aed; border-color:#6d28d9; font-size:0.8rem; padding:0.45rem 1rem;">
+                            + Add Registration Plan
+                        </button>
+                    </div>
+                @endforelse
             </div>
 
             @if($plans->hasPages())
@@ -669,7 +1117,8 @@
         </div>
         @endif
 
-        {{-- TAB SUMMARY: SUMMARY FINDING SELF AUDIT (CLUSTER DE MATRIX)           --}}
+        {{-- ════════════════════════════════════════════════════════════════════ --}}
+        {{-- TAB 4: CLUSTER DE SUMMARY MATRIX                                      --}}
         {{-- ════════════════════════════════════════════════════════════════════ --}}
         @if($activeTab === 'summary')
         @php
@@ -693,29 +1142,28 @@
                 })
                 ->values();
             $monthNames = [
-                1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-                5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-                9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+                1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April',
+                5 => 'May', 6 => 'June', 7 => 'July', 8 => 'August',
+                9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December',
             ];
             $currentYearInt = (int) now()->year;
             $yearOptions = range($currentYearInt + 1, $currentYearInt - 4);
         @endphp
 
-        <div class="cbm-fade-in" style="display:flex; flex-direction:column; gap:1rem;">
-            {{-- Filter & Source Info Card --}}
+        <div class="cbm-fade-in" style="display:flex; flex-direction:column; gap:1rem; padding:1rem;">
             <div style="background:var(--cbm-surface, #ffffff); border:1px solid var(--cbm-border, #e2e8f0); border-radius:12px; padding:1rem 1.15rem;">
-                <div style="display:flex; flex-wrap:wrap; align-items:flex-end; gap:0.75rem;">
-                    <div style="flex:1 1 200px;">
-                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Sumber Data</label>
+                <div class="sa-summary-filters">
+                    <div>
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Data Source</label>
                         <select wire:model.live="summarySource" class="cbm-select-control" style="width:100%;">
-                            <option value="all">Semua Sumber (Self Audit + ICT PI)</option>
-                            <option value="self_audit">Form Input Self Audit</option>
-                            <option value="pi">Import Excel ICT PI</option>
+                            <option value="all">All Sources</option>
+                            <option value="self_audit">Self Audit Form</option>
+                            <option value="pi">ICT PI Import</option>
                         </select>
                     </div>
 
-                    <div style="flex:1 1 140px;">
-                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Bulan</label>
+                    <div>
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Month</label>
                         <select wire:model.live="summaryMonth" class="cbm-select-control" style="width:100%;">
                             @foreach($monthNames as $mNum => $mLabel)
                                 <option value="{{ $mNum }}">{{ $mLabel }}</option>
@@ -723,8 +1171,8 @@
                         </select>
                     </div>
 
-                    <div style="flex:0 1 110px;">
-                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Tahun</label>
+                    <div>
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Year</label>
                         <select wire:model.live="summaryYear" class="cbm-select-control" style="width:100%;">
                             @foreach($yearOptions as $yOpt)
                                 <option value="{{ $yOpt }}">{{ $yOpt }}</option>
@@ -732,51 +1180,51 @@
                         </select>
                     </div>
 
-                    <div style="flex:1 1 165px;">
-                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Minggu (Week)</label>
+                    <div>
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Week</label>
                         <select wire:model.live="summaryWeek" class="cbm-select-control" style="width:100%;">
-                            <option value="0">Semua Minggu (Full Bulan)</option>
-                            <option value="1">Week 1 (Tgl 1–7)</option>
-                            <option value="2">Week 2 (Tgl 8–14)</option>
-                            <option value="3">Week 3 (Tgl 15–21)</option>
-                            <option value="4">Week 4 (Tgl 22–28)</option>
-                            <option value="5">Week 5 (Tgl 29–31)</option>
+                            <option value="0">All Weeks</option>
+                            <option value="1">Week 1 &bull; Days 1-7</option>
+                            <option value="2">Week 2 &bull; Days 8-14</option>
+                            <option value="3">Week 3 &bull; Days 15-21</option>
+                            <option value="4">Week 4 &bull; Days 22-28</option>
+                            <option value="5">Week 5 &bull; Days 29-31</option>
                         </select>
                     </div>
 
-                    <div style="flex:1 1 140px;">
-                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Station</label>
+                    <div>
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Station</label>
                         <select wire:model.live="summaryStation" class="cbm-select-control" style="width:100%;">
-                            <option value="">Semua Station</option>
+                            <option value="">All Stations</option>
                             @foreach($stationOptions as $stOpt)
                                 <option value="{{ $stOpt }}">{{ $stOpt }}</option>
                             @endforeach
                         </select>
                     </div>
 
-                    <div style="flex:1 1 175px;">
-                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-muted, #64748b); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Urutan Baris</label>
+                    <div>
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Row Order</label>
                         <select wire:model.live="summarySort" class="cbm-select-control" style="width:100%;">
-                            <option value="total_desc">Terbanyak (Grand Total)</option>
-                            <option value="standard">Urutan Standar (24 Part)</option>
+                            <option value="total_desc">Highest Total</option>
+                            <option value="standard">Standard 24 Parts</option>
                         </select>
                     </div>
                 </div>
 
                 <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.65rem; margin-top:0.85rem; padding-top:0.75rem; border-top:1px dashed var(--cbm-border, #e2e8f0); font-size:0.76rem;">
-                    <div style="color:var(--cbm-muted, #64748b);">
-                        Periode: <strong style="color:var(--cbm-text, #0f172a);">{{ $summaryMatrix['date_from'] ?? '-' }}</strong> s/d <strong style="color:var(--cbm-text, #0f172a);">{{ $summaryMatrix['date_to'] ?? '-' }}</strong>
+                    <div style="color:var(--cbm-text-muted);">
+                        Period: <strong style="color:var(--cbm-text);">{{ $summaryMatrix['date_from'] ?? '-' }}</strong> to <strong style="color:var(--cbm-text);">{{ $summaryMatrix['date_to'] ?? '-' }}</strong>
                         @if(($summaryMatrix['station'] ?? '') !== '')
-                            &bull; Station: <strong style="color:var(--cbm-text, #0f172a);">{{ $summaryMatrix['station'] }}</strong>
+                            &bull; Station: <strong style="color:var(--cbm-text);">{{ $summaryMatrix['station'] }}</strong>
                         @endif
                     </div>
 
                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem;">
                         <span style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(37,99,235,0.12); color:#2563eb; border:1px solid rgba(37,99,235,0.28); padding:0.2rem 0.6rem; border-radius:999px; font-weight:700;">
-                            Form Self Audit: {{ number_format((int) ($summarySourceCounts['self_audit'] ?? 0)) }}
+                            Self Audit Form: {{ number_format((int) ($summarySourceCounts['self_audit'] ?? 0)) }}
                         </span>
                         <span style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(217,119,6,0.12); color:#d97706; border:1px solid rgba(217,119,6,0.28); padding:0.2rem 0.6rem; border-radius:999px; font-weight:700;">
-                            Import ICT PI: {{ number_format((int) ($summarySourceCounts['pi'] ?? 0)) }}
+                            ICT PI Import: {{ number_format((int) ($summarySourceCounts['pi'] ?? 0)) }}
                         </span>
                         <span style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(220,38,38,0.12); color:#dc2626; border:1px solid rgba(220,38,38,0.28); padding:0.2rem 0.6rem; border-radius:999px; font-weight:800;">
                             Grand Total: {{ number_format($summaryGrandTotal) }}
@@ -787,16 +1235,15 @@
 
             {{-- Cluster DE Official Summary Matrix --}}
             <div style="background:#05070c; border:2px solid #1e293b; border-radius:10px; overflow:hidden; box-shadow:0 12px 28px rgba(2,6,23,0.22);">
-                {{-- Top Cluster DE Header Banner --}}
-                <div style="display:flex; flex-wrap:wrap; align-items:stretch; border-bottom:2px solid #cbd5e1;">
-                    <div style="background:#c80000; color:#ffffff; min-width:210px; padding:0.7rem 1.4rem; display:flex; align-items:center; justify-content:center; font-size:0.95rem; font-weight:900; letter-spacing:0.06em; text-decoration:underline; text-underline-offset:4px;">
+                <div class="sa-cluster-banner">
+                    <div class="sa-cluster-badge">
                         CLUSTER DE
                     </div>
-                    <div style="flex:1 1 320px; background:linear-gradient(90deg, #545b68 0%, #3d434f 100%); color:#ffffff; padding:0.55rem 1.25rem; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
-                        <div style="font-size:0.95rem; font-weight:800; letter-spacing:0.04em; text-transform:uppercase;">
+                    <div style="flex:1 1 280px; background:linear-gradient(90deg, #545b68 0%, #3d434f 100%); color:#ffffff; padding:0.55rem 1rem; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
+                        <div style="font-size:0.9rem; font-weight:800; letter-spacing:0.04em; text-transform:uppercase;">
                             SUMMARY FINDING SELF AUDIT CABIN MAINTENANCE
                         </div>
-                        <div style="font-size:0.84rem; font-weight:700; letter-spacing:0.05em; color:#f1f5f9; margin-top:0.1rem; text-transform:uppercase;">
+                        <div style="font-size:0.82rem; font-weight:700; letter-spacing:0.05em; color:#f1f5f9; margin-top:0.1rem; text-transform:uppercase;">
                             {{ $summaryMatrix['period_label'] ?? '' }}
                             @if(($summaryMatrix['station'] ?? '') !== '')
                                 &mdash; {{ $summaryMatrix['station'] }}
@@ -805,24 +1252,23 @@
                     </div>
                 </div>
 
-                {{-- Matrix Table --}}
                 <div style="overflow-x:auto; padding:0.55rem;">
-                    <table style="width:100%; border-collapse:collapse; font-size:0.78rem; color:#f8fafc; min-width:740px;">
+                    <table class="sa-matrix-sticky" style="width:100%; border-collapse:collapse; font-size:0.78rem; color:#f8fafc; min-width:680px;">
                         <thead>
                             <tr>
-                                <th rowspan="2" style="background:#4b5d73; color:#ffffff; border:1px solid #cbd5e1; padding:0.48rem 0.75rem; text-align:center; font-weight:800; letter-spacing:0.03em; min-width:270px;">
+                                <th rowspan="2" style="background:#4b5d73; color:#ffffff; border:1px solid #cbd5e1; padding:0.48rem 0.75rem; text-align:center; font-weight:800; letter-spacing:0.03em; min-width:220px;">
                                     DESCRIPTION PART
                                 </th>
                                 <th colspan="{{ count($summaryAocs) }}" style="background:#4b5d73; color:#ffffff; border:1px solid #cbd5e1; padding:0.35rem 0.5rem; text-align:center; font-weight:800; letter-spacing:0.04em;">
                                     AOC
                                 </th>
-                                <th rowspan="2" style="background:#4b5d73; color:#ffffff; border:1px solid #cbd5e1; padding:0.48rem 0.75rem; text-align:center; font-weight:800; letter-spacing:0.03em; width:115px;">
+                                <th rowspan="2" style="background:#4b5d73; color:#ffffff; border:1px solid #cbd5e1; padding:0.48rem 0.75rem; text-align:center; font-weight:800; letter-spacing:0.03em; width:110px;">
                                     GRAND TOTAL
                                 </th>
                             </tr>
                             <tr>
                                 @foreach($summaryAocs as $aocHeader)
-                                    <th style="background:#4b5d73; color:#ffffff; border:1px solid #cbd5e1; padding:0.34rem 0.5rem; text-align:center; font-weight:800; width:76px;">
+                                    <th style="background:#4b5d73; color:#ffffff; border:1px solid #cbd5e1; padding:0.34rem 0.5rem; text-align:center; font-weight:800; width:70px;">
                                         {{ $aocHeader }}
                                     </th>
                                 @endforeach
@@ -835,9 +1281,10 @@
                                     $rowCounts = $row['counts'] ?? [];
                                     $rowTotal = (int) ($row['total'] ?? 0);
                                     $isRowSelected = $drillPart === $rowPart;
+                                    $rowBg = $isRowSelected ? '#172554' : ($loop->odd ? '#05070c' : '#0b101b');
                                 @endphp
-                                <tr style="background: {{ $isRowSelected ? '#172554' : ($loop->odd ? '#05070c' : '#0b101b') }};">
-                                    <td style="border:1px solid #94a3b8; padding:0.34rem 0.65rem; font-weight:700; color:#f8fafc; text-align:left; white-space:nowrap;">
+                                <tr style="background: {{ $rowBg }};">
+                                    <td style="border:1px solid #94a3b8; padding:0.34rem 0.65rem; font-weight:700; color:#f8fafc; text-align:left; white-space:nowrap; background: {{ $rowBg }};">
                                         {{ $rowPart }}
                                     </td>
                                     @foreach($summaryAocs as $aocCode)
@@ -849,7 +1296,7 @@
                                             @if($cellVal > 0)
                                                 <button type="button"
                                                         wire:click="selectMatrixCell('{{ e(addslashes($rowPart)) }}', '{{ e(addslashes($aocCode)) }}')"
-                                                        title="Klik untuk melihat {{ $cellVal }} temuan {{ $rowPart }} ({{ $aocCode }})"
+                                                        title="Click to inspect {{ $cellVal }} findings for {{ $rowPart }} {{ $aocCode }}"
                                                         style="width:100%; height:100%; display:block; padding:0.34rem 0.4rem; background: {{ $isCellSelected ? '#dc2626' : 'rgba(59,130,246,0.14)' }}; color:#ffffff; font-weight:800; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
                                                     {{ number_format($cellVal) }}
                                                 </button>
@@ -862,7 +1309,7 @@
                                         @if($rowTotal > 0)
                                             <button type="button"
                                                     wire:click="selectMatrixCell('{{ e(addslashes($rowPart)) }}', '')"
-                                                    title="Klik untuk melihat semua {{ $rowTotal }} temuan {{ $rowPart }}"
+                                                    title="Click to inspect all {{ $rowTotal }} findings for {{ $rowPart }}"
                                                     style="width:100%; height:100%; display:block; padding:0.34rem 0.4rem; background: {{ ($isRowSelected && $drillAoc === '') ? '#dc2626' : 'rgba(245,158,11,0.16)' }}; color:#fef08a; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
                                                 {{ number_format($rowTotal) }}
                                             </button>
@@ -875,7 +1322,7 @@
                         </tbody>
                         <tfoot>
                             <tr style="background:#4b5d73; color:#ffffff; font-weight:900;">
-                                <td style="border:1px solid #cbd5e1; padding:0.44rem 0.75rem; text-align:center; letter-spacing:0.04em;">
+                                <td style="border:1px solid #cbd5e1; padding:0.44rem 0.75rem; text-align:center; letter-spacing:0.04em; background:#4b5d73;">
                                     GRAND TOTAL
                                 </td>
                                 @foreach($summaryAocs as $aocCode)
@@ -884,7 +1331,7 @@
                                         @if($colVal > 0)
                                             <button type="button"
                                                     wire:click="selectMatrixCell('__ALL__', '{{ e(addslashes($aocCode)) }}')"
-                                                    title="Klik untuk melihat {{ $colVal }} temuan AOC {{ $aocCode }}"
+                                                    title="Click to inspect {{ $colVal }} findings for AOC {{ $aocCode }}"
                                                     style="width:100%; display:block; padding:0.44rem 0.4rem; background: {{ ($drillPart === '__ALL__' && $drillAoc === $aocCode) ? '#dc2626' : 'transparent' }}; color:#ffffff; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
                                                 {{ number_format($colVal) }}
                                             </button>
@@ -897,7 +1344,7 @@
                                     @if($summaryGrandTotal > 0)
                                         <button type="button"
                                                 wire:click="selectMatrixCell('__ALL__', '')"
-                                                title="Klik untuk melihat semua {{ $summaryGrandTotal }} temuan"
+                                                title="Click to inspect all {{ $summaryGrandTotal }} findings"
                                                 style="width:100%; display:block; padding:0.44rem 0.4rem; background: {{ ($drillPart === '__ALL__' && $drillAoc === '') ? '#dc2626' : 'transparent' }}; color:#fef08a; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
                                             {{ number_format($summaryGrandTotal) }}
                                         </button>
@@ -911,8 +1358,8 @@
                 </div>
 
                 <div style="padding:0.45rem 0.85rem 0.65rem; font-size:0.72rem; color:#94a3b8; display:flex; flex-wrap:wrap; justify-content:space-between; gap:0.5rem;">
-                    <span>Klik angka pada sel tabel atau kolom GRAND TOTAL untuk melihat rincian temuan sumbernya.</span>
-                    <span>Sumber aktif: <strong style="color:#e2e8f0;">{{ strtoupper($summaryMatrix['source'] ?? 'all') }}</strong></span>
+                    <span>Click any count cell or GRAND TOTAL to inspect its source findings.</span>
+                    <span>Active source: <strong style="color:#e2e8f0;">{{ strtoupper($summaryMatrix['source'] ?? 'all') }}</strong></span>
                 </div>
             </div>
 
@@ -921,8 +1368,8 @@
             <div style="background:var(--cbm-surface, #ffffff); border:1px solid var(--cbm-border, #e2e8f0); border-radius:12px; overflow:hidden;">
                 <div style="padding:0.85rem 1.15rem; background:rgba(15,23,42,0.04); border-bottom:1px solid var(--cbm-border, #e2e8f0); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0.75rem;">
                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem;">
-                        <span style="font-size:0.88rem; font-weight:800; color:var(--cbm-text, #0f172a);">
-                            Rincian Temuan: {{ $drillPart === '__ALL__' ? 'SEMUA KATEGORI PART' : $drillPart }}
+                        <span style="font-size:0.88rem; font-weight:800; color:var(--cbm-text);">
+                            Finding Details: {{ $drillPart === '__ALL__' ? 'ALL PART CATEGORIES' : $drillPart }}
                         </span>
                         @if($drillAoc !== '')
                             <span style="background:#1e40af; color:#ffffff; font-size:0.72rem; font-weight:800; padding:0.15rem 0.55rem; border-radius:999px;">
@@ -930,33 +1377,33 @@
                             </span>
                         @endif
                         <span style="background:#dc2626; color:#ffffff; font-size:0.72rem; font-weight:800; padding:0.15rem 0.55rem; border-radius:999px;">
-                            {{ number_format($drillItems->count()) }} Temuan
+                            {{ number_format($drillItems->count()) }} Findings
                         </span>
                     </div>
 
                     <button type="button"
                             wire:click="clearMatrixDrill"
-                            style="background:transparent; border:1px solid var(--cbm-border, #cbd5e1); color:var(--cbm-text, #0f172a); font-size:0.76rem; font-weight:700; padding:0.3rem 0.75rem; border-radius:8px; cursor:pointer;">
-                        Tutup / Reset
+                            style="background:transparent; border:1px solid var(--cbm-border, #cbd5e1); color:var(--cbm-text); font-size:0.76rem; font-weight:700; padding:0.35rem 0.75rem; border-radius:8px; cursor:pointer;">
+                        Close
                     </button>
                 </div>
 
                 @if($drillItems->isEmpty())
-                    <div style="padding:1.5rem; text-align:center; color:var(--cbm-muted, #64748b); font-size:0.82rem;">
-                        Tidak ada detail temuan untuk filter yang dipilih.
+                    <div style="padding:1.5rem; text-align:center; color:var(--cbm-text-muted); font-size:0.82rem;">
+                        No findings match the selected filter.
                     </div>
                 @else
-                    <div style="overflow-x:auto;">
+                    <div class="mcard-desktop-table" style="overflow-x:auto;">
                         <table style="width:100%; border-collapse:collapse; font-size:0.78rem;">
                             <thead>
-                                <tr style="background:rgba(100,116,139,0.08); text-align:left; color:var(--cbm-muted, #475569); border-bottom:1px solid var(--cbm-border, #e2e8f0);">
-                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Sumber</th>
-                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Tanggal</th>
-                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">No. Finding / Doc</th>
+                                <tr style="background:rgba(100,116,139,0.08); text-align:left; color:var(--cbm-text-muted); border-bottom:1px solid var(--cbm-border, #e2e8f0);">
+                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Source</th>
+                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Date</th>
+                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Finding / Doc No.</th>
                                     <th style="padding:0.55rem 0.75rem; white-space:nowrap;">AOC / Reg</th>
                                     <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Station</th>
-                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Kategori Part</th>
-                                    <th style="padding:0.55rem 0.75rem;">Deskripsi Temuan</th>
+                                    <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Part Category</th>
+                                    <th style="padding:0.55rem 0.75rem;">Finding Description</th>
                                     <th style="padding:0.55rem 0.75rem; white-space:nowrap;">Status</th>
                                 </tr>
                             </thead>
@@ -968,36 +1415,46 @@
                                                 {{ $dItem['source_label'] ?? '-' }}
                                             </span>
                                         </td>
-                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; color:var(--cbm-text, #0f172a);">
-                                            {{ $dItem['date'] ?? '-' }}
-                                        </td>
-                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; color:var(--cbm-text, #0f172a);">
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; color:var(--cbm-text);">{{ $dItem['date'] ?? '-' }}</td>
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; color:var(--cbm-text);">
                                             <div style="font-weight:700;">{{ $dItem['no_finding'] ?? '-' }}</div>
                                             @if(!empty($dItem['no_doc']))
-                                                <div style="font-size:0.7rem; color:var(--cbm-muted, #64748b);">{{ $dItem['no_doc'] }}</div>
+                                                <div style="font-size:0.7rem; color:var(--cbm-text-muted);">{{ $dItem['no_doc'] }}</div>
                                             @endif
                                         </td>
                                         <td style="padding:0.55rem 0.75rem; white-space:nowrap;">
                                             <span style="font-weight:800; color:#2563eb;">{{ $dItem['aoc'] ?? '-' }}</span>
-                                            <span style="color:var(--cbm-muted, #64748b);">/</span>
-                                            <span style="font-weight:700; color:var(--cbm-text, #0f172a);">{{ $dItem['ac_reg'] ?? '-' }}</span>
+                                            <span style="color:var(--cbm-text-muted);">/</span>
+                                            <span style="font-weight:700; color:var(--cbm-text);">{{ $dItem['ac_reg'] ?? '-' }}</span>
                                         </td>
-                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; color:var(--cbm-text, #0f172a);">
-                                            {{ $dItem['station'] ?: '-' }}
-                                        </td>
-                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; font-weight:700; color:var(--cbm-text, #0f172a);">
-                                            {{ $dItem['part'] ?? '-' }}
-                                        </td>
-                                        <td style="padding:0.55rem 0.75rem; color:var(--cbm-text, #0f172a); min-width:240px;">
-                                            {{ $dItem['description'] ?? '-' }}
-                                        </td>
-                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap;">
-                                            <span style="font-weight:700; color:var(--cbm-text, #0f172a);">{{ $dItem['status'] ?: 'OPEN' }}</span>
-                                        </td>
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; color:var(--cbm-text);">{{ $dItem['station'] ?: '-' }}</td>
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap; font-weight:700; color:var(--cbm-text);">{{ $dItem['part'] ?? '-' }}</td>
+                                        <td style="padding:0.55rem 0.75rem; color:var(--cbm-text); min-width:240px;">{{ $dItem['description'] ?? '-' }}</td>
+                                        <td style="padding:0.55rem 0.75rem; white-space:nowrap;"><span style="font-weight:700; color:var(--cbm-text);">{{ $dItem['status'] ?: 'OPEN' }}</span></td>
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
+                    </div>
+
+                    <div class="mcard-mobile-list">
+                        @foreach($drillItems as $dItem)
+                            <x-mobile.card :collapsible="false" :tone="strcasecmp((string)($dItem['status'] ?? ''), 'Closed') === 0 ? 'ok' : 'danger'">
+                                <x-slot:eyebrow>
+                                    <span>{{ $dItem['source_label'] ?? '-' }}</span>
+                                    <span>&bull;</span>
+                                    <span>{{ $dItem['date'] ?? '-' }}</span>
+                                </x-slot:eyebrow>
+                                <x-slot:title>{{ $dItem['aoc'] ?? '-' }} / {{ $dItem['ac_reg'] ?? '-' }}</x-slot:title>
+                                <x-slot:subtitle>{{ $dItem['no_finding'] ?? '-' }} &bull; {{ $dItem['station'] ?: '-' }}</x-slot:subtitle>
+                                <x-slot:badge>
+                                    <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:999px; background:rgba(220,38,38,0.14); color:#dc2626;">
+                                        {{ $dItem['status'] ?: 'OPEN' }}
+                                    </span>
+                                </x-slot:badge>
+                                <div style="font-size:0.8rem; color:var(--cbm-text); line-height:1.4;">{{ $dItem['description'] ?? '-' }}</div>
+                            </x-mobile.card>
+                        @endforeach
                     </div>
                 @endif
             </div>
@@ -1006,395 +1463,690 @@
         @endif
 
         {{-- ════════════════════════════════════════════════════════════════════ --}}
-        {{-- TAB 3: FORM INPUT SELF AUDIT                                          --}}
+        {{-- TAB 5: AUDIT FORM (AIRCRAFT CHECKLIST OR ROOM FORM)                   --}}
         {{-- ════════════════════════════════════════════════════════════════════ --}}
         @if($activeTab === 'form')
-        <div style="padding: 1.5rem;">
-            <form wire:submit.prevent="saveAudit">
-                {{-- Banner Instruksi / Header Box --}}
-                <div style="background: rgba(59,130,246,0.06); border: 1px solid rgba(59,130,246,0.25); border-radius: 0.75rem; padding: 1.25rem; margin-bottom: 1.5rem;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem; border-bottom:1px solid rgba(59,130,246,0.15); padding-bottom:0.75rem;">
-                        <div>
-                            <h2 style="font-size:1.15rem; font-weight:800; color:var(--cbm-text); margin:0;">
-                                SELF AUDIT CHECKLIST
-                            </h2>
-                            <div style="font-size:0.78rem; color:var(--cbm-text-muted); margin-top:0.2rem;">
-                                Record No: <strong>{{ $f_no_rec }}</strong>
-                            </div>
-                        </div>
-
-                        {{-- Total Published Findings Pill --}}
-                        <div style="display:inline-flex; align-items:center; gap:0.6rem; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.3); padding:0.45rem 0.9rem; border-radius:8px;">
-                            <span style="font-size:0.8rem; font-weight:700; color:#ef4444;">Total Published Findings:</span>
-                            <span style="background:#ef4444; color:#fff; font-size:0.95rem; font-weight:900; padding:0.1rem 0.6rem; border-radius:6px;">
-                                {{ $formSummary['total_findings'] }}
-                            </span>
-                        </div>
+        <div class="sa-form-pad">
+            {{-- Audit Type Mode Bar --}}
+            <div class="sa-mode-bar">
+                <div>
+                    <div style="font-size:0.72rem; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:var(--cbm-text-muted);">
+                        Audit Target Type
                     </div>
-
-                    {{-- Form Fields Grid --}}
-                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1rem;">
-                        <div>
-                            <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">0. No. Rec</label>
-                            <input type="text" wire:model="f_no_rec" class="cbm-input-control" style="width:100%;">
-                        </div>
-
-                        <div>
-                            <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">1. Divisi / Schedule Type *</label>
-                            <select wire:model="f_schedule_type" class="cbm-select-control" style="width:100%;">
-                                @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
-                                    <option value="{{ $divOpt }}">{{ $divOpt }}</option>
-                                @endforeach
-                                @if($f_schedule_type && ! in_array(strtoupper($f_schedule_type), \App\Models\SelfAuditPlan::DIVISIONS, true))
-                                    <option value="{{ $f_schedule_type }}">{{ $f_schedule_type }}</option>
-                                @endif
-                            </select>
-                        </div>
-
-                        <div>
-                            <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">2. Objectivity</label>
-                            <select wire:model="f_objectivity" class="cbm-select-control" style="width:100%;">
-                                @foreach(app(\App\Services\Master\MasterSettings::class)->options('self_audit_objectivity') as $objCode => $objLabel)
-                                    <option value="{{ $objCode }}">{{ $objLabel }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">3. Insp Svr No</label>
-                            <input type="text" wire:model="f_insp_svr_no" placeholder="e.g. SVR-2026-01" class="cbm-input-control" style="width:100%;">
-                        </div>
-
-                        <div>
-                            <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">4. Plan Date *</label>
-                            <input type="date" wire:model.live="f_plan_date" class="cbm-input-control" style="width:100%;">
-                        </div>
-
-                        <div>
-                            <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">5. Periode</label>
-                            <input type="text" value="Diisi sistem saat disimpan" disabled class="cbm-input-control" style="width:100%; color:var(--cbm-text-muted);" title="Format: PROVIDER-SCHEDULE-STATION-YYMM + urutan, contoh ID-CBM-CGK-261072">
-                        </div>
-
-                        <div>
-                            <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">6. Provider (AOC) *</label>
-                            <select wire:model="f_provider" class="cbm-select-control" style="width:100%;">
-                                @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
-                                    <option value="{{ $aocCode }}">{{ $aocName }} ({{ $aocCode }})</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">7. AC Reg *</label>
-                            <input type="text" list="sa-aircraft-list" wire:model.live.debounce.350ms="f_ac_reg" placeholder="e.g. PK-LUY / PK-SJC" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
-                            @error('f_ac_reg') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
-                        </div>
-
-                        <div>
-                            <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">8. Station *</label>
-                            <input type="text" list="sa-station-list" wire:model="f_station" placeholder="e.g. CGK" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
-                        </div>
-
-                        <div>
-                            <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">9. Inspector Name *</label>
-                            <input type="text" wire:model="f_inspector_name" placeholder="Inspector Name" class="cbm-input-control" style="width:100%;">
-                        </div>
-
-                        <div>
-                            <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">10. Inspector ID</label>
-                            <input type="text" wire:model="f_inspector_id" placeholder="Employee / License ID" class="cbm-input-control" style="width:100%;">
-                        </div>
-                    </div>
-
-                    <datalist id="sa-aircraft-list">
-                        @foreach($aircraftList as $acOpt)
-                            <option value="{{ $acOpt }}"></option>
-                        @endforeach
-                    </datalist>
-                    <datalist id="sa-station-list">
-                        @foreach($stationOptions as $staOpt)
-                            <option value="{{ $staOpt }}"></option>
-                        @endforeach
-                    </datalist>
-
-                    {{-- Live Anti-Double Check Warning Banner --}}
-                    @if($formDoubleCheck && $formDoubleCheck['has_conflict'])
-                    <div style="margin-top:1rem; padding:0.85rem 1rem; border-radius:0.65rem; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); color:var(--cbm-text); font-size:0.8rem; line-height:1.45;">
-                        <div style="font-weight:800; color:#f59e0b; margin-bottom:0.3rem;">
-                            Peringatan Anti-Double Check (±{{ $formDoubleCheck['window_days'] }} Hari) untuk {{ $formDoubleCheck['registration'] }}
-                        </div>
-                        @foreach($formDoubleCheck['audits'] as $recentAudit)
-                            <div>&bull; Sudah ada <strong>Self Audit ({{ $recentAudit['division'] }})</strong> pada <strong>{{ $recentAudit['plan_date'] }}</strong> di {{ $recentAudit['station'] }} ({{ $recentAudit['no_rec'] }}, {{ $recentAudit['findings_count'] }} finding, oleh {{ $recentAudit['inspector_name'] }}).</div>
-                        @endforeach
-                        @foreach($formDoubleCheck['plans'] as $recentPlan)
-                            <div>&bull; Terjadwal di <strong>Self Audit Plan ({{ $recentPlan['division'] }})</strong> tanggal <strong>{{ $recentPlan['plan_date'] }}</strong> di {{ $recentPlan['station'] }} (Status: {{ $recentPlan['status'] }}{{ $recentPlan['assigned_inspector'] ? ', Inspector: '.$recentPlan['assigned_inspector'] : '' }}).</div>
-                        @endforeach
-                    </div>
-                    @endif
-                </div>
-
-                {{-- ════════════════════════════════════════════════════════════ --}}
-                {{-- SUMMARY PILL BAR PER KATEGORI                                 --}}
-                {{-- ════════════════════════════════════════════════════════════ --}}
-                <div style="margin-bottom: 1.5rem; background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.75rem; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.06);">
-                    <div style="background: rgba(16,185,129,0.08); padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--cbm-divider); display: flex; justify-content: space-between; align-items: center;">
-                        <div style="font-weight: 800; font-size: 0.9rem; color: var(--cbm-text);">
-                            CATEGORY SUMMARY (SAT / UN)
-                        </div>
-                        <div style="font-size: 0.85rem; font-weight: 700;">
-                            Score Rate: <strong style="color: {{ $formSummary['score'] >= 90 ? '#10b981' : ($formSummary['score'] >= 75 ? '#f59e0b' : '#ef4444') }};">{{ $formSummary['score'] }}%</strong>
-                        </div>
-                    </div>
-
-                    <div style="overflow-x:auto;">
-                        <table style="width:100%; border-collapse:collapse; font-size:0.82rem;">
-                            <thead>
-                                <tr style="background: var(--cbm-card-bg-elevated, #2C2B33); color: var(--cbm-text, #F5F5F7); border-bottom: 1px solid var(--cbm-card-border, #34333C);">
-                                    <th style="padding:0.6rem 1rem; width:50px; text-align:center;">NO</th>
-                                    <th style="padding:0.6rem 1rem; text-align:left;">CATEGORY</th>
-                                    <th style="padding:0.6rem 1rem; width:90px; text-align:center;">SAT</th>
-                                    <th style="padding:0.6rem 1rem; width:90px; text-align:center;">UN</th>
-                                    <th style="padding:0.6rem 1rem; width:80px; text-align:center;">N/A</th>
-                                    <th style="padding:0.6rem 1rem; width:80px; text-align:center;">NP</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach($formSummary['categories'] as $catIdx => $cat)
-                                <tr style="background: {{ $cat['un'] > 0 ? 'rgba(239,68,68,0.05)' : 'rgba(16,185,129,0.06)' }}; border-bottom: 1px solid var(--cbm-divider);">
-                                    <td style="padding:0.65rem 1rem; text-align:center; font-weight:800;">
-                                        @if($cat['un'] === 0 && $cat['sat'] > 0)
-                                            <span style="color:#10b981; font-size:1.1rem; line-height:1;">&#10003;</span>
-                                        @else
-                                            <span>{{ $catIdx }}</span>
-                                        @endif
-                                    </td>
-                                    <td style="padding:0.65rem 1rem; font-weight:700; color:var(--cbm-text);">
-                                        {{ $cat['name'] }}
-                                    </td>
-                                    <td style="padding:0.65rem 1rem; text-align:center;">
-                                        @if($cat['sat'] > 0)
-                                        <span style="display:inline-block; min-width:45px; padding:0.25rem 0.65rem; border-radius:999px; background:#86efac; color:#064e3b; font-weight:800;">
-                                            {{ $cat['sat'] }}
-                                        </span>
-                                        @else
-                                        <span style="color:var(--cbm-text-muted);">-</span>
-                                        @endif
-                                    </td>
-                                    <td style="padding:0.65rem 1rem; text-align:center;">
-                                        @if($cat['un'] > 0)
-                                        <span style="display:inline-block; min-width:45px; padding:0.25rem 0.65rem; border-radius:999px; background:#ef4444; color:#ffffff; font-weight:800;">
-                                            {{ $cat['un'] }}
-                                        </span>
-                                        @else
-                                        <span style="color:var(--cbm-text-muted);">-</span>
-                                        @endif
-                                    </td>
-                                    <td style="padding:0.65rem 1rem; text-align:center;">
-                                        {{ $cat['na'] > 0 ? $cat['na'] : '-' }}
-                                    </td>
-                                    <td style="padding:0.65rem 1rem; text-align:center;">
-                                        {{ $cat['np'] > 0 ? $cat['np'] : '-' }}
-                                    </td>
-                                </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
+                    <div style="font-size:0.82rem; font-weight:700; color:var(--cbm-text); margin-top:0.1rem;">
+                        {{ $f_audit_type === 'room' ? 'Room Audit Form' : 'Aircraft Readiness Checklist' }}
                     </div>
                 </div>
-
-                {{-- ════════════════════════════════════════════════════════════ --}}
-                {{-- 23 CHECKLIST ITEMS                                            --}}
-                {{-- ════════════════════════════════════════════════════════════ --}}
-                <div style="margin-bottom:1.5rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:0.75rem; overflow:hidden;">
-                    <div style="background:var(--cbm-nav-hover); padding:0.75rem 1.25rem; border-bottom:1px solid var(--cbm-divider); display:flex; justify-content:space-between; align-items:center;">
-                        <h3 style="font-size:0.95rem; font-weight:800; color:var(--cbm-text); margin:0;">
-                            CHECKLIST ITEMS (23 ITEMS)
-                        </h3>
-                        <div style="font-size:0.75rem; color:var(--cbm-text-muted);">
-                            Select SAT / UN / N/A / NP for each item
-                        </div>
-                    </div>
-
-                    <div style="padding:0.5rem 0;">
-                        @php $currentCat = ''; @endphp
-                        @foreach($checklistItems as $idx => $item)
-                            @if($currentCat !== $item['category_code'])
-                                @php $currentCat = $item['category_code']; @endphp
-                                <div style="background:rgba(234,179,8,0.18); border-top:1px solid var(--cbm-divider); border-bottom:1px solid var(--cbm-divider); padding:0.5rem 1.25rem; font-weight:800; font-size:0.82rem; color:var(--cbm-text); margin-top:{{ $idx > 0 ? '0.75rem' : '0' }};">
-                                    {{ $item['category_name'] }}
-                                </div>
-                            @endif
-
-                            <div style="padding:0.85rem 1.25rem; border-bottom:1px solid var(--cbm-divider); background:{{ $item['implementation'] === 'UN' ? 'rgba(239,68,68,0.04)' : 'transparent' }};">
-                                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap;">
-                                    <div style="flex:1 1 320px;">
-                                        <div style="display:flex; gap:0.5rem;">
-                                            <span style="font-weight:800; color:var(--cbm-text); width:24px;">{{ $item['item_no'] }}.</span>
-                                            <div>
-                                                <div style="font-size:0.85rem; font-weight:600; color:var(--cbm-text); line-height:1.4;">
-                                                    {{ $item['detail_activity'] }}
-                                                </div>
-                                                <input type="text"
-                                                       wire:model="checklistItems.{{ $idx }}.remarks"
-                                                       placeholder="Catatan / keterangan tambahan..."
-                                                       class="cbm-input-control"
-                                                       style="width:100%; margin-top:0.4rem; font-size:0.78rem; padding:0.3rem 0.6rem;">
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {{-- Implementation Selector Buttons --}}
-                                    <div style="display:inline-flex; border-radius:8px; overflow:hidden; border:1px solid var(--cbm-border); flex-shrink:0;">
-                                        <button type="button"
-                                                wire:click="setImplementation({{ $idx }}, 'SAT')"
-                                                style="padding:0.4rem 0.85rem; font-size:0.78rem; font-weight:800; border:none; cursor:pointer; background:{{ $item['implementation'] === 'SAT' ? '#10b981' : 'transparent' }}; color:{{ $item['implementation'] === 'SAT' ? '#ffffff' : 'var(--cbm-text-muted)' }};">
-                                            SAT
-                                        </button>
-                                        <button type="button"
-                                                wire:click="setImplementation({{ $idx }}, 'UN')"
-                                                style="padding:0.4rem 0.85rem; font-size:0.78rem; font-weight:800; border:none; border-left:1px solid var(--cbm-border); cursor:pointer; background:{{ $item['implementation'] === 'UN' ? '#ef4444' : 'transparent' }}; color:{{ $item['implementation'] === 'UN' ? '#ffffff' : 'var(--cbm-text-muted)' }};">
-                                            UN
-                                        </button>
-                                        <button type="button"
-                                                wire:click="setImplementation({{ $idx }}, 'N/A')"
-                                                style="padding:0.4rem 0.65rem; font-size:0.78rem; font-weight:700; border:none; border-left:1px solid var(--cbm-border); cursor:pointer; background:{{ $item['implementation'] === 'N/A' ? 'var(--cbm-input-bg)' : 'transparent' }}; color:{{ $item['implementation'] === 'N/A' ? 'var(--cbm-text)' : 'var(--cbm-text-muted)' }};">
-                                            N/A
-                                        </button>
-                                        <button type="button"
-                                                wire:click="setImplementation({{ $idx }}, 'NP')"
-                                                style="padding:0.4rem 0.65rem; font-size:0.78rem; font-weight:700; border:none; border-left:1px solid var(--cbm-border); cursor:pointer; background:{{ $item['implementation'] === 'NP' ? 'var(--cbm-input-bg)' : 'transparent' }}; color:{{ $item['implementation'] === 'NP' ? 'var(--cbm-text)' : 'var(--cbm-text-muted)' }};">
-                                            NP
-                                        </button>
-                                    </div>
-                                </div>
-
-                                {{-- IF UN: FORM INPUT DEFECT & FOTO OTOMATIS MUNCUL --}}
-                                @if($item['implementation'] === 'UN')
-                                @php $itemKey = $item['key']; @endphp
-                                <div style="margin-top:0.85rem; padding:1rem; border-radius:8px; background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.25);">
-                                    <div style="font-weight:800; font-size:0.82rem; color:#ef4444; margin-bottom:0.6rem; display:flex; align-items:center; gap:0.4rem;">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                                        <span>Rincian Temuan Defect ({{ count($defectsData[$itemKey] ?? []) }}) &bull; Setiap defect menjadi 1 Finding ICT</span>
-                                    </div>
-
-                                    @foreach(($defectsData[$itemKey] ?? []) as $defectIndex => $defectRow)
-                                    <div wire:key="defect-{{ $itemKey }}-{{ $defectIndex }}" style="{{ $defectIndex > 0 ? 'margin-top:0.85rem; padding-top:0.85rem; border-top:1px dashed rgba(239,68,68,0.35);' : '' }}">
-                                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.5rem;">
-                                            <span style="font-size:0.75rem; font-weight:800; color:var(--cbm-text);">Defect {{ $defectIndex + 1 }}</span>
-                                            @if(count($defectsData[$itemKey]) > 1)
-                                            <button type="button"
-                                                    wire:click="removeDefect('{{ $itemKey }}', {{ $defectIndex }})"
-                                                    style="background:none; border:none; padding:0; font-size:0.72rem; font-weight:700; color:#ef4444; text-decoration:underline; cursor:pointer;">
-                                                Hapus defect ini
-                                            </button>
-                                            @endif
-                                        </div>
-
-                                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:0.75rem;">
-                                            <div style="grid-column: 1 / -1;">
-                                                <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Uraian Defect / Ketidaksesuaian</label>
-                                                <textarea wire:model.blur="defectsData.{{ $itemKey }}.{{ $defectIndex }}.defect_description"
-                                                          rows="2"
-                                                          placeholder="Jelaskan kondisi kerusakan / ketidaksesuaian spesifik..."
-                                                          class="cbm-input-control"
-                                                          style="width:100%; resize:vertical;"></textarea>
-                                            </div>
-
-                                            <div>
-                                                <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Tingkat Severity</label>
-                                                <select wire:model="defectsData.{{ $itemKey }}.{{ $defectIndex }}.severity" class="cbm-select-control" style="width:100%;">
-                                                    <option value="Minor">Minor (Perbaikan Rutin)</option>
-                                                    <option value="Major">Major (Perlu Tindakan Khusus)</option>
-                                                    <option value="Critical">Critical (Immediate Attention)</option>
-                                                </select>
-                                            </div>
-
-                                            <div>
-                                                <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Tindakan Langsung / Rekomendasi</label>
-                                                <input type="text"
-                                                       wire:model="defectsData.{{ $itemKey }}.{{ $defectIndex }}.corrective_action"
-                                                       placeholder="e.g. Diperbaiki di tempat / Dibuat CML"
-                                                       class="cbm-input-control"
-                                                       style="width:100%;">
-                                            </div>
-
-                                            <div>
-                                                <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Kategori Part (Cluster DE)</label>
-                                                <select wire:model="defectsData.{{ $itemKey }}.{{ $defectIndex }}.part_category" class="cbm-select-control" style="width:100%;">
-                                                    <option value="">Otomatis dari Deskripsi</option>
-                                                    @foreach(($partCategories ?? []) as $partOpt)
-                                                        <option value="{{ $partOpt }}">{{ $partOpt }}</option>
-                                                    @endforeach
-                                                </select>
-                                            </div>
-
-                                            <div>
-                                                <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Upload Foto Bukti Temuan</label>
-                                                <input type="file"
-                                                       wire:model="defectPhotos.{{ $itemKey }}.{{ $defectIndex }}"
-                                                       accept="image/*"
-                                                       style="font-size:0.75rem; color:var(--cbm-text-muted);">
-                                            </div>
-                                        </div>
-                                    </div>
-                                    @endforeach
-
-                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-top:0.85rem;">
-                                        <span style="font-size:0.72rem; color:var(--cbm-text-muted);">Nomor Finding ICT dibuat otomatis saat disimpan. Defect tanpa uraian tidak disimpan.</span>
-                                        <button type="button"
-                                                wire:click="addDefect('{{ $itemKey }}')"
-                                                class="mod-btn-outline"
-                                                style="padding:0.3rem 0.75rem; font-size:0.75rem; font-weight:700; color:#ef4444; border-color:rgba(239,68,68,0.4);">
-                                            + Tambah defect
-                                        </button>
-                                    </div>
-                                </div>
-                                @endif
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
-
-                {{-- Action Buttons --}}
-                <div style="display:flex; justify-content:flex-end; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+                <div class="sa-mode-pills">
                     <button type="button"
-                            wire:click="clearForm"
-                            class="mod-btn-outline"
-                            style="padding:0.6rem 1.25rem;">
-                        Reset Form
+                            wire:click="switchAuditType('aircraft')"
+                            class="sa-mode-pill {{ $f_audit_type === 'aircraft' ? 'is-active-aircraft' : '' }}">
+                        Aircraft
                     </button>
-
-                    <button type="submit"
-                            class="mod-btn-primary"
-                            style="background:#059669; border-color:#047857; padding:0.6rem 1.75rem; font-weight:800; font-size:0.9rem; display:inline-flex; align-items:center; gap:0.5rem;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-                        <span>Simpan &amp; Terbitkan Finding ICT</span>
+                    <button type="button"
+                            wire:click="switchAuditType('room')"
+                            class="sa-mode-pill {{ $f_audit_type === 'room' ? 'is-active-room' : '' }}">
+                        Room
                     </button>
                 </div>
+            </div>
+
+            <form wire:submit.prevent="saveAudit">
+                @if($f_audit_type === 'room')
+                    {{-- ════════════════════════════════════════════════════════ --}}
+                    {{-- ROOM SELF AUDIT FORM (NO CHECKLIST)                      --}}
+                    {{-- ════════════════════════════════════════════════════════ --}}
+                    <div style="background: rgba(59,130,246,0.06); border: 1px solid rgba(59,130,246,0.25); border-radius: 0.75rem; padding: 1.15rem; margin-bottom: 1.25rem;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem; border-bottom:1px solid rgba(59,130,246,0.15); padding-bottom:0.75rem;">
+                            <div>
+                                <h2 style="font-size:1.1rem; font-weight:800; color:var(--cbm-text); margin:0;">
+                                    ROOM SELF AUDIT FORM
+                                </h2>
+                                <div style="font-size:0.78rem; color:var(--cbm-text-muted); margin-top:0.2rem;">
+                                    Record No: <strong>{{ $f_no_rec }}</strong>
+                                </div>
+                            </div>
+
+                            <div style="display:inline-flex; align-items:center; gap:0.5rem; background:rgba(59,130,246,0.12); border:1px solid rgba(59,130,246,0.3); padding:0.4rem 0.85rem; border-radius:8px;">
+                                <span style="font-size:0.78rem; font-weight:700; color:#60a5fa;">Room Findings:</span>
+                                <span style="background:#2563eb; color:#fff; font-size:0.9rem; font-weight:900; padding:0.1rem 0.55rem; border-radius:6px;">
+                                    {{ $f_room_condition === 'finding' ? count(array_filter($roomFindings, fn($r) => filled($r['defect_description'] ?? null))) : 0 }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="sa-form-grid">
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">No. Rec</label>
+                                <input type="text" wire:model="f_no_rec" class="cbm-input-control" style="width:100%;">
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Division *</label>
+                                <select wire:model="f_schedule_type" class="cbm-select-control" style="width:100%;">
+                                    @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
+                                        <option value="{{ $divOpt }}">{{ $divOpt }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Objectivity</label>
+                                <select wire:model="f_objectivity" class="cbm-select-control" style="width:100%;">
+                                    @foreach(app(\App\Services\Master\MasterSettings::class)->options('self_audit_objectivity') as $objCode => $objLabel)
+                                        <option value="{{ $objCode }}">{{ $objLabel }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Inspection Reference</label>
+                                <input type="text" wire:model="f_insp_svr_no" placeholder="e.g. SVR-2026-01" class="cbm-input-control" style="width:100%;">
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Audit Date *</label>
+                                <input type="date" wire:model.live="f_plan_date" class="cbm-input-control" style="width:100%;">
+                                @error('f_plan_date') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Period</label>
+                                <input type="text" value="Auto-generated on save" disabled class="cbm-input-control" style="width:100%; color:var(--cbm-text-muted);">
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Station *</label>
+                                <input type="text" list="sa-station-list" wire:model="f_station" placeholder="e.g. CGK" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
+                                @error('f_station') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Room Name *</label>
+                                <input type="text" list="sa-room-list" wire:model="f_room_name" placeholder="e.g. CBM Workshop, Cabin Store" class="cbm-input-control" style="width:100%;">
+                                @error('f_room_name') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Room Location</label>
+                                <input type="text" wire:model="f_room_location" placeholder="e.g. Hangar 2 Floor 1, Terminal 3" class="cbm-input-control" style="width:100%;">
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Inspector Name *</label>
+                                <input type="text" wire:model="f_inspector_name" placeholder="Inspector Name" class="cbm-input-control" style="width:100%;">
+                                @error('f_inspector_name') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Inspector ID</label>
+                                <input type="text" wire:model="f_inspector_id" placeholder="Employee or License ID" class="cbm-input-control" style="width:100%;">
+                            </div>
+                        </div>
+
+                        <datalist id="sa-room-list">
+                            @foreach($roomOptions as $roomOpt)
+                                <option value="{{ $roomOpt }}"></option>
+                            @endforeach
+                        </datalist>
+                        <datalist id="sa-station-list">
+                            @foreach($stationOptions as $staOpt)
+                                <option value="{{ $staOpt }}"></option>
+                            @endforeach
+                        </datalist>
+                    </div>
+
+                    {{-- Audit Result & Room Findings Section --}}
+                    <div style="background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:0.75rem; padding:1.15rem; margin-bottom:1.25rem;">
+                        <div style="font-size:0.9rem; font-weight:800; color:var(--cbm-text); margin-bottom:0.75rem;">
+                            AUDIT RESULT &amp; FINDINGS
+                        </div>
+
+                        <div class="sa-room-cond-grid" style="margin-bottom:1rem;">
+                            <button type="button"
+                                    wire:click="setRoomCondition('passed')"
+                                    class="sa-room-cond-btn {{ $f_room_condition === 'passed' ? 'is-passed' : '' }}">
+                                <div style="font-weight:800; font-size:0.88rem; color:{{ $f_room_condition === 'passed' ? '#10b981' : 'var(--cbm-text)' }};">
+                                    Passed &bull; No Finding
+                                </div>
+                                <div style="font-size:0.75rem; color:var(--cbm-text-muted);">
+                                    Room meets cleanliness, safety, and readiness standards.
+                                </div>
+                            </button>
+
+                            <button type="button"
+                                    wire:click="setRoomCondition('finding')"
+                                    class="sa-room-cond-btn {{ $f_room_condition === 'finding' ? 'is-finding' : '' }}">
+                                <div style="font-weight:800; font-size:0.88rem; color:{{ $f_room_condition === 'finding' ? '#ef4444' : 'var(--cbm-text)' }};">
+                                    Record Findings
+                                </div>
+                                <div style="font-size:0.75rem; color:var(--cbm-text-muted);">
+                                    Log one or more room discrepancies with severity and photo evidence.
+                                </div>
+                            </button>
+                        </div>
+
+                        @if($f_room_condition === 'passed')
+                            <div style="padding:0.9rem 1rem; border-radius:0.65rem; background:rgba(16,185,129,0.08); border:1px dashed rgba(16,185,129,0.35); color:#10b981; font-size:0.82rem; font-weight:700;">
+                                Room passed audit with zero findings. Add overall remarks below if needed, then save.
+                            </div>
+                        @else
+                            <div style="display:flex; flex-direction:column; gap:0.85rem;">
+                                @foreach($roomFindings as $rIdx => $rFinding)
+                                <div wire:key="room-finding-{{ $rIdx }}" style="padding:1rem; border-radius:0.7rem; background:rgba(239,68,68,0.05); border:1px solid rgba(239,68,68,0.28);">
+                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.65rem;">
+                                        <span style="font-size:0.78rem; font-weight:800; color:#ef4444;">Finding {{ $rIdx + 1 }}</span>
+                                        @if(count($roomFindings) > 1)
+                                        <button type="button"
+                                                wire:click="removeRoomFinding({{ $rIdx }})"
+                                                style="background:none; border:none; padding:0; font-size:0.74rem; font-weight:700; color:#ef4444; text-decoration:underline; cursor:pointer;">
+                                            Remove
+                                        </button>
+                                        @endif
+                                    </div>
+
+                                    <div class="sa-defect-grid">
+                                        <div>
+                                            <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Area *</label>
+                                            <select wire:model="roomFindings.{{ $rIdx }}.area" class="cbm-select-control" style="width:100%;">
+                                                @foreach($roomAreas as $areaOpt)
+                                                    <option value="{{ $areaOpt }}">{{ $areaOpt }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Severity *</label>
+                                            <select wire:model="roomFindings.{{ $rIdx }}.severity" class="cbm-select-control" style="width:100%;">
+                                                <option value="Minor">Minor</option>
+                                                <option value="Major">Major</option>
+                                                <option value="Critical">Critical</option>
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Corrective Action</label>
+                                            <input type="text"
+                                                   wire:model="roomFindings.{{ $rIdx }}.corrective_action"
+                                                   placeholder="Immediate action or recommendation"
+                                                   class="cbm-input-control"
+                                                   style="width:100%;">
+                                        </div>
+
+                                        <div>
+                                            <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Evidence Photo</label>
+                                            <input type="file"
+                                                   wire:model="roomFindingPhotos.{{ $rIdx }}"
+                                                   accept="image/*"
+                                                   style="width:100%; font-size:0.75rem; color:var(--cbm-text-muted);">
+                                        </div>
+
+                                        <div style="grid-column: 1 / -1;">
+                                            <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Finding Description *</label>
+                                            <textarea wire:model.blur="roomFindings.{{ $rIdx }}.defect_description"
+                                                      rows="2"
+                                                      placeholder="Describe the specific room condition or discrepancy..."
+                                                      class="cbm-input-control"
+                                                      style="width:100%; resize:vertical;"></textarea>
+                                            @error("roomFindings.{$rIdx}.defect_description") <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
+                                        </div>
+                                    </div>
+                                </div>
+                                @endforeach
+
+                                <div style="display:flex; justify-content:flex-end;">
+                                    <button type="button"
+                                            wire:click="addRoomFinding"
+                                            class="mod-btn-outline"
+                                            style="padding:0.4rem 0.9rem; font-size:0.78rem; font-weight:700; color:#ef4444; border-color:rgba(239,68,68,0.4);">
+                                        + Add Finding
+                                    </button>
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+
+                    {{-- Overall Remarks --}}
+                    <div style="background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:0.75rem; padding:1.15rem; margin-bottom:1.25rem;">
+                        <label style="display:block; font-size:0.78rem; font-weight:800; color:var(--cbm-text); text-transform:uppercase; margin-bottom:0.4rem;">Overall Remarks</label>
+                        <textarea wire:model="f_remarks"
+                                  rows="3"
+                                  placeholder="Optional room inspection notes or observations..."
+                                  class="cbm-input-control"
+                                  style="width:100%; resize:vertical;"></textarea>
+                    </div>
+
+                    <div class="sa-form-actions" style="display:flex; justify-content:flex-end; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+                        <button type="button" wire:click="clearForm" class="mod-btn-outline" style="padding:0.6rem 1.25rem;">
+                            Reset Form
+                        </button>
+                        <button type="submit"
+                                class="mod-btn-primary"
+                                style="background:#2563eb; border-color:#1d4ed8; padding:0.6rem 1.75rem; font-weight:800; font-size:0.9rem; display:inline-flex; align-items:center; gap:0.5rem;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                            <span>Save Room Self Audit</span>
+                        </button>
+                    </div>
+                @else
+                    {{-- ════════════════════════════════════════════════════════ --}}
+                    {{-- AIRCRAFT SELF AUDIT CHECKLIST                            --}}
+                    {{-- ════════════════════════════════════════════════════════ --}}
+                    <div style="background: rgba(59,130,246,0.06); border: 1px solid rgba(59,130,246,0.25); border-radius: 0.75rem; padding: 1.15rem; margin-bottom: 1.25rem;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem; border-bottom:1px solid rgba(59,130,246,0.15); padding-bottom:0.75rem;">
+                            <div>
+                                <h2 style="font-size:1.1rem; font-weight:800; color:var(--cbm-text); margin:0;">
+                                    SELF AUDIT CHECKLIST
+                                </h2>
+                                <div style="font-size:0.78rem; color:var(--cbm-text-muted); margin-top:0.2rem;">
+                                    Record No: <strong>{{ $f_no_rec }}</strong>
+                                </div>
+                            </div>
+
+                            <div style="display:inline-flex; align-items:center; gap:0.6rem; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.3); padding:0.45rem 0.9rem; border-radius:8px;">
+                                <span style="font-size:0.8rem; font-weight:700; color:#ef4444;">Total Published Findings:</span>
+                                <span style="background:#ef4444; color:#fff; font-size:0.95rem; font-weight:900; padding:0.1rem 0.6rem; border-radius:6px;">
+                                    {{ $formSummary['total_findings'] }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="sa-form-grid">
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">No. Rec</label>
+                                <input type="text" wire:model="f_no_rec" class="cbm-input-control" style="width:100%;">
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Division *</label>
+                                <select wire:model="f_schedule_type" class="cbm-select-control" style="width:100%;">
+                                    @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
+                                        <option value="{{ $divOpt }}">{{ $divOpt }}</option>
+                                    @endforeach
+                                    @if($f_schedule_type && ! in_array(strtoupper($f_schedule_type), \App\Models\SelfAuditPlan::DIVISIONS, true))
+                                        <option value="{{ $f_schedule_type }}">{{ $f_schedule_type }}</option>
+                                    @endif
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Objectivity</label>
+                                <select wire:model="f_objectivity" class="cbm-select-control" style="width:100%;">
+                                    @foreach(app(\App\Services\Master\MasterSettings::class)->options('self_audit_objectivity') as $objCode => $objLabel)
+                                        <option value="{{ $objCode }}">{{ $objLabel }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Insp Svr No</label>
+                                <input type="text" wire:model="f_insp_svr_no" placeholder="e.g. SVR-2026-01" class="cbm-input-control" style="width:100%;">
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Plan Date *</label>
+                                <input type="date" wire:model.live="f_plan_date" class="cbm-input-control" style="width:100%;">
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Periode</label>
+                                <input type="text" value="Auto-generated on save" disabled class="cbm-input-control" style="width:100%; color:var(--cbm-text-muted);">
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Provider AOC *</label>
+                                <select wire:model="f_provider" class="cbm-select-control" style="width:100%;">
+                                    @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
+                                        <option value="{{ $aocCode }}">{{ $aocCode }} &mdash; {{ $aocName }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Aircraft Registration *</label>
+                                <input type="text" list="sa-aircraft-list" wire:model.live.debounce.350ms="f_ac_reg" placeholder="e.g. PK-LUY / PK-SJC" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
+                                @error('f_ac_reg') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Station *</label>
+                                <input type="text" list="sa-station-list" wire:model="f_station" placeholder="e.g. CGK" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
+                                @error('f_station') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Inspector Name *</label>
+                                <input type="text" wire:model="f_inspector_name" placeholder="Inspector Name" class="cbm-input-control" style="width:100%;">
+                                @error('f_inspector_name') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
+                            </div>
+
+                            <div>
+                                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Inspector ID</label>
+                                <input type="text" wire:model="f_inspector_id" placeholder="Employee or License ID" class="cbm-input-control" style="width:100%;">
+                            </div>
+                        </div>
+
+                        <datalist id="sa-aircraft-list">
+                            @foreach($aircraftList as $acOpt)
+                                <option value="{{ $acOpt }}"></option>
+                            @endforeach
+                        </datalist>
+                        <datalist id="sa-station-list">
+                            @foreach($stationOptions as $staOpt)
+                                <option value="{{ $staOpt }}"></option>
+                            @endforeach
+                        </datalist>
+
+                        @if($formDoubleCheck && $formDoubleCheck['has_conflict'])
+                        <div style="margin-top:1rem; padding:0.85rem 1rem; border-radius:0.65rem; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); color:var(--cbm-text); font-size:0.8rem; line-height:1.45;">
+                            <div style="font-weight:800; color:#f59e0b; margin-bottom:0.3rem;">
+                                Anti-Double Check Warning &bull; {{ $formDoubleCheck['window_days'] }}-Day Window &bull; {{ $formDoubleCheck['registration'] }}
+                            </div>
+                            @foreach($formDoubleCheck['audits'] as $recentAudit)
+                                <div>&bull; Existing Self Audit {{ $recentAudit['division'] }} on <strong>{{ $recentAudit['plan_date'] }}</strong> at {{ $recentAudit['station'] }} &bull; {{ $recentAudit['no_rec'] }} &bull; {{ $recentAudit['findings_count'] }} findings &bull; {{ $recentAudit['inspector_name'] }}</div>
+                            @endforeach
+                            @foreach($formDoubleCheck['plans'] as $recentPlan)
+                                <div>&bull; Scheduled in Self Audit Plan {{ $recentPlan['division'] }} on <strong>{{ $recentPlan['plan_date'] }}</strong> at {{ $recentPlan['station'] }} &bull; Status: {{ $recentPlan['status'] }}{{ $recentPlan['assigned_inspector'] ? ' &bull; Inspector: '.$recentPlan['assigned_inspector'] : '' }}</div>
+                            @endforeach
+                        </div>
+                        @endif
+                    </div>
+
+                    {{-- Category Summary --}}
+                    <div style="margin-bottom: 1.25rem; background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.75rem; overflow: hidden;">
+                        <div style="background: rgba(16,185,129,0.08); padding: 0.75rem 1.15rem; border-bottom: 1px solid var(--cbm-divider); display: flex; justify-content: space-between; align-items: center; flex-wrap:wrap; gap:0.5rem;">
+                            <div style="font-weight: 800; font-size: 0.88rem; color: var(--cbm-text);">
+                                CATEGORY SUMMARY
+                            </div>
+                            <div style="font-size: 0.85rem; font-weight: 700;">
+                                Score Rate: <strong style="color: {{ $formSummary['score'] >= 90 ? '#10b981' : ($formSummary['score'] >= 75 ? '#f59e0b' : '#ef4444') }};">{{ $formSummary['score'] }}%</strong>
+                            </div>
+                        </div>
+
+                        <div style="overflow-x:auto;">
+                            <table style="width:100%; border-collapse:collapse; font-size:0.82rem; min-width:480px;">
+                                <thead>
+                                    <tr style="background: var(--cbm-card-bg-elevated, #2C2B33); color: var(--cbm-text, #F5F5F7); border-bottom: 1px solid var(--cbm-card-border, #34333C);">
+                                        <th style="padding:0.55rem 0.85rem; width:46px; text-align:center;">NO</th>
+                                        <th style="padding:0.55rem 0.85rem; text-align:left;">CATEGORY</th>
+                                        <th style="padding:0.55rem 0.85rem; width:75px; text-align:center;">SAT</th>
+                                        <th style="padding:0.55rem 0.85rem; width:75px; text-align:center;">UN</th>
+                                        <th style="padding:0.55rem 0.85rem; width:70px; text-align:center;">N/A</th>
+                                        <th style="padding:0.55rem 0.85rem; width:70px; text-align:center;">NP</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach($formSummary['categories'] as $catIdx => $cat)
+                                    <tr style="background: {{ $cat['un'] > 0 ? 'rgba(239,68,68,0.05)' : 'rgba(16,185,129,0.06)' }}; border-bottom: 1px solid var(--cbm-divider);">
+                                        <td style="padding:0.55rem 0.85rem; text-align:center; font-weight:800;">
+                                            @if($cat['un'] === 0 && $cat['sat'] > 0)
+                                                <span style="color:#10b981; font-size:1.05rem; line-height:1;">&#10003;</span>
+                                            @else
+                                                <span>{{ $catIdx }}</span>
+                                            @endif
+                                        </td>
+                                        <td style="padding:0.55rem 0.85rem; font-weight:700; color:var(--cbm-text);">
+                                            {{ $cat['name'] }}
+                                        </td>
+                                        <td style="padding:0.55rem 0.85rem; text-align:center;">
+                                            @if($cat['sat'] > 0)
+                                            <span style="display:inline-block; min-width:38px; padding:0.2rem 0.55rem; border-radius:999px; background:#86efac; color:#064e3b; font-weight:800;">
+                                                {{ $cat['sat'] }}
+                                            </span>
+                                            @else
+                                            <span style="color:var(--cbm-text-muted);">-</span>
+                                            @endif
+                                        </td>
+                                        <td style="padding:0.55rem 0.85rem; text-align:center;">
+                                            @if($cat['un'] > 0)
+                                            <span style="display:inline-block; min-width:38px; padding:0.2rem 0.55rem; border-radius:999px; background:#ef4444; color:#ffffff; font-weight:800;">
+                                                {{ $cat['un'] }}
+                                            </span>
+                                            @else
+                                            <span style="color:var(--cbm-text-muted);">-</span>
+                                            @endif
+                                        </td>
+                                        <td style="padding:0.55rem 0.85rem; text-align:center;">{{ $cat['na'] > 0 ? $cat['na'] : '-' }}</td>
+                                        <td style="padding:0.55rem 0.85rem; text-align:center;">{{ $cat['np'] > 0 ? $cat['np'] : '-' }}</td>
+                                    </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    {{-- 23 Checklist Items --}}
+                    <div style="margin-bottom:1.25rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:0.75rem; overflow:hidden;">
+                        <div style="background:var(--cbm-nav-hover); padding:0.75rem 1.15rem; border-bottom:1px solid var(--cbm-divider); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                            <h3 style="font-size:0.92rem; font-weight:800; color:var(--cbm-text); margin:0;">
+                                CHECKLIST ITEMS &bull; {{ count($checklistItems) }} ITEMS
+                            </h3>
+                            <div style="font-size:0.75rem; color:var(--cbm-text-muted);">
+                                Select SAT, UN, N/A, or NP for each item
+                            </div>
+                        </div>
+
+                        <div style="padding:0.4rem 0;">
+                            @php $currentCat = ''; @endphp
+                            @foreach($checklistItems as $idx => $item)
+                                @if($currentCat !== $item['category_code'])
+                                    @php $currentCat = $item['category_code']; @endphp
+                                    <div style="background:rgba(234,179,8,0.18); border-top:1px solid var(--cbm-divider); border-bottom:1px solid var(--cbm-divider); padding:0.5rem 1.15rem; font-weight:800; font-size:0.82rem; color:var(--cbm-text); margin-top:{{ $idx > 0 ? '0.65rem' : '0' }};">
+                                        {{ $item['category_name'] }}
+                                    </div>
+                                @endif
+
+                                <div style="padding:0.85rem 1.15rem; border-bottom:1px solid var(--cbm-divider); background:{{ $item['implementation'] === 'UN' ? 'rgba(239,68,68,0.04)' : 'transparent' }};">
+                                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.85rem; flex-wrap:wrap;">
+                                        <div style="flex:1 1 300px; min-width:0;">
+                                            <div style="display:flex; gap:0.5rem;">
+                                                <span style="font-weight:800; color:var(--cbm-text); width:24px; flex-shrink:0;">{{ $item['item_no'] }}.</span>
+                                                <div style="flex:1 1 auto; min-width:0;">
+                                                    <div style="font-size:0.85rem; font-weight:600; color:var(--cbm-text); line-height:1.4;">
+                                                        {{ $item['detail_activity'] }}
+                                                    </div>
+                                                    <input type="text"
+                                                           wire:model="checklistItems.{{ $idx }}.remarks"
+                                                           placeholder="Additional remarks or notes..."
+                                                           class="cbm-input-control"
+                                                           style="width:100%; margin-top:0.4rem; font-size:0.78rem; padding:0.35rem 0.6rem;">
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="sa-impl-group">
+                                            <button type="button"
+                                                    wire:click="setImplementation({{ $idx }}, 'SAT')"
+                                                    class="sa-impl-btn"
+                                                    style="background:{{ $item['implementation'] === 'SAT' ? '#10b981' : 'transparent' }}; color:{{ $item['implementation'] === 'SAT' ? '#ffffff' : 'var(--cbm-text-muted)' }};">
+                                                SAT
+                                            </button>
+                                            <button type="button"
+                                                    wire:click="setImplementation({{ $idx }}, 'UN')"
+                                                    class="sa-impl-btn"
+                                                    style="background:{{ $item['implementation'] === 'UN' ? '#ef4444' : 'transparent' }}; color:{{ $item['implementation'] === 'UN' ? '#ffffff' : 'var(--cbm-text-muted)' }};">
+                                                UN
+                                            </button>
+                                            <button type="button"
+                                                    wire:click="setImplementation({{ $idx }}, 'N/A')"
+                                                    class="sa-impl-btn"
+                                                    style="background:{{ $item['implementation'] === 'N/A' ? 'var(--cbm-input-bg)' : 'transparent' }}; color:{{ $item['implementation'] === 'N/A' ? 'var(--cbm-text)' : 'var(--cbm-text-muted)' }};">
+                                                N/A
+                                            </button>
+                                            <button type="button"
+                                                    wire:click="setImplementation({{ $idx }}, 'NP')"
+                                                    class="sa-impl-btn"
+                                                    style="background:{{ $item['implementation'] === 'NP' ? 'var(--cbm-input-bg)' : 'transparent' }}; color:{{ $item['implementation'] === 'NP' ? 'var(--cbm-text)' : 'var(--cbm-text-muted)' }};">
+                                                NP
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    @if($item['implementation'] === 'UN')
+                                    @php $itemKey = $item['key']; @endphp
+                                    <div style="margin-top:0.85rem; padding:0.95rem; border-radius:8px; background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.25);">
+                                        <div style="font-weight:800; font-size:0.82rem; color:#ef4444; margin-bottom:0.6rem; display:flex; align-items:center; gap:0.4rem;">
+                                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                                            <span>Defect Details &bull; {{ count($defectsData[$itemKey] ?? []) }} Logged &bull; Each defect creates 1 ICT Finding</span>
+                                        </div>
+
+                                        @foreach(($defectsData[$itemKey] ?? []) as $defectIndex => $defectRow)
+                                        <div wire:key="defect-{{ $itemKey }}-{{ $defectIndex }}" style="{{ $defectIndex > 0 ? 'margin-top:0.85rem; padding-top:0.85rem; border-top:1px dashed rgba(239,68,68,0.35);' : '' }}">
+                                            <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.5rem;">
+                                                <span style="font-size:0.75rem; font-weight:800; color:var(--cbm-text);">Defect {{ $defectIndex + 1 }}</span>
+                                                @if(count($defectsData[$itemKey]) > 1)
+                                                <button type="button"
+                                                        wire:click="removeDefect('{{ $itemKey }}', {{ $defectIndex }})"
+                                                        style="background:none; border:none; padding:0; font-size:0.72rem; font-weight:700; color:#ef4444; text-decoration:underline; cursor:pointer;">
+                                                    Remove this defect
+                                                </button>
+                                                @endif
+                                            </div>
+
+                                            <div class="sa-defect-grid">
+                                                <div style="grid-column: 1 / -1;">
+                                                    <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Defect Description</label>
+                                                    <textarea wire:model.blur="defectsData.{{ $itemKey }}.{{ $defectIndex }}.defect_description"
+                                                              rows="2"
+                                                              placeholder="Describe the specific discrepancy or damage..."
+                                                              class="cbm-input-control"
+                                                              style="width:100%; resize:vertical;"></textarea>
+                                                </div>
+
+                                                <div>
+                                                    <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Severity Level</label>
+                                                    <select wire:model="defectsData.{{ $itemKey }}.{{ $defectIndex }}.severity" class="cbm-select-control" style="width:100%;">
+                                                        <option value="Minor">Minor</option>
+                                                        <option value="Major">Major</option>
+                                                        <option value="Critical">Critical</option>
+                                                    </select>
+                                                </div>
+
+                                                <div>
+                                                    <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Corrective Action</label>
+                                                    <input type="text"
+                                                           wire:model="defectsData.{{ $itemKey }}.{{ $defectIndex }}.corrective_action"
+                                                           placeholder="e.g. Fixed on site / Raised CML"
+                                                           class="cbm-input-control"
+                                                           style="width:100%;">
+                                                </div>
+
+                                                <div>
+                                                    <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Part Category</label>
+                                                    <select wire:model="defectsData.{{ $itemKey }}.{{ $defectIndex }}.part_category" class="cbm-select-control" style="width:100%;">
+                                                        <option value="">Auto-detect from description</option>
+                                                        @foreach(($partCategories ?? []) as $partOpt)
+                                                            <option value="{{ $partOpt }}">{{ $partOpt }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                </div>
+
+                                                <div>
+                                                    <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Evidence Photo</label>
+                                                    <input type="file"
+                                                           wire:model="defectPhotos.{{ $itemKey }}.{{ $defectIndex }}"
+                                                           accept="image/*"
+                                                           style="width:100%; font-size:0.75rem; color:var(--cbm-text-muted);">
+                                                </div>
+                                            </div>
+                                        </div>
+                                        @endforeach
+
+                                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-top:0.85rem;">
+                                            <span style="font-size:0.72rem; color:var(--cbm-text-muted);">ICT Finding numbers are generated automatically on save.</span>
+                                            <button type="button"
+                                                    wire:click="addDefect('{{ $itemKey }}')"
+                                                    class="mod-btn-outline"
+                                                    style="padding:0.35rem 0.75rem; font-size:0.75rem; font-weight:700; color:#ef4444; border-color:rgba(239,68,68,0.4);">
+                                                + Add Defect
+                                            </button>
+                                        </div>
+                                    </div>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <div class="sa-form-actions" style="display:flex; justify-content:flex-end; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+                        <button type="button"
+                                wire:click="clearForm"
+                                class="mod-btn-outline"
+                                style="padding:0.6rem 1.25rem;">
+                            Reset Form
+                        </button>
+
+                        <button type="submit"
+                                class="mod-btn-primary"
+                                style="background:#059669; border-color:#047857; padding:0.6rem 1.75rem; font-weight:800; font-size:0.9rem; display:inline-flex; align-items:center; gap:0.5rem;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                            <span>Save &amp; Publish ICT Findings</span>
+                        </button>
+                    </div>
+                @endif
             </form>
         </div>
         @endif
     </div>
 
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
-    {{-- MODAL DETAIL SELF AUDIT (UNIFORM CLEAN MRO TABLE LAYOUT)                  --}}
+    {{-- MODAL: SELECT SELF AUDIT INPUT TYPE (AIRCRAFT OR ROOM)                   --}}
+    {{-- ════════════════════════════════════════════════════════════════════════ --}}
+    @if($showInputChoiceModal)
+    <div class="cbm-modal-overlay" style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.70)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10000; padding:1.25rem;" wire:click.self="closeInputChoiceModal">
+        <div class="cbm-panel-card cbm-modal-card" style="max-width:540px; width:100%; padding:1.5rem !important; border-radius:0.875rem; box-shadow:0 20px 45px rgba(0,0,0,0.45); background:var(--cbm-card-bg, #ffffff) !important; border:1px solid var(--cbm-card-border, #cbd5e1);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; margin-bottom:1rem;">
+                <div>
+                    <h2 style="font-size:1.1rem; font-weight:800; color:var(--cbm-text); margin:0;">Select Self Audit Type</h2>
+                    <p style="font-size:0.78rem; color:var(--cbm-text-muted); margin:0.25rem 0 0;">Choose whether to audit an aircraft or a facility room.</p>
+                </div>
+                <button type="button" wire:click="closeInputChoiceModal" style="background:none; border:none; font-size:1.25rem; color:var(--cbm-text-muted); cursor:pointer; padding:0.15rem 0.4rem; line-height:1;">&times;</button>
+            </div>
+
+            <div class="sa-choice-grid">
+                <button type="button" wire:click="startInput('aircraft')" class="sa-choice-card">
+                    <div class="sa-choice-icon" style="background:rgba(16,185,129,0.16); color:#10b981;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+                    </div>
+                    <div style="font-size:0.95rem; font-weight:800; color:var(--cbm-text);">Aircraft</div>
+                    <div style="font-size:0.76rem; color:var(--cbm-text-muted); line-height:1.4;">
+                        23-item cabin and exterior readiness checklist with ICT finding sync.
+                    </div>
+                </button>
+
+                <button type="button" wire:click="startInput('room')" class="sa-choice-card">
+                    <div class="sa-choice-icon" style="background:rgba(59,130,246,0.16); color:#3b82f6;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                    </div>
+                    <div style="font-size:0.95rem; font-weight:800; color:var(--cbm-text);">Room</div>
+                    <div style="font-size:0.76rem; color:var(--cbm-text-muted); line-height:1.4;">
+                        Facility, workshop, store, and office self audit form with findings and photos.
+                    </div>
+                </button>
+            </div>
+        </div>
+    </div>
+    @endif
+
+    {{-- ════════════════════════════════════════════════════════════════════════ --}}
+    {{-- MODAL: DETAIL SELF AUDIT                                                 --}}
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
     @if($showDetailModal && $selectedAudit)
     @php
+        $detailIsRoom = $selectedAudit->isRoomAudit();
         $openDefectsCount = $selectedAudit->defects->reject->is_closed->count();
         $closedDefectsCount = $selectedAudit->defects->filter->is_closed->count();
     @endphp
-    <div style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.70)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10000; padding:2rem 1.25rem;" wire:click.self="closeDetail">
-        <div class="cbm-panel-card cbm-modal-card" style="max-width:980px; width:100%; max-height:calc(100vh - 4.5rem); display:flex; flex-direction:column; padding:0 !important; overflow:hidden; border-radius:0.875rem; box-shadow:0 20px 45px rgba(0,0,0,0.45); background:var(--cbm-card-bg, #ffffff) !important; border:1px solid var(--cbm-card-border, #cbd5e1);">
-            
-            {{-- Header (Fixed) --}}
-            <div class="cbm-modal-header" style="padding:1.15rem 1.5rem; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--cbm-divider); background:var(--cbm-card-bg, #ffffff); flex-shrink:0;">
-                <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
-                    <h2 style="font-size:1.15rem; font-weight:800; color:var(--cbm-text); margin:0;">
-                        Self Audit Detail &mdash; {{ $selectedAudit->ac_reg ?: 'General Line' }}
+    <div class="cbm-modal-overlay" style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.70)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10000; padding:1.5rem 1.25rem;" wire:click.self="closeDetail">
+        <div class="cbm-panel-card cbm-modal-card" style="max-width:980px; width:100%; max-height:calc(100vh - 3rem); display:flex; flex-direction:column; padding:0 !important; overflow:hidden; border-radius:0.875rem; box-shadow:0 20px 45px rgba(0,0,0,0.45); background:var(--cbm-card-bg, #ffffff) !important; border:1px solid var(--cbm-card-border, #cbd5e1);">
+
+            {{-- Header --}}
+            <div class="cbm-modal-header" style="padding:1.05rem 1.35rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.65rem; border-bottom:1px solid var(--cbm-divider); background:var(--cbm-card-bg, #ffffff); flex-shrink:0;">
+                <div style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
+                    <h2 style="font-size:1.1rem; font-weight:800; color:var(--cbm-text); margin:0;">
+                        Self Audit Detail &mdash; {{ $detailIsRoom ? ($selectedAudit->room_name ?: 'Room') : ($selectedAudit->ac_reg ?: 'General Line') }}
                     </h2>
                     <span style="font-size:0.75rem; font-weight:700; color:var(--cbm-text-muted);">
-                        (No. Rec: #{{ $selectedAudit->no_rec }})
+                        No. Rec #{{ $selectedAudit->no_rec }}
                     </span>
                     @if($selectedAudit->defects->count() === 0)
                         <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:3px; background:rgba(16,185,129,0.18); color:#10b981;">
@@ -1411,7 +2163,7 @@
                     @endif
                 </div>
 
-                <div style="display:flex; align-items:center; gap:0.5rem;">
+                <div class="sa-detail-header-actions" style="display:flex; align-items:center; gap:0.5rem;">
                     <a href="{{ route('modules.inspection.self-audit.pdf', $selectedAudit->id) }}"
                        target="_blank"
                        rel="noopener"
@@ -1422,56 +2174,68 @@
                     </a>
                     <button type="button"
                             wire:click="deleteAudit({{ $selectedAudit->id }})"
-                            wire:confirm="Are you sure you want to delete this Self Audit record?"
+                            wire:confirm="Delete this Self Audit record?"
                             class="mod-btn-outline"
                             style="padding:0.35rem 0.75rem; font-size:0.75rem; color:#ef4444; border-color:rgba(239,68,68,0.3); background:rgba(239,68,68,0.08); display:inline-flex; align-items:center; gap:0.35rem; cursor:pointer;">
                         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                         <span>Delete</span>
                     </button>
-                    <button type="button" wire:click="closeDetail" class="cbm-modal-close-btn" title="Close" style="background:none; border:none; font-size:1.25rem; color:var(--cbm-text-muted); cursor:pointer; padding:0.2rem 0.5rem; line-height:1;">✕</button>
+                    <button type="button" wire:click="closeDetail" class="cbm-modal-close-btn" title="Close" style="background:none; border:none; font-size:1.25rem; color:var(--cbm-text-muted); cursor:pointer; padding:0.2rem 0.5rem; line-height:1;">&times;</button>
                 </div>
             </div>
 
-            {{-- Body (Scrollable with clean layout) --}}
-            <div class="cbm-modal-body" style="padding:1.5rem; overflow-y:auto; flex:1 1 auto; background:var(--cbm-card-bg, #ffffff);">
-                
-                {{-- Flash detail message --}}
+            {{-- Body --}}
+            <div class="cbm-modal-body" style="padding:1.25rem; overflow-y:auto; flex:1 1 auto; background:var(--cbm-card-bg, #ffffff);">
                 @if(session()->has('detail_message'))
                 <div style="margin-bottom:1rem; padding:0.55rem 0.85rem; border-radius:5px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#10b981; font-size:0.78rem; font-weight:700;">
                     {{ session('detail_message') }}
                 </div>
                 @endif
 
-                {{-- 1. Score Rate & Inspection Summary --}}
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:1rem; background:var(--cbm-card-bg-elevated, rgba(148,163,200,0.06)); border:1px solid var(--cbm-border, rgba(148,163,200,0.16)); border-radius:8px; padding:0.9rem 1.25rem;">
+                {{-- Score / Audit Result Summary --}}
+                <div class="sa-detail-hero">
                     <div>
-                        <div style="font-size:0.72rem; color:var(--cbm-text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:0.25rem;">Score Rate</div>
-                        <div style="display:flex; align-items:center; gap:0.6rem;">
-                            <span style="font-size:2.1rem; font-weight:800; color:var(--cbm-text); line-height:1;">{{ number_format($selectedAudit->score, 2) }}%</span>
-                            <span style="font-weight:800; font-size:0.8rem; padding:0.2rem 0.55rem; border-radius:4px; background:{{ $selectedAudit->score >= 90 ? '#10b981' : ($selectedAudit->score >= 75 ? '#d97706' : '#ef4444') }}; color:#ffffff;">
-                                {{ $selectedAudit->result_label }}
-                            </span>
-                        </div>
+                        @if($detailIsRoom)
+                            <div style="font-size:0.72rem; color:var(--cbm-text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:0.25rem;">Audit Result</div>
+                            <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                                <span style="font-size:1.7rem; font-weight:800; color:var(--cbm-text); line-height:1;">{{ $selectedAudit->status }}</span>
+                                <span style="font-weight:800; font-size:0.78rem; padding:0.2rem 0.55rem; border-radius:4px; background:{{ $openDefectsCount === 0 ? '#10b981' : '#ef4444' }}; color:#ffffff;">
+                                    Room Form
+                                </span>
+                            </div>
+                        @else
+                            <div style="font-size:0.72rem; color:var(--cbm-text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:0.25rem;">Score Rate</div>
+                            <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                                <span style="font-size:2rem; font-weight:800; color:var(--cbm-text); line-height:1;">{{ number_format($selectedAudit->score, 2) }}%</span>
+                                <span style="font-weight:800; font-size:0.8rem; padding:0.2rem 0.55rem; border-radius:4px; background:{{ $selectedAudit->score >= 90 ? '#10b981' : ($selectedAudit->score >= 75 ? '#d97706' : '#ef4444') }}; color:#ffffff;">
+                                    {{ $selectedAudit->result_label }}
+                                </span>
+                            </div>
+                        @endif
                     </div>
-                    <div style="text-align:right;">
+                    <div class="sa-detail-hero-right" style="text-align:right;">
                         <div style="font-size:0.72rem; color:var(--cbm-text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:0.25rem;">Inspection Details</div>
                         <div style="font-size:0.875rem; font-weight:800; color:var(--cbm-text);">
                             {{ \Carbon\Carbon::parse($selectedAudit->plan_date)->format('d M Y') }} &mdash; {{ $selectedAudit->inspector_name }}
                         </div>
                         <div style="font-size:0.75rem; color:var(--cbm-text-muted); margin-top:0.2rem;">
-                            Station {{ $selectedAudit->station }} &bull; {{ $selectedAudit->provider }}
+                            Station {{ $selectedAudit->station }} &bull; {{ $detailIsRoom ? ($selectedAudit->room_location ?: 'Facility Room') : $selectedAudit->provider }}
                         </div>
                     </div>
                 </div>
 
-                {{-- 2. Metadata Grid (Standard ERP Format) --}}
-                <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.65rem 1rem; background:var(--cbm-card-bg-elevated, rgba(148,163,200,0.04)); border:1px solid var(--cbm-border, rgba(148,163,200,0.12)); border-radius:8px; padding:0.8rem 1.1rem; margin-bottom:1.25rem; font-size:0.78rem;">
+                {{-- Metadata Grid --}}
+                <div class="sa-detail-meta">
                     <div>
-                        <span style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; display:block;">Insp / SVR No</span>
-                        <span style="font-weight:800; color:var(--cbm-text);">{{ $selectedAudit->insp_svr_no ?: '-' }}</span>
+                        <span style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; display:block;">Audit Type</span>
+                        <span style="font-weight:800; color:var(--cbm-text);">{{ $detailIsRoom ? 'Room Form' : 'Aircraft Checklist' }}</span>
                     </div>
                     <div>
-                        <span style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; display:block;">Schedule &bull; Objectivity</span>
+                        <span style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; display:block;">{{ $detailIsRoom ? 'Room Location' : 'Insp / SVR No' }}</span>
+                        <span style="font-weight:800; color:var(--cbm-text);">{{ $detailIsRoom ? ($selectedAudit->room_location ?: '-') : ($selectedAudit->insp_svr_no ?: '-') }}</span>
+                    </div>
+                    <div>
+                        <span style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; display:block;">Division &bull; Objectivity</span>
                         <span style="font-weight:700; color:var(--cbm-text);">{{ $selectedAudit->schedule_type }} / {{ $selectedAudit->objectivity }}</span>
                     </div>
                     <div>
@@ -1488,11 +2252,11 @@
                     </div>
                 </div>
 
-                {{-- 3. Structured ICT Findings Table (Clean MRO Table, Zero AI Card Style) --}}
-                <div style="margin-bottom:1.35rem;">
+                {{-- Findings Table --}}
+                <div style="margin-bottom:1.25rem;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
                         <div style="font-size:0.85rem; font-weight:800; color:var(--cbm-text);">
-                            ICT Findings ({{ $selectedAudit->defects->count() }})
+                            {{ $detailIsRoom ? 'Room Findings' : 'ICT Findings' }} &bull; {{ $selectedAudit->defects->count() }}
                         </div>
                         @if($selectedAudit->defects->count() > 0)
                         <div style="font-size:0.72rem; color:var(--cbm-text-muted);">
@@ -1505,22 +2269,26 @@
                     <div class="mod-table-wrap" style="border:1px solid var(--cbm-border); border-radius:6px; max-height:none;">
                         <table class="mod-table mod-table-nosticky sa-detail-table" style="margin:0;">
                             <colgroup>
-                                <col style="width:158px;">
-                                <col style="width:170px;">
+                                <col style="width:155px;">
+                                <col style="width:165px;">
                                 <col>
+                                @if(! $detailIsRoom)
                                 <col style="width:112px;">
                                 <col style="width:84px;">
+                                @endif
                                 <col style="width:84px;">
                                 <col style="width:80px;">
                             </colgroup>
                             <thead>
                                 <tr>
                                     <th>No. Finding</th>
-                                    <th>Area / Checkpoint</th>
-                                    <th>Defect Description</th>
-                                    <th>Peak Doc (CML / NSRDI)</th>
+                                    <th>{{ $detailIsRoom ? 'Area' : 'Area / Checkpoint' }}</th>
+                                    <th>Finding Description</th>
+                                    @if(! $detailIsRoom)
+                                    <th>Peak Doc</th>
                                     <th style="text-align:center;">Doc Status</th>
-                                    <th style="text-align:center;">ICT Status</th>
+                                    @endif
+                                    <th style="text-align:center;">Status</th>
                                     <th style="text-align:center;">Action</th>
                                 </tr>
                             </thead>
@@ -1537,8 +2305,12 @@
                                         <div style="font-size:0.7rem; color:var(--cbm-text-muted); margin-top:0.15rem;">{{ $d->severity ?: 'Minor' }}</div>
                                     </td>
                                     <td>
-                                        <div style="font-weight:700;">Area {{ $d->category_code }} (Item {{ $d->item_no }})</div>
-                                        <div class="sa-detail-clamp" title="{{ $d->checkpoint_title }}" style="font-size:0.7rem; color:var(--cbm-text-muted); line-height:1.35; margin-top:0.15rem;">{{ $d->checkpoint_title }}</div>
+                                        @if($detailIsRoom)
+                                            <div style="font-weight:700;">{{ $d->checkpoint_title ?: 'General Room Area' }}</div>
+                                        @else
+                                            <div style="font-weight:700;">Area {{ $d->category_code }} &bull; Item {{ $d->item_no }}</div>
+                                            <div class="sa-detail-clamp" title="{{ $d->checkpoint_title }}" style="font-size:0.7rem; color:var(--cbm-text-muted); line-height:1.35; margin-top:0.15rem;">{{ $d->checkpoint_title }}</div>
+                                        @endif
                                     </td>
                                     <td>
                                         <div style="font-weight:600; line-height:1.35;">{{ $d->defect_description }}</div>
@@ -1553,6 +2325,7 @@
                                             </button>
                                         @endif
                                     </td>
+                                    @if(! $detailIsRoom)
                                     <td>
                                         @if($hasPeakDoc)
                                             <div style="font-weight:800;">{{ $ict->doc_source }} &mdash; {{ $ict->no_doc }}</div>
@@ -1574,6 +2347,7 @@
                                             <span style="color:var(--cbm-text-muted);">-</span>
                                         @endif
                                     </td>
+                                    @endif
                                     <td class="sa-detail-nowrap" style="text-align:center;">
                                         <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.45rem; border-radius:3px; background:{{ $isClosed ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $isClosed ? '#10b981' : '#ef4444' }};">
                                             {{ $isClosed ? 'CLOSED' : 'OPEN' }}
@@ -1594,12 +2368,13 @@
                     </div>
                     @else
                     <div style="padding:1rem; text-align:center; color:var(--cbm-text-muted); font-size:0.8rem; background:rgba(16,185,129,0.05); border:1px dashed rgba(16,185,129,0.3); border-radius:6px;">
-                        <span style="color:#10b981; font-weight:800;">✓ Zero Defect</span> &mdash; {{ $selectedAudit->total_sat }} of {{ $selectedAudit->items->count() }} checklist items satisfied.
+                        <span style="color:#10b981; font-weight:800;">&#10003; Zero Defect</span> &mdash; {{ $detailIsRoom ? 'Room passed audit with no findings.' : $selectedAudit->total_sat.' of '.$selectedAudit->items->count().' checklist items satisfied.' }}
                     </div>
                     @endif
                 </div>
 
-                {{-- 4. Checklist Summary per Area (A - E) --}}
+                @if(! $detailIsRoom)
+                {{-- Checklist Summary per Area (Aircraft only) --}}
                 @php
                     $categorySummary = collect($selectedAudit->category_summary);
                     $itemsByCategory = $selectedAudit->items->groupBy('category_code');
@@ -1628,7 +2403,7 @@
                             Checklist Area Summary
                         </div>
                         <div style="font-size:0.72rem; color:var(--cbm-text-muted);">
-                            Click a category or count to see item details
+                            Click a category or count to view item details
                         </div>
                     </div>
 
@@ -1742,17 +2517,18 @@
                     </table>
                     </div>
                 </div>
+                @endif
 
                 @if($selectedAudit->remarks)
                 <div style="background:var(--cbm-card-bg-elevated, rgba(148,163,200,0.04)); border:1px solid var(--cbm-border); border-radius:6px; padding:0.65rem 0.85rem;">
-                    <div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted); margin-bottom:0.2rem;">Remarks:</div>
+                    <div style="font-size:0.7rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted); margin-bottom:0.2rem;">Remarks</div>
                     <div style="font-size:0.8rem; color:var(--cbm-text);">{{ $selectedAudit->remarks }}</div>
                 </div>
                 @endif
             </div>
 
-            {{-- Footer (Fixed) --}}
-            <div class="cbm-modal-footer" style="padding:0.75rem 1.5rem; display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--cbm-divider); background:var(--cbm-card-bg, #ffffff); flex-shrink:0;">
+            {{-- Footer --}}
+            <div class="cbm-modal-footer" style="padding:0.75rem 1.35rem; display:flex; justify-content:space-between; align-items:center; border-top:1px solid var(--cbm-divider); background:var(--cbm-card-bg, #ffffff); flex-shrink:0;">
                 <div style="font-size:0.75rem; color:var(--cbm-text-muted);">
                     Record ID: #{{ $selectedAudit->id }} &bull; Created: {{ $selectedAudit->created_at->format('d/m/Y H:i') }}
                 </div>
@@ -1765,24 +2541,24 @@
     @endif
 
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
-    {{-- MODAL TAMBAH SELF AUDIT PLAN REGISTRASI (PI & ANTI-DOUBLE CHECK)         --}}
+    {{-- MODAL: ADD SELF AUDIT PLAN                                               --}}
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
     @if($showPlanModal)
-    <div style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.70)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10000; padding:1.25rem;" wire:click.self="closePlanModal">
+    <div class="cbm-modal-overlay" style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.70)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10000; padding:1.25rem;" wire:click.self="closePlanModal">
         <form wire:submit="savePlan" class="cbm-panel-card cbm-modal-card" style="max-width:560px; width:100%; max-height:90vh; overflow-y:auto; padding:1.5rem !important; border-radius:0.875rem; box-shadow:0 20px 45px rgba(0,0,0,0.45); background:var(--cbm-card-bg, #ffffff) !important; border:1px solid var(--cbm-card-border, #cbd5e1);">
-            <h2 style="font-size:1.05rem; font-weight:800; color:var(--cbm-text); margin:0 0 0.25rem;">Tambah Self Audit Plan Registrasi</h2>
+            <h2 style="font-size:1.05rem; font-weight:800; color:var(--cbm-text); margin:0 0 0.25rem;">Add Self Audit Registration Plan</h2>
             <p style="font-size:0.78rem; color:var(--cbm-text-muted); margin:0 0 1rem; line-height:1.45;">
-                Jadwalkan 1 atau banyak registrasi pesawat sekaligus (pisahkan dengan koma atau baris baru). Sistem otomatis mendeteksi double check dalam ±{{ $doubleCheckWindowDays }} hari lintas divisi.
+                Schedule one or more aircraft registrations separated by commas or new lines. Double checks across divisions within {{ $doubleCheckWindowDays }} days are detected automatically.
             </p>
 
-            <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.85rem; margin-bottom:0.85rem;">
+            <div class="sa-plan-grid">
                 <div>
-                    <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Tanggal Plan *</label>
+                    <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Plan Date *</label>
                     <input type="date" wire:model.live="p_plan_date" class="cbm-input-control" style="width:100%;">
                     @error('p_plan_date') <div class="mod-field-error">{{ $message }}</div> @enderror
                 </div>
                 <div>
-                    <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Divisi *</label>
+                    <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Division *</label>
                     <select wire:model="p_division" class="cbm-select-control" style="width:100%;">
                         @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
                             <option value="{{ $divOpt }}">{{ $divOpt }}</option>
@@ -1801,51 +2577,51 @@
                 </div>
                 <div>
                     <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Assigned Inspector</label>
-                    <input type="text" wire:model="p_inspector" placeholder="Nama Inspector PI / PIC" class="cbm-input-control" style="width:100%;">
+                    <input type="text" wire:model="p_inspector" placeholder="Inspector or PIC Name" class="cbm-input-control" style="width:100%;">
                     @error('p_inspector') <div class="mod-field-error">{{ $message }}</div> @enderror
                 </div>
             </div>
 
             <div style="margin-bottom:0.85rem;">
-                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Registrasi Pesawat * (bisa lebih dari satu)</label>
-                <textarea wire:model.live.debounce.350ms="p_registrations" rows="3" placeholder="Contoh: PK-LQP, PK-LQR, PK-BKM" class="cbm-input-control" style="width:100%; text-transform:uppercase; font-family:monospace;"></textarea>
+                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Aircraft Registrations *</label>
+                <textarea wire:model.live.debounce.350ms="p_registrations" rows="3" placeholder="e.g. PK-LQP, PK-LQR, PK-BKM" class="cbm-input-control" style="width:100%; text-transform:uppercase; font-family:monospace;"></textarea>
                 @error('p_registrations') <div class="mod-field-error" style="margin-top:0.3rem;">{{ $message }}</div> @enderror
             </div>
 
             @if($planPreviewConflicts !== [])
             <div style="margin-bottom:0.9rem; padding:0.75rem 0.9rem; border-radius:0.65rem; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); font-size:0.76rem; line-height:1.45;">
-                <div style="font-weight:800; color:#f59e0b; margin-bottom:0.35rem;">Deteksi Anti-Double Check:</div>
+                <div style="font-weight:800; color:#f59e0b; margin-bottom:0.35rem;">Double Check Warning:</div>
                 @foreach($planPreviewConflicts as $regKey => $conflict)
                     <div style="margin-bottom:0.3rem;">
                         <strong style="color:{{ $conflict['has_exact_plan'] ? '#ef4444' : '#f59e0b' }};">{{ $regKey }}</strong>
                         @if($conflict['has_exact_plan'])
-                            <span style="color:#ef4444; font-weight:700;"> (Sudah terjadwal di tanggal yang sama — diblokir)</span>
+                            <span style="color:#ef4444; font-weight:700;"> &mdash; Already scheduled on this exact date</span>
                         @endif
                         @foreach($conflict['plans'] as $cp)
-                            <div>&nbsp;&bull; Plan {{ $cp['division'] }} tgl {{ $cp['plan_date'] }} ({{ $cp['station'] }}, {{ $cp['status'] }})</div>
+                            <div>&nbsp;&bull; Plan {{ $cp['division'] }} on {{ $cp['plan_date'] }} &bull; {{ $cp['station'] }} &bull; {{ $cp['status'] }}</div>
                         @endforeach
                         @foreach($conflict['audits'] as $ca)
-                            <div>&nbsp;&bull; Audit {{ $ca['division'] }} tgl {{ $ca['plan_date'] }} ({{ $ca['station'] }}, {{ $ca['no_rec'] }})</div>
+                            <div>&nbsp;&bull; Audit {{ $ca['division'] }} on {{ $ca['plan_date'] }} &bull; {{ $ca['station'] }} &bull; {{ $ca['no_rec'] }}</div>
                         @endforeach
                     </div>
                 @endforeach
                 <label style="display:flex; align-items:center; gap:0.45rem; margin-top:0.5rem; font-weight:700; cursor:pointer; color:var(--cbm-text);">
                     <input type="checkbox" wire:model="p_allow_recent_overlap">
-                    <span>Saya mengerti &amp; tetap jadwalkan registrasi yang sudah pernah diaudit dalam ±{{ $doubleCheckWindowDays }} hari (beda tanggal)</span>
+                    <span>Schedule anyway on a different date within {{ $doubleCheckWindowDays }} days</span>
                 </label>
             </div>
             @endif
 
             <div style="margin-bottom:1rem;">
-                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Catatan</label>
-                <input type="text" wire:model="p_notes" placeholder="Catatan opsional (misal: RON malam / prioritas PI)" class="cbm-input-control" style="width:100%;">
+                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Notes</label>
+                <input type="text" wire:model="p_notes" placeholder="Optional notes such as night transit or PI priority" class="cbm-input-control" style="width:100%;">
             </div>
 
             <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
-                <button type="button" wire:click="closePlanModal" class="mod-btn-outline">Batal</button>
+                <button type="button" wire:click="closePlanModal" class="mod-btn-outline">Cancel</button>
                 <button type="submit" class="mod-btn-primary" style="background:#7c3aed; border-color:#6d28d9;" wire:loading.attr="disabled" wire:target="savePlan">
-                    <span wire:loading.remove wire:target="savePlan">Simpan Plan</span>
-                    <span wire:loading wire:target="savePlan">Menyimpan...</span>
+                    <span wire:loading.remove wire:target="savePlan">Save Plan</span>
+                    <span wire:loading wire:target="savePlan">Saving...</span>
                 </button>
             </div>
         </form>
@@ -1853,24 +2629,24 @@
     @endif
 
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
-    {{-- MODAL IMPORT SELF AUDIT MANUAL / GFORM (CBM, PAINTING, AIEC, PI)         --}}
+    {{-- MODAL: IMPORT MANUAL SELF AUDIT                                          --}}
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
     @if($showManualImportModal)
-    <div style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.70)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10000; padding:1.25rem;" wire:click.self="$set('showManualImportModal', false)">
+    <div class="cbm-modal-overlay" style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.70)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10000; padding:1.25rem;" wire:click.self="$set('showManualImportModal', false)">
         <form wire:submit="importManualSelfAudit" class="cbm-panel-card cbm-modal-card" style="max-width:520px; width:100%; padding:1.5rem !important; border-radius:0.875rem; box-shadow:0 20px 45px rgba(0,0,0,0.45); background:var(--cbm-card-bg, #ffffff) !important; border:1px solid var(--cbm-card-border, #cbd5e1);">
-            <h2 style="font-size:1.05rem; font-weight:800; color:var(--cbm-text); margin:0 0 0.35rem;">Import Self Audit Manual / GForm</h2>
+            <h2 style="font-size:1.05rem; font-weight:800; color:var(--cbm-text); margin:0 0 0.35rem;">Import Manual Self Audit</h2>
             <p style="font-size:0.78rem; color:var(--cbm-text-muted); margin:0 0 0.9rem; line-height:1.45;">
-                Unggah hasil Google Form atau Excel/CSV manual (CBM, Painting, AIEC, PI). Data akan otomatis membentuk sesi Self Audit, masuk ke <strong>ICT Findings</strong>, dicocokkan dengan <strong>QAA</strong> (bukti pre-found), dan menandai Plan terkait sebagai <strong>Done</strong>.
+                Upload Google Form or Excel/CSV self audit sheets for CBM, Painting, AIEC, or PI. Sessions are created automatically, synced to <strong>ICT Findings</strong>, matched with <strong>QAA</strong>, and mark matching plans as <strong>Done</strong>.
             </p>
 
             <div style="margin-bottom:0.85rem;">
                 <button type="button" wire:click="downloadManualTemplate" class="mod-btn-outline" style="font-size:0.76rem; padding:0.35rem 0.75rem;">
-                    Download Template CSV GForm / Manual
+                    Download CSV Template
                 </button>
             </div>
 
             <div style="margin-bottom:0.85rem;">
-                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Default Divisi (jika kolom Divisi kosong di file)</label>
+                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Default Division</label>
                 <select wire:model="manualImportDivision" class="cbm-select-control" style="width:100%;">
                     @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
                         <option value="{{ $divOpt }}">{{ $divOpt }}</option>
@@ -1879,17 +2655,17 @@
             </div>
 
             <div style="margin-bottom:0.5rem;">
-                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">File Excel / CSV *</label>
+                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Excel / CSV File *</label>
                 <input type="file" wire:model="manualImportFile" accept=".xlsx,.xls,.csv" class="cbm-input-control" style="width:100%;">
-                <div wire:loading wire:target="manualImportFile" style="margin-top:0.4rem; font-size:0.75rem; color:var(--cbm-text-muted);">Mengunggah file...</div>
+                <div wire:loading wire:target="manualImportFile" style="margin-top:0.4rem; font-size:0.75rem; color:var(--cbm-text-muted);">Uploading file...</div>
                 @error('manualImportFile') <div class="mod-field-error" style="margin-top:0.4rem;">{{ $message }}</div> @enderror
             </div>
 
             <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
-                <button type="button" wire:click="$set('showManualImportModal', false)" class="mod-btn-outline">Batal</button>
+                <button type="button" wire:click="$set('showManualImportModal', false)" class="mod-btn-outline">Cancel</button>
                 <button type="submit" class="mod-btn-primary" style="background:#059669; border-color:#047857;" wire:loading.attr="disabled" wire:target="manualImportFile, importManualSelfAudit">
                     <span wire:loading.remove wire:target="importManualSelfAudit">Upload &amp; Import</span>
-                    <span wire:loading wire:target="importManualSelfAudit">Mengimpor...</span>
+                    <span wire:loading wire:target="importManualSelfAudit">Importing...</span>
                 </button>
             </div>
         </form>
@@ -1897,13 +2673,13 @@
     @endif
 
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
-    {{-- MODAL IMPORT ICT PI                                                       --}}
+    {{-- MODAL: IMPORT ICT PI                                                     --}}
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
     @if($showImportModal)
-    <div style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.70)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10000; padding:1.25rem;" wire:click.self="$set('showImportModal', false)">
+    <div class="cbm-modal-overlay" style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.70)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10000; padding:1.25rem;" wire:click.self="$set('showImportModal', false)">
         <form wire:submit="importPi" class="cbm-panel-card cbm-modal-card" style="max-width:480px; width:100%; padding:1.5rem !important; border-radius:0.875rem; box-shadow:0 20px 45px rgba(0,0,0,0.45); background:var(--cbm-card-bg, #ffffff) !important; border:1px solid var(--cbm-card-border, #cbd5e1);">
             <h2 style="font-size:1.05rem; font-weight:800; color:var(--cbm-text); margin:0 0 0.35rem;">Import ICT PI</h2>
-            <p style="font-size:0.78rem; color:var(--cbm-text-muted); margin:0 0 1rem; line-height:1.45;">Only the sheet with DEFER and NO_DOC columns is read. Findings go to ICT Findings (PI), and document columns are filled from the Daily Report.</p>
+            <p style="font-size:0.78rem; color:var(--cbm-text-muted); margin:0 0 1rem; line-height:1.45;">Only the sheet with DEFER and NO_DOC columns is read. Findings go to ICT Findings PI, and document columns are filled from the Daily Report.</p>
             <input type="file" wire:model="importFile" accept=".xlsx,.xls,.csv" class="cbm-input-control" style="width:100%;">
             <div wire:loading wire:target="importFile" style="margin-top:0.5rem; font-size:0.75rem; color:var(--cbm-text-muted);">Uploading file...</div>
             @error('importFile') <div class="mod-field-error" style="margin-top:0.5rem;">{{ $message }}</div> @enderror
@@ -1919,16 +2695,16 @@
     @endif
 
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
-    {{-- MODAL LIGHTBOX PREVIEW FOTO DEFECT                                        --}}
+    {{-- MODAL: EVIDENCE PHOTO LIGHTBOX                                           --}}
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
     @if($previewPhotoUrl)
     <div style="position:fixed; inset:0; background:rgba(0,0,0,0.85); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; z-index:10010; padding:1.5rem;" wire:click.self="closePhotoPreview">
         <div style="background:var(--cbm-surface-high, #2C2B33); border:1px solid var(--cbm-card-border, #34333C); border-radius:12px; padding:1rem; max-width:90vw; max-height:90vh; display:flex; flex-direction:column; align-items:center; box-shadow:0 25px 50px rgba(0,0,0,0.7);">
             <div style="display:flex; justify-content:space-between; width:100%; align-items:center; margin-bottom:0.75rem;">
-                <span style="color:#ffffff; font-weight:800; font-size:0.9rem;">Foto Bukti Temuan &mdash; {{ $previewPhotoTitle }}</span>
+                <span style="color:#ffffff; font-weight:800; font-size:0.9rem;">Evidence Photo &mdash; {{ $previewPhotoTitle }}</span>
                 <button type="button" wire:click="closePhotoPreview" style="background:transparent; border:none; color:#ffffff; font-size:1.5rem; cursor:pointer;">&times;</button>
             </div>
-            <img src="{{ $previewPhotoUrl }}" alt="Defect Photo" style="max-width:100%; max-height:75vh; object-fit:contain; border-radius:8px;">
+            <img src="{{ $previewPhotoUrl }}" alt="Evidence Photo" style="max-width:100%; max-height:75vh; object-fit:contain; border-radius:8px;">
         </div>
     </div>
     @endif

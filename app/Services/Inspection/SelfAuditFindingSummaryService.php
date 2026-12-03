@@ -341,11 +341,15 @@ class SelfAuditFindingSummaryService
         $toStr = $endDate->toDateString();
 
         if (in_array($source, ['all', 'self_audit'], true) && Schema::hasTable('self_audit_defects') && Schema::hasTable('self_audits')) {
+            $hasAuditType = Schema::hasColumn('self_audits', 'audit_type');
             $defects = SelfAuditDefect::query()
                 ->with(['selfAudit', 'ictFinding'])
-                ->whereHas('selfAudit', function ($q) use ($fromStr, $toStr, $stationFilter): void {
+                ->whereHas('selfAudit', function ($q) use ($fromStr, $toStr, $stationFilter, $hasAuditType): void {
                     $q->whereDate('plan_date', '>=', $fromStr)
                         ->whereDate('plan_date', '<=', $toStr);
+                    if ($hasAuditType) {
+                        $q->where(fn ($sub) => $sub->whereNull('audit_type')->orWhere('audit_type', '!=', \App\Models\SelfAudit::TYPE_ROOM));
+                    }
                     if ($stationFilter !== '') {
                         $q->whereRaw('UPPER(TRIM(station)) = ?', [$stationFilter]);
                     }
@@ -379,7 +383,7 @@ class SelfAuditFindingSummaryService
 
                 $items[] = [
                     'source_key' => 'self_audit',
-                    'source_label' => 'Form Self Audit',
+                    'source_label' => 'Self Audit Form',
                     'part' => $part,
                     'aoc' => $aoc,
                     'date' => $dateStr,
@@ -403,6 +407,12 @@ class SelfAuditFindingSummaryService
 
             $ictRows = IctFinding::query()
                 ->whereIn('category', $categories)
+                ->where(function ($q): void {
+                    $q->whereNull('provider')->orWhere('provider', '!=', 'ROOM');
+                })
+                ->where(function ($q): void {
+                    $q->whereNull('doc_source')->orWhere('doc_source', '!=', 'Room Self Audit');
+                })
                 ->where(function ($q) use ($fromStr, $toStr): void {
                     $q->where(function ($sub) use ($fromStr, $toStr): void {
                         $sub->whereNotNull('perform_date')
@@ -442,7 +452,7 @@ class SelfAuditFindingSummaryService
 
                 $items[] = [
                     'source_key' => $row->category === 'PI' ? 'pi' : 'self_audit',
-                    'source_label' => $row->category === 'PI' ? 'Import ICT PI' : 'Form Self Audit',
+                    'source_label' => $row->category === 'PI' ? 'ICT PI Import' : 'Self Audit Form',
                     'part' => $part,
                     'aoc' => $aoc,
                     'date' => $effDate->toDateString(),
@@ -472,7 +482,7 @@ class SelfAuditFindingSummaryService
         $monthUpper = strtoupper($monthStart->format('F'));
 
         if ($week === 0) {
-            return [$monthStart, $monthEnd, "{$monthUpper} {$year} (ALL WEEKS)"];
+            return [$monthStart, $monthEnd, "{$monthUpper} {$year} — ALL WEEKS"];
         }
 
         $startDay = (($week - 1) * 7) + 1;

@@ -291,19 +291,19 @@ class SelfAuditSummaryMatrixTest extends TestCase
             ->assertSee('SUMMARY FINDING SELF AUDIT CABIN MAINTENANCE')
             ->assertSee('NOVEMBER 2026 — WEEK 2')
             ->assertSee('CARPET-FLOOR')
-            ->assertSee('Form Self Audit: 1')
-            ->assertSee('Import ICT PI: 1')
+            ->assertSee('Self Audit Form: 1')
+            ->assertSee('ICT PI Import: 1')
             ->call('selectMatrixCell', 'CARPET-FLOOR', 'JT')
             ->assertSet('drillPart', 'CARPET-FLOOR')
             ->assertSet('drillAoc', 'JT')
-            ->assertSee('Rincian Temuan: CARPET-FLOOR')
+            ->assertSee('Finding Details: CARPET-FLOOR')
             ->assertSee('Carpet torn at fwd aisle')
             ->assertDontSee('Lavatory faucet leaking at aft cabin')
             ->call('clearMatrixDrill')
             ->assertSet('drillPart', '')
             ->call('setTab', 'form')
             ->call('setImplementation', 0, 'UN')
-            ->assertSee('Kategori Part (Cluster DE)')
-            ->assertSee('Otomatis dari Deskripsi');
+            ->assertSee('Part Category')
+            ->assertSee('Auto-detect from description');
     }
 }

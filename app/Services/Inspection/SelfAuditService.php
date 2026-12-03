@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
 class SelfAuditService
 {
     /**
-     * Master Checkpoint Checklist Self Audit (dinamis dari Master Data, fallback ke default LG-CL-CBM-01).
+     * Master Checkpoint Checklist Self Audit loaded dynamically from Master Data,
+     * falling back to default LG-CL-CBM-01.
      *
      * @return array<int, array{category_code: string, category_name: string, item_no: int, detail_activity: string}>
      */
@@ -273,7 +274,7 @@ class SelfAuditService
     }
 
     /**
-     * Simpan sesi Self Audit lengkap dengan 23 items dan sinkronisasi Finding ICT
+     * Store a complete Aircraft Self Audit session with checklist items and synchronize ICT Findings.
      */
     public function storeAudit(array $headerData, array $evaluatedItems, array $defectsData = []): SelfAudit
     {
@@ -282,6 +283,8 @@ class SelfAuditService
             $headerData['provider'] = $headerData['provider'] ?? 'JT';
             $headerData['schedule_type'] = $headerData['schedule_type'] ?? 'CBM';
             $headerData['station'] = strtoupper(trim($headerData['station'] ?? 'CGK'));
+            $acReg = strtoupper(trim((string) ($headerData['ac_reg'] ?? '')));
+
             $periode = self::isPeriodeCode($headerData['periode'] ?? null)
                 ? strtoupper($headerData['periode'])
                 : $this->generatePeriode($headerData['provider'], $headerData['schedule_type'], $headerData['station'], $planDate);
@@ -291,7 +294,7 @@ class SelfAuditService
                 $headerData['no_rec'] = $this->generateNoRec();
             }
 
-            // Hitung rekapitulasi nilai SAT, UN, N/A, NP
+            // Compute SAT, UN, N/A, NP totals
             $totalSat = 0;
             $totalUn = 0;
             $totalNa = 0;
@@ -316,14 +319,17 @@ class SelfAuditService
 
             $audit = SelfAudit::create([
                 'no_rec' => $headerData['no_rec'],
+                'audit_type' => SelfAudit::TYPE_AIRCRAFT,
                 'schedule_type' => $headerData['schedule_type'] ?? 'CBM',
                 'objectivity' => $headerData['objectivity'] ?? 'BEAUTIFICATION_INSP',
                 'insp_svr_no' => $headerData['insp_svr_no'] ?? null,
                 'plan_date' => $headerData['plan_date'] ?? now()->toDateString(),
                 'shift' => null,
                 'periode' => $periode,
-                'provider' => $headerData['provider'] ?? 'JT',
-                'ac_reg' => strtoupper(trim($headerData['ac_reg'] ?? '')),
+                'provider' => $headerData['provider'],
+                'ac_reg' => $acReg,
+                'room_name' => null,
+                'room_location' => null,
                 'station' => strtoupper(trim($headerData['station'] ?? 'CGK')),
                 'inspector_name' => $headerData['inspector_name'] ?? auth()->user()?->name ?? 'Auditor',
                 'inspector_id' => $headerData['inspector_id'] ?? null,
@@ -340,7 +346,7 @@ class SelfAuditService
                 'created_by' => auth()->id(),
             ]);
 
-            // Simpan ke-23 items
+            // Store checklist items
             foreach ($evaluatedItems as $idx => $item) {
                 $auditItem = SelfAuditItem::create([
                     'self_audit_id' => $audit->id,
@@ -352,7 +358,7 @@ class SelfAuditService
                     'remarks' => $item['remarks'] ?? null,
                 ]);
 
-                // Item UN: setiap defect menjadi satu record Defect & Finding ICT
+                // UN items: each defect row becomes one SelfAuditDefect & IctFinding
                 if (strtoupper($item['implementation'] ?? '') !== 'UN') {
                     continue;
                 }
@@ -360,12 +366,11 @@ class SelfAuditService
                 $itemKey = "{$item['category_code']}_{$item['item_no']}";
                 $areaIndex = ord(strtoupper($item['category_code'])) - 64;
                 foreach ($this->defectRowsFor($defectsData[$itemKey] ?? $defectsData[$idx] ?? []) as $defectIndex => $defectInfo) {
-                    // Format nomor sama dengan aplikasi ICT: PERIODE-area-item-urutan, contoh JT-CBM-CGK-260901-5-2-0
                     $noFinding = $this->uniqueNoFinding($defectInfo['no_finding'] ?? null, "{$periode}-{$areaIndex}-{$item['item_no']}-{$defectIndex}", $findingMonth);
 
                     $description = ! empty($defectInfo['defect_description'])
                         ? $defectInfo['defect_description']
-                        : (($item['remarks'] ?? null) ?: "Defect pada {$item['category_name']} - Item {$item['item_no']}");
+                        : (($item['remarks'] ?? null) ?: "Defect in {$item['category_name']} - Item {$item['item_no']}");
 
                     $severity = $defectInfo['severity'] ?? 'Minor';
                     $correctiveAction = $defectInfo['corrective_action'] ?? null;
@@ -376,13 +381,13 @@ class SelfAuditService
                         $defectInfo['part_category'] ?? null
                     );
 
-                    // 1. Sinkronisasi otomatis ke tabel ict_findings
+                    // 1. Synchronize into ict_findings table
                     $ictFinding = IctFinding::create([
                         'category' => 'SELF_AUDIT',
                         'date' => $audit->plan_date,
                         'no_finding' => $noFinding,
                         'operator' => $audit->provider,
-                        'aircraft_registration' => $audit->ac_reg,
+                        'aircraft_registration' => $audit->ac_reg ?: '',
                         'defect_description' => $description,
                         'remarks' => $correctiveAction,
                         'status' => 'Open',
@@ -401,7 +406,7 @@ class SelfAuditService
                         'scope' => $item['category_name'],
                     ]);
 
-                    // 2. Simpan record SelfAuditDefect
+                    // 2. Store SelfAuditDefect record
                     SelfAuditDefect::create([
                         'self_audit_id' => $audit->id,
                         'self_audit_item_id' => $auditItem->id,
@@ -422,7 +427,7 @@ class SelfAuditService
 
             $audit->update(['total_published_findings' => $audit->defects()->count()]);
 
-            // 3. Jalankan pencocokan otomatis (85% similarity) dengan CML / NSRDI di Daily Report & hitung ulang Score Rate AC Surveillance
+            // 3. Match findings with Daily Report CML / NSRDI and recalculate AC Surveillance score
             $createdIctIds = $audit->defects()->whereNotNull('ict_finding_id')->pluck('ict_finding_id');
             if ($createdIctIds->isNotEmpty()) {
                 app(IctFindingMatcher::class)->run(IctFinding::whereIn('id', $createdIctIds)->get());
@@ -433,8 +438,129 @@ class SelfAuditService
                 app(AcscInspectionService::class)->recalculateAircraftFromIct($audit->ac_reg);
             }
 
-            // 4. Tandai Self Audit Plan (PI / divisi) yang cocok otomatis menjadi Done
+            // 4. Mark matching Self Audit Plan entries as Done
             app(SelfAuditPlanService::class)->completeMatchingPlans($audit);
+
+            return $audit->fresh(['items', 'defects.ictFinding']);
+        });
+    }
+
+    /**
+     * Store a form-based Room Self Audit session without checklist items and synchronize findings.
+     *
+     * @param  array<string, mixed>  $headerData
+     * @param  array<int, array<string, mixed>>  $findings
+     */
+    public function storeRoomAudit(array $headerData, array $findings = []): SelfAudit
+    {
+        return DB::transaction(function () use ($headerData, $findings) {
+            $planDate = $headerData['plan_date'] ?? now()->toDateString();
+            $scheduleType = $headerData['schedule_type'] ?? 'CBM';
+            $station = strtoupper(trim((string) ($headerData['station'] ?? 'CGK')));
+            $provider = 'ROOM';
+            $roomName = trim((string) ($headerData['room_name'] ?? ''));
+            $roomLocation = trim((string) ($headerData['room_location'] ?? '')) ?: null;
+
+            $periode = self::isPeriodeCode($headerData['periode'] ?? null)
+                ? strtoupper((string) $headerData['periode'])
+                : $this->generatePeriode($provider, $scheduleType, $station, $planDate);
+            $findingMonth = Carbon::parse($planDate)->format('Ym');
+
+            if (empty($headerData['no_rec'])) {
+                $headerData['no_rec'] = $this->generateNoRec();
+            }
+
+            $validFindings = array_values(array_filter(
+                $findings,
+                fn (mixed $row): bool => is_array($row) && filled($row['defect_description'] ?? null)
+            ));
+            $findingCount = count($validFindings);
+
+            $audit = SelfAudit::create([
+                'no_rec' => $headerData['no_rec'],
+                'audit_type' => SelfAudit::TYPE_ROOM,
+                'schedule_type' => $scheduleType,
+                'objectivity' => $headerData['objectivity'] ?? 'SELF_AUDIT',
+                'insp_svr_no' => $headerData['insp_svr_no'] ?? null,
+                'plan_date' => $planDate,
+                'shift' => null,
+                'periode' => $periode,
+                'provider' => $provider,
+                'ac_reg' => null,
+                'room_name' => $roomName !== '' ? $roomName : null,
+                'room_location' => $roomLocation,
+                'station' => $station,
+                'inspector_name' => $headerData['inspector_name'] ?? auth()->user()?->name ?? 'Auditor',
+                'inspector_id' => $headerData['inspector_id'] ?? null,
+                'checklist_no' => 'ROOM-FORM',
+                'total_sat' => 0,
+                'total_un' => $findingCount,
+                'total_na' => 0,
+                'total_np' => 0,
+                'score' => $findingCount === 0 ? 100.00 : 0.00,
+                'total_published_findings' => $findingCount,
+                'status' => $findingCount > 0 ? 'Defect Found' : 'Passed',
+                'owner' => auth()->user()?->username ?? auth()->user()?->name ?? 'system',
+                'remarks' => $headerData['remarks'] ?? null,
+                'created_by' => auth()->id(),
+            ]);
+
+            foreach ($validFindings as $idx => $finding) {
+                $area = trim((string) ($finding['area'] ?? '')) ?: 'General Room Area';
+                $description = trim((string) $finding['defect_description']);
+                $severity = in_array($finding['severity'] ?? '', ['Minor', 'Major', 'Critical'], true)
+                    ? $finding['severity']
+                    : 'Minor';
+                $correctiveAction = trim((string) ($finding['corrective_action'] ?? '')) ?: null;
+                $photoPath = $finding['photo_path'] ?? null;
+                $itemNo = $idx + 1;
+
+                $noFinding = $this->uniqueNoFinding(
+                    $finding['no_finding'] ?? null,
+                    "{$periode}-RM-{$itemNo}",
+                    $findingMonth
+                );
+
+                $ictFinding = IctFinding::create([
+                    'category' => 'SELF_AUDIT',
+                    'date' => $audit->plan_date,
+                    'no_finding' => $noFinding,
+                    'operator' => $provider,
+                    'aircraft_registration' => $audit->room_name ?: 'ROOM',
+                    'defect_description' => $description,
+                    'remarks' => $correctiveAction,
+                    'status' => 'Open',
+                    'station' => $audit->station,
+                    'inspector_name' => $audit->inspector_name,
+                    'inspector_id' => $audit->inspector_id,
+                    'area_dept' => $area,
+                    'part_category' => 'ROOM FACILITY',
+                    'no_rec' => $audit->no_rec,
+                    'periode' => $audit->periode,
+                    'perform_date' => $audit->plan_date,
+                    'schedule_type' => $audit->schedule_type,
+                    'provider' => $provider,
+                    'no_doc' => null,
+                    'doc_source' => 'Room Self Audit',
+                    'scope' => $area,
+                ]);
+
+                SelfAuditDefect::create([
+                    'self_audit_id' => $audit->id,
+                    'self_audit_item_id' => null,
+                    'ict_finding_id' => $ictFinding->id,
+                    'no_finding' => $noFinding,
+                    'category_code' => 'RM',
+                    'item_no' => $itemNo,
+                    'checkpoint_title' => $area,
+                    'part_category' => 'ROOM FACILITY',
+                    'defect_description' => $description,
+                    'severity' => $severity,
+                    'photo_path' => $photoPath,
+                    'corrective_action' => $correctiveAction,
+                    'status' => 'Open',
+                ]);
+            }
 
             return $audit->fresh(['items', 'defects.ictFinding']);
         });
@@ -474,7 +600,7 @@ class SelfAuditService
             SelfAudit::where('id', $defect->self_audit_id)->update(['status' => 'Defect Found']);
         }
 
-        if ($defect->selfAudit && ! empty($defect->selfAudit->ac_reg)) {
+        if ($defect->selfAudit && ! $defect->selfAudit->isRoomAudit() && ! empty($defect->selfAudit->ac_reg)) {
             app(AcscInspectionService::class)->recalculateAircraftFromIct($defect->selfAudit->ac_reg);
         }
 
@@ -492,24 +618,26 @@ class SelfAuditService
                 return false;
             }
 
+            $isRoom = $audit->isRoomAudit();
             $acReg = $audit->ac_reg;
 
-            // Hapus ICT Findings terkait
+            // Delete related ICT Findings
             $ictIds = $audit->defects()->whereNotNull('ict_finding_id')->pluck('ict_finding_id')->filter()->all();
             if (! empty($ictIds)) {
                 IctFinding::whereIn('id', $ictIds)->delete();
             }
 
-            // Hapus defects, items, dan audit
+            // Delete defects, items, and audit
             $audit->defects()->delete();
             $audit->items()->delete();
             $audit->delete();
 
-            app(QaaOverlapService::class)->run();
+            if (! $isRoom) {
+                app(QaaOverlapService::class)->run();
 
-            // Hitung ulang Score Rate jika ada registrasi pesawat
-            if (! empty($acReg)) {
-                app(AcscInspectionService::class)->recalculateAircraftFromIct($acReg);
+                if (! empty($acReg)) {
+                    app(AcscInspectionService::class)->recalculateAircraftFromIct($acReg);
+                }
             }
 
             return true;

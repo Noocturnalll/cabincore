@@ -316,10 +316,10 @@ class SelfAuditModuleTest extends TestCase
             ->assertSee('Aircraft Cabin Self Audit Report')
             ->assertSee('Wastafel mampet')
             ->assertSee('Major')
-            ->assertSee('Approved By (Manager)')
-            ->assertSee('Lampiran A')
+            ->assertSee('Approved By')
+            ->assertSee('Appendix A')
             ->assertSee('Do check of Cabin emergency Equipment')
-            ->assertDontSee('Lampiran B');
+            ->assertDontSee('Appendix B');
     }
 
     public function test_official_report_requires_permission(): void
@@ -481,7 +481,7 @@ class SelfAuditModuleTest extends TestCase
         Livewire::actingAs($user)
             ->test(SelfAudit::class)
             ->call('openDetail', $audit->id)
-            ->assertSee('ICT Findings (2)')
+            ->assertSee('ICT Findings')
             ->assertSee('Armrest seat 18B kendur')
             ->assertSee('Table latch seat 19C aus');
     }
@@ -534,5 +534,144 @@ class SelfAuditModuleTest extends TestCase
             ->assertSee('FINDING_NO')
             ->assertSee('STATUS DOC')
             ->assertSee($audit->defects->first()->no_finding);
+    }
+
+    public function test_input_choice_modal_starts_aircraft_checklist_or_room_form(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->call('openInputChoiceModal')
+            ->assertSet('showInputChoiceModal', true)
+            ->assertSee('Select Self Audit Type')
+            ->assertSee('Aircraft')
+            ->assertSee('Room')
+            ->call('startInput', 'room')
+            ->assertSet('showInputChoiceModal', false)
+            ->assertSet('activeTab', 'form')
+            ->assertSet('f_audit_type', 'room')
+            ->assertSee('ROOM SELF AUDIT FORM')
+            ->assertDontSee('CHECKLIST ITEMS')
+            ->call('startInput', 'aircraft')
+            ->assertSet('activeTab', 'form')
+            ->assertSet('f_audit_type', 'aircraft')
+            ->assertSee('SELF AUDIT CHECKLIST')
+            ->assertSee('CATEGORY SUMMARY');
+    }
+
+    public function test_room_self_audit_form_saves_without_checklist_syncs_findings_and_excludes_aircraft_metrics(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        // 1. Passed Room Audit (no findings)
+        Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->call('startInput', 'room')
+            ->set('f_plan_date', '2026-12-03')
+            ->set('f_schedule_type', 'CBM')
+            ->set('f_station', 'CGK')
+            ->set('f_room_name', 'Briefing Room')
+            ->set('f_room_location', 'Hangar 2 Floor 1')
+            ->set('f_room_condition', 'passed')
+            ->set('f_remarks', 'Clean and organized')
+            ->call('saveAudit')
+            ->assertHasNoErrors();
+
+        $passedRoom = SelfAuditModel::where('room_name', 'Briefing Room')->firstOrFail();
+        $this->assertSame('room', $passedRoom->audit_type);
+        $this->assertNull($passedRoom->ac_reg);
+        $this->assertSame('Passed', $passedRoom->status);
+        $this->assertSame(0, $passedRoom->items()->count());
+        $this->assertSame(0, $passedRoom->total_published_findings);
+
+        // 2. Room Audit with findings
+        Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->call('startInput', 'room')
+            ->set('f_plan_date', '2026-12-03')
+            ->set('f_schedule_type', 'CBM')
+            ->set('f_station', 'CGK')
+            ->set('f_room_name', 'Chemical Room')
+            ->set('f_room_location', 'Hangar 4')
+            ->call('setRoomCondition', 'finding')
+            ->call('addRoomFinding')
+            ->set('roomFindings.0.area', 'Safety & Emergency Readiness')
+            ->set('roomFindings.0.defect_description', 'Fire extinguisher pressure gauge in red zone')
+            ->set('roomFindings.0.severity', 'Critical')
+            ->set('roomFindings.0.corrective_action', 'Replace extinguisher unit')
+            ->set('roomFindings.1.area', 'Materials & Chemical Control')
+            ->set('roomFindings.1.defect_description', 'Missing SDS binder on chemical shelf')
+            ->set('roomFindings.1.severity', 'Major')
+            ->call('saveAudit')
+            ->assertHasNoErrors();
+
+        $findingRoom = SelfAuditModel::where('room_name', 'Chemical Room')->firstOrFail();
+        $this->assertSame('room', $findingRoom->audit_type);
+        $this->assertSame('ROOM', $findingRoom->provider);
+        $this->assertNull($findingRoom->ac_reg);
+        $this->assertSame('Defect Found', $findingRoom->status);
+        $this->assertSame(0, $findingRoom->items()->count());
+        $this->assertSame(2, $findingRoom->total_published_findings);
+        $this->assertDatabaseHas('ict_findings', [
+            'category' => 'SELF_AUDIT',
+            'provider' => 'ROOM',
+            'aircraft_registration' => 'Chemical Room',
+            'defect_description' => 'Fire extinguisher pressure gauge in red zone',
+            'doc_source' => 'Room Self Audit',
+        ]);
+
+        // PDF report for room audit renders Room Self Audit Report without Checklist Details appendix
+        $this->actingAs($user)
+            ->get(route('modules.inspection.self-audit.pdf', $findingRoom->id))
+            ->assertOk()
+            ->assertSee('Room Self Audit Report')
+            ->assertSee('Chemical Room')
+            ->assertSee('Hangar 4')
+            ->assertSee('Fire extinguisher pressure gauge in red zone')
+            ->assertDontSee('Appendix A &mdash; Checklist Details');
+
+        // Filter by auditTypeFilter = room vs aircraft
+        Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->set('auditTypeFilter', 'room')
+            ->assertSee('Chemical Room')
+            ->assertSee('Briefing Room')
+            ->set('auditTypeFilter', 'aircraft')
+            ->assertDontSee('Chemical Room');
+
+        // Room audits must NOT inflate Aircraft fleet coverage or Cluster DE matrix
+        $readiness = app(\App\Services\Inspection\SelfAuditPlanService::class)->readinessSummary();
+        $this->assertSame(0, $readiness['unique_audited_fleet']);
+        $this->assertSame(0, $readiness['divisions']['CBM']['audits']);
+
+        $matrix = app(\App\Services\Inspection\SelfAuditFindingSummaryService::class)->buildSummary(2026, 12, 0, 'all');
+        $this->assertSame(0, $matrix['grand_total']);
+    }
+
+    public function test_self_audit_ui_has_english_labels_without_parentheses(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        $html = $this->actingAs($user)
+            ->get(route('modules.inspection.self-audit'))
+            ->assertOk()
+            ->assertSee('Input')
+            ->assertSee('Import Manual')
+            ->assertSee('Self Audit Plan')
+            ->assertSee('Summary Matrix')
+            ->assertDontSee('Kesiapan Self Audit Multi-Divisi')
+            ->assertDontSee('Mulai Input Self Audit Sekarang')
+            ->assertDontSee('Tambah Plan Registrasi')
+            ->getContent();
+
+        $this->assertStringNotContainsString('ICT Findings (Self Audit)', (string) $html);
+        $this->assertStringNotContainsString('Self Audit Plan (PI)', (string) $html);
+        $this->assertStringNotContainsString('Summary Finding (Cluster DE)', (string) $html);
+        $this->assertStringNotContainsString('All Airlines (AOC)', (string) $html);
+        $this->assertStringNotContainsString('Passed (Zero Defect)', (string) $html);
     }
 }

@@ -22,13 +22,16 @@ class SelfAuditPdfReportController extends Controller
             abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403);
         }
 
-        $cleanReg = str_replace('-', '', strtoupper($audit->ac_reg ?: 'GENERAL'));
-        $docNumber = "LG-CBM-SA-{$audit->plan_date->format('Ymd')}-{$cleanReg}-{$audit->no_rec}";
+        $rawTarget = $audit->isRoomAudit()
+            ? ($audit->room_name ?: 'ROOM')
+            : ($audit->ac_reg ?: 'GENERAL');
+        $cleanTarget = preg_replace('/[^A-Z0-9]+/', '', strtoupper($rawTarget)) ?: ($audit->isRoomAudit() ? 'ROOM' : 'GENERAL');
+        $docNumber = "LG-CBM-SA-{$audit->plan_date->format('Ymd')}-{$cleanTarget}-{$audit->no_rec}";
 
         return view('reports.self-audit-pdf', [
             'audit' => $audit,
             'docNumber' => $docNumber,
-            'printedAt' => now()->translatedFormat('d F Y, H:i').' WIB',
+            'printedAt' => now()->format('d F Y, H:i').' WIB',
             'printedBy' => auth()->user()?->name ?? 'Quality Surveyor',
         ]);
     }

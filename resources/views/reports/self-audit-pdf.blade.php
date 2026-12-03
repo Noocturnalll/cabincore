@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Self Audit Report - {{ $audit->ac_reg ?: 'General Line' }} ({{ $docNumber }})</title>
+    <title>Self Audit Report - {{ $audit->audit_target_label }} - {{ $docNumber }}</title>
     <style>
         :root {
             --ink: #1f2933;
@@ -434,7 +434,7 @@
                 color: #5b6673;
             }
             @bottom-right {
-                content: "Halaman " counter(page) " dari " counter(pages);
+                content: "Page " counter(page) " of " counter(pages);
                 font-family: Arial, Helvetica, sans-serif;
                 font-size: 7pt;
                 color: #5b6673;
@@ -444,24 +444,26 @@
 </head>
 <body>
     @php
+        $isRoom = $audit->isRoomAudit();
         $categorySummary = collect($audit->category_summary);
         $defects = $audit->defects->values();
         $openCount = $defects->reject->is_closed->count();
         $closedCount = $defects->count() - $openCount;
         $photoDefects = $defects->filter(fn ($defect) => filled($defect->photo_path));
+        $sectionIndex = 1;
     @endphp
 
     {{-- Top Action Bar (Hidden on Print) --}}
     <div class="no-print-bar">
         <div>
-            <strong>Lembar Hasil Self Audit</strong>
+            <strong>Self Audit Report Sheet</strong>
         </div>
         <div class="toolbar-actions">
             <button id="btn-print" onclick="window.print()" class="btn-print" disabled>
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
-                Cetak / Simpan PDF
+                Print / Save PDF
             </button>
-            <a href="javascript:window.close()" class="btn-close">Tutup</a>
+            <a href="javascript:window.close()" class="btn-close">Close</a>
         </div>
     </div>
 
@@ -470,34 +472,44 @@
         {{-- Official Header --}}
         <div class="official-header">
             <div class="brand">
-                <img src="{{ asset('images/lion-logo.png') }}" alt="Logo Lion Air Group" class="brand-logo">
+                <img src="{{ asset('images/lion-logo.png') }}" alt="Lion Air Group Logo" class="brand-logo">
                 <div>
                     <div class="company-title">BATAM AERO TECHNIC</div>
                     <div class="company-group">LION AIR GROUP</div>
-                    <div class="company-unit">Cluster Cabin Maintenance (CBM) &bull; Quality &amp; Surveillance</div>
+                    <div class="company-unit">Cluster Cabin Maintenance &bull; Quality &amp; Surveillance</div>
                 </div>
             </div>
             <table class="doc-control">
                 <tr>
-                    <th scope="row">No. Dokumen</th>
+                    <th scope="row">Document No.</th>
                     <td class="doc-no">{{ $docNumber }}</td>
                 </tr>
                 <tr>
-                    <th scope="row">Dicetak</th>
+                    <th scope="row">Printed</th>
                     <td>{{ $printedAt }}</td>
                 </tr>
                 <tr>
-                    <th scope="row">Petugas</th>
+                    <th scope="row">Printed By</th>
                     <td>{{ $printedBy }}</td>
                 </tr>
             </table>
         </div>
 
-        <div class="doc-title">Aircraft Cabin Self Audit Report</div>
+        <div class="doc-title">{{ $isRoom ? 'Room Self Audit Report' : 'Aircraft Cabin Self Audit Report' }}</div>
 
         {{-- Audit Info Grid --}}
         <table class="info-grid">
             <tr>
+                @if($isRoom)
+                <td>
+                    <span class="info-label">ROOM NAME</span>
+                    <span class="info-val is-primary">{{ $audit->room_name ?: '-' }}</span>
+                </td>
+                <td>
+                    <span class="info-label">ROOM LOCATION</span>
+                    <span class="info-val">{{ $audit->room_location ?: '-' }}</span>
+                </td>
+                @else
                 <td>
                     <span class="info-label">A/C REGISTRATION</span>
                     <span class="info-val is-primary">{{ $audit->ac_reg ?: '-' }}</span>
@@ -506,6 +518,7 @@
                     <span class="info-label">OPERATOR</span>
                     <span class="info-val">{{ $audit->provider ?: '-' }}</span>
                 </td>
+                @endif
                 <td>
                     <span class="info-label">STATION</span>
                     <span class="info-val">{{ $audit->station ?: '-' }}</span>
@@ -531,17 +544,51 @@
             </tr>
             <tr>
                 <td colspan="2">
-                    <span class="info-label">SCHEDULE / OBJECTIVITY</span>
+                    <span class="info-label">DIVISION / OBJECTIVITY</span>
                     <span class="info-val">{{ $audit->schedule_type }} / {{ $audit->objectivity }}</span>
                 </td>
                 <td colspan="2">
                     <span class="info-label">AUDITOR</span>
-                    <span class="info-val">{{ $audit->inspector_name ?: '-' }}@if($audit->inspector_id) ({{ $audit->inspector_id }})@endif</span>
+                    <span class="info-val">{{ $audit->inspector_name ?: '-' }}@if($audit->inspector_id) &bull; {{ $audit->inspector_id }}@endif</span>
                 </td>
             </tr>
         </table>
 
-        {{-- Score Banner --}}
+        {{-- Score / Result Banner --}}
+        @if($isRoom)
+        @php
+            $roomResultBadge = $defects->isEmpty() ? 'PASSED' : ($openCount === 0 ? 'RESOLVED' : 'DEFECT FOUND');
+        @endphp
+        <table class="score-banner">
+            <colgroup>
+                <col style="width:56%;">
+                <col style="width:22%;">
+                <col style="width:22%;">
+            </colgroup>
+            <tr>
+                <td>
+                    <div class="score-main">
+                        <div>
+                            <div class="score-label">Audit Result</div>
+                            <div class="score-value">{{ strtoupper($audit->status) }}</div>
+                        </div>
+                        <div class="result-badge {{ $openCount === 0 ? 'result-pass' : 'result-fail' }}">{{ $roomResultBadge }}</div>
+                    </div>
+                    <div class="score-caption">Facility and room condition audit recorded via Room Audit Form.</div>
+                </td>
+                <td>
+                    <div class="score-label">Audit Mode</div>
+                    <div class="score-count" style="font-size:13pt;">Room Form</div>
+                    <div class="score-caption">{{ $audit->checklist_no ?: 'ROOM-FORM' }}</div>
+                </td>
+                <td>
+                    <div class="score-label">Room Findings</div>
+                    <div class="score-count">{{ $defects->count() }}</div>
+                    <div class="score-caption">{{ $openCount }} Open &bull; {{ $closedCount }} Closed</div>
+                </td>
+            </tr>
+        </table>
+        @else
         <table class="score-banner">
             <colgroup>
                 <col style="width:56%;">
@@ -557,7 +604,7 @@
                         </div>
                         <div class="result-badge {{ $audit->result_label === 'SATISFIED' ? 'result-pass' : 'result-fail' }}">{{ $audit->result_label }}</div>
                     </div>
-                    <div class="score-caption">Score Rate = SAT &divide; (SAT + UN). Item N/A dan NP tidak dihitung.</div>
+                    <div class="score-caption">Score Rate equals SAT divided by SAT plus UN. N/A and NP items are excluded.</div>
                 </td>
                 <td>
                     <div class="score-label">Checkpoints</div>
@@ -571,9 +618,11 @@
                 </td>
             </tr>
         </table>
+        @endif
 
-        {{-- Section 1: Rekapitulasi per Area --}}
-        <div class="section-header">1. Rekapitulasi Checklist per Area</div>
+        @if(! $isRoom)
+        {{-- Section 1: Checklist Summary by Area --}}
+        <div class="section-header">{{ $sectionIndex++ }}. Checklist Summary by Area</div>
         <table class="pdf-table">
             <colgroup>
                 <col style="width:7%;">
@@ -587,7 +636,7 @@
             <thead>
                 <tr>
                     <th>No</th>
-                    <th>Area Pemeriksaan</th>
+                    <th>Inspection Area</th>
                     <th class="text-right">SAT</th>
                     <th class="text-right">UN</th>
                     <th class="text-right">N/A</th>
@@ -619,27 +668,32 @@
                 </tr>
             </tfoot>
         </table>
-        <div class="table-note">SAT = Satisfied &bull; UN = Unsatisfied &bull; N/A = Not Applicable &bull; NP = Not Performed. Rincian per item ada di Lampiran A.</div>
+        <div class="table-note">SAT = Satisfied &bull; UN = Unsatisfied &bull; N/A = Not Applicable &bull; NP = Not Performed. Item details are in Appendix A.</div>
+        @endif
 
-        {{-- Section 2: Daftar Temuan --}}
-        <div class="section-header">2. Daftar Temuan ICT</div>
+        {{-- Findings List --}}
+        <div class="section-header">{{ $sectionIndex++ }}. {{ $isRoom ? 'Room Findings List' : 'ICT Findings List' }}</div>
         @if($defects->isNotEmpty())
         <table class="pdf-table">
             <colgroup>
                 <col style="width:27%;">
-                <col style="width:9%;">
+                <col style="{{ $isRoom ? 'width:18%;' : 'width:9%;' }}">
                 <col>
                 <col style="width:8%;">
+                @if(! $isRoom)
                 <col style="width:13%;">
+                @endif
                 <col style="width:8%;">
             </colgroup>
             <thead>
                 <tr>
-                    <th>No. Finding</th>
-                    <th>Area / Item</th>
-                    <th>Deskripsi Temuan &amp; Tindakan</th>
+                    <th>Finding No.</th>
+                    <th>{{ $isRoom ? 'Area' : 'Area / Item' }}</th>
+                    <th>Finding Description &amp; Action</th>
                     <th>Severity</th>
+                    @if(! $isRoom)
                     <th>CML / NSRDI</th>
+                    @endif
                     <th>Status</th>
                 </tr>
             </thead>
@@ -651,14 +705,15 @@
                     @endphp
                     <tr>
                         <td class="font-bold" style="white-space:nowrap;">{{ $defect->no_finding }}</td>
-                        <td class="font-bold">{{ $defect->category_code }} / {{ $defect->item_no }}</td>
+                        <td class="font-bold">{{ $isRoom ? ($defect->checkpoint_title ?: 'General Room Area') : ($defect->category_code.' / '.$defect->item_no) }}</td>
                         <td>
                             <div>{{ $defect->defect_description }}</div>
                             @if($defect->corrective_action)
-                                <div class="text-small text-muted">Tindakan: {{ $defect->corrective_action }}</div>
+                                <div class="text-small text-muted">Action: {{ $defect->corrective_action }}</div>
                             @endif
                         </td>
                         <td>{{ $defect->severity ?: 'Minor' }}</td>
+                        @if(! $isRoom)
                         <td>
                             @if($hasPeakDoc)
                                 <div class="font-bold">{{ $ict->doc_source }} {{ $ict->no_doc }}</div>
@@ -667,6 +722,7 @@
                                 -
                             @endif
                         </td>
+                        @endif
                         <td>
                             @if($defect->is_closed)
                                 <span class="status-closed">CLOSED</span>
@@ -678,43 +734,46 @@
                 @endforeach
             </tbody>
         </table>
-        <div class="table-note">Uraian checkpoint untuk setiap Area / Item ada di Lampiran A.</div>
+        @if(! $isRoom)
+        <div class="table-note">Checkpoint descriptions for each Area / Item are listed in Appendix A.</div>
+        @endif
         @else
-        <div class="remarks-box">Tidak ada temuan.</div>
+        <div class="remarks-box">No findings recorded.</div>
         @endif
 
         <div class="closing-block">
             {{-- Remarks --}}
-            <div class="section-header">3. Catatan</div>
-            <div class="remarks-box">{{ $audit->remarks ?: 'Tidak ada catatan.' }}</div>
+            <div class="section-header">{{ $sectionIndex++ }}. Remarks</div>
+            <div class="remarks-box">{{ $audit->remarks ?: 'No remarks.' }}</div>
 
             {{-- Signatures --}}
             <div class="sig-container">
                 <div>
-                    <div class="sig-role">Inspected By (Auditor)</div>
+                    <div class="sig-role">Inspected By</div>
                     <div class="sig-space"></div>
                     <div class="sig-name">{{ $audit->inspector_name ?: '' }}&nbsp;</div>
                     <div class="sig-title">Self Audit Inspector</div>
                 </div>
                 <div>
-                    <div class="sig-role">Verified By (Line Lead)</div>
+                    <div class="sig-role">Verified By</div>
                     <div class="sig-space"></div>
                     <div class="sig-name">&nbsp;</div>
-                    <div class="sig-title">Lead Aircraft Cabin Maintenance</div>
+                    <div class="sig-title">Line Lead Cabin Maintenance</div>
                 </div>
                 <div>
-                    <div class="sig-role">Approved By (Manager)</div>
+                    <div class="sig-role">Approved By</div>
                     <div class="sig-space"></div>
                     <div class="sig-name">&nbsp;</div>
-                    <div class="sig-title">Manager Aircraft Cabin Maintenance</div>
+                    <div class="sig-title">Manager Cabin Maintenance</div>
                 </div>
             </div>
         </div>
 
-        {{-- Lampiran A: Rincian Checklist --}}
+        @if(! $isRoom)
+        {{-- Appendix A: Checklist Details --}}
         <div class="attachment-section">
-            <div class="section-header" style="margin-top:0;">Lampiran A &mdash; Rincian Checklist</div>
-            <div class="table-note" style="margin-bottom:1.5mm;">Check list No: {{ $audit->checklist_no && $audit->checklist_no !== 'SELF-AUDIT' ? $audit->checklist_no : 'LG-CL-CBM-01' }} &bull; Periode: {{ $audit->periode ?: '-' }}</div>
+            <div class="section-header" style="margin-top:0;">Appendix A &mdash; Checklist Details</div>
+            <div class="table-note" style="margin-bottom:1.5mm;">Checklist No: {{ $audit->checklist_no && $audit->checklist_no !== 'SELF-AUDIT' ? $audit->checklist_no : 'LG-CL-CBM-01' }} &bull; Periode: {{ $audit->periode ?: '-' }}</div>
             <table class="pdf-table checklist-form">
                 <colgroup>
                     <col style="width:6%;">
@@ -769,21 +828,22 @@
                     </tr>
                 </tfoot>
             </table>
-            <div class="table-note">YES = SAT &bull; NO = UN (Unsatisfied) &bull; N/A = Not Applicable &bull; NP = Not Performed.</div>
+            <div class="table-note">YES = SAT &bull; NO = UN &bull; N/A = Not Applicable &bull; NP = Not Performed.</div>
         </div>
+        @endif
 
-        {{-- Lampiran B: Foto Temuan --}}
+        {{-- Evidence Photos --}}
         @if($photoDefects->isNotEmpty())
         <div class="attachment-section">
-            <div class="section-header" style="margin-top:0;">Lampiran B &mdash; Foto Temuan</div>
+            <div class="section-header" style="margin-top:0;">{{ $isRoom ? 'Appendix A' : 'Appendix B' }} &mdash; Evidence Photos</div>
             @foreach($photoDefects as $defect)
             <div class="attachment">
                 <div class="attachment-head">
-                    {{ $defect->no_finding }} | Area {{ $defect->category_code }} (Item {{ $defect->item_no }}) |
+                    {{ $defect->no_finding }} | {{ $isRoom ? ($defect->checkpoint_title ?: 'General Room Area') : ('Area '.$defect->category_code.' Item '.$defect->item_no) }} |
                     <span class="{{ $defect->is_closed ? 'status-closed' : 'status-open' }}">{{ $defect->is_closed ? 'CLOSED' : 'OPEN' }}</span>
                 </div>
                 <div class="attachment-desc">{{ $defect->defect_description }}</div>
-                <img src="{{ \Illuminate\Support\Facades\Storage::url($defect->photo_path) }}" alt="Foto temuan {{ $defect->no_finding }}">
+                <img src="{{ \Illuminate\Support\Facades\Storage::url($defect->photo_path) }}" alt="Evidence photo {{ $defect->no_finding }}">
             </div>
             @endforeach
         </div>

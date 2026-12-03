@@ -32,9 +32,11 @@ class SelfAuditExport implements FromCollection, ShouldAutoSize, WithHeadings, W
             $query->where(function ($q) use ($s) {
                 $q->where('no_rec', 'like', "%{$s}%")
                     ->orWhere('ac_reg', 'like', "%{$s}%")
+                    ->orWhere('room_name', 'like', "%{$s}%")
+                    ->orWhere('room_location', 'like', "%{$s}%")
                     ->orWhere('station', 'like', "%{$s}%")
                     ->orWhere('inspector_name', 'like', "%{$s}%")
-                    ->orWhere('check_list_no', 'like', "%{$s}%");
+                    ->orWhere('checklist_no', 'like', "%{$s}%");
             });
         }
 
@@ -53,15 +55,17 @@ class SelfAuditExport implements FromCollection, ShouldAutoSize, WithHeadings, W
     {
         return [
             'NO. REC',
+            'AUDIT TYPE',
             'PLAN DATE',
-            'PROVIDER / AOC',
-            'A/C REG',
+            'PROVIDER',
+            'TARGET',
+            'LOCATION',
             'STATION',
             'INSPECTOR NAME',
             'INSPECTOR ID',
             'TOTAL SAT',
             'TOTAL UN',
-            'SCORE (%)',
+            'SCORE %',
             'COMPLIANCE STATUS',
             'PUBLISHED FINDINGS',
             'CREATED AT',
@@ -75,16 +79,18 @@ class SelfAuditExport implements FromCollection, ShouldAutoSize, WithHeadings, W
     {
         return [
             $audit->no_rec,
+            $audit->isRoomAudit() ? 'Room' : 'Aircraft',
             $audit->plan_date ? $audit->plan_date->format('Y-m-d') : '-',
             $audit->provider ?: '-',
-            $audit->ac_reg,
+            $audit->audit_target_label,
+            $audit->isRoomAudit() ? ($audit->room_location ?: '-') : '-',
             $audit->station,
             $audit->inspector_name,
             $audit->inspector_id ?: '-',
             $audit->total_sat ?? 0,
             $audit->total_un ?? 0,
             number_format((float) ($audit->score ?? 0), 2).'%',
-            $audit->status_compliance,
+            $audit->status ?: '-',
             $audit->total_published_findings ?? 0,
             $audit->created_at ? $audit->created_at->format('Y-m-d H:i') : '-',
         ];

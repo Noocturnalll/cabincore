@@ -11,8 +11,16 @@ class SelfAudit extends Model
 {
     use HasFactory;
 
+    public const TYPE_AIRCRAFT = 'aircraft';
+
+    public const TYPE_ROOM = 'room';
+
+    /** @var array<int, string> */
+    public const AUDIT_TYPES = [self::TYPE_AIRCRAFT, self::TYPE_ROOM];
+
     protected $fillable = [
         'no_rec',
+        'audit_type',
         'schedule_type',
         'objectivity',
         'insp_svr_no',
@@ -21,6 +29,8 @@ class SelfAudit extends Model
         'periode',
         'provider',
         'ac_reg',
+        'room_name',
+        'room_location',
         'station',
         'inspector_name',
         'inspector_id',
@@ -66,8 +76,20 @@ class SelfAudit extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function isRoomAudit(): bool
+    {
+        return ($this->audit_type ?? self::TYPE_AIRCRAFT) === self::TYPE_ROOM;
+    }
+
+    public function getAuditTargetLabelAttribute(): string
+    {
+        return $this->isRoomAudit()
+            ? ($this->room_name ?: 'Room')
+            : ($this->ac_reg ?: '-');
+    }
+
     /**
-     * Hasil audit berdasarkan Score Rate.
+     * Audit pass/fail label based on Score Rate.
      */
     public function getResultLabelAttribute(): string
     {
@@ -75,10 +97,18 @@ class SelfAudit extends Model
     }
 
     /**
-     * Hitung rekapitulasi kategori A - E (SAT, UN, N/A, NP)
+     * Compute category summary A - E dynamically from audit items or checklist defaults.
+     * Room audits are form-based without checklist items, so they return an empty array.
+     *
+     * @return array<string, array{code: string, name: string, sat: int, un: int, na: int, np: int, total: int, passed: bool}>
      */
     public function getCategorySummaryAttribute(): array
     {
+        if ($this->isRoomAudit()) {
+            return [];
+        }
+
+        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
         $categories = [
             'A' => 'A. GENERAL EXTERIOR AREA',
             'B' => 'B. COCKPIT AREA',
@@ -88,7 +118,6 @@ class SelfAudit extends Model
         ];
 
         $summary = [];
-        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
 
         foreach ($categories as $code => $title) {
             $catItems = $items->where('category_code', $code);

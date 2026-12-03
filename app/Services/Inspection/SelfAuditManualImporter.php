@@ -30,14 +30,14 @@ class SelfAuditManualImporter
         $rows = $sheet->toArray(null, true, true, false);
 
         if (count($rows) < 2) {
-            throw new \RuntimeException('File kosong atau hanya berisi header. Pastikan minimal ada 1 baris data.');
+            throw new \RuntimeException('The uploaded file is empty or contains only headers. Include at least 1 data row.');
         }
 
         $headerRow = array_shift($rows);
         $colMap = $this->mapHeaders($headerRow);
 
         if ($colMap['ac_reg'] === null) {
-            throw new \RuntimeException('Kolom Registrasi Pesawat (AC Reg / Registrasi) tidak ditemukan pada header file.');
+            throw new \RuntimeException('Aircraft registration column was not found in the file header.');
         }
 
         $aircraftProviderMap = Aircraft::query()
@@ -104,7 +104,7 @@ class SelfAuditManualImporter
         }
 
         if ($groups === []) {
-            throw new \RuntimeException('Tidak ada baris dengan registrasi pesawat yang valid untuk diimpor.');
+            throw new \RuntimeException('No rows with a valid aircraft registration were found to import.');
         }
 
         $masterChecklist = SelfAuditService::getMasterChecklist();

@@ -119,7 +119,7 @@ class SelfAuditPlanService
      */
     public function completeMatchingPlans(SelfAudit $audit): int
     {
-        if (! Schema::hasTable('self_audit_plans')) {
+        if (! Schema::hasTable('self_audit_plans') || $audit->isRoomAudit()) {
             return 0;
         }
 
@@ -172,7 +172,9 @@ class SelfAuditPlanService
         $divRegs = [];
 
         if (Schema::hasTable('self_audits')) {
+            $hasAuditType = Schema::hasColumn('self_audits', 'audit_type');
             $audits = SelfAudit::query()
+                ->when($hasAuditType, fn ($q) => $q->where(fn ($sub) => $sub->whereNull('audit_type')->orWhere('audit_type', '!=', SelfAudit::TYPE_ROOM)))
                 ->select(['id', 'schedule_type', 'ac_reg'])
                 ->get();
 
@@ -193,8 +195,8 @@ class SelfAuditPlanService
                 $divisions[$div]['unique_aircraft'] = count($regs);
             }
 
-            if (Schema::hasTable('self_audit_defects')) {
-                foreach (SelfAuditDefect::query()->select(['self_audit_id', 'status'])->get() as $d) {
+            if (Schema::hasTable('self_audit_defects') && $auditDivMap !== []) {
+                foreach (SelfAuditDefect::query()->whereIn('self_audit_id', array_keys($auditDivMap))->select(['self_audit_id', 'status'])->get() as $d) {
                     $div = $auditDivMap[$d->self_audit_id] ?? 'CBM';
                     $divisions[$div]['findings']++;
                     if ($d->status !== 'Closed') {

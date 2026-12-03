@@ -3,6 +3,8 @@
     'count' => 0,
     'resetAction' => null,
     'hasReset' => false,
+    'applyLabel' => 'Terapkan Filter',
+    'closeLabel' => 'Tutup filter',
 ])
 
 <div
@@ -28,7 +30,7 @@
                     <span class="mcard-filter-badge">{{ (int) $count }}</span>
                 @endif
             </div>
-            <button type="button" class="mcard-sheet-close" @click="filterSheetOpen = false" aria-label="Tutup filter">&times;</button>
+            <button type="button" class="mcard-sheet-close" @click="filterSheetOpen = false" aria-label="{{ $closeLabel }}">&times;</button>
         </div>
     </div>
 
@@ -52,7 +54,7 @@
             @click="filterSheetOpen = false"
             class="mcard-sheet-apply"
         >
-            Terapkan Filter
+            {{ $applyLabel }}
         </button>
     </div>
 </div>

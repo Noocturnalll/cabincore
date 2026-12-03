@@ -9,6 +9,7 @@ use App\Http\Controllers\ExecutivePdfReportController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\ManualPdfController;
 use App\Http\Controllers\ReportTemplateController;
+use App\Http\Controllers\SelfAuditDefectPhotoController;
 use App\Http\Controllers\SelfAuditPdfReportController;
 use App\Http\Controllers\SpdSlipController;
 use App\Livewire\Aircraft\History;
@@ -185,6 +186,7 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
     Route::get('/modules/inspection/acsc/photo/{photoId}', AcscDefectPhotoController::class)->whereUuid('photoId')->middleware(['permission:menu.production|menu.ict|kpi.view', 'throttle:60,1'])->name('modules.inspection.acsc.photo');
     Route::get('/modules/inspection/self-audit', SelfAudit::class)->middleware('permission:menu.production|menu.cleaning|menu.painting|kpi.view')->name('modules.inspection.self-audit');
     Route::get('/modules/inspection/self-audit/pdf/{id}', SelfAuditPdfReportController::class)->middleware(['permission:menu.production|menu.cleaning|menu.painting|kpi.view', 'throttle:exports'])->name('modules.inspection.self-audit.pdf');
+    Route::get('/modules/inspection/self-audit/defect-photo/{defect}', SelfAuditDefectPhotoController::class)->middleware(['permission:menu.production|menu.cleaning|menu.painting|kpi.view', 'throttle:120,1'])->name('modules.inspection.self-audit.defect-photo');
     Route::get('/modules/inspection/ict-findings', IctFindings::class)->middleware('permission:menu.ict|menu.production|kpi.view')->name('modules.inspection.ict-findings');
     Route::get('/modules/inspection/production-surveillance', ProductionSurveillance::class)->middleware('permission:menu.production|menu.cleaning|menu.painting|kpi.view')->name('modules.inspection.production-surveillance');
     Route::get('/modules/inspection/pn-master', PnMaster::class)->middleware('permission:menu.production|kpi.view')->name('modules.inspection.pn-master');

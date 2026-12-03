@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Inspection\SelfAuditService;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -265,7 +266,7 @@ class SelfAuditModuleTest extends TestCase
             ->assertSet('showDetailModal', true)
             ->assertSet('selectedAuditId', $audit->id)
             ->assertSee('Score Rate')
-            ->assertSee('ICT Findings')
+            ->assertSee('Self Audit Findings')
             ->assertSee('Wastafel mampet')
             ->assertDontSee('Shift 2 (Siang)')
             ->assertSee('DPS');
@@ -364,7 +365,7 @@ class SelfAuditModuleTest extends TestCase
             ->test(SelfAudit::class)
             ->call('openDefectPhoto', $defect->id)
             ->assertSet('previewPhotoTitle', "ICT-O'NEIL-1")
-            ->assertSet('previewPhotoUrl', Storage::url('self-audit-defects/photo.jpg'));
+            ->assertSet('previewPhotoUrl', route('modules.inspection.self-audit.defect-photo', $defect->id, false));
     }
 
     public function test_detail_modal_area_summary_includes_item_and_defect_breakdown(): void
@@ -481,7 +482,7 @@ class SelfAuditModuleTest extends TestCase
         Livewire::actingAs($user)
             ->test(SelfAudit::class)
             ->call('openDetail', $audit->id)
-            ->assertSee('ICT Findings')
+            ->assertSee('Self Audit Findings')
             ->assertSee('Armrest seat 18B kendur')
             ->assertSee('Table latch seat 19C aus');
     }
@@ -673,5 +674,96 @@ class SelfAuditModuleTest extends TestCase
         $this->assertStringNotContainsString('Summary Finding (Cluster DE)', (string) $html);
         $this->assertStringNotContainsString('All Airlines (AOC)', (string) $html);
         $this->assertStringNotContainsString('Passed (Zero Defect)', (string) $html);
+        $this->assertStringNotContainsString('>ICT Findings<', (string) $html);
+        $this->assertStringContainsString('Self Audit Findings', (string) $html);
+    }
+
+    public function test_defect_photo_controller_streams_photo_and_pdf_uses_photo_route(): void
+    {
+        Storage::fake('public');
+        [$user, $audit] = $this->createAuditWithDefect();
+        $defect = $audit->defects()->firstOrFail();
+
+        $file = UploadedFile::fake()->image('evidence.jpg', 400, 300);
+        $storedPath = $file->store('self-audit-defects', 'public');
+        $defect->update(['photo_path' => $storedPath]);
+
+        $photoUrl = route('modules.inspection.self-audit.defect-photo', $defect->id, false);
+
+        $this->actingAs($user)
+            ->get($photoUrl)
+            ->assertOk()
+            ->assertHeader('Cache-Control');
+
+        $unauthorized = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($unauthorized)
+            ->get($photoUrl)
+            ->assertForbidden();
+
+        Storage::disk('public')->delete($storedPath);
+
+        $this->actingAs($user)
+            ->get($photoUrl)
+            ->assertNotFound();
+
+        $defect->update(['photo_path' => $storedPath]);
+        $pdfHtml = $this->actingAs($user)
+            ->get(route('modules.inspection.self-audit.pdf', $audit->id))
+            ->assertOk()
+            ->assertSee('Self Audit Findings List')
+            ->assertDontSee('ICT Findings')
+            ->assertSee($photoUrl)
+            ->getContent();
+
+        $this->assertStringContainsString('@media screen and (max-width: 767px)', (string) $pdfHtml);
+        $this->assertStringContainsString('class="table-scroll"', (string) $pdfHtml);
+    }
+
+    public function test_room_form_photo_upload_persists_and_is_viewable_in_detail_and_findings(): void
+    {
+        Storage::fake('public');
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        $file = UploadedFile::fake()->image('room-evidence.jpg', 600, 400);
+
+        $component = Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->call('startInput', 'room')
+            ->set('f_room_name', 'Paint Storage Room')
+            ->set('f_room_location', 'Hangar 3')
+            ->set('f_station', 'CGK')
+            ->set('f_schedule_type', 'CBM')
+            ->set('f_inspector_name', 'Inspector Room')
+            ->call('setRoomCondition', 'finding')
+            ->set('roomFindings', [[
+                'area' => 'Safety Equipment',
+                'severity' => 'Major',
+                'defect_description' => 'Damaged chemical cabinet seal',
+                'corrective_action' => 'Replace gasket immediately',
+            ]])
+            ->set('roomFindingPhotos.0', $file)
+            ->call('saveAudit')
+            ->assertHasNoErrors();
+
+        $audit = SelfAuditModel::where('room_name', 'Paint Storage Room')->firstOrFail();
+        $defect = $audit->defects()->firstOrFail();
+
+        $this->assertNotNull($defect->photo_path);
+        Storage::disk('public')->assertExists($defect->photo_path);
+
+        $expectedPhotoUrl = route('modules.inspection.self-audit.defect-photo', $defect->id, false);
+
+        $component->call('openDetail', $audit->id)
+            ->assertSee('View Photo')
+            ->assertSee($expectedPhotoUrl)
+            ->call('setTab', 'defects')
+            ->assertSee('Self Audit Findings')
+            ->assertSee('View Photo')
+            ->assertSee($expectedPhotoUrl);
     }
 }

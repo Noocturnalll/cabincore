@@ -125,7 +125,7 @@
                 Inspection &bull; Cabin, Exterior &amp; Facility Readiness
             </span>
             <h1 class="mod-title" style="margin-top: 0.25rem;">Self Audit</h1>
-            <p class="mod-subtitle">Aircraft checklist and room audit forms, finding tracking, and ICT synchronization.</p>
+            <p class="mod-subtitle">Aircraft checklist and room audit forms, finding tracking, and document synchronization.</p>
         </div>
         <div class="mod-actions sa-header-actions">
             <button type="button"
@@ -185,7 +185,7 @@
             <div class="stat-sub">Zero Defect Compliance</div>
         </div>
         <div class="cbm-card {{ $stats['open_findings'] > 0 ? 'cbm-stat-card-amber' : 'cbm-stat-card-green' }}" style="padding: 1.1rem; border-radius: 0.75rem;">
-            <div class="stat-label">ICT Findings</div>
+            <div class="stat-label">Self Audit Findings</div>
             <div class="stat-value">{{ $stats['total_findings'] }} <span style="font-size: 0.8rem; font-weight:600; color:var(--cbm-text-muted);">Findings</span></div>
             <div class="stat-sub">{{ $stats['open_findings'] }} Open &bull; {{ $stats['total_findings'] - $stats['open_findings'] }} Closed</div>
         </div>
@@ -290,7 +290,7 @@
                     class="cbm-tab {{ $activeTab === 'defects' ? 'active' : '' }}"
                     style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer; white-space:nowrap;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                <span>ICT Findings</span>
+                <span>Self Audit Findings</span>
                 @if($stats['open_findings'] > 0)
                 <span style="background:#ef4444; color:#fff; border-radius:10px; font-size:0.68rem; font-weight:800; padding:0.1rem 0.45rem;">
                     {{ $stats['open_findings'] }} Open
@@ -561,6 +561,8 @@
                     @php
                         $isRoom = $a->isRoomAudit();
                         $tone = $a->status === 'Passed' ? 'ok' : ($a->status === 'Resolved' ? 'info' : 'danger');
+                        $photoDefects = $a->defects->filter(fn ($defItem) => filled($defItem->photo_path));
+                        $photoCount = $photoDefects->count();
                     @endphp
                     <x-mobile.card :tone="$tone" wire:key="audit-mcard-{{ $a->id }}">
                         <x-slot:eyebrow>
@@ -569,6 +571,10 @@
                             <span>{{ $isRoom ? 'Room' : 'Aircraft' }}</span>
                             <span>&bull;</span>
                             <span>{{ strtoupper($a->schedule_type ?: 'CBM') }}</span>
+                            @if($photoCount > 0)
+                            <span>&bull;</span>
+                            <span style="color:#0284c7; font-weight:800;">{{ $photoCount }} {{ $photoCount === 1 ? 'Photo' : 'Photos' }}</span>
+                            @endif
                         </x-slot:eyebrow>
 
                         <x-slot:title>
@@ -592,7 +598,7 @@
                             </div>
                             <div class="mcard-stat">
                                 <div class="mcard-stat-label">Findings</div>
-                                <div class="mcard-stat-value">{{ $a->total_published_findings }}</div>
+                                <div class="mcard-stat-value">{{ $a->total_published_findings }}@if($photoCount > 0) <span style="font-size:0.68rem; color:#0284c7;">&bull; {{ $photoCount }} Photo</span>@endif</div>
                             </div>
                             <div class="mcard-stat">
                                 <div class="mcard-stat-label">Inspector</div>
@@ -662,7 +668,7 @@
                         <x-mobile.filter-trigger :count="$findingsFilterCount" />
                     </div>
 
-                    <x-mobile.filter-sheet title="Filter ICT Findings" :count="$findingsFilterCount" reset-action="resetFilters" :has-reset="$findingsHasAnyFilter" apply-label="Apply Filter" close-label="Close filter">
+                    <x-mobile.filter-sheet title="Filter Self Audit Findings" :count="$findingsFilterCount" reset-action="resetFilters" :has-reset="$findingsHasAnyFilter" apply-label="Apply Filter" close-label="Close filter">
                         <div class="mcard-sheet-field">
                             <span class="mcard-sheet-label">Audit Type</span>
                             <select wire:model.live="auditTypeFilter" class="cbm-select-control">
@@ -770,9 +776,12 @@
                                     @if($def->photo_path)
                                     <button type="button"
                                             wire:click="openDefectPhoto({{ $def->id }})"
-                                            style="background:none; border:none; cursor:pointer; color:var(--cbm-blue); display:inline-flex; align-items:center; gap:0.25rem; font-size:0.75rem;">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                                        <span>Photo</span>
+                                            style="background:none; border:1px solid var(--cbm-card-border); border-radius:6px; padding:0.2rem 0.45rem; cursor:pointer; color:#0284c7; display:inline-flex; align-items:center; gap:0.35rem; font-size:0.74rem; font-weight:700;">
+                                        <img src="{{ route('modules.inspection.self-audit.defect-photo', $def->id, false) }}"
+                                             alt="{{ $def->no_finding }}"
+                                             loading="lazy"
+                                             style="width:28px; height:28px; object-fit:cover; border-radius:4px; display:block;">
+                                        <span>View</span>
                                     </button>
                                     @else
                                     <span style="color:var(--cbm-text-muted); font-size:0.75rem;">-</span>
@@ -790,7 +799,7 @@
                         @empty
                             <tr>
                                 <td colspan="19" style="padding: 2.5rem; text-align: center; color: var(--cbm-text-muted);">
-                                    No ICT findings found for Self Audit.
+                                    No findings found for Self Audit.
                                 </td>
                             </tr>
                         @endforelse
@@ -824,6 +833,21 @@
                             {{ $def->defect_description }}
                         </div>
 
+                        @if($def->photo_path)
+                        <div style="margin-bottom:0.55rem;">
+                            <button type="button"
+                                    wire:click="openDefectPhoto({{ $def->id }})"
+                                    style="display:inline-flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.6rem; border-radius:8px; border:1px solid rgba(2,132,199,0.35); background:rgba(2,132,199,0.06); color:#0284c7; font-size:0.76rem; font-weight:700; cursor:pointer; text-align:left;">
+                                <img src="{{ route('modules.inspection.self-audit.defect-photo', $def->id, false) }}"
+                                     alt="{{ $def->no_finding }}"
+                                     loading="lazy"
+                                     style="width:48px; height:48px; object-fit:cover; border-radius:6px; flex-shrink:0;">
+                                <span style="flex:1 1 auto;">Evidence Photo Attached</span>
+                                <span>View Photo</span>
+                            </button>
+                        </div>
+                        @endif
+
                         <div class="mcard-details">
                             <div class="mcard-kv">
                                 <div class="mcard-kv-label">Area</div>
@@ -849,8 +873,8 @@
 
                         <x-slot:actions>
                             @if($def->photo_path)
-                            <button type="button" wire:click="openDefectPhoto({{ $def->id }})" class="mod-btn-outline" style="padding:0.4rem 0.75rem; font-size:0.76rem;">
-                                Photo
+                            <button type="button" wire:click="openDefectPhoto({{ $def->id }})" class="mod-btn-outline" style="padding:0.4rem 0.75rem; font-size:0.76rem; color:#0284c7; border-color:rgba(2,132,199,0.4);">
+                                View Photo
                             </button>
                             @endif
                             <button type="button" wire:click="toggleDefectStatus({{ $def->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.75rem; font-size:0.76rem;">
@@ -860,7 +884,7 @@
                     </x-mobile.card>
                 @empty
                     <div style="padding:2.5rem 1rem; text-align:center; color:var(--cbm-text-muted); grid-column:1 / -1;">
-                        No ICT findings found for Self Audit.
+                        No findings found for Self Audit.
                     </div>
                 @endforelse
             </div>
@@ -1679,6 +1703,31 @@
                                                    wire:model="roomFindingPhotos.{{ $rIdx }}"
                                                    accept="image/*"
                                                    style="width:100%; font-size:0.75rem; color:var(--cbm-text-muted);">
+                                            <div wire:loading wire:target="roomFindingPhotos.{{ $rIdx }}" style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#0284c7;">
+                                                Uploading photo...
+                                            </div>
+                                            @error("roomFindingPhotos.{$rIdx}")
+                                                <div style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#ef4444;">{{ $message }}</div>
+                                            @enderror
+                                            @php
+                                                $roomTmpPhoto = $roomFindingPhotos[$rIdx] ?? null;
+                                                $roomTmpUrl = null;
+                                                if ($roomTmpPhoto) {
+                                                    try {
+                                                        $roomTmpUrl = method_exists($roomTmpPhoto, 'temporaryUrl') ? $roomTmpPhoto->temporaryUrl() : null;
+                                                    } catch (\Throwable) {
+                                                        $roomTmpUrl = null;
+                                                    }
+                                                }
+                                            @endphp
+                                            @if($roomTmpPhoto)
+                                            <div style="margin-top:0.45rem; display:flex; align-items:center; gap:0.5rem;">
+                                                @if($roomTmpUrl)
+                                                <img src="{{ $roomTmpUrl }}" alt="Room Photo Preview" style="width:52px; height:52px; object-fit:cover; border-radius:6px; border:1px solid var(--cbm-card-border);">
+                                                @endif
+                                                <span style="font-size:0.72rem; font-weight:700; color:#10b981;">Photo selected and ready to save</span>
+                                            </div>
+                                            @endif
                                         </div>
 
                                         <div style="grid-column: 1 / -1;">
@@ -1721,10 +1770,14 @@
                             Reset Form
                         </button>
                         <button type="submit"
+                                wire:loading.attr="disabled"
+                                wire:target="roomFindingPhotos, saveAudit"
                                 class="mod-btn-primary"
                                 style="background:#2563eb; border-color:#1d4ed8; padding:0.6rem 1.75rem; font-weight:800; font-size:0.9rem; display:inline-flex; align-items:center; gap:0.5rem;">
                             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-                            <span>Save Room Self Audit</span>
+                            <span wire:loading.remove wire:target="roomFindingPhotos, saveAudit">Save Room Self Audit</span>
+                            <span wire:loading wire:target="roomFindingPhotos">Waiting for photo upload...</span>
+                            <span wire:loading wire:target="saveAudit">Saving...</span>
                         </button>
                     </div>
                 @else
@@ -1986,7 +2039,7 @@
                                     <div style="margin-top:0.85rem; padding:0.95rem; border-radius:8px; background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.25);">
                                         <div style="font-weight:800; font-size:0.82rem; color:#ef4444; margin-bottom:0.6rem; display:flex; align-items:center; gap:0.4rem;">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                                            <span>Defect Details &bull; {{ count($defectsData[$itemKey] ?? []) }} Logged &bull; Each defect creates 1 ICT Finding</span>
+                                            <span>Defect Details &bull; {{ count($defectsData[$itemKey] ?? []) }} Logged &bull; Each defect creates 1 Finding</span>
                                         </div>
 
                                         @foreach(($defectsData[$itemKey] ?? []) as $defectIndex => $defectRow)
@@ -2046,13 +2099,38 @@
                                                            wire:model="defectPhotos.{{ $itemKey }}.{{ $defectIndex }}"
                                                            accept="image/*"
                                                            style="width:100%; font-size:0.75rem; color:var(--cbm-text-muted);">
+                                                    <div wire:loading wire:target="defectPhotos.{{ $itemKey }}.{{ $defectIndex }}" style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#0284c7;">
+                                                        Uploading photo...
+                                                    </div>
+                                                    @error("defectPhotos.{$itemKey}.{$defectIndex}")
+                                                        <div style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#ef4444;">{{ $message }}</div>
+                                                    @enderror
+                                                    @php
+                                                        $defTmpPhoto = $defectPhotos[$itemKey][$defectIndex] ?? null;
+                                                        $defTmpUrl = null;
+                                                        if ($defTmpPhoto) {
+                                                            try {
+                                                                $defTmpUrl = method_exists($defTmpPhoto, 'temporaryUrl') ? $defTmpPhoto->temporaryUrl() : null;
+                                                            } catch (\Throwable) {
+                                                                $defTmpUrl = null;
+                                                            }
+                                                        }
+                                                    @endphp
+                                                    @if($defTmpPhoto)
+                                                    <div style="margin-top:0.45rem; display:flex; align-items:center; gap:0.5rem;">
+                                                        @if($defTmpUrl)
+                                                        <img src="{{ $defTmpUrl }}" alt="Defect Photo Preview" style="width:52px; height:52px; object-fit:cover; border-radius:6px; border:1px solid var(--cbm-card-border);">
+                                                        @endif
+                                                        <span style="font-size:0.72rem; font-weight:700; color:#10b981;">Photo selected and ready to save</span>
+                                                    </div>
+                                                    @endif
                                                 </div>
                                             </div>
                                         </div>
                                         @endforeach
 
                                         <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-top:0.85rem;">
-                                            <span style="font-size:0.72rem; color:var(--cbm-text-muted);">ICT Finding numbers are generated automatically on save.</span>
+                                            <span style="font-size:0.72rem; color:var(--cbm-text-muted);">Finding numbers are generated automatically on save.</span>
                                             <button type="button"
                                                     wire:click="addDefect('{{ $itemKey }}')"
                                                     class="mod-btn-outline"
@@ -2076,10 +2154,14 @@
                         </button>
 
                         <button type="submit"
+                                wire:loading.attr="disabled"
+                                wire:target="defectPhotos, saveAudit"
                                 class="mod-btn-primary"
                                 style="background:#059669; border-color:#047857; padding:0.6rem 1.75rem; font-weight:800; font-size:0.9rem; display:inline-flex; align-items:center; gap:0.5rem;">
                             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-                            <span>Save &amp; Publish ICT Findings</span>
+                            <span wire:loading.remove wire:target="defectPhotos, saveAudit">Save Self Audit</span>
+                            <span wire:loading wire:target="defectPhotos">Waiting for photo upload...</span>
+                            <span wire:loading wire:target="saveAudit">Saving...</span>
                         </button>
                     </div>
                 @endif
@@ -2109,7 +2191,7 @@
                     </div>
                     <div style="font-size:0.95rem; font-weight:800; color:var(--cbm-text);">Aircraft</div>
                     <div style="font-size:0.76rem; color:var(--cbm-text-muted); line-height:1.4;">
-                        23-item cabin and exterior readiness checklist with ICT finding sync.
+                        23-item cabin and exterior readiness checklist with finding tracking.
                     </div>
                 </button>
 
@@ -2256,7 +2338,7 @@
                 <div style="margin-bottom:1.25rem;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
                         <div style="font-size:0.85rem; font-weight:800; color:var(--cbm-text);">
-                            {{ $detailIsRoom ? 'Room Findings' : 'ICT Findings' }} &bull; {{ $selectedAudit->defects->count() }}
+                            {{ $detailIsRoom ? 'Room Findings' : 'Self Audit Findings' }} &bull; {{ $selectedAudit->defects->count() }}
                         </div>
                         @if($selectedAudit->defects->count() > 0)
                         <div style="font-size:0.72rem; color:var(--cbm-text-muted);">
@@ -2266,7 +2348,7 @@
                     </div>
 
                     @if($selectedAudit->defects->count() > 0)
-                    <div class="mod-table-wrap" style="border:1px solid var(--cbm-border); border-radius:6px; max-height:none;">
+                    <div class="mod-table-wrap mcard-desktop-table" style="border:1px solid var(--cbm-border); border-radius:6px; max-height:none;">
                         <table class="mod-table mod-table-nosticky sa-detail-table" style="margin:0;">
                             <colgroup>
                                 <col style="width:155px;">
@@ -2320,8 +2402,11 @@
                                         @if($d->photo_path)
                                             <button type="button"
                                                     wire:click="openDefectPhoto({{ $d->id }})"
-                                                    style="background:none; border:none; padding:0; margin-top:0.2rem; font-size:0.7rem; font-weight:700; color:#0284c7; text-decoration:underline; cursor:pointer;">
-                                                View Photo
+                                                    style="background:none; border:1px solid rgba(2,132,199,0.35); border-radius:6px; padding:0.25rem 0.5rem; margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#0284c7; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem;">
+                                                <img src="{{ route('modules.inspection.self-audit.defect-photo', $d->id, false) }}"
+                                                     alt="{{ $d->no_finding }}"
+                                                     style="width:28px; height:28px; object-fit:cover; border-radius:4px;">
+                                                <span>View Photo</span>
                                             </button>
                                         @endif
                                     </td>
@@ -2366,6 +2451,91 @@
                             </tbody>
                         </table>
                     </div>
+
+                    <div class="mcard-mobile-list" style="gap:0.65rem;">
+                        @foreach($selectedAudit->defects as $d)
+                        @php
+                            $ict = $d->ictFinding;
+                            $hasPeakDoc = $ict?->hasPeakDocument() ?? false;
+                            $isClosed = $d->is_closed;
+                        @endphp
+                        <div wire:key="detail-defect-mobile-{{ $d->id }}" style="border:1px solid var(--cbm-card-border); border-radius:10px; padding:0.75rem; background:var(--cbm-card-bg);">
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.4rem;">
+                                <div>
+                                    <div style="font-size:0.78rem; font-weight:800; color:{{ $isClosed ? '#10b981' : '#ef4444' }};">{{ $d->no_finding }}</div>
+                                    <div style="font-size:0.7rem; color:var(--cbm-text-muted);">
+                                        {{ $detailIsRoom ? ($d->checkpoint_title ?: 'General Room Area') : ('Area '.$d->category_code.' Item '.$d->item_no) }} &bull; {{ $d->severity ?: 'Minor' }}
+                                    </div>
+                                </div>
+                                <span style="font-size:0.66rem; font-weight:800; padding:0.15rem 0.45rem; border-radius:999px; background:{{ $isClosed ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $isClosed ? '#10b981' : '#ef4444' }};">
+                                    {{ $isClosed ? 'CLOSED' : 'OPEN' }}
+                                </span>
+                            </div>
+
+                            <div style="font-size:0.8rem; font-weight:600; color:var(--cbm-text); line-height:1.4; margin-bottom:0.4rem;">
+                                {{ $d->defect_description }}
+                            </div>
+
+                            @if($d->corrective_action)
+                            <div style="font-size:0.72rem; color:var(--cbm-text-muted); margin-bottom:0.4rem;">
+                                Action: {{ $d->corrective_action }}
+                            </div>
+                            @endif
+
+                            @if(! $detailIsRoom && $hasPeakDoc)
+                            <div style="font-size:0.72rem; color:var(--cbm-text-muted); margin-bottom:0.4rem;">
+                                Peak Doc: <strong>{{ $ict->doc_source }} {{ $ict->no_doc }}</strong> &bull; {{ strtoupper($ict->doc_status ?: 'OPEN') }}
+                            </div>
+                            @endif
+
+                            @if($d->photo_path)
+                            <button type="button"
+                                    wire:click="openDefectPhoto({{ $d->id }})"
+                                    style="display:flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.55rem; margin-bottom:0.5rem; border-radius:8px; border:1px solid rgba(2,132,199,0.35); background:rgba(2,132,199,0.06); color:#0284c7; font-size:0.75rem; font-weight:700; cursor:pointer; text-align:left;">
+                                <img src="{{ route('modules.inspection.self-audit.defect-photo', $d->id, false) }}"
+                                     alt="{{ $d->no_finding }}"
+                                     loading="lazy"
+                                     style="width:52px; height:52px; object-fit:cover; border-radius:6px; flex-shrink:0;">
+                                <span style="flex:1 1 auto;">Evidence Photo</span>
+                                <span>View Photo</span>
+                            </button>
+                            @endif
+
+                            <div style="display:flex; justify-content:flex-end;">
+                                <button type="button"
+                                        wire:click="toggleDefectStatus({{ $d->id }})"
+                                        class="mod-btn-outline"
+                                        style="padding:0.35rem 0.75rem; font-size:0.74rem; cursor:pointer;">
+                                    {{ $isClosed ? 'Reopen' : 'Close Finding' }}
+                                </button>
+                            </div>
+                        </div>
+                        @endforeach
+                    </div>
+
+                    @php
+                        $detailPhotoDefects = $selectedAudit->defects->filter(fn ($d) => filled($d->photo_path));
+                    @endphp
+                    @if($detailPhotoDefects->isNotEmpty())
+                    <div style="margin-top:1rem;">
+                        <div style="font-size:0.82rem; font-weight:800; color:var(--cbm-text); margin-bottom:0.45rem;">
+                            Evidence Photos &bull; {{ $detailPhotoDefects->count() }}
+                        </div>
+                        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:0.6rem;">
+                            @foreach($detailPhotoDefects as $pd)
+                            <button type="button"
+                                    wire:click="openDefectPhoto({{ $pd->id }})"
+                                    style="display:flex; flex-direction:column; gap:0.3rem; padding:0.35rem; border-radius:8px; border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg); cursor:pointer; text-align:left;">
+                                <img src="{{ route('modules.inspection.self-audit.defect-photo', $pd->id, false) }}"
+                                     alt="{{ $pd->no_finding }}"
+                                     loading="lazy"
+                                     style="width:100%; height:96px; object-fit:cover; border-radius:6px; display:block;">
+                                <span style="font-size:0.68rem; font-weight:800; color:#0284c7; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ $pd->no_finding }}</span>
+                            </button>
+                            @endforeach
+                        </div>
+                    </div>
+                    @endif
                     @else
                     <div style="padding:1rem; text-align:center; color:var(--cbm-text-muted); font-size:0.8rem; background:rgba(16,185,129,0.05); border:1px dashed rgba(16,185,129,0.3); border-radius:6px;">
                         <span style="color:#10b981; font-weight:800;">&#10003; Zero Defect</span> &mdash; {{ $detailIsRoom ? 'Room passed audit with no findings.' : $selectedAudit->total_sat.' of '.$selectedAudit->items->count().' checklist items satisfied.' }}
@@ -2636,7 +2806,7 @@
         <form wire:submit="importManualSelfAudit" class="cbm-panel-card cbm-modal-card" style="max-width:520px; width:100%; padding:1.5rem !important; border-radius:0.875rem; box-shadow:0 20px 45px rgba(0,0,0,0.45); background:var(--cbm-card-bg, #ffffff) !important; border:1px solid var(--cbm-card-border, #cbd5e1);">
             <h2 style="font-size:1.05rem; font-weight:800; color:var(--cbm-text); margin:0 0 0.35rem;">Import Manual Self Audit</h2>
             <p style="font-size:0.78rem; color:var(--cbm-text-muted); margin:0 0 0.9rem; line-height:1.45;">
-                Upload Google Form or Excel/CSV self audit sheets for CBM, Painting, AIEC, or PI. Sessions are created automatically, synced to <strong>ICT Findings</strong>, matched with <strong>QAA</strong>, and mark matching plans as <strong>Done</strong>.
+                Upload Google Form or Excel/CSV self audit sheets for CBM, Painting, AIEC, or PI. Sessions are created automatically, synced to <strong>Self Audit Findings</strong>, matched with <strong>QAA</strong>, and mark matching plans as <strong>Done</strong>.
             </p>
 
             <div style="margin-bottom:0.85rem;">
@@ -2698,13 +2868,33 @@
     {{-- MODAL: EVIDENCE PHOTO LIGHTBOX                                           --}}
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
     @if($previewPhotoUrl)
-    <div style="position:fixed; inset:0; background:rgba(0,0,0,0.85); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; z-index:10010; padding:1.5rem;" wire:click.self="closePhotoPreview">
-        <div style="background:var(--cbm-surface-high, #2C2B33); border:1px solid var(--cbm-card-border, #34333C); border-radius:12px; padding:1rem; max-width:90vw; max-height:90vh; display:flex; flex-direction:column; align-items:center; box-shadow:0 25px 50px rgba(0,0,0,0.7);">
-            <div style="display:flex; justify-content:space-between; width:100%; align-items:center; margin-bottom:0.75rem;">
-                <span style="color:#ffffff; font-weight:800; font-size:0.9rem;">Evidence Photo &mdash; {{ $previewPhotoTitle }}</span>
-                <button type="button" wire:click="closePhotoPreview" style="background:transparent; border:none; color:#ffffff; font-size:1.5rem; cursor:pointer;">&times;</button>
+    <div style="position:fixed; inset:0; background:rgba(0,0,0,0.88); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; z-index:10050; padding:0.75rem;" wire:click.self="closePhotoPreview">
+        <div style="background:var(--cbm-surface-high, #2C2B33); border:1px solid var(--cbm-card-border, #34333C); border-radius:12px; padding:0.85rem; width:min(96vw, 760px); max-height:92vh; display:flex; flex-direction:column; gap:0.75rem; box-shadow:0 25px 50px rgba(0,0,0,0.7);">
+            <div style="display:flex; justify-content:space-between; width:100%; align-items:center; gap:0.5rem;">
+                <span style="color:#ffffff; font-weight:800; font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Evidence Photo &mdash; {{ $previewPhotoTitle }}</span>
+                <button type="button"
+                        wire:click="closePhotoPreview"
+                        aria-label="Close photo preview"
+                        style="width:44px; height:44px; flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border-radius:8px; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.2); color:#ffffff; font-size:1.35rem; font-weight:700; cursor:pointer;">&times;</button>
             </div>
-            <img src="{{ $previewPhotoUrl }}" alt="Evidence Photo" style="max-width:100%; max-height:75vh; object-fit:contain; border-radius:8px;">
+            <div style="display:flex; align-items:center; justify-content:center; width:100%; min-height:180px; max-height:70vh; overflow:hidden; background:rgba(0,0,0,0.35); border-radius:8px;">
+                <img src="{{ $previewPhotoUrl }}" alt="Evidence Photo" style="width:100%; max-height:70vh; object-fit:contain; border-radius:8px; display:block;">
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+                <a href="{{ $previewPhotoUrl }}"
+                   target="_blank"
+                   rel="noopener"
+                   class="mod-btn-outline"
+                   style="color:#ffffff; border-color:rgba(255,255,255,0.28); background:rgba(255,255,255,0.08); text-decoration:none; font-size:0.78rem; padding:0.45rem 0.85rem;">
+                    Open Full Size
+                </a>
+                <button type="button"
+                        wire:click="closePhotoPreview"
+                        class="mod-btn-outline"
+                        style="color:#ffffff; border-color:rgba(255,255,255,0.28); background:rgba(255,255,255,0.08); font-size:0.78rem; padding:0.45rem 0.95rem;">
+                    Close
+                </button>
+            </div>
         </div>
     </div>
     @endif

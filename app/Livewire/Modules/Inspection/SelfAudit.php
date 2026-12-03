@@ -19,7 +19,6 @@ use App\Services\Inspection\SelfAuditPlanService;
 use App\Services\Inspection\SelfAuditService;
 use App\Services\Kpi\NsrdiPivotService;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -573,7 +572,7 @@ class SelfAudit extends Component
 
         session()->flash(
             'message',
-            "Manual Self Audit import succeeded: {$stats['audits_created']} audit sessions and {$stats['findings_created']} ICT findings saved."
+            "Manual Self Audit import succeeded: {$stats['audits_created']} audit sessions and {$stats['findings_created']} findings saved."
             .($stats['skipped_rows'] > 0 ? " {$stats['skipped_rows']} rows without registration were skipped." : '')
         );
         $this->reset('manualImportFile', 'showManualImportModal');
@@ -730,7 +729,7 @@ class SelfAudit extends Component
                 'f_station' => 'required|string|max:10',
                 'f_inspector_name' => 'required|string|max:100',
                 'f_remarks' => 'nullable|string|max:2000',
-                'roomFindingPhotos.*' => 'nullable|file|image|mimes:jpg,jpeg,png,webp|max:10240',
+                'roomFindingPhotos.*' => 'nullable|file|image|max:15360',
             ];
 
             if ($this->f_room_condition === 'finding') {
@@ -745,6 +744,8 @@ class SelfAudit extends Component
                 'f_station.required' => 'Station is required.',
                 'f_inspector_name.required' => 'Inspector name is required.',
                 'roomFindings.*.defect_description.required' => 'Finding description is required.',
+                'roomFindingPhotos.*.image' => 'Evidence photo must be a valid image file.',
+                'roomFindingPhotos.*.max' => 'Evidence photo may not exceed 15 MB.',
             ]);
 
             $findingsPayload = [];
@@ -787,11 +788,13 @@ class SelfAudit extends Component
             'f_ac_reg' => 'required|string|max:20',
             'f_station' => 'required|string|max:10',
             'f_inspector_name' => 'required|string|max:100',
-            'defectPhotos.*.*' => 'nullable|file|image|mimes:jpg,jpeg,png,webp|max:10240',
+            'defectPhotos.*.*' => 'nullable|file|image|max:15360',
         ], [
             'f_ac_reg.required' => 'Aircraft registration is required.',
             'f_station.required' => 'Station is required.',
             'f_inspector_name.required' => 'Inspector name is required.',
+            'defectPhotos.*.*.image' => 'Evidence photo must be a valid image file.',
+            'defectPhotos.*.*.max' => 'Evidence photo may not exceed 15 MB.',
         ]);
 
         // Process uploaded defect photos
@@ -820,7 +823,7 @@ class SelfAudit extends Component
 
         $savedAudit = $service->storeAudit($headerData, $this->checklistItems, $this->defectsData);
 
-        session()->flash('message', "Self Audit {$savedAudit->no_rec} saved with {$savedAudit->total_published_findings} ICT findings.");
+        session()->flash('message', "Self Audit {$savedAudit->no_rec} saved with {$savedAudit->total_published_findings} findings.");
 
         // Open detail modal for the newly created audit
         $this->openDetail($savedAudit->id);
@@ -854,7 +857,7 @@ class SelfAudit extends Component
             return;
         }
 
-        $this->previewPhotoUrl = Storage::url($defect->photo_path);
+        $this->previewPhotoUrl = route('modules.inspection.self-audit.defect-photo', $defect->id, false);
         $this->previewPhotoTitle = $defect->no_finding;
     }
 

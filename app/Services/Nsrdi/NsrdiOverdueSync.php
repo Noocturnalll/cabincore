@@ -6,8 +6,10 @@ use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
  * NSRDI overdue list (weekly workbook) against the data bank.
@@ -92,7 +94,7 @@ class NsrdiOverdueSync
         $parts = [];
 
         foreach ($book->getWorksheetIterator() as $sheet) {
-            $data = $sheet->toArray(null, true, false, false);
+            $data = $this->readSheetRows($sheet);
             $header = array_map(fn ($h) => $this->slug((string) $h), array_shift($data) ?? []);
             if (! $header) {
                 continue;
@@ -141,7 +143,57 @@ class NsrdiOverdueSync
             }
         }
 
+        $book->disconnectWorksheets();
+        unset($book, $reader);
+
         return ['rows' => $rows, 'parts' => $parts];
+    }
+
+    /**
+     * Reads worksheet rows using Excel's cached formula values first to avoid full workbook recalculation.
+     *
+     * @return array<int, array<int, mixed>>
+     */
+    private function readSheetRows(Worksheet $sheet): array
+    {
+        $lastRow = $sheet->getHighestDataRow();
+        $maxCol = min(40, Coordinate::columnIndexFromString($sheet->getHighestDataColumn()));
+        if ($lastRow < 1 || $maxCol < 1) {
+            return [];
+        }
+
+        $rows = [];
+        for ($r = 1; $r <= $lastRow; $r++) {
+            $row = [];
+            for ($c = 1; $c <= $maxCol; $c++) {
+                $coord = Coordinate::stringFromColumnIndex($c).$r;
+                if (! $sheet->cellExists($coord)) {
+                    $row[] = null;
+
+                    continue;
+                }
+
+                $cell = $sheet->getCell($coord);
+                if ($cell->isFormula()) {
+                    $cached = $cell->getOldCalculatedValue();
+                    if ($cached !== null && (! is_string($cached) || ! str_starts_with($cached, '#'))) {
+                        $row[] = $cached;
+                    } else {
+                        try {
+                            $calc = $cell->getCalculatedValue();
+                            $row[] = (! is_string($calc) || ! str_starts_with($calc, '#')) ? $calc : null;
+                        } catch (\Throwable) {
+                            $row[] = null;
+                        }
+                    }
+                } else {
+                    $row[] = $cell->getValue();
+                }
+            }
+            $rows[] = $row;
+        }
+
+        return $rows;
     }
 
     // ── analysis and apply ───────────────────────────────────────────────

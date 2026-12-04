@@ -8,6 +8,7 @@ use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
 use App\Models\User;
 use App\Services\Nsrdi\NsrdiOverdueSync;
+use App\Support\ChunkUploadResolver;
 use Carbon\Carbon;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -253,5 +254,48 @@ class NsrdiOverdueAnalysisTest extends TestCase
 
         $this->assertSame(0, $page->get('analysis')['unique']);
         $this->assertSame(0, NsrdiOverdue::count());
+    }
+
+    public function test_chunked_upload_analyzes_then_imports_and_cleans_up_temp_file(): void
+    {
+        $admin = $this->admin();
+        $path = $this->workbook([
+            ['defect' => 'E9001', 'mddr' => 'NLA9001', 'due' => '2026-10-20'],
+            ['defect' => 'E9002', 'mddr' => 'NLA9002', 'due' => '2026-10-25'],
+        ]);
+
+        $uploadId = (string) \Illuminate\Support\Str::uuid();
+        $chunkFile = UploadedFile::fake()->createWithContent('weekly_chunk.xlsx', file_get_contents($path));
+
+        $response = $this->actingAs($admin)->postJson(route('uploads.chunk'), [
+            'upload_id' => $uploadId,
+            'chunk_index' => 0,
+            'total_chunks' => 1,
+            'filename' => 'weekly_chunk.xlsx',
+            'chunk' => $chunkFile,
+        ])->assertOk()->assertJsonPath('done', true);
+
+        $token = (string) $response->json('token');
+        $resolvedBefore = ChunkUploadResolver::resolveForUser($token, $admin->id);
+        $this->assertNotNull($resolvedBefore);
+        $this->assertFileExists($resolvedBefore['path']);
+
+        $page = Livewire::actingAs($admin)->test(Index::class)
+            ->set('isImportModalOpen', true)
+            ->set('chunkToken', $token)
+            ->set('chunkFilename', 'weekly_chunk.xlsx')
+            ->call('analyzeFile')
+            ->assertHasNoErrors();
+
+        $this->assertSame(2, $page->get('analysis')['unique']);
+        $this->assertSame(0, NsrdiOverdue::count());
+        $this->assertFileExists($resolvedBefore['path']);
+
+        $page->call('importData')->assertHasNoErrors();
+
+        $this->assertTrue($page->get('importDone'));
+        $this->assertSame('', $page->get('chunkToken'));
+        $this->assertSame(2, NsrdiOverdue::count());
+        $this->assertFileDoesNotExist($resolvedBefore['path']);
     }
 }

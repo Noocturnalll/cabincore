@@ -501,7 +501,9 @@
         $viaLabel = ['daily_report' => 'Daily Report', 'bank' => 'Bank Data', 'file' => 'File', 'manual' => 'Manual'];
     @endphp
     <div class="cbm-modal-backdrop" style="position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:100; display:flex; align-items:center; justify-content:center; padding:1rem;">
-        <div class="cbm-modal-content" style="background:var(--cbm-card-bg); width:100%; max-width:46rem; max-height:92vh; display:flex; flex-direction:column; border-radius:0.75rem; overflow:hidden; box-shadow:0 0.625rem 0.9375rem -3px rgba(0,0,0,0.1);">
+        <div class="cbm-modal-content"
+            x-data="cbmChunkUploader({ uploadUrl: @js(route('uploads.chunk')), csrfToken: @js(csrf_token()), tokenProp: 'chunkToken', nameProp: 'chunkFilename' })"
+            style="background:var(--cbm-card-bg); width:100%; max-width:46rem; max-height:92vh; display:flex; flex-direction:column; border-radius:0.75rem; overflow:hidden; box-shadow:0 0.625rem 0.9375rem -3px rgba(0,0,0,0.1);">
             <div style="padding:1.1rem 1.5rem; border-bottom:1px solid var(--cbm-border); display:flex; justify-content:space-between; align-items:center;">
                 <h3 style="margin:0; font-weight:600; font-size:1.1rem; color:var(--cbm-text-main);">Import NSRDI Overdue</h3>
                 <button type="button" wire:click="closeImportModal" aria-label="Tutup" style="background:transparent; border:none; color:var(--cbm-text-sub); cursor:pointer; font-size:1.4rem; line-height:1;">×</button>
@@ -511,11 +513,17 @@
                 @error('file')
                     <div style="margin-bottom:1rem; padding:0.75rem; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:6px; color:#ef4444; font-size:0.875rem;">{{ $message }}</div>
                 @enderror
+                <div x-show="uploadError" x-text="uploadError" style="display:none; margin-bottom:1rem; padding:0.75rem; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:6px; color:#ef4444; font-size:0.875rem;"></div>
 
                 @if(! $importDone)
-                    <label style="display:block; font-size:0.875rem; font-weight:500; color:var(--cbm-text-main); margin-bottom:0.5rem;">Pilih file NSRDI mingguan (.xlsx / .xls)</label>
-                    <input type="file" wire:model="file" accept=".xlsx,.xls" style="display:block; width:100%; padding:0.5rem; border:1px solid var(--cbm-border); border-radius:6px; background:var(--cbm-bg); color:var(--cbm-text-main);">
-                    <div wire:loading wire:target="file" class="mod-subtitle" style="margin-top:.4rem;">Mengunggah…</div>
+                    <label style="display:block; font-size:0.875rem; font-weight:500; color:var(--cbm-text-main); margin-bottom:0.5rem;">Pilih file NSRDI mingguan format xlsx, xls, xlsm, atau csv</label>
+                    <input type="file" x-on:change="handleFileChange($event, $wire)" accept=".xlsx,.xls,.xlsm,.csv" style="display:block; width:100%; padding:0.5rem; border:1px solid var(--cbm-border); border-radius:6px; background:var(--cbm-bg); color:var(--cbm-text-main);">
+                    <div x-show="uploading" class="mod-subtitle" style="display:none; margin-top:.4rem; color:#3b82f6; font-weight:600;">
+                        Mengunggah file ke server: <span x-text="progress + '%'"></span>
+                    </div>
+                    <div x-show="ready && !uploading" class="mod-subtitle" style="display:none; margin-top:.4rem; color:#10b981; font-weight:600;">
+                        File siap diproses: <span x-text="readyName"></span>
+                    </div>
                     <div style="margin-top:.9rem; padding:.7rem .85rem; background:var(--cbm-bg); border:1px solid var(--cbm-border); border-radius:6px; font-size:.78rem; color:var(--cbm-text-sub); line-height:1.55;">
                         Sheet daftar defect (PROVIDER, A/C, DEFECT, MDDR, STATUS, AREA, REPORTED_DATE, DUE-DATE) dan sheet part (DOC NO., PART NUMBER, STATUS FINAL) dibaca otomatis.
                         Nomor <strong>MDDR</strong> atau <strong>DEFECT</strong> yang sudah <strong>Closed</strong> di Bank Data / Daily Report ditutup otomatis pada tanggal close di bank;
@@ -588,11 +596,11 @@
             <div style="padding:1rem 1.5rem; border-top:1px solid var(--cbm-border); background:var(--cbm-bg); display:flex; justify-content:flex-end; gap:0.75rem; flex-wrap:wrap;">
                 <button type="button" wire:click="closeImportModal" class="mod-btn-outline" style="border-radius:6px;">{{ $importDone ? 'Selesai' : 'Batal' }}</button>
                 @if(! $importDone)
-                    <button type="button" wire:click="analyzeFile" class="mod-btn-outline" style="border-radius:6px;" wire:loading.attr="disabled" wire:target="file, analyzeFile, importData" @disabled(! $file)>
+                    <button type="button" wire:click="analyzeFile" class="mod-btn-outline" style="border-radius:6px;" wire:loading.attr="disabled" wire:target="analyzeFile, importData" x-bind:disabled="uploading || (!ready && !@js((bool) ($file || $chunkToken !== '')))" @disabled(! $file && $chunkToken === '')>
                         <span wire:loading.remove wire:target="analyzeFile">Analisis dulu</span>
                         <span wire:loading wire:target="analyzeFile">Menganalisis…</span>
                     </button>
-                    <button type="button" wire:click="importData" class="mod-btn-primary" style="border-radius:6px;" wire:loading.attr="disabled" wire:target="file, analyzeFile, importData" @disabled(! $file)>
+                    <button type="button" wire:click="importData" class="mod-btn-primary" style="border-radius:6px;" wire:loading.attr="disabled" wire:target="analyzeFile, importData" x-bind:disabled="uploading || (!ready && !@js((bool) ($file || $chunkToken !== '')))" @disabled(! $file && $chunkToken === '')>
                         <span wire:loading.remove wire:target="importData">{{ $an ? 'Terapkan import' : 'Import langsung' }}</span>
                         <span wire:loading wire:target="importData">Memproses…</span>
                     </button>

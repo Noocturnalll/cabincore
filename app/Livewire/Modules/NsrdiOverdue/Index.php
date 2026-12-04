@@ -11,6 +11,7 @@ use App\Models\Ims\Stock;
 use App\Models\Ims\Unit;
 use App\Models\NsrdiOverdue;
 use App\Services\Nsrdi\NsrdiOverdueSync;
+use App\Support\ChunkUploadResolver;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -35,6 +36,10 @@ class Index extends Component
     public $editRemarks = '';
 
     public $file;
+
+    public string $chunkToken = '';
+
+    public string $chunkFilename = '';
 
     /** @var array<string, mixed>|null result of analyzing / importing the chosen file */
     public ?array $analysis = null;
@@ -167,14 +172,14 @@ class Index extends Component
     /** What importing the chosen file would do: counts and the documents the data bank would close. Nothing is written. */
     public function analyzeFile(NsrdiOverdueSync $sync): void
     {
-        $this->validate(['file' => 'required|mimes:xlsx,xls|max:20480'], [
-            'file.required' => 'Pilih file Excel terlebih dahulu.',
-            'file.mimes' => 'File harus berformat Excel (.xlsx / .xls).',
-        ]);
+        $source = $this->resolveImportSource();
+        if ($source === null) {
+            return;
+        }
 
         try {
             $this->importDone = false;
-            $this->analysis = $sync->analyze($this->file->getRealPath());
+            $this->analysis = $sync->analyze($source['path']);
         } catch (\Throwable $e) {
             $this->analysis = null;
             $this->addError('file', 'File tidak bisa dibaca: '.$e->getMessage());
@@ -185,17 +190,25 @@ class Index extends Component
     {
         $this->analysis = null;
         $this->importDone = false;
+        $this->resetErrorBag('file');
+    }
+
+    public function updatedChunkToken(): void
+    {
+        $this->analysis = null;
+        $this->importDone = false;
+        $this->resetErrorBag('file');
     }
 
     public function importData(NsrdiOverdueSync $sync): void
     {
-        $this->validate(['file' => 'required|mimes:xlsx,xls|max:20480'], [
-            'file.required' => 'Pilih file Excel terlebih dahulu.',
-            'file.mimes' => 'File harus berformat Excel (.xlsx / .xls).',
-        ]);
+        $source = $this->resolveImportSource();
+        if ($source === null) {
+            return;
+        }
 
         try {
-            $report = $sync->apply($this->file->getRealPath());
+            $report = $sync->apply($source['path']);
             // documents that were already in the list and have been closed in the bank since
             $later = $sync->closeFromBank();
             $report['closed_by_bank'] = array_merge($report['closed_by_bank'], $later);
@@ -204,20 +217,62 @@ class Index extends Component
             $this->analysis = $report;
             $this->importDone = true;
             $this->file = null;
+            $this->chunkToken = '';
+            $this->chunkFilename = '';
             $closed = count($report['closed_by_bank']);
             $this->dispatch('notify', ['icon' => 'success', 'message' => "{$report['created']} baru, {$report['updated']} diperbarui, {$closed} ditutup otomatis dari Bank Data / Daily Report.", 'timer' => 6000]);
         } catch (\Throwable $e) {
             $this->addError('file', 'Terjadi kesalahan saat mengimport data: '.$e->getMessage());
+        } finally {
+            if ($source['cleanup'] && is_file($source['path'])) {
+                @unlink($source['path']);
+            }
         }
     }
 
     public function closeImportModal(): void
     {
+        if (trim($this->chunkToken) !== '') {
+            $resolved = ChunkUploadResolver::resolveForUser($this->chunkToken, (int) auth()->id());
+            if ($resolved !== null && is_file($resolved['path'])) {
+                @unlink($resolved['path']);
+            }
+        }
+
         $this->isImportModalOpen = false;
         $this->analysis = null;
         $this->importDone = false;
         $this->file = null;
+        $this->chunkToken = '';
+        $this->chunkFilename = '';
         $this->resetErrorBag();
+    }
+
+    /**
+     * @return array{path: string, cleanup: bool}|null
+     */
+    private function resolveImportSource(): ?array
+    {
+        if (trim($this->chunkToken) !== '') {
+            $resolved = ChunkUploadResolver::resolveForUser($this->chunkToken, (int) auth()->id());
+            if ($resolved === null) {
+                $this->chunkToken = '';
+                $this->chunkFilename = '';
+                $this->addError('file', 'File unggahan sementara tidak ditemukan di server. Silakan pilih file ulang.');
+
+                return null;
+            }
+
+            return ['path' => $resolved['path'], 'cleanup' => true];
+        }
+
+        $this->validate(['file' => 'required|mimes:xlsx,xls,xlsm,csv|max:51200'], [
+            'file.required' => 'Pilih file Excel terlebih dahulu.',
+            'file.mimes' => 'Format file harus xlsx, xls, xlsm, atau csv.',
+            'file.max' => 'Ukuran file melebihi batas maksimal 50 MB.',
+        ]);
+
+        return ['path' => $this->file->getRealPath(), 'cleanup' => false];
     }
 
     /** Close every open document that the data bank / Daily Report has closed. */

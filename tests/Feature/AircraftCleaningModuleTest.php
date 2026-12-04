@@ -149,4 +149,87 @@ class AircraftCleaningModuleTest extends TestCase
             ->assertSee('INDIVIDUAL MHRS')
             ->assertSee('ACTUAL MHRS');
     }
+
+    public function test_aiec_wo_doc_type_no_doc_and_gci_general_appear_across_cleaning_modules(): void
+    {
+        AircraftCleaning::create([
+            'aircraft_registration' => 'PK-LEG',
+            'aircraft_type' => 'B737-800NG',
+            'date' => '2026-10-13',
+            'station' => 'SUB',
+            'shift' => 'Pagi',
+            'type' => 'General',
+            'status' => 'Closed',
+            'doc_type' => 'AIEC',
+            'ref_no' => 'LEG-100',
+        ]);
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('SEP');
+
+        $headers = [
+            'DATE', 'OPERATOR', 'A/C TYPE', 'A/C REG', 'A/C STATUS', 'STA', 'SHIFT',
+            'TASK TYPE', 'DOC TYPE', 'STATUS', 'NO. DOC', 'ACTION TAKEN / REASON',
+            'START PERFORM', 'FINISH PERFORM', 'MP 1',
+        ];
+
+        $sheet->fromArray(['DAILY REPORT AIEC 2026'], null, 'A1');
+        $sheet->fromArray($headers, null, 'A2');
+        $sheet->fromArray(['2026-10-14', 'BATIK AIR', 'A320', 'PK-DCI', 'RON', 'CGK', 'MALAM', 'SCHEDULE', 'WO', 'CLOSED', 2327343.0, 'DCI', '22:00', '23:30', 250409], null, 'A3');
+        $sheet->fromArray(['2026-10-14', 'BATIK AIR', 'A320', 'PK-DCE', 'RON', 'CGK', 'PAGI', 'SCHEDULE', 'W/O', 'CLOSED', 2325418.0, 'DCE', '08:00', '09:30', 250409], null, 'A4');
+        $sheet->fromArray(['2026-10-14', 'LION AIR', 'B737', 'PK-GEN', 'RON', 'UPG', 'SIANG', 'UNSCHEDULE', 'N/A', 'CLOSED', 'JT-748', 'GENERAL', '12:00', '13:00', 250409], null, 'A5');
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'aiec_wo_').'.xlsx';
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save($tmpFile);
+
+        try {
+            $stats = app(\App\Services\Aiec\AiecReportImporter::class)->import($tmpFile, false, 'xlsx');
+            $this->assertSame(3, $stats['saved']);
+        } finally {
+            @unlink($tmpFile);
+        }
+
+        $dci = AircraftCleaning::where('aircraft_registration', 'PK-DCI')->first();
+        $dce = AircraftCleaning::where('aircraft_registration', 'PK-DCE')->first();
+        $gci = AircraftCleaning::where('aircraft_registration', 'PK-GEN')->first();
+
+        $this->assertSame('DCI', $dci?->type);
+        $this->assertSame('WO', $dci?->doc_type);
+        $this->assertSame('2327343', $dci?->ref_no);
+
+        $this->assertSame('DCE', $dce?->type);
+        $this->assertSame('WO', $dce?->doc_type);
+        $this->assertSame('2325418', $dce?->ref_no);
+
+        $this->assertSame('GCI', $gci?->type);
+        $this->assertNull($gci?->doc_type);
+        $this->assertSame('JT-748', $gci?->ref_no);
+
+        $this->actingAs($this->admin)
+            ->get(route('modules.cleaning.deep', ['tab' => 'dci']))
+            ->assertOk()
+            ->assertSee('DOC TYPE')
+            ->assertSee('NO. DOC')
+            ->assertSee('WO')
+            ->assertSee('2327343');
+
+        $this->actingAs($this->admin)
+            ->get(route('modules.cleaning.deep', ['tab' => 'dce']))
+            ->assertOk()
+            ->assertSee('WO')
+            ->assertSee('2325418');
+
+        $this->actingAs($this->admin)
+            ->get(route('modules.cleaning.general-cleaning', ['tab' => 'gci']))
+            ->assertOk()
+            ->assertSee('PK-GEN')
+            ->assertSee('PK-LEG');
+
+        $this->actingAs($this->admin)
+            ->get(route('modules.cleaning.daily-report', ['mainTab' => 'logs', 'cleaningType' => 'GCI']))
+            ->assertOk()
+            ->assertSee('PK-GEN')
+            ->assertSee('PK-LEG');
+    }
 }

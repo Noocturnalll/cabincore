@@ -56,6 +56,10 @@ abstract class CleaningLog extends Component
 
     public $operator = '';
 
+    public $doc_type = '';
+
+    public $ref_no = '';
+
     /** Work start / finish as HH:MM; combined with the date into start_at / end_at (finish after midnight rolls to next day). */
     public $start_time = '';
 
@@ -63,6 +67,12 @@ abstract class CleaningLog extends Component
 
     /** DB value of aircraft_cleanings.type, e.g. General, DCI, DCE */
     abstract protected function type(): string;
+
+    /** @return array<int, string> */
+    protected function types(): array
+    {
+        return [$this->type()];
+    }
 
     /** Human title, e.g. "General Cleaning" */
     abstract protected function title(): string;
@@ -94,7 +104,7 @@ abstract class CleaningLog extends Component
     protected function scopedQuery()
     {
         return AircraftCleaning::query()
-            ->where('type', $this->type())
+            ->whereIn('type', $this->types())
             ->when($this->allowedStations(), fn ($q, $stations) => $q->whereIn('station', $stations));
     }
 
@@ -108,6 +118,8 @@ abstract class CleaningLog extends Component
             'date' => ['required', 'date'],
             'shift' => ['required', Rule::in(self::SHIFTS)],
             'status' => $this->type() === 'Transit' ? ['nullable'] : ['required', Rule::in(self::STATUSES)],
+            'doc_type' => ['nullable', 'string', 'max:60'],
+            'ref_no' => ['nullable', 'string', 'max:100'],
             'remarks' => ['nullable', 'string', 'max:2000'],
             'operator' => ['nullable', 'string', 'max:255'],
             'start_time' => ['nullable', 'date_format:H:i', 'required_with:end_time'],
@@ -154,6 +166,8 @@ abstract class CleaningLog extends Component
         $this->date = Carbon::parse($record->date)->format('Y-m-d');
         $this->shift = (string) $record->shift;
         $this->status = $this->type() === 'Transit' ? 'Closed' : (in_array($record->status, ['Closed', 'Selesai'], true) ? 'Closed' : 'Open');
+        $this->doc_type = (string) $record->doc_type;
+        $this->ref_no = (string) $record->ref_no;
         $this->remarks = (string) $record->remarks;
         $this->operator = (string) $record->operator;
         $this->start_time = $record->start_at ? Carbon::parse($record->start_at)->format('H:i') : '';
@@ -167,7 +181,7 @@ abstract class CleaningLog extends Component
         $this->validate();
 
         // Same key the Excel import uses (registration + date + type) must stay unique
-        $duplicate = AircraftCleaning::where('type', $this->type())
+        $duplicate = AircraftCleaning::whereIn('type', $this->types())
             ->where('aircraft_registration', $this->aircraft_registration)
             ->whereDate('date', $this->date)
             ->when($this->cleaningId, fn ($q) => $q->where('id', '!=', $this->cleaningId))
@@ -191,12 +205,17 @@ abstract class CleaningLog extends Component
             return;
         }
 
+        $cleanDocType = strtoupper(trim((string) $this->doc_type));
+        $cleanRefNo = trim((string) $this->ref_no);
+
         $record->fill([
             'aircraft_registration' => $this->aircraft_registration,
             'station' => $this->station,
             'date' => $this->date,
             'shift' => $this->shift,
             'status' => $this->type() === 'Transit' ? 'Closed' : $this->status,
+            'doc_type' => $cleanDocType !== '' ? $cleanDocType : null,
+            'ref_no' => $cleanRefNo !== '' ? $cleanRefNo : null,
             'remarks' => $this->remarks ?: null,
             'operator' => $this->operator ?: null,
             'start_at' => $start,
@@ -273,6 +292,8 @@ abstract class CleaningLog extends Component
         $this->date = '';
         $this->shift = '';
         $this->status = 'Open';
+        $this->doc_type = '';
+        $this->ref_no = '';
         $this->remarks = '';
         $this->operator = '';
         $this->start_time = '';
@@ -304,6 +325,8 @@ abstract class CleaningLog extends Component
             ->when($this->search !== '', function ($q) {
                 $term = '%'.$this->search.'%';
                 $q->where(fn ($w) => $w->where('aircraft_registration', 'like', $term)
+                    ->orWhere('doc_type', 'like', $term)
+                    ->orWhere('ref_no', 'like', $term)
                     ->orWhere('operator', 'like', $term)
                     ->orWhere('station', 'like', $term)
                     ->orWhere('shift', 'like', $term)

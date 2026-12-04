@@ -36,7 +36,7 @@ class AiecReportImporter
 
     private const TYPES = [
         'TRANSIT' => 'Transit',
-        'GENERAL' => 'General',
+        'GENERAL' => 'GCI',
         'GENERAL INTERIOR' => 'GCI',
         'GENERAL EXTERIOR' => 'GCE',
         'GENERAL CLEANING INTERIOR' => 'GCI',
@@ -597,11 +597,7 @@ class AiecReportImporter
         $ids = [];
         $mpSlots = array_fill(1, 15, null);
         foreach ($mp as $mpIndex => $col) {
-            $v = $row[$col] ?? null;
-            if (is_float($v) && floor($v) === $v) {
-                $v = (int) $v;
-            }
-            $v = trim((string) $v);
+            $v = $this->normalizeWholeNumericString($row[$col] ?? null);
             if ($v !== '' && ! str_starts_with($v, '=') && ! str_starts_with($v, '#') && $v !== '-') {
                 $ids[] = $v;
                 if ($mpIndex >= 1 && $mpIndex <= 15 && $mpSlots[$mpIndex] === null) {
@@ -681,7 +677,8 @@ class AiecReportImporter
 
         $rawShift = $colShift !== null ? trim((string) ($row[$colShift] ?? '')) : '';
         $rawStation = $colSta !== null ? strtoupper(trim((string) ($row[$colSta] ?? ''))) : '';
-        $rawNoDoc = $colNoDoc !== null ? mb_substr(trim((string) ($row[$colNoDoc] ?? '')), 0, 100) : '';
+        $rawNoDoc = $colNoDoc !== null ? $this->normalizeWholeNumericString($row[$colNoDoc] ?? null) : '';
+        [$normalizedDocType, $normalizedNoDoc] = $this->normalizeDocFields($rawDocType, $rawNoDoc, $type);
 
         $record = [
             'aircraft_registration' => $reg,
@@ -701,8 +698,8 @@ class AiecReportImporter
             'mp_ids' => $ids !== [] ? implode(', ', $ids) : null,
             'ac_status' => $rawAcStatus !== '' ? $rawAcStatus : null,
             'task_type' => $rawTaskType !== '' ? $rawTaskType : null,
-            'doc_type' => $rawDocType !== '' ? mb_substr($rawDocType, 0, 60) : null,
-            'ref_no' => $rawNoDoc !== '' ? $rawNoDoc : null,
+            'doc_type' => $normalizedDocType,
+            'ref_no' => $normalizedNoDoc,
             'import_source' => self::SOURCE,
         ];
         for ($slot = 1; $slot <= 15; $slot++) {
@@ -1070,12 +1067,12 @@ class AiecReportImporter
             }
 
             if (preg_match('/CLEANING|CLEAN|VACUUM|VACUM|WIPING|MOPPING|SANITIZ|DISINFECT|\bWASH\b|\bPOLISH\b|DETAILING|BEAUTIFICATION|LAVATORY|GALLEY|PEMBERSIHAN|BERSIH|CUCI|SEDOT|KARPET|KABIN|INTERIOR|EKSTERIOR|\bGENERAL\b/i', $haystack) === 1) {
-                return $acStatus === 'TRANSIT' ? 'Transit' : 'General';
+                return $acStatus === 'TRANSIT' ? 'Transit' : 'GCI';
             }
         }
 
         if (in_array($docType, ['AIEC', 'CLEANING'], true) || in_array($taskType, ['CLEANING', 'AIEC'], true)) {
-            return $acStatus === 'TRANSIT' ? 'Transit' : 'General';
+            return $acStatus === 'TRANSIT' ? 'Transit' : 'GCI';
         }
 
         if ($hasExplicitCleaningCol && $action !== '' && ! in_array($action, ['-', 'N/A', 'NA', 'NONE'], true)) {
@@ -1083,6 +1080,91 @@ class AiecReportImporter
         }
 
         return null;
+    }
+
+    private function normalizeWholeNumericString(mixed $raw): string
+    {
+        if ($raw === null || is_bool($raw)) {
+            return '';
+        }
+
+        if (is_int($raw)) {
+            return (string) $raw;
+        }
+
+        if (is_float($raw)) {
+            if (floor($raw) === $raw) {
+                return sprintf('%.0f', $raw);
+            }
+
+            return trim((string) $raw);
+        }
+
+        $text = trim((string) $raw);
+        if ($text === '') {
+            return '';
+        }
+
+        if (preg_match('/^\d+\.0+$/', $text) === 1) {
+            return (string) preg_replace('/\.0+$/', '', $text);
+        }
+
+        if (preg_match('/^\d+(?:\.\d+)?[eE][+\-]?\d+$/', $text) === 1 && is_numeric($text)) {
+            $num = (float) $text;
+            if (floor($num) === $num) {
+                return sprintf('%.0f', $num);
+            }
+        }
+
+        return $text;
+    }
+
+    /**
+     * Normalizes messy Excel DOC TYPE & NO. DOC variants such as "W/O", "W/0",
+     * "W/O 2325770", "WO/2311490", or swapped WO numbers placed in DOC TYPE.
+     *
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function normalizeDocFields(string $rawDocType, string $rawNoDoc, string $type): array
+    {
+        $doc = $this->normalizeWholeNumericString((string) preg_replace('/\s+/', ' ', trim($rawDocType)));
+        $doc = strtoupper($doc);
+        $no = $this->normalizeWholeNumericString((string) preg_replace('/\s+/', ' ', trim($rawNoDoc)));
+
+        if (in_array($doc, ['', '-', 'N/A', 'NA', 'NONE'], true)) {
+            $doc = '';
+        }
+        if (in_array(strtoupper($no), ['', '-', 'N/A', 'NA', 'NONE'], true)) {
+            $no = '';
+        }
+
+        if (preg_match('/^(?:W\/?O|W\/0|WLO)[\s\/\-:#]+([A-Z0-9\-\/]+)$/i', $doc, $m) === 1) {
+            $doc = 'WO';
+            if ($no === '' || (in_array($type, ['DCI', 'DCE'], true) && in_array(strtoupper($no), ['RON', 'TRANSIT'], true))) {
+                $no = strtoupper(trim($m[1]));
+            }
+        } elseif (in_array($doc, ['W/O', 'W/0', 'WO'], true)) {
+            $doc = 'WO';
+        }
+
+        if (preg_match('/^(?:W\/?O)[\s\/\-:#]+([A-Z0-9\-]+)$/i', $no, $m) === 1) {
+            $no = strtoupper(trim($m[1]));
+            if ($doc === '') {
+                $doc = 'WO';
+            }
+        }
+
+        if (in_array($type, ['DCI', 'DCE'], true) && preg_match('/^\d{5,9}$/', $doc) === 1) {
+            if ($no === '' || in_array(strtoupper($no), ['RON', 'TRANSIT'], true)) {
+                $no = $doc;
+                $doc = 'WO';
+            }
+        }
+
+        return [
+            $doc !== '' ? mb_substr($doc, 0, 60) : null,
+            $no !== '' ? mb_substr($no, 0, 100) : null,
+        ];
     }
 
     private function parseDateValue(mixed $raw): ?string

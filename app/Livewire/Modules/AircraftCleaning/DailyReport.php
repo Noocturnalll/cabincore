@@ -148,7 +148,11 @@ class DailyReport extends Component
         }
 
         if ($this->cleaningType) {
-            $query->where('type', $this->cleaningType);
+            if (in_array($this->cleaningType, ['GCI', 'General'], true)) {
+                $query->whereIn('type', ['GCI', 'General']);
+            } else {
+                $query->where('type', $this->cleaningType);
+            }
         }
 
         $query->orderByDesc('date')->orderByDesc('id');

@@ -38,13 +38,15 @@
             @endforeach
         </div>
 
-        <x-log-toolbar :logs="$cleanings" mode="date" :active="(bool) ($search || $dateFilter || $statusFilter)" placeholder="Cari registrasi, operator, station..." />
+        <x-log-toolbar :logs="$cleanings" mode="date" :active="(bool) ($search || $dateFilter || $statusFilter)" placeholder="Cari registrasi, no. doc, operator, station..." />
 
         <div class="mod-table-wrap">
             <table class="mod-table">
                 <thead>
                     <tr>
                         <th>REGISTRASI</th>
+                        <th>DOC TYPE</th>
+                        <th>NO. DOC</th>
                         <th>DATE</th>
                         <th>STATION</th>
                         <th>{{ strtoupper($meta['teamLabel']) }}</th>
@@ -56,8 +58,17 @@
                 </thead>
                 <tbody>
                     @forelse($cleanings as $cln)
+                        @php $isWoDoc = strtoupper((string) $cln->doc_type) === 'WO'; @endphp
                         <tr wire:key="cln-{{ $cln->id }}">
                             <td><div class="mod-aircraft-name">{{ $cln->aircraft_registration }}</div></td>
+                            <td style="white-space:nowrap;">
+                                @if($isWoDoc)
+                                    <span style="display:inline-block;padding:.15rem .45rem;border-radius:.25rem;font-size:.72rem;font-weight:700;background:rgba(56,189,248,.16);color:#38bdf8;border:1px solid rgba(56,189,248,.3);">WO</span>
+                                @else
+                                    {{ $cln->doc_type ?: '-' }}
+                                @endif
+                            </td>
+                            <td style="white-space:nowrap;font-family:monospace;{{ $isWoDoc && $cln->ref_no ? 'font-weight:700;color:#fbbf24;' : '' }}">{{ $cln->ref_no ?: '-' }}</td>
                             <td style="white-space:nowrap;">{{ \Carbon\Carbon::parse($cln->date)->format('d M Y') }}</td>
                             <td>{{ $cln->station ?: '-' }}</td>
                             <td>{{ $cln->shift ?: '-' }}</td>
@@ -77,7 +88,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8">
+                            <td colspan="10">
                                 <div class="mod-empty">
                                     <div class="mod-empty-title">{{ ($search || $dateFilter || $statusFilter) ? 'Tidak ada data yang cocok' : 'Belum ada data' }}</div>
                                     <div class="mod-empty-sub">{{ ($search || $dateFilter || $statusFilter) ? 'Ubah kata kunci, tanggal, atau reset filter.' : 'Klik "Tambah Data" untuk mencatat '.strtolower($meta['title']).' pertama.' }}</div>
@@ -148,6 +159,16 @@
                                 </select>
                             </div>
                             @error('shift') <span style="color:#f87171;font-size:.75rem;font-weight:600;">{{ $message }}</span> @enderror
+                        </div>
+                        <div class="cbm-form-group">
+                            <label class="cbm-form-label" for="cln-doc-type">Doc Type</label>
+                            <input id="cln-doc-type" type="text" wire:model="doc_type" class="cbm-form-input" placeholder="WO / AIEC" style="text-transform:uppercase;">
+                            @error('doc_type') <span style="color:#f87171;font-size:.75rem;font-weight:600;">{{ $message }}</span> @enderror
+                        </div>
+                        <div class="cbm-form-group">
+                            <label class="cbm-form-label" for="cln-ref-no">No. Doc</label>
+                            <input id="cln-ref-no" type="text" wire:model="ref_no" class="cbm-form-input" placeholder="Nomor dokumen">
+                            @error('ref_no') <span style="color:#f87171;font-size:.75rem;font-weight:600;">{{ $message }}</span> @enderror
                         </div>
                         <div class="cbm-form-group">
                             <label class="cbm-form-label" for="cln-op">Operator / Tim</label>

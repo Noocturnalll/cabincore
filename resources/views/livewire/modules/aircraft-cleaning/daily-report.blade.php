@@ -395,6 +395,7 @@
                                     'Malam' => 'color:#6366f1;',
                                     default => 'color:inherit;'
                                 };
+                                $isWoDoc = strtoupper((string) $log->doc_type) === 'WO';
                                 $fallbackMps = array_values(array_filter(array_map('trim', explode(',', (string) ($log->mp_ids ?? '')))));
                             @endphp
                             <tr wire:key="aiec-log-{{ $log->id }}">
@@ -416,7 +417,13 @@
                                     <span style="font-size:.75rem; font-weight:600; {{ $shiftStyle }}">{{ $log->shift ?: '-' }}</span>
                                 </td>
                                 <td style="white-space:nowrap;">{{ $log->task_type ?: '-' }}</td>
-                                <td style="white-space:nowrap;">{{ $log->doc_type ?: 'AIEC' }}</td>
+                                <td style="white-space:nowrap;">
+                                    @if($isWoDoc)
+                                        <span style="display:inline-block;padding:.15rem .45rem;border-radius:.25rem;font-size:.72rem;font-weight:700;background:rgba(56,189,248,.16);color:#38bdf8;border:1px solid rgba(56,189,248,.3);">WO</span>
+                                    @else
+                                        {{ $log->doc_type ?: '-' }}
+                                    @endif
+                                </td>
                                 <td style="white-space:nowrap;">
                                     @if(strtolower((string) $log->status) === 'closed')
                                         <span class="mod-badge-closed"><span class="mod-badge-dot"></span>Closed</span>
@@ -424,7 +431,7 @@
                                         <span class="mod-badge-open"><span class="mod-badge-dot"></span>Open</span>
                                     @endif
                                 </td>
-                                <td style="white-space:nowrap; font-family:monospace;">{{ $log->ref_no ?: '-' }}</td>
+                                <td style="white-space:nowrap; font-family:monospace;{{ $isWoDoc && $log->ref_no ? ' font-weight:700; color:#fbbf24;' : '' }}">{{ $log->ref_no ?: '-' }}</td>
                                 <td style="white-space:nowrap;">
                                     <span style="display:inline-block; font-size:.75rem; font-weight:700; padding:.15rem .45rem; border-radius:.25rem; {{ $typeBadgeStyle }}">
                                         {{ $log->type }}

@@ -9,6 +9,12 @@ class General extends CleaningLog
         return 'General';
     }
 
+    /** @return array<int, string> */
+    protected function types(): array
+    {
+        return ['General', 'GCI'];
+    }
+
     protected function title(): string
     {
         return 'General Cleaning';

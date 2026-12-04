@@ -190,7 +190,7 @@ class StationCapabilityService
             DB::raw('COUNT(*) as total_count'),
             DB::raw("SUM(CASE WHEN type = 'DCI' THEN 1 ELSE 0 END) as dci_count"),
             DB::raw("SUM(CASE WHEN type = 'DCE' THEN 1 ELSE 0 END) as dce_count"),
-            DB::raw("SUM(CASE WHEN type = 'General' THEN 1 ELSE 0 END) as general_count"),
+            DB::raw("SUM(CASE WHEN type IN ('General', 'GCI') THEN 1 ELSE 0 END) as general_count"),
             DB::raw("SUM(CASE WHEN type = 'Transit' THEN 1 ELSE 0 END) as transit_count"),
             DB::raw('COUNT(DISTINCT date) as active_days'),
             DB::raw('SUM(COALESCE(man_hour, 0)) as total_mhrs'),
@@ -412,7 +412,7 @@ class StationCapabilityService
 
             $total = (clone $q)->count();
             $transit = (clone $q)->where('type', 'Transit')->count();
-            $general = (clone $q)->where('type', 'General')->count();
+            $general = (clone $q)->whereIn('type', ['General', 'GCI'])->count();
             $dci = (clone $q)->where('type', 'DCI')->count();
             $dce = (clone $q)->where('type', 'DCE')->count();
             $mhrs = round((clone $q)->sum('man_hour'), 1);

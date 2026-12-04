@@ -145,7 +145,11 @@ class AircraftCleaningExport implements Export, FromCollection, WithHeadings, Wi
         }
 
         if ($this->activeTab) {
-            $query->where('type', $this->activeTab);
+            if (in_array($this->activeTab, ['GCI', 'General'], true)) {
+                $query->whereIn('type', ['GCI', 'General']);
+            } else {
+                $query->where('type', $this->activeTab);
+            }
         }
 
         $rowNumber = 0;
@@ -163,7 +167,7 @@ class AircraftCleaningExport implements Export, FromCollection, WithHeadings, Wi
                 'station' => $row->station ?: '-',
                 'shift' => $row->shift ?: 'Pagi',
                 'task_type' => $row->task_type ?: '-',
-                'doc_type' => $row->doc_type ?: 'AIEC',
+                'doc_type' => $row->doc_type ?: '-',
                 'status' => $row->status ?: 'Open',
                 'ref_no' => $row->ref_no ?: '-',
                 'cleaning_type' => $row->type ?: 'General',

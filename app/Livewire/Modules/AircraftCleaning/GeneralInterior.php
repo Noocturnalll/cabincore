@@ -9,6 +9,12 @@ class GeneralInterior extends CleaningLog
         return 'GCI';
     }
 
+    /** @return array<int, string> */
+    protected function types(): array
+    {
+        return ['GCI', 'General'];
+    }
+
     protected function title(): string
     {
         return 'GCI General Interior Cleaning';

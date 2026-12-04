@@ -280,8 +280,7 @@ class DjaWorkbookImporter
             return false;
         }
 
-        $docKey = DjaDailyReportMatcher::normalizeDoc($mapped['task_id'] ?? null);
-        $forceAccept = $docKey !== null && isset($existingDailyDocs[$docKey]);
+        $forceAccept = $this->matcher->hasMatchingDoc($existingDailyDocs, $mapped['task_id'] ?? null);
 
         $this->ingestor->ingestMapped($effectiveTab, $mapped, $spreadsheetTag, $sheetDate, $forceAccept);
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
+use App\Imports\Sheets\DailyReportSheetImport;
 use App\Livewire\Modules\DailyJobAssigment\Index as DjaIndex;
 use App\Models\CapacityStation;
 use App\Models\DailyJobAssignment;
@@ -11,10 +12,12 @@ use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\User;
 use App\Models\WoLog;
+use App\Services\Dja\DjaDailyReportMatcher;
 use App\Services\Dja\DjaWorkbookImporter;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
@@ -251,5 +254,149 @@ class DjaImportAllSheetsAndMatchTest extends TestCase
         $this->assertNotNull($woLog->dja_id);
         $this->assertSame('accepted', $review->decision);
         $this->assertSame('Closed', $woLog->status);
+    }
+
+    public function test_mix_and_match_calibrates_spaced_and_high_similarity_daily_report_docs_to_dja_r01(): void
+    {
+        $spacedWo = WoLog::create([
+            'dja_id' => null,
+            'wo_number' => ' WO MATCH 101 ',
+            'aircraft_registration' => 'PK-BKF',
+            'act_station' => 'CGK',
+            'description' => 'GENERAL CHECK ITEM',
+            'status' => 'Closed',
+            'date' => '2026-10-14',
+            'close_date' => '2026-10-14',
+            'man_power' => 2,
+            'man_hour' => 2.0,
+            'is_submitted' => true,
+        ]);
+
+        $distinctShortWo = WoLog::create([
+            'dja_id' => null,
+            'wo_number' => '2327344',
+            'aircraft_registration' => 'PK-BKF',
+            'act_station' => 'CGK',
+            'description' => 'DIFFERENT SHORT WO',
+            'status' => 'Closed',
+            'date' => '2026-10-14',
+            'close_date' => '2026-10-14',
+            'man_power' => 1,
+            'man_hour' => 1.0,
+            'is_submitted' => true,
+        ]);
+
+        $typoDmi = DmiLog::create([
+            'dja_id' => null,
+            'dmi_number' => 'DMI2026000012345678X',
+            'aircraft_registration' => 'PK-SJV',
+            'act_station' => 'CGK',
+            'description' => 'CABIN READING LIGHT',
+            'status' => 'Closed',
+            'date' => '2026-10-14',
+            'close_date' => '2026-10-14',
+            'man_power' => 1,
+            'man_hour' => 1.0,
+            'is_submitted' => true,
+        ]);
+
+        $spacedNsrdi = NsrdiLog::create([
+            'dja_id' => null,
+            'nsrdi_number' => '2327 343',
+            'aircraft_registration' => 'PK-WFT',
+            'plan_station' => 'CGK',
+            'description' => 'CABIN CARPET REPAIR',
+            'status' => 'Closed',
+            'plan_date' => '2026-10-14',
+            'close_date' => '2026-10-14',
+            'man_power' => 2,
+            'man_hour' => 2.0,
+            'is_submitted' => true,
+            'import_source' => 'unplanned',
+        ]);
+
+        $djaWo = DailyJobAssignment::create([
+            'task_id' => 'WO-MATCH-101',
+            'job_type' => 'R01/WO',
+            'aircraft_registration' => 'PK-BKF',
+            'station' => 'CGK',
+            'date' => '2026-10-14',
+            'description' => 'GENERAL CHECK ITEM',
+            'status' => 'Open',
+        ]);
+
+        DailyJobAssignment::create([
+            'task_id' => '2327343',
+            'job_type' => 'AOC/NSRDI',
+            'aircraft_registration' => 'PK-WFT',
+            'station' => 'CGK',
+            'date' => '2026-10-14',
+            'description' => 'CABIN CARPET REPAIR',
+            'status' => 'Open',
+        ]);
+
+        $djaDmi = DailyJobAssignment::create([
+            'task_id' => 'DMI20260000123456789',
+            'job_type' => 'DMI',
+            'aircraft_registration' => 'PK-SJV',
+            'station' => 'CGK',
+            'date' => '2026-10-14',
+            'description' => 'CABIN READING LIGHT',
+            'status' => 'Open',
+        ]);
+
+        $stats = app(DjaDailyReportMatcher::class)->reconcile();
+
+        $spacedWo->refresh();
+        $distinctShortWo->refresh();
+        $typoDmi->refresh();
+        $spacedNsrdi->refresh();
+
+        $this->assertSame($djaWo->id, $spacedWo->dja_id);
+        $this->assertSame('WO-MATCH-101', $spacedWo->wo_number);
+
+        $this->assertNull($distinctShortWo->dja_id);
+        $this->assertSame('2327344', $distinctShortWo->wo_number);
+
+        $this->assertSame($djaDmi->id, $typoDmi->dja_id);
+        $this->assertSame('DMI20260000123456789', $typoDmi->dmi_number);
+
+        $this->assertNotNull($spacedNsrdi->dja_id);
+        $this->assertSame('2327343', $spacedNsrdi->nsrdi_number);
+        $this->assertSame(3, $stats['calibrated']);
+    }
+
+    public function test_daily_report_sheet_import_calibrates_incoming_spaced_wo_against_existing_dja_r01(): void
+    {
+        $dja = DailyJobAssignment::create([
+            'task_id' => 'WO-CBM-2026-0099',
+            'job_type' => 'R01/WO',
+            'aircraft_registration' => 'PK-LGP',
+            'station' => 'CGK',
+            'date' => '2026-10-14',
+            'description' => 'REPLACE SEAT COVER',
+            'status' => 'Open',
+        ]);
+
+        $book = new Spreadsheet;
+        $ws = $book->getActiveSheet();
+        $ws->setTitle('WO');
+        $ws->fromArray([
+            ['DATE', 'AC REG', 'STA', 'WO', 'WO CAT', 'WO DESCRIPTION', 'STATUS'],
+            ['2026-10-14', 'PK-LGP', 'CGK', ' WO CBM 2026 0099 ', 'CBM', 'REPLACE SEAT COVER', 'CLOSED'],
+        ], null, 'A1');
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'dr_cal_').'.xlsx';
+        (new Xlsx($book))->save($tmpFile);
+
+        try {
+            Excel::import(new DailyReportSheetImport('WO'), $tmpFile);
+        } finally {
+            @unlink($tmpFile);
+        }
+
+        $saved = WoLog::where('dja_id', $dja->id)->first();
+        $this->assertNotNull($saved);
+        $this->assertSame('WO-CBM-2026-0099', $saved->wo_number);
     }
 }

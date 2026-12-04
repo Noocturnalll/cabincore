@@ -10,6 +10,7 @@ use App\Models\SheetSyncLog;
 use App\Models\WoLog;
 use App\Services\Crew\CrewWriter;
 use App\Services\Dja\DjaClassifier;
+use App\Services\Dja\DjaDailyReportMatcher;
 use App\Services\Dja\DjaPersister;
 use App\Services\Dja\UnplannedSheetPusher;
 use App\Services\Nsrdi\NsrdiOverdueSync;
@@ -25,6 +26,8 @@ use PhpOffice\PhpSpreadsheet\Shared\Date;
 
 class DailyReportSheetImport implements OnEachRow
 {
+    private ?DjaDailyReportMatcher $djaMatcher = null;
+
     private const DATE_COLUMNS = [
         'date', 'refresh_date', 'report_date', 'reported_date', 'due_date', 'plan_date', 'close_date', 'deploy_date', 'input_date', 'tanggal',
     ];
@@ -436,8 +439,11 @@ class DailyReportSheetImport implements OnEachRow
         $reasonOpen = $d['reason_open'] ?? $d['remarks'] ?? null;
         $codeOpen = $d['code_open'] ?? $d['hold_code'] ?? null;
 
-        $dja = DailyJobAssignment::where('task_id', $nsrdiNumber)->first()
+        $dja = $this->findCalibratedDja((string) $nsrdiNumber, $acReg)
             ?? app(DjaPersister::class)->promoteFromReviewIfClosed('nsrdi', (string) $nsrdiNumber, $status);
+        if ($dja && ! $isUnplannedSource && trim((string) $dja->task_id) !== '') {
+            $nsrdiNumber = trim((string) $dja->task_id);
+        }
         $existing = NsrdiLog::where('nsrdi_number', $nsrdiNumber)->first();
 
         // Cross-check with NSRDI Overdue when status is Closed
@@ -618,8 +624,11 @@ class DailyReportSheetImport implements OnEachRow
         $codeOpen = $row['code_open'] ?? $row['hold_code'] ?? null;
         $reasonOpen = $row['reason_open'] ?? $row['remarks'] ?? $row['action_taken_reason'] ?? null;
 
-        $dja = DailyJobAssignment::where('task_id', $woNumber)->first()
+        $dja = $this->findCalibratedDja((string) $woNumber, $acReg)
             ?? app(DjaPersister::class)->promoteFromReviewIfClosed('wo', (string) $woNumber, $status);
+        if ($dja && ! $forceUnplanned && trim((string) $dja->task_id) !== '') {
+            $woNumber = trim((string) $dja->task_id);
+        }
         $existing = WoLog::where('wo_number', $woNumber)->first();
 
         if (! $dja && ! $existing) {
@@ -769,8 +778,11 @@ class DailyReportSheetImport implements OnEachRow
         $planSta = $row['plan_sta'] ?? $row['plan_station'] ?? $actSta;
         $dmiCat = $row['dmi_cat'] ?? $row['category'] ?? null;
 
-        $dja = DailyJobAssignment::where('task_id', $dmiNumber)->first()
+        $dja = $this->findCalibratedDja((string) $dmiNumber, $acReg)
             ?? app(DjaPersister::class)->promoteFromReviewIfClosed('dmi', (string) $dmiNumber, $status);
+        if ($dja && ! $forceUnplanned && trim((string) $dja->task_id) !== '') {
+            $dmiNumber = trim((string) $dja->task_id);
+        }
         $existing = DmiLog::where('dmi_number', $dmiNumber)->first();
 
         if (! $dja && ! $existing) {
@@ -1194,6 +1206,12 @@ class DailyReportSheetImport implements OnEachRow
         }
 
         return ucfirst(strtolower($clean));
+    }
+
+    private function findCalibratedDja(string $docNumber, ?string $acReg = null): ?DailyJobAssignment
+    {
+        return DailyJobAssignment::where('task_id', $docNumber)->first()
+            ?? ($this->djaMatcher ??= new DjaDailyReportMatcher)->findDjaForDoc($docNumber, $acReg);
     }
 
     private function int(mixed $value): ?int

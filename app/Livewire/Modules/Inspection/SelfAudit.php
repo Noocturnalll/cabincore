@@ -614,7 +614,7 @@ class SelfAudit extends Component
     {
         $this->authorizeSelfAuditWrite(null);
         $this->validate([
-            'manualImportFile' => 'required|mimes:xlsx,xls,csv,txt|max:10240',
+            'manualImportFile' => 'required|file|extensions:xlsx,xls,xlsm,csv,txt|max:51200',
             'manualImportDivision' => 'required|in:CBM,PAINTING,AIEC,PI',
         ]);
 
@@ -968,7 +968,7 @@ class SelfAudit extends Component
     public function importPi(IctFindingFileImporter $importer): void
     {
         $this->authorizeSelfAuditWrite(null, requireAdmin: true);
-        $this->validate(['importFile' => 'required|mimes:xlsx,xls,csv|max:10240']);
+        $this->validate(['importFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200']);
 
         try {
             $stats = $importer->import($this->importFile->getRealPath(), 'PI');

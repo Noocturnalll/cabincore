@@ -376,7 +376,7 @@ class IctFindings extends Component
     {
         $this->authorizeIctWrite(null, requireAdmin: true);
         $this->validate([
-            'importFile' => 'required|mimes:xlsx,xls,csv|max:10240',
+            'importFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
             'importCategory' => 'required|in:PI,QAA',
         ]);
 

@@ -413,7 +413,7 @@ class Index extends Component
         abort_unless($this->canManageScore($this->importScoreModule), 403);
 
         $this->validate([
-            'importScoreFile' => 'required|file|mimes:xlsx,xls,csv|max:10240',
+            'importScoreFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ]);
 
         try {

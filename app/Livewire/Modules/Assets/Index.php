@@ -835,7 +835,7 @@ class Index extends Component
     {
         abort_unless(auth()->user()->can('asset.manage'), 403);
         $this->validate([
-            'assetUploadFile' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:15360'],
+            'assetUploadFile' => ['required', 'file', 'extensions:xlsx,xls,xlsm,csv', 'max:51200'],
         ]);
 
         $path = $this->assetUploadFile->getRealPath();
@@ -1070,7 +1070,7 @@ class Index extends Component
     {
         abort_unless(auth()->user()->can('asset.manage'), 403);
         $this->validate([
-            'requestUploadFile' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:15360'],
+            'requestUploadFile' => ['required', 'file', 'extensions:xlsx,xls,xlsm,csv', 'max:51200'],
         ]);
 
         $path = $this->requestUploadFile->getRealPath();

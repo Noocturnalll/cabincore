@@ -526,7 +526,16 @@
             </div>
 
             {{-- Import All Sheets Excel --}}
-            <div class="mod-card mod-card-accent-blue" style="padding:1.5rem;">
+            <div
+                class="mod-card mod-card-accent-blue"
+                style="padding:1.5rem;"
+                x-data="{ uploading: false, progress: 0, uploadError: '' }"
+                x-on:livewire-upload-start="uploading = true; progress = 0; uploadError = ''"
+                x-on:livewire-upload-finish="uploading = false; progress = 100"
+                x-on:livewire-upload-cancel="uploading = false; progress = 0"
+                x-on:livewire-upload-progress="progress = $event.detail.progress"
+                x-on:livewire-upload-error="uploading = false; uploadError = 'Gagal mengunggah file ke server. Periksa batas upload PHP dan Nginx server minimal 64M lalu jalankan php artisan config:clear.'"
+            >
                 <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.35rem;">
                     <div style="width:2rem;height:2rem;border-radius:.5rem;background:rgba(59,130,246,0.12);display:flex;align-items:center;justify-content:center;color:#60a5fa;">
                         <svg xmlns="http://www.w3.org/2000/svg" style="width:1.2rem;height:1.2rem;" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" /></svg>
@@ -545,8 +554,11 @@
                         <div class="cbm-upload-title" style="font-size:.85rem;">{{ $file ? $file->getClientOriginalName() : 'Klik untuk pilih workbook Excel DJA' }}</div>
                         <div class="cbm-upload-sub" style="font-size:.75rem;">atau drag &amp; drop ke sini &middot; maks. 50 MB</div>
                         <div class="cbm-upload-badge" style="margin-top:.4rem;"><span>.xlsx</span><span>.xlsm</span><span>.xls</span><span>.csv</span></div>
-                        <div wire:loading wire:target="file" style="margin-top:.5rem;font-size:.78rem;color:var(--cbm-text-muted);">Mengunggah file...</div>
+                        <div x-show="uploading" style="margin-top:.5rem;font-size:.78rem;font-weight:700;color:var(--cbm-blue,#3b82f6);display:none;">
+                            Mengunggah file ke server: <span x-text="progress + '%'"></span>
+                        </div>
                     </div>
+                    <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.78rem;font-weight:700;margin-top:.45rem;display:none;"></div>
                     @error('file') <span class="mod-field-error">{{ $message }}</span> @enderror
                     <div style="display:flex;gap:.5rem;margin-top:.85rem;flex-wrap:wrap;">
                         <button type="submit" class="mod-btn-primary" style="flex:1 1 180px;justify-content:center;padding:.6rem 1rem;" wire:loading.attr="disabled" wire:target="file, import" @disabled(! $file)>

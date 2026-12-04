@@ -50,7 +50,7 @@ class Index extends Component
     {
         $this->guard();
         $this->validate([
-            'file' => ['required', 'file', 'mimes:xlsx,xls,xlsm,csv', 'max:12288'],
+            'file' => ['required', 'file', 'extensions:xlsx,xls,xlsm,csv', 'max:51200'],
             'reportDate' => ['required', 'date'],
         ], [], ['file' => 'file laporan', 'reportDate' => 'tanggal laporan']);
 

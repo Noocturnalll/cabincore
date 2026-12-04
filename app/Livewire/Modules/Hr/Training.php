@@ -2077,10 +2077,10 @@ class Training extends Component
         abort_unless(auth()->user()?->can('hr.manage'), 403);
 
         $this->validate([
-            'importFile' => 'required|file|mimes:xlsx,xls,bin|max:51200',
+            'importFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ], [
             'importFile.required' => 'Please select a training Excel workbook first.',
-            'importFile.mimes' => 'File must be an Excel workbook (.xlsx or .xls).',
+            'importFile.extensions' => 'File must be an Excel workbook xlsx, xls, xlsm, or csv.',
             'importFile.max' => 'Maximum file size is 50MB.',
         ]);
 

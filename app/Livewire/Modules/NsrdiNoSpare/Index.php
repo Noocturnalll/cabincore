@@ -31,7 +31,7 @@ class Index extends Component
     public function importNsrdi()
     {
         $this->validate([
-            'file' => 'required|mimes:xlsx,xls,csv|max:10240',
+            'file' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ]);
 
         try {

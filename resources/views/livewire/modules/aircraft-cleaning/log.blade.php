@@ -58,14 +58,17 @@
                 </thead>
                 <tbody>
                     @forelse($cleanings as $cln)
-                        @php $isWoDoc = strtoupper((string) $cln->doc_type) === 'WO'; @endphp
+                        @php
+                            $normalizedDocType = \App\Support\DocTypeNormalizer::normalize($cln->doc_type);
+                            $isWoDoc = $normalizedDocType === 'WO';
+                        @endphp
                         <tr wire:key="cln-{{ $cln->id }}">
                             <td><div class="mod-aircraft-name">{{ $cln->aircraft_registration }}</div></td>
                             <td style="white-space:nowrap;">
                                 @if($isWoDoc)
                                     <span style="display:inline-block;padding:.15rem .45rem;border-radius:.25rem;font-size:.72rem;font-weight:700;background:rgba(56,189,248,.16);color:#38bdf8;border:1px solid rgba(56,189,248,.3);">WO</span>
                                 @else
-                                    {{ $cln->doc_type ?: '-' }}
+                                    {{ $normalizedDocType ?: '-' }}
                                 @endif
                             </td>
                             <td style="white-space:nowrap;font-family:monospace;{{ $isWoDoc && $cln->ref_no ? 'font-weight:700;color:#fbbf24;' : '' }}">{{ $cln->ref_no ?: '-' }}</td>

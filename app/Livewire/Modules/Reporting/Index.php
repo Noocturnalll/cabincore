@@ -20,6 +20,7 @@ use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Painting\PaintingReportImporter;
 use App\Services\Reporting\ReportingStationStatusService;
 use App\Support\ChunkUploadResolver;
+use App\Support\DocTypeNormalizer;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -310,7 +311,7 @@ class Index extends Component
             'cml' => CmlLog::create([
                 'date' => $date,
                 'aircraft_registration' => $reg,
-                'doc_type' => strtoupper($this->cmlDocType),
+                'doc_type' => DocTypeNormalizer::normalize($this->cmlDocType) ?? strtoupper($this->cmlDocType),
                 'no_doc' => $doc,
                 'kind' => strtoupper($this->cmlDocType) === 'DBI' ? 'DBI' : 'CML',
                 'station' => $sta,
@@ -416,7 +417,7 @@ class Index extends Component
             'ac_status' => trim($this->paintingAcStatus) !== '' ? strtoupper(trim($this->paintingAcStatus)) : null,
             'shift' => trim($this->paintingShift) !== '' ? strtoupper(trim($this->paintingShift)) : null,
             'task_type' => trim($this->paintingTaskType) !== '' ? strtoupper(trim($this->paintingTaskType)) : 'UNSCHEDULE',
-            'doc_type' => trim($this->paintingDocType) !== '' ? strtoupper(trim($this->paintingDocType)) : 'CML',
+            'doc_type' => DocTypeNormalizer::normalize($this->paintingDocType) ?? 'CML',
             'work_group' => 'PAINTING',
             'man_hour' => $this->paintingManHour,
             'man_power' => $effectiveMp,
@@ -481,6 +482,7 @@ class Index extends Component
 
         $acType = trim($this->aiecAircraftType) !== '' ? strtoupper(trim($this->aiecAircraftType)) : ($ac?->fleet ?? $ac?->tipe);
         $operator = trim($this->aiecOperator) !== '' ? trim($this->aiecOperator) : ($aoc ?? $ac?->maskapai);
+        [$aiecDocType, $aiecRefNo] = DocTypeNormalizer::normalizePair(null, $this->aiecRefNo, $this->aiecCleaningType);
 
         AircraftCleaning::create([
             'date' => $this->reportDate,
@@ -492,7 +494,8 @@ class Index extends Component
             'type' => $this->aiecCleaningType,
             'task_type' => strtoupper($this->aiecCleaningType),
             'ac_status' => trim($this->aiecAcStatus) !== '' ? strtoupper(trim($this->aiecAcStatus)) : null,
-            'ref_no' => trim($this->aiecRefNo) !== '' ? strtoupper(trim($this->aiecRefNo)) : null,
+            'doc_type' => $aiecDocType,
+            'ref_no' => $aiecRefNo !== null ? strtoupper($aiecRefNo) : null,
             'status' => $this->aiecStatus,
             'man_power' => $this->aiecManPower,
             'man_hour' => $this->aiecManHour,

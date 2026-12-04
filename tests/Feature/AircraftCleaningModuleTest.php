@@ -177,7 +177,7 @@ class AircraftCleaningModuleTest extends TestCase
         $sheet->fromArray(['DAILY REPORT AIEC 2026'], null, 'A1');
         $sheet->fromArray($headers, null, 'A2');
         $sheet->fromArray(['2026-10-14', 'BATIK AIR', 'A320', 'PK-DCI', 'RON', 'CGK', 'MALAM', 'SCHEDULE', 'WO', 'CLOSED', 2327343.0, 'DCI', '22:00', '23:30', 250409], null, 'A3');
-        $sheet->fromArray(['2026-10-14', 'BATIK AIR', 'A320', 'PK-DCE', 'RON', 'CGK', 'PAGI', 'SCHEDULE', 'W/O', 'CLOSED', 2325418.0, 'DCE', '08:00', '09:30', 250409], null, 'A4');
+        $sheet->fromArray(['2026-10-14', 'BATIK AIR', 'A320', 'PK-DCE', 'RON', 'CGK', 'PAGI', 'SCHEDULE', 'w.o.', 'CLOSED', 2325418.0, 'DCE', '08:00', '09:30', 250409], null, 'A4');
         $sheet->fromArray(['2026-10-14', 'LION AIR', 'B737', 'PK-GEN', 'RON', 'UPG', 'SIANG', 'UNSCHEDULE', 'N/A', 'CLOSED', 'JT-748', 'GENERAL', '12:00', '13:00', 250409], null, 'A5');
 
         $tmpFile = tempnam(sys_get_temp_dir(), 'aiec_wo_').'.xlsx';

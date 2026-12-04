@@ -6,6 +6,7 @@ use App\Exports\Helpers\PivotBuilder;
 use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
 use App\Models\AircraftCleaning;
+use App\Support\DocTypeNormalizer;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\Exportable;
@@ -167,7 +168,7 @@ class AircraftCleaningExport implements Export, FromCollection, WithHeadings, Wi
                 'station' => $row->station ?: '-',
                 'shift' => $row->shift ?: 'Pagi',
                 'task_type' => $row->task_type ?: '-',
-                'doc_type' => $row->doc_type ?: '-',
+                'doc_type' => DocTypeNormalizer::normalize($row->doc_type) ?: '-',
                 'status' => $row->status ?: 'Open',
                 'ref_no' => $row->ref_no ?: '-',
                 'cleaning_type' => $row->type ?: 'General',

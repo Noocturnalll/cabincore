@@ -395,7 +395,8 @@
                                     'Malam' => 'color:#6366f1;',
                                     default => 'color:inherit;'
                                 };
-                                $isWoDoc = strtoupper((string) $log->doc_type) === 'WO';
+                                $normalizedDocType = \App\Support\DocTypeNormalizer::normalize($log->doc_type);
+                                $isWoDoc = $normalizedDocType === 'WO';
                                 $fallbackMps = array_values(array_filter(array_map('trim', explode(',', (string) ($log->mp_ids ?? '')))));
                             @endphp
                             <tr wire:key="aiec-log-{{ $log->id }}">
@@ -421,7 +422,7 @@
                                     @if($isWoDoc)
                                         <span style="display:inline-block;padding:.15rem .45rem;border-radius:.25rem;font-size:.72rem;font-weight:700;background:rgba(56,189,248,.16);color:#38bdf8;border:1px solid rgba(56,189,248,.3);">WO</span>
                                     @else
-                                        {{ $log->doc_type ?: '-' }}
+                                        {{ $normalizedDocType ?: '-' }}
                                     @endif
                                 </td>
                                 <td style="white-space:nowrap;">

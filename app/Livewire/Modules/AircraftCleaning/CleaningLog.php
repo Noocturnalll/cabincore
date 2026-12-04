@@ -8,6 +8,7 @@ use App\Models\AircraftCleaning;
 use App\Models\Airport;
 use App\Notifications\SystemNotification;
 use App\Support\DashboardScope;
+use App\Support\DocTypeNormalizer;
 use Carbon\Carbon;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
@@ -205,8 +206,7 @@ abstract class CleaningLog extends Component
             return;
         }
 
-        $cleanDocType = strtoupper(trim((string) $this->doc_type));
-        $cleanRefNo = trim((string) $this->ref_no);
+        [$cleanDocType, $cleanRefNo] = DocTypeNormalizer::normalizePair($this->doc_type, $this->ref_no, $this->type());
 
         $record->fill([
             'aircraft_registration' => $this->aircraft_registration,
@@ -214,8 +214,8 @@ abstract class CleaningLog extends Component
             'date' => $this->date,
             'shift' => $this->shift,
             'status' => $this->type() === 'Transit' ? 'Closed' : $this->status,
-            'doc_type' => $cleanDocType !== '' ? $cleanDocType : null,
-            'ref_no' => $cleanRefNo !== '' ? $cleanRefNo : null,
+            'doc_type' => $cleanDocType,
+            'ref_no' => $cleanRefNo,
             'remarks' => $this->remarks ?: null,
             'operator' => $this->operator ?: null,
             'start_at' => $start,

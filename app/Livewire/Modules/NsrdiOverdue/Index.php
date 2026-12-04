@@ -52,6 +52,10 @@ class Index extends Component
 
     public $filterMonthDue = '';
 
+    public $filterAcStatus = '';
+
+    public $filterArea = '';
+
     public $filterStatusFinal = '';
 
     public bool $showPivotMatrix = true;
@@ -122,8 +126,24 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatingFilterAcStatus()
+    {
+        $this->resetPage();
+    }
+
+    public function updatingFilterArea()
+    {
+        $this->resetPage();
+    }
+
     public function updatingFilterStatusFinal()
     {
+        $this->resetPage();
+    }
+
+    public function resetFilters(): void
+    {
+        $this->reset(['search', 'filterOperator', 'filterMonthDue', 'filterAcStatus', 'filterArea', 'filterStatusFinal']);
         $this->resetPage();
     }
 
@@ -435,6 +455,29 @@ class Index extends Component
             ->pluck('status_final')
             ->values();
 
+        $availableAcStatuses = collect(['OPERATE', 'MAINT'])
+            ->merge(
+                NsrdiOverdue::whereNotNull('ac_status')
+                    ->where('ac_status', '!=', '')
+                    ->distinct()
+                    ->orderBy('ac_status')
+                    ->pluck('ac_status')
+                    ->map(fn ($v) => strtoupper(trim((string) $v)))
+            )
+            ->filter()
+            ->unique()
+            ->values();
+
+        $availableAreas = NsrdiOverdue::whereNotNull('area')
+            ->where('area', '!=', '')
+            ->distinct()
+            ->orderBy('area')
+            ->pluck('area')
+            ->map(fn ($v) => trim((string) $v))
+            ->filter()
+            ->unique()
+            ->values();
+
         // ── Sheet1 Pivot Calculation: Active Open Overdue distribution (SQL Aggregated) ──
         $pivotMonthCols = ['10. OCT', '11. NOV', '12. DEC', 'X1. JAN'];
         foreach ($availableMonthDues as $md) {
@@ -539,6 +582,19 @@ class Index extends Component
             $query->where('month_due', $this->filterMonthDue);
         }
 
+        if ($this->filterAcStatus) {
+            $acStatusFilter = strtoupper(trim((string) $this->filterAcStatus));
+            if ($acStatusFilter === 'MAINT') {
+                $query->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) LIKE ?", ['%MAINT%']);
+            } elseif ($acStatusFilter !== '') {
+                $query->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) = ?", [$acStatusFilter]);
+            }
+        }
+
+        if ($this->filterArea) {
+            $query->whereRaw("UPPER(TRIM(COALESCE(area, ''))) = ?", [strtoupper(trim((string) $this->filterArea))]);
+        }
+
         if ($this->filterStatusFinal) {
             $query->where('status_final', $this->filterStatusFinal);
         }
@@ -551,6 +607,8 @@ class Index extends Component
                     ->orWhere('operator', 'like', '%'.$this->search.'%')
                     ->orWhere('mddr', 'like', '%'.$this->search.'%')
                     ->orWhere('part_number', 'like', '%'.$this->search.'%')
+                    ->orWhere('ac_status', 'like', '%'.$this->search.'%')
+                    ->orWhere('area', 'like', '%'.$this->search.'%')
                     ->orWhere('status_final', 'like', '%'.$this->search.'%');
             });
         }
@@ -587,6 +645,8 @@ class Index extends Component
             'overduePassCount' => $overduePassCount,
             'operators' => $operators,
             'availableMonthDues' => $availableMonthDues,
+            'availableAcStatuses' => $availableAcStatuses,
+            'availableAreas' => $availableAreas,
             'availableStatusFinals' => $availableStatusFinals,
             'monthMatrix' => $monthMatrix,
             'monthColTotals' => $monthColTotals,

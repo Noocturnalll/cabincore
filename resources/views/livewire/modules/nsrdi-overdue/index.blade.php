@@ -252,13 +252,24 @@
                     </select>
                 </div>
 
-                {{-- Status Final Filter --}}
+                {{-- Status A/C Filter --}}
                 <div style="display:flex; align-items:center; gap:0.35rem;">
-                    <span style="font-size:0.78rem; font-weight:600; color:var(--cbm-text-muted);">Status Final:</span>
-                    <select wire:model.live="filterStatusFinal" style="padding:0.4rem 0.65rem; border:1px solid var(--cbm-border); border-radius:6px; background:var(--cbm-card-bg); color:var(--cbm-text-main); font-size:0.82rem; cursor:pointer;">
-                        <option value="">All Final Status</option>
-                        @foreach($availableStatusFinals as $sf)
-                            <option value="{{ $sf }}">{{ $sf }}</option>
+                    <span style="font-size:0.78rem; font-weight:600; color:var(--cbm-text-muted);">Status A/C:</span>
+                    <select wire:model.live="filterAcStatus" style="padding:0.4rem 0.65rem; border:1px solid var(--cbm-border); border-radius:6px; background:var(--cbm-card-bg); color:var(--cbm-text-main); font-size:0.82rem; cursor:pointer;">
+                        <option value="">All Status A/C</option>
+                        @foreach($availableAcStatuses as $acSta)
+                            <option value="{{ $acSta }}">{{ $acSta }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                {{-- Area Filter --}}
+                <div style="display:flex; align-items:center; gap:0.35rem;">
+                    <span style="font-size:0.78rem; font-weight:600; color:var(--cbm-text-muted);">Area:</span>
+                    <select wire:model.live="filterArea" style="padding:0.4rem 0.65rem; border:1px solid var(--cbm-border); border-radius:6px; background:var(--cbm-card-bg); color:var(--cbm-text-main); font-size:0.82rem; cursor:pointer;">
+                        <option value="">All Areas</option>
+                        @foreach($availableAreas as $areaOpt)
+                            <option value="{{ $areaOpt }}">{{ $areaOpt }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -272,8 +283,8 @@
                     </select>
                 </div>
 
-                @if($search || $filterOperator || $filterMonthDue || $filterStatusFinal)
-                    <button wire:click="$set('search', ''); $set('filterOperator', ''); $set('filterMonthDue', ''); $set('filterStatusFinal', '')" class="mod-btn-outline" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; color:#ef4444; border-color:rgba(239,68,68,0.3);">
+                @if($search || $filterOperator || $filterMonthDue || $filterAcStatus || $filterArea || $filterStatusFinal)
+                    <button type="button" wire:click="resetFilters" class="mod-btn-outline" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; color:#ef4444; border-color:rgba(239,68,68,0.3);">
                         Reset Filter
                     </button>
                 @endif
@@ -283,7 +294,7 @@
             </div>
         </div>
         
-        <div class="mod-table-wrap" wire:loading.class="nsrdi-table-loading" wire:target="setTab, search, filterOperator, filterMonthDue, filterStatusFinal, sortBy, filterByPivot, gotoPage, nextPage, previousPage">
+        <div class="mod-table-wrap" wire:loading.class="nsrdi-table-loading" wire:target="setTab, search, filterOperator, filterMonthDue, filterAcStatus, filterArea, filterStatusFinal, resetFilters, sortBy, filterByPivot, gotoPage, nextPage, previousPage">
             <table class="mod-table" style="white-space: nowrap;">
                 <thead>
                     <tr>

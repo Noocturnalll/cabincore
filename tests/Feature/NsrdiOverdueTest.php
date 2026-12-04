@@ -194,4 +194,53 @@ class NsrdiOverdueTest extends TestCase
         $this->assertSame('Closed', $overdue->fresh()->status);
         $this->assertNotNull($overdue->fresh()->closed_at);
     }
+
+    public function test_filters_by_ac_status_and_area_and_resets_cleanly(): void
+    {
+        $user = $this->adminUser();
+        $this->actingAs($user);
+
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-OPR',
+            'ac_status' => 'OPERATE',
+            'nsrdi_number' => 'DEF-OPR-1',
+            'status' => 'Open',
+            'area' => 'CBM',
+            'due_date' => now()->addDays(2),
+        ]);
+
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-MNT',
+            'ac_status' => 'MAINTENANCE',
+            'nsrdi_number' => 'DEF-MNT-2',
+            'status' => 'Open',
+            'area' => 'PAINTING',
+            'due_date' => now()->addDays(3),
+        ]);
+
+        $component = Livewire::test(NsrdiOverdueIndex::class)
+            ->assertSee('Status A/C:')
+            ->assertSee('OPERATE')
+            ->assertSee('MAINT')
+            ->assertSee('Area:')
+            ->assertDontSee('Status Final:')
+            ->set('filterAcStatus', 'MAINT')
+            ->assertSee('DEF-MNT-2')
+            ->assertDontSee('DEF-OPR-1')
+            ->set('filterAcStatus', 'OPERATE')
+            ->assertSee('DEF-OPR-1')
+            ->assertDontSee('DEF-MNT-2')
+            ->set('filterAcStatus', '')
+            ->set('filterArea', 'CBM')
+            ->assertSee('DEF-OPR-1')
+            ->assertDontSee('DEF-MNT-2')
+            ->call('resetFilters')
+            ->assertSee('DEF-OPR-1')
+            ->assertSee('DEF-MNT-2');
+
+        $this->assertSame('', $component->get('filterAcStatus'));
+        $this->assertSame('', $component->get('filterArea'));
+    }
 }

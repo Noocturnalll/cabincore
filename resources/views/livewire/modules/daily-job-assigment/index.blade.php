@@ -7,6 +7,10 @@
             <div class="mod-subtitle">Monitoring dan sinkronisasi penugasan kerja harian.</div>
         </div>
         <div class="mod-actions" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+            <button type="button" wire:click="matchDailyReport" wire:loading.attr="disabled" wire:target="matchDailyReport" class="mod-btn-outline" style="border-color:rgba(59,130,246,.45);color:var(--cbm-blue,#3b82f6);display:inline-flex;align-items:center;gap:.4rem;">
+                <span wire:loading.remove wire:target="matchDailyReport">Match Daily Report</span>
+                <span wire:loading wire:target="matchDailyReport"><span class="cbm-spinner"></span> Mencocokkan...</span>
+            </button>
             <button type="button" wire:click="collectAndPushR01" wire:loading.attr="disabled" wire:target="collectAndPushR01" class="mod-btn-primary" style="background:#0d9488;border-color:#14b8a6;display:inline-flex;align-items:center;gap:.45rem;box-shadow:0 3px 10px rgba(13,148,136,.25);">
                 <span wire:loading.remove wire:target="collectAndPushR01" style="display:inline-flex;align-items:center;gap:.4rem;">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z" clip-rule="evenodd"/></svg>
@@ -521,33 +525,39 @@
                 ])
             </div>
 
-            {{-- Import Excel (Secondary / Fallback) --}}
+            {{-- Import All Sheets Excel --}}
             <div class="mod-card mod-card-accent-blue" style="padding:1.5rem;">
                 <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.35rem;">
                     <div style="width:2rem;height:2rem;border-radius:.5rem;background:rgba(59,130,246,0.12);display:flex;align-items:center;justify-content:center;color:#60a5fa;">
                         <svg xmlns="http://www.w3.org/2000/svg" style="width:1.2rem;height:1.2rem;" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" /></svg>
                     </div>
-                    <h3 style="font-size:1.05rem;font-weight:800;color:var(--cbm-text);">Import from Excel</h3>
+                    <h3 style="font-size:1.05rem;font-weight:800;color:var(--cbm-text);">Import All Sheets Excel DJA</h3>
                 </div>
                 <p style="font-size:.8125rem;color:var(--cbm-text-muted);margin-bottom:1rem;line-height:1.5;">
-                    Gunakan jika Google Sheets belum tersedia. Header kolom: <code>date, aircraft_registration, task_id, description, station</code>.
+                    Baca semua sheet DJA seperti <code>List AC</code>, <code>DJA</code>, <code>DJA DMI</code>, dan <code>DJA NSRD</code> secara langsung tanpa sync Google Sheets, lalu mencocokkan nomor dokumen dengan Daily Report untuk memisahkan Planned dan Unplanned.
                 </p>
                 <form wire:submit="import">
                     <div class="cbm-upload-zone" style="padding:1.5rem 1rem;">
-                        <input type="file" wire:model="file" accept=".xlsx,.xls,.csv">
+                        <input type="file" wire:model="file" accept=".xlsx,.xls,.xlsm,.csv">
                         <div class="cbm-upload-icon" style="width:2.5rem;height:2.5rem;margin-bottom:.5rem;">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:1.25rem;height:1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
                         </div>
-                        <div class="cbm-upload-title" style="font-size:.85rem;">{{ $file ? $file->getClientOriginalName() : 'Klik untuk pilih file Excel' }}</div>
-                        <div class="cbm-upload-sub" style="font-size:.75rem;">atau drag &amp; drop ke sini (maks. 10 MB)</div>
-                        <div class="cbm-upload-badge" style="margin-top:.4rem;"><span>.xlsx</span><span>.xls</span><span>.csv</span></div>
+                        <div class="cbm-upload-title" style="font-size:.85rem;">{{ $file ? $file->getClientOriginalName() : 'Klik untuk pilih workbook Excel DJA' }}</div>
+                        <div class="cbm-upload-sub" style="font-size:.75rem;">atau drag &amp; drop ke sini &middot; maks. 50 MB</div>
+                        <div class="cbm-upload-badge" style="margin-top:.4rem;"><span>.xlsx</span><span>.xlsm</span><span>.xls</span><span>.csv</span></div>
                         <div wire:loading wire:target="file" style="margin-top:.5rem;font-size:.78rem;color:var(--cbm-text-muted);">Mengunggah file...</div>
                     </div>
                     @error('file') <span class="mod-field-error">{{ $message }}</span> @enderror
-                    <button type="submit" class="mod-btn-primary" style="width:100%;justify-content:center;margin-top:.85rem;padding:.6rem 1rem;" wire:loading.attr="disabled" wire:target="file, import" @disabled(! $file)>
-                        <span wire:loading.remove wire:target="import">Import File Excel</span>
-                        <span wire:loading wire:target="import"><span class="cbm-spinner"></span> Mengimport...</span>
-                    </button>
+                    <div style="display:flex;gap:.5rem;margin-top:.85rem;flex-wrap:wrap;">
+                        <button type="submit" class="mod-btn-primary" style="flex:1 1 180px;justify-content:center;padding:.6rem 1rem;" wire:loading.attr="disabled" wire:target="file, import" @disabled(! $file)>
+                            <span wire:loading.remove wire:target="import">Import All Sheets Excel</span>
+                            <span wire:loading wire:target="import"><span class="cbm-spinner"></span> Memproses Workbook...</span>
+                        </button>
+                        <button type="button" wire:click="matchDailyReport" class="mod-btn-outline" style="flex:1 1 160px;justify-content:center;padding:.6rem 1rem;" wire:loading.attr="disabled" wire:target="matchDailyReport">
+                            <span wire:loading.remove wire:target="matchDailyReport">Match Daily Report</span>
+                            <span wire:loading wire:target="matchDailyReport"><span class="cbm-spinner"></span> Mencocokkan...</span>
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>

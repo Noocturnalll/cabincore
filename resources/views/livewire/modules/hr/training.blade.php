@@ -94,6 +94,12 @@
         accent="blue"
         eyebrow="Development & Training"
     >
+        @if($canManage)
+            <button type="button" wire:click="syncInitialTrainings" wire:loading.attr="disabled" wire:target="syncInitialTrainings" class="wf-btn">
+                <span wire:loading.remove wire:target="syncInitialTrainings">Sync Data Training</span>
+                <span wire:loading wire:target="syncInitialTrainings">Menarik Data...</span>
+            </button>
+        @endif
         @if($canManage || $canApprove || $canRequest)
             <button type="button" wire:click="openCreateSessionModal" class="wf-btn">
                 + Buka Kuota Batch

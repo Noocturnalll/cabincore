@@ -243,7 +243,7 @@ class Employees extends Component
     {
         abort_unless(auth()->user()?->can('hr.view'), 403);
 
-        if (! app()->runningUnitTests() && Employee::withTrashed()->count() === 0) {
+        if (! app()->runningUnitTests() && Employee::withTrashed()->count() < 50) {
             try {
                 app(\Database\Seeders\InitialEmployeesSeeder::class)->run();
             } catch (\Throwable) {
@@ -1921,11 +1921,20 @@ class Employees extends Component
         $after = Employee::count();
         $added = max(0, $after - $before);
 
+        $beforeTrainings = EmployeeTraining::count();
+        if ($beforeTrainings === 0) {
+            app(\Database\Seeders\InitialTrainingsSeeder::class)->run();
+        }
+        $addedTrainings = max(0, EmployeeTraining::count() - $beforeTrainings);
+
         $this->resetPage();
 
         $msg = $added > 0
-            ? "Berhasil menarik {$added} data karyawan baru. Total karyawan aktif terdaftar: {$after}."
+            ? "Berhasil menarik {$added} data karyawan baru. Total karyawan terdaftar: {$after}."
             : "Data karyawan sudah sinkron. Total karyawan terdaftar: {$after}.";
+        if ($addedTrainings > 0) {
+            $msg .= " Turut menarik {$addedTrainings} data training.";
+        }
 
         $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
     }

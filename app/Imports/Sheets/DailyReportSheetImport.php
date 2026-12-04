@@ -29,6 +29,10 @@ class DailyReportSheetImport implements OnEachRow
         'date', 'refresh_date', 'report_date', 'reported_date', 'due_date', 'plan_date', 'close_date', 'deploy_date', 'input_date', 'tanggal',
     ];
 
+    private const TIME_COLUMNS = [
+        'start_perform', 'finish_perform', 'start_time', 'finish_time', 'start', 'finish',
+    ];
+
     private const STRING_ID_COLUMNS = [
         'wo', 'wo_number', 'wo_no', 'no_doc', 'nodoc', 'doc_no', 'doc_number', 'dmi_no', 'dmi_number',
         'nsrdi', 'nsrdi_no', 'nsrdi_number', 'dbi_no', 'task_id', 'mddr', 'defect',
@@ -181,6 +185,10 @@ class DailyReportSheetImport implements OnEachRow
             return $this->parseDate($value, $key);
         }
 
+        if (in_array($key, self::TIME_COLUMNS, true)) {
+            return $this->parseTime($value);
+        }
+
         if (in_array($key, self::STRING_ID_COLUMNS, true)) {
             return trim((string) $value);
         }
@@ -192,6 +200,45 @@ class DailyReportSheetImport implements OnEachRow
         }
 
         return $value;
+    }
+
+    private function parseTime(mixed $value): ?string
+    {
+        if ($value instanceof \DateTimeInterface) {
+            return Carbon::instance($value)->format('H:i');
+        }
+
+        if (is_numeric($value)) {
+            $num = (float) $value;
+            if ($num >= 0 && $num < 1) {
+                $mins = (int) round($num * 1440) % 1440;
+
+                return sprintf('%02d:%02d', intdiv($mins, 60), $mins % 60);
+            }
+
+            if ($num >= 25000 && $num < 70000 && fmod($num, 1) > 0) {
+                $mins = (int) round(fmod($num, 1) * 1440) % 1440;
+
+                return sprintf('%02d:%02d', intdiv($mins, 60), $mins % 60);
+            }
+
+            return null;
+        }
+
+        $text = trim((string) $value);
+        if ($text === '' || $text === '-' || $text === '---') {
+            return null;
+        }
+
+        if (preg_match('/^(\d{1,2})[:.](\d{2})(?::\d{2})?$/', $text, $m)) {
+            $hours = (int) $m[1];
+            $minutes = (int) $m[2];
+            if ($hours >= 0 && $hours <= 23 && $minutes >= 0 && $minutes <= 59) {
+                return sprintf('%02d:%02d', $hours, $minutes);
+            }
+        }
+
+        return $text;
     }
 
     private function parseDate(mixed $value, string $key): ?string

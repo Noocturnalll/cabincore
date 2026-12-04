@@ -12,8 +12,38 @@ class EmployeeSqlExporter
 {
     private const DATASET_PATH = 'seeders/data/initial_employees.json.gz';
 
+    private const TRAININGS_DATASET_PATH = 'seeders/data/initial_trainings.json.gz';
+
+    private const ASSETS_DATASET_PATH = 'seeders/data/initial_assets.json.gz';
+
     /** @var array<int, string> */
     private const REGISTRY_MODULES = ['pas', 'assess_internal', 'assess_external'];
+
+    /** @var array<string, mixed>|null */
+    private ?array $cachedTrainingsDataset = null;
+
+    /** @var array<string, mixed>|null */
+    private ?array $cachedAssetsDataset = null;
+
+    public function buildAssetsMysqlDump(): string
+    {
+        $lines = [
+            '-- CBM Complete Assets & General Requests Export for MySQL',
+            '-- Generated at: '.now()->toDateTimeString(),
+            '',
+            'SET NAMES utf8mb4;',
+            'SET FOREIGN_KEY_CHECKS = 0;',
+            '',
+        ];
+
+        $this->appendAssets($lines);
+        $this->appendAssetRequests($lines);
+
+        $lines[] = 'SET FOREIGN_KEY_CHECKS = 1;';
+        $lines[] = '';
+
+        return implode("\n", $lines);
+    }
 
     public function buildMysqlDump(): string
     {
@@ -113,6 +143,8 @@ class EmployeeSqlExporter
         $this->appendTrainingCourses($lines);
         $this->appendEmployeeTrainings($lines);
         $this->appendEmployeeTrainingHistories($lines);
+        $this->appendAssets($lines);
+        $this->appendAssetRequests($lines);
 
         $lines[] = 'SET FOREIGN_KEY_CHECKS = 1;';
         $lines[] = '';
@@ -125,11 +157,15 @@ class EmployeeSqlExporter
      */
     private function appendTrainingCourses(array &$lines): void
     {
-        if (! Schema::hasTable('training_courses')) {
-            return;
+        $courses = Schema::hasTable('training_courses')
+            ? DB::table('training_courses')->orderBy('id')->get()
+            : collect();
+
+        if ($courses->isEmpty()) {
+            $fallback = $this->trainingsDataset()['courses'] ?? [];
+            $courses = collect(array_map(static fn (array $c): object => (object) $c, $fallback));
         }
 
-        $courses = DB::table('training_courses')->orderBy('id')->get();
         if ($courses->isEmpty()) {
             return;
         }
@@ -169,58 +205,72 @@ class EmployeeSqlExporter
      */
     private function appendEmployeeTrainings(array &$lines): void
     {
-        if (! Schema::hasTable('employee_trainings')) {
-            return;
-        }
-
-        if (! DB::table('employee_trainings')->exists()) {
-            return;
+        $hasLive = Schema::hasTable('employee_trainings') && DB::table('employee_trainings')->exists();
+        $fallbackRows = [];
+        if (! $hasLive) {
+            $dataset = $this->trainingsDataset();
+            $colsList = $dataset['training_cols'] ?? [];
+            $colCount = count($colsList);
+            foreach ($dataset['trainings'] ?? [] as $tuple) {
+                if (is_array($tuple) && count($tuple) === $colCount) {
+                    $fallbackRows[] = (object) array_combine($colsList, $tuple);
+                }
+            }
+            if ($fallbackRows === []) {
+                return;
+            }
         }
 
         $lines[] = '-- 6. Employee Trainings';
         $cols = '`employee_id`, `employee_nik`, `employee_name`, `station`, `job_title`, `company`, `category`, `course_name`, `training_course_id`, `course_date`, `last_recurrent_date`, `expiry_date`, `target_next_date`, `status`, `schedule_status`, `phase`, `completion_count`, `certificate_file`, `raw_value`, `notes`, `created_at`, `updated_at`';
 
-        DB::table('employee_trainings')
-            ->orderBy('id')
-            ->chunk(200, function ($chunk) use (&$lines, $cols): void {
-                $tuples = [];
-                foreach ($chunk as $row) {
-                    $nik = $this->cleanText($row->employee_nik ?? null);
-                    $courseName = $this->cleanText($row->course_name ?? null);
-                    if ($nik === null || $courseName === null) {
-                        continue;
-                    }
-
-                    $tuples[] = '('.implode(', ', [
-                        'NULL',
-                        $this->quote($nik),
-                        $this->quote($this->cleanText($row->employee_name ?? null) ?? $nik),
-                        $this->quote($this->cleanText($row->station ?? null, true)),
-                        $this->quote($this->cleanText($row->job_title ?? null)),
-                        $this->quote($this->cleanText($row->company ?? null)),
-                        $this->quote($this->cleanText($row->category ?? null) ?? 'Mandatory'),
-                        $this->quote($courseName),
-                        'NULL',
-                        $this->quote($this->formatDate($row->course_date ?? null)),
-                        $this->quote($this->formatDate($row->last_recurrent_date ?? null)),
-                        $this->quote($this->formatDate($row->expiry_date ?? null)),
-                        $this->quote($this->formatDate($row->target_next_date ?? null)),
-                        $this->quote($this->cleanText($row->status ?? null) ?? 'valid'),
-                        $this->quote($this->cleanText($row->schedule_status ?? null)),
-                        $this->quote($this->cleanText($row->phase ?? null) ?? 'Initial'),
-                        $this->intOrNull($row->completion_count ?? 0) ?? '0',
-                        $this->quote($this->cleanText($row->certificate_file ?? null)),
-                        $this->quote($this->cleanText($row->raw_value ?? null)),
-                        $this->quote($this->cleanText($row->notes ?? null)),
-                        'NOW()',
-                        'NOW()',
-                    ]).')';
+        $emitChunk = function (iterable $chunk) use (&$lines, $cols): void {
+            $tuples = [];
+            foreach ($chunk as $row) {
+                $nik = $this->cleanText($row->employee_nik ?? null);
+                $courseName = $this->cleanText($row->course_name ?? null);
+                if ($nik === null || $courseName === null) {
+                    continue;
                 }
 
-                if ($tuples !== []) {
-                    $lines[] = "INSERT IGNORE INTO `employee_trainings` ({$cols}) VALUES\n".implode(",\n", $tuples).';';
-                }
-            });
+                $tuples[] = '('.implode(', ', [
+                    'NULL',
+                    $this->quote($nik),
+                    $this->quote($this->cleanText($row->employee_name ?? null) ?? $nik),
+                    $this->quote($this->cleanText($row->station ?? null, true)),
+                    $this->quote($this->cleanText($row->job_title ?? null)),
+                    $this->quote($this->cleanText($row->company ?? null)),
+                    $this->quote($this->cleanText($row->category ?? null) ?? 'Mandatory'),
+                    $this->quote($courseName),
+                    'NULL',
+                    $this->quote($this->formatDate($row->course_date ?? null)),
+                    $this->quote($this->formatDate($row->last_recurrent_date ?? null)),
+                    $this->quote($this->formatDate($row->expiry_date ?? null)),
+                    $this->quote($this->formatDate($row->target_next_date ?? null)),
+                    $this->quote($this->cleanText($row->status ?? null) ?? 'valid'),
+                    $this->quote($this->cleanText($row->schedule_status ?? null)),
+                    $this->quote($this->cleanText($row->phase ?? null) ?? 'Initial'),
+                    $this->intOrNull($row->completion_count ?? 0) ?? '0',
+                    $this->quote($this->cleanText($row->certificate_file ?? null)),
+                    $this->quote($this->cleanText($row->raw_value ?? null)),
+                    $this->quote($this->cleanText($row->notes ?? null)),
+                    'NOW()',
+                    'NOW()',
+                ]).')';
+            }
+
+            if ($tuples !== []) {
+                $lines[] = "INSERT IGNORE INTO `employee_trainings` ({$cols}) VALUES\n".implode(",\n", $tuples).';';
+            }
+        };
+
+        if ($hasLive) {
+            DB::table('employee_trainings')->orderBy('id')->chunk(200, $emitChunk);
+        } else {
+            foreach (array_chunk($fallbackRows, 200) as $chunk) {
+                $emitChunk($chunk);
+            }
+        }
 
         $lines[] = 'UPDATE `employee_trainings` `et` INNER JOIN `employees` `e` ON UPPER(TRIM(`e`.`nik`)) = UPPER(TRIM(`et`.`employee_nik`)) SET `et`.`employee_id` = `e`.`id` WHERE `et`.`employee_id` IS NULL;';
         $lines[] = 'UPDATE `employee_trainings` `et` INNER JOIN `training_courses` `tc` ON `tc`.`name` = `et`.`course_name` SET `et`.`training_course_id` = `tc`.`id` WHERE `et`.`training_course_id` IS NULL;';
@@ -232,62 +282,235 @@ class EmployeeSqlExporter
      */
     private function appendEmployeeTrainingHistories(array &$lines): void
     {
-        if (! Schema::hasTable('employee_training_histories')) {
-            return;
-        }
-
-        if (! DB::table('employee_training_histories')->exists()) {
-            return;
+        $hasLive = Schema::hasTable('employee_training_histories') && DB::table('employee_training_histories')->exists();
+        $fallbackRows = [];
+        if (! $hasLive) {
+            $dataset = $this->trainingsDataset();
+            $colsList = $dataset['history_cols'] ?? [];
+            $colCount = count($colsList);
+            foreach ($dataset['histories'] ?? [] as $tuple) {
+                if (is_array($tuple) && count($tuple) === $colCount) {
+                    $fallbackRows[] = (object) array_combine($colsList, $tuple);
+                }
+            }
+            if ($fallbackRows === []) {
+                return;
+            }
         }
 
         $lines[] = '-- 7. Employee Training Histories';
         $cols = '`employee_training_id`, `employee_id`, `employee_nik`, `training_course_id`, `training_session_id`, `roster_schedule_request_id`, `company`, `course_name`, `phase`, `sequence_no`, `completed_at`, `expiry_date`, `provider`, `certificate_no`, `notes`, `created_by`, `created_at`, `updated_at`';
 
-        DB::table('employee_training_histories')
-            ->orderBy('id')
-            ->chunk(250, function ($chunk) use (&$lines, $cols): void {
-                foreach ($chunk as $row) {
-                    $nik = $this->cleanText($row->employee_nik ?? null);
-                    $courseName = $this->cleanText($row->course_name ?? null);
-                    if ($nik === null || $courseName === null) {
-                        continue;
-                    }
-
-                    $completedAt = $this->formatDate($row->completed_at ?? null);
-                    $seqNo = (int) ($row->sequence_no ?? 1);
-                    $quotedNik = $this->quote($nik);
-                    $quotedCourse = $this->quote($courseName);
-                    $completedMatch = $this->quote($completedAt ?? '');
-
-                    $selectVals = implode(', ', [
-                        'NULL',
-                        'NULL',
-                        $quotedNik,
-                        'NULL',
-                        'NULL',
-                        'NULL',
-                        $this->quote($this->cleanText($row->company ?? null)),
-                        $quotedCourse,
-                        $this->quote($this->cleanText($row->phase ?? null) ?? 'Initial'),
-                        (string) $seqNo,
-                        $this->quote($completedAt),
-                        $this->quote($this->formatDate($row->expiry_date ?? null)),
-                        $this->quote($this->cleanText($row->provider ?? null)),
-                        $this->quote($this->cleanText($row->certificate_no ?? null)),
-                        $this->quote($this->cleanText($row->notes ?? null)),
-                        'NULL',
-                        'NOW()',
-                        'NOW()',
-                    ]);
-
-                    $lines[] = "INSERT INTO `employee_training_histories` ({$cols}) SELECT {$selectVals} FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `employee_training_histories` WHERE `employee_nik` = {$quotedNik} AND `course_name` = {$quotedCourse} AND `sequence_no` = {$seqNo} AND COALESCE(`completed_at`, '') = {$completedMatch});";
+        $emitChunk = function (iterable $chunk) use (&$lines, $cols): void {
+            foreach ($chunk as $row) {
+                $nik = $this->cleanText($row->employee_nik ?? null);
+                $courseName = $this->cleanText($row->course_name ?? null);
+                if ($nik === null || $courseName === null) {
+                    continue;
                 }
-            });
+
+                $completedAt = $this->formatDate($row->completed_at ?? null);
+                $seqNo = (int) ($row->sequence_no ?? 1);
+                $quotedNik = $this->quote($nik);
+                $quotedCourse = $this->quote($courseName);
+                $completedMatch = $this->quote($completedAt ?? '');
+
+                $selectVals = implode(', ', [
+                    'NULL',
+                    'NULL',
+                    $quotedNik,
+                    'NULL',
+                    'NULL',
+                    'NULL',
+                    $this->quote($this->cleanText($row->company ?? null)),
+                    $quotedCourse,
+                    $this->quote($this->cleanText($row->phase ?? null) ?? 'Initial'),
+                    (string) $seqNo,
+                    $this->quote($completedAt),
+                    $this->quote($this->formatDate($row->expiry_date ?? null)),
+                    $this->quote($this->cleanText($row->provider ?? null)),
+                    $this->quote($this->cleanText($row->certificate_no ?? null)),
+                    $this->quote($this->cleanText($row->notes ?? null)),
+                    'NULL',
+                    'NOW()',
+                    'NOW()',
+                ]);
+
+                $lines[] = "INSERT INTO `employee_training_histories` ({$cols}) SELECT {$selectVals} FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `employee_training_histories` WHERE `employee_nik` = {$quotedNik} AND `course_name` = {$quotedCourse} AND `sequence_no` = {$seqNo} AND COALESCE(`completed_at`, '') = {$completedMatch});";
+            }
+        };
+
+        if ($hasLive) {
+            DB::table('employee_training_histories')->orderBy('id')->chunk(250, $emitChunk);
+        } else {
+            foreach (array_chunk($fallbackRows, 250) as $chunk) {
+                $emitChunk($chunk);
+            }
+        }
 
         $lines[] = 'UPDATE `employee_training_histories` `eth` INNER JOIN `employees` `e` ON UPPER(TRIM(`e`.`nik`)) = UPPER(TRIM(`eth`.`employee_nik`)) SET `eth`.`employee_id` = `e`.`id` WHERE `eth`.`employee_id` IS NULL;';
         $lines[] = 'UPDATE `employee_training_histories` `eth` INNER JOIN `training_courses` `tc` ON `tc`.`name` = `eth`.`course_name` SET `eth`.`training_course_id` = `tc`.`id` WHERE `eth`.`training_course_id` IS NULL;';
         $lines[] = 'UPDATE `employee_training_histories` `eth` INNER JOIN `employee_trainings` `et` ON UPPER(TRIM(`et`.`employee_nik`)) = UPPER(TRIM(`eth`.`employee_nik`)) AND `et`.`course_name` = `eth`.`course_name` SET `eth`.`employee_training_id` = `et`.`id` WHERE `eth`.`employee_training_id` IS NULL;';
         $lines[] = '';
+    }
+
+    /**
+     * @param  array<int, string>  $lines
+     */
+    private function appendAssets(array &$lines): void
+    {
+        $assets = Schema::hasTable('assets')
+            ? DB::table('assets')->whereNull('deleted_at')->orderBy('id')->get()
+            : collect();
+
+        if ($assets->isEmpty()) {
+            $fallback = $this->assetsDataset()['assets'] ?? [];
+            $assets = collect(array_map(static fn (array $a): object => (object) $a, $fallback));
+        }
+
+        if ($assets->isEmpty()) {
+            return;
+        }
+
+        $lines[] = '-- 8. Assets Inventory';
+        $cols = '`code`, `barcode`, `name`, `type`, `brand`, `color`, `year`, `user_type`, `pic_name`, `pic_id_number`, `room_name`, `room_code`, `category`, `item_state`, `condition`, `station`, `qty_total`, `unit`, `serial_no`, `acquired_at`, `notes`, `created_at`, `updated_at`';
+
+        foreach ($assets as $row) {
+            $code = $this->cleanText($row->code ?? null);
+            if ($code === null) {
+                continue;
+            }
+
+            $values = [
+                $this->quote($code),
+                $this->quote($this->cleanText($row->barcode ?? null) ?? $code),
+                $this->quote($this->cleanText($row->name ?? null) ?? 'ASSET LAINNYA'),
+                $this->quote($this->cleanText($row->type ?? null)),
+                $this->quote($this->cleanText($row->brand ?? null)),
+                $this->quote($this->cleanText($row->color ?? null)),
+                $this->quote($this->cleanText($row->year ?? null)),
+                $this->quote($this->cleanText($row->user_type ?? null) ?? 'PERSONAL'),
+                $this->quote($this->cleanText($row->pic_name ?? null)),
+                $this->quote($this->cleanText($row->pic_id_number ?? null)),
+                $this->quote($this->cleanText($row->room_name ?? null)),
+                $this->quote($this->cleanText($row->room_code ?? null)),
+                $this->quote($this->cleanText($row->category ?? null) ?? 'IT'),
+                $this->quote($this->cleanText($row->item_state ?? null) ?? 'NEW'),
+                $this->quote($this->cleanText($row->condition ?? null) ?? 'GOOD'),
+                $this->quote($this->cleanText($row->station ?? null, true) ?? 'CGK'),
+                $this->intOrNull($row->qty_total ?? 1) ?? '1',
+                $this->quote($this->cleanText($row->unit ?? null) ?? 'unit'),
+                $this->quote($this->cleanText($row->serial_no ?? null)),
+                $this->quote($this->formatDate($row->acquired_at ?? null)),
+                $this->quote($this->cleanText($row->notes ?? null)),
+                'NOW()',
+                'NOW()',
+            ];
+
+            $lines[] = "INSERT IGNORE INTO `assets` ({$cols}) VALUES (".implode(', ', $values).');';
+        }
+        $lines[] = '';
+    }
+
+    /**
+     * @param  array<int, string>  $lines
+     */
+    private function appendAssetRequests(array &$lines): void
+    {
+        $requests = Schema::hasTable('asset_requests')
+            ? DB::table('asset_requests')->whereNull('deleted_at')->orderBy('id')->get()
+            : collect();
+
+        if ($requests->isEmpty()) {
+            $fallback = $this->assetsDataset()['requests'] ?? [];
+            $requests = collect(array_map(static fn (array $r): object => (object) $r, $fallback));
+        }
+
+        if ($requests->isEmpty()) {
+            return;
+        }
+
+        $lines[] = '-- 9. Asset Requests';
+        $cols = '`request_no`, `request_date`, `requester_name`, `requester_id_number`, `title`, `item_type`, `category`, `brand`, `color`, `year`, `room_name`, `room_code`, `user_type`, `status`, `remarks`, `created_at`, `updated_at`';
+
+        foreach ($requests as $row) {
+            $reqNo = $this->cleanText($row->request_no ?? null);
+            $title = $this->cleanText($row->title ?? null);
+            if ($reqNo === null && $title === null) {
+                continue;
+            }
+
+            $quotedReqNo = $this->quote($reqNo ?? '');
+            $quotedTitle = $this->quote($title ?? '');
+            $reqDateTime = $this->cleanText($row->request_date ?? null);
+            if ($reqDateTime !== null && strlen($reqDateTime) === 10) {
+                $reqDateTime .= ' 00:00:00';
+            }
+
+            $selectVals = implode(', ', [
+                $this->quote($reqNo),
+                $this->quote($reqDateTime),
+                $this->quote($this->cleanText($row->requester_name ?? null)),
+                $this->quote($this->cleanText($row->requester_id_number ?? null)),
+                $this->quote($title ?? ($reqNo ?? 'Asset Request')),
+                $this->quote($this->cleanText($row->item_type ?? null)),
+                $this->quote($this->cleanText($row->category ?? null) ?? 'GENERAL'),
+                $this->quote($this->cleanText($row->brand ?? null)),
+                $this->quote($this->cleanText($row->color ?? null)),
+                $this->quote($this->cleanText($row->year ?? null)),
+                $this->quote($this->cleanText($row->room_name ?? null)),
+                $this->quote($this->cleanText($row->room_code ?? null)),
+                $this->quote($this->cleanText($row->user_type ?? null) ?? 'PUBLIC'),
+                $this->quote($this->cleanText($row->status ?? null) ?? 'PROSES PENGAJUAN'),
+                $this->quote($this->cleanText($row->remarks ?? null)),
+                'NOW()',
+                'NOW()',
+            ]);
+
+            $lines[] = "INSERT INTO `asset_requests` ({$cols}) SELECT {$selectVals} FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `asset_requests` WHERE `request_no` = {$quotedReqNo} AND `title` = {$quotedTitle});";
+        }
+        $lines[] = '';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function trainingsDataset(): array
+    {
+        if ($this->cachedTrainingsDataset === null) {
+            $this->cachedTrainingsDataset = $this->loadGzipDataset(self::TRAININGS_DATASET_PATH);
+        }
+
+        return $this->cachedTrainingsDataset;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function assetsDataset(): array
+    {
+        if ($this->cachedAssetsDataset === null) {
+            $this->cachedAssetsDataset = $this->loadGzipDataset(self::ASSETS_DATASET_PATH);
+        }
+
+        return $this->cachedAssetsDataset;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function loadGzipDataset(string $relativePath): array
+    {
+        $path = database_path($relativePath);
+        if (! is_file($path)) {
+            return [];
+        }
+
+        $compressed = file_get_contents($path);
+        $raw = $compressed !== false ? gzdecode($compressed) : false;
+        $dataset = is_string($raw) ? json_decode($raw, true) : null;
+
+        return is_array($dataset) ? $dataset : [];
     }
 
     /**

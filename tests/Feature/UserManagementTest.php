@@ -247,4 +247,19 @@ class UserManagementTest extends TestCase
         $this->actingAs($user->fresh())->get('/profile')->assertRedirect(route('login'));
         $this->assertGuest();
     }
+
+    public function test_supervisor_dropdown_does_not_double_escape_middot(): void
+    {
+        $admin = $this->userWithRole(RoleHelper::SUPER_ADMIN);
+        $this->userWithRole(RoleHelper::PIC_AIC, [
+            'nik' => '998877',
+            'name' => 'Jaka Suripto',
+            'korhub' => RoleHelper::KORHUB_1,
+        ]);
+
+        Livewire::actingAs($admin)->test(Index::class)
+            ->call('create')
+            ->assertSee('Jaka Suripto · 998877 · '.RoleHelper::PIC_AIC.' · '.RoleHelper::KORHUB_1, false)
+            ->assertDontSee('&amp;middot;', false);
+    }
 }

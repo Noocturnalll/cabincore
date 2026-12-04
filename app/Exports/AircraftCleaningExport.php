@@ -152,45 +152,64 @@ class AircraftCleaningExport implements Export, FromCollection, WithHeadings, Wi
 
         return $query->orderBy('date', 'desc')->get()->map(function ($row) use (&$rowNumber) {
             $rowNumber++;
+            $fallbackIds = array_values(array_filter(array_map('trim', explode(',', (string) ($row->mp_ids ?? '')))));
 
-            return [
-                'no' => $rowNumber,
-                'registration' => $row->aircraft_registration,
-                'aircraft_type' => $row->aircraft_type ?: '-',
+            $mapped = [
                 'date' => $row->date ? (is_string($row->date) ? $row->date : $row->date->format('Y-m-d')) : null,
-                'station' => $row->station ?: 'N/A',
-                'shift' => $row->shift ?: 'Pagi',
-                'operator' => $row->operator ?: 'Lion Group',
-                'type' => $row->type ?: 'General',
+                'operator' => $row->operator ?: '-',
+                'aircraft_type' => $row->aircraft_type ?: '-',
+                'registration' => $row->aircraft_registration,
                 'ac_status' => $row->ac_status ?: '-',
+                'station' => $row->station ?: '-',
+                'shift' => $row->shift ?: 'Pagi',
                 'task_type' => $row->task_type ?: '-',
-                'ref_no' => $row->ref_no ?: '-',
-                'man_power' => $row->man_power ?? 0,
-                'man_hour' => $row->man_hour ? round($row->man_hour, 2) : 0,
+                'doc_type' => $row->doc_type ?: 'AIEC',
                 'status' => $row->status ?: 'Open',
-                'remarks' => $row->remarks,
+                'ref_no' => $row->ref_no ?: '-',
+                'cleaning_type' => $row->type ?: 'General',
+                'start_perform' => $row->start_at ? \Carbon\Carbon::parse($row->start_at)->format('H:i') : '-',
+                'finish_perform' => $row->end_at ? \Carbon\Carbon::parse($row->end_at)->format('H:i') : '-',
             ];
+
+            for ($i = 1; $i <= 15; $i++) {
+                $colName = 'mp_'.$i;
+                $mapped[$colName] = $row->{$colName} ?: ($fallbackIds[$i - 1] ?? '-');
+            }
+
+            $mapped['man_power'] = $row->man_power ?? 0;
+            $mapped['individual_mhrs'] = $row->individual_mhrs !== null ? round((float) $row->individual_mhrs, 2) : 0;
+            $mapped['man_hour'] = $row->man_hour !== null ? round((float) $row->man_hour, 2) : 0;
+
+            return $mapped;
         });
     }
 
     public function headings(): array
     {
+        $mpHeaders = [];
+        for ($i = 1; $i <= 15; $i++) {
+            $mpHeaders[] = 'MP '.$i;
+        }
+
         return [
-            'NO',
-            'AIRCRAFT REGISTRATION',
-            'AIRCRAFT TYPE',
             'DATE',
-            'STATION',
-            'SHIFT',
             'OPERATOR',
-            'TYPE',
+            'A/C TYPE',
+            'A/C REG',
             'A/C STATUS',
+            'STA',
+            'SHIFT',
             'TASK TYPE',
-            'REF NO',
-            'TOTAL MP',
-            'ACTUAL MHRS',
+            'DOC TYPE',
             'STATUS',
-            'REMARKS',
+            'NO. DOC',
+            'CLEANING TYPE',
+            'START PERFORM',
+            'FINISH PERFORM',
+            ...$mpHeaders,
+            'TOTAL MP',
+            'INDIVIDUAL MHRS',
+            'ACTUAL MHRS',
         ];
     }
 }

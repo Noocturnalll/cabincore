@@ -963,10 +963,15 @@ class History extends Component
                 }
             }
 
+            $startFmt = $this->formatTimeValue($c->start_perform);
+            $finishFmt = $this->formatTimeValue($c->finish_perform);
+
             $items->push([
                 'date' => $dateYmd,
                 'date_display' => $c->date ? Carbon::parse($c->date)->format('d M Y') : '-',
-                'time_meta' => ($c->start_perform && $c->finish_perform) ? ($c->start_perform.' - '.$c->finish_perform) : ($c->shift ?: 'Daily'),
+                'time_meta' => ($startFmt && $finishFmt)
+                    ? ($startFmt.' - '.$finishFmt)
+                    : ($startFmt ?: ($finishFmt ?: ($c->shift ?: 'Daily'))),
                 'source_type' => $isInsp ? 'inspection' : 'daily',
                 'source_label' => $isInsp ? 'Inspection' : 'Daily Report',
                 'module' => $mod,
@@ -1384,7 +1389,7 @@ class History extends Component
                 $items->push([
                     'date' => $dateYmd,
                     'date_display' => $tc->created_at ? $tc->created_at->format('d M Y') : '-',
-                    'time_meta' => $tc->time ?: 'Transit',
+                    'time_meta' => $this->formatTimeValue($tc->time) ?: 'Transit',
                     'source_type' => 'daily',
                     'source_label' => 'Daily Report',
                     'module' => 'TRANSIT',
@@ -2689,5 +2694,42 @@ class History extends Component
             ],
             'records' => $filtered,
         ];
+    }
+
+    private function formatTimeValue(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim((string) $value);
+        if ($trimmed === '' || $trimmed === '-') {
+            return null;
+        }
+
+        if (is_numeric($trimmed)) {
+            $num = (float) $trimmed;
+            if ($num >= 0 && $num < 1) {
+                $mins = (int) round($num * 1440) % 1440;
+
+                return sprintf('%02d:%02d', intdiv($mins, 60), $mins % 60);
+            }
+
+            if ($num >= 25000 && $num < 70000 && fmod($num, 1) > 0) {
+                $mins = (int) round(fmod($num, 1) * 1440) % 1440;
+
+                return sprintf('%02d:%02d', intdiv($mins, 60), $mins % 60);
+            }
+        }
+
+        if (preg_match('/^(\d{1,2})[:.](\d{2})(?::\d{2})?$/', $trimmed, $m)) {
+            $hours = (int) $m[1];
+            $minutes = (int) $m[2];
+            if ($hours >= 0 && $hours <= 23 && $minutes >= 0 && $minutes <= 59) {
+                return sprintf('%02d:%02d', $hours, $minutes);
+            }
+        }
+
+        return $trimmed;
     }
 }

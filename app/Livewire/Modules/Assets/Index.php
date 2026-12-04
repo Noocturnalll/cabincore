@@ -13,6 +13,7 @@ use App\Models\AssetRequest;
 use App\Models\Division;
 use App\Models\Employee;
 use App\Services\Asset\QrCodeService;
+use App\Services\Hr\EmployeeSqlExporter;
 use App\Services\Master\MasterSettings;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
@@ -23,6 +24,7 @@ use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 #[Layout('components.layouts.app')]
 class Index extends Component
@@ -240,6 +242,52 @@ class Index extends Component
     public function mount(): void
     {
         abort_unless(auth()->user()?->can('asset.view'), 403);
+
+        if (! app()->runningUnitTests() && Asset::withTrashed()->count() === 0) {
+            try {
+                app(\Database\Seeders\InitialAssetsSeeder::class)->run();
+            } catch (\Throwable) {
+                // Keep page available if auto-seeding encounters a transient issue.
+            }
+        }
+    }
+
+    public function syncInitialAssets(): void
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+
+        $beforeAssets = Asset::count();
+        $beforeRequests = AssetRequest::count();
+        app(\Database\Seeders\InitialAssetsSeeder::class)->run();
+        $afterAssets = Asset::count();
+        $afterRequests = AssetRequest::count();
+
+        $addedAssets = max(0, $afterAssets - $beforeAssets);
+        $addedRequests = max(0, $afterRequests - $beforeRequests);
+
+        $this->resetPage('assets_page');
+        $this->resetPage('requests_page');
+
+        $msg = $addedAssets > 0 || $addedRequests > 0
+            ? "Berhasil menarik {$addedAssets} aset dan {$addedRequests} pengajuan aset. Total inventaris: {$afterAssets}."
+            : "Data aset sudah sinkron. Total inventaris: {$afterAssets} dan pengajuan: {$afterRequests}.";
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+        session()->flash('success', $msg);
+    }
+
+    public function exportSql(EmployeeSqlExporter $exporter): StreamedResponse
+    {
+        abort_unless(auth()->user()->can('asset.manage'), 403);
+
+        $sql = $exporter->buildAssetsMysqlDump();
+        $filename = 'assets_data_mysql_'.now()->format('Y-m-d').'.sql';
+
+        return response()->streamDownload(function () use ($sql): void {
+            echo $sql;
+        }, $filename, [
+            'Content-Type' => 'application/sql; charset=UTF-8',
+        ]);
     }
 
     public function updatingSearch(): void

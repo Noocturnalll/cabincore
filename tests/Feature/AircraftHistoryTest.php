@@ -580,4 +580,29 @@ class AircraftHistoryTest extends TestCase
             ->assertViewHas('availableTypes', fn ($types): bool => $types->all() === ['ATR72'])
             ->assertSee('PK-W01');
     }
+
+    public function test_excel_fractional_times_render_as_hh_mm_below_date_in_ac_history(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->createManagerUser();
+
+        CmlLog::create([
+            'date' => '2026-10-14',
+            'aircraft_registration' => 'PK-WGO',
+            'station' => 'CGK',
+            'doc_type' => 'CML',
+            'kind' => 'CML',
+            'no_doc' => 'CML-TIME-01',
+            'description' => 'CHECK CABIN LIGHTS',
+            'status' => 'Closed',
+            'start_perform' => '0.042824074074074',
+            'finish_perform' => '0.0625',
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-WGO')
+            ->assertSee('01:02 - 01:30')
+            ->assertDontSee('0.0428');
+    }
 }

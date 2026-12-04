@@ -34,7 +34,7 @@ class AircraftCleaningModuleTest extends TestCase
             ->get(route('modules.cleaning.daily-report'))
             ->assertOk()
             ->assertSee('AIEC Report &amp; Capacity Hub', false)
-            ->assertSee('Log Aktivitas Pembersihan')
+            ->assertSee('Daily Report')
             ->assertSee('Kapasitas &amp; Kapabilitas Station (DCIE)', false)
             ->assertSee('Pivot &amp; Matrix', false)
             ->assertSee('Monitoring Overdue Batik OD (9M-)', false);
@@ -88,5 +88,65 @@ class AircraftCleaningModuleTest extends TestCase
         $overdue = StationCapabilityService::getBatikOdOverdueMonitoring();
         $this->assertNotEmpty($overdue);
         $this->assertTrue(collect($overdue)->pluck('reg')->contains('9M-LRP') || collect($overdue)->pluck('reg')->contains('9M-LDJ'));
+    }
+
+    public function test_aiec_importer_reads_full_32_column_headers_and_renders_daily_report(): void
+    {
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('AIEC');
+
+        $mpHeaders = [];
+        for ($i = 1; $i <= 15; $i++) {
+            $mpHeaders[] = 'MP '.$i;
+        }
+
+        $headers = [
+            'DATE', 'OPERATOR', 'A/C TYPE', 'A/C REG', 'A/C STATUS', 'STA', 'SHIFT',
+            'TASK TYPE', 'DOC TYPE', 'STATUS', 'NO. DOC', 'CLEANING TYPE',
+            'START PERFORM', 'FINISH PERFORM', ...$mpHeaders,
+            'TOTAL MP', 'INDIVIDUAL MHRS', 'ACTUAL MHRS',
+        ];
+
+        $row = [
+            '2026-10-14', 'BATIK AIR', 'A320', 'PK-BKF', 'RON', 'CGK', 'MALAM',
+            'CLEANING', 'AIEC', 'CLOSE', 'AIEC-2026-999', 'DCI',
+            '22:00', '23:30',
+            '231001', '231002', '231003', '231004', '231005',
+            '231006', '231007', '231008', '231009', '231010',
+            '231011', '231012', '231013', '231014', '231015',
+            15, 1.50, 22.50,
+        ];
+
+        $sheet->fromArray($headers, null, 'A1');
+        $sheet->fromArray($row, null, 'A2');
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'aiec_test_').'.xlsx';
+        (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet))->save($tmpFile);
+
+        try {
+            $stats = app(\App\Services\Aiec\AiecReportImporter::class)->import($tmpFile, false, 'xlsx');
+            $this->assertSame(1, $stats['saved']);
+        } finally {
+            @unlink($tmpFile);
+        }
+
+        $saved = AircraftCleaning::where('ref_no', 'AIEC-2026-999')->first();
+        $this->assertNotNull($saved);
+        $this->assertSame('AIEC', $saved->doc_type);
+        $this->assertSame('DCI', $saved->type);
+        $this->assertSame(15, (int) $saved->man_power);
+        $this->assertEquals(1.5, (float) $saved->individual_mhrs);
+        $this->assertEquals(22.5, (float) $saved->man_hour);
+        $this->assertSame('231001', $saved->mp_1);
+        $this->assertSame('231015', $saved->mp_15);
+
+        $this->actingAs($this->admin)
+            ->get(route('modules.cleaning.daily-report', ['mainTab' => 'logs']))
+            ->assertOk()
+            ->assertSee('AIEC-2026-999')
+            ->assertSee('231015')
+            ->assertSee('INDIVIDUAL MHRS')
+            ->assertSee('ACTUAL MHRS');
     }
 }

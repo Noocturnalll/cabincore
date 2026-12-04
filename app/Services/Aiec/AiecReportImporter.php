@@ -208,19 +208,26 @@ class AiecReportImporter
             if ($slug === '') {
                 continue;
             }
-            if (preg_match('/^mp_?\d+$/', $slug)) {
-                $mp[] = $i;
+            if (preg_match('/^mp_?(\d+)$/', $slug, $m)) {
+                $mp[(int) $m[1]] = $i;
             } else {
                 $ix[$slug] ??= $i;
             }
         }
+        ksort($mp);
 
         $colDate = $this->firstCol($ix, ['date', 'tanggal', 'plan_date', 'report_date']);
         $colReg = $this->firstCol($ix, ['a_c_reg', 'ac_reg', 'reg_a_c', 'reg_ac', 'aircraft_registration', 'registration', 'reg']);
         $colAction = $this->firstCol($ix, [
+            'cleaning_type', 'cleaning', 'jenis_cleaning', 'tipe_cleaning', 'cleaning_category',
             'action_taken_reason', 'action_taken_type', 'action_taken', 'activity',
             'work_performed', 'description', 'remarks', 'type', 'jenis', 'task',
         ]);
+        $hasExplicitCleaningCol = isset($ix['cleaning_type'])
+            || isset($ix['cleaning'])
+            || isset($ix['jenis_cleaning'])
+            || isset($ix['tipe_cleaning'])
+            || isset($ix['cleaning_category']);
         $colDocType = $this->firstCol($ix, ['doc_type', 'doctype']);
         $colTaskType = $this->firstCol($ix, ['task_type', 'tipe_task']);
         if ($colDate === null || $colReg === null || ($colAction === null && $colDocType === null && $colTaskType === null)) {
@@ -237,14 +244,15 @@ class AiecReportImporter
         $colStart = $this->firstCol($ix, ['start_perform', 'start', 'mulai']);
         $colFinish = $this->firstCol($ix, ['finish_perform', 'finish', 'selesai']);
         $colTotalMp = $this->firstCol($ix, ['actual_mp', 'total_mp', 'total', 'man_power', 'mp']);
-        $colActualMhrs = $this->firstCol($ix, ['actual_mh', 'actual_mhrs', 'mh', 'man_hour', 'man_hours', 'mhrs', 'individual_mhrs']);
+        $colIndividualMhrs = $this->firstCol($ix, ['individual_mhrs', 'individual_mh', 'ind_mhrs', 'ind_mh', 'mhrs_individual']);
+        $colActualMhrs = $this->firstCol($ix, ['actual_mhrs', 'actual_mh', 'total_mhrs', 'total_mh', 'man_hours', 'man_hour', 'mh', 'mhrs']);
         $colMpIds = $this->firstCol($ix, ['mp_ids', 'mp_id', 'id_mp', 'crew']);
 
         $neededCols = array_values(array_unique(array_filter(array_merge([
             $colDate, $colReg, $colAction, $colDocType, $colTaskType, $colSta, $colShift,
             $colStatus, $colOperator, $colAcType, $colAcStatus, $colNoDoc, $colStart,
-            $colFinish, $colTotalMp, $colActualMhrs, $colMpIds,
-        ], $mp), static fn ($c): bool => $c !== null)));
+            $colFinish, $colTotalMp, $colIndividualMhrs, $colActualMhrs, $colMpIds,
+        ], array_values($mp)), static fn ($c): bool => $c !== null)));
 
         $out = [];
         for ($rowNum = $header['row'] + 1; $rowNum <= $last; $rowNum++) {
@@ -273,7 +281,7 @@ class AiecReportImporter
                 : '';
             $rawAcStatus = $colAcStatus !== null ? strtoupper(trim((string) ($row[$colAcStatus] ?? ''))) : '';
 
-            $type = $this->resolveCleaningType($action, $rawTaskType, $rawDocType, $rawAcStatus);
+            $type = $this->resolveCleaningType($action, $rawTaskType, $rawDocType, $rawAcStatus, $hasExplicitCleaningCol);
             if ($type === null) {
                 $skipLabel = $action ?: ($rawDocType ?: ($rawTaskType ?: 'kosong'));
                 $stats['skipped'][$skipLabel] = ($stats['skipped'][$skipLabel] ?? 0) + 1;
@@ -282,14 +290,18 @@ class AiecReportImporter
             }
 
             $ids = [];
-            foreach ($mp as $col) {
+            $mpSlots = array_fill(1, 15, null);
+            foreach ($mp as $mpIndex => $col) {
                 $v = $row[$col] ?? null;
                 if (is_float($v) && floor($v) === $v) {
                     $v = (int) $v;
                 }
                 $v = trim((string) $v);
-                if ($v !== '' && ! str_starts_with($v, '=') && ! str_starts_with($v, '#')) {
+                if ($v !== '' && ! str_starts_with($v, '=') && ! str_starts_with($v, '#') && $v !== '-') {
                     $ids[] = $v;
+                    if ($mpIndex >= 1 && $mpIndex <= 15 && $mpSlots[$mpIndex] === null) {
+                        $mpSlots[$mpIndex] = mb_substr($v, 0, 100);
+                    }
                 }
             }
 
@@ -297,6 +309,9 @@ class AiecReportImporter
                 $rawIds = trim((string) ($row[$colMpIds] ?? ''));
                 if ($rawIds !== '' && ! in_array(strtoupper($rawIds), ['N/A', 'NA', '-', 'NONE'], true)) {
                     $ids = CrewWriter::refs(preg_replace('/\s*[\/|]+\s*/', ', ', $rawIds));
+                    foreach (array_slice($ids, 0, 15) as $idx => $idVal) {
+                        $mpSlots[$idx + 1] = mb_substr($idVal, 0, 100);
+                    }
                 }
             }
 
@@ -313,18 +328,34 @@ class AiecReportImporter
 
             $people = count($ids) > 0 ? count($ids) : ($explicitMp ?? 0);
 
-            $explicitMh = $colActualMhrs !== null && is_numeric($row[$colActualMhrs] ?? null)
-                ? (float) $row[$colActualMhrs]
-                : null;
+            $explicitMh = $colActualMhrs !== null ? $this->parseHoursValue($row[$colActualMhrs] ?? null) : null;
             if ($explicitMh !== null && ($explicitMh < 0 || $explicitMh > 200)) {
                 $explicitMh = null;
             }
 
+            $explicitIndMh = $colIndividualMhrs !== null ? $this->parseHoursValue($row[$colIndividualMhrs] ?? null) : null;
+            if ($explicitIndMh !== null && ($explicitIndMh < 0 || $explicitIndMh > 200)) {
+                $explicitIndMh = null;
+            }
+
             $manHour = null;
-            if ($people > 0 && $start && $end) {
+            if ($explicitMh !== null && $explicitMh > 0) {
+                $manHour = round($explicitMh, 2);
+            } elseif ($people > 0 && $start && $end) {
                 $manHour = round($people * (strtotime($end) - strtotime($start)) / 3600, 2);
             } elseif ($explicitMh !== null) {
                 $manHour = round($explicitMh, 2);
+            }
+
+            $individualMhrs = null;
+            if ($explicitIndMh !== null && $explicitIndMh > 0) {
+                $individualMhrs = round($explicitIndMh, 2);
+            } elseif ($start && $end) {
+                $individualMhrs = round((strtotime($end) - strtotime($start)) / 3600, 2);
+            } elseif ($manHour !== null && $people > 0) {
+                $individualMhrs = round($manHour / $people, 2);
+            } elseif ($explicitIndMh !== null) {
+                $individualMhrs = round($explicitIndMh, 2);
             }
 
             $rawStatus = strtoupper(trim((string) ($colStatus !== null ? ($row[$colStatus] ?? 'CLOSED') : 'CLOSED')));
@@ -345,9 +376,9 @@ class AiecReportImporter
 
             $rawShift = $colShift !== null ? trim((string) ($row[$colShift] ?? '')) : '';
             $rawStation = $colSta !== null ? strtoupper(trim((string) ($row[$colSta] ?? ''))) : '';
-            $rawNoDoc = $colNoDoc !== null ? mb_substr(trim((string) ($row[$colNoDoc] ?? '')), 0, 40) : '';
+            $rawNoDoc = $colNoDoc !== null ? mb_substr(trim((string) ($row[$colNoDoc] ?? '')), 0, 100) : '';
 
-            $out[] = [
+            $record = [
                 'aircraft_registration' => $reg,
                 'date' => $date,
                 'station' => $rawStation !== '' ? $rawStation : null,
@@ -361,12 +392,19 @@ class AiecReportImporter
                 'end_at' => $end,
                 'man_power' => $people > 0 ? $people : null,
                 'man_hour' => $manHour,
-                'mp_ids' => $ids !== [] ? mb_substr(implode(', ', $ids), 0, 250) : null,
+                'individual_mhrs' => $individualMhrs,
+                'mp_ids' => $ids !== [] ? implode(', ', $ids) : null,
                 'ac_status' => $rawAcStatus !== '' ? $rawAcStatus : null,
                 'task_type' => $rawTaskType !== '' ? $rawTaskType : null,
+                'doc_type' => $rawDocType !== '' ? mb_substr($rawDocType, 0, 60) : null,
                 'ref_no' => $rawNoDoc !== '' ? $rawNoDoc : null,
                 'import_source' => self::SOURCE,
             ];
+            for ($slot = 1; $slot <= 15; $slot++) {
+                $record['mp_'.$slot] = $mpSlots[$slot];
+            }
+
+            $out[] = $record;
             $stats['from'] = $stats['from'] === null ? $date : min($stats['from'], $date);
             $stats['to'] = $stats['to'] === null ? $date : max($stats['to'], $date);
         }
@@ -412,8 +450,45 @@ class AiecReportImporter
         return $cell->getValue();
     }
 
-    private function resolveCleaningType(string $action, string $taskType = '', string $docType = '', string $acStatus = ''): ?string
+    private function parseHoursValue(mixed $raw): ?float
     {
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+
+        if (is_numeric($raw)) {
+            return (float) $raw;
+        }
+
+        if (! is_string($raw)) {
+            return null;
+        }
+
+        $clean = trim($raw);
+        if ($clean === '' || str_starts_with($clean, '=') || str_starts_with($clean, '#')) {
+            return null;
+        }
+
+        if (preg_match('/^(\d{1,3}):(\d{2})(?::(\d{2}))?$/', $clean, $m)) {
+            $hours = (int) $m[1];
+            $minutes = (int) $m[2];
+            $seconds = isset($m[3]) ? (int) $m[3] : 0;
+
+            return round($hours + ($minutes / 60) + ($seconds / 3600), 2);
+        }
+
+        $normalized = str_replace(',', '.', $clean);
+
+        return is_numeric($normalized) ? (float) $normalized : null;
+    }
+
+    private function resolveCleaningType(
+        string $action,
+        string $taskType = '',
+        string $docType = '',
+        string $acStatus = '',
+        bool $hasExplicitCleaningCol = false
+    ): ?string {
         if ($action !== '' && isset(self::TYPES[$action])) {
             return self::TYPES[$action];
         }
@@ -451,6 +526,10 @@ class AiecReportImporter
 
         if (in_array($docType, ['AIEC', 'CLEANING'], true) || in_array($taskType, ['CLEANING', 'AIEC'], true)) {
             return $acStatus === 'TRANSIT' ? 'Transit' : 'General';
+        }
+
+        if ($hasExplicitCleaningCol && $action !== '' && ! in_array($action, ['-', 'N/A', 'NA', 'NONE'], true)) {
+            return mb_substr(ucwords(strtolower($action)), 0, 60);
         }
 
         return null;

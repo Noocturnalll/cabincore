@@ -755,7 +755,7 @@
                 <div>
                     <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; AIEC Report</div>
                     <div style="font-size:.76rem;color:var(--cbm-text-muted);margin-top:.2rem;">
-                        Header Standar STA: <code>DATE</code>, <code>REG A/C</code>, <code>STA</code>, <code>DOC TYPE</code>, <code>STATUS</code>, <code>NO. DOC</code>, <code>ACTION TAKEN / REASON</code>, <code>MP 1&ndash;MP 5</code>, <code>ACTUAL MH</code>.
+                        Header AIEC: <code>DATE</code>, <code>OPERATOR</code>, <code>A/C TYPE</code>, <code>A/C REG</code>, <code>A/C STATUS</code>, <code>STA</code>, <code>SHIFT</code>, <code>TASK TYPE</code>, <code>DOC TYPE</code>, <code>STATUS</code>, <code>NO. DOC</code>, <code>CLEANING TYPE</code>, <code>START PERFORM</code>, <code>FINISH PERFORM</code>, <code>MP 1&ndash;MP 15</code>, <code>TOTAL MP</code>, <code>INDIVIDUAL MHRS</code>, <code>ACTUAL MHRS</code>.
                     </div>
                 </div>
                 <form wire:submit="importAiecExcel" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">

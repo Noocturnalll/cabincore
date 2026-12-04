@@ -58,7 +58,7 @@ class InitialUsersSeeder extends Seeder
 
     public function run(): void
     {
-        // roles, permissions, master airlines, fleet types, airports/stations, and baseline employees must exist first
+        // roles, permissions, master airlines, fleet types, airports/stations, and baseline employees/trainings/assets must exist first
         $this->call([
             RegistryPermissionSeeder::class,
             MasterDataSeeder::class,
@@ -66,6 +66,8 @@ class InitialUsersSeeder extends Seeder
             CbmStationSeeder::class,
             AircraftMasterSeeder::class,
             InitialEmployeesSeeder::class,
+            InitialTrainingsSeeder::class,
+            InitialAssetsSeeder::class,
         ]);
 
         $hash = Hash::make(UsersIndex::DEFAULT_PASSWORD);

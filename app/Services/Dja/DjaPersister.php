@@ -122,8 +122,9 @@ class DjaPersister
             $taskId = self::taskIdFor($mapped);
             $date = $mapped['date'] ?? $targetDate ?? self::activeDate();
 
-            // Look up existing DJA by task_id first to keep identity stable
-            $dja = DailyJobAssignment::where('task_id', $taskId)->latest()->first()
+            // Look up existing DJA by normalized task_id first to keep identity stable
+            $normalizedTaskId = strtoupper(trim($taskId));
+            $dja = DailyJobAssignment::whereRaw('UPPER(TRIM(task_id)) = ?', [$normalizedTaskId])->latest()->first()
                 ?? DailyJobAssignment::where('task_id', $taskId)->where('date', $date)->first();
 
             $wasNew = false;
@@ -164,34 +165,51 @@ class DjaPersister
             };
 
             $log = $logClass::where('dja_id', $dja->id)->first();
-            if (! $log && ! empty($taskId)) {
-                $log = $logClass::where($logNumberCol, $taskId)->first();
+            if (! $log && trim($taskId) !== '') {
+                $log = $logClass::whereRaw("UPPER(TRIM({$logNumberCol})) = ?", [strtoupper(trim($taskId))])->first();
                 if ($log) {
                     $log->dja_id = $dja->id;
                 }
             }
 
             if (! $log) {
-                $logClass::create(['dja_id' => $dja->id] + $attrs);
+                $createPayload = ['dja_id' => $dja->id] + $attrs;
+                if ($kind === 'nsrdi' && empty($createPayload['import_source'])) {
+                    $createPayload['import_source'] = 'dja';
+                }
+                $logClass::create($createPayload);
 
                 return ['task_id' => $taskId, 'result' => 'created'];
             }
 
+            $wasUnplanned = $log->wasChanged('dja_id') || $log->isDirty('dja_id');
+
             if (! $log->is_submitted) {
                 $log->fill(array_intersect_key($attrs, array_flip(self::PLANNER_OWNED[$kind])));
+                if (! empty($date)) {
+                    $log->{$dateKey} = $date;
+                }
+            } else {
+                // Preserve user-submitted Daily Report actuals while filling missing planner context
+                if (Schema::hasColumn($log->getTable(), 'plan_date') && empty($log->plan_date) && ! empty($date)) {
+                    $log->plan_date = $date;
+                }
+                if (Schema::hasColumn($log->getTable(), 'plan_station') && empty($log->plan_station) && ! empty($dja->station)) {
+                    $log->plan_station = $dja->station;
+                }
             }
 
-            // Always update operational date so re-syncing aligns with the sheet date
-            if (! empty($date)) {
-                $log->{$dateKey} = $date;
+            if ($kind === 'nsrdi' && empty($log->import_source)) {
+                $log->import_source = 'dja';
             }
-            if (! empty($attrs['refresh_date'])) {
+
+            if (! empty($attrs['refresh_date']) && empty($log->refresh_date)) {
                 $log->refresh_date = $attrs['refresh_date'];
             }
 
-            // Synchronize status from Google Sheets (always sync Closed, even if previously submitted)
+            // Synchronize status from planner sheet only when sheet reports Closed or log wasn't submitted yet
             if (! empty($attrs['status'])) {
-                if ($attrs['status'] === 'Closed') {
+                if ($attrs['status'] === 'Closed' && strtolower((string) $log->status) !== 'closed') {
                     $log->status = 'Closed';
                     if ($kind === 'nsrdi') {
                         if (! empty($attrs['close_date'])) {
@@ -200,19 +218,19 @@ class DjaPersister
                             $log->close_date = $date;
                         }
                     }
-                } elseif (! $log->is_submitted && $log->status !== 'Closed') {
+                } elseif (! $log->is_submitted && strtolower((string) $log->status) !== 'closed') {
                     $log->status = $attrs['status'];
                 }
             }
 
-            // Synchronize code_open and reason_open if present in GSS
-            if (! empty($attrs['code_open'])) {
+            // Synchronize code_open and reason_open if present
+            if (! empty($attrs['code_open']) && ! $log->is_submitted) {
                 if (Schema::hasColumn($log->getTable(), 'code_open')) {
                     $log->code_open = $attrs['code_open'];
                 }
                 $log->hold_reason_category = $attrs['code_open'];
             }
-            if (! empty($attrs['reason_open'])) {
+            if (! empty($attrs['reason_open']) && ! $log->is_submitted) {
                 if (Schema::hasColumn($log->getTable(), 'reason_open')) {
                     $log->reason_open = $attrs['reason_open'];
                 }
@@ -225,7 +243,7 @@ class DjaPersister
             $changed = $log->isDirty();
             $log->save();
 
-            return ['task_id' => $taskId, 'result' => $changed || $wasNew ? 'updated' : 'unchanged'];
+            return ['task_id' => $taskId, 'result' => ($changed || $wasNew || $wasUnplanned) ? 'updated' : 'unchanged'];
         });
     }
 }

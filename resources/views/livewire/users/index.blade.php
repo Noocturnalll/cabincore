@@ -209,8 +209,12 @@
                         @foreach($supervisorOptions as $sup)
                             @php
                                 $supRoles = $sup->roles->pluck('name')->implode(', ');
+                                $supLabel = implode(' · ', array_filter(
+                                    [$sup->name, $sup->nik, $supRoles, $sup->korhub],
+                                    static fn ($val): bool => trim((string) $val) !== ''
+                                ));
                             @endphp
-                            <option value="{{ $sup->id }}">{{ $sup->name }} &middot; {{ $sup->nik }}{{ $supRoles !== '' ? ' &middot; '.$supRoles : '' }}{{ $sup->korhub ? ' &middot; '.$sup->korhub : '' }}</option>
+                            <option value="{{ $sup->id }}">{{ $supLabel }}</option>
                         @endforeach
                     </select>
                 </div>

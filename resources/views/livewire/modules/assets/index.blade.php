@@ -377,6 +377,16 @@
             Scan QR
         </button>
 
+        @if($canManage)
+            <button type="button" wire:click="syncInitialAssets" wire:loading.attr="disabled" wire:target="syncInitialAssets" class="mod-btn-outline" title="Tarik data master aset dan pengajuan bawaan sistem">
+                <span wire:loading.remove wire:target="syncInitialAssets">Sync Data Asset</span>
+                <span wire:loading wire:target="syncInitialAssets">Menarik Data...</span>
+            </button>
+            <button type="button" wire:click="exportSql" class="mod-btn-outline" title="Unduh SQL siap import untuk MySQL">
+                Export SQL
+            </button>
+        @endif
+
         @if($activeTab === 'inventory')
             <button type="button" wire:click="exportAssets" class="mod-btn-outline" title="Download Excel">
                 <svg xmlns="http://www.w3.org/2000/svg" style="color:var(--cbm-green);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>

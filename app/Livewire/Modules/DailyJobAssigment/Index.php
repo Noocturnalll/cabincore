@@ -14,8 +14,10 @@ use App\Models\SyncSetting;
 use App\Models\WoLog;
 use App\Notifications\SystemNotification;
 use App\Services\Dja\ClassificationMemory;
+use App\Services\Dja\DjaDailyReportMatcher;
 use App\Services\Dja\DjaIngestor;
 use App\Services\Dja\DjaPersister;
+use App\Services\Dja\DjaWorkbookImporter;
 use App\Services\Dja\UnplannedSheetPusher;
 use App\Services\GoogleSheetsSyncService;
 use App\Support\DashboardScope;
@@ -149,21 +151,46 @@ class Index extends Component
         return (bool) auth()->user()?->hasAnyRole(self::REVIEW_ROLES);
     }
 
-    public function import()
+    public function import(DjaWorkbookImporter $importer): void
     {
         $this->validate([
-            'file' => 'required|mimes:xlsx,xls,csv|max:10240', // 10MB Max
-        ]);
+            'file' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
+        ], [], ['file' => 'file Excel DJA']);
+
+        $resolved = null;
 
         try {
-            // All-or-nothing: a failed row must not leave half of the sheet imported
-            DB::transaction(fn () => Excel::import(new DjaImport, $this->file));
+            @ini_set('memory_limit', '1024M');
+            @set_time_limit(300);
 
-            $s = app(DjaIngestor::class)->stats();
+            $resolved = $this->resolveUploadedFilePath($this->file);
+            $originalName = method_exists($this->file, 'getClientOriginalName')
+                ? (string) $this->file->getClientOriginalName()
+                : basename($resolved['path']);
+            $ext = method_exists($this->file, 'getClientOriginalExtension')
+                ? (string) $this->file->getClientOriginalExtension()
+                : pathinfo($resolved['path'], PATHINFO_EXTENSION);
+
+            $s = $importer->import($resolved['path'], $originalName, $ext);
             $stored = $s['created'] + $s['updated'] + $s['unchanged'];
-            $message = "Import selesai: {$stored} task masuk DJA (baru {$s['created']}, diperbarui {$s['updated']})";
+            $sheetCount = count($s['sheets_imported']);
+
+            if ($stored === 0 && $s['review'] === 0 && $s['ron_stations'] === 0) {
+                $this->notifyUser('error', 'Tidak ada data DJA yang terbaca dari sheet Excel. Pastikan sheet memiliki kolom AC REG serta WO, DMI NO, NSRDI, atau TASK ID.');
+
+                return;
+            }
+
+            $message = "Import all sheets selesai dari {$sheetCount} sheet: {$stored} task masuk DJA, baru {$s['created']}, diperbarui {$s['updated']}";
+            if ($s['matched_total'] > 0) {
+                $message .= ", {$s['matched_total']} dokumen Daily Report cocok menjadi Planned";
+            }
+            $message .= ", {$s['remaining_unplanned']} dokumen tetap Unplanned";
             if ($s['review'] + $s['rejected'] > 0) {
                 $message .= ", {$s['review']} perlu review, {$s['rejected']} ditolak aturan";
+            }
+            if ($s['ron_stations'] > 0) {
+                $message .= ", data RON {$s['ron_stations']} station diperbarui";
             }
 
             $this->notifyUser('success', $message.'.');
@@ -172,8 +199,73 @@ class Index extends Component
             $this->resetPage();
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('DJA Excel import failed: '.$e->getMessage());
-            $this->notifyUser('error', 'Gagal mengimport data Excel. Pastikan format file sesuai template DJA.');
+            $this->notifyUser('error', 'Gagal mengimport data Excel DJA: '.$e->getMessage());
+        } finally {
+            if (is_array($resolved) && ! empty($resolved['cleanup']) && is_string($resolved['path'] ?? null)) {
+                @unlink($resolved['path']);
+            }
         }
+    }
+
+    public function matchDailyReport(DjaDailyReportMatcher $matcher): void
+    {
+        $stats = $matcher->reconcile();
+
+        $message = $stats['matched_total'] > 0
+            ? "Matching selesai: {$stats['matched_total']} dokumen Daily Report berhasil ditarik menjadi Planned, WO {$stats['matched_wo']}, DMI {$stats['matched_dmi']}, NSRDI {$stats['matched_nsrdi']}, CML {$stats['matched_cml']}, dan {$stats['remaining_unplanned']} dokumen tetap Unplanned."
+            : "Tidak ada dokumen baru yang cocok dengan DJA. Sisa dokumen berstatus Unplanned: {$stats['remaining_unplanned']}.";
+
+        $this->notifyUser('success', $message);
+        $this->resetPage();
+    }
+
+    /**
+     * Resolves a Livewire temporary upload into a readable local path across disk drivers.
+     *
+     * @return array{path: string, cleanup: bool}
+     */
+    private function resolveUploadedFilePath(mixed $uploadedFile): array
+    {
+        if (method_exists($uploadedFile, 'getRealPath')) {
+            $realPath = $uploadedFile->getRealPath();
+            if (is_string($realPath) && $realPath !== '' && is_file($realPath) && is_readable($realPath)) {
+                return ['path' => $realPath, 'cleanup' => false];
+            }
+        }
+
+        $ext = method_exists($uploadedFile, 'getClientOriginalExtension')
+            ? trim((string) $uploadedFile->getClientOriginalExtension())
+            : 'xlsx';
+        $base = tempnam(sys_get_temp_dir(), 'cbm_dja_');
+        if (! is_string($base)) {
+            throw new \RuntimeException('Gagal membuat file sementara untuk import Excel DJA.');
+        }
+
+        $tmpPath = $base.($ext !== '' ? '.'.$ext : '.xlsx');
+        @rename($base, $tmpPath);
+
+        if (method_exists($uploadedFile, 'readStream') && is_resource($stream = $uploadedFile->readStream())) {
+            $out = fopen($tmpPath, 'wb');
+            if (! is_resource($out)) {
+                fclose($stream);
+                @unlink($tmpPath);
+                throw new \RuntimeException('Gagal menulis stream file sementara DJA.');
+            }
+            stream_copy_to_stream($stream, $out);
+            fclose($out);
+            fclose($stream);
+
+            return ['path' => $tmpPath, 'cleanup' => true];
+        }
+
+        if (method_exists($uploadedFile, 'get')) {
+            file_put_contents($tmpPath, (string) $uploadedFile->get());
+
+            return ['path' => $tmpPath, 'cleanup' => true];
+        }
+
+        @unlink($tmpPath);
+        throw new \RuntimeException('File upload sementara tidak dapat dibaca.');
     }
 
     public function mount(): void

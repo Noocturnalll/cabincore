@@ -645,36 +645,49 @@ class Index extends Component
 
     public function downloadAiecTemplate(): StreamedResponse
     {
-        $headers = $this->staDailyReportHeaders();
+        $mpHeaders = [];
+        for ($i = 1; $i <= 15; $i++) {
+            $mpHeaders[] = 'MP '.$i;
+        }
+
+        $headers = [
+            'DATE', 'OPERATOR', 'A/C TYPE', 'A/C REG', 'A/C STATUS', 'STA', 'SHIFT',
+            'TASK TYPE', 'DOC TYPE', 'STATUS', 'NO. DOC', 'CLEANING TYPE',
+            'START PERFORM', 'FINISH PERFORM', ...$mpHeaders,
+            'TOTAL MP', 'INDIVIDUAL MHRS', 'ACTUAL MHRS',
+        ];
+
+        $emptyMpTrailing13 = array_fill(0, 13, '');
+        $emptyMpTrailing12 = array_fill(0, 12, '');
 
         $sampleRows = [
             [
                 now()->toDateString(), 'Super Air Jet', 'A320', 'PK-SJV', 'TRANSIT', 'LOP', 'PAGI',
-                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-001', 'TRANSIT CLEANING INTERIOR CARRIED OUT',
-                '07:00', '07:30', '23100201', '23100202', '', '', '',
+                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-001', 'Transit',
+                '07:00', '07:30', '23100201', '23100202', ...$emptyMpTrailing13,
                 2, 0.50, 1.00,
             ],
             [
                 now()->toDateString(), 'Lion Air', 'B739ER', 'PK-LGP', 'RON', 'CGK', 'MALAM',
-                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-002', 'DCI DEEP CLEANING INTERIOR CARRIED OUT',
-                '22:00', '23:30', '23100203', '23100204', '23100205', '', '',
+                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-002', 'DCI',
+                '22:00', '23:30', '23100203', '23100204', '23100205', ...$emptyMpTrailing12,
                 3, 1.50, 4.50,
             ],
             [
                 now()->toDateString(), 'Batik Air', 'A320', 'PK-BKF', 'RON', 'SUB', 'MALAM',
-                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-003', 'GCI GENERAL CLEANING INTERIOR CARRIED OUT',
-                '23:00', '00:00', '23100206', '23100207', '', '', '',
+                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-003', 'GCI',
+                '23:00', '00:00', '23100206', '23100207', ...$emptyMpTrailing13,
                 2, 1.00, 2.00,
             ],
             [
                 now()->toDateString(), 'Batik Air', 'B737-800', 'PK-LZM', 'RON', 'LOP', 'MALAM',
-                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-004', 'GCE GENERAL CLEANING EXTERIOR CARRIED OUT',
-                '21:00', '22:00', '23100208', '23100209', '', '', '',
+                'CLEANING', 'AIEC', 'CLOSE', 'AIEC-004', 'GCE',
+                '21:00', '22:00', '23100208', '23100209', ...$emptyMpTrailing13,
                 2, 1.00, 2.00,
             ],
         ];
 
-        return $this->streamSpreadsheet('DAILY REPORT', $headers, $sampleRows, 'Template_Daily_Report_AIEC.xlsx');
+        return $this->streamSpreadsheet('DAILY REPORT', $headers, $sampleRows, 'Template_Daily_Report_AIEC.xlsx', 29);
     }
 
     public function downloadPaintingTemplate(): StreamedResponse

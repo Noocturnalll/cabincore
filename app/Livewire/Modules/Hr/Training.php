@@ -288,6 +288,17 @@ class Training extends Component
     {
         abort_unless(auth()->user()?->canAny(['hr.view', 'workforce.request', 'workforce.approve', 'registry.training.view']), 403);
 
+        if (! app()->runningUnitTests() && EmployeeTraining::count() === 0) {
+            try {
+                if (Employee::withTrashed()->count() < 50) {
+                    app(\Database\Seeders\InitialEmployeesSeeder::class)->run();
+                }
+                app(\Database\Seeders\InitialTrainingsSeeder::class)->run();
+            } catch (\Throwable) {
+                // Keep page available if auto-seeding encounters a transient issue.
+            }
+        }
+
         if ($this->activeDate === '') {
             $today = now()->toDateString();
             $hasToday = RosterEntry::whereDate('work_date', $today)->exists();
@@ -305,6 +316,38 @@ class Training extends Component
 
         $this->reqModuleType = RosterScheduleRequest::MODULE_TRAINING;
         $this->autoGroupOrphanRequests();
+    }
+
+    public function syncInitialTrainings(): void
+    {
+        abort_unless(auth()->user()?->can('hr.manage'), 403);
+
+        $beforeCourses = TrainingCourse::count();
+        $beforeTrainings = EmployeeTraining::count();
+        $beforeHistories = EmployeeTrainingHistory::count();
+
+        if (Employee::withTrashed()->count() < 50) {
+            app(\Database\Seeders\InitialEmployeesSeeder::class)->run();
+        }
+        app(\Database\Seeders\InitialTrainingsSeeder::class)->run();
+
+        $afterCourses = TrainingCourse::count();
+        $afterTrainings = EmployeeTraining::count();
+        $afterHistories = EmployeeTrainingHistory::count();
+
+        $addedTrainings = max(0, $afterTrainings - $beforeTrainings);
+        $addedCourses = max(0, $afterCourses - $beforeCourses);
+        $addedHistories = max(0, $afterHistories - $beforeHistories);
+
+        $this->cachedTrainingScope = null;
+        $this->resetPage();
+
+        $msg = $addedTrainings > 0 || $addedCourses > 0 || $addedHistories > 0
+            ? "Berhasil menarik {$addedCourses} kursus, {$addedTrainings} data training, dan {$addedHistories} riwayat. Total data training: {$afterTrainings}."
+            : "Data training sudah sinkron. Total data training: {$afterTrainings}.";
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+        session()->flash('success', $msg);
     }
 
     private function scopedDivisionId(): ?int

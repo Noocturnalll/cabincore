@@ -116,6 +116,9 @@ class DailyReport extends Component
                     ->orWhere('station', 'like', '%'.$this->search.'%')
                     ->orWhere('operator', 'like', '%'.$this->search.'%')
                     ->orWhere('ref_no', 'like', '%'.$this->search.'%')
+                    ->orWhere('doc_type', 'like', '%'.$this->search.'%')
+                    ->orWhere('task_type', 'like', '%'.$this->search.'%')
+                    ->orWhere('mp_ids', 'like', '%'.$this->search.'%')
                     ->orWhere('remarks', 'like', '%'.$this->search.'%');
             });
         }

@@ -46,7 +46,7 @@ class DjaIngestor
      * @param  array<string, int>  $headerMap
      * @return string|null the task id when the row is part of the DJA, null when it was skipped / parked
      */
-    public function ingest(string $tab, array $row, array $headerMap, ?string $spreadsheetId, ?string $targetDate = null): ?string
+    public function ingest(string $tab, array $row, array $headerMap, ?string $spreadsheetId, ?string $targetDate = null, bool $forceAccept = false): ?string
     {
         if (! $this->ready) {
             $this->begin();
@@ -57,17 +57,29 @@ class DjaIngestor
             return null;
         }
 
+        return $this->ingestMapped($tab, $mapped, $spreadsheetId, $targetDate, $forceAccept);
+    }
+
+    /**
+     * @param  array<string, mixed>  $mapped
+     */
+    public function ingestMapped(string $tab, array $mapped, ?string $spreadsheetId, ?string $targetDate = null, bool $forceAccept = false): ?string
+    {
+        if (! $this->ready) {
+            $this->begin();
+        }
+
         $key = DjaSyncReview::keyFor($tab, $mapped['task_id'], $mapped['ac_reg'], $mapped['description']);
         $decision = $this->decisions[$key] ?? null;
 
-        if ($decision === 'rejected') {
+        if ($forceAccept) {
+            $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'matched.daily_report', 'reason' => 'Cocok dengan dokumen Daily Report.'];
+        } elseif ($decision === 'rejected') {
             $this->stats['manual_rejected']++;
             DjaSyncReview::where('row_key', $key)->update(['last_seen_at' => now()]);
 
             return null;
-        }
-
-        if ($decision === 'accepted') {
+        } elseif ($decision === 'accepted') {
             $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'manual.accepted', 'reason' => 'Diterima manual.'];
             $this->stats['manual_accepted']++;
         } else {
@@ -78,8 +90,8 @@ class DjaIngestor
             $stored = $this->persister->store($mapped, $spreadsheetId, $targetDate);
             $this->stats[$stored['result']]++;
 
-            // Rules accept it now (e.g. the planner filled in the ATA): drop the stale review entry
-            if ($decision === null) {
+            // Drop any pending/rejected review entry once pulled into DJA
+            if ($decision === null || $forceAccept) {
                 DjaSyncReview::where('row_key', $key)->whereNull('decision')->delete();
             }
 

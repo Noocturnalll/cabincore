@@ -1,4 +1,50 @@
-<div>
+<div class="aiec-dr-root">
+    <style>
+        .aiec-dr-root { max-width: 100%; overflow-x: clip; }
+        .aiec-dr-root .mod-header { flex-wrap: wrap; gap: .75rem; }
+        .aiec-dr-root .mod-actions { flex-wrap: wrap; max-width: 100%; }
+        .aiec-dr-card { padding: 1.15rem 1.25rem; max-width: 100%; box-sizing: border-box; overflow: hidden; }
+        .aiec-dr-sta-head {
+            display: flex; align-items: flex-start; justify-content: space-between;
+            flex-wrap: wrap; gap: .85rem; margin-bottom: 1.1rem; padding-bottom: 1rem;
+            border-bottom: 1px solid var(--cbm-divider, rgba(255,255,255,0.08));
+        }
+        .aiec-dr-datebar { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; max-width: 100%; }
+        .aiec-dr-datebar-field { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+        .aiec-dr-datebar input[type="date"] {
+            min-width: 0; max-width: 100%; font-size: .8rem; padding: .35rem .6rem;
+            border-radius: .35rem; background: var(--cbm-input-bg);
+            border: 1px solid var(--cbm-input-border); color: var(--cbm-text);
+        }
+        .aiec-dr-table-scroll {
+            width: 100%; max-width: 100%; overflow-x: auto;
+            -webkit-overflow-scrolling: touch; border-radius: .5rem;
+        }
+        .aiec-dr-remarks {
+            margin-top: 1.15rem; padding: .75rem 1rem; border-radius: .5rem;
+            background: rgba(255,255,255,0.03); border: 1px solid var(--cbm-input-border);
+            font-size: .8rem; display: flex; gap: .6rem; align-items: flex-start;
+            flex-wrap: wrap; max-width: 100%; box-sizing: border-box;
+        }
+        .aiec-dr-remarks-label { font-weight: 800; color: #fbbf24; white-space: nowrap; }
+        @media (max-width: 640px) {
+            .aiec-dr-card { padding: .85rem .75rem; border-radius: .75rem; }
+            .aiec-dr-root .mod-actions { width: 100%; }
+            .aiec-dr-root .mod-actions > * {
+                flex: 1 1 auto; justify-content: center;
+                font-size: .78rem; padding: .45rem .65rem;
+            }
+            .aiec-dr-datebar { width: 100%; }
+            .aiec-dr-datebar-field {
+                flex: 1 1 calc(50% - .35rem); min-width: 130px;
+                flex-direction: column; align-items: stretch; gap: .25rem;
+            }
+            .aiec-dr-datebar input[type="date"] { width: 100%; box-sizing: border-box; }
+            .aiec-dr-datebar button { width: 100%; justify-content: center; }
+            .aiec-dr-remarks-label { white-space: normal; }
+        }
+    </style>
+
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
@@ -40,7 +86,7 @@
         </button>
         <button type="button" wire:click="setMainTab('logs')" class="ch-tab {{ $mainTab === 'logs' ? 'on' : '' }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M2 4.75A.75.75 0 012.75 4h14.5a.75.75 0 010 1.5H2.75A.75.75 0 012 4.75zM2 10a.75.75 0 01.75-.75h14.5a.75.75 0 010 1.5H2.75A.75.75 0 012 10zm0 5.25a.75.75 0 01.75-.75h14.5a.75.75 0 010 1.5H2.75a.75.75 0 01-.75-.75z" clip-rule="evenodd" /></svg>
-            Log Aktivitas Pembersihan
+            Daily Report
         </button>
         <button type="button" wire:click="setMainTab('capability')" class="ch-tab {{ $mainTab === 'capability' ? 'on' : '' }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path d="M10 2a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 2zM10 15a.75.75 0 01.75.75v1.5a.75.75 0 01-1.5 0v-1.5A.75.75 0 0110 15zM10 7a3 3 0 100 6 3 3 0 000-6z" /></svg>
@@ -56,37 +102,37 @@
         </button>
     </div>
 
-    {{-- TAB 0: DAILY REPORT AIEC ALL STA (Exact match with Sheet DAILY REPORT on AIEC Report 2026.xlsx) --}}
+    {{-- TAB 0: DAILY REPORT AIEC ALL STA --}}
     @if($mainTab === 'daily_sta')
-        <div class="mod-card mod-card-accent-green" style="margin-bottom:1.5rem;">
+        <div class="mod-card mod-card-accent-green aiec-dr-card" style="margin-bottom:1.5rem;">
             {{-- Toolbar: Title & Date Range Filter --}}
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1.25rem; padding-bottom:1rem; border-bottom:1px solid var(--cbm-divider, rgba(255,255,255,0.08));">
-                <div>
+            <div class="aiec-dr-sta-head">
+                <div style="min-width:0;flex:1 1 240px;">
                     <h2 style="font-size:1.15rem; font-weight:800; color:var(--cbm-text, #ffffff); margin:0; display:flex; align-items:center; gap:.5rem;">
-                        <span style="display:inline-block; width:.5rem; height:1.2rem; background:#10b981; border-radius:2px;"></span>
-                        DAILY REPORT AIEC ALL STA
+                        <span style="display:inline-block; width:.5rem; height:1.2rem; background:#10b981; border-radius:2px; flex-shrink:0;"></span>
+                        <span>DAILY REPORT AIEC ALL STA</span>
                     </h2>
                     <p style="font-size:.78rem; color:var(--cbm-text-muted, #94a3b8); margin:.25rem 0 0 0;">
                         Matriks pemantauan harian seluruh station: MP, RON, Transit, General, DCI, DCE vs Target &amp; Achievement.
                     </p>
                 </div>
-                <div style="display:flex; align-items:center; gap:.75rem; flex-wrap:wrap;">
-                    <div style="display:flex; align-items:center; gap:.4rem;">
+                <div class="aiec-dr-datebar">
+                    <div class="aiec-dr-datebar-field">
                         <label style="font-size:.75rem; font-weight:700; color:var(--cbm-text-muted);">Start Date:</label>
-                        <input type="date" wire:model.live="dailyStaStartDate" style="font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);" />
+                        <input type="date" wire:model.live="dailyStaStartDate" />
                     </div>
-                    <div style="display:flex; align-items:center; gap:.4rem;">
+                    <div class="aiec-dr-datebar-field">
                         <label style="font-size:.75rem; font-weight:700; color:var(--cbm-text-muted);">End Date:</label>
-                        <input type="date" wire:model.live="dailyStaEndDate" style="font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);" />
+                        <input type="date" wire:model.live="dailyStaEndDate" />
                     </div>
-                    <button type="button" wire:click="$refresh" class="mod-btn-outline" style="padding:.35rem .75rem; font-size:.8rem;">
+                    <button type="button" wire:click="$refresh" class="mod-btn-outline" style="padding:.38rem .8rem; font-size:.8rem;">
                         Refresh
                     </button>
                 </div>
             </div>
 
             {{-- Table Daily Report AIEC All STA --}}
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap aiec-dr-table-scroll">
                 <table class="mod-table" style="font-size:.82rem; text-align:center;">
                     <thead>
                         <tr style="background:var(--cbm-card-bg, #222127); color:var(--cbm-text-muted); font-size:.72rem; letter-spacing:.04em; text-transform:uppercase;">
@@ -222,19 +268,19 @@
                 </table>
             </div>
 
-            {{-- Notes Section (Matches row 20 in Excel sheet) --}}
-            <div style="margin-top:1.25rem; padding:.75rem 1rem; border-radius:.5rem; background:rgba(255,255,255,0.03); border:1px solid var(--cbm-input-border); font-size:.8rem; display:flex; gap:.75rem; align-items:flex-start;">
-                <span style="font-weight:800; color:#fbbf24; white-space:nowrap;">CATATAN / REMARKS :</span>
-                <span style="color:var(--cbm-text-muted);">
-                    Data dihimpun otomatis dari database aktivitas AIEC per station. Perhitungan target &amp; achievement: <code>(DCI + DCE) / TARGET</code>. General Cleaning mencakup GCI &amp; GCE.
+            {{-- Notes Section --}}
+            <div class="aiec-dr-remarks">
+                <span class="aiec-dr-remarks-label">CATATAN / REMARKS :</span>
+                <span style="color:var(--cbm-text-muted);flex:1 1 220px;min-width:0;">
+                    Data dihimpun otomatis dari database aktivitas AIEC per station. Perhitungan target &amp; achievement: <code>DCI + DCE dibagi TARGET</code>. General Cleaning mencakup GCI &amp; GCE.
                 </span>
             </div>
         </div>
     @endif
 
-    {{-- TAB 1: LOG AKTIVITAS PEMBERSIHAN --}}
+    {{-- TAB 1: DAILY REPORT --}}
     @if($mainTab === 'logs')
-        <div class="mod-card mod-card-accent-blue">
+        <div class="mod-card mod-card-accent-blue aiec-dr-card">
             {{-- Cleaning Type Filter Pills --}}
             <div style="display:flex; gap:.4rem; overflow-x:auto; padding-bottom:.5rem; margin-bottom:.9rem;">
                 <button type="button" wire:click="setCleaningType('')" class="ch-tab {{ $cleaningType === '' ? 'on' : '' }}">All Types</button>
@@ -305,101 +351,108 @@
             </div>
 
             {{-- Table --}}
-            <div class="mod-table-wrap">
-                <table class="mod-table">
+            <div class="mod-table-wrap aiec-dr-table-scroll">
+                <table class="mod-table" style="font-size:.78rem;">
                     <thead>
                         <tr>
-                            <th>DATE</th>
-                            <th>STA</th>
-                            <th>A/C Reg &amp; Type</th>
-                            <th>Operator</th>
-                            <th>Jenis Cleaning</th>
-                            <th>A/C Status</th>
-                            <th>Shift</th>
-                            <th>No. Dokumen / Ref</th>
-                            <th>Jam Kerja</th>
-                            <th>MP / MHRS</th>
-                            <th>Status</th>
-                            <th>Remarks</th>
+                            <th style="white-space:nowrap;">DATE</th>
+                            <th style="white-space:nowrap;">OPERATOR</th>
+                            <th style="white-space:nowrap;">A/C TYPE</th>
+                            <th style="white-space:nowrap;">A/C REG</th>
+                            <th style="white-space:nowrap;">A/C STATUS</th>
+                            <th style="white-space:nowrap;">STA</th>
+                            <th style="white-space:nowrap;">SHIFT</th>
+                            <th style="white-space:nowrap;">TASK TYPE</th>
+                            <th style="white-space:nowrap;">DOC TYPE</th>
+                            <th style="white-space:nowrap;">STATUS</th>
+                            <th style="white-space:nowrap;">NO. DOC</th>
+                            <th style="white-space:nowrap;">CLEANING TYPE</th>
+                            <th style="white-space:nowrap;">START PERFORM</th>
+                            <th style="white-space:nowrap;">FINISH PERFORM</th>
+                            @for($mpCol = 1; $mpCol <= 15; $mpCol++)
+                                <th style="white-space:nowrap;">MP {{ $mpCol }}</th>
+                            @endfor
+                            <th style="white-space:nowrap;">TOTAL MP</th>
+                            <th style="white-space:nowrap;">INDIVIDUAL MHRS</th>
+                            <th style="white-space:nowrap;">ACTUAL MHRS</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse($logs as $log)
-                            <tr>
+                            @php
+                                $typeBadgeStyle = match($log->type) {
+                                    'DCI' => 'background:rgba(168,85,247,.15); color:#a855f7;',
+                                    'DCE' => 'background:rgba(236,72,153,.15); color:#ec4899;',
+                                    'Transit' => 'background:rgba(59,130,246,.15); color:#3b82f6;',
+                                    'General' => 'background:rgba(16,185,129,.15); color:#10b981;',
+                                    'GCI' => 'background:rgba(20,184,166,.16); color:#14b8a6;',
+                                    'GCE' => 'background:rgba(245,158,11,.16); color:#f59e0b;',
+                                    default => 'background:rgba(255,255,255,.08); color:inherit;'
+                                };
+                                $shiftStyle = match(ucfirst(strtolower($log->shift ?? ''))) {
+                                    'Pagi' => 'color:#10b981;',
+                                    'Siang' => 'color:#f59e0b;',
+                                    'Malam' => 'color:#6366f1;',
+                                    default => 'color:inherit;'
+                                };
+                                $fallbackMps = array_values(array_filter(array_map('trim', explode(',', (string) ($log->mp_ids ?? '')))));
+                            @endphp
+                            <tr wire:key="aiec-log-{{ $log->id }}">
                                 <td style="white-space:nowrap; font-weight:600;">
                                     {{ \Carbon\Carbon::parse($log->date)->format('d M Y') }}
                                 </td>
-                                <td>
+                                <td style="white-space:nowrap;">{{ $log->operator ?: '-' }}</td>
+                                <td style="white-space:nowrap;">{{ $log->aircraft_type ?: '-' }}</td>
+                                <td style="white-space:nowrap;">
+                                    <div class="mod-aircraft-name" style="font-weight:700;">{{ $log->aircraft_registration }}</div>
+                                </td>
+                                <td style="white-space:nowrap; color:var(--cbm-text-muted);">{{ $log->ac_status ?: '-' }}</td>
+                                <td style="white-space:nowrap;">
                                     <span style="font-weight:700; padding:.15rem .4rem; background:rgba(59,130,246,.12); color:#3b82f6; border-radius:.25rem; font-size:.75rem;">
                                         {{ $log->station ?: '-' }}
                                     </span>
                                 </td>
-                                <td>
-                                    <div class="mod-aircraft-name" style="font-weight:700;">{{ $log->aircraft_registration }}</div>
-                                    @if($log->aircraft_type)
-                                        <div style="font-size:.7rem; color:var(--cbm-text-muted);">{{ $log->aircraft_type }}</div>
-                                    @endif
+                                <td style="white-space:nowrap;">
+                                    <span style="font-size:.75rem; font-weight:600; {{ $shiftStyle }}">{{ $log->shift ?: '-' }}</span>
                                 </td>
-                                <td style="font-size:.8rem;">{{ $log->operator ?: '-' }}</td>
-                                <td>
-                                    @php
-                                        $typeBadgeStyle = match($log->type) {
-                                            'DCI' => 'background:rgba(168,85,247,.15); color:#a855f7;',
-                                            'DCE' => 'background:rgba(236,72,153,.15); color:#ec4899;',
-                                            'Transit' => 'background:rgba(59,130,246,.15); color:#3b82f6;',
-                                            'General' => 'background:rgba(16,185,129,.15); color:#10b981;',
-                                            'GCI' => 'background:rgba(20,184,166,.16); color:#14b8a6;',
-                                            'GCE' => 'background:rgba(245,158,11,.16); color:#f59e0b;',
-                                            default => 'background:rgba(255,255,255,.08); color:inherit;'
-                                        };
-                                    @endphp
-                                    <span style="display:inline-block; font-size:.75rem; font-weight:700; padding:.15rem .45rem; border-radius:.25rem; {{ $typeBadgeStyle }}">
-                                        {{ $log->type }}
-                                    </span>
-                                </td>
-                                <td style="font-size:.75rem; color:var(--cbm-text-muted);">
-                                    {{ $log->ac_status ?: '-' }}
-                                </td>
-                                <td>
-                                    @php
-                                        $shiftStyle = match(ucfirst(strtolower($log->shift ?? ''))) {
-                                            'Pagi' => 'color:#10b981;',
-                                            'Siang' => 'color:#f59e0b;',
-                                            'Malam' => 'color:#6366f1;',
-                                            default => 'color:inherit;'
-                                        };
-                                    @endphp
-                                    <span style="font-size:.75rem; font-weight:600; {{ $shiftStyle }}">
-                                        {{ $log->shift ?: '-' }}
-                                    </span>
-                                </td>
-                                <td style="font-size:.75rem; font-family:monospace;">{{ $log->ref_no ?: '-' }}</td>
-                                <td style="font-size:.75rem; white-space:nowrap;">
-                                    @if($log->start_at && $log->end_at)
-                                        {{ \Carbon\Carbon::parse($log->start_at)->format('H:i') }} - {{ \Carbon\Carbon::parse($log->end_at)->format('H:i') }}
-                                    @else
-                                        -
-                                    @endif
-                                </td>
-                                <td style="font-size:.8rem; white-space:nowrap;">
-                                    <span title="Total MP">{{ $log->man_power ?? 0 }} MP</span> /
-                                    <span style="font-weight:600;" title="Actual MHRS">{{ number_format($log->man_hour ?? 0, 1) }}h</span>
-                                </td>
-                                <td>
-                                    @if(strtolower($log->status) === 'closed')
+                                <td style="white-space:nowrap;">{{ $log->task_type ?: '-' }}</td>
+                                <td style="white-space:nowrap;">{{ $log->doc_type ?: 'AIEC' }}</td>
+                                <td style="white-space:nowrap;">
+                                    @if(strtolower((string) $log->status) === 'closed')
                                         <span class="mod-badge-closed"><span class="mod-badge-dot"></span>Closed</span>
                                     @else
                                         <span class="mod-badge-open"><span class="mod-badge-dot"></span>Open</span>
                                     @endif
                                 </td>
-                                <td><x-text-popup :text="$log->remarks ?: '-'" title="Remarks" /></td>
+                                <td style="white-space:nowrap; font-family:monospace;">{{ $log->ref_no ?: '-' }}</td>
+                                <td style="white-space:nowrap;">
+                                    <span style="display:inline-block; font-size:.75rem; font-weight:700; padding:.15rem .45rem; border-radius:.25rem; {{ $typeBadgeStyle }}">
+                                        {{ $log->type }}
+                                    </span>
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    {{ $log->start_at ? \Carbon\Carbon::parse($log->start_at)->format('H:i') : '-' }}
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    {{ $log->end_at ? \Carbon\Carbon::parse($log->end_at)->format('H:i') : '-' }}
+                                </td>
+                                @for($mpCol = 1; $mpCol <= 15; $mpCol++)
+                                    @php
+                                        $mpField = 'mp_'.$mpCol;
+                                        $mpValue = $log->{$mpField} ?: ($fallbackMps[$mpCol - 1] ?? null);
+                                    @endphp
+                                    <td style="white-space:nowrap; font-family:monospace;">{{ $mpValue ?: '-' }}</td>
+                                @endfor
+                                <td style="white-space:nowrap; font-weight:700;">{{ $log->man_power ?? 0 }}</td>
+                                <td style="white-space:nowrap;">{{ $log->individual_mhrs !== null ? number_format((float) $log->individual_mhrs, 2) : '-' }}</td>
+                                <td style="white-space:nowrap; font-weight:700;">{{ $log->man_hour !== null ? number_format((float) $log->man_hour, 2) : '-' }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="12">
+                                <td colspan="32">
                                     <div class="mod-empty">
                                         <div class="mod-empty-title">Tidak ada data cleaning ditemukan</div>
-                                        <div class="mod-empty-sub">Silakan gunakan tombol "+ Input / Import Reporting" untuk memasukkan atau mengimpor data AIEC melalui menu Reporting.</div>
+                                        <div class="mod-empty-sub">Silakan gunakan tombol Input atau Import Reporting untuk memasukkan atau mengimpor data AIEC melalui menu Reporting.</div>
                                     </div>
                                 </td>
                             </tr>

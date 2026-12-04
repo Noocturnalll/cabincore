@@ -474,5 +474,130 @@
 
     document.addEventListener('livewire:initialized', bindLivewireAlerts);
     bindLivewireAlerts();
+
+    window.cbmChunkUploader = window.cbmChunkUploader || function (config) {
+        return {
+            uploading: false,
+            progress: 0,
+            ready: false,
+            readyName: '',
+            uploadError: '',
+            async handleFileChange(event, wire) {
+                var input = event && event.target ? event.target : null;
+                var file = input && input.files ? input.files[0] : null;
+                this.uploadError = '';
+                this.ready = false;
+                this.readyName = '';
+                this.progress = 0;
+
+                if (!file) {
+                    await wire.set(config.tokenProp, '');
+                    if (config.nameProp) {
+                        await wire.set(config.nameProp, '');
+                    }
+                    return;
+                }
+
+                var ext = (file.name.split('.').pop() || '').toLowerCase();
+                if (['xlsx', 'xls', 'xlsm', 'csv'].indexOf(ext) === -1) {
+                    this.uploadError = 'Format file harus xlsx, xls, xlsm, atau csv.';
+                    input.value = '';
+                    return;
+                }
+
+                var maxBytes = 55 * 1024 * 1024;
+                if (file.size > maxBytes) {
+                    this.uploadError = 'Ukuran file melebihi batas maksimal 55 MB.';
+                    input.value = '';
+                    return;
+                }
+
+                var chunkSize = 750 * 1024;
+                var totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
+                var uploadId = (window.crypto && typeof window.crypto.randomUUID === 'function')
+                    ? window.crypto.randomUUID()
+                    : ('chk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
+
+                this.uploading = true;
+                await wire.set(config.tokenProp, '');
+                if (config.nameProp) {
+                    await wire.set(config.nameProp, '');
+                }
+
+                try {
+                    var finalResult = null;
+                    for (var idx = 0; idx < totalChunks; idx++) {
+                        var start = idx * chunkSize;
+                        var end = Math.min(file.size, start + chunkSize);
+                        var blob = file.slice(start, end);
+
+                        var formData = new FormData();
+                        formData.append('upload_id', uploadId);
+                        formData.append('chunk_index', String(idx));
+                        formData.append('total_chunks', String(totalChunks));
+                        formData.append('filename', file.name);
+                        formData.append('chunk', blob, file.name);
+
+                        var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+                        var csrf = csrfMeta ? csrfMeta.getAttribute('content') : (config.csrfToken || '');
+
+                        var response = await fetch(config.uploadUrl, {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': csrf,
+                                'Accept': 'application/json',
+                            },
+                            credentials: 'same-origin',
+                            body: formData,
+                        });
+
+                        var payload = null;
+                        try {
+                            payload = await response.json();
+                        } catch (parseErr) {
+                            payload = null;
+                        }
+
+                        if (!response.ok) {
+                            var msg = (payload && payload.message)
+                                ? payload.message
+                                : ('Gagal mengunggah potongan file ke server HTTP ' + response.status);
+                            throw new Error(msg);
+                        }
+
+                        this.progress = Math.round(((idx + 1) / totalChunks) * 100);
+                        finalResult = payload;
+                    }
+
+                    if (!finalResult || !finalResult.done || !finalResult.token) {
+                        throw new Error('Server belum menyelesaikan penggabungan file unggahan.');
+                    }
+
+                    await wire.set(config.tokenProp, finalResult.token);
+                    if (config.nameProp) {
+                        await wire.set(config.nameProp, finalResult.filename || file.name);
+                    }
+                    this.ready = true;
+                    this.readyName = finalResult.filename || file.name;
+                } catch (err) {
+                    this.uploadError = (err && err.message) ? err.message : 'Gagal mengunggah file ke server.';
+                    await wire.set(config.tokenProp, '');
+                    if (config.nameProp) {
+                        await wire.set(config.nameProp, '');
+                    }
+                    input.value = '';
+                } finally {
+                    this.uploading = false;
+                }
+            },
+            resetState() {
+                this.uploading = false;
+                this.progress = 0;
+                this.ready = false;
+                this.readyName = '';
+                this.uploadError = '';
+            },
+        };
+    };
 })();
 </script>

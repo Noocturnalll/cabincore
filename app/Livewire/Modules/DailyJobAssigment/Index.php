@@ -20,6 +20,7 @@ use App\Services\Dja\DjaPersister;
 use App\Services\Dja\DjaWorkbookImporter;
 use App\Services\Dja\UnplannedSheetPusher;
 use App\Services\GoogleSheetsSyncService;
+use App\Support\ChunkUploadResolver;
 use App\Support\DashboardScope;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
@@ -65,6 +66,10 @@ class Index extends Component
     public $sheetUrl = '';
 
     public $file;
+
+    public string $djaChunkToken = '';
+
+    public string $djaChunkFilename = '';
 
     public $search = '';
 
@@ -153,23 +158,35 @@ class Index extends Component
 
     public function import(DjaWorkbookImporter $importer): void
     {
-        $this->validate([
-            'file' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
-        ], [], ['file' => 'file Excel DJA']);
-
         $resolved = null;
 
         try {
             @ini_set('memory_limit', '1024M');
             @set_time_limit(300);
 
-            $resolved = $this->resolveUploadedFilePath($this->file);
-            $originalName = method_exists($this->file, 'getClientOriginalName')
-                ? (string) $this->file->getClientOriginalName()
-                : basename($resolved['path']);
-            $ext = method_exists($this->file, 'getClientOriginalExtension')
-                ? (string) $this->file->getClientOriginalExtension()
-                : pathinfo($resolved['path'], PATHINFO_EXTENSION);
+            if ($this->djaChunkToken !== '') {
+                $chunkResolved = ChunkUploadResolver::resolveForUser($this->djaChunkToken, (int) auth()->id());
+                if ($chunkResolved === null) {
+                    $this->notifyUser('error', 'File unggahan sementara tidak ditemukan atau sudah kedaluwarsa. Silakan pilih ulang workbook Excel DJA.');
+
+                    return;
+                }
+                $resolved = $chunkResolved;
+                $originalName = $this->djaChunkFilename !== '' ? $this->djaChunkFilename : basename($resolved['path']);
+                $ext = $chunkResolved['extension'];
+            } else {
+                $this->validate([
+                    'file' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
+                ], [], ['file' => 'file Excel DJA']);
+
+                $resolved = $this->resolveUploadedFilePath($this->file);
+                $originalName = method_exists($this->file, 'getClientOriginalName')
+                    ? (string) $this->file->getClientOriginalName()
+                    : basename($resolved['path']);
+                $ext = method_exists($this->file, 'getClientOriginalExtension')
+                    ? (string) $this->file->getClientOriginalExtension()
+                    : pathinfo($resolved['path'], PATHINFO_EXTENSION);
+            }
 
             $s = $importer->import($resolved['path'], $originalName, $ext);
             $stored = $s['created'] + $s['updated'] + $s['unchanged'];
@@ -194,9 +211,11 @@ class Index extends Component
             }
 
             $this->notifyUser('success', $message.'.');
-            $this->reset('file');
+            $this->reset(['file', 'djaChunkToken', 'djaChunkFilename']);
             $this->activeTab = 'data';
             $this->resetPage();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('DJA Excel import failed: '.$e->getMessage());
             $this->notifyUser('error', 'Gagal mengimport data Excel DJA: '.$e->getMessage());

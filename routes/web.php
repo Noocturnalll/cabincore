@@ -4,6 +4,7 @@ use App\Helpers\RoleHelper;
 use App\Http\Controllers\AcscDefectPhotoController;
 use App\Http\Controllers\AcscPdfReportController;
 use App\Http\Controllers\AircraftHistoryExportController;
+use App\Http\Controllers\ChunkUploadController;
 use App\Http\Controllers\DashboardExportController;
 use App\Http\Controllers\ExecutivePdfReportController;
 use App\Http\Controllers\ImportController;
@@ -319,6 +320,7 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
     Route::get('/notifications', App\Livewire\Notifications\Index::class)->name('notifications.index');
     Route::get('/force-password-reset', ForcePasswordReset::class)->name('force-password-reset');
 
+    Route::post('/uploads/chunk', [ChunkUploadController::class, 'store'])->name('uploads.chunk');
     Route::post('/import/aircraft-rotation', [ImportController::class, 'aircraftRotation'])->middleware(['permission:menu.capacity', 'throttle:imports'])->name('import.aircraft-rotation');
 });
 

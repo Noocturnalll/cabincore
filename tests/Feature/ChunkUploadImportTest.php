@@ -1,0 +1,168 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Helpers\RoleHelper;
+use App\Livewire\Modules\DailyJobAssigment\Index as DjaIndex;
+use App\Livewire\Modules\Reporting\Index as ReportingIndex;
+use App\Models\AircraftCleaning;
+use App\Models\DailyJobAssignment;
+use App\Models\User;
+use App\Support\ChunkUploadResolver;
+use Database\Seeders\RegistryPermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Livewire\Livewire;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Tests\TestCase;
+
+class ChunkUploadImportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(RegistryPermissionSeeder::class);
+
+        $this->admin = User::factory()->create([
+            'status' => 'active',
+            'is_default_password' => false,
+        ]);
+        $this->admin->assignRole(RoleHelper::SUPER_ADMIN);
+    }
+
+    public function test_chunked_upload_assembles_and_imports_aiec_and_prevents_cross_user_access(): void
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('AIEC');
+
+        $mpHeaders = [];
+        for ($i = 1; $i <= 15; $i++) {
+            $mpHeaders[] = 'MP '.$i;
+        }
+
+        $headers = [
+            'DATE', 'OPERATOR', 'A/C TYPE', 'A/C REG', 'A/C STATUS', 'STA', 'SHIFT',
+            'TASK TYPE', 'DOC TYPE', 'STATUS', 'NO. DOC', 'CLEANING TYPE',
+            'START PERFORM', 'FINISH PERFORM', ...$mpHeaders,
+            'TOTAL MP', 'INDIVIDUAL MHRS', 'ACTUAL MHRS',
+        ];
+        $row = [
+            '2026-10-14', 'BATIK AIR', 'A320', 'PK-BKF', 'RON', 'CGK', 'MALAM',
+            'CLEANING', 'AIEC', 'CLOSE', 'AIEC-CHUNK-001', 'DCI',
+            '22:00', '23:30',
+            '231001', '231002', '', '', '', '', '', '', '', '', '', '', '', '', '',
+            2, 1.50, 3.00,
+        ];
+
+        $sheet->fromArray($headers, null, 'A1');
+        $sheet->fromArray($row, null, 'A2');
+
+        $tmpXlsx = tempnam(sys_get_temp_dir(), 'chunk_aiec_').'.xlsx';
+        (new Xlsx($spreadsheet))->save($tmpXlsx);
+        $rawBytes = (string) file_get_contents($tmpXlsx);
+        @unlink($tmpXlsx);
+
+        $parts = str_split($rawBytes, max(1, (int) ceil(strlen($rawBytes) / 3)));
+        $uploadId = 'testchunk-aiec-1234567890';
+
+        foreach ($parts as $idx => $partContent) {
+            $partTmp = tempnam(sys_get_temp_dir(), 'part_');
+            file_put_contents($partTmp, $partContent);
+            $uploadedPart = new UploadedFile($partTmp, 'aiec_report.xlsx', null, null, true);
+
+            $response = $this->actingAs($this->admin)->postJson(route('uploads.chunk'), [
+                'upload_id' => $uploadId,
+                'chunk_index' => $idx,
+                'total_chunks' => count($parts),
+                'filename' => 'AIEC_REPORT_TEST.xlsx',
+                'chunk' => $uploadedPart,
+            ]);
+
+            $response->assertOk();
+            if ($idx < count($parts) - 1) {
+                $response->assertJson(['done' => false]);
+            } else {
+                $response->assertJson([
+                    'done' => true,
+                    'token' => $uploadId,
+                    'extension' => 'xlsx',
+                ]);
+            }
+            @unlink($partTmp);
+        }
+
+        // Another user cannot resolve this upload token
+        $otherUser = User::factory()->create(['status' => 'active', 'is_default_password' => false]);
+        $this->assertNull(ChunkUploadResolver::resolveForUser($uploadId, (int) $otherUser->id));
+        $this->assertNotNull(ChunkUploadResolver::resolveForUser($uploadId, (int) $this->admin->id));
+
+        Livewire::actingAs($this->admin)
+            ->test(ReportingIndex::class)
+            ->set('activeDivision', 'aiec')
+            ->set('aiecChunkToken', $uploadId)
+            ->set('aiecChunkFilename', 'AIEC_REPORT_TEST.xlsx')
+            ->call('importAiecExcel')
+            ->assertHasNoErrors()
+            ->assertSet('aiecChunkToken', '');
+
+        $saved = AircraftCleaning::where('ref_no', 'AIEC-CHUNK-001')->first();
+        $this->assertNotNull($saved);
+        $this->assertSame('DCI', $saved->type);
+        $this->assertEquals(3.0, (float) $saved->man_hour);
+
+        // Temp assembled file is cleaned up automatically after import
+        $this->assertNull(ChunkUploadResolver::resolveForUser($uploadId, (int) $this->admin->id));
+    }
+
+    public function test_chunked_upload_imports_dja_workbook(): void
+    {
+        $book = new Spreadsheet;
+        $sheet = $book->getActiveSheet();
+        $sheet->setTitle('DJA');
+        $sheet->fromArray([
+            ['REFRESH DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'WO DESCRIPTION', 'ATA', 'PLAN STA', 'PLAN DATE', 'STATUS'],
+            ['2026-10-14', 'WG 10', 'PK-BKF', 'WO-CHUNK-888', 'CBM', 'REPLACE SEAT COVER 12A', '2520', 'CGK', '2026-10-14', 'OPEN'],
+        ], null, 'A1');
+
+        $tmpXlsx = tempnam(sys_get_temp_dir(), 'chunk_dja_').'.xlsx';
+        (new Xlsx($book))->save($tmpXlsx);
+        $rawBytes = (string) file_get_contents($tmpXlsx);
+        @unlink($tmpXlsx);
+
+        $parts = str_split($rawBytes, max(1, (int) ceil(strlen($rawBytes) / 2)));
+        $uploadId = 'testchunk-dja-1234567890';
+
+        foreach ($parts as $idx => $partContent) {
+            $partTmp = tempnam(sys_get_temp_dir(), 'partd_');
+            file_put_contents($partTmp, $partContent);
+            $uploadedPart = new UploadedFile($partTmp, 'dja_r01.xlsx', null, null, true);
+
+            $this->actingAs($this->admin)->postJson(route('uploads.chunk'), [
+                'upload_id' => $uploadId,
+                'chunk_index' => $idx,
+                'total_chunks' => count($parts),
+                'filename' => 'R01 DJA 14 OKTOBER 2026.xlsx',
+                'chunk' => $uploadedPart,
+            ])->assertOk();
+
+            @unlink($partTmp);
+        }
+
+        Livewire::actingAs($this->admin)
+            ->test(DjaIndex::class)
+            ->set('djaChunkToken', $uploadId)
+            ->set('djaChunkFilename', 'R01 DJA 14 OKTOBER 2026.xlsx')
+            ->call('import')
+            ->assertHasNoErrors()
+            ->assertSet('djaChunkToken', '');
+
+        $this->assertNotNull(DailyJobAssignment::where('task_id', 'WO-CHUNK-888')->first());
+        $this->assertNull(ChunkUploadResolver::resolveForUser($uploadId, (int) $this->admin->id));
+    }
+}

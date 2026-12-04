@@ -281,7 +281,11 @@
     {{-- ===================================================================== --}}
     @if($activeDivision === 'cbm')
         {{-- Import Excel CBM --}}
-        <div class="mod-card mod-card-accent-blue" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;" x-data="{ uploadError: '' }" x-on:livewire-upload-start="uploadError = ''" x-on:livewire-upload-error="uploadError = 'Gagal mengunggah file ke server. Periksa ukuran file atau koneksi lalu coba lagi.'">
+        <div
+            class="mod-card mod-card-accent-blue"
+            style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;"
+            x-data="cbmChunkUploader({ uploadUrl: @js(route('uploads.chunk')), csrfToken: @js(csrf_token()), tokenProp: 'cbmChunkToken', nameProp: 'cbmChunkFilename' })"
+        >
             <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
                 <div>
                     <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; CBM &middot; WO, DMI, NSRDI, CML, DBI</div>
@@ -293,18 +297,20 @@
                     <button type="button" wire:click="downloadCbmTemplate" class="mod-btn-outline" style="font-size:.78rem;padding:.42rem .8rem;">
                         Download Template CBM
                     </button>
-                    <input type="file" wire:model="cbmImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
-                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importCbmExcel,cbmImportFile">
-                        <span wire:loading.remove wire:target="importCbmExcel,cbmImportFile">Import Excel CBM</span>
-                        <span wire:loading wire:target="cbmImportFile">Mengupload file...</span>
+                    <input type="file" x-on:change="handleFileChange($event, $wire)" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
+                    <button type="submit" class="mod-btn-primary" x-bind:disabled="uploading || !ready" wire:loading.attr="disabled" wire:target="importCbmExcel">
+                        <span x-show="!uploading" wire:loading.remove wire:target="importCbmExcel">Import Excel CBM</span>
+                        <span x-show="uploading" style="display:none;">Mengupload <span x-text="progress + '%'"></span></span>
                         <span wire:loading wire:target="importCbmExcel">Mengimport...</span>
                     </button>
                 </form>
             </div>
-            <div wire:loading wire:target="cbmImportFile" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;">Sedang mengupload file Excel CBM ke server...</div>
-            @if($cbmImportFile && method_exists($cbmImportFile, 'getClientOriginalName'))
-                <div style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;">File siap diimport: {{ $cbmImportFile->getClientOriginalName() }}</div>
-            @endif
+            <div x-show="uploading" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                Sedang mengupload file Excel CBM ke server: <span x-text="progress + '%'"></span>
+            </div>
+            <div x-show="ready && !uploading" style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                File siap diimport: <span x-text="readyName"></span>
+            </div>
             <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.74rem;margin-top:.4rem;display:none;"></div>
             @error('cbmImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
         </div>
@@ -504,7 +510,11 @@
     {{-- ===================================================================== --}}
     @if($activeDivision === 'painting')
         {{-- Import Excel Painting --}}
-        <div class="mod-card mod-card-accent-purple" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;" x-data="{ uploadError: '' }" x-on:livewire-upload-start="uploadError = ''" x-on:livewire-upload-error="uploadError = 'Gagal mengunggah file ke server. Periksa ukuran file atau koneksi lalu coba lagi.'">
+        <div
+            class="mod-card mod-card-accent-purple"
+            style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;"
+            x-data="cbmChunkUploader({ uploadUrl: @js(route('uploads.chunk')), csrfToken: @js(csrf_token()), tokenProp: 'paintingChunkToken', nameProp: 'paintingChunkFilename' })"
+        >
             <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
                 <div>
                     <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; Report of Aircraft Painting</div>
@@ -516,18 +526,20 @@
                     <button type="button" wire:click="downloadPaintingTemplate" class="mod-btn-outline" style="font-size:.78rem;padding:.42rem .8rem;">
                         Download Template Painting
                     </button>
-                    <input type="file" wire:model="paintingImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
-                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importPaintingExcel,paintingImportFile">
-                        <span wire:loading.remove wire:target="importPaintingExcel,paintingImportFile">Import Excel Painting</span>
-                        <span wire:loading wire:target="paintingImportFile">Mengupload file...</span>
+                    <input type="file" x-on:change="handleFileChange($event, $wire)" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
+                    <button type="submit" class="mod-btn-primary" x-bind:disabled="uploading || !ready" wire:loading.attr="disabled" wire:target="importPaintingExcel">
+                        <span x-show="!uploading" wire:loading.remove wire:target="importPaintingExcel">Import Excel Painting</span>
+                        <span x-show="uploading" style="display:none;">Mengupload <span x-text="progress + '%'"></span></span>
                         <span wire:loading wire:target="importPaintingExcel">Mengimport...</span>
                     </button>
                 </form>
             </div>
-            <div wire:loading wire:target="paintingImportFile" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;">Sedang mengupload file Excel Painting ke server...</div>
-            @if($paintingImportFile && method_exists($paintingImportFile, 'getClientOriginalName'))
-                <div style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;">File siap diimport: {{ $paintingImportFile->getClientOriginalName() }}</div>
-            @endif
+            <div x-show="uploading" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                Sedang mengupload file Excel Painting ke server: <span x-text="progress + '%'"></span>
+            </div>
+            <div x-show="ready && !uploading" style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                File siap diimport: <span x-text="readyName"></span>
+            </div>
             <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.74rem;margin-top:.4rem;display:none;"></div>
             @error('paintingImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
         </div>
@@ -749,8 +761,12 @@
     {{-- TAB 3: AIEC (Aircraft Interior & Exterior Cleaning)                   --}}
     {{-- ===================================================================== --}}
     @if($activeDivision === 'aiec')
-        {{-- Import Excel AIEC (dipusatkan dari Daily Report AIEC ke Reporting) --}}
-        <div class="mod-card mod-card-accent-green" style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;" x-data="{ uploadError: '' }" x-on:livewire-upload-start="uploadError = ''" x-on:livewire-upload-error="uploadError = 'Gagal mengunggah file ke server. Periksa ukuran file atau koneksi lalu coba lagi.'">
+        {{-- Import Excel AIEC --}}
+        <div
+            class="mod-card mod-card-accent-green"
+            style="margin-bottom:1.25rem;padding:1.15rem 1.25rem;"
+            x-data="cbmChunkUploader({ uploadUrl: @js(route('uploads.chunk')), csrfToken: @js(csrf_token()), tokenProp: 'aiecChunkToken', nameProp: 'aiecChunkFilename' })"
+        >
             <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
                 <div>
                     <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; AIEC Report</div>
@@ -762,18 +778,20 @@
                     <button type="button" wire:click="downloadAiecTemplate" class="mod-btn-outline" style="font-size:.78rem;padding:.42rem .8rem;">
                         Download Template AIEC
                     </button>
-                    <input type="file" wire:model="aiecImportFile" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
-                    <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importAiecExcel,aiecImportFile">
-                        <span wire:loading.remove wire:target="importAiecExcel,aiecImportFile">Import Excel AIEC</span>
-                        <span wire:loading wire:target="aiecImportFile">Mengupload file...</span>
+                    <input type="file" x-on:change="handleFileChange($event, $wire)" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-input" style="font-size:.8rem;padding:.38rem .55rem;" />
+                    <button type="submit" class="mod-btn-primary" x-bind:disabled="uploading || !ready" wire:loading.attr="disabled" wire:target="importAiecExcel">
+                        <span x-show="!uploading" wire:loading.remove wire:target="importAiecExcel">Import Excel AIEC</span>
+                        <span x-show="uploading" style="display:none;">Mengupload <span x-text="progress + '%'"></span></span>
                         <span wire:loading wire:target="importAiecExcel">Memproses Data AIEC...</span>
                     </button>
                 </form>
             </div>
-            <div wire:loading wire:target="aiecImportFile" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;">Sedang mengupload file Excel AIEC ke server...</div>
-            @if($aiecImportFile && method_exists($aiecImportFile, 'getClientOriginalName'))
-                <div style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;">File siap diimport: {{ $aiecImportFile->getClientOriginalName() }}</div>
-            @endif
+            <div x-show="uploading" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                Sedang mengupload file Excel AIEC ke server: <span x-text="progress + '%'"></span>
+            </div>
+            <div x-show="ready && !uploading" style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                File siap diimport: <span x-text="readyName"></span>
+            </div>
             <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.74rem;margin-top:.4rem;display:none;"></div>
             @error('aiecImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
         </div>

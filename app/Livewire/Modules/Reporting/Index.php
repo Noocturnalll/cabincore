@@ -19,6 +19,7 @@ use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Painting\PaintingReportImporter;
 use App\Services\Reporting\ReportingStationStatusService;
+use App\Support\ChunkUploadResolver;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -147,9 +148,21 @@ class Index extends Component
     // ── Per-Division Excel Imports ─────────────────────────────────────
     public $cbmImportFile = null;
 
+    public string $cbmChunkToken = '';
+
+    public string $cbmChunkFilename = '';
+
     public $paintingImportFile = null;
 
+    public string $paintingChunkToken = '';
+
+    public string $paintingChunkFilename = '';
+
     public $aiecImportFile = null;
+
+    public string $aiecChunkToken = '';
+
+    public string $aiecChunkFilename = '';
 
     public string $successMessage = '';
 
@@ -709,15 +722,44 @@ class Index extends Component
         return $this->streamSpreadsheet('PAINTING REPORT', $headers, $sampleRows, 'Template_Daily_Report_Painting.xlsx', 21);
     }
 
+    /**
+     * Resolves an uploaded import source from either chunked upload token or direct Livewire file property.
+     *
+     * @return array{path: string, extension: string, cleanup: bool}
+     */
+    private function resolveDivisionImportSource(
+        string $chunkToken,
+        string $fileProp,
+        mixed $uploadedFile,
+        string $fieldLabel
+    ): array {
+        if ($chunkToken !== '') {
+            $chunkResolved = ChunkUploadResolver::resolveForUser($chunkToken, (int) Auth::id());
+            if ($chunkResolved === null) {
+                throw new \RuntimeException('File unggahan sementara tidak ditemukan atau sudah kedaluwarsa. Silakan pilih ulang file Excel.');
+            }
+
+            return $chunkResolved;
+        }
+
+        $this->validate([
+            $fileProp => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
+        ], [], [$fileProp => $fieldLabel]);
+
+        $resolved = $this->resolveUploadedLocalPath($uploadedFile);
+
+        return [
+            'path' => $resolved['path'],
+            'extension' => (string) $uploadedFile->getClientOriginalExtension(),
+            'cleanup' => $resolved['cleanup'],
+        ];
+    }
+
     public function importCbmExcel(): void
     {
         RbacTierService::authorizeWrite();
         $this->errorMessage = '';
         $this->successMessage = '';
-
-        $this->validate([
-            'cbmImportFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
-        ], [], ['cbmImportFile' => 'file Excel CBM']);
 
         $resolved = null;
 
@@ -725,10 +767,15 @@ class Index extends Component
             ini_set('memory_limit', '1024M');
             set_time_limit(300);
 
-            $resolved = $this->resolveUploadedLocalPath($this->cbmImportFile);
+            $resolved = $this->resolveDivisionImportSource(
+                $this->cbmChunkToken,
+                'cbmImportFile',
+                $this->cbmImportFile,
+                'file Excel CBM'
+            );
             $summary = DailyReportImport::importFile(
                 $resolved['path'],
-                $this->cbmImportFile->getClientOriginalExtension()
+                $resolved['extension']
             );
             app(DashboardSummarySyncService::class)->invalidateAll();
 
@@ -741,8 +788,8 @@ class Index extends Component
                     $notes[] = "{$summary['duplicate']} duplikat";
                 }
                 $reason = $notes !== []
-                    ? 'Semua baris dilewati ('.implode(', ', $notes).').'
-                    : 'Header kolom wajib (DATE / PLAN DATE & AC REG / AIRCRAFT REGISTRATION) tidak ditemukan atau tidak ada baris Closed yang valid.';
+                    ? 'Semua baris dilewati '.implode(', ', $notes).'.'
+                    : 'Header kolom wajib DATE / PLAN DATE dan AC REG tidak ditemukan atau tidak ada baris Closed yang valid.';
                 $this->errorMessage = 'Tidak ada data CBM yang masuk ke database. '.$reason;
                 $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
 
@@ -750,14 +797,18 @@ class Index extends Component
             }
 
             $this->cbmImportFile = null;
+            $this->cbmChunkToken = '';
+            $this->cbmChunkFilename = '';
             $sheetList = implode(', ', array_keys($summary['sheets']));
             $dateNote = $summary['dates'] !== []
                 ? ' Tanggal data: '.min($summary['dates']).(count($summary['dates']) > 1 ? ' s/d '.max($summary['dates']) : '').'.'
                 : '';
             $this->successMessage = "{$summary['saved']} data CBM berhasil diimport"
-                .($sheetList !== '' ? " (sheet: {$sheetList})" : '')
+                .($sheetList !== '' ? " dari sheet {$sheetList}" : '')
                 .'.'.$dateNote.' Indikator STA diperbarui otomatis.';
             $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             $this->errorMessage = 'Gagal mengimport file CBM: '.$e->getMessage();
             $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
@@ -774,37 +825,42 @@ class Index extends Component
         $this->errorMessage = '';
         $this->successMessage = '';
 
-        $this->validate([
-            'paintingImportFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
-        ], [], ['paintingImportFile' => 'file Excel Painting']);
-
         $resolved = null;
 
         try {
             ini_set('memory_limit', '1024M');
             set_time_limit(300);
 
-            $resolved = $this->resolveUploadedLocalPath($this->paintingImportFile);
+            $resolved = $this->resolveDivisionImportSource(
+                $this->paintingChunkToken,
+                'paintingImportFile',
+                $this->paintingImportFile,
+                'file Excel Painting'
+            );
             $stats = $importer->import(
                 $resolved['path'],
-                $this->paintingImportFile->getClientOriginalExtension()
+                $resolved['extension']
             );
             app(DashboardSummarySyncService::class)->invalidateAll();
 
             $totalSaved = $stats['imported'] + $stats['updated'];
             if ($totalSaved === 0) {
-                $this->errorMessage = "Tidak ada data Painting yang berhasil diimport ({$stats['skipped']} baris dilewati). Pastikan file berisi header DATE dan AC REG / A/C REG.";
+                $this->errorMessage = "Tidak ada data Painting yang berhasil diimport, {$stats['skipped']} baris dilewati. Pastikan file berisi header DATE dan AC REG atau A/C REG.";
                 $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
 
                 return;
             }
 
             $this->paintingImportFile = null;
+            $this->paintingChunkToken = '';
+            $this->paintingChunkFilename = '';
             $dateNote = $stats['dates'] !== []
                 ? ' Tanggal data: '.min($stats['dates']).(count($stats['dates']) > 1 ? ' s/d '.max($stats['dates']) : '').'.'
                 : '';
-            $this->successMessage = "File Excel Report Aircraft Painting ({$stats['imported']} baru, {$stats['updated']} diperbarui) berhasil diimport.{$dateNote} Indikator STA diperbarui otomatis.";
+            $this->successMessage = "File Excel Report Aircraft Painting: {$stats['imported']} baru, {$stats['updated']} diperbarui berhasil diimport.{$dateNote} Indikator STA diperbarui otomatis.";
             $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             $this->errorMessage = 'Gagal mengimport file Painting: '.$e->getMessage();
             $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
@@ -821,21 +877,22 @@ class Index extends Component
         $this->errorMessage = '';
         $this->successMessage = '';
 
-        $this->validate([
-            'aiecImportFile' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
-        ], [], ['aiecImportFile' => 'file Excel AIEC']);
-
         $resolved = null;
 
         try {
             ini_set('memory_limit', '1536M');
             set_time_limit(300);
 
-            $resolved = $this->resolveUploadedLocalPath($this->aiecImportFile);
+            $resolved = $this->resolveDivisionImportSource(
+                $this->aiecChunkToken,
+                'aiecImportFile',
+                $this->aiecImportFile,
+                'file Excel AIEC'
+            );
             $stats = $importer->import(
                 $resolved['path'],
                 false,
-                $this->aiecImportFile->getClientOriginalExtension()
+                $resolved['extension']
             );
             app(DashboardSummarySyncService::class)->invalidateAll();
 
@@ -845,7 +902,7 @@ class Index extends Component
                     $topSkipped = array_slice(array_keys($stats['skipped']), 0, 5);
                     $skippedSummary = ' Contoh nilai dilewati: '.implode(', ', $topSkipped).'.';
                 }
-                $this->errorMessage = 'Tidak ada data AIEC yang berhasil diimport. Pastikan file memiliki kolom DATE, A/C REG atau REG A/C, serta ACTION TAKEN / REASON atau DOC TYPE AIEC.'.$skippedSummary;
+                $this->errorMessage = 'Tidak ada data AIEC yang berhasil diimport. Pastikan file memiliki kolom DATE, A/C REG atau REG A/C, serta CLEANING TYPE atau DOC TYPE AIEC.'.$skippedSummary;
                 $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
 
                 Auth::user()?->notify(new SystemNotification([
@@ -858,6 +915,8 @@ class Index extends Component
             }
 
             $this->aiecImportFile = null;
+            $this->aiecChunkToken = '';
+            $this->aiecChunkFilename = '';
             $sheetList = implode(', ', array_keys($stats['sheets']));
             $rangeNote = $stats['from'] ? " Periode {$stats['from']} s/d {$stats['to']}." : '';
             $this->successMessage = "{$stats['saved']} data AIEC berhasil diimport"
@@ -870,6 +929,8 @@ class Index extends Component
                 'title' => 'Import AIEC Selesai',
                 'message' => $this->successMessage,
             ]));
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             $this->errorMessage = 'Gagal mengimport file AIEC: '.$e->getMessage();
             $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);

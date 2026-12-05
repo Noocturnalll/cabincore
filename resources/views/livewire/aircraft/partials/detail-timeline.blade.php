@@ -25,7 +25,7 @@
     <div class="mod-card">
         <div class="mod-toolbar">
             <div class="mod-filters" style="align-items: center; flex-wrap: wrap;">
-                <div class="mod-field mod-field-search" style="min-width: 240px;">
+                <div class="mod-field mod-field-search ach-search-field">
                     <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd"/></svg>
                     <input type="text" wire:model.live.debounce.250ms="detailSearch" placeholder="Cari No. Doc, deskripsi, station, teknisi..." class="mod-search-input">
                 </div>
@@ -82,7 +82,7 @@
             </div>
         </div>
 
-        <div class="mod-table-wrap">
+        <div class="mod-table-wrap mcard-desktop-table">
             <table class="mod-table mod-table-nosticky">
                 <thead>
                     <tr>
@@ -275,6 +275,132 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+
+        {{-- Mobile Expandable Bento Cards for Detail Timeline --}}
+        <div class="mcard-mobile-list" aria-label="Daftar kartu riwayat defect pesawat">
+            @forelse($detailTimeline as $idx => $item)
+                @php
+                    $isOpen = $item['state'] === 'open';
+                    $isHold = str_contains($item['status'], 'HOLD') || str_contains($item['status'], 'DELAY');
+                    $statusClass = ! $isOpen ? 'ach-status-closed' : ($isHold ? 'ach-status-hold' : 'ach-status-open');
+                    $src = $item['source_type'] ?? 'daily';
+                    $srcLabel = $item['source_label'] ?? 'Daily Report';
+                    $activeSta = $isOpen ? ($item['found_station'] ?? $item['station']) : ($item['resolved_station'] ?? $item['station']);
+                    $locDesc = collect([
+                        ! empty($item['seat_no']) ? 'Kursi '.$item['seat_no'] : null,
+                        $item['cabin_component_label'] ?? ($item['cabin_zone_label'] ?? null),
+                    ])->filter()->implode(' · ');
+                @endphp
+                <x-mobile.card wire:key="det-card-{{ $selectedReg }}-{{ $activeTab }}-{{ $idx }}">
+                    <x-slot:eyebrow>
+                        <span>{{ $item['date_display'] }}</span>
+                        <span class="ach-src-pill ach-src-{{ $src }}">{{ $srcLabel }}</span>
+                        <span class="ach-mod-pill ach-mod-{{ $item['module'] }}">{{ $item['module'] }}</span>
+                        <code>{{ $item['doc_no'] }}</code>
+                    </x-slot:eyebrow>
+
+                    <x-slot:title>{{ $item['description'] }}</x-slot:title>
+
+                    <x-slot:subtitle>
+                        {{ $isOpen ? 'Open · Pending di '.$activeSta : 'Solved at '.$activeSta }}{{ $locDesc !== '' ? ' · '.$locDesc : '' }}
+                    </x-slot:subtitle>
+
+                    <x-slot:badge>
+                        <span class="ach-status-pill {{ $statusClass }}">
+                            @if($isOpen)
+                                <span class="ach-dot-live"></span>
+                            @endif
+                            {{ $item['status'] }}
+                        </span>
+                    </x-slot:badge>
+
+                    <x-slot:summary>
+                        <div class="mcard-stat">
+                            <span class="mcard-stat-k">Station</span>
+                            <span class="mcard-stat-v">{{ $activeSta ?: '-' }}</span>
+                        </div>
+                        <div class="mcard-stat">
+                            <span class="mcard-stat-k">Waktu</span>
+                            <span class="mcard-stat-v">{{ $item['time_meta'] ?: '-' }}</span>
+                        </div>
+                    </x-slot:summary>
+
+                    <dl class="mcard-dl">
+                        <div class="mcard-kv">
+                            <dt class="mcard-k">Kategori</dt>
+                            <dd class="mcard-v">{{ $item['category'] ?: '-' }}</dd>
+                        </div>
+                        @if(!empty($item['korhub']))
+                            <div class="mcard-kv">
+                                <dt class="mcard-k">Korhub</dt>
+                                <dd class="mcard-v">{{ $item['korhub'] }}</dd>
+                            </div>
+                        @endif
+                        <div class="mcard-kv mcard-dl-full">
+                            <dt class="mcard-k">Teknisi / Inspector</dt>
+                            <dd class="mcard-v">
+                                @if(!empty($item['performers']))
+                                    <div class="ach-person-list">
+                                        @foreach($item['performers'] as $person)
+                                            <div class="ach-person-row">
+                                                @if(!empty($person['name']))
+                                                    <span class="ach-person-name">{{ $person['name'] }}</span>
+                                                @endif
+                                                @if(!empty($person['nik']))
+                                                    <span class="ach-person-nik">{{ $person['nik'] }}</span>
+                                                @endif
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @else
+                                    &mdash;
+                                @endif
+                            </dd>
+                        </div>
+                        @if(!empty($item['remarks']))
+                            <div class="mcard-kv mcard-dl-full">
+                                <dt class="mcard-k">Catatan</dt>
+                                <dd class="mcard-v">{{ $item['remarks'] }}</dd>
+                            </div>
+                        @endif
+                        @if(!empty($item['pdf_url']))
+                            <div class="mcard-kv mcard-dl-full">
+                                <dt class="mcard-k">Dokumen</dt>
+                                <dd class="mcard-v">
+                                    <a href="{{ $item['pdf_url'] }}" target="_blank" style="font-weight: 700; color: var(--cbm-blue); text-decoration: none;">Buka Laporan PDF &rarr;</a>
+                                </dd>
+                            </div>
+                        @endif
+                    </dl>
+
+                    <x-slot:actions>
+                        <button type="button" wire:click="openJobDetail({{ $idx }})" class="ach-inspect-mini-btn">
+                            <span>Detail</span>
+                            <svg style="width:0.7rem;height:0.7rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd"/></svg>
+                        </button>
+                        @if(!empty($item['photos']))
+                            <button
+                                type="button"
+                                wire:click="openPhotoPreview('{{ $item['photos'][0]['url'] }}', '{{ addslashes($item['photos'][0]['label'] . ' — ' . $item['doc_no']) }}')"
+                                class="ach-photo-chip"
+                            >
+                                <span>{{ count($item['photos']) }} Foto</span>
+                            </button>
+                        @endif
+                    </x-slot:actions>
+                </x-mobile.card>
+            @empty
+                <div class="mcard-empty">
+                    @if($activeTab === 'open')
+                        <div class="mod-empty-title">Tidak ada item Open untuk {{ $selectedReg }}</div>
+                        <div class="mod-empty-sub">Semua pengerjaan dan findings tercatat sudah Closed.</div>
+                    @else
+                        <div class="mod-empty-title">Belum ada data pada filter ini</div>
+                        <div class="mod-empty-sub">Ubah filter modul, station, zona denah, atau rentang waktu.</div>
+                    @endif
+                </div>
+            @endforelse
         </div>
     </div>
 </div>

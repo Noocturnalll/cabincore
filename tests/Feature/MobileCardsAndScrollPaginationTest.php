@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
+use App\Livewire\Aircraft\History as AircraftHistory;
 use App\Livewire\Modules\Assets\Index as AssetsIndex;
 use App\Livewire\Modules\Hr\Employees;
 use App\Livewire\Modules\NsrdiOverdue\Index as NsrdiOverdueIndex;
+use App\Models\Aircraft;
 use App\Models\Asset;
 use App\Models\AssetRequest;
+use App\Models\CmlLog;
 use App\Models\Division;
 use App\Models\Employee;
 use App\Models\NsrdiOverdue;
@@ -187,12 +190,50 @@ class MobileCardsAndScrollPaginationTest extends TestCase
         $this->assertStringNotContainsString('.mcard-tone-ok     { border-left: 3.5px solid #10b981; }', $layout);
         $this->assertStringContainsString(".mcard-tone-danger,\n        .mcard-tone-warn,\n        .mcard-tone-info,\n        .mcard-tone-ok {\n            border-left: 1px solid var(--cbm-card-border);", str_replace("\r\n", "\n", $layout));
 
-        // Automatic table-to-card CSS must be present
+        // Automatic table-to-card CSS must be present and use stacked blocks for multi-div cells
         $this->assertStringContainsString('.cbm-auto-card-table', $layout);
+        $this->assertStringContainsString(".cbm-auto-card-table tbody td {\n            display: block !important;", str_replace("\r\n", "\n", $layout));
 
         // Pagination wrapper must not be hidden globally while nav page buttons remain suppressed
         $normalized = str_replace("\r\n", "\n", $layout);
         $this->assertStringNotContainsString(".mod-pagination,\n    nav[aria-label=\"Pagination Navigation\"]", $normalized);
         $this->assertStringContainsString('.cbm-scroll-sentinel', $layout);
+    }
+
+    public function test_aircraft_history_renders_mobile_bento_cards_on_fleet_list_and_detail_timeline(): void
+    {
+        $admin = $this->adminUser();
+
+        Aircraft::create([
+            'registration' => 'PK-MBL',
+            'tipe' => 'B737-800',
+            'maskapai' => 'LION AIR',
+            'status' => 'Aktif',
+        ]);
+
+        CmlLog::create([
+            'date' => now()->subDay()->toDateString(),
+            'aircraft_registration' => 'PK-MBL',
+            'station' => 'CGK',
+            'shift' => 'Pagi',
+            'kind' => 'CML',
+            'no_doc' => 'CML-MOB-001',
+            'description' => 'Armrest 14C loose',
+            'status' => 'Open',
+            'mp1' => 'Budi Santoso',
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(AircraftHistory::class)
+            ->assertSeeHtml('mod-table-wrap mcard-desktop-table')
+            ->assertSeeHtml('aria-label="Daftar kartu direktori pesawat"')
+            ->assertSeeHtml('ach-fleet-card')
+            ->assertSee('PK-MBL')
+            ->call('inspectAircraft', 'PK-MBL')
+            ->assertSeeHtml('ach-detail-hero')
+            ->assertSeeHtml('ach-pill-group')
+            ->assertSeeHtml('aria-label="Daftar kartu riwayat defect pesawat"')
+            ->assertSee('CML-MOB-001')
+            ->assertSee('Armrest 14C loose');
     }
 }

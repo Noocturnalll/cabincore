@@ -319,7 +319,7 @@
             box-shadow: 0 0 0 2px rgba(53, 91, 245, 0.25);
         }
         .ach-trajectory-node.has-open {
-            border-left: 3px solid #f59e0b;
+            border-color: var(--cbm-card-border);
         }
         .ach-traj-head {
             display: flex;
@@ -1231,6 +1231,91 @@
             background: var(--cbm-blue);
             color: #ffffff;
         }
+        .ach-detail-hero {
+            margin-bottom: 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1.5rem;
+            flex-wrap: wrap;
+            background: var(--cbm-card-bg);
+            border: 1px solid var(--cbm-card-border);
+            border-radius: 1.25rem;
+            padding: 1.25rem 1.5rem;
+        }
+        .ach-detail-hero-main {
+            min-width: 0;
+            flex: 1 1 280px;
+        }
+        .ach-pill-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.2rem;
+            flex-wrap: wrap;
+            max-width: 100%;
+            background: var(--cbm-bg-subtle);
+            border: 1px solid var(--cbm-card-border);
+            border-radius: 0.85rem;
+            padding: 0.2rem;
+        }
+        .ach-health-box {
+            display: flex;
+            align-items: center;
+            gap: 1.1rem;
+            background: var(--cbm-bg-subtle);
+            border: 1px solid var(--cbm-card-border);
+            padding: 0.85rem 1.25rem;
+            border-radius: 1rem;
+            flex-shrink: 0;
+        }
+        .ach-search-field {
+            flex: 1 1 220px;
+            min-width: 0;
+        }
+        .ach-fleet-card {
+            background: var(--cbm-card-bg);
+            border: 1px solid var(--cbm-card-border);
+            border-radius: 1.125rem;
+            padding: 0.9rem 1rem;
+            box-shadow: var(--cbm-card-shadow);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            cursor: pointer;
+        }
+        .cbm-light .ach-fleet-card {
+            background: #FFFFFF;
+            border-color: #DEE0ED;
+        }
+        @media (max-width: 767px) {
+            .ach-row-open td:first-child {
+                box-shadow: none !important;
+            }
+            .ach-detail-hero {
+                padding: 1rem;
+                gap: 1rem;
+            }
+            .ach-detail-hero-main {
+                width: 100%;
+            }
+            .ach-health-box {
+                width: 100%;
+                padding: 0.75rem 1rem;
+            }
+            .ach-blueprint-card {
+                padding: 0.85rem !important;
+                max-width: 100%;
+                overflow: hidden;
+            }
+            .mod-toolbar .mod-filters {
+                width: 100%;
+            }
+            .mod-toolbar .cbm-select-control {
+                width: 100%;
+                min-width: 0;
+            }
+        }
     </style>
 
     {{-- ========================================================== --}}
@@ -1252,7 +1337,7 @@
             {{-- Toolbar Filter --}}
             <div class="mod-toolbar">
                 <div class="mod-filters" style="align-items: center;">
-                    <div class="mod-field mod-field-search" style="min-width: 260px;">
+                    <div class="mod-field mod-field-search ach-search-field">
                         <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd"/></svg>
                         <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari registrasi misal PK-LQP..." class="mod-search-input">
                     </div>
@@ -1286,7 +1371,7 @@
             </div>
 
             {{-- Fleet Table --}}
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 <table class="mod-table">
                     <thead>
                         <tr>
@@ -1345,6 +1430,44 @@
                         @endforelse
                     </tbody>
                 </table>
+            </div>
+
+            {{-- Mobile Fleet Cards --}}
+            <div class="mcard-mobile-list" aria-label="Daftar kartu direktori pesawat">
+                @forelse($fleetList as $ac)
+                    @php
+                        $reg = $ac->registration ?? '-';
+                        $type = $ac->canonical_type ?: ($ac->tipe ?: ($ac->type_raw ?: '-'));
+                        $operator = $ac->maskapai ?: 'LION GROUP';
+                    @endphp
+                    <div wire:key="ac-card-{{ $reg }}" wire:click="inspectAircraft('{{ $reg }}')" class="ach-fleet-card">
+                        <div style="min-width: 0; flex: 1;">
+                            <div style="font-family: monospace; font-size: 1rem; font-weight: 800; letter-spacing: 0.04em; color: var(--cbm-blue);">
+                                {{ $reg }}
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.3rem;">
+                                <span class="ach-sta-chip" style="font-size: 0.72rem;">{{ $type }}</span>
+                                <span style="font-size: 0.78rem; font-weight: 600; color: var(--cbm-text-muted);">{{ $operator }}</span>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            wire:click.stop="inspectAircraft('{{ $reg }}')"
+                            class="ach-inspect-btn"
+                            title="Buka detail riwayat dan monitoring defect untuk {{ $reg }}"
+                        >
+                            <span>Detail</span>
+                            <span class="ach-inspect-arrow">
+                                <svg style="width:0.8rem;height:0.8rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd"/></svg>
+                            </span>
+                        </button>
+                    </div>
+                @empty
+                    <div class="mcard-empty">
+                        <div class="mod-empty-title">Pesawat tidak ditemukan</div>
+                        <div class="mod-empty-sub">Coba ubah kata kunci pencarian atau reset filter.</div>
+                    </div>
+                @endforelse
             </div>
 
             @if($fleetList->hasPages())
@@ -1550,9 +1673,9 @@
         >
 
         {{-- Detail Header + Executive Cabin Health Gauge (Fitur 1) --}}
-        <div style="margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1.25rem; padding: 1.25rem 1.5rem;">
+        <div class="ach-detail-hero">
             {{-- Left: Registration info & quick badges --}}
-            <div style="min-width: 280px; flex: 1;">
+            <div class="ach-detail-hero-main">
                 <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.4rem;">
                     <button type="button" wire:click="backToList" class="mod-btn-outline" style="padding: 0.32rem 0.75rem; font-size: 0.76rem;">
                         <svg style="width:0.85rem;height:0.85rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M17 10a.75.75 0 01-.75.75H5.612l4.158 3.96a.75.75 0 11-1.04 1.08l-5.5-5.25a.75.75 0 010-1.08l5.5-5.25a.75.75 0 111.04 1.08L5.612 9.25H16.25A.75.75 0 0117 10z" clip-rule="evenodd"/></svg>
@@ -1580,7 +1703,7 @@
 
                 {{-- Period Selector & View Mode Switcher --}}
                 <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.75rem;">
-                    <div style="display: inline-flex; align-items: center; gap: 0.2rem; background: var(--cbm-bg-subtle); border: 1px solid var(--cbm-card-border); border-radius: 999px; padding: 0.2rem;">
+                    <div class="ach-pill-group">
                         @foreach([7 => '7 Hari', 14 => '14 Hari', 30 => '30 Hari', 0 => 'Semua'] as $dVal => $dLabel)
                             <button
                                 type="button"
@@ -1592,7 +1715,7 @@
                         @endforeach
                     </div>
 
-                    <div style="display: inline-flex; align-items: center; gap: 0.2rem; background: var(--cbm-bg-subtle); border: 1px solid var(--cbm-card-border); border-radius: 999px; padding: 0.2rem;">
+                    <div class="ach-pill-group">
                         <button
                             type="button"
                             @click="viewMode = 'all'"
@@ -1658,7 +1781,7 @@
                     $dashArray = 213.6;
                     $dashOffset = $dashArray - ($dashArray * $hScore / 100);
                 @endphp
-                <div style="display: flex; align-items: center; gap: 1.1rem; background: var(--cbm-bg-subtle); border: 1px solid var(--cbm-card-border); padding: 0.85rem 1.25rem; border-radius: 1rem; flex-shrink: 0;">
+                <div class="ach-health-box">
                     <div style="position: relative; width: 78px; height: 78px; display: flex; align-items: center; justify-content: center;">
                         <svg viewBox="0 0 80 80" style="width: 78px; height: 78px; transform: rotate(-90deg);">
                             <circle cx="40" cy="40" r="34" stroke="var(--cbm-card-border)" stroke-width="7" fill="none" opacity="0.4"/>

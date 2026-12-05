@@ -13,7 +13,7 @@
     x-transition:enter-start="opacity-0 -translate-y-1"
     x-transition:enter-end="opacity-100 translate-y-0"
     id="ach-inspector-{{ $panelScope }}"
-    style="margin-top: 0.9rem; border: 1.5px solid var(--cbm-blue, #355BF5); border-radius: 1rem; background: var(--cbm-card-bg); box-shadow: 0 8px 24px rgba(53, 91, 245, 0.12); overflow: hidden;"
+    style="margin-top: 0.9rem; border: 1px solid var(--cbm-card-border); border-radius: 1rem; background: var(--cbm-card-bg); box-shadow: var(--cbm-card-shadow); overflow: hidden;"
 >
     {{-- Header --}}
     <div style="display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; padding:.8rem 1.1rem; background: rgba(53, 91, 245, 0.08); border-bottom: 1px solid var(--cbm-card-border);">
@@ -66,7 +66,7 @@
         <div style="display:flex; flex-direction:column; gap:.65rem;">
             <template x-for="rec in filteredMatched" :key="rec.uid">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:.85rem; flex-wrap:wrap; padding:.75rem .95rem; border:1px solid var(--cbm-card-border); border-radius:.75rem; background:var(--cbm-bg-subtle, rgba(255,255,255,.02));">
-                    <div style="flex:1; min-width:16rem;">
+                    <div style="flex:1 1 12rem; min-width:0; width:100%;">
                         <div style="display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; margin-bottom:.3rem;">
                             <span style="font-size:.72rem; font-weight:800; color:var(--cbm-text-muted);" x-text="rec.date_display"></span>
                             <span class="ach-mod-pill" :class="'ach-mod-' + rec.module" x-text="rec.module"></span>

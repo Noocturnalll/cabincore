@@ -284,7 +284,7 @@
                 x-model="pnSearch"
                 class="cbm-form-input"
                 placeholder="Cari kode panel (mis. D1, EFG2), Part Number, atau zona..."
-                style="max-width: 20rem; padding: 0.35rem 0.75rem; font-size: 0.78rem;"
+                style="width: 100%; max-width: 20rem; padding: 0.35rem 0.75rem; font-size: 0.78rem;"
             >
         </div>
         <div class="mod-table-wrap" style="max-height: 20rem; overflow-y: auto; border: 1px solid var(--cbm-card-border); border-radius: 0.75rem;">

@@ -4112,15 +4112,12 @@
             background: #FFFFFF;
         }
         .cbm-auto-card-table tbody td {
-            display: flex !important;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: .75rem;
-            padding: .42rem 0 !important;
+            display: block !important;
+            padding: .46rem 0 !important;
             border-bottom: 1px solid var(--cbm-divider) !important;
             white-space: normal !important;
             word-break: break-word;
-            text-align: right;
+            text-align: left !important;
             position: static !important;
             background: transparent !important;
             box-shadow: none !important;
@@ -4130,15 +4127,14 @@
         }
         .cbm-auto-card-table tbody td::before {
             content: attr(data-label);
-            font-size: .68rem;
+            display: block;
+            font-size: .66rem;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: .04em;
             color: var(--cbm-text-muted);
             text-align: left;
-            flex: 0 0 auto;
-            max-width: 44%;
-            padding-top: .08rem;
+            margin-bottom: .18rem;
         }
         .cbm-auto-card-table tbody td[data-label=""]::before {
             display: none;
@@ -4147,6 +4143,7 @@
             border-bottom: none !important;
         }
         .cbm-auto-card-table tbody td.cbm-tcard-actions {
+            display: flex !important;
             justify-content: flex-end;
             flex-wrap: wrap;
             gap: .4rem;
@@ -4158,6 +4155,7 @@
             display: none;
         }
         .cbm-auto-card-table tbody td.cbm-tcard-check {
+            display: flex !important;
             justify-content: flex-start;
         }
         .cbm-auto-card-table tbody td.cbm-tcard-check::before {

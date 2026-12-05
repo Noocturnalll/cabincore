@@ -6,6 +6,7 @@ use App\Helpers\RoleHelper;
 use App\Livewire\Auth\Login;
 use App\Livewire\DashboardHub;
 use App\Livewire\Users\Index as UsersIndex;
+use App\Models\Division;
 use App\Models\User;
 use Database\Seeders\InitialUsersSeeder;
 use Database\Seeders\RegistryPermissionSeeder;
@@ -45,6 +46,9 @@ class InitialUsersAndHubTest extends TestCase
 
         $dody = User::where('nik', '53041523')->firstOrFail();
         $this->assertSame($bambang->id, $dody->supervisor_id);
+
+        $this->assertFalse(Division::where('name', 'IT')->exists());
+        $this->assertNull(User::where('nik', '000000')->value('division_id'));
 
         $owner = User::where('nik', '212223')->firstOrFail();
         $this->assertTrue($owner->hasRole(RoleHelper::SUPER_ADMIN));

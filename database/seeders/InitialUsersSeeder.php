@@ -8,7 +8,9 @@ use App\Models\Employee;
 use App\Models\Position;
 use App\Models\User;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Production user accounts: the core leadership/PIC accounts plus the registered staff accounts
@@ -20,9 +22,9 @@ use Illuminate\Support\Facades\Hash;
  */
 class InitialUsersSeeder extends Seeder
 {
-    /** @var array<string, array{0: string, 1: string, 2: string, 3: string, 4?: string}> ID => [name, role, division, position, optional email] */
+    /** @var array<string, array{0: string, 1: string, 2: ?string, 3: string, 4?: string}> ID => [name, role, division, position, optional email] */
     private const PEOPLE = [
-        '000000' => ['Super Administrator', 'Super Admin', 'IT', 'System Administrator', 'superadmin@bat.local'],
+        '000000' => ['Super Administrator', 'Super Admin', null, 'System Administrator', 'superadmin@bat.local'],
         '83119910' => ['Haris Afeni', 'PIC Finishing', 'Finishing', 'PIC Finishing'],
         '83099398' => ['Ahmad Fathurohman', 'PIC Supporting', 'Supporting', 'PIC Supporting'],
         '145340' => ['Nasrudin', 'PIC Painting', 'Painting', 'PIC Painting'],
@@ -88,7 +90,9 @@ class InitialUsersSeeder extends Seeder
             [$name, $role, $division, $position] = $entry;
             $email = $entry[4] ?? ($nik.'@bat.local');
 
-            $divisionId = Division::firstOrCreate(['name' => $division])->id;
+            $divisionId = $division !== null && trim($division) !== ''
+                ? Division::firstOrCreate(['name' => $division])->id
+                : null;
             $employee = Employee::where('nik', $nik)->first();
 
             $user = $this->upsertAccount(
@@ -104,7 +108,7 @@ class InitialUsersSeeder extends Seeder
             $user->syncRoles(array_merge([$role], self::EXTRA_ROLES[$nik] ?? []));
 
             // the HR record follows the division the person leads
-            if ($employee && $employee->division_id !== $divisionId) {
+            if ($employee && $divisionId !== null && $employee->division_id !== $divisionId) {
                 $employee->update(['division_id' => $divisionId]);
             }
         }
@@ -126,6 +130,31 @@ class InitialUsersSeeder extends Seeder
         }
 
         $this->linkSupervisorsFromEmployees();
+        $this->removeLegacyItDivision();
+    }
+
+    private function removeLegacyItDivision(): void
+    {
+        $itDivision = Division::where('name', 'IT')->first();
+        if (! $itDivision) {
+            return;
+        }
+
+        User::withTrashed()
+            ->where('division_id', $itDivision->id)
+            ->update(['division_id' => null]);
+
+        $referencedByEmployees = Schema::hasTable('employees')
+            && Schema::hasColumn('employees', 'division_id')
+            && DB::table('employees')->where('division_id', $itDivision->id)->exists();
+
+        $referencedByAssets = Schema::hasTable('assets')
+            && Schema::hasColumn('assets', 'division_id')
+            && DB::table('assets')->where('division_id', $itDivision->id)->exists();
+
+        if (! $referencedByEmployees && ! $referencedByAssets && ! User::withTrashed()->where('division_id', $itDivision->id)->exists()) {
+            $itDivision->delete();
+        }
     }
 
     private function linkSupervisorsFromEmployees(): void
@@ -184,7 +213,7 @@ class InitialUsersSeeder extends Seeder
         string $email,
         string $passwordHash,
         string $station,
-        int $divisionId,
+        ?int $divisionId,
         string $positionName,
     ): User {
         $existing = User::withTrashed()->where('nik', $nik)->first();

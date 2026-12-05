@@ -62,7 +62,7 @@ class DatabaseSeeder extends Seeder
                 'email' => 'superadmin@bat.local',
                 'password' => $defaultPasswordHash,
                 'position_id' => $getPosId('System Administrator'),
-                'division_id' => $getDivId('IT'),
+                'division_id' => null,
                 'station' => 'CGK',
                 'status' => 'active',
                 'is_default_password' => true,

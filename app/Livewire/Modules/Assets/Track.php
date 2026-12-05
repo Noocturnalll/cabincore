@@ -9,11 +9,9 @@ use App\Services\Master\MasterSettings;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
-use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
-#[Layout('components.layouts.app')]
 class Track extends Component
 {
     #[Locked]
@@ -26,6 +24,11 @@ class Track extends Component
     public string $verificationStatus = 'not_found'; // verified | registered_legacy | tampered | not_found
 
     public ?string $scannedSig = null;
+
+    public bool $canViewFull = false;
+
+    /** @var array<string, mixed>|null */
+    public ?array $publicAssetSummary = null;
 
     // Quick Maintenance Logging Modal state
     public bool $isMaintenanceModalOpen = false;
@@ -54,7 +57,7 @@ class Track extends Component
 
     public function mount(string $code): void
     {
-        abort_unless(Auth::user()?->can('asset.view'), 403);
+        $this->canViewFull = Auth::check() && (bool) Auth::user()?->can('asset.view');
         $this->code = $code;
         $rawSig = request()->query('sig');
         $this->scannedSig = $rawSig !== null ? trim((string) $rawSig) : null;
@@ -63,6 +66,69 @@ class Track extends Component
 
     public function loadAsset(): void
     {
+        if (! $this->canViewFull) {
+            $this->asset = null;
+            $this->qrSvg = '';
+            $this->publicAssetSummary = null;
+
+            $found = Asset::query()
+                ->select([
+                    'id',
+                    'code',
+                    'barcode',
+                    'name',
+                    'category',
+                    'type',
+                    'brand',
+                    'color',
+                    'condition',
+                    'item_state',
+                    'station',
+                    'room_name',
+                    'room_code',
+                    'updated_at',
+                ])
+                ->where('code', $this->code)
+                ->orWhere('barcode', $this->code)
+                ->first();
+
+            if (! $found) {
+                $this->verificationStatus = 'not_found';
+
+                return;
+            }
+
+            if ($this->scannedSig !== null && $this->scannedSig !== '') {
+                if (QrCodeService::verifyAssetSignature($found, $this->scannedSig)) {
+                    $this->verificationStatus = 'verified';
+                    $this->publicAssetSummary = [
+                        'code' => $found->code,
+                        'barcode' => $found->barcode,
+                        'name' => $found->name,
+                        'category' => $found->category ?: 'GENERAL',
+                        'type' => $found->type,
+                        'brand' => $found->brand,
+                        'color' => $found->color,
+                        'condition' => $found->condition ?: 'GOOD',
+                        'item_state' => $found->item_state ?: 'NEW',
+                        'station' => $found->station ?: '-',
+                        'room_name' => $found->room_name,
+                        'room_code' => $found->room_code,
+                        'updated_at_display' => $found->updated_at?->format('d M Y H:i') ?? '-',
+                    ];
+                } else {
+                    $this->verificationStatus = 'tampered';
+                }
+
+                return;
+            }
+
+            $this->verificationStatus = 'registered_legacy';
+
+            return;
+        }
+
+        $this->publicAssetSummary = null;
         $this->asset = Asset::with(['division', 'assignments.employee', 'maintenanceLogs.reporter'])
             ->where('code', $this->code)
             ->orWhere('barcode', $this->code)
@@ -151,6 +217,11 @@ class Track extends Component
 
     public function render(): View
     {
+        if (! $this->canViewFull) {
+            return view('livewire.modules.assets.track-public')
+                ->layout('components.layouts.bare', ['title' => 'Verifikasi QR Aset · '.$this->code]);
+        }
+
         return view('livewire.modules.assets.track')
             ->layout('components.layouts.app', ['title' => 'Asset Passport · '.($this->asset->code ?? 'Tracking')]);
     }

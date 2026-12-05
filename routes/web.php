@@ -86,6 +86,8 @@ use Illuminate\Support\Str;
 
 Route::redirect('/', '/login');
 
+Route::get('/assets/track/{code}', Track::class)->middleware('throttle:60,1')->name('assets.track');
+
 Route::get('/overview', Overview::class)->middleware(['auth', 'force.password.reset', 'permission:kpi.view'])->name('overview.index');
 Route::get('/dashboard', DashboardHub::class)->middleware(['auth', 'force.password.reset'])->name('dashboard');
 
@@ -156,7 +158,6 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
     Route::get('/master/data/{type}', Entries::class)->name('master.data');
     Route::get('/attendance', App\Livewire\Modules\Attendance\Index::class)->middleware('permission:attendance.view')->name('attendance.index');
     Route::get('/assets', App\Livewire\Modules\Assets\Index::class)->middleware('permission:asset.view')->name('assets.index');
-    Route::get('/assets/track/{code}', Track::class)->middleware('permission:asset.view')->name('assets.track');
     Route::get('/sources', App\Livewire\Modules\Sources\Index::class)->middleware('permission:sources.view')->name('sources.index');
     Route::get('/modules/aircraft-cleaning', Hub::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.hub');
     Route::get('/modules/lgt', App\Livewire\Modules\Lgt\Index::class)->middleware('permission:lgt.view')->name('modules.lgt');

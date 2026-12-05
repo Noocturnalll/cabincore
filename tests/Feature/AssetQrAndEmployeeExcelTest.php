@@ -122,6 +122,58 @@ class AssetQrAndEmployeeExcelTest extends TestCase
         $this->assertFalse(QrCodeService::verifyAssetSignature($asset, 'wrong'));
     }
 
+    public function test_google_lens_and_external_scanners_verify_asset_qr_publicly_without_exposing_pii(): void
+    {
+        $asset = Asset::create([
+            'code' => 'AST-LENS-001',
+            'barcode' => 'BC-LENS-001',
+            'name' => 'LAPTOP AUDIT',
+            'category' => 'IT',
+            'brand' => 'Lenovo',
+            'condition' => 'GOOD',
+            'item_state' => 'NEW',
+            'user_type' => 'PERSONAL',
+            'pic_name' => 'BUDI PRIVAT',
+            'pic_id_number' => '83099999',
+            'station' => 'CGK',
+            'room_name' => 'Ruang Engineering',
+            'notes' => 'Rahasia Internal',
+            'qty_total' => 1,
+        ]);
+
+        $signedUrl = QrCodeService::assetTrackUrl($asset);
+
+        // 1. Unauthenticated Google Lens GET with valid signature -> public verification card (no PII)
+        $this->get($signedUrl)
+            ->assertOk()
+            ->assertSee('VALID · ASET RESMI TERDAFTAR')
+            ->assertSee('AST-LENS-001')
+            ->assertSee('LAPTOP AUDIT')
+            ->assertSee('Ruang Engineering')
+            ->assertDontSee('BUDI PRIVAT')
+            ->assertDontSee('83099999')
+            ->assertDontSee('Rahasia Internal');
+
+        // 2. Unauthenticated tampered signature -> TIDAK VALID, leaks zero asset details
+        $this->get(route('assets.track', ['code' => $asset->code, 'sig' => 'deadbeef0000']))
+            ->assertOk()
+            ->assertSee('TIDAK VALID')
+            ->assertDontSee('LAPTOP AUDIT')
+            ->assertDontSee('BUDI PRIVAT');
+
+        // 3. Unauthenticated legacy unsigned URL -> prompts login, leaks zero details
+        $this->get(route('assets.track', ['code' => $asset->code]))
+            ->assertOk()
+            ->assertSee('LOGIN DIPERLUKAN')
+            ->assertDontSee('LAPTOP AUDIT')
+            ->assertDontSee('BUDI PRIVAT');
+
+        // 4. Unauthenticated unknown code -> TIDAK VALID
+        $this->get(route('assets.track', ['code' => 'FAKE-999', 'sig' => '1234567890ab']))
+            ->assertOk()
+            ->assertSee('TIDAK VALID');
+    }
+
     public function test_toolbars_remove_export_sql_and_id_card_pas_template_while_keeping_excel_import_export(): void
     {
         $admin = $this->adminUser();

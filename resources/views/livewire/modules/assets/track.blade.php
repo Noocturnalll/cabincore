@@ -75,20 +75,62 @@
                 Kembali ke Asset Data
             </a>
             <div style="display:flex;gap:.5rem;">
-                @can('asset.manage')
-                    <button type="button" wire:click="openMaintenanceModal" class="mod-btn-primary" style="padding:.4rem .85rem;font-size:.85rem;">
-                        + Catat Servis
+                @if($asset)
+                    @can('asset.manage')
+                        <button type="button" wire:click="openMaintenanceModal" class="mod-btn-primary" style="padding:.4rem .85rem;font-size:.85rem;">
+                            + Catat Servis
+                        </button>
+                    @endcan
+                    <button type="button" onclick="window.print()" class="mod-action-btn">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:.25rem;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                        Cetak
                     </button>
-                @endcan
-                <button type="button" onclick="window.print()" class="mod-action-btn">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right:.25rem;"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-                    Cetak
-                </button>
+                @endif
             </div>
         </div>
 
         <x-flash />
 
+        {{-- QR Verification Banner --}}
+        @php
+            $verBadgeClass = match ($verificationStatus) {
+                'verified' => 'as-badge-good',
+                'registered_legacy' => 'as-badge-repair',
+                default => 'as-badge-bad',
+            };
+            $verLabel = match ($verificationStatus) {
+                'verified' => 'VALID · ASET RESMI TERDAFTAR',
+                'registered_legacy' => 'TERDAFTAR DI DATABASE',
+                'tampered' => 'TANDA TANGAN QR TIDAK COCOK',
+                default => 'TIDAK VALID · ASET TIDAK TERDAFTAR',
+            };
+            $verDesc = match ($verificationStatus) {
+                'verified' => 'Kode aset ' . $asset?->code . ' dan tanda tangan digital QR terverifikasi asli milik sistem CBM.',
+                'registered_legacy' => 'Kode aset ' . $asset?->code . ' ditemukan di database, namun stiker lama ini belum memiliki tanda tangan digital QR. Disarankan cetak ulang stiker QR baru.',
+                'tampered' => 'Kode aset ' . $asset?->code . ' terdaftar, namun tanda tangan verifikasi QR tidak cocok. Periksa keaslian stiker fisik ini.',
+                default => 'Kode ' . $code . ' tidak ditemukan dalam database inventaris aset CBM. Kemungkinan stiker palsu, salah cetak, atau aset sudah dihapus.',
+            };
+        @endphp
+        <div class="tr-card" style="padding:1rem 1.25rem;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;">
+                <div style="display:flex;flex-direction:column;gap:.35rem;min-width:0;">
+                    <div>
+                        <span class="as-status-badge {{ $verBadgeClass }}" style="font-size:.76rem;padding:.24rem .65rem;">
+                            <span class="as-dot"></span>
+                            {{ $verLabel }}
+                        </span>
+                    </div>
+                    <div style="font-size:.84rem;color:var(--cbm-text-muted);line-height:1.45;">
+                        {{ $verDesc }}
+                    </div>
+                </div>
+                @if($verificationStatus === 'not_found')
+                    <a href="{{ route('assets.index') }}" wire:navigate class="mod-btn-primary" style="text-decoration:none;">Kembali ke Asset Data</a>
+                @endif
+            </div>
+        </div>
+
+        @if($asset)
         {{-- Main Passport Header Card --}}
         <div class="tr-card">
             <div class="tr-header">
@@ -323,10 +365,11 @@
                 </div>
             @endif
         </div>
+        @endif
     </div>
 
     {{-- MODAL INPUT MAINTENANCE / REPAIR --}}
-    @if($isMaintenanceModalOpen)
+    @if($isMaintenanceModalOpen && $asset)
         <div
             class="cbm-modal-overlay"
             style="display:flex;"

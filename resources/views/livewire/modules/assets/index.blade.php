@@ -382,9 +382,6 @@
                 <span wire:loading.remove wire:target="syncInitialAssets">Sync Data Asset</span>
                 <span wire:loading wire:target="syncInitialAssets">Menarik Data...</span>
             </button>
-            <button type="button" wire:click="exportSql" class="mod-btn-outline" title="Unduh SQL siap import untuk MySQL">
-                Export SQL
-            </button>
         @endif
 
         @if($activeTab === 'inventory')
@@ -1304,6 +1301,13 @@
                                     <span class="as-dot"></span>
                                     {{ $detailAsset->condition }}
                                 </span>
+                                @if($detailScanStatus === 'verified')
+                                    <span class="as-status-badge as-badge-good"><span class="as-dot"></span>QR VALID</span>
+                                @elseif($detailScanStatus === 'registered_legacy')
+                                    <span class="as-status-badge as-badge-repair"><span class="as-dot"></span>TERDAFTAR TANPA TANDA TANGAN</span>
+                                @elseif($detailScanStatus === 'tampered')
+                                    <span class="as-status-badge as-badge-bad"><span class="as-dot"></span>TANDA TANGAN QR TIDAK COCOK</span>
+                                @endif
                             </div>
                             <div class="cbm-modal-title" style="margin-top:.35rem;">{{ $detailAsset->name }}</div>
                             <div class="cbm-modal-subtitle">Lembar Inventaris Aset Operasional</div>
@@ -2744,6 +2748,7 @@
                     const video = this.$refs.videoElem;
                     const self = this;
                     if (!this.detectorSupported) {
+                        this.errorMessage = 'Browser ini belum mendukung deteksi QR kamera langsung di dalam halaman. Gunakan aplikasi kamera bawaan HP untuk memindai stiker QR, atau ketik kode aset secara manual di bawah.';
                         return;
                     }
                     try {
@@ -2807,7 +2812,7 @@
                                 }
                             } catch (e) {}
                         }
-                        alert('QR / Barcode tidak terbaca. Coba foto lain atau ketik kode manual.');
+                        alert('QR / Barcode tidak terbaca oleh browser ini. Gunakan kamera bawaan HP atau ketik kode manual di kolom bawah.');
                     };
                     img.src = URL.createObjectURL(file);
                 },

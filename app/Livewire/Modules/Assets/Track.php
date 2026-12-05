@@ -23,6 +23,10 @@ class Track extends Component
 
     public string $qrSvg = '';
 
+    public string $verificationStatus = 'not_found'; // verified | registered_legacy | tampered | not_found
+
+    public ?string $scannedSig = null;
+
     // Quick Maintenance Logging Modal state
     public bool $isMaintenanceModalOpen = false;
 
@@ -52,6 +56,8 @@ class Track extends Component
     {
         abort_unless(Auth::user()?->can('asset.view'), 403);
         $this->code = $code;
+        $rawSig = request()->query('sig');
+        $this->scannedSig = $rawSig !== null ? trim((string) $rawSig) : null;
         $this->loadAsset();
     }
 
@@ -60,10 +66,25 @@ class Track extends Component
         $this->asset = Asset::with(['division', 'assignments.employee', 'maintenanceLogs.reporter'])
             ->where('code', $this->code)
             ->orWhere('barcode', $this->code)
-            ->firstOrFail();
+            ->first();
 
-        $trackUrl = route('assets.track', ['code' => $this->asset->code]);
-        $this->qrSvg = QrCodeService::svg($trackUrl, 200, 2);
+        if (! $this->asset) {
+            $this->verificationStatus = 'not_found';
+            $this->qrSvg = '';
+
+            return;
+        }
+
+        if ($this->scannedSig !== null && $this->scannedSig !== '') {
+            $this->verificationStatus = QrCodeService::verifyAssetSignature($this->asset, $this->scannedSig)
+                ? 'verified'
+                : 'tampered';
+        } else {
+            $this->verificationStatus = 'registered_legacy';
+        }
+
+        $trackUrl = QrCodeService::assetTrackUrl($this->asset);
+        $this->qrSvg = QrCodeService::svg($trackUrl, 200, 4);
     }
 
     public function openMaintenanceModal(): void
@@ -90,6 +111,9 @@ class Track extends Component
     public function saveMaintenance(): void
     {
         abort_unless(Auth::user()?->can('asset.manage'), 403);
+        if (! $this->asset) {
+            return;
+        }
         $this->validate([
             'issueDescription' => 'required|string|min:5|max:1000',
             'conditionAfter' => ['required', Rule::in(app(MasterSettings::class)->codes('asset_condition'))],

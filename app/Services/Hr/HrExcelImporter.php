@@ -31,9 +31,9 @@ class HrExcelImporter
     /** @return array{read: int, created: int, updated: int, skipped: int, no_division: array<string, int>} */
     public function importEmployees(string $path, bool $dryRun = false, bool $preserveExisting = false): array
     {
-        $ws = $this->sheet($path, ['DATABASE', 'DATABASE ', 'EMPLOYEES', 'KARYAWAN']);
+        $ws = $this->sheet($path, ['Employee Database', 'DATABASE', 'DATABASE ', 'EMPLOYEES', 'KARYAWAN']);
         $rows = null;
-        foreach ([['NO ID', 'NAMA'], ['NIK', 'NAMA'], ['STAFF ID', 'NAMA'], ['STAFF ID', 'NAME'], ['ID', 'NAMA'], ['ID', 'NAME']] as $pair) {
+        foreach ([['NO ID', 'NAMA'], ['NIK', 'NAMA'], ['STAFF ID', 'NAMA'], ['STAFF ID', 'NAME'], ['ID', 'EMPLOYEE NAME'], ['ID', 'NAMA'], ['ID', 'NAME']] as $pair) {
             try {
                 $rows = $this->table($ws, $pair);
                 break;
@@ -54,8 +54,12 @@ class HrExcelImporter
             }
             $stats['read']++;
 
-            $title = trim((string) ($r['jabatan'] ?? $r['job_title'] ?? $r['position'] ?? ''));
-            $divisionId = $this->divisionFor($title);
+            $title = $this->cleanCellValue($r['jabatan'] ?? $r['job_title'] ?? $r['position'] ?? null) ?? '';
+            $divisionName = $this->cleanCellValue($r['division'] ?? $r['divisi'] ?? null);
+            $divisionId = $divisionName !== null ? $this->divisionByName($divisionName) : null;
+            if (! $divisionId && $title !== '') {
+                $divisionId = $this->divisionFor($title);
+            }
             if (! $divisionId) {
                 $stats['no_division'][$title ?: '(kosong)'] = ($stats['no_division'][$title ?: '(kosong)'] ?? 0) + 1;
             }
@@ -69,24 +73,75 @@ class HrExcelImporter
                 continue;
             }
 
-            $employee->fill([
-                'name' => $name,
-                'station' => strtoupper(trim((string) ($r['station'] ?? $r['sta'] ?? ''))) ?: null,
-                'job_title' => $title ?: null,
-                'gender' => in_array(strtoupper(trim((string) ($r['jenis_kelamin'] ?? $r['gender'] ?? ''))), ['L', 'P'], true) ? strtoupper(trim((string) ($r['jenis_kelamin'] ?? $r['gender']))) : null,
-                'directorate' => trim((string) ($r['direktorat'] ?? $r['directorate'] ?? '')) ?: null,
-                'supervisor_name' => trim((string) ($r['atasan_langsung_pic'] ?? $r['atasan_langsung'] ?? $r['supervisor'] ?? '')) ?: null,
-                'join_date' => $this->date($r['tmt'] ?? $r['join_date'] ?? null),
-                'division_id' => $divisionId ?? $employee->division_id,
-                'status' => 'Aktif',
-            ]);
-            if ($isNew) {
-                $employee->contract_type = 'PKWT';   // the file has no contract data: to be filled in
+            $station = strtoupper((string) ($this->cleanCellValue($r['station'] ?? $r['sta'] ?? null) ?? '')) ?: null;
+            $genderRaw = strtoupper((string) ($this->cleanCellValue($r['jenis_kelamin'] ?? $r['gender'] ?? null) ?? ''));
+            $company = $this->cleanCellValue($r['company'] ?? null);
+            $directorate = $this->cleanCellValue($r['direktorat'] ?? $r['directorate'] ?? null);
+            $supervisor = $this->cleanCellValue($r['atasan_langsung_pic'] ?? $r['atasan_langsung'] ?? $r['supervisor'] ?? null);
+            $joinDate = $this->date($r['tmt'] ?? $r['join_date'] ?? null);
+            $statusVal = $this->cleanCellValue($r['status'] ?? null);
+            $contractType = $this->cleanCellValue($r['contract_type'] ?? null);
+            $contractStart = $this->date($r['contract_start'] ?? null);
+            $contractEndRaw = $this->cleanCellValue($r['contract_end'] ?? null);
+            $contractEnd = ($contractEndRaw !== null && strcasecmp($contractEndRaw, 'Permanent') !== 0)
+                ? $this->parseContractDate($contractEndRaw)
+                : null;
+            if ($contractEndRaw !== null && strcasecmp($contractEndRaw, 'Permanent') === 0) {
+                $contractType = 'PKWTT';
             }
+
+            $idCardNo = $this->cleanCellValue($r['id_card_no'] ?? null);
+            $idCardExpiry = $this->parseContractDate($this->cleanCellValue($r['id_card_expiry'] ?? null));
+            $passportNo = $this->cleanCellValue($r['passport_no'] ?? null);
+            $passportExpiry = $this->parseContractDate($this->cleanCellValue($r['passport_expiry'] ?? null));
+            $notes = $this->cleanCellValue($r['notes'] ?? null);
+
+            $payload = [
+                'name' => $name,
+                'station' => $station ?? $employee->station,
+                'job_title' => $title !== '' ? $title : $employee->job_title,
+                'gender' => in_array($genderRaw, ['L', 'P'], true) ? $genderRaw : $employee->gender,
+                'company' => $company !== null ? strtoupper($company) : $employee->company,
+                'directorate' => $directorate ?? $employee->directorate,
+                'supervisor_name' => $supervisor ?? $employee->supervisor_name,
+                'join_date' => $joinDate ?? $employee->join_date,
+                'division_id' => $divisionId ?? $employee->division_id,
+                'status' => $statusVal ?? ($employee->status ?: 'Aktif'),
+            ];
+
+            if ($contractType !== null) {
+                $payload['contract_type'] = strtoupper($contractType);
+            } elseif ($isNew) {
+                $payload['contract_type'] = 'PKWT';
+            }
+            if ($contractStart !== null) {
+                $payload['contract_start'] = $contractStart;
+            }
+            if ($contractEnd !== null) {
+                $payload['contract_end'] = $contractEnd;
+            }
+            if ($idCardNo !== null) {
+                $payload['id_card_no'] = $idCardNo;
+            }
+            if ($idCardExpiry !== null) {
+                $payload['id_card_expiry'] = $idCardExpiry;
+            }
+            if ($passportNo !== null) {
+                $payload['passport_no'] = $passportNo;
+            }
+            if ($passportExpiry !== null) {
+                $payload['passport_expiry'] = $passportExpiry;
+            }
+            if ($notes !== null) {
+                $payload['notes'] = $notes;
+            }
+
+            $employee->fill($payload);
 
             if (! $dryRun) {
                 $employee->deleted_at = null;
                 $employee->save();
+                $this->syncPasFromRow($employee, $id, $r);
             }
             $stats[$isNew ? 'created' : 'updated']++;
         }
@@ -244,8 +299,19 @@ class HrExcelImporter
      */
     public function importIdCardPasTemplate(string $path, bool $dryRun = false): array
     {
-        $ws = $this->sheet($path, ['ID Card & PAS Template']);
-        $rows = $this->table($ws, ['ID CARD NO', 'ID CARD EXPIRY']);
+        $ws = $this->sheet($path, ['ID Card & PAS Template', 'Airport Pass List', 'ID Card List', 'Passport List']);
+        $rows = null;
+        foreach ([['ID CARD NO', 'ID CARD EXPIRY'], ['ID', 'EMPLOYEE NAME'], ['ID', 'NAMA']] as $pair) {
+            try {
+                $rows = $this->table($ws, $pair);
+                break;
+            } catch (\RuntimeException) {
+                continue;
+            }
+        }
+        if ($rows === null) {
+            throw new \RuntimeException('Header tabel dokumen karyawan tidak ditemukan.');
+        }
 
         $stats = ['read' => 0, 'updated' => 0, 'pas_updated' => 0, 'unknown_employees' => 0];
 
@@ -261,10 +327,10 @@ class HrExcelImporter
                 $stats['unknown_employees']++;
             }
 
-            $idCardNo = trim((string) ($r['id_card_no'] ?? ''));
-            $idCardExp = $this->parseContractDate($r['id_card_expiry'] ?? null);
-            $passportNo = trim((string) ($r['passport_no'] ?? ''));
-            $passportExp = $this->parseContractDate($r['passport_expiry'] ?? null);
+            $idCardNo = $this->cleanCellValue($r['id_card_no'] ?? null) ?? '';
+            $idCardExp = $this->parseContractDate($this->cleanCellValue($r['id_card_expiry'] ?? null));
+            $passportNo = $this->cleanCellValue($r['passport_no'] ?? null) ?? '';
+            $passportExp = $this->parseContractDate($this->cleanCellValue($r['passport_expiry'] ?? null));
 
             if ($employee) {
                 $empUpdate = [];
@@ -289,10 +355,10 @@ class HrExcelImporter
                 }
             }
 
-            $pasNo = trim((string) ($r['airport_pass_no'] ?? $r['pas_no'] ?? ''));
-            $pasAirport = strtoupper(trim((string) ($r['airport_code'] ?? $r['airport'] ?? $r['station'] ?? ($employee?->station ?? ''))));
-            $pasCodes = $this->pasCodes($r['access_codes'] ?? $r['codes'] ?? null);
-            $pasExp = $this->parseContractDate($r['airport_pass_expiry'] ?? $r['pas_valid_until'] ?? $r['valid_until'] ?? null);
+            $pasNo = $this->cleanCellValue($r['airport_pass_no'] ?? $r['pas_no'] ?? null) ?? '';
+            $pasAirport = strtoupper((string) ($this->cleanCellValue($r['airport_code'] ?? $r['airport'] ?? $r['station'] ?? ($employee?->station ?? null)) ?? ''));
+            $pasCodes = $this->pasCodes($this->cleanCellValue($r['access_codes'] ?? $r['codes'] ?? null));
+            $pasExp = $this->parseContractDate($this->cleanCellValue($r['airport_pass_expiry'] ?? $r['pas_valid_until'] ?? $r['valid_until'] ?? null));
 
             if ($pasNo !== '' || $pasCodes !== '' || $pasExp !== null) {
                 $stats['pas_updated']++;
@@ -307,11 +373,13 @@ class HrExcelImporter
                     $existingData = is_array($record->data) ? $record->data : [];
                     $mergedData = array_merge($existingData, array_filter([
                         'nik' => $canonicalNik,
-                        'holder' => $employee?->name ?: trim((string) ($r['employee_name'] ?? $r['nama'] ?? $canonicalNik)),
+                        'holder' => $employee?->name ?: ($this->cleanCellValue($r['employee_name'] ?? $r['nama'] ?? null) ?? $canonicalNik),
                         'airport' => $pasAirport !== '' ? $pasAirport : ($existingData['airport'] ?? ''),
                         'pas_no' => $pasNo !== '' ? $pasNo : ($existingData['pas_no'] ?? null),
                         'codes' => $pasCodes !== '' ? $pasCodes : ($existingData['codes'] ?? null),
                         'valid_until' => $pasExp ?? ($existingData['valid_until'] ?? $record->due_date?->toDateString()),
+                        'pas_type' => $this->cleanCellValue($r['pas_type'] ?? null) ?? ($existingData['pas_type'] ?? null),
+                        'notes' => $this->cleanCellValue($r['notes'] ?? null) ?? ($existingData['notes'] ?? null),
                     ], static fn ($v): bool => $v !== null && $v !== ''));
 
                     $record->fill([
@@ -329,7 +397,7 @@ class HrExcelImporter
 
     /**
      * Automatically detects whether an uploaded Excel file is an employee master list,
-     * an ID Card / PAS template, an airport pass response file, or a contract list, and runs the appropriate import.
+     * an ID Card / PAS / Passport list, an airport pass response file, or a contract list, and runs the appropriate import.
      */
     public function autoImport(string $path, bool $dryRun = false, bool $preserveExisting = false): array
     {
@@ -338,9 +406,16 @@ class HrExcelImporter
         $sheetNames = $reader->listWorksheetNames($path);
 
         foreach ($sheetNames as $sn) {
-            if (in_array(strtoupper(trim((string) $sn)), ['DATABASE', 'EMPLOYEES', 'KARYAWAN'], true)) {
+            $normalizedSheet = strtoupper(trim((string) $sn));
+            if (in_array($normalizedSheet, ['EMPLOYEE DATABASE', 'DATABASE', 'EMPLOYEES', 'KARYAWAN'], true)) {
                 $stats = $this->importEmployees($path, $dryRun, $preserveExisting);
                 $stats['type'] = 'employees';
+
+                return $stats;
+            }
+            if (in_array($normalizedSheet, ['AIRPORT PASS LIST', 'ID CARD LIST', 'PASSPORT LIST', 'ID CARD & PAS TEMPLATE'], true)) {
+                $stats = $this->importIdCardPasTemplate($path, $dryRun);
+                $stats['type'] = 'id_card_pas';
 
                 return $stats;
             }
@@ -437,6 +512,71 @@ class HrExcelImporter
         }
 
         return implode(', ', array_values(array_unique($found)));
+    }
+
+    private function cleanCellValue(mixed $value): ?string
+    {
+        $str = trim((string) $value);
+        // Strip leading apostrophe injected by FormulaSafeValueBinder before formula triggers
+        if (preg_match("/^'[=+\\-@\\t\\r]/", $str) === 1) {
+            $str = trim(substr($str, 1));
+        }
+        if ($str === '' || $str === '-' || $str === '—') {
+            return null;
+        }
+
+        return $str;
+    }
+
+    private function divisionByName(string $name): ?int
+    {
+        $key = mb_strtolower(trim($name));
+        if ($key === '' || $key === 'unassigned division') {
+            return null;
+        }
+
+        return $this->divisionIds['name:'.$key] ??= Division::whereRaw('LOWER(name) = ?', [$key])->value('id');
+    }
+
+    /**
+     * Upserts the PAS Bandara registry entry when exported PAS columns exist on an Employee import row.
+     *
+     * @param  array<string, mixed>  $r
+     */
+    private function syncPasFromRow(Employee $employee, string $id, array $r): void
+    {
+        $pasNo = $this->cleanCellValue($r['airport_pass_no'] ?? $r['pas_no'] ?? null) ?? '';
+        $pasAirport = strtoupper((string) ($this->cleanCellValue($r['pas_airport'] ?? $r['airport_code'] ?? $r['airport'] ?? null) ?? ''));
+        $pasCodes = $this->pasCodes($this->cleanCellValue($r['pas_codes'] ?? $r['access_codes'] ?? $r['codes'] ?? null));
+        $pasExp = $this->parseContractDate($this->cleanCellValue($r['pas_valid_until'] ?? $r['airport_pass_expiry'] ?? $r['valid_until'] ?? null));
+
+        if ($pasNo === '' && $pasCodes === '' && $pasExp === null) {
+            return;
+        }
+
+        $canonicalNik = $employee->nik ?: $id;
+        $record = RegistryRecord::query()
+            ->where('module', 'pas')
+            ->whereIn('data->nik', array_values(array_unique([$id, $canonicalNik, strtolower($id)])))
+            ->first()
+            ?? new RegistryRecord(['module' => 'pas']);
+
+        $existingData = is_array($record->data) ? $record->data : [];
+        $mergedData = array_merge($existingData, array_filter([
+            'nik' => $canonicalNik,
+            'holder' => $employee->name ?: $canonicalNik,
+            'airport' => $pasAirport !== '' ? $pasAirport : ($employee->station ?? ($existingData['airport'] ?? '')),
+            'pas_no' => $pasNo !== '' ? $pasNo : ($existingData['pas_no'] ?? null),
+            'codes' => $pasCodes !== '' ? $pasCodes : ($existingData['codes'] ?? null),
+            'valid_until' => $pasExp ?? ($existingData['valid_until'] ?? $record->due_date?->toDateString()),
+        ], static fn ($v): bool => $v !== null && $v !== ''));
+
+        $record->fill([
+            'division_id' => $employee->division_id ?? $record->division_id,
+            'title' => $mergedData['holder'] ?? ($record->title ?: $canonicalNik),
+            'due_date' => $pasExp ?? $record->due_date,
+            'data' => $mergedData,
+        ])->save();
     }
 
     public function divisionFor(string $jobTitle): ?int

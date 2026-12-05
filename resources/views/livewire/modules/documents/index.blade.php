@@ -310,7 +310,6 @@
             </div>
 
             <div class="mod-meta mcard-meta-row" style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
-                <button type="button" wire:click="downloadTemplate" class="wf-btn wf-btn-xs">ID Card &amp; PAS Template</button>
                 @if($canManage)
                     <button type="button" wire:click="openImport" class="wf-btn wf-btn-xs wf-btn-primary">Import Excel</button>
                 @endif
@@ -610,7 +609,7 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.85rem;">
                     <div>
                         <h3 id="doc-import-title" style="margin:0;font-size:1.05rem;font-weight:800;">Import Document Excel</h3>
-                        <p class="mod-subtitle" style="margin:.2rem 0 0;">Supports ID Card &amp; PAS Template and Airport Pass response sheets.</p>
+                        <p class="mod-subtitle" style="margin:.2rem 0 0;">Mendukung file hasil Export Excel dari Airport Pass, ID Card, dan Passport.</p>
                     </div>
                     <button type="button" wire:click="closeImport" class="wf-btn" aria-label="Close import modal">&times;</button>
                 </div>

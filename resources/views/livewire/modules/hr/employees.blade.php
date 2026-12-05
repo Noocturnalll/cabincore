@@ -383,16 +383,10 @@
                 <a href="{{ route('modules.assessment') }}" wire:navigate class="wf-btn wf-btn-xs" title="Kelola Modul Penilaian &amp; Grade Assessment">
                     Modul Assessment
                 </a>
-                <button type="button" wire:click="downloadIdCardTemplate" class="wf-btn wf-btn-xs" title="Download Excel template pre-populated with active employees to bulk fill ID Card &amp; Airport Pass numbers and expiry dates">
-                    ID Card &amp; PAS Template
-                </button>
                 @if($canManage)
                     <button type="button" wire:click="syncInitialEmployees" wire:loading.attr="disabled" wire:target="syncInitialEmployees" class="wf-btn wf-btn-xs" title="Tarik data master karyawan bawaan sistem secara aman tanpa menimpa perubahan">
                         <span wire:loading.remove wire:target="syncInitialEmployees">Sync Data Karyawan</span>
                         <span wire:loading wire:target="syncInitialEmployees">Menarik Data...</span>
-                    </button>
-                    <button type="button" wire:click="exportSql" class="wf-btn wf-btn-xs" title="Unduh file SQL siap import untuk MySQL data karyawan">
-                        Export SQL
                     </button>
                     <button type="button" wire:click="openImport" class="wf-btn wf-btn-xs wf-btn-primary">
                         Import Excel
@@ -1721,7 +1715,7 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.85rem;">
                     <div>
                         <h3 id="emp-import-modal-title" style="margin:0;font-size:1.08rem;font-weight:800;">Import Employee &amp; Document Excel</h3>
-                        <p class="mod-subtitle" style="margin:.2rem 0 0;">Supports Employee Database, ID Card &amp; PAS Template, Pasban Form, and PKWT Contracts.</p>
+                        <p class="mod-subtitle" style="margin:.2rem 0 0;">Mendukung file Excel hasil Export Employee Database, data dokumen ID Card &amp; Pas Bandara, dan data Kontrak.</p>
                     </div>
                     <button type="button" wire:click="closeImport" class="wf-btn" aria-label="Close import modal">&times;</button>
                 </div>

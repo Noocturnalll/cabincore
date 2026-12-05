@@ -105,6 +105,8 @@ class Index extends Component
 
     public ?int $detailAssetId = null;
 
+    public string $detailScanStatus = '';
+
     // Quick Update Condition Modal
     public bool $isConditionModalOpen = false;
 
@@ -533,12 +535,14 @@ class Index extends Component
     public function showDetail(int $id): void
     {
         $this->detailAssetId = $id;
+        $this->detailScanStatus = '';
         $this->isDetailOpen = true;
     }
 
     public function closeDetail(): void
     {
         $this->detailAssetId = null;
+        $this->detailScanStatus = '';
         $this->isDetailOpen = false;
     }
 
@@ -734,16 +738,24 @@ class Index extends Component
 
     public function scanCode(string $code): void
     {
-        $code = trim($code);
-        if (empty($code)) {
+        $rawInput = trim($code);
+        if ($rawInput === '') {
             return;
         }
 
         $this->isScannerOpen = false;
+        $scannedSig = null;
 
-        // If code is a full URL, e.g. https://.../assets/track/AST-2025-0001
-        if (preg_match('~/assets/track/([^/?#]+)~', $code, $matches)) {
+        // Parse track URL and optional signature token
+        if (preg_match('~/assets/track/([^/?#]+)~', $rawInput, $matches)) {
             $code = urldecode($matches[1]);
+            $queryStr = parse_url($rawInput, PHP_URL_QUERY);
+            if (is_string($queryStr) && $queryStr !== '') {
+                parse_str($queryStr, $queryParams);
+                $scannedSig = isset($queryParams['sig']) ? trim((string) $queryParams['sig']) : null;
+            }
+        } else {
+            $code = $rawInput;
         }
 
         // 1. Search in Assets by code or barcode
@@ -754,7 +766,19 @@ class Index extends Component
         if ($asset) {
             $this->isDetailOpen = true;
             $this->detailAssetId = $asset->id;
-            session()->flash('success', "Aset \"{$asset->name}\" kode {$asset->code} berhasil dipindai.");
+
+            if ($scannedSig !== null && $scannedSig !== '') {
+                if (QrCodeService::verifyAssetSignature($asset, $scannedSig)) {
+                    $this->detailScanStatus = 'verified';
+                    session()->flash('success', "QR VALID · Aset {$asset->name} kode {$asset->code} terverifikasi resmi.");
+                } else {
+                    $this->detailScanStatus = 'tampered';
+                    session()->flash('error', "PERINGATAN · Tanda tangan QR aset {$asset->code} tidak cocok.");
+                }
+            } else {
+                $this->detailScanStatus = 'registered_legacy';
+                session()->flash('success', "Aset {$asset->name} kode {$asset->code} ditemukan di database inventaris.");
+            }
 
             return;
         }
@@ -767,12 +791,13 @@ class Index extends Component
         if ($request) {
             $this->isRequestDetailOpen = true;
             $this->detailRequestId = $request->id;
-            session()->flash('success', "Pengajuan \"{$request->title}\" nomor {$request->request_no} berhasil dipindai.");
+            session()->flash('success', "Pengajuan {$request->title} nomor {$request->request_no} berhasil dipindai.");
 
             return;
         }
 
-        session()->flash('error', "Kode aset \"{$code}\" tidak ditemukan dalam sistem inventaris.");
+        $this->detailScanStatus = '';
+        session()->flash('error', "TIDAK VALID · Kode {$code} tidak terdaftar dalam sistem inventaris aset CBM.");
     }
 
     public function resetFilters(): void
@@ -1354,9 +1379,9 @@ class Index extends Component
 
         // Detail asset
         $detailAsset = $this->detailAssetId ? Asset::with(['assignments.employee', 'maintenanceLogs.reporter'])->find($this->detailAssetId) : null;
-        $detailQrSvg = $detailAsset ? QrCodeService::svg(route('assets.track', ['code' => $detailAsset->code]), 180, 2) : '';
+        $detailQrSvg = $detailAsset ? QrCodeService::svg(QrCodeService::assetTrackUrl($detailAsset), 180, 4) : '';
         $stickerAsset = $this->stickerAssetId ? Asset::find($this->stickerAssetId) : null;
-        $stickerQrSvg = $stickerAsset ? QrCodeService::svg(route('assets.track', ['code' => $stickerAsset->code]), 120, 1) : '';
+        $stickerQrSvg = $stickerAsset ? QrCodeService::svg(QrCodeService::assetTrackUrl($stickerAsset), 132, 4) : '';
         $bastAssignment = $this->bastAssignmentId ? AssetAssignment::with(['asset', 'employee'])->find($this->bastAssignmentId) : null;
         $detailRequest = $this->detailRequestId ? AssetRequest::find($this->detailRequestId) : null;
 

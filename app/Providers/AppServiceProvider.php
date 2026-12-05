@@ -23,9 +23,13 @@ use App\Models\User;
 use App\Observers\AuditObserver;
 use App\Services\Dja\DjaIngestor;
 use App\Services\Roster\RosterManpowerService;
+use App\Support\ScrollPaginator;
 use App\Support\Security\LivewireSecurityGuard;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -112,6 +116,26 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Cell::setValueBinder(new FormulaSafeValueBinder);
+
+        EloquentBuilder::macro('scrollPaginate', function (
+            int $perPage = 25,
+            array $columns = ['*'],
+            string $pageName = 'page',
+            int $maxRows = ScrollPaginator::MAX_ROWS
+        ): LengthAwarePaginator {
+            /** @var EloquentBuilder $this */
+            return ScrollPaginator::fromBuilder($this, $perPage, $columns, $pageName, $maxRows);
+        });
+
+        QueryBuilder::macro('scrollPaginate', function (
+            int $perPage = 25,
+            array $columns = ['*'],
+            string $pageName = 'page',
+            int $maxRows = ScrollPaginator::MAX_ROWS
+        ): LengthAwarePaginator {
+            /** @var QueryBuilder $this */
+            return ScrollPaginator::fromBuilder($this, $perPage, $columns, $pageName, $maxRows);
+        });
 
         LivewireSecurityGuard::register();
 

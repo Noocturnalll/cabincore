@@ -131,7 +131,7 @@ class AircraftTypes extends Component
         }
 
         return view('livewire.modules.ims.master.'.strtolower('AircraftTypes'), [
-            'records' => $query->paginate(50),
+            'records' => $query->scrollPaginate(50),
         ])->layout('components.layouts.app', ['title' => 'Tipe Pesawat - IMS Master']);
     }
 }

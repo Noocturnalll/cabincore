@@ -540,7 +540,7 @@ class Index extends Component
             ];
         }
 
-        $records = $query->paginate($this->perPage);
+        $records = $query->scrollPaginate($this->perPage);
 
         $stationOptions = Employee::whereNotNull('station')
             ->where('station', '!=', '')

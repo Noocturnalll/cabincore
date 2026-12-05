@@ -241,7 +241,7 @@ class Index extends Component
 
         return view('livewire.modules.nsrdi-log.index', [
             'carryOver' => $this->dateFilter ? 0 : $this->nsrdiCarryOverCount(),
-            'logs' => $query->with('dailyJobAssignment')->paginate($this->perPage),
+            'logs' => $query->with('dailyJobAssignment')->scrollPaginate($this->perPage),
             'isPainting' => $this->category === 'PAINTING',
             'category' => $this->category,
         ])->layout('components.layouts.app', ['title' => $pageTitle]);

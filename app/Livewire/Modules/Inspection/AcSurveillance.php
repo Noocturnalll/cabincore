@@ -741,7 +741,7 @@ class AcSurveillance extends Component
             ->orderByDesc('date')
             ->orderByDesc('id');
 
-        $inspectionsList = $historyQuery->paginate(25);
+        $inspectionsList = $historyQuery->scrollPaginate(25);
 
         // Detail Inspection Data if open
         $detailData = null;
@@ -880,7 +880,7 @@ class AcSurveillance extends Component
                 ->orderByRaw("CASE WHEN status = 'Open' THEN 0 ELSE 1 END")
                 ->orderBy('date', 'desc')
                 ->orderByDesc('id')
-                ->paginate(25, ['*'], 'ictPage');
+                ->scrollPaginate(25, ['*'], 'ictPage');
         }
 
         return view('livewire.modules.inspection.ac-surveillance', [

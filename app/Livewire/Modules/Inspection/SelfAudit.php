@@ -1052,7 +1052,7 @@ class SelfAudit extends Component
             ->orderBy('plan_date', 'desc')
             ->orderBy('id', 'desc');
 
-        $audits = $historyQuery->paginate(25);
+        $audits = $historyQuery->scrollPaginate(25);
 
         // ── 2. Self Audit Aircraft Findings Query (separated from Room Findings) ──
         $aircraftFindingsQuery = SelfAuditDefect::with(['selfAudit.items', 'ictFinding'])
@@ -1081,7 +1081,7 @@ class SelfAudit extends Component
             ->orderByRaw("CASE WHEN status = 'Closed' THEN 1 ELSE 0 END")
             ->orderBy('id', 'desc');
 
-        $defectFindings = $aircraftFindingsQuery->paginate(25, ['*'], 'findings_page');
+        $defectFindings = $aircraftFindingsQuery->scrollPaginate(25, ['*'], 'findings_page');
 
         // ── 2a. Self Audit Room Findings Query (standalone facility clearance tracking) ──
         $roomFindingsQuery = SelfAuditDefect::with(['selfAudit'])
@@ -1109,7 +1109,7 @@ class SelfAudit extends Component
             ->orderByRaw("CASE WHEN status = 'Closed' THEN 1 ELSE 0 END")
             ->orderBy('id', 'desc');
 
-        $roomFindingsList = $roomFindingsQuery->paginate(25, ['*'], 'room_findings_page');
+        $roomFindingsList = $roomFindingsQuery->scrollPaginate(25, ['*'], 'room_findings_page');
 
         // ── 2b. Query Self Audit Plan Registrasi (PI & Multi-Divisi) ──
         $planService = app(SelfAuditPlanService::class);
@@ -1136,7 +1136,7 @@ class SelfAudit extends Component
             ->orderBy('plan_date', 'desc')
             ->orderBy('id', 'desc');
 
-        $plans = $plansQuery->paginate(25, ['*'], 'plans_page');
+        $plans = $plansQuery->scrollPaginate(25, ['*'], 'plans_page');
 
         $scopedPlanBase = function () use ($applyStationScope, $applyDivisionScope) {
             $query = SelfAuditPlan::query();

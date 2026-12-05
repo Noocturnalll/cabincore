@@ -5,6 +5,7 @@ namespace App\Livewire\Concerns;
 use App\Exports\WorkforceAlertsExport;
 use App\Models\RosterDiscrepancy;
 use App\Services\Roster\RosterManpowerService;
+use App\Support\ScrollPaginator;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -228,8 +229,9 @@ trait HasWorkforceDiscrepancies
         $lastPage = max(1, (int) ceil($totalFiltered / $perPage));
         $page = min(max(1, $this->alertPage), $lastPage);
         $this->alertPage = $page;
-        $offset = ($page - 1) * $perPage;
-        $pagedPending = array_slice($filteredPending, $offset, $perPage);
+        $limit = min(ScrollPaginator::MAX_ROWS, $page * $perPage);
+        $loaded = min($totalFiltered, $limit);
+        $pagedPending = array_slice($filteredPending, 0, $limit);
 
         return [
             'pending' => $pagedPending,
@@ -244,9 +246,10 @@ trait HasWorkforceDiscrepancies
                 'page' => $page,
                 'per_page' => $perPage,
                 'last_page' => $lastPage,
-                'from' => $totalFiltered > 0 ? $offset + 1 : 0,
-                'to' => min($totalFiltered, $offset + $perPage),
+                'from' => $totalFiltered > 0 ? 1 : 0,
+                'to' => $loaded,
                 'total' => $totalFiltered,
+                'has_more' => $loaded < $totalFiltered && $limit < ScrollPaginator::MAX_ROWS,
             ],
             'has_filters' => $filtered['has_filters'],
         ];

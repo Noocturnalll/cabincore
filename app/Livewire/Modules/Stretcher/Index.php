@@ -520,7 +520,7 @@ class Index extends Component
             ->orderByDesc('date')
             ->orderByDesc('id');
 
-        $transactions = $transactionsQuery->paginate($this->perPage);
+        $transactions = $transactionsQuery->scrollPaginate($this->perPage);
 
         // Dynamic Stations from Master STA & Master Bandara
         $commonStations = CbmStation::masterStationCodes();

@@ -494,7 +494,7 @@ class Index extends Component
         $roles = Role::withCount(['users', 'permissions'])
             ->when($this->search !== '', fn ($q) => $q->where('name', 'like', '%'.$this->search.'%'))
             ->orderBy('name')
-            ->paginate(50);
+            ->scrollPaginate(50);
 
         return view('livewire.roles.index', [
             'roles' => $roles,

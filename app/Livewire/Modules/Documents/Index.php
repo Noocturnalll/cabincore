@@ -10,6 +10,7 @@ use App\Models\RegistryRecord;
 use App\Models\TrainingCourse;
 use App\Services\Hr\HrExcelImporter;
 use App\Support\ExpiryStatus;
+use App\Support\ScrollPaginator;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
@@ -737,13 +738,7 @@ class Index extends Component
 
         $perPage = in_array($this->perPage, [15, 25, 50, 100, 1000], true) ? $this->perPage : 25;
         $page = max(1, (int) $this->getPage());
-        $rows = new LengthAwarePaginator(
-            $filtered->forPage($page, $perPage)->values(),
-            $filtered->count(),
-            $perPage,
-            $page,
-            ['path' => request()->url(), 'pageName' => 'page']
-        );
+        $rows = ScrollPaginator::fromCollection($filtered, $perPage, 'page', $page);
 
         $summary = [
             'pas_total' => $pasRows->count(),

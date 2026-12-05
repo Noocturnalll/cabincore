@@ -588,7 +588,7 @@
                 </div>
             </div>
 
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 @if($assets->isEmpty())
                     <div class="mod-empty">
                         <div class="mod-empty-icon">
@@ -709,6 +709,121 @@
                 @endif
             </div>
 
+            <div class="mcard-mobile-list" aria-label="Daftar kartu inventaris aset">
+                @if($assets->isEmpty())
+                    <div class="mcard-empty">
+                        <div class="mod-empty-title">Belum ada data aset</div>
+                        <div class="mod-empty-sub">{{ $canManage ? 'Klik Tambah Aset atau Import Excel untuk mengisi data.' : 'Data belum tersedia.' }}</div>
+                    </div>
+                @else
+                    @foreach($assets as $a)
+                        @php
+                            $cond = strtoupper($a->condition ?? 'GOOD');
+                            $isGood = in_array($cond, ['GOOD', 'BAIK']);
+                            $isRepair = in_array($cond, ['UNDER REPAIR', 'PERBAIKAN']);
+                            $isBad = in_array($cond, ['BAD', 'RUSAK']);
+                            $badgeClass = $isGood ? 'as-badge-good' : ($isRepair ? 'as-badge-repair' : ($isBad ? 'as-badge-bad' : 'as-badge-lost'));
+                            $isNew = strtoupper($a->item_state ?? 'NEW') === 'NEW';
+                            $isPersonal = $a->user_type === 'PERSONAL';
+                            $specParts = collect([$a->type, $a->brand, $a->color, $a->year])
+                                ->filter(fn ($v) => filled($v) && trim((string) $v) !== '-')
+                                ->implode(' · ');
+                            $locMeta = collect([$a->room_code, $a->station])->filter()->implode(' · ');
+                        @endphp
+                        <x-mobile.card wire:key="ast-card-{{ $a->id }}">
+                            <x-slot:eyebrow>
+                                <span class="as-code-badge">{{ $a->barcode ?: $a->code }}</span>
+                                @if($a->code && $a->barcode && $a->code !== $a->barcode)
+                                    <span>{{ $a->code }}</span>
+                                @endif
+                                <span class="as-chip {{ $isNew ? 'as-chip-new' : 'as-chip-second' }}">{{ $a->item_state ?: 'NEW' }}</span>
+                            </x-slot:eyebrow>
+
+                            <x-slot:title>{{ $a->name }}</x-slot:title>
+
+                            @if($specParts)
+                                <x-slot:subtitle>{{ $specParts }}</x-slot:subtitle>
+                            @endif
+
+                            <x-slot:badge>
+                                <span class="as-status-badge {{ $badgeClass }}">
+                                    <span class="as-dot"></span>
+                                    {{ $a->condition }}
+                                </span>
+                            </x-slot:badge>
+
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Pemegang</span>
+                                    <span class="mcard-stat-v">{{ $a->pic_name ?: ($a->station ?: '-') }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Ruangan</span>
+                                    <span class="mcard-stat-v">{{ $a->room_name ?: ($a->station ?: '-') }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Tipe</span>
+                                    <span class="mcard-stat-v">{{ $a->user_type ?: '-' }}</span>
+                                </div>
+                            </x-slot:summary>
+
+                            <dl class="mcard-dl">
+                                <div class="mcard-kv">
+                                    <dt class="mcard-k">Kode</dt>
+                                    <dd class="mcard-v">{{ $a->code ?: ($a->barcode ?: '-') }}</dd>
+                                </div>
+                                <div class="mcard-kv">
+                                    <dt class="mcard-k">Kondisi</dt>
+                                    <dd class="mcard-v">
+                                        @if($canManage)
+                                            <button type="button" wire:click="openUpdateCondition({{ $a->id }})" class="as-status-badge {{ $badgeClass }}" style="cursor:pointer;">
+                                                <span class="as-dot"></span>
+                                                {{ $a->condition }}
+                                            </button>
+                                        @else
+                                            {{ $a->condition }}
+                                        @endif
+                                    </dd>
+                                </div>
+                                <div class="mcard-kv">
+                                    <dt class="mcard-k">Pemegang</dt>
+                                    <dd class="mcard-v">
+                                        {{ $a->pic_name ?: ($a->station ?: '-') }}
+                                        <span class="as-chip {{ $isPersonal ? 'as-chip-personal' : 'as-chip-public' }}" style="font-size:.62rem;padding:.08rem .35rem;margin-left:.25rem;">{{ $a->user_type }}</span>
+                                    </dd>
+                                </div>
+                                @if($a->pic_id_number)
+                                    <div class="mcard-kv">
+                                        <dt class="mcard-k">ID Pemegang</dt>
+                                        <dd class="mcard-v">{{ $a->pic_id_number }}</dd>
+                                    </div>
+                                @endif
+                                <div class="mcard-kv">
+                                    <dt class="mcard-k">Ruangan</dt>
+                                    <dd class="mcard-v">{{ $a->room_name ?: '-' }}</dd>
+                                </div>
+                                <div class="mcard-kv">
+                                    <dt class="mcard-k">Lokasi / Station</dt>
+                                    <dd class="mcard-v">{{ $locMeta ?: ($a->station ?: '-') }}</dd>
+                                </div>
+                            </dl>
+
+                            <x-slot:actions>
+                                <button type="button" wire:click="showDetail({{ $a->id }})" class="mod-action-btn">Detail</button>
+                                <button type="button" wire:click="openSticker({{ $a->id }})" class="mod-action-btn">QR Stiker</button>
+                                @if($canAssign)
+                                    <button type="button" wire:click="openLend({{ $a->id }})" class="mod-action-btn">Serah Terima</button>
+                                @endif
+                                @if($canManage)
+                                    <button type="button" wire:click="edit({{ $a->id }})" class="mod-action-btn">Edit</button>
+                                    <button type="button" wire:click="delete({{ $a->id }})" wire:confirm="Hapus aset '{{ $a->name }}' kode {{ $a->code }} dari inventaris?" class="mod-action-btn as-icon-btn-danger">Hapus</button>
+                                @endif
+                            </x-slot:actions>
+                        </x-mobile.card>
+                    @endforeach
+                @endif
+            </div>
+
             @if($assets->hasPages())
                 <div class="mod-pagination">
                     {{ $assets->links('pagination::tailwind') }}
@@ -726,7 +841,7 @@
                     </div>
                     <button type="button" wire:click="showHistory(null)" class="mod-action-btn">Tutup</button>
                 </div>
-                <div class="mod-table-wrap">
+                <div class="mod-table-wrap mcard-desktop-table">
                     @if($history->isEmpty())
                         <div class="mod-empty" style="padding:2rem;">Belum ada riwayat serah terima.</div>
                     @else
@@ -775,6 +890,73 @@
                                 @endforeach
                             </tbody>
                         </table>
+                    @endif
+                </div>
+
+                <div class="mcard-mobile-list" aria-label="Daftar kartu riwayat serah terima">
+                    @if($history->isEmpty())
+                        <div class="mcard-empty">Belum ada riwayat serah terima.</div>
+                    @else
+                        @foreach($history as $h)
+                            @php $late = $h->isOverdue(); @endphp
+                            <x-mobile.card wire:key="ah-card-{{ $h->id }}">
+                                <x-slot:eyebrow>
+                                    <span>{{ $h->holder_type === 'employee' ? ($h->employee?->nik ?? 'Karyawan') : 'Station' }}</span>
+                                    <span>Qty {{ $h->qty }}</span>
+                                </x-slot:eyebrow>
+
+                                <x-slot:title>{{ $h->holder_name }}</x-slot:title>
+
+                                @if($h->notes)
+                                    <x-slot:subtitle>{{ $h->notes }}</x-slot:subtitle>
+                                @endif
+
+                                <x-slot:badge>
+                                    @if($h->returned_at)
+                                        <span class="as-chip as-chip-good">Kembali {{ $h->returned_at->format('d M') }}</span>
+                                    @elseif($late)
+                                        <span class="as-chip as-badge-bad">Lewat jatuh tempo</span>
+                                    @else
+                                        <span class="as-chip as-badge-repair">Dipakai</span>
+                                    @endif
+                                </x-slot:badge>
+
+                                <x-slot:summary>
+                                    <div class="mcard-stat">
+                                        <span class="mcard-stat-k">Tgl Serah Terima</span>
+                                        <span class="mcard-stat-v">{{ $h->assigned_at ? $h->assigned_at->format('d M Y') : '-' }}</span>
+                                    </div>
+                                    <div class="mcard-stat">
+                                        <span class="mcard-stat-k">Batas Pakai</span>
+                                        <span class="mcard-stat-v">{{ $h->due_back?->format('d M Y') ?? '-' }}</span>
+                                    </div>
+                                </x-slot:summary>
+
+                                <dl class="mcard-dl">
+                                    <div class="mcard-kv">
+                                        <dt class="mcard-k">Penerima</dt>
+                                        <dd class="mcard-v">{{ $h->holder_name }}</dd>
+                                    </div>
+                                    <div class="mcard-kv">
+                                        <dt class="mcard-k">Qty</dt>
+                                        <dd class="mcard-v">{{ $h->qty }}</dd>
+                                    </div>
+                                    @if($h->notes)
+                                        <div class="mcard-kv mcard-dl-full">
+                                            <dt class="mcard-k">Catatan</dt>
+                                            <dd class="mcard-v">{{ $h->notes }}</dd>
+                                        </div>
+                                    @endif
+                                </dl>
+
+                                <x-slot:actions>
+                                    <button type="button" wire:click="openBast({{ $h->id }})" class="mod-action-btn">BAST</button>
+                                    @if(! $h->returned_at && $canAssign)
+                                        <button type="button" wire:click="giveBack({{ $h->id }})" wire:confirm="Konfirmasi aset sudah kembali?" class="mod-action-btn">Kembalikan</button>
+                                    @endif
+                                </x-slot:actions>
+                            </x-mobile.card>
+                        @endforeach
                     @endif
                 </div>
             </div>
@@ -887,7 +1069,7 @@
                 </div>
             </div>
 
-            <div class="mod-table-wrap">
+            <div class="mod-table-wrap mcard-desktop-table">
                 @if($requests->isEmpty())
                     <div class="mod-empty">
                         <div class="mod-empty-icon">
@@ -986,6 +1168,94 @@
                             @endforeach
                         </tbody>
                     </table>
+                @endif
+            </div>
+
+            <div class="mcard-mobile-list" aria-label="Daftar kartu pengajuan aset">
+                @if($requests->isEmpty())
+                    <div class="mcard-empty">
+                        <div class="mod-empty-title">Belum ada data pengajuan</div>
+                        <div class="mod-empty-sub">{{ $canManage ? 'Klik Buat Pengajuan atau Import Excel untuk mengisi data.' : 'Data belum tersedia.' }}</div>
+                    </div>
+                @else
+                    @foreach($requests as $r)
+                        @php
+                            $isDone = $r->status === 'SUDAH DITERIMA';
+                            $isPartial = $r->status === 'SEBAGIAN DITERIMA';
+                            $statusBadgeClass = $isDone ? 'as-badge-done' : ($isPartial ? 'as-badge-partial' : 'as-badge-pending');
+                            $reqSpecParts = collect([$r->item_type, $r->brand, $r->color, $r->year])
+                                ->filter(fn ($v) => filled($v) && trim((string) $v) !== '-')
+                                ->implode(' · ');
+                        @endphp
+                        <x-mobile.card wire:key="req-card-{{ $r->id }}">
+                            <x-slot:eyebrow>
+                                <span class="as-code-badge">{{ $r->request_no }}</span>
+                                <span>{{ $r->request_date ? $r->request_date->format('d M Y') : '-' }}</span>
+                            </x-slot:eyebrow>
+
+                            <x-slot:title>{{ $r->title }}</x-slot:title>
+
+                            @if($reqSpecParts)
+                                <x-slot:subtitle>{{ $reqSpecParts }}</x-slot:subtitle>
+                            @endif
+
+                            <x-slot:badge>
+                                <span class="as-status-badge {{ $statusBadgeClass }}">
+                                    <span class="as-dot"></span>
+                                    {{ $r->status }}
+                                </span>
+                            </x-slot:badge>
+
+                            <x-slot:summary>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Pemohon</span>
+                                    <span class="mcard-stat-v">{{ $r->requester_name ?: '-' }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Ruangan</span>
+                                    <span class="mcard-stat-v">{{ $r->room_name ?: '-' }}</span>
+                                </div>
+                                <div class="mcard-stat">
+                                    <span class="mcard-stat-k">Tipe</span>
+                                    <span class="mcard-stat-v">{{ $r->user_type ?? 'PUBLIC' }}</span>
+                                </div>
+                            </x-slot:summary>
+
+                            <dl class="mcard-dl">
+                                <div class="mcard-kv">
+                                    <dt class="mcard-k">Pemohon</dt>
+                                    <dd class="mcard-v">{{ $r->requester_name ?: '-' }}</dd>
+                                </div>
+                                @if($r->requester_id_number)
+                                    <div class="mcard-kv">
+                                        <dt class="mcard-k">ID Pemohon</dt>
+                                        <dd class="mcard-v">{{ $r->requester_id_number }}</dd>
+                                    </div>
+                                @endif
+                                <div class="mcard-kv">
+                                    <dt class="mcard-k">Ruangan</dt>
+                                    <dd class="mcard-v">{{ $r->room_name ?: '-' }}{{ $r->room_code ? ' · '.$r->room_code : '' }}</dd>
+                                </div>
+                                <div class="mcard-kv mcard-dl-full">
+                                    <dt class="mcard-k">Catatan</dt>
+                                    <dd class="mcard-v">{{ $r->remarks ?: '-' }}</dd>
+                                </div>
+                            </dl>
+
+                            <x-slot:actions>
+                                <button type="button" wire:click="showRequestDetail({{ $r->id }})" class="mod-action-btn">Detail</button>
+                                @if($canManage)
+                                    @if(! $r->converted_asset_id)
+                                        <button type="button" wire:click="convertToActiveAsset({{ $r->id }})" wire:confirm="Masukkan barang ini ke Database Inventaris Aset?" class="mod-action-btn">+ Jadi Aset</button>
+                                    @else
+                                        <span class="as-chip as-chip-good">Aktif #{{ $r->converted_asset_id }}</span>
+                                    @endif
+                                    <button type="button" wire:click="editRequest({{ $r->id }})" class="mod-action-btn">Edit</button>
+                                    <button type="button" wire:click="deleteRequest({{ $r->id }})" wire:confirm="Hapus pengajuan '{{ $r->request_no }}'?" class="mod-action-btn as-icon-btn-danger">Hapus</button>
+                                @endif
+                            </x-slot:actions>
+                        </x-mobile.card>
+                    @endforeach
                 @endif
             </div>
 

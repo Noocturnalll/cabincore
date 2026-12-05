@@ -38,7 +38,7 @@ class Center extends Component
             ->when($this->category !== 'all', fn ($q) => $q->where('category', $this->category))
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->paginate(50);
+            ->scrollPaginate(50);
 
         $counts = Document::query()->selectRaw('category, count(*) as total')->groupBy('category')->pluck('total', 'category');
 

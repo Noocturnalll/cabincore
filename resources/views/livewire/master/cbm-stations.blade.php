@@ -141,6 +141,9 @@
                 </tbody>
             </table>
         </div>
+        @if($stations->hasPages())
+            <div class="mod-pagination">{{ $stations->links() }}</div>
+        @endif
     </div>
 
     {{-- Modal Tambah / Edit Station & Korhub --}}

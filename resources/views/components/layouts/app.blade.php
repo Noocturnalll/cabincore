@@ -1556,10 +1556,70 @@
         -ms-overflow-style: auto !important;
         position: relative;
     }
-    .mod-pagination,
     nav[aria-label="Pagination Navigation"],
     nav[role="navigation"][aria-label*="Pagination"] {
         display: none !important;
+    }
+    .mod-pagination {
+        display: block;
+        width: 100%;
+    }
+    .cbm-scroll-sentinel {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: .65rem;
+        padding: .75rem 1rem;
+        border-top: 1px solid var(--cbm-divider);
+        font-size: .78rem;
+        color: var(--cbm-text-muted);
+    }
+    .cbm-scroll-sentinel.cbm-scroll-cap {
+        justify-content: center;
+        text-align: center;
+    }
+    .cbm-scroll-loading {
+        display: none;
+        align-items: center;
+        gap: .45rem;
+        font-weight: 600;
+        color: var(--cbm-blue);
+    }
+    .cbm-scroll-sentinel.is-loading .cbm-scroll-loading {
+        display: inline-flex;
+    }
+    .cbm-scroll-sentinel.is-loading .cbm-scroll-btn {
+        display: none;
+    }
+    .cbm-scroll-spinner {
+        width: .9rem;
+        height: .9rem;
+        border-radius: 999px;
+        border: 2px solid var(--cbm-divider);
+        border-top-color: var(--cbm-blue);
+        animation: cbmScrollSpin .7s linear infinite;
+    }
+    @keyframes cbmScrollSpin {
+        to { transform: rotate(360deg); }
+    }
+    .cbm-scroll-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: .35rem .8rem;
+        border-radius: .6rem;
+        border: 1px solid var(--cbm-card-border);
+        background: var(--cbm-input-bg);
+        color: var(--cbm-text);
+        font-size: .76rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: border-color .15s ease, color .15s ease;
+    }
+    .cbm-scroll-btn:hover {
+        border-color: var(--cbm-blue);
+        color: var(--cbm-blue);
     }
     .mod-table-wrap::-webkit-scrollbar,
     .cbm-table-wrapper::-webkit-scrollbar,
@@ -3757,27 +3817,37 @@
             cursor: pointer;
         }
 
-        /* Expandable Mobile Card (.mcard) */
+        /* Expandable Mobile Card (.mcard — Clean Minimalist Bento) */
         .mcard {
             background: var(--cbm-card-bg);
             border: 1px solid var(--cbm-card-border);
-            border-radius: 1rem;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, .12);
+            border-radius: 1.125rem;
+            box-shadow: var(--cbm-card-shadow);
             overflow: hidden;
             transition: border-color .18s ease, box-shadow .18s ease;
             position: relative;
         }
         .cbm-light .mcard {
-            box-shadow: 0 2px 10px rgba(37, 41, 67, .05);
+            background: #FFFFFF;
+            border-color: #DEE0ED;
+            box-shadow: var(--cbm-card-shadow);
         }
         .mcard.is-open {
-            border-color: var(--cbm-blue);
-            box-shadow: 0 8px 24px -8px rgba(53, 91, 245, .24);
+            border-color: var(--cbm-border);
+            box-shadow: var(--cbm-card-shadow);
         }
-        .mcard-tone-danger { border-left: 3.5px solid #ef4444; }
-        .mcard-tone-warn   { border-left: 3.5px solid #f59e0b; }
-        .mcard-tone-info   { border-left: 3.5px solid #5B7FFF; }
-        .mcard-tone-ok     { border-left: 3.5px solid #10b981; }
+        .mcard-tone-danger,
+        .mcard-tone-warn,
+        .mcard-tone-info,
+        .mcard-tone-ok {
+            border-left: 1px solid var(--cbm-card-border);
+        }
+        .cbm-light .mcard-tone-danger,
+        .cbm-light .mcard-tone-warn,
+        .cbm-light .mcard-tone-info,
+        .cbm-light .mcard-tone-ok {
+            border-left: 1px solid #DEE0ED;
+        }
 
         .mcard-head {
             display: flex;
@@ -3837,9 +3907,10 @@
             padding: .08rem .42rem;
             border-radius: 999px;
             font-size: .68rem;
-            font-weight: 800;
-            background: rgba(91, 127, 255, .14);
-            color: var(--cbm-blue);
+            font-weight: 700;
+            background: var(--cbm-input-bg);
+            border: 1px solid var(--cbm-card-border);
+            color: var(--cbm-text-muted);
         }
         .mcard-title {
             font-size: .95rem;
@@ -3879,9 +3950,9 @@
         }
         .mcard.is-open .mcard-chevron {
             transform: rotate(180deg);
-            background: var(--cbm-blue);
-            border-color: var(--cbm-blue);
-            color: #FFFFFF;
+            background: var(--cbm-nav-hover);
+            border-color: var(--cbm-border);
+            color: var(--cbm-text);
         }
 
         /* Summary Grid inside collapsed header */
@@ -3925,10 +3996,10 @@
         .mcard-body {
             border-top: 1px solid var(--cbm-divider);
             padding: .8rem .95rem .95rem;
-            background: rgba(91, 127, 255, .025);
+            background: rgba(255, 255, 255, .02);
         }
         .cbm-light .mcard-body {
-            background: #FAFBFD;
+            background: #F8F9FC;
         }
         .mcard-dl {
             display: grid;
@@ -3996,6 +4067,109 @@
             display: flex;
             flex-direction: column;
             gap: .35rem;
+        }
+
+        /* Automatic Responsive Table-to-Card (Clean Minimalist Bento for any module table on mobile) */
+        .cbm-auto-card-wrap {
+            overflow: visible !important;
+            max-height: none !important;
+            padding: .75rem;
+            background: transparent;
+        }
+        .cbm-auto-card-table {
+            display: block !important;
+            width: 100% !important;
+            min-width: 0 !important;
+        }
+        .cbm-auto-card-table thead {
+            display: none !important;
+        }
+        .cbm-auto-card-table tbody {
+            display: flex !important;
+            flex-direction: column;
+            gap: .75rem;
+            width: 100%;
+        }
+        .cbm-auto-card-table tbody tr {
+            display: flex !important;
+            flex-direction: column;
+            gap: .15rem;
+            background: var(--cbm-card-bg);
+            border: 1px solid var(--cbm-card-border);
+            border-radius: 1.125rem;
+            padding: .85rem .95rem;
+            box-shadow: var(--cbm-card-shadow);
+        }
+        .cbm-light .cbm-auto-card-table tbody tr {
+            background: #FFFFFF;
+            border-color: #DEE0ED;
+            box-shadow: var(--cbm-card-shadow);
+        }
+        .cbm-auto-card-table tbody tr:hover {
+            background: var(--cbm-card-bg);
+        }
+        .cbm-light .cbm-auto-card-table tbody tr:hover {
+            background: #FFFFFF;
+        }
+        .cbm-auto-card-table tbody td {
+            display: flex !important;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: .75rem;
+            padding: .42rem 0 !important;
+            border-bottom: 1px solid var(--cbm-divider) !important;
+            white-space: normal !important;
+            word-break: break-word;
+            text-align: right;
+            position: static !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            border-left: none !important;
+            max-width: none !important;
+            min-width: 0 !important;
+        }
+        .cbm-auto-card-table tbody td::before {
+            content: attr(data-label);
+            font-size: .68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: var(--cbm-text-muted);
+            text-align: left;
+            flex: 0 0 auto;
+            max-width: 44%;
+            padding-top: .08rem;
+        }
+        .cbm-auto-card-table tbody td[data-label=""]::before {
+            display: none;
+        }
+        .cbm-auto-card-table tbody td:last-child {
+            border-bottom: none !important;
+        }
+        .cbm-auto-card-table tbody td.cbm-tcard-actions {
+            justify-content: flex-end;
+            flex-wrap: wrap;
+            gap: .4rem;
+            padding-top: .65rem !important;
+            border-top: 1px solid var(--cbm-divider);
+            border-bottom: none !important;
+        }
+        .cbm-auto-card-table tbody td.cbm-tcard-actions::before {
+            display: none;
+        }
+        .cbm-auto-card-table tbody td.cbm-tcard-check {
+            justify-content: flex-start;
+        }
+        .cbm-auto-card-table tbody td.cbm-tcard-check::before {
+            display: none;
+        }
+        .cbm-auto-card-table tbody tr.cbm-tcard-span-row td {
+            display: block !important;
+            text-align: center;
+            border-bottom: none !important;
+        }
+        .cbm-auto-card-table tbody tr.cbm-tcard-span-row td::before {
+            display: none;
         }
     }
 

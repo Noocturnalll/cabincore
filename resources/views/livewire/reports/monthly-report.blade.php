@@ -36,17 +36,17 @@
             <div style="font-size:1.85rem;font-weight:900;margin-top:.2rem;">{{ $report['summary']['total_kpis'] }}</div>
             <div class="mod-subtitle">{{ count($report['scorecard']) }} Categories &bull; {{ $report['quarter'] }}</div>
         </div>
-        <div class="mod-card" style="padding:1rem 1.15rem;border-left:4px solid #10b981;">
+        <div class="mod-card" style="padding:1rem 1.15rem;">
             <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;color:#10b981;">HITS</div>
             <div style="font-size:1.85rem;font-weight:900;color:#10b981;margin-top:.2rem;">{{ $report['summary']['hits'] }}</div>
             <div class="mod-subtitle">Target tercapai di {{ $report['month_label'] }}</div>
         </div>
-        <div class="mod-card" style="padding:1rem 1.15rem;border-left:4px solid #ef4444;">
+        <div class="mod-card" style="padding:1rem 1.15rem;">
             <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;color:#ef4444;">MISSES</div>
             <div style="font-size:1.85rem;font-weight:900;color:#ef4444;margin-top:.2rem;">{{ $report['summary']['misses'] }}</div>
             <div class="mod-subtitle">Perlu tindak lanjut</div>
         </div>
-        <div class="mod-card" style="padding:1rem 1.15rem;border-left:4px solid #355BF5;">
+        <div class="mod-card" style="padding:1rem 1.15rem;">
             <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;color:#355BF5;">Overall Hit Rate</div>
             <div style="font-size:1.85rem;font-weight:900;margin-top:.2rem;">{{ $report['summary']['hit_rate'] }}%</div>
             <div class="mod-subtitle">Dari {{ $report['summary']['evaluated'] }} KPI terevaluasi</div>

@@ -12,6 +12,7 @@ use App\Models\RosterEntry;
 use App\Services\Attendance\AttendanceImporter;
 use App\Services\Attendance\AttendanceScorer;
 use App\Services\Master\MasterSettings;
+use App\Support\ScrollPaginator;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
@@ -692,17 +693,7 @@ class Index extends Component
 
     private function paginateCollection(Collection $items, int $perPage): LengthAwarePaginator
     {
-        $page = Paginator::resolveCurrentPage();
-        $total = $items->count();
-        $results = $items->slice(($page - 1) * $perPage, $perPage)->values();
-
-        return new LengthAwarePaginator(
-            $results,
-            $total,
-            $perPage,
-            $page,
-            ['path' => Paginator::resolveCurrentPath()]
-        );
+        return ScrollPaginator::fromCollection($items, $perPage);
     }
 
     /** Attendance days, hours worked on jobs and assets held for one person. */

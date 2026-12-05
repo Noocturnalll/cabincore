@@ -75,28 +75,28 @@
         </div>
 
         {{-- 2. Ready (OK) --}}
-        <div style="background: var(--cbm-card-bg); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 0.75rem; padding: 1rem 1.25rem; border-left: 4px solid #10b981;">
+        <div style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1.125rem; padding: 1rem 1.25rem; box-shadow: var(--cbm-card-shadow);">
             <div style="font-size: 0.75rem; font-weight: 700; color: #10b981; text-transform: uppercase; letter-spacing: 0.05em;">Part Ready (OK)</div>
             <div style="font-size: 1.75rem; font-weight: 800; color: #10b981; margin-top: 0.25rem;">{{ number_format($okCount) }}</div>
             <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">Siap masuk ke DJA R01</div>
         </div>
 
         {{-- 3. Not Ready (NOT OK) --}}
-        <div style="background: var(--cbm-card-bg); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 0.75rem; padding: 1rem 1.25rem; border-left: 4px solid #ef4444;">
+        <div style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1.125rem; padding: 1rem 1.25rem; box-shadow: var(--cbm-card-shadow);">
             <div style="font-size: 0.75rem; font-weight: 700; color: #ef4444; text-transform: uppercase; letter-spacing: 0.05em;">Part Not Ready (NOT OK)</div>
             <div style="font-size: 1.75rem; font-weight: 800; color: #ef4444; margin-top: 0.25rem;">{{ number_format($notOkCount) }}</div>
             <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">Ditahan / menunggu material</div>
         </div>
 
         {{-- 4. Pending Review --}}
-        <div style="background: var(--cbm-card-bg); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 0.75rem; padding: 1rem 1.25rem; border-left: 4px solid #f59e0b;">
+        <div style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1.125rem; padding: 1rem 1.25rem; box-shadow: var(--cbm-card-shadow);">
             <div style="font-size: 0.75rem; font-weight: 700; color: #f59e0b; text-transform: uppercase; letter-spacing: 0.05em;">Pending Review</div>
             <div style="font-size: 1.75rem; font-weight: 800; color: #f59e0b; margin-top: 0.25rem;">{{ number_format($pendingCount) }}</div>
             <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">Belum diputuskan statusnya</div>
         </div>
 
         {{-- 5. Match Daily Report (Green Indicator) --}}
-        <div style="background: var(--cbm-card-bg); border: 1px solid rgba(34, 197, 94, 0.4); border-radius: 0.75rem; padding: 1rem 1.25rem; border-left: 4px solid #22c55e;">
+        <div style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1.125rem; padding: 1rem 1.25rem; box-shadow: var(--cbm-card-shadow);">
             <div style="font-size: 0.75rem; font-weight: 700; color: #22c55e; text-transform: uppercase; letter-spacing: 0.05em;">Sudah Closed Lapangan</div>
             <div style="font-size: 1.75rem; font-weight: 800; color: #22c55e; margin-top: 0.25rem;">{{ number_format($matchedCount) }}</div>
             <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">Tercatat Closed di Daily Report</div>

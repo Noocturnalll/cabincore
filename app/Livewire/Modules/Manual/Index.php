@@ -292,7 +292,7 @@ class Index extends Component
             ->when($this->aircraftTypeFilter !== '', fn ($q) => $q->where('aircraft_type', $this->aircraftTypeFilter))
             ->when($this->ataFilter !== '', fn ($q) => $q->where('ata_chapter', 'like', '%'.str_replace(['%', '_'], ['\\%', '\\_'], trim($this->ataFilter)).'%'))
             ->orderByDesc('created_at')
-            ->paginate(50, ['*'], 'pdfPage');
+            ->scrollPaginate(50, ['*'], 'pdfPage');
 
         $pdfStats = [
             'total_docs' => ManualDocument::count(),
@@ -313,7 +313,7 @@ class Index extends Component
             $query->where('search', 'like', '%'.str_replace(['%', '_'], ['\\%', '\\_'], $word).'%');
         }
 
-        $rows = $query->paginate(50);
+        $rows = $query->scrollPaginate(50);
         $headers = array_keys($rows->first()?->cells ?? ManualReference::where('tab', $tab)->orderBy('row_no')->value('cells') ?? []);
 
         return view('livewire.modules.manual.index', [

@@ -117,7 +117,7 @@ class Index extends Component
 
         return view('livewire.modules.dmi-log.index', [
             'carryOver' => $this->dateFilter ? 0 : $this->carryOverCount(DmiLog::class, 'DATE(date)'),
-            'logs' => $query->with('dailyJobAssignment')->paginate($this->perPage),
+            'logs' => $query->with('dailyJobAssignment')->scrollPaginate($this->perPage),
         ])->layout('components.layouts.app', ['title' => 'DMI Logs']);
     }
 }

@@ -155,7 +155,7 @@ class Divisions extends Component
                 'employees as active_employees_count' => fn ($q) => $q->active(),
             ])
             ->orderBy('name', 'asc')
-            ->paginate(50);
+            ->scrollPaginate(50);
 
         return view('livewire.master.divisions', [
             'divisions' => $divisions,

@@ -134,7 +134,7 @@ class Suppliers extends Component
         }
 
         return view('livewire.modules.ims.master.'.strtolower('Suppliers'), [
-            'records' => $query->paginate(50),
+            'records' => $query->scrollPaginate(50),
         ])->layout('components.layouts.app', ['title' => 'Data Supplier - IMS Master']);
     }
 }

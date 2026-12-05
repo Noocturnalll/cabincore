@@ -551,7 +551,6 @@
 .cbm-insight-box {
     background: var(--cbm-card-bg);
     border: 1px solid var(--cbm-card-border);
-    border-left: 3px solid var(--cbm-blue);
     border-radius: 1rem;
     padding: 1.25rem 1.4rem;
     margin-bottom: 1.35rem;

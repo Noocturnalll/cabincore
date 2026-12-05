@@ -306,7 +306,7 @@ class CbmStations extends Component
             ->all();
 
         return view('livewire.master.cbm-stations', [
-            'stations' => $query->paginate(50),
+            'stations' => $query->scrollPaginate(50),
             'users' => $users,
             'airports' => $airports,
             'areas' => CbmStation::AREAS,

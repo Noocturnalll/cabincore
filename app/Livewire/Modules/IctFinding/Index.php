@@ -169,7 +169,7 @@ class Index extends Component
             ->orderByRaw("CASE WHEN status = 'Open' THEN 0 ELSE 1 END")
             ->orderBy('date', 'desc')
             ->orderByDesc('id')
-            ->paginate($this->perPage);
+            ->scrollPaginate($this->perPage);
 
         return view('livewire.modules.ict-finding.index', [
             'findings' => $findings,

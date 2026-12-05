@@ -209,4 +209,8 @@
         @endforelse
     </div>
 
+    @if($notifications->hasPages())
+        <div class="mod-pagination">{{ $notifications->links() }}</div>
+    @endif
+
 </div>

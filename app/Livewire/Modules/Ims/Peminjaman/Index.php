@@ -10,9 +10,12 @@ use App\Services\Ims\ImsNotifier;
 use App\Services\Ims\StockService;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 class Index extends Component
 {
+    use WithPagination;
+
     public $picklist = [];
 
     public $purpose_description = '';
@@ -176,7 +179,7 @@ class Index extends Component
                 ->where('type', 'out')
                 ->where('requested_by', auth()->id() ?? 1)
                 ->orderByDesc('created_at')
-                ->paginate(25);
+                ->scrollPaginate(25);
         }
 
         return view('livewire.modules.ims.peminjaman.index', [

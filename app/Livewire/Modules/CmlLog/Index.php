@@ -158,7 +158,7 @@ class Index extends Component
         CbmStation::applyOperationalStationScope($countBase, auth()->user(), 'station');
 
         return view('livewire.modules.cml-log.index', [
-            'logs' => $query->paginate($this->perPage),
+            'logs' => $query->scrollPaginate($this->perPage),
             'cmlCount' => (clone $countBase)->where('kind', CmlKind::CML)->count(),
             'transitCount' => (clone $countBase)->where('kind', CmlKind::TRANSIT)->count(),
             'dbiCount' => (clone $countBase)->where('kind', CmlKind::DBI)->count(),

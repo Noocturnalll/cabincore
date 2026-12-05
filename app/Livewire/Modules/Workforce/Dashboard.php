@@ -192,7 +192,7 @@ class Dashboard extends Component
         $pendingDivMap = $this->resolveRequestDivisionMap($pendingQueue);
 
         $requests = $this->tab === 'requests'
-            ? $this->queryWorkforceRequests(null, is_string($staScope) ? $staScope : null)->paginate($this->clampedReqPerPage())
+            ? $this->queryWorkforceRequests(null, is_string($staScope) ? $staScope : null)->scrollPaginate($this->clampedReqPerPage())
             : $pendingQueue;
 
         $employeeDirectory = $this->showRequestModal

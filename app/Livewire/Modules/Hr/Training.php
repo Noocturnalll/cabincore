@@ -20,6 +20,7 @@ use App\Services\Training\TrainingConflictService;
 use App\Services\Training\TrainingExcelImporter;
 use App\Services\Training\TrainingPredictionService;
 use App\Support\ExpiryStatus;
+use App\Support\ScrollPaginator;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
@@ -2401,8 +2402,8 @@ class Training extends Component
 
         $perPage = in_array($this->perPage, [15, 25, 50, 100, 1000], true) ? $this->perPage : 25;
         $records = in_array($this->tab, ['matrix', 'recurrent', 'schedule'], true)
-            ? $query->paginate($perPage)
-            : EmployeeTraining::whereRaw('1 = 0')->paginate($perPage);
+            ? $query->scrollPaginate($perPage)
+            : EmployeeTraining::whereRaw('1 = 0')->scrollPaginate($perPage);
 
         $recordProfiles = in_array($this->tab, ['matrix', 'recurrent', 'schedule'], true)
             ? $manpowerService->resolveEmployeeProfileMap($records->getCollection()->pluck('employee_nik')->all())
@@ -2434,7 +2435,7 @@ class Training extends Component
         }
 
         // Per-Employee Directory Summary & Accordion Records for Tab 1
-        $currPage = (int) $this->getPage();
+        $currPage = max(1, (int) $this->getPage());
         $employeeSummary = ($this->tab === 'matrix' && $this->viewMode === 'per_employee')
             ? $prediction->employeeDirectorySummary(
                 $this->stationFilter,
@@ -2449,15 +2450,7 @@ class Training extends Component
             )
             : collect();
 
-        $employeeTotal = $employeeSummary->count();
-        $employeeSlice = $employeeSummary->slice(($currPage - 1) * $perPage, $perPage)->values();
-        $employeeRecords = new LengthAwarePaginator(
-            $employeeSlice,
-            $employeeTotal,
-            $perPage,
-            $currPage,
-            ['path' => Paginator::resolveCurrentPath(), 'pageName' => 'page']
-        );
+        $employeeRecords = ScrollPaginator::fromCollection($employeeSummary, $perPage, 'page', $currPage);
 
         $expandedTrainings = ($this->tab === 'matrix' && $this->viewMode === 'per_employee' && $this->expandedNik !== null)
             ? EmployeeTraining::query()
@@ -2566,7 +2559,7 @@ class Training extends Component
         }
 
         $trRequests = $this->tab === 'assignments'
-            ? $this->queryWorkforceRequests(RosterScheduleRequest::MODULE_TRAINING, $staLimit)->paginate($this->clampedReqPerPage())
+            ? $this->queryWorkforceRequests(RosterScheduleRequest::MODULE_TRAINING, $staLimit)->scrollPaginate($this->clampedReqPerPage())
             : collect();
 
         $dateNext = Carbon::parse($date)->addDay()->toDateString();

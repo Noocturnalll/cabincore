@@ -246,7 +246,7 @@ class Index extends Component
 
         return view('livewire.modules.wo-log.index', [
             'carryOver' => $this->dateFilter ? 0 : $this->carryOverCount(WoLog::class, 'DATE(date)'),
-            'logs' => $query->with('dailyJobAssignment')->paginate($this->perPage),
+            'logs' => $query->with('dailyJobAssignment')->scrollPaginate($this->perPage),
             'woCategories' => $this->availableWoCategories(),
         ])->layout('components.layouts.app', ['title' => 'WO Logs']);
     }

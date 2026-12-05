@@ -168,7 +168,7 @@ class Master extends Component
             ->when($this->categoryFilter !== '', fn ($q) => $q->where('category', $this->categoryFilter))
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->paginate($this->perPage);
+            ->scrollPaginate($this->perPage);
 
         return view('livewire.documents.master', [
             'documents' => $documents,

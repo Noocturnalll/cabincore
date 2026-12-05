@@ -339,7 +339,7 @@ abstract class CleaningLog extends Component
             ->orderByDesc('id');
 
         return view('livewire.modules.aircraft-cleaning.log', [
-            'cleanings' => $query->paginate($this->perPage),
+            'cleanings' => $query->scrollPaginate($this->perPage),
             'counts' => $counts,
             'stationOptions' => $this->allowedStations() ?? Airport::orderBy('kode')->pluck('kode')->all(),
             'meta' => [

@@ -1310,7 +1310,7 @@ class Index extends Component
             $assetQuery->where('station', $this->stationFilter);
         }
 
-        $assets = $assetQuery->orderByDesc('id')->paginate(25, ['*'], 'assets_page');
+        $assets = $assetQuery->orderByDesc('id')->scrollPaginate(25, ['*'], 'assets_page');
 
         // Query Tab 2: Requests
         $requestQuery = AssetRequest::query();
@@ -1333,7 +1333,7 @@ class Index extends Component
             $requestQuery->where('user_type', $this->requestUserTypeFilter);
         }
 
-        $requests = $requestQuery->orderByDesc('id')->paginate(25, ['*'], 'requests_page');
+        $requests = $requestQuery->orderByDesc('id')->scrollPaginate(25, ['*'], 'requests_page');
 
         // Summary KPI Metrics
         $totalAssets = Asset::count();

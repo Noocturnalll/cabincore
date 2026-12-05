@@ -14,6 +14,7 @@ use App\Models\RosterScheduleRequest;
 use App\Services\Roster\RosterImporter;
 use App\Services\Roster\RosterManpowerService;
 use App\Services\Roster\RosterScheduleRequestService;
+use App\Support\ScrollPaginator;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
@@ -641,10 +642,10 @@ class Index extends Component
     }
 
     /**
-     * Slices a list of table rows into the current page and returns normalized pagination metadata.
+     * Slices a list of table rows cumulatively for vertical scroll and returns normalized pagination metadata.
      *
      * @param  array<int, array<string, mixed>>  $rows
-     * @return array{items: array<int, array<string, mixed>>, meta: array{page: int, per_page: int, last_page: int, from: int, to: int, total: int}}
+     * @return array{items: array<int, array<string, mixed>>, meta: array{page: int, per_page: int, last_page: int, from: int, to: int, total: int, has_more: bool}}
      */
     private function sliceRows(array $rows, int $page, int $perPage): array
     {
@@ -652,17 +653,19 @@ class Index extends Component
         $total = count($rows);
         $lastPage = max(1, (int) ceil($total / $perPage));
         $currentPage = min(max(1, $page), $lastPage);
-        $offset = ($currentPage - 1) * $perPage;
+        $limit = min(ScrollPaginator::MAX_ROWS, $currentPage * $perPage);
+        $loaded = min($total, $limit);
 
         return [
-            'items' => array_slice(array_values($rows), $offset, $perPage),
+            'items' => array_slice(array_values($rows), 0, $limit),
             'meta' => [
                 'page' => $currentPage,
                 'per_page' => $perPage,
                 'last_page' => $lastPage,
-                'from' => $total > 0 ? $offset + 1 : 0,
-                'to' => min($total, $offset + $perPage),
+                'from' => $total > 0 ? 1 : 0,
+                'to' => $loaded,
                 'total' => $total,
+                'has_more' => $loaded < $total && $limit < ScrollPaginator::MAX_ROWS,
             ],
         ];
     }

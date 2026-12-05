@@ -555,7 +555,7 @@
                             ['Due ≤ 30 hari', $an['due_30'], '#f59e0b'],
                             ['Tidak ada di file', $an['missing_from_file'], '#94a3b8'],
                         ] as [$label, $value, $color])
-                            <div style="padding:.6rem .7rem; border:1px solid var(--cbm-border); border-radius:8px; border-left:3px solid {{ $color }};">
+                            <div style="padding:.6rem .7rem; border:1px solid var(--cbm-card-border); border-radius:.75rem;">
                                 <div style="font-size:.7rem; color:var(--cbm-text-muted);">{{ $label }}</div>
                                 <div style="font-size:1.3rem; font-weight:700; color:var(--cbm-text-main);">{{ number_format($value) }}</div>
                             </div>

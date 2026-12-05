@@ -276,9 +276,27 @@
         @if($pg['total'] > 0)
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem;padding:.55rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.78rem;">
                 <span class="mod-subtitle">
-                    Total <strong>{{ number_format($pg['total']) }}</strong> notifikasi
+                    Menampilkan <strong>{{ number_format($pg['to']) }}</strong> dari <strong>{{ number_format($pg['total']) }}</strong> notifikasi
                 </span>
             </div>
+            @if(!empty($pg['has_more']))
+                <div
+                    class="cbm-scroll-sentinel"
+                    data-cbm-scroll-sentinel
+                    data-scroll-method="setAlertPage"
+                    data-scroll-arg="{{ $pg['page'] + 1 }}"
+                    data-loaded="{{ $pg['to'] }}"
+                    data-total="{{ $pg['total'] }}"
+                    wire:key="cbm-scroll-alert-{{ $pg['to'] }}-{{ $pg['total'] }}"
+                >
+                    <span class="cbm-scroll-status">Scroll ke bawah untuk memuat notifikasi berikutnya</span>
+                    <span class="cbm-scroll-loading" aria-live="polite">
+                        <span class="cbm-scroll-spinner" aria-hidden="true"></span>
+                        Memuat data lainnya...
+                    </span>
+                    <button type="button" class="cbm-scroll-btn" onclick="window.cbmTriggerScrollLoad(this)">Muat data lainnya</button>
+                </div>
+            @endif
         @endif
     </div>
 

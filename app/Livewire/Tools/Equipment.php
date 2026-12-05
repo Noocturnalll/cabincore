@@ -679,7 +679,7 @@ class Equipment extends Component
             ->when($this->stockAlertFilter === 'low_stock', fn ($q) => $q->whereColumn('stok', '<', 'min_stock'))
             ->when($this->stockAlertFilter === 'adequate', fn ($q) => $q->whereColumn('stok', '>=', 'min_stock'));
 
-        $tools = $invQuery->orderBy('nama')->paginate(25);
+        $tools = $invQuery->orderBy('nama')->scrollPaginate(25);
 
         // Stats calculation
         $airportIdFilter = $this->stationFilter !== '' ? Airport::where('kode', $this->stationFilter)->value('id') : null;
@@ -726,7 +726,7 @@ class Equipment extends Component
                     ->orWhereHas('items', fn ($iq) => $iq->where('item_name', 'like', '%'.$this->search.'%'));
             }));
 
-        $requests = $reqQuery->orderByDesc('created_at')->paginate(25);
+        $requests = $reqQuery->orderByDesc('created_at')->scrollPaginate(25);
 
         $reqStats = [
             'total' => ToolRequest::count(),

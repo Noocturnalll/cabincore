@@ -97,6 +97,9 @@
                 </tbody>
             </table>
         </div>
+        @if($records->hasPages())
+            <div class="mod-pagination">{{ $records->links() }}</div>
+        @endif
     </div>
 
     {{-- Modal Form --}}

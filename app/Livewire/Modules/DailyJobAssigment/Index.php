@@ -821,7 +821,7 @@ class Index extends Component
                 ->orderByDesc('date')
                 ->orderBy('station')
                 ->orderBy('id')
-                ->paginate($this->perPage);
+                ->scrollPaginate($this->perPage);
 
             $filtered = $this->dataQuery();
             $stats = [
@@ -861,10 +861,10 @@ class Index extends Component
                     ->orderByRaw('CASE WHEN decision IS NULL THEN 0 ELSE 1 END')
                     ->orderByDesc('last_seen_at')
                     ->orderBy('id')
-                    ->paginate($this->perPage);
+                    ->scrollPaginate($this->perPage);
             }
         } elseif ($this->activeTab === 'review') {
-            $reviews = $this->reviewQuery()->with('decider')->orderByDesc('last_seen_at')->orderBy('id')->paginate($this->perPage);
+            $reviews = $this->reviewQuery()->with('decider')->orderByDesc('last_seen_at')->orderBy('id')->scrollPaginate($this->perPage);
         }
 
         $setting = SyncSetting::for(SyncSetting::Dja);

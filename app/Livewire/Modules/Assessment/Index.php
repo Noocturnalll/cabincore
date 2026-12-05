@@ -553,7 +553,7 @@ class Index extends Component
             ? $manpowerService->leaveAndSickSummary($date, $date, $staLimit)
             : ['cuti_count' => 0, 'sakit_count' => 0, 'cuti_items' => [], 'sakit_items' => []];
 
-        $requests = $this->queryWorkforceRequests(RosterScheduleRequest::MODULE_ASSESSMENT, $staLimit)->paginate($this->clampedReqPerPage());
+        $requests = $this->queryWorkforceRequests(RosterScheduleRequest::MODULE_ASSESSMENT, $staLimit)->scrollPaginate($this->clampedReqPerPage());
 
         $seesAllDivs = (bool) auth()->user()?->can('registry.view_all');
         $internalCount = RegistryRecord::where('module', 'assess_internal')
@@ -596,7 +596,7 @@ class Index extends Component
                     $q->where(fn ($sub) => $sub->where('title', 'like', $needle)->orWhere('data', 'like', $needle));
                 })
                 ->latest('id')
-                ->paginate($this->perPage);
+                ->scrollPaginate($this->perPage);
 
             $scoreProfiles = $this->resolveScoreProfiles($scoreRecords->getCollection());
         }

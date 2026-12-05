@@ -22,6 +22,7 @@ use App\Services\Roster\RosterScheduleRequestService;
 use App\Services\Training\TrainingConflictService;
 use App\Services\Training\TrainingPredictionService;
 use App\Support\ExpiryStatus;
+use App\Support\ScrollPaginator;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -2739,13 +2740,7 @@ class Employees extends Component
 
         $perPage = in_array($this->perPage, [15, 25, 50, 100, 1000], true) ? $this->perPage : 25;
         $page = max(1, (int) $this->getPage());
-        $paged = new LengthAwarePaginator(
-            $sorted->forPage($page, $perPage)->values(),
-            $sorted->count(),
-            $perPage,
-            $page,
-            ['path' => request()->url(), 'pageName' => 'page']
-        );
+        $paged = ScrollPaginator::fromCollection($sorted, $perPage, 'page', $page);
 
         // Filter & sort Quick-Access Expiring Monitor items (4-2-1 months & expired across all 5 domains)
         $filteredQuickItems = collect($quickExpiryAll)
@@ -2787,13 +2782,7 @@ class Employees extends Component
             ->sortBy(fn (array $item): array => [$item['days_remaining'], mb_strtolower($item['name']), $item['domain_key']])
             ->values();
 
-        $quickExpiryPaginator = new LengthAwarePaginator(
-            $filteredQuickItems->forPage($page, $perPage)->values(),
-            $filteredQuickItems->count(),
-            $perPage,
-            $page,
-            ['path' => request()->url(), 'pageName' => 'page']
-        );
+        $quickExpiryPaginator = ScrollPaginator::fromCollection($filteredQuickItems, $perPage, 'page', $page);
 
         $tabCounts = $activeStaff->groupBy('division_id')->map->count();
         $stationCounts = $activeStaff->whereNotNull('station')->where('station', '!=', '')->map(static fn (Employee $e): string => strtoupper(trim((string) $e->station)))->countBy();

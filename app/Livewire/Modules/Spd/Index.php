@@ -198,7 +198,7 @@ class Index extends Component
             ? $manpowerService->leaveAndSickSummary($date, $date, $staLimit)
             : ['cuti_count' => 0, 'sakit_count' => 0, 'cuti_items' => [], 'sakit_items' => []];
 
-        $requests = $this->queryWorkforceRequests(RosterScheduleRequest::MODULE_SPD, $staLimit)->paginate($this->clampedReqPerPage());
+        $requests = $this->queryWorkforceRequests(RosterScheduleRequest::MODULE_SPD, $staLimit)->scrollPaginate($this->clampedReqPerPage());
 
         $activeTodaySpd = RosterScheduleRequest::query()
             ->with(['approver:id,name', 'employee.division:id,name'])
@@ -219,7 +219,7 @@ class Index extends Component
         $rosterLogProfiles = [];
         if ($this->tab === 'roster_log') {
             $logPerPage = in_array($this->logPerPage, [15, 30, 50, 100, 1000], true) ? $this->logPerPage : 30;
-            $rosterLog = $this->rosterLogQuery($staLimit, $month)->paginate($logPerPage);
+            $rosterLog = $this->rosterLogQuery($staLimit, $month)->scrollPaginate($logPerPage);
 
             $rosterLogProfiles = $manpowerService->resolveEmployeeProfileMap(
                 $rosterLog->getCollection()->pluck('employee_id')->all()

@@ -189,7 +189,7 @@ class DailyReport extends Component
         );
 
         return view('livewire.modules.aircraft-cleaning.daily-report', [
-            'logs' => $query->paginate($this->perPage),
+            'logs' => $query->scrollPaginate($this->perPage),
             'dailyReportAllSta' => $dailyReportAllSta,
             'availableStations' => $availableStations,
             'availableOperators' => $availableOperators,

@@ -375,7 +375,7 @@ class Index extends Component
             ->when($this->roleFilter !== '', fn ($q) => $q->role($this->roleFilter))
             ->when($this->statusFilter !== '', fn ($q) => $q->where('status', $this->statusFilter))
             ->orderBy('name')
-            ->paginate(50);
+            ->scrollPaginate(50);
 
         $supervisorRoleNames = array_unique(array_merge(
             RoleHelper::KORHUB_ROLES,

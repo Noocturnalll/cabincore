@@ -128,7 +128,7 @@ class Units extends Component
         }
 
         return view('livewire.modules.ims.master.'.strtolower('Units'), [
-            'records' => $query->paginate(50),
+            'records' => $query->scrollPaginate(50),
         ])->layout('components.layouts.app', ['title' => 'Satuan (UOM) - IMS Master']);
     }
 }

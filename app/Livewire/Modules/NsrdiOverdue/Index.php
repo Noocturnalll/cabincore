@@ -619,7 +619,7 @@ class Index extends Component
             $query->latest('id');
         }
 
-        $paginatedLogs = $query->paginate(25);
+        $paginatedLogs = $query->scrollPaginate(25);
 
         // Preload IMS items for part numbers in current page
         $partNumbers = $paginatedLogs->pluck('part_number')

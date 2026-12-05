@@ -315,7 +315,7 @@
     <x-flash />
 
     @if($lastImportStats)
-        <div class="mod-card" style="padding:.75rem 1rem;border-left:4px solid #10b981;font-size:.82rem;">
+        <div class="mod-card" style="padding:.75rem 1rem;font-size:.82rem;">
             <strong>Roster Import Summary:</strong>
             {{ $lastImportStats['stations'] }} stations, {{ number_format($lastImportStats['entries']) }} entries ({{ $lastImportStats['from'] ?? '-' }} to {{ $lastImportStats['to'] ?? '-' }}), duplicates skipped: {{ $lastImportStats['duplicates'] }}.
             @if(!empty($lastImportStats['unknown_codes']))
@@ -1437,8 +1437,26 @@
             @if(!empty($drPg['meta']['total']))
                 @php $drMeta = $drPg['meta']; @endphp
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.65rem;padding:.55rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.78rem;">
-                    <span class="mod-subtitle">Total <strong>{{ number_format($drMeta['total']) }}</strong> data</span>
+                    <span class="mod-subtitle">Menampilkan <strong>{{ number_format($drMeta['to']) }}</strong> dari <strong>{{ number_format($drMeta['total']) }}</strong> data</span>
                 </div>
+                @if(!empty($drMeta['has_more']))
+                    <div
+                        class="cbm-scroll-sentinel"
+                        data-cbm-scroll-sentinel
+                        data-scroll-method="setDrPage"
+                        data-scroll-arg="{{ $drMeta['page'] + 1 }}"
+                        data-loaded="{{ $drMeta['to'] }}"
+                        data-total="{{ $drMeta['total'] }}"
+                        wire:key="cbm-scroll-dr-{{ $drMeta['to'] }}-{{ $drMeta['total'] }}"
+                    >
+                        <span class="cbm-scroll-status">Scroll ke bawah untuk memuat data berikutnya</span>
+                        <span class="cbm-scroll-loading" aria-live="polite">
+                            <span class="cbm-scroll-spinner" aria-hidden="true"></span>
+                            Memuat data lainnya...
+                        </span>
+                        <button type="button" class="cbm-scroll-btn" onclick="window.cbmTriggerScrollLoad(this)">Muat data lainnya</button>
+                    </div>
+                @endif
             @endif
         </div>
 

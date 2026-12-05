@@ -336,7 +336,7 @@ class DailyReport extends Component
                 ->orderByRaw('COALESCE(plan_date, report_date, created_at) DESC')
                 ->orderByDesc('external_row_id')
                 ->orderByDesc('id')
-                ->paginate($this->perPage);
+                ->scrollPaginate($this->perPage);
         } else {
             $items = $this->buildBaseQuery($activeDate, 'all-painting')->get([
                 'id',

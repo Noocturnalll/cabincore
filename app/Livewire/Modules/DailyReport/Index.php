@@ -382,7 +382,7 @@ class Index extends Component
                             ->orWhereDate('date', $this->dateFilter);
                     });
                 }
-                $logs = $query->orderByRaw('COALESCE(date, created_at) DESC')->orderByDesc('id')->paginate($this->perPage);
+                $logs = $query->orderByRaw('COALESCE(date, created_at) DESC')->orderByDesc('id')->scrollPaginate($this->perPage);
                 break;
 
             case 'dmi':
@@ -421,7 +421,7 @@ class Index extends Component
                             ->orWhereDate('date', $this->dateFilter);
                     });
                 }
-                $logs = $query->orderByRaw('COALESCE(date, created_at) DESC')->orderByDesc('id')->paginate($this->perPage);
+                $logs = $query->orderByRaw('COALESCE(date, created_at) DESC')->orderByDesc('id')->scrollPaginate($this->perPage);
                 break;
 
             case 'nsrdi':
@@ -473,7 +473,7 @@ class Index extends Component
                         })->orWhereRaw('DATE(COALESCE(plan_date, report_date)) = ?', [$this->dateFilter]);
                     });
                 }
-                $logs = $query->orderByRaw('COALESCE(plan_date, report_date, created_at) DESC')->orderBy('id')->paginate($this->perPage);
+                $logs = $query->orderByRaw('COALESCE(plan_date, report_date, created_at) DESC')->orderBy('id')->scrollPaginate($this->perPage);
                 break;
 
             case 'cml':
@@ -497,7 +497,7 @@ class Index extends Component
                 if ($this->dateFilter) {
                     $query->whereDate('date', $this->dateFilter);
                 }
-                $logs = $query->orderBy('date', 'desc')->orderByDesc('id')->paginate($this->perPage);
+                $logs = $query->orderBy('date', 'desc')->orderByDesc('id')->scrollPaginate($this->perPage);
                 break;
 
             case 'anomalies':
@@ -514,7 +514,7 @@ class Index extends Component
                             ->orWhere('message', 'like', '%'.$this->search.'%');
                     });
                 }
-                $logs = $query->orderByDesc('updated_at')->paginate($this->perPage);
+                $logs = $query->orderByDesc('updated_at')->scrollPaginate($this->perPage);
                 break;
 
             case 'summary':

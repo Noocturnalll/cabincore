@@ -23,10 +23,28 @@ class InitialUsersAndHubTest extends TestCase
         $this->seed(InitialUsersSeeder::class);
 
         $coreNiks = ['000000', '83119910', '83099398', '145340', '83040043', '53030503', '83075251', '221927', '212223'];
-        $unassignedNiks = ['240862', '240863', '241551', '241560', '83086608', '83102208', '152475', '135040', '83063945', '83075406', '145323'];
+        $unassignedNiks = [
+            '240862', '240863', '241551', '241560', '83086608', '83102208', '152475', '135040', '83063945', '83075406', '145323',
+            '142262', '83102209', '83130108', '83102747', '53020311', '241925', '240740', '240879', '53041523', '241923', '241926', '83075849',
+        ];
 
         $this->assertSame(9, User::whereIn('nik', $coreNiks)->count());
-        $this->assertSame(11, User::whereIn('nik', $unassignedNiks)->count());
+        $this->assertSame(23, User::whereIn('nik', $unassignedNiks)->count());
+
+        $joko = User::where('nik', '142262')->firstOrFail();
+        $haris = User::where('nik', '83119910')->firstOrFail();
+        $this->assertSame($haris->id, $joko->supervisor_id);
+
+        $andi = User::where('nik', '83102209')->firstOrFail();
+        $rokib = User::where('nik', '83040043')->firstOrFail();
+        $this->assertSame($rokib->id, $andi->supervisor_id);
+
+        $bambang = User::where('nik', '53020311')->firstOrFail();
+        $numan = User::where('nik', '53030503')->firstOrFail();
+        $this->assertSame($numan->id, $bambang->supervisor_id);
+
+        $dody = User::where('nik', '53041523')->firstOrFail();
+        $this->assertSame($bambang->id, $dody->supervisor_id);
 
         $owner = User::where('nik', '212223')->firstOrFail();
         $this->assertTrue($owner->hasRole(RoleHelper::SUPER_ADMIN));
@@ -78,7 +96,7 @@ class InitialUsersAndHubTest extends TestCase
         $this->assertTrue(Hash::check('my-own-secret-1', $user->password));
         $this->assertFalse((bool) $user->is_default_password);
         $this->assertTrue($staff->hasRole(RoleHelper::COD), 'manually assigned role on unassigned staff must be preserved');
-        $this->assertSame(20, User::where('email', 'like', '%@bat.local')->count());
+        $this->assertSame(32, User::where('email', 'like', '%@bat.local')->count());
     }
 
     public function test_the_default_password_for_new_users_is_the_agreed_one(): void

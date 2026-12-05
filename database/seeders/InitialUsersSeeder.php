@@ -54,6 +54,18 @@ class InitialUsersSeeder extends Seeder
         '83063945' => ['Adi Priyanto', 'Supporting', 'Supervisor', 'CGK'],
         '83075406' => ['Supriyatna', 'AIEC', 'PIC Aircraft Interior Cleaning', 'CGK'],
         '145323' => ['Aminudin', 'Cabin', 'Supervisor', 'CGK'],
+        '142262' => ['Joko Suprayitno', 'Supporting', 'Staff', 'CGK'],
+        '83102209' => ['Andi Werdana', 'Supporting', 'Staff', 'CGK'],
+        '83130108' => ['Dian Adiyanti', 'Supporting', 'Staff', 'CGK'],
+        '83102747' => ['Dwi Lestari', 'Supporting', 'Staff', 'CGK'],
+        '53020311' => ['Bambang Yuliardi', 'Cabin', 'PIC Cabin Maintenance', 'CGK'],
+        '241925' => ['Muhammad Arfi Abdillah', 'Cabin', 'Staff', 'CGK'],
+        '240740' => ['Khusnul Padila', 'Cabin', 'Staff', 'CGK'],
+        '240879' => ['Dina Rachmawati', 'Cabin', 'Staff', 'CGK'],
+        '53041523' => ['Dody Wirman', 'Cabin', 'Staff', 'CGK'],
+        '241923' => ['Deni Andreanus', 'Cabin', 'Staff', 'CGK'],
+        '241926' => ['RM Iqbal', 'Cabin', 'Staff', 'CGK'],
+        '83075849' => ['Fajar Harahap', 'Cabin', 'Staff', 'CGK'],
     ];
 
     public function run(): void
@@ -107,11 +119,63 @@ class InitialUsersSeeder extends Seeder
                 name: $name,
                 email: $nik.'@bat.local',
                 passwordHash: $hash,
-                station: $employee->station ?? $fallbackStation,
-                divisionId: $divisionId,
+                station: $employee?->station ?: $fallbackStation,
+                divisionId: $employee?->division_id ?: $divisionId,
                 positionName: $position,
             );
         }
+
+        $this->linkSupervisorsFromEmployees();
+    }
+
+    private function linkSupervisorsFromEmployees(): void
+    {
+        $unassignedNiks = array_keys(self::UNASSIGNED_PEOPLE);
+        $accounts = User::query()
+            ->whereIn('nik', $unassignedNiks)
+            ->whereNull('supervisor_id')
+            ->get();
+
+        if ($accounts->isEmpty()) {
+            return;
+        }
+
+        $employees = Employee::query()
+            ->whereIn('nik', $accounts->pluck('nik'))
+            ->get(['nik', 'supervisor_name'])
+            ->keyBy('nik');
+
+        $byNik = [];
+        $byName = [];
+        foreach (User::query()->get(['id', 'nik', 'name']) as $user) {
+            $byNik[(string) $user->nik] = (int) $user->id;
+            $normName = $this->normalizePersonName((string) $user->name);
+            if ($normName !== '') {
+                $byName[$normName] ??= (int) $user->id;
+            }
+        }
+
+        $aliases = [
+            'M ROKIB' => $byNik['83040043'] ?? null,
+        ];
+
+        foreach ($accounts as $account) {
+            $supRaw = (string) ($employees->get($account->nik)?->supervisor_name ?? '');
+            $supNorm = $this->normalizePersonName($supRaw);
+            if ($supNorm === '') {
+                continue;
+            }
+
+            $supervisorId = $byName[$supNorm] ?? $aliases[$supNorm] ?? null;
+            if ($supervisorId !== null && $supervisorId !== (int) $account->id) {
+                $account->update(['supervisor_id' => $supervisorId]);
+            }
+        }
+    }
+
+    private function normalizePersonName(string $name): string
+    {
+        return trim((string) preg_replace('/\s+/', ' ', (string) preg_replace('/[^A-Z0-9\']+/i', ' ', strtoupper($name))));
     }
 
     private function upsertAccount(

@@ -99,7 +99,7 @@ class InitialEmployeesAndMasterStaSeedTest extends TestCase
     {
         $this->seed(InitialUsersSeeder::class);
 
-        $this->assertSame(20, User::count());
+        $this->assertSame(32, User::count());
         $this->assertSame(24, CbmStation::count());
         $this->assertSame(645, Employee::count());
         $this->assertGreaterThanOrEqual(6, Aoc::count());

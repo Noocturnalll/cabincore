@@ -272,4 +272,168 @@ class AircraftRotationSearchTest extends TestCase
         $this->assertSame('DJB', $by974[0]['origin']);
         $this->assertSame('BTH', $by974[0]['destination']);
     }
+
+    public function test_copy_sheets_hidden_rows_and_schedule_revision_notes_below_are_handled_accurately(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        Storage::fake('local');
+
+        $spreadsheet = new Spreadsheet;
+
+        // Primary sheet: ROTATION SAJ
+        $sajSheet = $spreadsheet->getActiveSheet();
+        $sajSheet->setTitle('ROTATION SAJ');
+        $sajSheet->fromArray([
+            ['ROTATION SAJ'],
+            [],
+            [],
+            [null, null, null, null, null, '652', null, null, '653', null, null, '706'],
+            ['SGB', null, null, 'SUB', null, null, 'AAP', null, null, 'SUB', null, null, 'DPS'],
+            [],
+            [null, '1', null, null, '09:10', null, '10:40', '12:30', null, '13:10', "14:00\n14:35", null, '16:00'],
+            [null, null, null, null, null, null, '11:10', '11;45', null, 'REV 13:45'],
+            [],
+            [null, null, null, null, null, '610'],
+            ['SJA', null, null, 'SRG', null, null, 'CGK'],
+            [],
+            [null, '2', null, null, '07:00', null, '08:15'],
+            [],
+            [null, null, null, null, null, '620'],
+            ['SJR', null, null, 'PKY', null, null, 'CGK'],
+            [],
+            [null, '3', null, null, '08:00', null, '09:30'],
+            [],
+            [null, null, null, null, null, '604'],
+            ['SAV', null, null, 'CGK', null, null, 'KNO', null, null, 'SWAP PK-SGB AT CGK'],
+            [],
+            [null, '4', null, null, '06:00', null, '08:20'],
+        ]);
+        // Hide SJR registration row (0-indexed row 15 => Excel row 16)
+        $sajSheet->getRowDimension(16)->setVisible(false);
+
+        // Copy / scratch sheets that must be ignored when primary sheets exist
+        $salinanSheet = $spreadsheet->createSheet();
+        $salinanSheet->setTitle('Salinan SAJ');
+        $salinanSheet->fromArray([
+            ['SALINAN ROTATION SAJ'],
+            [],
+            [],
+            [null, null, null, null, null, '652', null, null, '653'],
+            ['SGB', null, null, 'SUB', null, null, 'AAP', null, null, 'SUB'],
+            [],
+            [null, '1', null, null, '09:10', null, '10:40', '12:30', null, '13:10'],
+            [],
+            [null, null, null, null, null, '610'],
+            ['SJA', null, null, 'SRG', null, null, 'CGK'],
+            [],
+            [null, '2', null, null, '07:00', null, '08:15'],
+            [],
+            [null, null, null, null, null, '620'],
+            ['SJR', null, null, 'PKY', null, null, 'CGK'],
+            [],
+            [null, '3', null, null, '08:00', null, '09:30'],
+        ]);
+
+        $copySheet = $spreadsheet->createSheet();
+        $copySheet->setTitle('Copy of SAJ');
+        $copySheet->fromArray([
+            ['COPY SAJ'],
+            [],
+            [],
+            [null, null, null, null, null, '652'],
+            ['SGB', null, null, 'SUB', null, null, 'AAP'],
+            [],
+            [null, '1', null, null, '09:10', null, '10:40'],
+        ]);
+
+        $scratchSheet = $spreadsheet->createSheet();
+        $scratchSheet->setTitle('Sheet1');
+        $scratchSheet->fromArray([
+            ['SCRATCH'],
+            [],
+            [],
+            [null, null, null, null, null, '652'],
+            ['SGB', null, null, 'SUB', null, null, 'AAP'],
+            [],
+            [null, '1', null, null, '09:10', null, '10:40'],
+        ]);
+
+        $relPath = 'rotations/copy-revision-rotation.xlsx';
+        $absPath = Storage::path($relPath);
+        @mkdir(dirname($absPath), 0777, true);
+        (new Xlsx($spreadsheet))->save($absPath);
+        $spreadsheet->disconnectWorksheets();
+
+        $rotation = Rotation::create([
+            'title' => 'Copy And Revision Rotation',
+            'file_path' => $relPath,
+            'html_path' => '',
+        ]);
+
+        $user = User::factory()->create(['status' => 'active', 'is_default_password' => false]);
+        $user->assignRole(RoleHelper::SUPER_ADMIN);
+
+        $component = Livewire::actingAs($user)
+            ->test(AircraftRotationIndex::class)
+            ->call('selectRotation', $rotation->id);
+
+        // Searching SGB returns ONLY the 3 legs from ROTATION SAJ (never duplicated from Salinan/Copy/Sheet1, never matched via SAV remark)
+        $sgbLegs = $component->set('flightSearch', 'sgb')->viewData('searchResult')['legs'];
+        $this->assertCount(3, $sgbLegs);
+        $this->assertSame(['ROTATION SAJ'], array_values(array_unique(array_column($sgbLegs, 'sheet_name'))));
+
+        $this->assertSame('09:10', $sgbLegs[0]['etd']);
+        $this->assertSame('11:10', $sgbLegs[0]['eta']);
+        $this->assertSame('10:40', $sgbLegs[0]['original_eta']);
+
+        $this->assertSame('11:45', $sgbLegs[1]['etd']);
+        $this->assertSame('12:30', $sgbLegs[1]['original_etd']);
+        $this->assertSame('13:45', $sgbLegs[1]['eta']);
+        $this->assertSame('13:10', $sgbLegs[1]['original_eta']);
+
+        $this->assertSame('14:35', $sgbLegs[2]['etd']);
+        $this->assertSame('14:00', $sgbLegs[2]['original_etd']);
+        $this->assertSame('16:00', $sgbLegs[2]['eta']);
+
+        $component->assertSee('11:10')->assertDontSee('Salinan SAJ');
+
+        // Searching SJA returns ONLY 1 leg from ROTATION SAJ (Salinan SAJ ignored)
+        $sjaLegs = $component->set('flightSearch', 'sja')->viewData('searchResult')['legs'];
+        $this->assertCount(1, $sjaLegs);
+        $this->assertSame('ROTATION SAJ', $sjaLegs[0]['sheet_name']);
+
+        // Searching SJR returns 0 legs (hidden row in ROTATION SAJ excluded, Salinan SAJ ignored)
+        $sjrLegs = $component->set('flightSearch', 'sjr')->viewData('searchResult')['legs'];
+        $this->assertCount(0, $sjrLegs);
+
+        // Fallback safety: single-sheet workbook named Sheet1 still parses normally
+        $singleWb = new Spreadsheet;
+        $onlySheet = $singleWb->getActiveSheet();
+        $onlySheet->setTitle('Sheet1');
+        $onlySheet->fromArray([
+            ['SINGLE SHEET'],
+            [],
+            [],
+            [null, null, null, null, null, '6104'],
+            ['PK-BKE', null, null, 'CGK', null, null, 'SUB'],
+            [],
+            [null, '1', null, null, '06:30', null, '08:00'],
+        ]);
+        $singleRel = 'rotations/single-sheet1-fallback.xlsx';
+        (new Xlsx($singleWb))->save(Storage::path($singleRel));
+        $singleWb->disconnectWorksheets();
+
+        $singleRot = Rotation::create([
+            'title' => 'Single Sheet1 Fallback',
+            'file_path' => $singleRel,
+            'html_path' => '',
+        ]);
+
+        $fallbackLegs = $component->call('selectRotation', $singleRot->id)
+            ->set('flightSearch', 'bke')
+            ->viewData('searchResult')['legs'];
+        $this->assertCount(1, $fallbackLegs);
+        $this->assertSame('ID6104', $fallbackLegs[0]['full_flight_no']);
+        $this->assertSame('Sheet1', $fallbackLegs[0]['sheet_name']);
+    }
 }

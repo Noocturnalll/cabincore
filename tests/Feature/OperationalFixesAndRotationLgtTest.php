@@ -200,6 +200,168 @@ class OperationalFixesAndRotationLgtTest extends TestCase
         $this->assertSame(2, LgtRecord::whereDate('work_date', '2026-10-01')->count());
     }
 
+    public function test_batik_lgt_upload_followed_by_all_aoc_revision_updates_drafts_protects_filled_tasks_and_prevents_duplicates(): void
+    {
+        $admin = $this->makeUser(RoleHelper::SUPER_ADMIN);
+        Storage::fake('local');
+
+        // 1. Initial upload: dedicated Batik Air only rotation ("Batik Air · LGT")
+        $batikWorkbook = new Spreadsheet;
+        $batikSheet = $batikWorkbook->getActiveSheet();
+        $batikSheet->setTitle('BOEING BATIK');
+        $batikSheet->fromArray([
+            ['BATIK AIR ROTATION 02 OKT 2026'],
+            [],
+            [],
+            [null, null, null, null, null, '6180', null, null, '6181'],
+            ['PK-LDK', null, null, 'CGK', null, null, 'SUB', null, null, 'CGK'],
+            [],
+            [null, '1', null, null, '06:00', null, '08:00', '09:30', null, '11:00'],
+            [],
+            [null, null, null, null, null, '6271', null, null, '6280'],
+            ['PK-BGF', null, null, 'MDC', null, null, 'CGK', null, null, 'MDC'],
+            [],
+            [null, '2', null, null, '07:15', null, '09:30', '11:45', null, '16:10'],
+            [],
+            [null, null, null, null, null, '6742', null, null, '6743'],
+            ['PK-LZV', null, null, 'CGK', null, null, 'BPN', null, null, 'CGK'],
+            [],
+            [null, '3', null, null, '08:00', null, '10:00', '12:00', null, '14:00'],
+        ]);
+
+        $batikRel = 'rotations/batik-only-02okt.xlsx';
+        @mkdir(dirname(Storage::path($batikRel)), 0777, true);
+        (new Xlsx($batikWorkbook))->save(Storage::path($batikRel));
+        $batikWorkbook->disconnectWorksheets();
+
+        $batikRotation = Rotation::create([
+            'title' => 'ROTASI BATIK AIR LGT 02 OKT 2026',
+            'file_path' => $batikRel,
+            'html_path' => '',
+        ]);
+
+        $syncService = app(RotationLgtSyncService::class);
+        $this->assertSame(RotationLgtSyncService::SCOPE_BATIK_LGT, $syncService->detectRotationScope($batikRotation, true));
+
+        $firstSync = $syncService->syncFromRotation($batikRotation, $admin->id);
+        $this->assertSame(3, $firstSync['created']);
+        $this->assertSame(3, LgtRecord::whereDate('work_date', '2026-10-02')->count());
+
+        // Team fills task on PK-LDK (SUB 08:00-09:30), while PK-BGF and PK-LZV remain empty DRAFTs
+        LgtRecord::where('aircraft_registration', 'PK-LDK')
+            ->whereDate('work_date', '2026-10-02')
+            ->update([
+                'cbm_action' => 'Deep Clean Lavatory',
+                'cbm_status' => 'OPEN',
+            ]);
+
+        // 2. Later upload: full All AOC rotation ("All AOC") where:
+        //    - PK-LDK @ SUB shifts 08:00-09:30 -> 08:15-10:00 (MUST BE PROTECTED because CBM task already filled)
+        //    - PK-BGF @ CGK shifts 09:30-11:45 -> 09:45-12:15 (DRAFT -> updated in place)
+        //    - PK-LZV @ BPN stays 10:00-12:00 (exact match -> skipped)
+        //    - PK-LBS @ CGK is new 13:00-15:00 (new -> created)
+        //    - Lion Air PK-LHY @ SUB 07:30-11:30 (other AOC -> excluded)
+        $allWorkbook = new Spreadsheet;
+        $allBatikSheet = $allWorkbook->getActiveSheet();
+        $allBatikSheet->setTitle('BOEING BATIK');
+        $allBatikSheet->fromArray([
+            ['ALL AOC ROTATION 02 OKT 2026'],
+            [],
+            [],
+            [null, null, null, null, null, '6180', null, null, '6181'],
+            ['PK-LDK', null, null, 'CGK', null, null, 'SUB', null, null, 'CGK'],
+            [],
+            [null, '1', null, null, '06:15', null, '08:15', '10:00', null, '11:30'],
+            [],
+            [null, null, null, null, null, '6271', null, null, '6280'],
+            ['PK-BGF', null, null, 'MDC', null, null, 'CGK', null, null, 'MDC'],
+            [],
+            [null, '2', null, null, '07:30', null, '09:45', '12:15', null, '16:40'],
+            [],
+            [null, null, null, null, null, '6742', null, null, '6743'],
+            ['PK-LZV', null, null, 'CGK', null, null, 'BPN', null, null, 'CGK'],
+            [],
+            [null, '3', null, null, '08:00', null, '10:00', '12:00', null, '14:00'],
+            [],
+            [null, null, null, null, null, '6391', null, null, '7161'],
+            ['PK-LBS', null, null, 'MES', null, null, 'CGK', null, null, 'UPG'],
+            [],
+            [null, '4', null, null, '10:30', null, '13:00', '15:00', null, '17:30'],
+            [null, null, null, null, null, null, null, 'REV 15:30'],
+        ]);
+
+        $allLionSheet = $allWorkbook->createSheet();
+        $allLionSheet->setTitle('B737-900ER');
+        $allLionSheet->fromArray([
+            ['LION AIR'],
+            [],
+            [],
+            [null, null, null, null, null, '690', null, null, '691'],
+            ['PK-LHY', null, null, 'CGK', null, null, 'SUB', null, null, 'CGK'],
+            [],
+            [null, '1', null, null, '06:00', null, '07:30', '11:30', null, '13:00'],
+        ]);
+
+        $allRel = 'rotations/all-aoc-02okt.xlsx';
+        (new Xlsx($allWorkbook))->save(Storage::path($allRel));
+        $allWorkbook->disconnectWorksheets();
+
+        $allRotation = Rotation::create([
+            'title' => 'AIRCRAFT ROTATION LION GROUP 02 OKT 2026',
+            'file_path' => $allRel,
+            'html_path' => '',
+        ]);
+
+        $this->assertSame(RotationLgtSyncService::SCOPE_ALL_AOC, $syncService->detectRotationScope($allRotation, true));
+        $this->assertSame($allRotation->id, $syncService->findBestRotationForDate('2026-10-02')?->id);
+
+        $secondSync = $syncService->syncFromRotation($allRotation, $admin->id);
+        $this->assertSame(1, $secondSync['created']);
+        $this->assertSame(1, $secondSync['updated']);
+        $this->assertSame(1, $secondSync['protected']);
+        $this->assertSame(1, $secondSync['skipped']);
+
+        // Total LGT rows for 2026-10-02 must be 4 (zero duplicates)
+        $this->assertSame(4, LgtRecord::whereDate('work_date', '2026-10-02')->count());
+
+        // Filled task on PK-LDK kept original times and CBM task intact
+        $this->assertDatabaseHas('lgt_records', [
+            'aircraft_registration' => 'PK-LDK',
+            'station' => 'SUB',
+            'sta_time' => '08:00',
+            'std_time' => '09:30',
+            'cbm_action' => 'Deep Clean Lavatory',
+        ]);
+
+        // Unfilled draft on PK-BGF updated cleanly in place to 09:45 - 12:15
+        $this->assertDatabaseHas('lgt_records', [
+            'aircraft_registration' => 'PK-BGF',
+            'station' => 'CGK',
+            'sta_time' => '09:45',
+            'std_time' => '12:15',
+        ]);
+        $this->assertDatabaseMissing('lgt_records', [
+            'aircraft_registration' => 'PK-BGF',
+            'sta_time' => '09:30',
+        ]);
+
+        // New PK-LBS added with revised STD (15:30 from note below); Lion Air PK-LHY excluded
+        $this->assertDatabaseHas('lgt_records', [
+            'aircraft_registration' => 'PK-LBS',
+            'station' => 'CGK',
+            'sta_time' => '13:00',
+            'std_time' => '15:30',
+        ]);
+        $this->assertDatabaseMissing('lgt_records', ['aircraft_registration' => 'PK-LHY']);
+
+        // AircraftRotation UI shows All AOC badge and Protected Task status on PK-LDK
+        Livewire::actingAs($admin)
+            ->test(AircraftRotationIndex::class)
+            ->assertSee('All AOC')
+            ->assertSee('Revisi Jam')
+            ->assertSee('Task Terjaga');
+    }
+
     private function createBatikAndMultiAirlineRotationFixture(): Rotation
     {
         Storage::fake('local');

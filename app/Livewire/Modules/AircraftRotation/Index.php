@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Modules\AircraftRotation;
 
-use App\Models\LgtRecord;
 use App\Models\Rotation;
 use App\Services\Auth\RbacTierService;
 use App\Services\Rotation\RotationFlightSearchService;
@@ -75,11 +74,10 @@ class Index extends Component
             return;
         }
 
-        $res = app(RotationLgtSyncService::class)->syncFromRotation($rotation, auth()->id());
+        $lgtSyncService = app(RotationLgtSyncService::class);
+        $res = $lgtSyncService->syncFromRotation($rotation, auth()->id());
 
-        $message = $res['total_detected'] === 0
-            ? 'Tidak ada ground time Batik Air minimal 1 jam 30 menit pada rotasi ini.'
-            : "{$res['created']} draft LGT Batik Air ditambahkan · {$res['skipped']} sudah terdaftar · tanggal {$res['work_date']}.";
+        $message = $lgtSyncService->formatSyncSummary($res);
 
         session()->flash('success', $message);
         $this->dispatch('notify', ['icon' => 'success', 'message' => $message]);
@@ -116,8 +114,14 @@ class Index extends Component
     public function render()
     {
         $total = Rotation::count();
+        $lgtSyncService = app(RotationLgtSyncService::class);
         $rotations = Rotation::latest()->latest('id')->take($this->limit)->get()
-            ->each(fn ($r) => $r->setAttribute('size_bytes', $this->fileSize($r->file_path)));
+            ->each(function ($r) use ($lgtSyncService): void {
+                $r->setAttribute('size_bytes', $this->fileSize($r->file_path));
+                $scope = $lgtSyncService->detectRotationScope($r, false);
+                $r->setAttribute('scope', $scope);
+                $r->setAttribute('scope_label', $lgtSyncService->scopeLabel($scope));
+            });
 
         $selectedRotation = $this->selectedRotationId
             ? ($rotations->firstWhere('id', $this->selectedRotationId) ?? Rotation::find($this->selectedRotationId))
@@ -134,22 +138,19 @@ class Index extends Component
 
         $batikLgtCandidates = [];
         $batikLgtDate = now()->toDateString();
-        $existingLgtKeys = [];
+        $batikLgtStatuses = [];
+        $selectedScope = '';
+        $selectedScopeLabel = '';
 
         if ($selectedRotation) {
-            $lgtSyncService = app(RotationLgtSyncService::class);
+            $selectedScope = $lgtSyncService->detectRotationScope($selectedRotation, true);
+            $selectedScopeLabel = $lgtSyncService->scopeLabel($selectedScope);
+            $selectedRotation->setAttribute('scope', $selectedScope);
+            $selectedRotation->setAttribute('scope_label', $selectedScopeLabel);
+
             $batikLgtDate = $lgtSyncService->resolveOperationDate($selectedRotation);
             $batikLgtCandidates = $lgtSyncService->extractBatikAirLgtCandidates($selectedRotation);
-
-            if ($batikLgtCandidates !== []) {
-                $existingLgtKeys = LgtRecord::query()
-                    ->whereDate('work_date', $batikLgtDate)
-                    ->get(['station', 'aircraft_registration', 'sta_time', 'std_time'])
-                    ->mapWithKeys(static fn (LgtRecord $rec): array => [
-                        strtoupper($rec->station).'|'.strtoupper($rec->aircraft_registration).'|'.($rec->sta_time ?? '').'|'.($rec->std_time ?? '') => true,
-                    ])
-                    ->all();
-            }
+            $batikLgtStatuses = $lgtSyncService->evaluateCandidateStatuses($batikLgtCandidates, $batikLgtDate);
         }
 
         return view('livewire.modules.aircraft-rotation.index', [
@@ -159,7 +160,9 @@ class Index extends Component
             'searchResult' => $searchResult,
             'batikLgtCandidates' => $batikLgtCandidates,
             'batikLgtDate' => $batikLgtDate,
-            'existingLgtKeys' => $existingLgtKeys,
+            'batikLgtStatuses' => $batikLgtStatuses,
+            'selectedScope' => $selectedScope,
+            'selectedScopeLabel' => $selectedScopeLabel,
         ])->layout('components.layouts.app', ['title' => 'Aircraft Rotation']);
     }
 }

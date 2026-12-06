@@ -6,7 +6,9 @@ use App\Models\Aircraft;
 use App\Models\Rotation;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Reader\IReadFilter;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
@@ -57,7 +59,7 @@ class RotationFlightSearchService
 
         $absPath = Storage::path($filePath);
         $mtime = @filemtime($absPath) ?: 0;
-        $cacheKey = "rotation_legs_v3_{$rotation->id}_{$mtime}";
+        $cacheKey = "rotation_legs_v4_{$rotation->id}_{$mtime}";
 
         return Cache::remember($cacheKey, 3600, function () use ($absPath): array {
             return $this->parseWorkbook($absPath);
@@ -176,8 +178,8 @@ class RotationFlightSearchService
             ];
         }
 
-        $matched = array_values(array_filter($pool, function (array $leg) use ($remaining, $compactQuery): bool {
-            $haystackCompact = strtoupper(preg_replace('/[^A-Z0-9]/', '', implode('', [
+        $matchesLeg = function (array $leg, bool $includeRemarks) use ($remaining, $compactQuery): bool {
+            $haystackCompact = strtoupper(preg_replace('/[^A-Z0-9|]/', '', implode('|', [
                 $leg['full_flight_no'] ?? '',
                 $leg['flight_no'] ?? '',
                 $leg['origin'] ?? '',
@@ -186,7 +188,7 @@ class RotationFlightSearchService
                 $leg['short_reg'] ?? '',
             ])) ?? '');
 
-            $haystackText = strtoupper(implode(' ', [
+            $textFields = [
                 $leg['full_flight_no'] ?? '',
                 $leg['flight_note'] ?? '',
                 $leg['airline_code'] ?? '',
@@ -195,8 +197,12 @@ class RotationFlightSearchService
                 $leg['destination'] ?? '',
                 $leg['registration'] ?? '',
                 $leg['sheet_name'] ?? '',
-                $leg['remarks'] ?? '',
-            ]));
+            ];
+            if ($includeRemarks) {
+                $textFields[] = $leg['remarks'] ?? '';
+            }
+
+            $haystackText = strtoupper(implode(' ', $textFields));
 
             if ($compactQuery !== '' && str_contains($haystackCompact, $compactQuery)) {
                 return true;
@@ -209,7 +215,22 @@ class RotationFlightSearchService
             }
 
             return true;
-        }));
+        };
+
+        $isDirectRegQuery = count($remaining) === 1
+            && preg_match('/^(?:(?:PK|9M|HS)-?)?[A-Z]{3}$/', $rawQuery) === 1;
+
+        if ($isDirectRegQuery) {
+            $directMatched = array_values(array_filter(
+                $pool,
+                fn (array $leg): bool => $matchesLeg($leg, false)
+            ));
+            $matched = $directMatched !== []
+                ? $directMatched
+                : array_values(array_filter($pool, fn (array $leg): bool => $matchesLeg($leg, true)));
+        } else {
+            $matched = array_values(array_filter($pool, fn (array $leg): bool => $matchesLeg($leg, true)));
+        }
 
         return [
             'legs' => $matched,
@@ -227,24 +248,44 @@ class RotationFlightSearchService
     private function parseWorkbook(string $absPath): array
     {
         $reader = IOFactory::createReaderForFile($absPath);
-        $reader->setReadDataOnly(true);
+        $reader->setReadDataOnly(false);
+        $reader->setReadEmptyCells(false);
+        $reader->setReadFilter(new class implements IReadFilter
+        {
+            public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
+            {
+                return $row <= 800 && Coordinate::columnIndexFromString($columnAddress) <= 80;
+            }
+        });
         $spreadsheet = $reader->load($absPath);
 
         $aircraftMap = $this->loadAircraftLookup();
         $legs = [];
+        $seenLegIndex = [];
 
         try {
-            foreach ($spreadsheet->getAllSheets() as $sheet) {
-                if ($sheet->getSheetState() !== Worksheet::SHEETSTATE_VISIBLE) {
-                    continue;
-                }
+            $visibleSheets = array_values(array_filter(
+                $spreadsheet->getAllSheets(),
+                static fn (Worksheet $s): bool => $s->getSheetState() === Worksheet::SHEETSTATE_VISIBLE
+            ));
+            $primarySheets = array_values(array_filter(
+                $visibleSheets,
+                fn (Worksheet $s): bool => ! $this->isCopyOrScratchSheet((string) $s->getTitle())
+            ));
+            $sheetsToParse = $primarySheets !== [] ? $primarySheets : $visibleSheets;
 
+            foreach ($sheetsToParse as $sheet) {
                 $sheetTitle = (string) $sheet->getTitle();
                 $sheetAirline = $this->inferAirlineFromSheetTitle($sheetTitle);
                 $rows = $sheet->toArray(null, true, false, false);
                 $rowCount = count($rows);
 
                 for ($r = 1; $r < $rowCount; $r++) {
+                    // Preserve Excel row visibility (0-indexed $r maps to 1-indexed Excel row $r + 1)
+                    if (! $sheet->getRowDimension($r + 1)->getVisible()) {
+                        continue;
+                    }
+
                     $row = $rows[$r] ?? [];
                     $regInfo = $this->detectRegistrationCell($row);
                     if ($regInfo === null) {
@@ -288,7 +329,18 @@ class RotationFlightSearchService
                     $remarks = implode(' | ', array_unique($remarkParts));
                     $flightRow = $rows[$r - 1] ?? [];
                     $timeRow = $rows[$r + 2] ?? [];
-                    $altTimeRow = $rows[$r + 3] ?? [];
+                    $altTimeRow = ($r + 3 < $rowCount
+                        && $sheet->getRowDimension($r + 4)->getVisible()
+                        && $this->detectRegistrationCell($rows[$r + 3] ?? []) === null
+                        && $this->detectRegistrationCell($rows[$r + 4] ?? []) === null)
+                        ? ($rows[$r + 3] ?? [])
+                        : [];
+                    $secondAltTimeRow = ($r + 4 < $rowCount
+                        && $sheet->getRowDimension($r + 5)->getVisible()
+                        && $this->detectRegistrationCell($rows[$r + 4] ?? []) === null
+                        && $this->detectRegistrationCell($rows[$r + 5] ?? []) === null)
+                        ? ($rows[$r + 4] ?? [])
+                        : [];
 
                     $stationCols = array_keys($stationsByCol);
                     foreach ($stationCols as $colA) {
@@ -315,13 +367,41 @@ class RotationFlightSearchService
                             $aircraftMap
                         );
 
-                        $etd = $this->formatExcelTime($timeRow[$colA + 1] ?? ($altTimeRow[$colA + 1] ?? null));
-                        $eta = $this->formatExcelTime($timeRow[$colB] ?? ($altTimeRow[$colB] ?? null));
+                        $etdResolved = $this->resolveEffectiveTime(
+                            $timeRow[$colA + 1] ?? null,
+                            $altTimeRow[$colA + 1] ?? null,
+                            $secondAltTimeRow[$colA + 1] ?? null
+                        );
+                        $etaResolved = $this->resolveEffectiveTime(
+                            $timeRow[$colB] ?? null,
+                            $altTimeRow[$colB] ?? null,
+                            $secondAltTimeRow[$colB] ?? null
+                        );
+
+                        $etd = $etdResolved['effective'];
+                        $eta = $etaResolved['effective'];
+
+                        $crossSheetKey = "{$resolvedReg}|{$fullFlightNo}|{$origin}|{$destination}";
+                        if (isset($seenLegIndex[$crossSheetKey])) {
+                            $existingIdx = $seenLegIndex[$crossSheetKey];
+                            if ($legs[$existingIdx]['sheet_name'] !== $sheetTitle) {
+                                if ($legs[$existingIdx]['etd'] === null && $legs[$existingIdx]['eta'] === null && ($etd !== null || $eta !== null)) {
+                                    $legs[$existingIdx]['etd'] = $etd;
+                                    $legs[$existingIdx]['eta'] = $eta;
+                                    $legs[$existingIdx]['original_etd'] = $etdResolved['original'];
+                                    $legs[$existingIdx]['original_eta'] = $etaResolved['original'];
+                                }
+
+                                continue;
+                            }
+                        }
+
                         $legRemarks = $remarks;
                         if ($flightNote !== null && $flightNote !== '') {
                             $legRemarks = $legRemarks !== '' ? "{$flightNote} | {$legRemarks}" : $flightNote;
                         }
 
+                        $seenLegIndex[$crossSheetKey] = count($legs);
                         $legs[] = [
                             'airline_code' => $airlineCode,
                             'airline_name' => self::AIRLINE_NAMES[$airlineCode] ?? $airlineCode,
@@ -332,7 +412,9 @@ class RotationFlightSearchService
                             'destination' => $destination,
                             'route' => "{$origin} → {$destination}",
                             'etd' => $etd,
+                            'original_etd' => $etdResolved['original'],
                             'eta' => $eta,
+                            'original_eta' => $etaResolved['original'],
                             'registration' => $resolvedReg,
                             'short_reg' => $shortReg,
                             'sheet_name' => $sheetTitle,
@@ -348,6 +430,114 @@ class RotationFlightSearchService
         }
 
         return $legs;
+    }
+
+    /**
+     * Identify copy, backup, archive, or default scratch tabs (without touching valid tabs like "WIDE BODY (JT)").
+     */
+    private function isCopyOrScratchSheet(string $title): bool
+    {
+        $upper = strtoupper(trim((string) preg_replace('/\s+/', ' ', $title)));
+        if ($upper === '') {
+            return true;
+        }
+
+        if (preg_match('/\b(SALINAN|DUPLIKAT|COPY|DUPLICATE|BACKUP|BAK|OLD|LAMA|ARSIP|ARCHIVE|DRAFT|TEMP|TMP|TEMPLATE)\b/', $upper) === 1) {
+            return true;
+        }
+
+        if (preg_match('/\(\s*\d+\s*\)$/', $upper) === 1) {
+            return true;
+        }
+
+        return preg_match('/^SHEET\s*\d*$/', $upper) === 1;
+    }
+
+    /**
+     * Resolve effective HH:MM schedule time, preferring revised times in rows beneath or later in the same cell.
+     *
+     * @return array{effective: ?string, original: ?string}
+     */
+    private function resolveEffectiveTime(mixed $baseRaw, mixed $belowRaw, mixed $secondBelowRaw = null): array
+    {
+        $baseTimes = $this->extractStrictTimes($baseRaw);
+        $belowTimes = $this->extractStrictTimes($belowRaw);
+        $secondBelowTimes = $this->extractStrictTimes($secondBelowRaw);
+
+        $orig = $baseTimes[0] ?? $this->formatExcelTime($baseRaw);
+        $inCellRevised = count($baseTimes) >= 2 ? $baseTimes[count($baseTimes) - 1] : null;
+        $belowRevised = $secondBelowTimes !== []
+            ? $secondBelowTimes[count($secondBelowTimes) - 1]
+            : ($belowTimes !== [] ? $belowTimes[count($belowTimes) - 1] : null);
+
+        $effective = $belowRevised ?? $inCellRevised ?? $orig;
+        $revisedFrom = ($orig !== null && $effective !== null && $effective !== $orig) ? $orig : null;
+
+        return [
+            'effective' => $effective,
+            'original' => $revisedFrom,
+        ];
+    }
+
+    /**
+     * Extract normalized HH:MM timestamps from an Excel serial fraction or annotated string (e.g. "REV 11:10", "11;45").
+     *
+     * @return list<string>
+     */
+    private function extractStrictTimes(mixed $value): array
+    {
+        if ($value === null || $value === '') {
+            return [];
+        }
+
+        if (is_numeric($value)) {
+            $float = (float) $value;
+            $strVal = (string) $value;
+            $isFractionDay = ($float >= 0.0 && $float < 1.0)
+                || ($float >= 1.0 && $float < 2.0 && str_contains($strVal, '.'));
+
+            if ($isFractionDay) {
+                $totalMinutes = (int) round(($float - floor($float)) * 1440);
+                $hours = intdiv($totalMinutes, 60) % 24;
+                $minutes = $totalMinutes % 60;
+
+                return [sprintf('%02d:%02d', $hours, $minutes)];
+            }
+
+            return [];
+        }
+
+        $str = trim((string) $value);
+        if ($str === '') {
+            return [];
+        }
+
+        $times = [];
+        if (preg_match_all('/(?<![\d\/])(\d{1,2})([:.;])(\d{2})(?::\d{2})?(?![\d\/])/', $str, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+            foreach ($matches as $m) {
+                $fullOffset = $m[0][1];
+                $fullLen = strlen($m[0][0]);
+                $sep = $m[2][0];
+
+                if ($sep === '.') {
+                    $before = $fullOffset > 0 ? $str[$fullOffset - 1] : '';
+                    $after = $str[$fullOffset + $fullLen] ?? '';
+                    if ($before === '.' || $after === '.') {
+                        continue;
+                    }
+                }
+
+                $h = (int) $m[1][0];
+                $min = (int) $m[3][0];
+                if ($h < 0 || $h > 23 || $min < 0 || $min > 59) {
+                    continue;
+                }
+
+                $times[] = sprintf('%02d:%02d', $h, $min);
+            }
+        }
+
+        return $times;
     }
 
     /**

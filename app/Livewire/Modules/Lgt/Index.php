@@ -108,8 +108,8 @@ class Index extends Component
         abort_unless($u->can('lgt.manage') || $u->can('lgt.plan'), 403);
 
         $syncService = app(RotationLgtSyncService::class);
-        $rotation = $syncService->findRotationForDate($this->date)
-            ?? Rotation::query()->latest()->latest('id')->first();
+        $rotation = $syncService->findBestRotationForDate($this->date)
+            ?? Rotation::query()->where('file_path', 'not like', '%.pdf')->latest()->latest('id')->first();
 
         if (! $rotation) {
             $this->dispatch('notify', ['icon' => 'warning', 'message' => 'Belum ada file Aircraft Rotation Excel yang diunggah.']);
@@ -120,11 +120,7 @@ class Index extends Component
         $res = $syncService->syncFromRotation($rotation, $u->id, $this->ownStation());
         $this->date = $res['work_date'];
 
-        $message = $res['total_detected'] === 0
-            ? 'Tidak ada jadwal Batik Air dengan ground time minimal 1 jam 30 menit pada rotasi tersebut.'
-            : "{$res['created']} LGT Batik Air ditambahkan · {$res['skipped']} sudah ada · tanggal {$res['work_date']}.";
-
-        $this->dispatch('notify', ['icon' => 'success', 'message' => $message]);
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $syncService->formatSyncSummary($res)]);
     }
 
     public function exportExcel()

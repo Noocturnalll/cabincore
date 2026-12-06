@@ -140,8 +140,22 @@
                                     </td>
                                     <td><span class="mod-badge-neutral">{{ $leg['airline_code'] }} &middot; {{ $leg['airline_name'] }}</span></td>
                                     <td><strong>{{ $leg['origin'] }} &rarr; {{ $leg['destination'] }}</strong></td>
-                                    <td>{{ $leg['etd'] ?? '-' }}</td>
-                                    <td>{{ $leg['eta'] ?? '-' }}</td>
+                                    <td>
+                                        @if(! empty($leg['original_etd']))
+                                            <strong style="color:var(--cbm-blue);">{{ $leg['etd'] ?? '-' }}</strong>
+                                            <div style="font-size:.66rem;color:var(--cbm-text-muted);text-decoration:line-through;">{{ $leg['original_etd'] }}</div>
+                                        @else
+                                            {{ $leg['etd'] ?? '-' }}
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @if(! empty($leg['original_eta']))
+                                            <strong style="color:var(--cbm-blue);">{{ $leg['eta'] ?? '-' }}</strong>
+                                            <div style="font-size:.66rem;color:var(--cbm-text-muted);text-decoration:line-through;">{{ $leg['original_eta'] }}</div>
+                                        @else
+                                            {{ $leg['eta'] ?? '-' }}
+                                        @endif
+                                    </td>
                                     <td><span class="mod-aircraft-name">{{ $leg['registration'] }}</span></td>
                                     <td style="font-size:.78rem;color:var(--cbm-text-muted);">{{ $leg['sheet_name'] }}</td>
                                     <td style="font-size:.76rem;color:var(--cbm-text-muted);white-space:normal;min-width:14rem;">{{ $leg['rotation_chain'] }}</td>
@@ -164,7 +178,19 @@
         <div class="mod-card" style="margin-bottom:1.25rem;">
             <div class="mod-card-header" style="flex-wrap:wrap;gap:.75rem;">
                 <div>
-                    <h3 class="mod-card-title">LGT Batik Air &middot; Ground Time &ge; 1j 30m</h3>
+                    <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+                        <h3 class="mod-card-title" style="margin:0;">LGT Batik Air &middot; Ground Time &ge; 1j 30m</h3>
+                        @if($selectedScopeLabel !== '')
+                            @php
+                                $scopeBadgeClass = match ($selectedScope) {
+                                    \App\Services\Rotation\RotationLgtSyncService::SCOPE_BATIK_LGT => 'mod-badge-info',
+                                    \App\Services\Rotation\RotationLgtSyncService::SCOPE_ALL_AOC => 'mod-badge-lavender',
+                                    default => 'mod-badge-neutral',
+                                };
+                            @endphp
+                            <span class="{{ $scopeBadgeClass }}" style="font-size:.68rem;">{{ $selectedScopeLabel }}</span>
+                        @endif
+                    </div>
                     <p class="mod-card-subtitle">
                         Deteksi otomatis turnaround Batik Air ID minimal 1 jam 30 menit pada tanggal <strong>{{ \Carbon\Carbon::parse($batikLgtDate)->format('d M Y') }}</strong> &middot; {{ count($batikLgtCandidates) }} jadwal terdeteksi
                     </p>
@@ -203,7 +229,7 @@
                             @foreach($batikLgtCandidates as $cand)
                                 @php
                                     $candKey = $cand['station'].'|'.$cand['aircraft_registration'].'|'.$cand['sta_time'].'|'.$cand['std_time'];
-                                    $isSynced = isset($existingLgtKeys[$candKey]);
+                                    $statusInfo = $batikLgtStatuses[$candKey] ?? ['status' => 'pending', 'existing_sta' => null, 'existing_std' => null];
                                     $gtHours = intdiv($cand['ground_minutes'], 60);
                                     $gtMins = str_pad((string) ($cand['ground_minutes'] % 60), 2, '0', STR_PAD_LEFT);
                                 @endphp
@@ -216,8 +242,13 @@
                                     <td>{{ $cand['std_time'] }}</td>
                                     <td><strong style="color:var(--cbm-blue);">{{ $gtHours }}j {{ $gtMins }}m</strong></td>
                                     <td>
-                                        @if($isSynced)
+                                        @if($statusInfo['status'] === 'synced')
                                             <span class="mod-badge-green" style="font-size:.7rem;">Tersinkron ke LGT</span>
+                                        @elseif($statusInfo['status'] === 'draft_revision')
+                                            <span class="mod-badge-info" style="font-size:.7rem;">Revisi Draft &middot; Sebelumnya {{ $statusInfo['existing_sta'] }} - {{ $statusInfo['existing_std'] }}</span>
+                                        @elseif($statusInfo['status'] === 'protected_revision')
+                                            <span class="mod-badge-warning" style="font-size:.7rem;">Revisi Jam &middot; Task Terjaga</span>
+                                            <div style="font-size:.68rem;color:var(--cbm-text-muted);margin-top:.15rem;">LGT aktif {{ $statusInfo['existing_sta'] }} - {{ $statusInfo['existing_std'] }}</div>
                                         @else
                                             <span class="mod-badge-neutral" style="font-size:.7rem;">Belum di LGT</span>
                                         @endif
@@ -255,9 +286,19 @@
                         <div class="rot-item" data-id="{{ $rotation->id }}" data-title="{{ $rotation->title }}" data-html="{{ $rotation->html_path ? '1' : '0' }}" :class="{ 'active': current === {{ $rotation->id }} }" wire:key="rot-{{ $rotation->id }}"
                              role="button" tabindex="0" @click="pick({{ $rotation->id }}, {{ $rotation->html_path ? 'true' : 'false' }})" @keydown.enter.prevent="pick({{ $rotation->id }}, {{ $rotation->html_path ? 'true' : 'false' }})">
                             <div class="rot-title">{{ $rotation->title }}</div>
-                            <div class="rot-meta">
-                                {{ $rotation->created_at->format('d M Y, H:i') }}
-                                @if($rotation->size_bytes) &middot; {{ number_format($rotation->size_bytes / 1048576, 1) }} MB @endif
+                            <div class="rot-meta" style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
+                                @php
+                                    $histScopeClass = match ($rotation->scope ?? '') {
+                                        \App\Services\Rotation\RotationLgtSyncService::SCOPE_BATIK_LGT => 'mod-badge-info',
+                                        \App\Services\Rotation\RotationLgtSyncService::SCOPE_ALL_AOC => 'mod-badge-lavender',
+                                        default => 'mod-badge-neutral',
+                                    };
+                                @endphp
+                                <span class="{{ $histScopeClass }}" style="font-size:.64rem;padding:.08rem .42rem;">{{ $rotation->scope_label ?? 'Rotasi' }}</span>
+                                <span>
+                                    {{ $rotation->created_at->format('d M Y, H:i') }}
+                                    @if($rotation->size_bytes) &middot; {{ number_format($rotation->size_bytes / 1048576, 1) }} MB @endif
+                                </span>
                             </div>
                             <div class="rot-actions" @click.stop>
                                 <a class="rot-act" href="{{ route('rotations.view', $rotation->id) }}" target="_blank" rel="noopener" title="Buka tampilan identik Excel di tab baru">

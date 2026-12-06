@@ -82,11 +82,14 @@ class ImportController extends Controller
                 'pdf_path' => $pdfPath,
             ]);
 
-            $lgtCreated = 0;
+            $lgtSummary = '';
             if ($ext !== 'pdf') {
                 try {
                     $lgtSync = app(RotationLgtSyncService::class)->syncFromRotation($rotation, $request->user()?->id);
-                    $lgtCreated = $lgtSync['created'];
+                    $touched = $lgtSync['created'] + $lgtSync['updated'] + $lgtSync['protected'];
+                    if ($touched > 0 || $lgtSync['total_detected'] > 0) {
+                        $lgtSummary = ' '.app(RotationLgtSyncService::class)->formatSyncSummary($lgtSync);
+                    }
                 } catch (\Throwable $e) {
                     Log::warning('Auto-sync LGT Batik Air dari rotasi gagal: '.$e->getMessage());
                 }
@@ -95,9 +98,7 @@ class ImportController extends Controller
             $msg = $pdfPath
                 ? 'File Rotasi berhasil diunggah, dirender identik Excel, dan dikonversi ke PDF.'
                 : 'File Rotasi berhasil diunggah dan dirender identik Excel.';
-            if ($lgtCreated > 0) {
-                $msg .= " {$lgtCreated} jadwal LGT Batik Air tersinkron otomatis.";
-            }
+            $msg .= $lgtSummary;
             auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => $msg]));
 
             return back()->with('message', $msg);

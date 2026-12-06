@@ -63,7 +63,7 @@ class RotationLgtSyncService
         if (Storage::exists($filePath)) {
             $mtime = @filemtime(Storage::path($filePath)) ?: 0;
         }
-        $cacheKey = "rotation_scope_v2_{$rotation->id}_{$mtime}";
+        $cacheKey = "rotation_scope_v3_{$rotation->id}_{$mtime}";
 
         $cached = Cache::get($cacheKey);
         if (is_string($cached) && in_array($cached, [self::SCOPE_BATIK_LGT, self::SCOPE_ALL_AOC, self::SCOPE_PDF], true)) {
@@ -165,6 +165,9 @@ class RotationLgtSyncService
 
         $grouped = [];
         foreach ($legs as $leg) {
+            if (($leg['entry_type'] ?? 'flight') !== 'flight') {
+                continue;
+            }
             $rowKey = (string) ($leg['row_key'] ?? ($leg['sheet_name'] ?? '').'#'.($leg['registration'] ?? ''));
             $grouped[$rowKey][] = $leg;
         }

@@ -436,4 +436,146 @@ class AircraftRotationSearchTest extends TestCase
         $this->assertSame('ID6104', $fallbackLegs[0]['full_flight_no']);
         $this->assertSame('Sheet1', $fallbackLegs[0]['sheet_name']);
     }
+
+    public function test_aog_and_maintenance_grounded_aircraft_search_and_timezone_flight_tracker_with_ground_time(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        Storage::fake('local');
+
+        $spreadsheet = new Spreadsheet;
+
+        // Sheet 0: BOEING Batik Air (flying CGK->UPG->CGK + grounded AOG + grounded MAINT + flying aircraft mentioning EX AOG)
+        $batikSheet = $spreadsheet->getActiveSheet();
+        $batikSheet->setTitle('BOEING BATIK');
+        $batikSheet->fromArray([
+            ['AIRCRAFT ROTATION BATIK AIR 01 OKT 2026'],
+            [],
+            [],
+            // PK-LUV: CGK (11:40 WIB) -> UPG (13:50 WITA) [70m], ground 100m (1j 40m) @ UPG, UPG (15:30 WITA) -> CGK (15:40 WIB) [70m]
+            [null, null, null, null, null, '6200', null, null, '6201'],
+            ['LUV', null, null, 'CGK', null, null, 'UPG', null, null, 'CGK'],
+            [],
+            [null, '1', null, null, '11:40', null, '13:50', '15:30', null, '15:40'],
+            [],
+            // PK-BGF: SUB (10:30 WIB) -> CGK (12:00 WIB), ground 100m (1j 40m) @ CGK, CGK (13:40 WIB) -> KNO (16:00 WIB)
+            [null, null, null, null, null, '6110', null, null, '6111'],
+            ['BGF', null, null, 'SUB', null, null, 'CGK', null, null, 'KNO'],
+            [],
+            [null, '2', null, null, '10:30', null, '12:00', '13:40', null, '16:00'],
+            [],
+            // Grounded AOG rows
+            [],
+            ['LRG', null, null, 'UPG', null, null, 'AOG'],
+            [],
+            [],
+            [],
+            [],
+            ['BKU', null, null, 'CGK', null, null, 'A/C AOG D/T HYD B SYS LO PR Fault'],
+            [],
+            [],
+            [],
+            [],
+            // Grounded Maintenance row
+            ['LFK', null, null, 'CGK', null, null, 'MAINT'],
+            [],
+            [],
+            [],
+            [null, null, null, null, null, '6500'],
+            ['LKH', null, null, 'CGK', null, null, 'DPS', null, null, 'A/C EX AOG // REPOS FOR MTCE'],
+            [],
+            [null, '3', null, null, '07:00', null, '09:50'],
+        ]);
+
+        // Sheet 1: B737-900 ER with merged-up registration in r-1 (LGM above BTH + C-CHECK)
+        $mergedSheet = $spreadsheet->createSheet();
+        $mergedSheet->setTitle('B737-900 ER');
+        $mergedSheet->fromArray([
+            ['BOEING 737-900 ER'],
+            [],
+            [],
+            ['LGM', null, null, null, null, null, null, '0'],
+            [null, null, null, 'BTH', null, null, 'C-CHECK'],
+        ]);
+
+        $relPath = 'rotations/aog-tracker-01okt2026.xlsx';
+        $absPath = Storage::path($relPath);
+        @mkdir(dirname($absPath), 0777, true);
+        (new Xlsx($spreadsheet))->save($absPath);
+        $spreadsheet->disconnectWorksheets();
+
+        $rotation = Rotation::create([
+            'title' => 'AIRCRAFT ROTATION 01 OKT 2026',
+            'file_path' => $relPath,
+            'html_path' => '',
+        ]);
+
+        $user = User::factory()->create(['status' => 'active', 'is_default_password' => false]);
+        $user->assignRole(RoleHelper::SUPER_ADMIN);
+
+        $component = Livewire::actingAs($user)
+            ->test(AircraftRotationIndex::class)
+            ->call('selectRotation', $rotation->id);
+
+        // 1. Timezone-accurate flight window & groundtime checks on PK-LUV
+        $luvRes = $component->set('flightSearch', 'LUV')->viewData('searchResult');
+        $luvLegs = $luvRes['legs'];
+        $this->assertCount(2, $luvLegs);
+
+        $this->assertSame('WIB', $luvLegs[0]['origin_tz']);
+        $this->assertSame('WITA', $luvLegs[0]['dest_tz']);
+        $this->assertSame(70, $luvLegs[0]['flight_duration_minutes']);
+        $this->assertSame('1j 10m', $luvLegs[0]['flight_duration_label']);
+        $this->assertSame(4200, $luvLegs[0]['arr_ts'] - $luvLegs[0]['dep_ts']);
+
+        // At 12:10 WIB on 2026-10-01 (dep 11:40 WIB + 30m), progress is 30/70 = 42.9%
+        $check1210 = \App\Support\StationTimezone::toUtcTimestamp('2026-10-01', '12:10', 'CGK');
+        $pct1210 = round((($check1210 - $luvLegs[0]['dep_ts']) / ($luvLegs[0]['arr_ts'] - $luvLegs[0]['dep_ts'])) * 100, 1);
+        $this->assertSame(42.9, $pct1210);
+
+        $this->assertSame('UPG', $luvLegs[0]['next_ground_station']);
+        $this->assertSame(100, $luvLegs[0]['next_ground_minutes']);
+        $this->assertSame('1j 40m', $luvLegs[0]['next_ground_label']);
+        $this->assertSame('ID6201', $luvLegs[0]['next_flight_no']);
+        $this->assertSame('15:30', $luvLegs[0]['next_etd']);
+        $this->assertSame(70, $luvLegs[1]['flight_duration_minutes']);
+
+        $component->assertSee('Radar Posisi Pesawat')
+            ->assertSee('1j 40m')
+            ->assertSee('WIB')
+            ->assertSee('WITA');
+
+        // 2. CGK turnaround 12:00 -> 13:40 = 1j 40m on PK-BGF
+        $bgfLegs = $component->set('flightSearch', 'BGF')->viewData('searchResult')['legs'];
+        $this->assertCount(2, $bgfLegs);
+        $this->assertSame('CGK', $bgfLegs[0]['next_ground_station']);
+        $this->assertSame(100, $bgfLegs[0]['next_ground_minutes']);
+        $this->assertSame('1j 40m', $bgfLegs[0]['next_ground_label']);
+
+        // 3. Searching "AOG" returns ONLY grounded AOG rows (never maintenance, never flying LKH remark)
+        $aogLegs = $component->set('flightSearch', 'AOG')->viewData('searchResult')['legs'];
+        $this->assertCount(2, $aogLegs);
+        $this->assertEqualsCanonicalizing(['PK-LRG', 'PK-BKU'], array_column($aogLegs, 'registration'));
+        foreach ($aogLegs as $row) {
+            $this->assertSame('status', $row['entry_type']);
+            $this->assertSame('AOG', $row['ground_status']);
+        }
+
+        // 4. Searching "MAINTENANCE" returns ONLY grounded Maintenance rows (including merged-up PK-LGM)
+        $maintLegs = $component->set('flightSearch', 'MAINTENANCE')->viewData('searchResult')['legs'];
+        $this->assertCount(2, $maintLegs);
+        $this->assertEqualsCanonicalizing(['PK-LFK', 'PK-LGM'], array_column($maintLegs, 'registration'));
+
+        // 5. Searching "C-CHECK" narrows to PK-LGM; direct reg searches BKU & LGM return their status row
+        $ccheckLegs = $component->set('flightSearch', 'C-CHECK')->viewData('searchResult')['legs'];
+        $this->assertCount(1, $ccheckLegs);
+        $this->assertSame('PK-LGM', $ccheckLegs[0]['registration']);
+
+        $bkuLegs = $component->set('flightSearch', 'BKU')->viewData('searchResult')['legs'];
+        $this->assertCount(1, $bkuLegs);
+        $this->assertSame('AOG', $bkuLegs[0]['ground_status']);
+
+        $lgmLegs = $component->set('flightSearch', 'LGM')->viewData('searchResult')['legs'];
+        $this->assertCount(1, $lgmLegs);
+        $this->assertSame('MAINTENANCE', $lgmLegs[0]['ground_status']);
+    }
 }

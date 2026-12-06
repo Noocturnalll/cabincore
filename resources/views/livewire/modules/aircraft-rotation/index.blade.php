@@ -18,6 +18,23 @@
         .rot-viewer { padding: 0; overflow: hidden; height: calc(100vh - 14rem); min-height: 28rem; display: flex; flex-direction: column; }
         .rot-viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .625rem 1rem; border-bottom: 1px solid var(--cbm-divider); background: var(--cbm-nav-hover); }
         .rot-viewer iframe { flex: 1; width: 100%; border: 0; background: #fff; }
+        .rot-clock-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.65rem; padding:.65rem 1.25rem; border-bottom:1px solid var(--cbm-card-border); background:var(--cbm-bg-subtle); font-size:.76rem; }
+        .rot-tl-grid { display:flex; flex-direction:column; gap:.65rem; padding:.85rem 1.25rem; border-bottom:1px solid var(--cbm-card-border); }
+        .rot-tl-card { border:1px solid var(--cbm-card-border); border-radius:.85rem; padding:.75rem 1rem; background:var(--cbm-card-bg); }
+        .rot-tl-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin-bottom:.65rem; }
+        .rot-tl-strip { display:flex; align-items:center; gap:.5rem; overflow-x:auto; padding-bottom:.35rem; }
+        .rot-tl-leg { min-width:11.5rem; flex:0 0 auto; border:1px solid var(--cbm-card-border); border-radius:.7rem; padding:.5rem .65rem; background:var(--cbm-bg-subtle); }
+        .rot-tl-leg.is-flying { border-color:rgba(53,91,245,.55); background:rgba(53,91,245,.07); }
+        .rot-tl-times { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; font-size:.74rem; }
+        .rot-track { position:relative; height:.45rem; background:var(--cbm-card-border); border-radius:999px; margin:.6rem 0 .4rem; overflow:visible; }
+        .rot-track-fill { height:100%; background:#355BF5; border-radius:999px; transition:width .35s ease; }
+        .rot-plane-marker { position:absolute; top:50%; transform:translate(-50%,-50%); width:1.35rem; height:1.35rem; border-radius:999px; background:#355BF5; color:#fff; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(53,91,245,.45); z-index:2; }
+        .rot-plane-marker svg { width:.85rem; height:.85rem; transform:rotate(45deg); }
+        .rot-gt-chip { flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:.4rem .65rem; border-radius:.65rem; border:1px dashed var(--cbm-card-border); background:var(--cbm-card-bg); font-size:.7rem; color:var(--cbm-text-muted); white-space:nowrap; }
+        .rot-gt-chip.is-ground-now { border-style:solid; border-color:#f59e0b; background:rgba(245,158,11,.12); color:var(--cbm-text); }
+        .rot-mini-track { position:relative; width:8.5rem; height:.32rem; background:var(--cbm-card-border); border-radius:999px; margin:.35rem 0; }
+        .rot-mini-plane { position:absolute; top:50%; transform:translate(-50%,-50%); width:1rem; height:1rem; border-radius:999px; background:#355BF5; color:#fff; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 1px 4px rgba(53,91,245,.45); }
+        .rot-mini-plane svg { width:.65rem; height:.65rem; transform:rotate(45deg); }
     </style>
 
     {{-- Header --}}
@@ -70,7 +87,7 @@
                 <div>
                     <h3 class="mod-card-title">Cari Flight &amp; Rute</h3>
                     <p class="mod-card-subtitle">
-                        Sumber: <strong>{{ $selectedRotation?->title ?? '-' }}</strong> &middot; Contoh: <code>CGK SUB</code>, <code>798</code>, <code>JT798</code>, atau <code>PK-LHY</code>
+                        Sumber: <strong>{{ $selectedRotation?->title ?? '-' }}</strong> &middot; Contoh: <code>CGK SUB</code>, <code>798</code>, <code>JT798</code>, <code>PK-LHY</code>, <code>AOG</code>, atau <code>MAINTENANCE</code>
                     </p>
                 </div>
                 <div style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;">
@@ -93,9 +110,21 @@
                                class="mod-search-input"
                                style="width:100%;"
                                type="search"
-                               placeholder="Cari rute CGK SUB, flight 798 atau JT798, atau A/C Reg"
-                               aria-label="Cari flight atau rute">
+                               placeholder="Cari rute CGK SUB, flight 798, A/C Reg, AOG, atau Maintenance"
+                               aria-label="Cari flight, rute, atau status AOG">
                     </div>
+                    <button type="button"
+                            wire:click="$set('flightSearch', '{{ strtoupper(trim($flightSearch)) === 'AOG' ? '' : 'AOG' }}')"
+                            class="cbm-tab {{ strtoupper(trim($flightSearch)) === 'AOG' ? 'active' : '' }}"
+                            style="padding:.38rem .75rem;font-size:.75rem;">
+                        AOG Only
+                    </button>
+                    <button type="button"
+                            wire:click="$set('flightSearch', '{{ in_array(strtoupper(trim($flightSearch)), ['MAINTENANCE', 'MAINT'], true) ? '' : 'MAINTENANCE' }}')"
+                            class="cbm-tab {{ in_array(strtoupper(trim($flightSearch)), ['MAINTENANCE', 'MAINT'], true) ? 'active' : '' }}"
+                            style="padding:.38rem .75rem;font-size:.75rem;">
+                        Maintenance
+                    </button>
                     @if($searchResult && $searchResult['parsed_origin'] && $searchResult['parsed_dest'])
                         <button type="button" wire:click="swapRoute" class="mod-action-btn" title="Balik arah rute">
                             Balik {{ $searchResult['parsed_dest'] }} &rarr; {{ $searchResult['parsed_origin'] }}@if($searchResult['reverse_count'] > 0) &middot; {{ $searchResult['reverse_count'] }}@endif
@@ -108,68 +137,206 @@
                 </div>
                 @if($searchResult !== null)
                     <div class="mod-meta">
-                        <span class="mod-record-count">{{ count($searchResult['legs']) }} flight ditemukan dari {{ number_format($searchResult['total_legs']) }} leg</span>
+                        <span class="mod-record-count">{{ count($searchResult['legs']) }} data ditemukan dari {{ number_format($searchResult['total_legs']) }} leg</span>
                     </div>
                 @endif
             </div>
 
             @if($searchResult !== null)
-                <div class="mod-table-wrap" style="max-height:24rem;">
-                    <table class="mod-table" style="white-space:nowrap;">
-                        <thead>
-                            <tr>
-                                <th>FLIGHT</th>
-                                <th>MASKAPAI</th>
-                                <th>RUTE</th>
-                                <th>STD / ETD</th>
-                                <th>STA / ETA</th>
-                                <th>A/C REG</th>
-                                <th>SHEET / FLEET</th>
-                                <th>ROTASI HARIAN</th>
-                                <th>REMARKS</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($searchResult['legs'] as $leg)
+                <div x-data="rotationTracker(@js($searchResult['work_date'] ?? $batikLgtDate))"
+                     x-effect="workDate = @js($searchResult['work_date'] ?? $batikLgtDate)">
+                    <div class="rot-clock-bar">
+                        <div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;">
+                            <strong style="color:var(--cbm-text);">Radar Posisi Pesawat &amp; Ground Time</strong>
+                            <span class="mod-badge-info" style="font-size:.68rem;" x-text="clockSummary()"></span>
+                            <span class="mod-badge-neutral" style="font-size:.66rem;" x-text="modeLabel()"></span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+                            <label for="rotSimTime" style="color:var(--cbm-text-muted);font-weight:600;">Simulasi Jam WIB</label>
+                            <input id="rotSimTime" type="time" x-model="simTime" class="cbm-input-control" style="padding:.25rem .5rem;font-size:.76rem;width:auto;">
+                            <button type="button" x-show="simTime !== ''" x-cloak @click="simTime = ''" class="mod-btn-outline" style="padding:.25rem .6rem;font-size:.72rem;">Live</button>
+                        </div>
+                    </div>
+
+                    @if(! empty($searchResult['aircraft_timelines']))
+                        <div class="rot-tl-grid">
+                            @foreach($searchResult['aircraft_timelines'] as $tl)
+                                @php $tlLegsJson = \Illuminate\Support\Js::from($tl['legs']); @endphp
+                                <div class="rot-tl-card" wire:key="rot-tl-{{ md5($tl['row_key']) }}" x-data="{ legs: {{ $tlLegsJson }} }">
+                                    <div class="rot-tl-head">
+                                        <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                                            <span class="mod-aircraft-name">{{ $tl['registration'] }}</span>
+                                            <span class="mod-badge-neutral" style="font-size:.68rem;">{{ $tl['airline_code'] }} &middot; {{ $tl['airline_name'] }}</span>
+                                            <span style="font-size:.74rem;color:var(--cbm-text-muted);">{{ $tl['sheet_name'] }}</span>
+                                        </div>
+                                        <span :class="statusBadgeClass(aircraftLiveState(legs).tone)" style="font-size:.7rem;" x-text="aircraftLiveState(legs).text"></span>
+                                    </div>
+                                    <div class="rot-tl-strip">
+                                        @foreach($tl['legs'] as $tIdx => $tLeg)
+                                            @php
+                                                $depTs = $tLeg['dep_ts'] ?? null;
+                                                $arrTs = $tLeg['arr_ts'] ?? null;
+                                                $gtStartTs = $tLeg['next_ground_start_ts'] ?? null;
+                                                $gtEndTs = $tLeg['next_ground_end_ts'] ?? null;
+                                            @endphp
+                                            <div class="rot-tl-leg" :class="{ 'is-flying': isInFlight(@js($depTs), @js($arrTs)) }">
+                                                <div style="display:flex;justify-content:space-between;align-items:center;gap:.4rem;font-size:.72rem;margin-bottom:.25rem;">
+                                                    <strong style="color:var(--cbm-blue);">{{ $tLeg['full_flight_no'] }}</strong>
+                                                    @if(! empty($tLeg['flight_duration_label']))
+                                                        <span style="color:var(--cbm-text-muted);font-weight:600;">{{ $tLeg['flight_duration_label'] }}</span>
+                                                    @endif
+                                                </div>
+                                                <div class="rot-tl-times">
+                                                    <div><strong>{{ $tLeg['origin'] }}</strong> <span style="color:var(--cbm-text-muted);">{{ $tLeg['etd'] ?? '-' }} {{ $tLeg['origin_tz'] ?? '' }}</span></div>
+                                                    <div><strong>{{ $tLeg['destination'] }}</strong> <span style="color:var(--cbm-text-muted);">{{ $tLeg['eta'] ?? '-' }} {{ $tLeg['dest_tz'] ?? '' }}</span></div>
+                                                </div>
+                                                <div class="rot-track">
+                                                    <div class="rot-track-fill" :style="{ width: barWidth(@js($depTs), @js($arrTs)) + '%' }"></div>
+                                                    <span class="rot-plane-marker"
+                                                          x-show="isInFlight(@js($depTs), @js($arrTs))"
+                                                          x-cloak
+                                                          :style="{ left: flightPct(@js($depTs), @js($arrTs)) + '%' }"
+                                                          title="Pesawat sedang terbang di rute ini">
+                                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            @if(! empty($tLeg['next_ground_label']))
+                                                <div class="rot-gt-chip" :class="{ 'is-ground-now': isOnGround(@js($gtStartTs), @js($gtEndTs)) }">
+                                                    <strong style="color:var(--cbm-text);">{{ $tLeg['next_ground_station'] }} &middot; {{ $tLeg['next_ground_label'] }}</strong>
+                                                    <span>Ground {{ $tLeg['eta'] ?? '-' }} &rarr; {{ $tLeg['next_etd'] ?? '-' }}</span>
+                                                </div>
+                                            @endif
+                                        @endforeach
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <div class="mod-table-wrap" style="max-height:24rem;">
+                        <table class="mod-table" style="white-space:nowrap;">
+                            <thead>
                                 <tr>
-                                    <td>
-                                        <strong style="color:var(--cbm-blue);font-size:.92rem;">{{ $leg['full_flight_no'] }}</strong>
-                                        @if(! empty($leg['flight_note']))
-                                            <span class="mod-badge-neutral" style="margin-left:.35rem;font-size:.68rem;">{{ $leg['flight_note'] }}</span>
-                                        @endif
-                                    </td>
-                                    <td><span class="mod-badge-neutral">{{ $leg['airline_code'] }} &middot; {{ $leg['airline_name'] }}</span></td>
-                                    <td><strong>{{ $leg['origin'] }} &rarr; {{ $leg['destination'] }}</strong></td>
-                                    <td>
-                                        @if(! empty($leg['original_etd']))
-                                            <strong style="color:var(--cbm-blue);">{{ $leg['etd'] ?? '-' }}</strong>
-                                            <div style="font-size:.66rem;color:var(--cbm-text-muted);text-decoration:line-through;">{{ $leg['original_etd'] }}</div>
-                                        @else
-                                            {{ $leg['etd'] ?? '-' }}
-                                        @endif
-                                    </td>
-                                    <td>
-                                        @if(! empty($leg['original_eta']))
-                                            <strong style="color:var(--cbm-blue);">{{ $leg['eta'] ?? '-' }}</strong>
-                                            <div style="font-size:.66rem;color:var(--cbm-text-muted);text-decoration:line-through;">{{ $leg['original_eta'] }}</div>
-                                        @else
-                                            {{ $leg['eta'] ?? '-' }}
-                                        @endif
-                                    </td>
-                                    <td><span class="mod-aircraft-name">{{ $leg['registration'] }}</span></td>
-                                    <td style="font-size:.78rem;color:var(--cbm-text-muted);">{{ $leg['sheet_name'] }}</td>
-                                    <td style="font-size:.76rem;color:var(--cbm-text-muted);white-space:normal;min-width:14rem;">{{ $leg['rotation_chain'] }}</td>
-                                    <td style="font-size:.76rem;color:var(--cbm-text-muted);white-space:normal;min-width:12rem;">{{ $leg['remarks'] ?: '-' }}</td>
+                                    <th>FLIGHT / STATUS</th>
+                                    <th>MASKAPAI</th>
+                                    <th>RUTE / POSISI</th>
+                                    <th>STD / ETD</th>
+                                    <th>STA / ETA</th>
+                                    <th>POSISI &amp; GROUND TIME</th>
+                                    <th>A/C REG</th>
+                                    <th>SHEET / FLEET</th>
+                                    <th>ROTASI HARIAN</th>
+                                    <th>REMARKS</th>
                                 </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="9" style="text-align:center;padding:1.75rem;color:var(--cbm-text-muted);">
-                                        Tidak ada flight yang cocok dengan pencarian <strong>"{{ $flightSearch }}"</strong>.
-                                    </td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                @forelse($searchResult['legs'] as $leg)
+                                    @php $isStatusRow = ($leg['entry_type'] ?? 'flight') === 'status'; @endphp
+                                    <tr>
+                                        <td>
+                                            @if($isStatusRow)
+                                                @php
+                                                    $gs = $leg['ground_status'] ?? 'AOG';
+                                                    $gsBadge = match ($gs) {
+                                                        'AOG' => 'mod-badge-red',
+                                                        'MAINTENANCE' => 'mod-badge-warning',
+                                                        default => 'mod-badge-neutral',
+                                                    };
+                                                @endphp
+                                                <span class="{{ $gsBadge }}" style="font-size:.74rem;">{{ $gs }}</span>
+                                            @else
+                                                <strong style="color:var(--cbm-blue);font-size:.92rem;">{{ $leg['full_flight_no'] }}</strong>
+                                                @if(! empty($leg['flight_note']))
+                                                    <span class="mod-badge-neutral" style="margin-left:.35rem;font-size:.68rem;">{{ $leg['flight_note'] }}</span>
+                                                @endif
+                                            @endif
+                                        </td>
+                                        <td><span class="mod-badge-neutral">{{ $leg['airline_code'] }} &middot; {{ $leg['airline_name'] }}</span></td>
+                                        <td>
+                                            @if($isStatusRow)
+                                                <strong>{{ $leg['origin'] }}</strong> &middot; <span style="color:var(--cbm-text-muted);font-size:.78rem;">{{ $leg['ground_status'] }}</span>
+                                            @else
+                                                <strong>{{ $leg['origin'] }} &rarr; {{ $leg['destination'] }}</strong>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @if($isStatusRow)
+                                                -
+                                            @elseif(! empty($leg['original_etd']))
+                                                <strong style="color:var(--cbm-blue);">{{ $leg['etd'] ?? '-' }}</strong>
+                                                <span style="font-size:.66rem;color:var(--cbm-text-muted);">{{ $leg['origin_tz'] ?? '' }}</span>
+                                                <div style="font-size:.66rem;color:var(--cbm-text-muted);text-decoration:line-through;">{{ $leg['original_etd'] }}</div>
+                                            @else
+                                                {{ $leg['etd'] ?? '-' }}
+                                                @if(! empty($leg['etd']) && ! empty($leg['origin_tz']))
+                                                    <span style="font-size:.66rem;color:var(--cbm-text-muted);">{{ $leg['origin_tz'] }}</span>
+                                                @endif
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @if($isStatusRow)
+                                                -
+                                            @elseif(! empty($leg['original_eta']))
+                                                <strong style="color:var(--cbm-blue);">{{ $leg['eta'] ?? '-' }}</strong>
+                                                <span style="font-size:.66rem;color:var(--cbm-text-muted);">{{ $leg['dest_tz'] ?? '' }}</span>
+                                                <div style="font-size:.66rem;color:var(--cbm-text-muted);text-decoration:line-through;">{{ $leg['original_eta'] }}</div>
+                                            @else
+                                                {{ $leg['eta'] ?? '-' }}
+                                                @if(! empty($leg['eta']) && ! empty($leg['dest_tz']))
+                                                    <span style="font-size:.66rem;color:var(--cbm-text-muted);">{{ $leg['dest_tz'] }}</span>
+                                                @endif
+                                            @endif
+                                        </td>
+                                        <td style="white-space:normal;min-width:11rem;">
+                                            @if($isStatusRow)
+                                                <span style="font-size:.75rem;color:var(--cbm-text-muted);">Di darat &middot; {{ $leg['origin'] }}</span>
+                                            @else
+                                                @php
+                                                    $rowDepTs = $leg['dep_ts'] ?? null;
+                                                    $rowArrTs = $leg['arr_ts'] ?? null;
+                                                    $rowGtStart = $leg['next_ground_start_ts'] ?? null;
+                                                    $rowGtEnd = $leg['next_ground_end_ts'] ?? null;
+                                                @endphp
+                                                @if($rowDepTs && $rowArrTs)
+                                                    <div x-show="isInFlight(@js($rowDepTs), @js($rowArrTs))" x-cloak>
+                                                        <span class="mod-badge-info" style="font-size:.66rem;" x-text="'Terbang · ' + Math.round(flightPct(@js($rowDepTs), @js($rowArrTs))) + '%'"></span>
+                                                        <div class="rot-mini-track">
+                                                            <div class="rot-track-fill" :style="{ width: barWidth(@js($rowDepTs), @js($rowArrTs)) + '%' }"></div>
+                                                            <span class="rot-mini-plane" :style="{ left: flightPct(@js($rowDepTs), @js($rowArrTs)) + '%' }">
+                                                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                    <div x-show="!isInFlight(@js($rowDepTs), @js($rowArrTs))" style="font-size:.72rem;color:var(--cbm-text-muted);">
+                                                        <span x-text="legStatusText(@js($rowDepTs), @js($rowArrTs))"></span>
+                                                        @if(! empty($leg['flight_duration_label']))
+                                                            &middot; Durasi {{ $leg['flight_duration_label'] }}
+                                                        @endif
+                                                    </div>
+                                                @endif
+                                                @if(! empty($leg['next_ground_label']))
+                                                    <div style="font-size:.72rem;margin-top:.18rem;" :style="{ fontWeight: isOnGround(@js($rowGtStart), @js($rowGtEnd)) ? '700' : '500', color: isOnGround(@js($rowGtStart), @js($rowGtEnd)) ? '#b45309' : 'var(--cbm-text-muted)' }">
+                                                        Ground {{ $leg['next_ground_station'] }} &middot; <strong>{{ $leg['next_ground_label'] }}</strong> &middot; Lanjut {{ $leg['next_flight_no'] }} {{ $leg['next_etd'] }}
+                                                    </div>
+                                                @endif
+                                            @endif
+                                        </td>
+                                        <td><span class="mod-aircraft-name">{{ $leg['registration'] }}</span></td>
+                                        <td style="font-size:.78rem;color:var(--cbm-text-muted);">{{ $leg['sheet_name'] }}</td>
+                                        <td style="font-size:.76rem;color:var(--cbm-text-muted);white-space:normal;min-width:14rem;">{{ $leg['rotation_chain'] }}</td>
+                                        <td style="font-size:.76rem;color:var(--cbm-text-muted);white-space:normal;min-width:12rem;">{{ $leg['remarks'] ?: '-' }}</td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="10" style="text-align:center;padding:1.75rem;color:var(--cbm-text-muted);">
+                                            Tidak ada data yang cocok dengan pencarian <strong>"{{ $flightSearch }}"</strong>.
+                                        </td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             @endif
         </div>
@@ -351,4 +518,141 @@
             </div>
         </div>
     @endif
+
+    <script>
+        if (!window.rotationTracker) {
+            window.rotationTracker = function(initialWorkDate) {
+                return {
+                    workDate: initialWorkDate || '',
+                    simTime: '',
+                    tick: Date.now(),
+                    timer: null,
+                    init() {
+                        if (this.timer) clearInterval(this.timer);
+                        this.timer = setInterval(() => { this.tick = Date.now(); }, 15000);
+                    },
+                    destroy() {
+                        if (this.timer) { clearInterval(this.timer); this.timer = null; }
+                    },
+                    fmtTz(ms, tz) {
+                        try {
+                            return new Intl.DateTimeFormat('en-GB', {
+                                timeZone: tz,
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                hour12: false,
+                            }).format(new Date(ms));
+                        } catch (e) {
+                            return '--:--';
+                        }
+                    },
+                    wibDateStr(ms) {
+                        try {
+                            return new Intl.DateTimeFormat('en-CA', {
+                                timeZone: 'Asia/Jakarta',
+                                year: 'numeric',
+                                month: '2-digit',
+                                day: '2-digit',
+                            }).format(new Date(ms));
+                        } catch (e) {
+                            return '';
+                        }
+                    },
+                    nowMs() {
+                        const realMs = this.tick;
+                        if (this.simTime && /^\d{2}:\d{2}$/.test(this.simTime) && this.workDate) {
+                            const parsed = Date.parse(this.workDate + 'T' + this.simTime + ':00+07:00');
+                            if (!Number.isNaN(parsed)) return parsed;
+                        }
+                        if (!this.workDate || this.wibDateStr(realMs) === this.workDate) {
+                            return realMs;
+                        }
+                        try {
+                            const hms = new Intl.DateTimeFormat('en-GB', {
+                                timeZone: 'Asia/Jakarta',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                second: '2-digit',
+                                hour12: false,
+                            }).format(new Date(realMs));
+                            const mapped = Date.parse(this.workDate + 'T' + hms + '+07:00');
+                            return Number.isNaN(mapped) ? realMs : mapped;
+                        } catch (e) {
+                            return realMs;
+                        }
+                    },
+                    clockSummary() {
+                        const ms = this.nowMs();
+                        return 'WIB ' + this.fmtTz(ms, 'Asia/Jakarta')
+                            + ' · WITA ' + this.fmtTz(ms, 'Asia/Makassar')
+                            + ' · WIT ' + this.fmtTz(ms, 'Asia/Jayapura');
+                    },
+                    modeLabel() {
+                        if (this.simTime) return 'Simulasi Manual';
+                        return (!this.workDate || this.wibDateStr(this.tick) === this.workDate)
+                            ? 'Live Real-Time'
+                            : 'Pratinjau Jam Sekarang';
+                    },
+                    flightPct(depTs, arrTs) {
+                        if (!depTs || !arrTs || arrTs <= depTs) return -1;
+                        const t = this.nowMs();
+                        const d = depTs * 1000;
+                        const a = arrTs * 1000;
+                        if (t < d) return -1;
+                        if (t > a) return 101;
+                        const raw = ((t - d) / (a - d)) * 100;
+                        return Math.max(4, Math.min(96, Math.round(raw * 10) / 10));
+                    },
+                    barWidth(depTs, arrTs) {
+                        const pct = this.flightPct(depTs, arrTs);
+                        if (pct < 0) return 0;
+                        if (pct > 100) return 100;
+                        return pct;
+                    },
+                    isInFlight(depTs, arrTs) {
+                        const pct = this.flightPct(depTs, arrTs);
+                        return pct >= 0 && pct <= 100;
+                    },
+                    isOnGround(startTs, endTs) {
+                        if (!startTs || !endTs || endTs <= startTs) return false;
+                        const t = this.nowMs();
+                        return t >= startTs * 1000 && t < endTs * 1000;
+                    },
+                    legStatusText(depTs, arrTs) {
+                        const pct = this.flightPct(depTs, arrTs);
+                        if (pct < 0) return 'Dijadwalkan';
+                        if (pct > 100) return 'Mendarat';
+                        return 'Terbang ' + Math.round(pct) + '%';
+                    },
+                    aircraftLiveState(legs) {
+                        if (!Array.isArray(legs) || legs.length === 0) {
+                            return { tone: 'neutral', text: 'Dijadwalkan' };
+                        }
+                        for (let i = 0; i < legs.length; i++) {
+                            const l = legs[i];
+                            if (this.isInFlight(l.dep_ts, l.arr_ts)) {
+                                const p = Math.round(this.flightPct(l.dep_ts, l.arr_ts));
+                                return { tone: 'info', text: 'Terbang · ' + l.origin + ' → ' + l.destination + ' · ' + p + '%' };
+                            }
+                            if (this.isOnGround(l.next_ground_start_ts, l.next_ground_end_ts)) {
+                                return { tone: 'warning', text: 'On Ground · ' + l.next_ground_station + ' · ' + (l.next_ground_label || '-') };
+                            }
+                        }
+                        const t = this.nowMs();
+                        const firstDep = legs[0] && legs[0].dep_ts ? legs[0].dep_ts * 1000 : null;
+                        if (firstDep && t < firstDep) {
+                            return { tone: 'neutral', text: 'Dijadwalkan · ETD ' + (legs[0].etd || '-') };
+                        }
+                        return { tone: 'green', text: 'Rute Selesai' };
+                    },
+                    statusBadgeClass(tone) {
+                        if (tone === 'info') return 'mod-badge-info';
+                        if (tone === 'warning') return 'mod-badge-warning';
+                        if (tone === 'green') return 'mod-badge-green';
+                        return 'mod-badge-neutral';
+                    }
+                };
+            };
+        }
+    </script>
 </div>

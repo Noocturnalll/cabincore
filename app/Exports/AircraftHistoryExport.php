@@ -29,6 +29,16 @@ class AircraftHistoryExport implements Export, WithMultipleSheets
 
         $acType = $aircraft?->tipe ?: ($aircraft?->type_raw ?: ($acscSummary?->type ?: '-'));
         $acOperator = $aircraft?->maskapai ?: ($acscSummary?->operator ?: 'LION GROUP');
+        $healthData = $this->payload['health_data'] ?? null;
+        $hasSurveillance = is_array($healthData) && ($healthData['has_surveillance'] ?? false);
+        $surveillanceLabel = $hasSurveillance
+            ? sprintf(
+                'Grade %s | Skor %s | %d Defect Open',
+                (string) ($healthData['grade_letter'] ?? '-'),
+                rtrim(rtrim(number_format((float) ($healthData['score'] ?? 0), 2, '.', ''), '0'), '.'),
+                (int) ($healthData['open_findings'] ?? 0),
+            )
+            : 'Belum Disurvei';
 
         $pivotRows = $records->map(fn (array $item): array => [
             'module' => (string) ($item['module'] ?? '-'),
@@ -39,6 +49,7 @@ class AircraftHistoryExport implements Export, WithMultipleSheets
         $metadata = [
             'Registrasi Pesawat' => $reg,
             'Tipe / Operator' => $acType.' / '.$acOperator,
+            'Penilaian AC Surveillance' => $surveillanceLabel,
             'Periode' => (string) ($this->payload['window_label'] ?? 'Semua Riwayat'),
             'Filter Aktif' => implode(' | ', array_filter([
                 'Tab: '.strtoupper((string) ($this->payload['active_tab'] ?? 'all')),

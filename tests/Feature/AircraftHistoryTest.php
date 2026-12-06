@@ -11,6 +11,7 @@ use App\Models\Aircraft;
 use App\Models\CbmStation;
 use App\Models\CmlLog;
 use App\Models\Division;
+use App\Models\DmiLog;
 use App\Models\Employee;
 use App\Models\IctFinding;
 use App\Models\JobCrew;
@@ -18,6 +19,7 @@ use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
 use App\Models\User;
 use App\Models\WoLog;
+use App\Services\Acsc\AcscInspectionService;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -346,7 +348,7 @@ class AircraftHistoryTest extends TestCase
             ->assertSee('Boeing 737-900ER / MAX 9');
     }
 
-    public function test_aircraft_history_resets_stale_filters_and_loads_overdue_and_ict_defects(): void
+    public function test_aircraft_history_resets_stale_filters_excludes_nsrdi_overdue_and_loads_ict_defects(): void
     {
         $this->seed(RegistryPermissionSeeder::class);
         $user = $this->createManagerUser();
@@ -435,7 +437,8 @@ class AircraftHistoryTest extends TestCase
             ->assertSet('detailExteriorArea', '')
             ->assertSet('cabinViewMode', 'all')
             ->assertSee('Overhead bin 10A latch stiff')
-            ->assertSee('Cover window light 17DEF broken')
+            ->assertDontSee('Cover window light 17DEF broken')
+            ->assertDontSee('NLA-OVD-999')
             ->assertSee('Armrest cover 08F torn')
             ->assertDontSee('Duplicate overdue text that should be deduplicated');
 
@@ -604,5 +607,215 @@ class AircraftHistoryTest extends TestCase
             ->call('inspectAircraft', 'PK-WGO')
             ->assertSee('01:02 - 01:30')
             ->assertDontSee('0.0428');
+    }
+
+    public function test_aircraft_history_health_score_matches_ac_surveillance_and_ignores_nsrdi_overdue(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->createManagerUser();
+
+        foreach (['PK-SRV', 'PK-GRD-B', 'PK-GRD-C', 'PK-GRD-D', 'PK-NOSRV'] as $reg) {
+            Aircraft::create([
+                'registration' => $reg,
+                'tipe' => 'B737-800',
+                'maskapai' => 'LION AIR',
+                'status' => 'Aktif',
+            ]);
+        }
+
+        $perfectItems = collect(config('acsc.checklist'))
+            ->map(fn (array $area): array => [
+                'area' => $area['name'],
+                'item' => 'ITEM',
+                'func' => 5,
+                'appearance' => 5,
+            ])
+            ->all();
+
+        $inspection = app(AcscInspectionService::class)->saveInspection([
+            'acReg' => 'PK-SRV',
+            'date' => now()->subDay()->toDateString(),
+            'surveyor' => 'Deni',
+            'items' => $perfectItems,
+            'defects' => [
+                [
+                    'area' => 'CABIN',
+                    'docType' => 'NSRDI',
+                    'noDoc' => 'NLA-SRV-001',
+                    'description' => 'Seat pocket 12A torn',
+                    'photos' => [],
+                ],
+            ],
+        ]);
+
+        $this->assertSame(99.5, (float) $inspection->score_total);
+        $this->assertSame('A', $inspection->grade);
+
+        for ($i = 1; $i <= 20; $i++) {
+            NsrdiOverdue::create([
+                'operator' => 'JT',
+                'aircraft_registration' => 'PK-SRV',
+                'nsrdi_number' => 'NSRDI-OVD-BULK-'.$i,
+                'status' => 'Open',
+                'area' => 'CBM',
+                'report_date' => now()->subDays(30)->toDateString(),
+                'description' => 'Overdue bulk defect #'.$i,
+            ]);
+        }
+
+        for ($i = 1; $i <= 5; $i++) {
+            DmiLog::withoutEvents(fn () => DmiLog::forceCreate([
+                'date' => now()->subDays(2)->toDateString(),
+                'aircraft_registration' => 'PK-SRV',
+                'dmi_number' => 'DMI-SRV-'.$i,
+                'description' => 'Open DMI item '.$i,
+                'plan_station' => 'CGK',
+                'status' => 'Open',
+            ]));
+
+            CmlLog::create([
+                'date' => now()->subDays(2)->toDateString(),
+                'aircraft_registration' => 'PK-SRV',
+                'station' => 'CGK',
+                'kind' => 'CML',
+                'no_doc' => 'CML-SRV-'.$i,
+                'description' => 'Open CML item '.$i,
+                'status' => 'Open',
+            ]);
+        }
+
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-SRV')
+            ->assertViewHas('healthData', function (array $h): bool {
+                return $h['has_surveillance'] === true
+                    && $h['score'] === 99.5
+                    && $h['grade_letter'] === 'A'
+                    && $h['grade'] === 'GRADE A'
+                    && $h['status'] === 'READY FOR SERVICE'
+                    && $h['open_findings'] === 1;
+            })
+            ->assertSee('99.5')
+            ->assertSee('GRADE A')
+            ->assertSee('READY FOR SERVICE')
+            ->assertDontSee('NSRDI-OVD-BULK-1');
+
+        // Closing the ACSC defect via CBM NSRDI log raises AC History score to 100 automatically like AC Surveillance
+        NsrdiLog::forceCreate([
+            'nsrdi_number' => 'NLA-SRV-001',
+            'aircraft_registration' => 'PK-SRV',
+            'status' => 'Closed',
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-SRV')
+            ->assertViewHas('healthData', function (array $h): bool {
+                return $h['has_surveillance'] === true
+                    && $h['score'] === 100.0
+                    && $h['grade_letter'] === 'A'
+                    && $h['open_findings'] === 0;
+            })
+            ->assertSee('100')
+            ->assertDontSee('NSRDI-OVD-BULK-1');
+
+        // Grade B, C, D stored inspections map accurately
+        AcscInspection::create([
+            'ac_reg' => 'PK-GRD-B',
+            'operator' => 'LION AIR',
+            'type' => 'B737-800',
+            'aoc' => 'JT',
+            'sta_sector' => 'CGK',
+            'date' => now()->subDay()->toDateString(),
+            'surveyor' => 'Deni',
+            'score_total' => 84.5,
+            'grade' => 'B',
+        ]);
+        AcscInspection::create([
+            'ac_reg' => 'PK-GRD-C',
+            'operator' => 'LION AIR',
+            'type' => 'B737-800',
+            'aoc' => 'JT',
+            'sta_sector' => 'CGK',
+            'date' => now()->subDay()->toDateString(),
+            'surveyor' => 'Deni',
+            'score_total' => 68.0,
+            'grade' => 'C',
+        ]);
+        AcscInspection::create([
+            'ac_reg' => 'PK-GRD-D',
+            'operator' => 'LION AIR',
+            'type' => 'B737-800',
+            'aoc' => 'JT',
+            'sta_sector' => 'CGK',
+            'date' => now()->subDay()->toDateString(),
+            'surveyor' => 'Deni',
+            'score_total' => 52.0,
+            'grade' => 'D',
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-GRD-B')
+            ->assertViewHas('healthData', fn (array $h): bool => $h['score'] === 84.5 && $h['grade_letter'] === 'B' && $h['grade'] === 'GRADE B' && $h['status'] === 'CONDITIONAL SERVICE')
+            ->assertSee('84.5')
+            ->assertSee('GRADE B')
+            ->assertSee('CONDITIONAL SERVICE');
+
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-GRD-C')
+            ->assertViewHas('healthData', fn (array $h): bool => $h['score'] === 68.0 && $h['grade_letter'] === 'C' && $h['grade'] === 'GRADE C' && $h['status'] === 'MAINTENANCE REQUIRED')
+            ->assertSee('68')
+            ->assertSee('GRADE C')
+            ->assertSee('MAINTENANCE REQUIRED');
+
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-GRD-D')
+            ->assertViewHas('healthData', fn (array $h): bool => $h['score'] === 52.0 && $h['grade_letter'] === 'D' && $h['grade'] === 'GRADE D' && $h['status'] === 'CRITICAL ATTENTION')
+            ->assertSee('52')
+            ->assertSee('GRADE D')
+            ->assertSee('CRITICAL ATTENTION');
+
+        // Aircraft without AC Surveillance inspection shows Belum Disurvei and ignores NSRDI Overdue
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-NOSRV',
+            'nsrdi_number' => 'NSRDI-OVD-NOSRV-1',
+            'status' => 'Open',
+            'area' => 'CBM',
+            'report_date' => now()->subDays(10)->toDateString(),
+            'description' => 'Overdue nose carpet peeling on NOSRV',
+        ]);
+        CmlLog::create([
+            'date' => now()->subDay()->toDateString(),
+            'aircraft_registration' => 'PK-NOSRV',
+            'station' => 'CGK',
+            'kind' => 'CML',
+            'no_doc' => 'CML-NOSRV-1',
+            'description' => 'Regular cabin defect on NOSRV',
+            'status' => 'Open',
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-NOSRV')
+            ->assertViewHas('healthData', fn (array $h): bool => $h['has_surveillance'] === false && $h['score'] === null && $h['grade'] === 'BELUM SURVEI' && $h['status'] === 'BELUM DISURVEI')
+            ->assertSee('BELUM SURVEI')
+            ->assertSee('BELUM DISURVEI')
+            ->assertSee('Belum ada inspeksi AC Surveillance')
+            ->assertDontSee('Overdue nose carpet peeling on NOSRV');
+
+        $payload = (new History)->buildExportPayload('PK-SRV', 7, 'all', '', '', $user);
+        $this->assertTrue($payload['health_data']['has_surveillance']);
+        $this->assertSame(100.0, $payload['health_data']['score']);
+        $this->assertSame('A', $payload['health_data']['grade_letter']);
+        $this->assertFalse(
+            $payload['records']->contains(fn (array $row): bool => str_contains((string) ($row['doc_no'] ?? ''), 'NSRDI-OVD-BULK-'))
+        );
+
+        $export = new AircraftHistoryExport($payload);
+        $this->assertCount(2, $export->sheets());
     }
 }

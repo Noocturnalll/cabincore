@@ -30,6 +30,11 @@
     @php
         $aircraft = $payload['aircraft'];
         $acscSummary = $payload['acsc_summary'];
+        $healthData = $payload['health_data'] ?? null;
+        $hasSurveillance = (bool) ($healthData['has_surveillance'] ?? false);
+        $surveillanceScoreText = $hasSurveillance
+            ? rtrim(rtrim(number_format((float) $healthData['score'], 2, '.', ''), '0'), '.')
+            : null;
         $stats = $payload['stats'];
         $records = $payload['records'];
         $acType = $aircraft?->tipe ?: ($aircraft?->type_raw ?: ($acscSummary?->type ?: '-'));
@@ -58,8 +63,10 @@
                 @if($payload['station'] !== '')
                     &bull; Station: <strong>{{ $payload['station'] }}</strong>
                 @endif
-                @if($acscSummary)
-                    &bull; ACSC Grade: <strong>{{ $acscSummary->last_grade }} ({{ $acscSummary->last_score }})</strong>
+                @if($healthData && $hasSurveillance)
+                    &bull; ACSC Grade: <strong>{{ $healthData['grade_letter'] }} &mdash; {{ $surveillanceScoreText }}</strong>
+                @elseif($acscSummary)
+                    &bull; ACSC Grade: <strong>{{ $acscSummary->last_grade }} &mdash; {{ rtrim(rtrim(number_format((float) $acscSummary->last_score, 2, '.', ''), '0'), '.') }}</strong>
                 @endif
             </div>
         </div>

@@ -3,6 +3,7 @@
 namespace App\Livewire\Aircraft;
 
 use App\Models\AcscAircraftSummary;
+use App\Models\AcscDefect;
 use App\Models\AcscInspection;
 use App\Models\Aircraft;
 use App\Models\CbmStation;
@@ -12,13 +13,16 @@ use App\Models\Employee;
 use App\Models\IctFinding;
 use App\Models\JobCrew;
 use App\Models\NsrdiLog;
-use App\Models\NsrdiOverdue;
 use App\Models\PpoSchedule;
 use App\Models\TransitCheck;
 use App\Models\User;
 use App\Models\WoLog;
+use App\Services\Acsc\AcscDefectStatusResolver;
+use App\Services\Acsc\AcscInspectionService;
+use App\Services\Acsc\AcscScoreCalculator;
 use App\Services\Audit\AircraftTypeNormalizer;
 use App\Services\Crew\CrewWriter;
+use App\Services\Master\MasterSettings;
 use App\Support\AircraftExteriorSchema;
 use App\Support\AircraftLiverySchema;
 use App\Support\AircraftLopaCarpetSchema;
@@ -799,12 +803,6 @@ class History extends Component
                     $latestDates[] = Carbon::parse($d);
                 }
             }
-            if (Schema::hasTable('nsrdi_overdues')) {
-                $d = $this->whereRegMatches(NsrdiOverdue::query(), 'aircraft_registration', $reg)->max('report_date');
-                if ($d) {
-                    $latestDates[] = Carbon::parse($d);
-                }
-            }
 
             // Fallback to cleaning / PPO / transit dates when primary maintenance tables have no rows
             if (empty($latestDates)) {
@@ -852,7 +850,7 @@ class History extends Component
             return $this->cachedTimelineRecords;
         }
 
-        $storeKey = 'ach_timeline_v2_'.md5($cacheKey);
+        $storeKey = 'ach_timeline_v3_'.md5($cacheKey);
         if (app()->runningUnitTests()) {
             $rows = $this->buildAircraftDetailTimeline($reg, $startDate, $allowedStations)->all();
         } else {
@@ -867,6 +865,226 @@ class History extends Component
         $this->cachedTimelineKey = $cacheKey;
 
         return $this->cachedTimelineRecords;
+    }
+
+    /**
+     * Load canonical document closure lookup used by AC Surveillance defect status resolution.
+     *
+     * @return array<string, string>
+     */
+    protected function getAcscDefectStatusLookup(): array
+    {
+        if (! Schema::hasTable('nsrdi_logs') || ! Schema::hasTable('nsrdi_overdues') || ! Schema::hasTable('cml_logs')) {
+            return [];
+        }
+
+        if (app()->runningUnitTests()) {
+            return app(AcscDefectStatusResolver::class)->lookup();
+        }
+
+        return Cache::remember(
+            'ach_acsc_status_lookup_v1',
+            60,
+            fn (): array => app(AcscDefectStatusResolver::class)->lookup()
+        );
+    }
+
+    /**
+     * Resolve aircraft assessment using AC Surveillance (ACSC) scoring rules without NSRDI overdue penalties.
+     *
+     * @return array{
+     *     has_surveillance: bool,
+     *     score: ?float,
+     *     grade: string,
+     *     grade_letter: string,
+     *     status: string,
+     *     color: string,
+     *     open_findings: int,
+     *     total_findings: int,
+     *     open_ict: int,
+     *     last_acsc_score: ?float,
+     *     last_acsc_grade: ?string,
+     *     last_date: ?string,
+     *     surveyor: string
+     * }
+     */
+    protected function resolveSurveillanceAssessment(string $reg, ?AcscAircraftSummary $acscSummary): array
+    {
+        $master = app(MasterSettings::class);
+        $gradeAThreshold = (float) $master->operationalRule('ACSC_GRADE_A', (float) config('acsc.grades.A', 90));
+        $gradeBThreshold = (float) $master->operationalRule('ACSC_GRADE_B', (float) config('acsc.grades.B', 80));
+        $gradeCThreshold = (float) $master->operationalRule('ACSC_GRADE_C', (float) config('acsc.grades.C', 60));
+
+        $gradeFromScore = static function (float $score) use ($gradeAThreshold, $gradeBThreshold, $gradeCThreshold): string {
+            return match (true) {
+                $score >= $gradeAThreshold => 'A',
+                $score >= $gradeBThreshold => 'B',
+                $score >= $gradeCThreshold => 'C',
+                default => 'D',
+            };
+        };
+
+        $metaForGrade = static function (string $letter): array {
+            return match (strtoupper(trim($letter))) {
+                'A' => ['grade_letter' => 'A', 'grade' => 'GRADE A', 'status' => 'READY FOR SERVICE', 'color' => '#10b981'],
+                'B' => ['grade_letter' => 'B', 'grade' => 'GRADE B', 'status' => 'CONDITIONAL SERVICE', 'color' => '#f59e0b'],
+                'C' => ['grade_letter' => 'C', 'grade' => 'GRADE C', 'status' => 'MAINTENANCE REQUIRED', 'color' => '#ef4444'],
+                default => ['grade_letter' => 'D', 'grade' => 'GRADE D', 'status' => 'CRITICAL ATTENTION', 'color' => '#991b1b'],
+            };
+        };
+
+        $latestInspection = Schema::hasTable('acsc_inspections')
+            ? $this->whereRegMatches(AcscInspection::with(['items', 'defects']), 'ac_reg', $reg)
+                ->orderByDesc('date')
+                ->orderByDesc('id')
+                ->first()
+            : null;
+
+        if ($latestInspection !== null) {
+            $hasDefects = $latestInspection->defects->isNotEmpty();
+            $statusResolver = $hasDefects ? app(AcscDefectStatusResolver::class) : null;
+            $lookup = $hasDefects ? $this->getAcscDefectStatusLookup() : [];
+
+            $directDefects = [];
+            $knownDocKeys = [];
+            $directOpenCount = 0;
+
+            foreach ($latestInspection->defects as $df) {
+                $resolvedStatus = $statusResolver
+                    ? $statusResolver->resolve($df->no_doc, $df->status, $lookup)
+                    : AcscDefectStatusResolver::normalizeStatus($df->status);
+
+                $directDefects[] = [
+                    'area' => $df->area,
+                    'noDoc' => $df->no_doc,
+                    'status' => $resolvedStatus,
+                ];
+
+                $docKey = AcscDefectStatusResolver::canonicalDocNo($df->no_doc);
+                if ($docKey !== '') {
+                    $knownDocKeys[$docKey] = true;
+                }
+
+                if ($resolvedStatus === AcscDefect::STATUS_OPEN) {
+                    $directOpenCount++;
+                }
+            }
+
+            $directTotalCount = count($directDefects);
+            $ictOpenDefects = [];
+            $ictTotalCount = 0;
+            $ictOpenCount = 0;
+
+            if (Schema::hasTable('ict_findings')) {
+                $ictFindings = app(AcscInspectionService::class)
+                    ->getIctFindingsForRegistration($reg)
+                    ->filter(function (IctFinding $finding) use ($knownDocKeys): bool {
+                        $docKey = AcscDefectStatusResolver::canonicalDocNo($finding->no_doc);
+
+                        return $docKey === '' || ! isset($knownDocKeys[$docKey]);
+                    });
+
+                $ictTotalCount = $ictFindings->count();
+                foreach ($ictFindings as $finding) {
+                    if ($finding->isPhysicallyOpenOnAircraft()) {
+                        $ictOpenCount++;
+                        $ictOpenDefects[] = [
+                            'area' => $finding->resolveAcscArea(),
+                            'status' => AcscDefect::STATUS_OPEN,
+                        ];
+                    }
+                }
+            }
+
+            if ($latestInspection->items->isNotEmpty()) {
+                $itemsPayload = $latestInspection->items->map(fn ($item): array => [
+                    'area' => (string) $item->area,
+                    'item' => (string) $item->item,
+                    'func' => (int) $item->func,
+                    'appearance' => (int) $item->appearance,
+                ])->all();
+
+                $scoring = app(AcscScoreCalculator::class)->computeScore(
+                    $itemsPayload,
+                    array_merge($directDefects, $ictOpenDefects)
+                );
+                $score = round((float) $scoring['finalScore'], 2);
+                $gradeLetter = strtoupper(trim((string) $scoring['grade']));
+            } else {
+                $score = round((float) $latestInspection->score_total, 2);
+                $storedGrade = strtoupper(trim((string) ($latestInspection->grade ?? '')));
+                $gradeLetter = in_array($storedGrade, ['A', 'B', 'C', 'D'], true)
+                    ? $storedGrade
+                    : $gradeFromScore($score);
+            }
+
+            $meta = $metaForGrade($gradeLetter);
+
+            return [
+                'has_surveillance' => true,
+                'score' => $score,
+                'grade' => $meta['grade'],
+                'grade_letter' => $meta['grade_letter'],
+                'status' => $meta['status'],
+                'color' => $meta['color'],
+                'open_findings' => $directOpenCount + $ictOpenCount,
+                'total_findings' => $directTotalCount + $ictTotalCount,
+                'open_ict' => $ictOpenCount,
+                'last_acsc_score' => $score,
+                'last_acsc_grade' => $meta['grade_letter'],
+                'last_date' => $latestInspection->date?->format('d M Y'),
+                'surveyor' => trim((string) ($latestInspection->surveyor ?? '')),
+            ];
+        }
+
+        if ($acscSummary !== null) {
+            $score = round((float) ($acscSummary->last_score ?? 0.0), 2);
+            $storedGrade = strtoupper(trim((string) ($acscSummary->last_grade ?? '')));
+            $gradeLetter = in_array($storedGrade, ['A', 'B', 'C', 'D'], true)
+                ? $storedGrade
+                : $gradeFromScore($score);
+            $meta = $metaForGrade($gradeLetter);
+
+            return [
+                'has_surveillance' => true,
+                'score' => $score,
+                'grade' => $meta['grade'],
+                'grade_letter' => $meta['grade_letter'],
+                'status' => $meta['status'],
+                'color' => $meta['color'],
+                'open_findings' => (int) ($acscSummary->last_open_defect_count ?? 0),
+                'total_findings' => (int) ($acscSummary->last_defect_count ?? 0),
+                'open_ict' => 0,
+                'last_acsc_score' => $score,
+                'last_acsc_grade' => $meta['grade_letter'],
+                'last_date' => $acscSummary->last_date?->format('d M Y'),
+                'surveyor' => '',
+            ];
+        }
+
+        $openIctCount = 0;
+        if (Schema::hasTable('ict_findings')) {
+            $openIctCount = app(AcscInspectionService::class)
+                ->getIctFindingsForRegistration($reg)
+                ->filter(fn (IctFinding $finding): bool => $finding->isPhysicallyOpenOnAircraft())
+                ->count();
+        }
+
+        return [
+            'has_surveillance' => false,
+            'score' => null,
+            'grade' => 'BELUM SURVEI',
+            'grade_letter' => '-',
+            'status' => 'BELUM DISURVEI',
+            'color' => '#64748b',
+            'open_findings' => $openIctCount,
+            'total_findings' => $openIctCount,
+            'open_ict' => $openIctCount,
+            'last_acsc_score' => null,
+            'last_acsc_grade' => null,
+            'last_date' => null,
+            'surveyor' => '',
+        ];
     }
 
     /**
@@ -1423,6 +1641,10 @@ class History extends Component
                 ->limit(80)
                 ->get();
 
+            $hasAnyDefects = $rows->contains(fn (AcscInspection $r): bool => $r->defects->isNotEmpty());
+            $statusResolver = $hasAnyDefects ? app(AcscDefectStatusResolver::class) : null;
+            $acscStatusLookup = $hasAnyDefects ? $this->getAcscDefectStatusLookup() : [];
+
             foreach ($rows as $insp) {
                 $sta = strtoupper(trim((string) $insp->sta_sector));
                 if ($allowedStations !== null && $sta !== '' && ! in_array($sta, $allowedStations, true)) {
@@ -1434,9 +1656,14 @@ class History extends Component
                 $pdfUrl = route('modules.inspection.acsc.pdf', $insp->id);
                 $performers = $this->collectPerformers(null, null, $crewMap, [$insp->surveyor], $empIndex);
                 $perfSearch = $this->performersSearchText($performers);
+                $resolvedDefStatuses = [];
 
                 foreach ($insp->defects as $def) {
-                    $defStatus = strtoupper(trim((string) ($def->status ?: 'OPEN')));
+                    $resolvedDefStatus = $statusResolver
+                        ? $statusResolver->resolve($def->no_doc, $def->status ?: AcscDefect::STATUS_OPEN, $acscStatusLookup)
+                        : ($def->status ?: AcscDefect::STATUS_OPEN);
+                    $resolvedDefStatuses[] = $resolvedDefStatus;
+                    $defStatus = strtoupper(trim($resolvedDefStatus));
                     $defState = $this->classifyState($defStatus);
 
                     if (! $inWindowOrOpen($dateYmd, $defState)) {
@@ -1497,8 +1724,10 @@ class History extends Component
                 }
 
                 if ($inWindowOrOpen($dateYmd, 'closed')) {
-                    $openDefCount = $insp->defects->filter(fn ($d) => $this->classifyState($d->status) === 'open')->count();
-                    $closedDefCount = $insp->defects->count() - $openDefCount;
+                    $openDefCount = collect($resolvedDefStatuses)
+                        ->filter(fn (string $st): bool => $this->classifyState($st) === 'open')
+                        ->count();
+                    $closedDefCount = count($resolvedDefStatuses) - $openDefCount;
 
                     $items->push([
                         'date' => $dateYmd,
@@ -1532,78 +1761,7 @@ class History extends Component
             }
         }
 
-        // 9. NSRDI Overdue Findings (deduplicated against nsrdi_logs by NSRDI/MDDR number)
-        if (Schema::hasTable('nsrdi_overdues')) {
-            $seenNsrdiNos = $nsrdiRows
-                ->pluck('nsrdi_number')
-                ->map(fn ($v) => strtoupper(trim((string) $v)))
-                ->filter(fn ($v) => $v !== '')
-                ->flip()
-                ->all();
-
-            $overdueRows = $this->whereRegMatches(NsrdiOverdue::query(), 'aircraft_registration', $reg)
-                ->orderByDesc('report_date')
-                ->limit(200)
-                ->get();
-
-            foreach ($overdueRows as $ov) {
-                $ovNo = strtoupper(trim((string) $ov->nsrdi_number));
-                $ovMddr = strtoupper(trim((string) $ov->mddr));
-                if (($ovNo !== '' && isset($seenNsrdiNos[$ovNo])) || ($ovMddr !== '' && isset($seenNsrdiNos[$ovMddr]))) {
-                    continue;
-                }
-
-                $statusRaw = strtoupper(trim((string) ($ov->status ?: 'OPEN')));
-                $state = $this->classifyState($statusRaw);
-                $d = $ov->report_date ?: $ov->created_at;
-                $dateYmd = $d ? Carbon::parse($d)->format('Y-m-d') : '-';
-
-                if (! $inWindowOrOpen($dateYmd, $state)) {
-                    continue;
-                }
-
-                $docNo = $ov->nsrdi_number ?: ($ov->mddr ?: 'NSRDI-OVD');
-                $catParts = array_filter([
-                    'NSRDI Overdue',
-                    $ov->area ?: null,
-                    $ov->part_number ? 'PN: '.$ov->part_number : null,
-                ]);
-
-                $items->push([
-                    'date' => $dateYmd,
-                    'date_display' => $d ? Carbon::parse($d)->format('d M Y') : '-',
-                    'time_meta' => $ov->month_due ?: 'Overdue',
-                    'source_type' => 'inspection',
-                    'source_label' => 'Inspection',
-                    'module' => 'NSRDI',
-                    'is_finding' => true,
-                    'nsrdi_category' => strtoupper(trim((string) ($ov->area ?? ''))),
-                    'doc_no' => $docNo,
-                    'category' => implode(' • ', $catParts),
-                    'description' => $ov->description ?: '-',
-                    'remarks' => $ov->remarks ?: ($ov->status_final ? 'Status Part: '.$ov->status_final : null),
-                    'station' => '-',
-                    'found_station' => '-',
-                    'resolved_station' => ($state === 'closed') ? '-' : null,
-                    'personnel_label' => 'Inspector / Surveillance',
-                    'korhub' => null,
-                    'performers' => [],
-                    'performed_by_search' => '',
-                    'manpower_meta' => $ov->part_number ? 'PN: '.$ov->part_number : null,
-                    'status' => $statusRaw,
-                    'state' => $state,
-                    'photos' => [],
-                    'ata' => null,
-                    'part_number' => $ov->part_number,
-                    'due_date' => $ov->due_date ? Carbon::parse($ov->due_date)->format('d M Y') : null,
-                    'defer' => null,
-                    'man_hour' => null,
-                    'man_power' => null,
-                ]);
-            }
-        }
-
-        // 10. ICT Findings (PI / QAA / Self-Audit)
+        // 9. ICT Findings (PI / QAA / Self-Audit)
         if (Schema::hasTable('ict_findings')) {
             $ictRows = $this->whereRegMatches(IctFinding::query(), 'aircraft_registration', $reg)
                 ->orderByDesc('date')
@@ -2075,10 +2233,10 @@ class History extends Component
                 : 'Semua Riwayat';
 
             if (Schema::hasTable('aircrafts')) {
-                $selectedAircraft = Aircraft::where('registration', $reg)->first();
+                $selectedAircraft = $this->whereRegMatches(Aircraft::query(), 'registration', $reg)->first();
             }
             if (Schema::hasTable('acsc_aircraft_summaries')) {
-                $acscSummary = AcscAircraftSummary::where('ac_reg', $reg)->first();
+                $acscSummary = $this->whereRegMatches(AcscAircraftSummary::query(), 'ac_reg', $reg)->first();
             }
 
             $allRecords = $this->getAircraftDetailTimelineCached($reg, $startDate, $allowedStations);
@@ -2099,39 +2257,8 @@ class History extends Component
             $detailModules = $allRecords->pluck('module')->unique()->sort()->values();
             $detailStations = $allRecords->pluck('station')->filter(fn ($s) => $s && $s !== '-')->unique()->sort()->values();
 
-            // 1. Executive Cabin Health Index & Airworthiness Gauge
-            $baseScore = ($acscSummary && $acscSummary->last_score > 0)
-                ? (float) $acscSummary->last_score
-                : 100.0;
-            $openFindingsCount = $findingRecords->where('state', 'open')->count();
-            $openDmiCount = $allRecords->where('module', 'DMI')->where('state', 'open')->count();
-            $penalty = ($openFindingsCount * 3.0) + ($openDmiCount * 2.5);
-            $healthScore = max(15.0, min(100.0, round($baseScore - $penalty, 1)));
-
-            if ($healthScore >= 90) {
-                $healthGrade = 'GRADE A';
-                $healthStatus = 'READY FOR SERVICE';
-                $healthColor = '#10b981';
-            } elseif ($healthScore >= 75) {
-                $healthGrade = 'GRADE B';
-                $healthStatus = 'CONDITIONAL SERVICE';
-                $healthColor = '#f59e0b';
-            } else {
-                $healthGrade = 'GRADE C';
-                $healthStatus = 'MAINTENANCE REQUIRED';
-                $healthColor = '#ef4444';
-            }
-
-            $healthData = [
-                'score' => $healthScore,
-                'grade' => $healthGrade,
-                'status' => $healthStatus,
-                'color' => $healthColor,
-                'open_findings' => $openFindingsCount,
-                'open_dmi' => $openDmiCount,
-                'last_acsc_score' => $acscSummary?->last_score,
-                'last_acsc_grade' => $acscSummary?->last_grade,
-            ];
+            // 1. Executive Cabin Health Index & Airworthiness Gauge (aligned with AC Surveillance)
+            $healthData = $this->resolveSurveillanceAssessment($reg, $acscSummary);
 
             // 2. Cabin Blueprint Seatmap, Component Map & Functional Zone Defect Map
             $cabinSeatMap = [];
@@ -2633,6 +2760,21 @@ class History extends Component
      *     reg: string,
      *     aircraft: ?Aircraft,
      *     acsc_summary: ?AcscAircraftSummary,
+     *     health_data: array{
+     *         has_surveillance: bool,
+     *         score: ?float,
+     *         grade: string,
+     *         grade_letter: string,
+     *         status: string,
+     *         color: string,
+     *         open_findings: int,
+     *         total_findings: int,
+     *         open_ict: int,
+     *         last_acsc_score: ?float,
+     *         last_acsc_grade: ?string,
+     *         last_date: ?string,
+     *         surveyor: string
+     *     },
      *     window_label: string,
      *     period_days: int,
      *     active_tab: string,
@@ -2670,6 +2812,7 @@ class History extends Component
             ? $this->whereRegMatches(AcscAircraftSummary::query(), 'ac_reg', $normalizedReg)->first()
             : null;
 
+        $healthData = $this->resolveSurveillanceAssessment($normalizedReg, $acscSummary);
         $allRecords = $this->buildAircraftDetailTimeline($normalizedReg, $startDate, $allowedStations);
         $filtered = $this->filterDetailTimeline($allRecords);
 
@@ -2679,6 +2822,7 @@ class History extends Component
             'reg' => $normalizedReg,
             'aircraft' => $aircraft,
             'acsc_summary' => $acscSummary,
+            'health_data' => $healthData,
             'window_label' => $windowLabel,
             'period_days' => $this->periodDays,
             'active_tab' => $this->activeTab,

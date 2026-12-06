@@ -53,7 +53,7 @@ class CmlKind
         if (preg_match('/\bDBI\b|BEAUTIFICATION/i', $desc)) {
             return self::DBI;
         }
-        if (preg_match('/\bTRANSIT\s+CHECK\b|\bTRANSIT\s+INSPECTION\b/i', $desc)) {
+        if (preg_match('/\bTRANSIT\s*CHECK(?:PERFORM)?\b|\bTRANSIT\s+INSPECTION\b/i', $desc)) {
             return self::TRANSIT;
         }
 

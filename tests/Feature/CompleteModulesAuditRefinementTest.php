@@ -5,12 +5,12 @@ namespace Tests\Feature;
 use App\Helpers\RoleHelper;
 use App\Models\AircraftCleaning;
 use App\Models\Airport;
+use App\Models\CmlLog;
 use App\Models\DjaNsrdiR00;
 use App\Models\Document;
 use App\Models\SheetSyncLog;
 use App\Models\SpecialistProject;
 use App\Models\ToolEquipment;
-use App\Models\TransitCheck;
 use App\Models\User;
 use Database\Seeders\DbiCleaningSeeder;
 use Database\Seeders\DocumentSeeder;
@@ -18,7 +18,6 @@ use Database\Seeders\RegistryPermissionSeeder;
 use Database\Seeders\SheetSyncLogSeeder;
 use Database\Seeders\SpecialistProjectSeeder;
 use Database\Seeders\ToolEquipmentSeeder;
-use Database\Seeders\TransitCheckSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -73,10 +72,33 @@ class CompleteModulesAuditRefinementTest extends TestCase
 
     public function test_transit_check_page_renders_cbm_and_aiec_tabs(): void
     {
-        $this->seed(TransitCheckSeeder::class);
+        CmlLog::create([
+            'aircraft_registration' => 'PK-LQK',
+            'station' => 'CGK',
+            'date' => '2026-10-17',
+            'operator' => 'Lion Air',
+            'no_doc' => 'CML-TC-001',
+            'task_type' => 'TRANSIT CHECK',
+            'description' => 'PERFORMED TRANSIT CHECK CABIN ALL NORMAL',
+            'mp1' => 'Bambang Irawan',
+            'status' => 'Closed',
+        ]);
 
-        $this->assertGreaterThan(0, TransitCheck::where('category', 'cbm')->count());
-        $this->assertGreaterThan(0, TransitCheck::where('category', 'aiec')->count());
+        AircraftCleaning::create([
+            'aircraft_registration' => 'PK-BKP',
+            'station' => 'CGK',
+            'date' => '2026-10-17',
+            'shift' => 'Pagi',
+            'type' => 'Transit',
+            'task_type' => 'UNSCHEDULE',
+            'ref_no' => 'ID-6264',
+            'operator' => 'Batik Air',
+            'man_power' => 4,
+            'man_hour' => 1.5,
+            'mp_ids' => 'Siti Rohani',
+            'status' => 'Closed',
+            'import_source' => 'aiec_report',
+        ]);
 
         $response = $this->actingAs($this->admin)->get('/modules/transit-check?tab=cbm');
         $response->assertOk();
@@ -85,6 +107,7 @@ class CompleteModulesAuditRefinementTest extends TestCase
 
         $responseAiec = $this->actingAs($this->admin)->get('/modules/transit-check?tab=aiec');
         $responseAiec->assertOk();
+        $responseAiec->assertSee('PK-BKP');
         $responseAiec->assertSee('Siti Rohani');
     }
 

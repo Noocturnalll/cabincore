@@ -2154,37 +2154,12 @@ class Dashboard extends Component
             ];
         }
 
-        // 2. Transit Check
-        $transit = [
-            'total' => 0,
-            'cbm' => 0,
-            'aiec' => 0,
-            'cleared' => 0,
-            'defects' => 0,
-        ];
-        if ($this->tableExists('transit_checks')) {
-            $tcQuery = DB::table('transit_checks');
-            if ($singleStation) {
-                $tcQuery->whereRaw('UPPER(station) = ?', [$singleStation]);
-            } elseif ($scope->stations !== null && $scope->stations !== []) {
-                $tcQuery->whereIn(DB::raw('UPPER(station)'), array_map('strtoupper', $scope->stations));
-            }
-            $tcAgg = $tcQuery->selectRaw("
-                COUNT(*) as total,
-                SUM(CASE WHEN category = 'CBM' THEN 1 ELSE 0 END) as cbm_count,
-                SUM(CASE WHEN category = 'AIEC' THEN 1 ELSE 0 END) as aiec_count,
-                SUM(CASE WHEN status = 'Cleared' THEN 1 ELSE 0 END) as cleared_count,
-                SUM(CASE WHEN defects IS NOT NULL AND defects != '' AND defects != '-' THEN 1 ELSE 0 END) as defect_count
-            ")->first();
-
-            $transit = [
-                'total' => (int) ($tcAgg->total ?? 0),
-                'cbm' => (int) ($tcAgg->cbm_count ?? 0),
-                'aiec' => (int) ($tcAgg->aiec_count ?? 0),
-                'cleared' => (int) ($tcAgg->cleared_count ?? 0),
-                'defects' => (int) ($tcAgg->defect_count ?? 0),
-            ];
-        }
+        // 2. Transit Check (live from Daily Report CBM & AIEC)
+        $transitStations = $singleStation !== null
+            ? [$singleStation]
+            : (($scope->stations !== null && $scope->stations !== []) ? $scope->stations : null);
+        $transit = app(\App\Services\TransitCheck\TransitCheckReportService::class)
+            ->summaryCounts(null, $transitStations);
 
         // 3. Specialist Projects
         $specialist = [

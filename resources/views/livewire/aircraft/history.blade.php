@@ -1481,6 +1481,8 @@
         @php
             $acType = $selectedAircraft?->tipe ?: ($selectedAircraft?->type_raw ?: ($acscSummary?->type ?: '-'));
             $acOperator = $selectedAircraft?->maskapai ?: ($acscSummary?->operator ?: 'LION GROUP');
+            $hasSurveillance = (bool) ($healthData['has_surveillance'] ?? false);
+            $surveillanceScoreText = $hasSurveillance ? rtrim(rtrim(number_format((float) $healthData['score'], 2, '.', ''), '0'), '.') : '-';
             $initialKind = $detailSeat !== '' ? 'seat' : ($detailZone !== '' ? 'zone' : ($detailExteriorArea !== '' ? 'ext_area' : ($detailExteriorGroup !== '' ? 'ext_group' : '')));
             $initialKey = $detailSeat !== '' ? $detailSeat : ($detailZone !== '' ? $detailZone : ($detailExteriorArea !== '' ? $detailExteriorArea : $detailExteriorGroup));
             $initialLabel = $detailSeat !== '' ? 'Kursi ' . $detailSeat : ($detailZone !== '' ? strtoupper(str_replace('_', ' ', $detailZone)) : ($detailExteriorArea !== '' ? strtoupper(str_replace('_', ' ', $detailExteriorArea)) : ($detailExteriorGroup !== '' ? strtoupper(str_replace('_', ' ', $detailExteriorGroup)) : '')));
@@ -1683,9 +1685,12 @@
                     </button>
                     <span class="ach-sta-chip">{{ $acType }}</span>
                     <span class="ach-sta-chip">{{ $acOperator }}</span>
-                    @if($acscSummary)
-                        <span class="ach-status-pill ach-status-closed">
-                            ACSC Grade {{ $acscSummary->last_grade }} ({{ $acscSummary->last_score }})
+                    @if($healthData && $hasSurveillance)
+                        <span
+                            class="ach-status-pill"
+                            style="background: {{ $healthData['color'] }}1f; color: {{ $healthData['color'] }}; border: 1px solid {{ $healthData['color'] }}55;"
+                        >
+                            ACSC Grade {{ $healthData['grade_letter'] }} &bull; {{ $surveillanceScoreText }}
                         </span>
                     @endif
                 </div>
@@ -1776,10 +1781,13 @@
             {{-- Right: Executive Cabin Health Gauge --}}
             @if($healthData)
                 @php
-                    $hScore = $healthData['score'];
+                    $hScore = $hasSurveillance ? (float) $healthData['score'] : 0.0;
                     $hColor = $healthData['color'];
                     $dashArray = 213.6;
-                    $dashOffset = $dashArray - ($dashArray * $hScore / 100);
+                    $dashOffset = $hasSurveillance
+                        ? ($dashArray - ($dashArray * min(100, max(0, $hScore)) / 100))
+                        : $dashArray;
+                    $scoreFontSize = strlen($surveillanceScoreText) > 4 ? '0.9rem' : '1.05rem';
                 @endphp
                 <div class="ach-health-box">
                     <div style="position: relative; width: 78px; height: 78px; display: flex; align-items: center; justify-content: center;">
@@ -1793,8 +1801,8 @@
                             />
                         </svg>
                         <div style="position: absolute; text-align: center; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;">
-                            <span style="font-size: 1.05rem; font-weight: 900; line-height: 1; color: var(--cbm-text);">
-                                {{ round($hScore) }}%
+                            <span style="font-size: {{ $scoreFontSize }}; font-weight: 900; line-height: 1; color: var(--cbm-text);">
+                                {{ $surveillanceScoreText }}
                             </span>
                             <span style="font-size: 0.58rem; font-weight: 800; color: {{ $hColor }}; margin-top: 0.15rem; letter-spacing: 0.04em;">
                                 {{ $healthData['grade'] }}
@@ -1803,13 +1811,23 @@
                     </div>
                     <div>
                         <div style="font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-text-muted);">
-                            Cabin Health Index
+                            Cabin Health Index &bull; AC Surveillance
                         </div>
                         <div style="font-size: 0.88rem; font-weight: 800; color: {{ $hColor }}; margin-top: 0.15rem;">
                             {{ $healthData['status'] }}
                         </div>
                         <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">
-                            {{ $healthData['open_findings'] }} Defect Open &bull; {{ $healthData['open_dmi'] }} DMI Open
+                            @if($hasSurveillance)
+                                {{ $healthData['open_findings'] }} Defect Open ACSC
+                                @if(!empty($healthData['last_date']))
+                                    &bull; Survei {{ $healthData['last_date'] }}
+                                @endif
+                            @else
+                                Belum ada inspeksi AC Surveillance
+                                @if(($healthData['open_ict'] ?? 0) > 0)
+                                    &bull; {{ $healthData['open_ict'] }} Temuan ICT Open
+                                @endif
+                            @endif
                         </div>
                     </div>
                 </div>

@@ -25,7 +25,6 @@ use App\Models\FumigationWo;
 use App\Models\Position;
 use App\Models\RosterEntry;
 use App\Models\ToolEquipment;
-use App\Models\TransitCheck;
 use App\Models\User;
 use App\Models\WoLog;
 use App\Services\Roster\RosterManpowerService;
@@ -251,28 +250,30 @@ class KorhubScopeAndAlertsTest extends TestCase
             ->assertSee('CML-BTH-01')
             ->assertDontSee('CML-CGK-99');
 
-        // Transit Check
-        TransitCheck::create([
-            'category' => 'cbm',
+        // Transit Check (from real Daily Report CBM)
+        CmlLog::create([
+            'aircraft_registration' => 'PK-PLM',
             'station' => 'PLM',
-            'flight' => 'JT-PLM-10',
-            'reg' => 'PK-PLM',
             'date' => $today,
+            'no_doc' => 'TC-PLM-10',
+            'task_type' => 'TRANSIT CHECK',
+            'description' => 'PERFORMED TRANSIT CHECK PLM',
             'status' => 'Closed',
         ]);
-        TransitCheck::create([
-            'category' => 'cbm',
+        CmlLog::create([
+            'aircraft_registration' => 'PK-UPG',
             'station' => 'UPG',
-            'flight' => 'JT-UPG-99',
-            'reg' => 'PK-UPG',
             'date' => $today,
+            'no_doc' => 'TC-UPG-99',
+            'task_type' => 'TRANSIT CHECK',
+            'description' => 'PERFORMED TRANSIT CHECK UPG',
             'status' => 'Closed',
         ]);
 
         Livewire::actingAs($korhub2)
             ->test(TransitCheckIndex::class)
-            ->assertSee('JT-PLM-10')
-            ->assertDontSee('JT-UPG-99');
+            ->assertSee('TC-PLM-10')
+            ->assertDontSee('TC-UPG-99');
 
         // Fumigation
         FumigationWo::create([

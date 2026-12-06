@@ -8,7 +8,6 @@ use App\Models\Document;
 use App\Models\RosterEntry;
 use App\Models\SpecialistProject;
 use App\Models\ToolEquipment;
-use App\Models\TransitCheck;
 use App\Models\User;
 use App\Services\Kpi\AttentionList;
 use App\Services\Kpi\DivisionStatus;
@@ -20,6 +19,7 @@ use App\Services\Kpi\RoleOverview;
 use App\Services\Kpi\StationKpiService;
 use App\Services\Roster\RosterManpowerService;
 use App\Services\Roster\RosterScheduleRequestService;
+use App\Services\TransitCheck\TransitCheckReportService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -177,10 +177,12 @@ class DashboardSummarySyncService
             ? (int) round((DjaNsrdiR00::where('readiness_status', 'OK')->count() / $r00Decided) * 100)
             : 0;
 
+        $transitSummary = app(TransitCheckReportService::class)->summaryCounts();
+
         return [
             'r00_total' => $r00Total,
             'r00_rate' => $r00Rate,
-            'transit_total' => Schema::hasTable('transit_checks') ? TransitCheck::count() : 0,
+            'transit_total' => $transitSummary['total'],
             'specialist_active' => Schema::hasTable('specialist_projects') ? SpecialistProject::where('status', 'On Progress')->count() : 0,
             'tools_available' => Schema::hasTable('tools_equipment') ? ToolEquipment::where('status', 'Available')->count() : 0,
             'documents_active' => Schema::hasTable('documents') ? Document::count() : 0,

@@ -3,12 +3,15 @@
 namespace App\Livewire\Modules\TransitCheck;
 
 use App\Models\CbmStation;
-use App\Models\TransitCheck;
+use App\Services\TransitCheck\TransitCheckReportService;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
 
 class Index extends Component
 {
+    use WithPagination;
+
     #[Url(as: 'tab')]
     public string $activeTab = 'cbm'; // 'cbm' or 'aiec'
 
@@ -16,44 +19,74 @@ class Index extends Component
 
     public string $stationFilter = '';
 
+    #[Url(as: 'd')]
+    public string $dateFilter = '';
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage('cbmPage');
+        $this->resetPage('aiecPage');
+    }
+
+    public function updatedStationFilter(): void
+    {
+        $this->resetPage('cbmPage');
+        $this->resetPage('aiecPage');
+    }
+
+    public function updatedDateFilter(): void
+    {
+        $this->resetPage('cbmPage');
+        $this->resetPage('aiecPage');
+    }
+
     public function setTab(string $tab): void
     {
-        if (in_array($tab, ['cbm', 'aiec'])) {
+        if (in_array($tab, ['cbm', 'aiec'], true)) {
             $this->activeTab = $tab;
+            $this->resetPage('cbmPage');
+            $this->resetPage('aiecPage');
         }
+    }
+
+    public function resetFilters(): void
+    {
+        $this->search = '';
+        $this->stationFilter = '';
+        $this->dateFilter = '';
+        $this->resetPage('cbmPage');
+        $this->resetPage('aiecPage');
     }
 
     public function render()
     {
         $user = auth()->user();
+        $service = app(TransitCheckReportService::class);
 
-        $cbmQuery = TransitCheck::query()
-            ->where('category', 'cbm')
-            ->when($this->stationFilter !== '', fn ($q) => $q->where('station', $this->stationFilter))
-            ->when($this->search !== '', fn ($q) => $q->where(function ($sq) {
-                $sq->where('flight', 'like', '%'.$this->search.'%')
-                    ->orWhere('reg', 'like', '%'.$this->search.'%')
-                    ->orWhere('technician', 'like', '%'.$this->search.'%');
-            }));
-        CbmStation::applyOperationalStationScope($cbmQuery, $user, 'station');
+        $summary = $service->summaryCounts(
+            $user,
+            null,
+            $this->search,
+            $this->stationFilter,
+            $this->dateFilter
+        );
 
-        $aiecQuery = TransitCheck::query()
-            ->where('category', 'aiec')
-            ->when($this->stationFilter !== '', fn ($q) => $q->where('station', $this->stationFilter))
-            ->when($this->search !== '', fn ($q) => $q->where(function ($sq) {
-                $sq->where('flight', 'like', '%'.$this->search.'%')
-                    ->orWhere('reg', 'like', '%'.$this->search.'%')
-                    ->orWhere('technician', 'like', '%'.$this->search.'%');
-            }));
-        CbmStation::applyOperationalStationScope($aiecQuery, $user, 'station');
+        $cbmRecords = $this->activeTab === 'cbm'
+            ? $service->paginateCbm($user, $this->search, $this->stationFilter, $this->dateFilter, 25)
+            : null;
+
+        $aiecRecords = $this->activeTab === 'aiec'
+            ? $service->paginateAiec($user, $this->search, $this->stationFilter, $this->dateFilter, 25)
+            : null;
 
         $allowedStations = CbmStation::operationalStationsForUser($user);
         $stationOptions = CbmStation::masterStationOptions($this->stationFilter ?: null)
             ->when($allowedStations !== null, fn ($c) => $c->filter(fn ($s) => in_array($s->kode, $allowedStations, true))->values());
 
         return view('livewire.modules.transit-check.index', [
-            'cbmRecords' => $cbmQuery->get(),
-            'aiecRecords' => $aiecQuery->get(),
+            'cbmRecords' => $cbmRecords,
+            'aiecRecords' => $aiecRecords,
+            'summary' => $summary,
             'stationOptions' => $stationOptions,
         ])->layout('components.layouts.app', ['title' => 'Transit Check']);
     }

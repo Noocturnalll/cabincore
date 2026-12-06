@@ -2,8 +2,11 @@
 
 namespace App\Services\Rotation;
 
+use App\Livewire\Modules\Lgt\Index as LgtIndex;
 use App\Models\Aircraft;
 use App\Models\Rotation;
+use App\Support\StationTimezone;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -40,8 +43,52 @@ class RotationFlightSearchService
         'SL' => 'Thai Lion Air',
     ];
 
+    /** @var array<string, string> */
+    private const MONTH_MAP = [
+        'JAN' => '01', 'JANUARI' => '01', 'JANUARY' => '01',
+        'FEB' => '02', 'FEBRUARI' => '02', 'FEBRUARY' => '02', 'PEB' => '02',
+        'MAR' => '03', 'MARET' => '03', 'MARCH' => '03',
+        'APR' => '04', 'APRIL' => '04',
+        'MEI' => '05', 'MAY' => '05',
+        'JUN' => '06', 'JUNI' => '06', 'JUNE' => '06',
+        'JUL' => '07', 'JULI' => '07', 'JULY' => '07',
+        'AGU' => '08', 'AGUSTUS' => '08', 'AUG' => '08', 'AUGUST' => '08',
+        'SEP' => '09', 'SEPT' => '09', 'SEPTEMBER' => '09',
+        'OKT' => '10', 'OKTOBER' => '10', 'OCT' => '10', 'OCTOBER' => '10',
+        'NOV' => '11', 'NOVEMBER' => '11', 'NOP' => '11',
+        'DES' => '12', 'DESEMBER' => '12', 'DEC' => '12', 'DECEMBER' => '12',
+    ];
+
+    public function resolveOperationDate(Rotation $rotation): string
+    {
+        $title = strtoupper(trim((string) $rotation->title));
+
+        if (preg_match('/\b(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})\b/', $title, $m)) {
+            if (checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                return sprintf('%04d-%02d-%02d', (int) $m[1], (int) $m[2], (int) $m[3]);
+            }
+        }
+
+        if (preg_match('/\b(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})\b/', $title, $m)) {
+            if (checkdate((int) $m[2], (int) $m[1], (int) $m[3])) {
+                return sprintf('%04d-%02d-%02d', (int) $m[3], (int) $m[2], (int) $m[1]);
+            }
+        }
+
+        if (preg_match('/\b(\d{1,2})\s+([A-Z]{3,9})\s+(\d{4})\b/', $title, $m)) {
+            $month = self::MONTH_MAP[$m[2]] ?? null;
+            if ($month !== null && checkdate((int) $month, (int) $m[1], (int) $m[3])) {
+                return sprintf('%04d-%s-%02d', (int) $m[3], $month, (int) $m[1]);
+            }
+        }
+
+        return $rotation->created_at instanceof Carbon
+            ? $rotation->created_at->toDateString()
+            : now()->toDateString();
+    }
+
     /**
-     * Extract and cache all flight legs from a rotation Excel file.
+     * Extract and cache all flight legs and grounded AOG/Maintenance status entries from a rotation Excel file.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -59,32 +106,44 @@ class RotationFlightSearchService
 
         $absPath = Storage::path($filePath);
         $mtime = @filemtime($absPath) ?: 0;
-        $cacheKey = "rotation_legs_v4_{$rotation->id}_{$mtime}";
+        $workDate = $this->resolveOperationDate($rotation);
+        $cacheKey = "rotation_legs_v5_{$rotation->id}_{$mtime}_{$workDate}";
 
-        return Cache::remember($cacheKey, 3600, function () use ($absPath): array {
-            return $this->parseWorkbook($absPath);
+        return Cache::remember($cacheKey, 3600, function () use ($absPath, $workDate): array {
+            return $this->parseWorkbook($absPath, $workDate);
         });
     }
 
     /**
-     * Search flight legs in a rotation by route pair, flight number, station, or registration.
+     * Search flight legs & AOG/Maintenance status rows in a rotation workbook.
      *
      * @return array{
      *     legs: array<int, array<string, mixed>>,
      *     total_legs: int,
+     *     grounded_count: int,
      *     reverse_count: int,
      *     parsed_origin: ?string,
      *     parsed_dest: ?string,
+     *     work_date: string,
+     *     aircraft_timelines: array<int, array<string, mixed>>,
      *     airlines: array<string, int>
      * }
      */
     public function search(Rotation $rotation, string $query, string $airlineFilter = ''): array
     {
+        $workDate = $this->resolveOperationDate($rotation);
         $allLegs = $this->extractLegs($rotation);
         $airlineFilter = strtoupper(trim($airlineFilter));
 
+        $flyingTotal = 0;
+        $groundedTotal = 0;
         $airlines = [];
         foreach ($allLegs as $leg) {
+            if (($leg['entry_type'] ?? 'flight') === 'status') {
+                $groundedTotal++;
+            } else {
+                $flyingTotal++;
+            }
             $code = (string) ($leg['airline_code'] ?? '');
             if ($code !== '') {
                 $airlines[$code] = ($airlines[$code] ?? 0) + 1;
@@ -127,7 +186,7 @@ class RotationFlightSearchService
 
         $reverseCount = 0;
 
-        // Two 3-letter station tokens (e.g. "CGK SUB") => route leg matching
+        // Two 3-letter station tokens (e.g. "CGK SUB") => flying route leg matching
         if (count($remaining) === 2 && preg_match('/^[A-Z]{3}$/', $remaining[0]) && preg_match('/^[A-Z]{3}$/', $remaining[1])) {
             $parsedOrigin = $remaining[0];
             $parsedDest = $remaining[1];
@@ -135,6 +194,9 @@ class RotationFlightSearchService
             $pool = $filterByAirline($allLegs);
             $matched = [];
             foreach ($pool as $leg) {
+                if (($leg['entry_type'] ?? 'flight') !== 'flight') {
+                    continue;
+                }
                 if ($leg['origin'] === $parsedOrigin && $leg['destination'] === $parsedDest) {
                     $matched[] = $leg;
                 } elseif ($leg['origin'] === $parsedDest && $leg['destination'] === $parsedOrigin) {
@@ -144,25 +206,30 @@ class RotationFlightSearchService
 
             return [
                 'legs' => $matched,
-                'total_legs' => count($allLegs),
+                'total_legs' => $flyingTotal,
+                'grounded_count' => $groundedTotal,
                 'reverse_count' => $reverseCount,
                 'parsed_origin' => $parsedOrigin,
                 'parsed_dest' => $parsedDest,
+                'work_date' => $workDate,
+                'aircraft_timelines' => $this->buildAircraftTimelines($matched, $allLegs),
                 'airlines' => $airlines,
             ];
         }
 
-        // General search across flight number, route, stations, registration, sheet, and remarks
         $compactQuery = preg_replace('/[^A-Z0-9]/', '', $rawQuery) ?? '';
         $pool = $filterByAirline($allLegs);
 
         if ($tokens === [] && $effectiveAirline !== '') {
             return [
                 'legs' => $pool,
-                'total_legs' => count($allLegs),
+                'total_legs' => $flyingTotal,
+                'grounded_count' => $groundedTotal,
                 'reverse_count' => 0,
                 'parsed_origin' => null,
                 'parsed_dest' => null,
+                'work_date' => $workDate,
+                'aircraft_timelines' => $this->buildAircraftTimelines($pool, $allLegs),
                 'airlines' => $airlines,
             ];
         }
@@ -170,10 +237,31 @@ class RotationFlightSearchService
         if ($tokens === []) {
             return [
                 'legs' => [],
-                'total_legs' => count($allLegs),
+                'total_legs' => $flyingTotal,
+                'grounded_count' => $groundedTotal,
                 'reverse_count' => 0,
                 'parsed_origin' => null,
                 'parsed_dest' => null,
+                'work_date' => $workDate,
+                'aircraft_timelines' => [],
+                'airlines' => $airlines,
+            ];
+        }
+
+        // Strict status keyword search (e.g. "AOG" returns ONLY grounded AOG rows, "MAINTENANCE" ONLY maintenance rows)
+        $statusQuery = implode(' ', $remaining);
+        $rawRemaining = strtoupper(trim($rawQuery));
+        $statusMatched = $this->matchStrictStatusQuery($pool, $statusQuery, $rawRemaining);
+        if ($statusMatched !== null) {
+            return [
+                'legs' => $statusMatched,
+                'total_legs' => $flyingTotal,
+                'grounded_count' => $groundedTotal,
+                'reverse_count' => 0,
+                'parsed_origin' => null,
+                'parsed_dest' => null,
+                'work_date' => $workDate,
+                'aircraft_timelines' => [],
                 'airlines' => $airlines,
             ];
         }
@@ -186,11 +274,13 @@ class RotationFlightSearchService
                 $leg['destination'] ?? '',
                 $leg['registration'] ?? '',
                 $leg['short_reg'] ?? '',
+                $leg['ground_status'] ?? '',
             ])) ?? '');
 
             $textFields = [
                 $leg['full_flight_no'] ?? '',
                 $leg['flight_note'] ?? '',
+                $leg['ground_status'] ?? '',
                 $leg['airline_code'] ?? '',
                 $leg['airline_name'] ?? '',
                 $leg['origin'] ?? '',
@@ -234,18 +324,143 @@ class RotationFlightSearchService
 
         return [
             'legs' => $matched,
-            'total_legs' => count($allLegs),
+            'total_legs' => $flyingTotal,
+            'grounded_count' => $groundedTotal,
             'reverse_count' => $reverseCount,
             'parsed_origin' => $parsedOrigin,
             'parsed_dest' => $parsedDest,
+            'work_date' => $workDate,
+            'aircraft_timelines' => $this->buildAircraftTimelines($matched, $allLegs),
             'airlines' => $airlines,
         ];
     }
 
     /**
+     * Match explicit grounded status queries cleanly without mixing remarks from flying aircraft.
+     *
+     * @param  array<int, array<string, mixed>>  $pool
+     * @return array<int, array<string, mixed>>|null
+     */
+    private function matchStrictStatusQuery(array $pool, string $statusQuery, string $rawQuery): ?array
+    {
+        $normalized = strtoupper(trim((string) preg_replace('/\s+/', ' ', $statusQuery)));
+        $checkRaw = strtoupper(trim($rawQuery));
+
+        if ($normalized === 'AOG') {
+            return array_values(array_filter(
+                $pool,
+                static fn (array $leg): bool => ($leg['entry_type'] ?? 'flight') === 'status'
+                    && ($leg['ground_status'] ?? '') === 'AOG'
+            ));
+        }
+
+        $maintKeywords = ['MAINT', 'MAINTENANCE', 'MTCE', 'MNTNCE', 'C CHECK', 'CCHECK', 'D CHECK', 'DCHECK', 'HANGAR', 'HGR'];
+        $cleanNormalized = str_replace('-', ' ', $normalized);
+        $cleanRaw = str_replace('-', ' ', $checkRaw);
+
+        if (in_array($cleanNormalized, $maintKeywords, true) || in_array($cleanRaw, ['C CHECK', 'D CHECK'], true)) {
+            $isCCheck = str_contains($cleanNormalized, 'C CHECK') || $cleanNormalized === 'CCHECK' || str_contains($cleanRaw, 'C CHECK');
+            $isDCheck = str_contains($cleanNormalized, 'D CHECK') || $cleanNormalized === 'DCHECK' || str_contains($cleanRaw, 'D CHECK');
+            $isHangar = in_array($cleanNormalized, ['HANGAR', 'HGR'], true);
+
+            return array_values(array_filter($pool, static function (array $leg) use ($isCCheck, $isDCheck, $isHangar): bool {
+                if (($leg['entry_type'] ?? 'flight') !== 'status' || ($leg['ground_status'] ?? '') !== 'MAINTENANCE') {
+                    return false;
+                }
+                $remarks = strtoupper((string) ($leg['remarks'] ?? ''));
+                if ($isCCheck) {
+                    return preg_match('/C-?\s*\d*-?CHECK/i', $remarks) === 1;
+                }
+                if ($isDCheck) {
+                    return preg_match('/D-?\s*\d*-?CHECK/i', $remarks) === 1;
+                }
+                if ($isHangar) {
+                    return str_contains($remarks, 'HANGAR') || str_contains($remarks, 'HGR') || str_contains($remarks, 'HMBTH');
+                }
+
+                return true;
+            }));
+        }
+
+        if ($normalized === 'STBY' || $normalized === 'STANDBY') {
+            return array_values(array_filter(
+                $pool,
+                static fn (array $leg): bool => ($leg['entry_type'] ?? 'flight') === 'status'
+                    && ($leg['ground_status'] ?? '') === 'STBY'
+            ));
+        }
+
+        if ($normalized === 'DEREG') {
+            return array_values(array_filter(
+                $pool,
+                static fn (array $leg): bool => ($leg['entry_type'] ?? 'flight') === 'status'
+                    && ($leg['ground_status'] ?? '') === 'DEREG'
+            ));
+        }
+
+        return null;
+    }
+
+    /**
+     * Assemble per-aircraft full daily route timelines (with flight windows and ground times) for up to 6 aircraft.
+     *
+     * @param  array<int, array<string, mixed>>  $matched
+     * @param  array<int, array<string, mixed>>  $allLegs
      * @return array<int, array<string, mixed>>
      */
-    private function parseWorkbook(string $absPath): array
+    private function buildAircraftTimelines(array $matched, array $allLegs): array
+    {
+        $rowKeys = [];
+        foreach ($matched as $leg) {
+            if (($leg['entry_type'] ?? 'flight') !== 'flight') {
+                continue;
+            }
+            $rk = (string) ($leg['row_key'] ?? '');
+            if ($rk !== '' && ! isset($rowKeys[$rk])) {
+                $rowKeys[$rk] = true;
+                if (count($rowKeys) >= 6) {
+                    break;
+                }
+            }
+        }
+
+        if ($rowKeys === []) {
+            return [];
+        }
+
+        $grouped = [];
+        foreach ($allLegs as $leg) {
+            if (($leg['entry_type'] ?? 'flight') !== 'flight') {
+                continue;
+            }
+            $rk = (string) ($leg['row_key'] ?? '');
+            if (isset($rowKeys[$rk])) {
+                $grouped[$rk][] = $leg;
+            }
+        }
+
+        $timelines = [];
+        foreach ($grouped as $rk => $rowLegs) {
+            $first = $rowLegs[0];
+            $timelines[] = [
+                'row_key' => $rk,
+                'registration' => (string) ($first['registration'] ?? ''),
+                'short_reg' => (string) ($first['short_reg'] ?? ''),
+                'airline_code' => (string) ($first['airline_code'] ?? ''),
+                'airline_name' => (string) ($first['airline_name'] ?? ''),
+                'sheet_name' => (string) ($first['sheet_name'] ?? ''),
+                'rotation_chain' => (string) ($first['rotation_chain'] ?? ''),
+                'legs' => array_values($rowLegs),
+            ];
+        }
+
+        return $timelines;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function parseWorkbook(string $absPath, string $workDate): array
     {
         $reader = IOFactory::createReaderForFile($absPath);
         $reader->setReadDataOnly(false);
@@ -288,6 +503,9 @@ class RotationFlightSearchService
 
                     $row = $rows[$r] ?? [];
                     $regInfo = $this->detectRegistrationCell($row);
+                    if ($regInfo === null && $r >= 1) {
+                        $regInfo = $this->detectMergedRegistrationFromPrevRow($rows[$r - 1] ?? [], $row);
+                    }
                     if ($regInfo === null) {
                         continue;
                     }
@@ -316,9 +534,84 @@ class RotationFlightSearchService
                             }
                         }
 
-                        if (strlen($val) > 3 || str_contains($val, ' ') || in_array($upperVal, ['MAINT', 'C-CHECK', 'MAINTENANCE'], true)) {
+                        if (strlen($val) > 3 || str_contains($val, ' ') || in_array($upperVal, ['AOG', 'MAINT', 'MTCE', 'C-CHECK', 'MAINTENANCE', 'STBY', 'STANDBY', 'DEREG'], true)) {
                             $remarkParts[] = $val;
                         }
+                    }
+
+                    // Handle single-station grounded aircraft rows (AOG / MAINTENANCE / C-CHECK / STBY / DEREG)
+                    if (count($stationsByCol) === 1) {
+                        $baseStation = reset($stationsByCol);
+                        $statusDetailParts = [];
+                        foreach ($row as $ci => $cv) {
+                            if ($ci <= $regCol + 3) {
+                                continue;
+                            }
+                            $txt = trim((string) $cv);
+                            if ($txt !== '') {
+                                $statusDetailParts[] = $txt;
+                            }
+                        }
+                        $statusText = implode(' | ', array_unique($statusDetailParts));
+                        $groundStatus = $this->classifyGroundedStatus($statusText);
+
+                        if ($groundStatus !== null) {
+                            [$airlineCode, , , $resolvedReg] = $this->resolveAirlineAndFlight(
+                                '000',
+                                $shortReg,
+                                $fullRegInput,
+                                $sheetAirline,
+                                $aircraftMap
+                            );
+                            $statusKey = "{$resolvedReg}|STATUS|{$groundStatus}|{$baseStation}";
+                            if (! isset($seenLegIndex[$statusKey])) {
+                                $seenLegIndex[$statusKey] = count($legs);
+                                $legs[] = [
+                                    'entry_type' => 'status',
+                                    'ground_status' => $groundStatus,
+                                    'airline_code' => $airlineCode,
+                                    'airline_name' => self::AIRLINE_NAMES[$airlineCode] ?? $airlineCode,
+                                    'flight_no' => '',
+                                    'full_flight_no' => $groundStatus,
+                                    'flight_note' => null,
+                                    'origin' => $baseStation,
+                                    'destination' => '',
+                                    'route' => "{$baseStation} · {$groundStatus}",
+                                    'etd' => null,
+                                    'original_etd' => null,
+                                    'eta' => null,
+                                    'original_eta' => null,
+                                    'origin_tz' => StationTimezone::label($baseStation),
+                                    'dest_tz' => null,
+                                    'dep_ts' => null,
+                                    'arr_ts' => null,
+                                    'flight_duration_minutes' => null,
+                                    'flight_duration_label' => null,
+                                    'next_ground_station' => null,
+                                    'next_ground_minutes' => null,
+                                    'next_ground_label' => null,
+                                    'next_ground_start_ts' => null,
+                                    'next_ground_end_ts' => null,
+                                    'next_flight_no' => null,
+                                    'next_etd' => null,
+                                    'prev_ground_station' => null,
+                                    'prev_ground_minutes' => null,
+                                    'prev_ground_label' => null,
+                                    'prev_ground_start_ts' => null,
+                                    'prev_ground_end_ts' => null,
+                                    'prev_flight_no' => null,
+                                    'prev_eta' => null,
+                                    'registration' => $resolvedReg,
+                                    'short_reg' => $shortReg,
+                                    'sheet_name' => $sheetTitle,
+                                    'row_key' => $sheetTitle.'#'.$r,
+                                    'rotation_chain' => "{$baseStation} · {$groundStatus}",
+                                    'remarks' => $statusText,
+                                ];
+                            }
+                        }
+
+                        continue;
                     }
 
                     if (count($stationsByCol) < 2) {
@@ -343,6 +636,9 @@ class RotationFlightSearchService
                         : [];
 
                     $stationCols = array_keys($stationsByCol);
+                    $rowLegs = [];
+                    $cursorUtcTs = null;
+
                     foreach ($stationCols as $colA) {
                         $colB = $colA + 3;
                         if (! isset($stationsByCol[$colB])) {
@@ -381,19 +677,9 @@ class RotationFlightSearchService
                         $etd = $etdResolved['effective'];
                         $eta = $etaResolved['effective'];
 
-                        $crossSheetKey = "{$resolvedReg}|{$fullFlightNo}|{$origin}|{$destination}";
-                        if (isset($seenLegIndex[$crossSheetKey])) {
-                            $existingIdx = $seenLegIndex[$crossSheetKey];
-                            if ($legs[$existingIdx]['sheet_name'] !== $sheetTitle) {
-                                if ($legs[$existingIdx]['etd'] === null && $legs[$existingIdx]['eta'] === null && ($etd !== null || $eta !== null)) {
-                                    $legs[$existingIdx]['etd'] = $etd;
-                                    $legs[$existingIdx]['eta'] = $eta;
-                                    $legs[$existingIdx]['original_etd'] = $etdResolved['original'];
-                                    $legs[$existingIdx]['original_eta'] = $etaResolved['original'];
-                                }
-
-                                continue;
-                            }
+                        $window = StationTimezone::computeFlightWindow($workDate, $etd, $origin, $eta, $destination, $cursorUtcTs);
+                        if ($window !== null) {
+                            $cursorUtcTs = $window['arr_ts'];
                         }
 
                         $legRemarks = $remarks;
@@ -401,8 +687,9 @@ class RotationFlightSearchService
                             $legRemarks = $legRemarks !== '' ? "{$flightNote} | {$legRemarks}" : $flightNote;
                         }
 
-                        $seenLegIndex[$crossSheetKey] = count($legs);
-                        $legs[] = [
+                        $rowLegs[] = [
+                            'entry_type' => 'flight',
+                            'ground_status' => null,
                             'airline_code' => $airlineCode,
                             'airline_name' => self::AIRLINE_NAMES[$airlineCode] ?? $airlineCode,
                             'flight_no' => $normalizedFlightNo,
@@ -415,6 +702,28 @@ class RotationFlightSearchService
                             'original_etd' => $etdResolved['original'],
                             'eta' => $eta,
                             'original_eta' => $etaResolved['original'],
+                            'origin_tz' => $window['origin_tz'] ?? StationTimezone::label($origin),
+                            'dest_tz' => $window['dest_tz'] ?? StationTimezone::label($destination),
+                            'dep_ts' => $window['dep_ts'] ?? null,
+                            'arr_ts' => $window['arr_ts'] ?? null,
+                            'flight_duration_minutes' => $window['duration_minutes'] ?? null,
+                            'flight_duration_label' => isset($window['duration_minutes'])
+                                ? StationTimezone::formatDuration($window['duration_minutes'])
+                                : null,
+                            'next_ground_station' => null,
+                            'next_ground_minutes' => null,
+                            'next_ground_label' => null,
+                            'next_ground_start_ts' => null,
+                            'next_ground_end_ts' => null,
+                            'next_flight_no' => null,
+                            'next_etd' => null,
+                            'prev_ground_station' => null,
+                            'prev_ground_minutes' => null,
+                            'prev_ground_label' => null,
+                            'prev_ground_start_ts' => null,
+                            'prev_ground_end_ts' => null,
+                            'prev_flight_no' => null,
+                            'prev_eta' => null,
                             'registration' => $resolvedReg,
                             'short_reg' => $shortReg,
                             'sheet_name' => $sheetTitle,
@@ -423,6 +732,70 @@ class RotationFlightSearchService
                             'remarks' => $legRemarks,
                         ];
                     }
+
+                    // Link consecutive turnaround ground times across legs on this aircraft row
+                    $rowLegCount = count($rowLegs);
+                    for ($i = 0; $i < $rowLegCount - 1; $i++) {
+                        $curr = &$rowLegs[$i];
+                        $next = &$rowLegs[$i + 1];
+                        if ($curr['destination'] !== $next['origin']) {
+                            continue;
+                        }
+
+                        $gtMinutes = null;
+                        $gtStart = $curr['arr_ts'];
+                        $gtEnd = $next['dep_ts'];
+                        if ($gtStart !== null && $gtEnd !== null && $gtEnd >= $gtStart) {
+                            $gtMinutes = (int) round(($gtEnd - $gtStart) / 60);
+                        } else {
+                            $gtMinutes = LgtIndex::groundMinutes($curr['eta'], $next['etd']);
+                        }
+
+                        if ($gtMinutes !== null && $gtMinutes >= 0) {
+                            $gtLabel = StationTimezone::formatDuration($gtMinutes);
+
+                            $curr['next_ground_station'] = $next['origin'];
+                            $curr['next_ground_minutes'] = $gtMinutes;
+                            $curr['next_ground_label'] = $gtLabel;
+                            $curr['next_ground_start_ts'] = $gtStart;
+                            $curr['next_ground_end_ts'] = $gtEnd;
+                            $curr['next_flight_no'] = $next['full_flight_no'];
+                            $curr['next_etd'] = $next['etd'];
+
+                            $next['prev_ground_station'] = $curr['destination'];
+                            $next['prev_ground_minutes'] = $gtMinutes;
+                            $next['prev_ground_label'] = $gtLabel;
+                            $next['prev_ground_start_ts'] = $gtStart;
+                            $next['prev_ground_end_ts'] = $gtEnd;
+                            $next['prev_flight_no'] = $curr['full_flight_no'];
+                            $next['prev_eta'] = $curr['eta'];
+                        }
+                    }
+                    unset($curr, $next);
+
+                    foreach ($rowLegs as $rowLeg) {
+                        $crossSheetKey = "{$rowLeg['registration']}|{$rowLeg['full_flight_no']}|{$rowLeg['origin']}|{$rowLeg['destination']}";
+                        if (isset($seenLegIndex[$crossSheetKey])) {
+                            $existingIdx = $seenLegIndex[$crossSheetKey];
+                            if ($legs[$existingIdx]['sheet_name'] !== $sheetTitle) {
+                                if ($legs[$existingIdx]['etd'] === null && $legs[$existingIdx]['eta'] === null && ($rowLeg['etd'] !== null || $rowLeg['eta'] !== null)) {
+                                    $legs[$existingIdx]['etd'] = $rowLeg['etd'];
+                                    $legs[$existingIdx]['eta'] = $rowLeg['eta'];
+                                    $legs[$existingIdx]['original_etd'] = $rowLeg['original_etd'];
+                                    $legs[$existingIdx]['original_eta'] = $rowLeg['original_eta'];
+                                    $legs[$existingIdx]['dep_ts'] = $rowLeg['dep_ts'];
+                                    $legs[$existingIdx]['arr_ts'] = $rowLeg['arr_ts'];
+                                    $legs[$existingIdx]['flight_duration_minutes'] = $rowLeg['flight_duration_minutes'];
+                                    $legs[$existingIdx]['flight_duration_label'] = $rowLeg['flight_duration_label'];
+                                }
+
+                                continue;
+                            }
+                        }
+
+                        $seenLegIndex[$crossSheetKey] = count($legs);
+                        $legs[] = $rowLeg;
+                    }
                 }
             }
         } finally {
@@ -430,6 +803,75 @@ class RotationFlightSearchService
         }
 
         return $legs;
+    }
+
+    /**
+     * Classify a grounded single-station row as AOG, MAINTENANCE, STBY, or DEREG.
+     */
+    private function classifyGroundedStatus(string $text): ?string
+    {
+        if (trim($text) === '') {
+            return null;
+        }
+
+        if (preg_match('/\bAOG\b/i', $text) === 1) {
+            return 'AOG';
+        }
+
+        if (preg_match('/\b(MAINT|MAINTENANCE|MTCE|MNTNCE|C-?\s*\d*-?CHECK|D-?CHECK|A-?CHECK|B-?CHECK|PHASE\s*\d+|RPLC\s*ENG|ENGINE\s*CHANGE|LDG\s*REPLACEMENT|HANGAR|HGR)\b/i', $text) === 1) {
+            return 'MAINTENANCE';
+        }
+
+        if (preg_match('/\b(STBY|STANDBY)\b/i', $text) === 1) {
+            return 'STBY';
+        }
+
+        if (preg_match('/\bDEREG\b/i', $text) === 1) {
+            return 'DEREG';
+        }
+
+        return null;
+    }
+
+    /**
+     * Detect merged-up registration in the row above when the station row's left cell is empty (e.g. A330 / B737-900 ER).
+     *
+     * @param  array<int, mixed>  $prevRow
+     * @param  array<int, mixed>  $row
+     * @return array{0: int, 1: string, 2: ?string}|null
+     */
+    private function detectMergedRegistrationFromPrevRow(array $prevRow, array $row): ?array
+    {
+        if (trim((string) ($row[0] ?? '')) !== '') {
+            return null;
+        }
+
+        if ($this->detectRegistrationCell($prevRow) !== null) {
+            return null;
+        }
+
+        for ($c = 0; $c <= 2; $c++) {
+            $raw = strtoupper(trim((string) preg_replace('/\s+/', ' ', (string) ($prevRow[$c] ?? ''))));
+            if ($raw === '' || in_array($raw, self::NON_REG_TOKENS, true)) {
+                continue;
+            }
+
+            if (preg_match('/^(?:(PK|9M|HS)[-\s]?)?([A-Z]{3})(?:\*+|\s*[\/\(].*)?$/', $raw, $m)) {
+                $short = $m[2];
+                if (in_array($short, self::NON_REG_TOKENS, true)) {
+                    continue;
+                }
+                if ($this->extractStationCode((string) ($row[$c + 3] ?? '')) === null) {
+                    continue;
+                }
+
+                $full = $m[1] !== '' ? "{$m[1]}-{$short}" : null;
+
+                return [$c, $short, $full];
+            }
+        }
+
+        return null;
     }
 
     /**

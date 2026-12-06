@@ -21,6 +21,8 @@ class Track extends Component
 
     public string $qrSvg = '';
 
+    public string $qrDataUri = '';
+
     public string $verificationStatus = 'not_found'; // verified | registered_legacy | tampered | not_found
 
     public ?string $scannedSig = null;
@@ -69,6 +71,7 @@ class Track extends Component
         if (! $this->canViewFull) {
             $this->asset = null;
             $this->qrSvg = '';
+            $this->qrDataUri = '';
             $this->publicAssetSummary = null;
 
             $found = Asset::query()
@@ -137,6 +140,7 @@ class Track extends Component
         if (! $this->asset) {
             $this->verificationStatus = 'not_found';
             $this->qrSvg = '';
+            $this->qrDataUri = '';
 
             return;
         }
@@ -151,6 +155,7 @@ class Track extends Component
 
         $trackUrl = QrCodeService::assetTrackUrl($this->asset);
         $this->qrSvg = QrCodeService::svg($trackUrl, 200, 4);
+        $this->qrDataUri = QrCodeService::pngDataUri($trackUrl, 240, 4);
     }
 
     public function openMaintenanceModal(): void

@@ -101,24 +101,81 @@ class QrCodeService
         $count = count($matrix);
         $totalSize = $count + ($margin * 2);
 
-        $rects = [];
+        // Merge consecutive dark modules horizontally to avoid subpixel seams on scaled SVG rasterization
+        $paths = [];
         for ($r = 0; $r < $count; $r++) {
-            for ($c = 0; $c < $count; $c++) {
-                if ($matrix[$r][$c]) {
-                    $x = $c + $margin;
-                    $y = $r + $margin;
-                    $rects[] = "M{$x},{$y}h1v1h-1z";
+            $y = $r + $margin;
+            $c = 0;
+            while ($c < $count) {
+                if (! $matrix[$r][$c]) {
+                    $c++;
+
+                    continue;
                 }
+                $startX = $c + $margin;
+                $runLen = 1;
+                while ($c + $runLen < $count && $matrix[$r][$c + $runLen]) {
+                    $runLen++;
+                }
+                $paths[] = "M{$startX},{$y}h{$runLen}v1h-{$runLen}z";
+                $c += $runLen;
             }
         }
-        $pathData = implode('', $rects);
+        $pathData = implode('', $paths);
 
         return <<<SVG
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {$totalSize} {$totalSize}" width="{$size}" height="{$size}" shape-rendering="crispEdges">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {$totalSize} {$totalSize}" width="{$size}" height="{$size}" shape-rendering="geometricPrecision" style="display:block;max-width:100%;height:auto;aspect-ratio:1/1;">
     <rect width="100%" height="100%" fill="#ffffff"/>
     <path fill="#000000" d="{$pathData}"/>
 </svg>
 SVG;
+    }
+
+    /**
+     * Generate crisp integer-scaled PNG data URI for universal camera / Google Lens scanning.
+     */
+    public static function pngDataUri(string $data, int $size = 240, int $margin = 4): string
+    {
+        if (! function_exists('imagecreatetruecolor')) {
+            return self::dataUri($data, $size);
+        }
+
+        $margin = max(4, $margin);
+        $matrix = self::encodeToMatrix($data);
+        $count = count($matrix);
+        $totalSize = $count + ($margin * 2);
+        $scale = max(6, (int) ceil($size / max(1, $totalSize)));
+        $imgSize = $totalSize * $scale;
+
+        $img = imagecreatetruecolor($imgSize, $imgSize);
+        if ($img === false) {
+            return self::dataUri($data, $size);
+        }
+
+        $white = imagecolorallocate($img, 255, 255, 255);
+        $black = imagecolorallocate($img, 0, 0, 0);
+        imagefilledrectangle($img, 0, 0, $imgSize - 1, $imgSize - 1, $white);
+
+        for ($r = 0; $r < $count; $r++) {
+            for ($c = 0; $c < $count; $c++) {
+                if ($matrix[$r][$c]) {
+                    $x1 = ($c + $margin) * $scale;
+                    $y1 = ($r + $margin) * $scale;
+                    imagefilledrectangle($img, $x1, $y1, $x1 + $scale - 1, $y1 + $scale - 1, $black);
+                }
+            }
+        }
+
+        ob_start();
+        imagepng($img);
+        $png = ob_get_clean();
+        imagedestroy($img);
+
+        if (! is_string($png) || $png === '') {
+            return self::dataUri($data, $size);
+        }
+
+        return 'data:image/png;base64,'.base64_encode($png);
     }
 
     /**

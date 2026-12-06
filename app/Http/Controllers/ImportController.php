@@ -6,6 +6,7 @@ use App\Models\Rotation;
 use App\Notifications\SystemNotification;
 use App\Services\Auth\RbacTierService;
 use App\Services\ExcelHtmlRenderer;
+use App\Services\Rotation\RotationLgtSyncService;
 use App\Services\RotationPdfConverter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -74,16 +75,29 @@ class ImportController extends Controller
                 }
             }
 
-            Rotation::create([
+            $rotation = Rotation::create([
                 'title' => pathinfo($filename, PATHINFO_FILENAME),
                 'file_path' => $path,
                 'html_path' => $htmlPath,
                 'pdf_path' => $pdfPath,
             ]);
 
+            $lgtCreated = 0;
+            if ($ext !== 'pdf') {
+                try {
+                    $lgtSync = app(RotationLgtSyncService::class)->syncFromRotation($rotation, $request->user()?->id);
+                    $lgtCreated = $lgtSync['created'];
+                } catch (\Throwable $e) {
+                    Log::warning('Auto-sync LGT Batik Air dari rotasi gagal: '.$e->getMessage());
+                }
+            }
+
             $msg = $pdfPath
                 ? 'File Rotasi berhasil diunggah, dirender identik Excel, dan dikonversi ke PDF.'
                 : 'File Rotasi berhasil diunggah dan dirender identik Excel.';
+            if ($lgtCreated > 0) {
+                $msg .= " {$lgtCreated} jadwal LGT Batik Air tersinkron otomatis.";
+            }
             auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => $msg]));
 
             return back()->with('message', $msg);

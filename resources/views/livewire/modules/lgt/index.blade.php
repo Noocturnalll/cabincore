@@ -48,6 +48,12 @@
                 <option value="">All status</option>
                 @foreach($statuses as $s)<option value="{{ $s }}">{{ $s }}</option>@endforeach
             </select>
+            @if($canManage || $canPlan)
+                <button type="button" wire:click="syncFromRotation" wire:loading.attr="disabled" wire:target="syncFromRotation" class="mod-btn-outline" style="padding:.4rem .8rem;font-size:.8rem;color:var(--cbm-blue);border-color:rgba(59,130,246,.35);" title="Tarik jadwal LGT Batik Air minimal 1 jam 30 menit dari Aircraft Rotation">
+                    <span wire:loading.remove wire:target="syncFromRotation">Tarik LGT Batik Air</span>
+                    <span wire:loading wire:target="syncFromRotation">Menarik...</span>
+                </button>
+            @endif
             <button type="button" wire:click="exportExcel" class="kd-act-btn" style="background:#107c41;color:#fff;border-color:#107c41;padding:.4rem .8rem;border-radius:6px;font-size:.8rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;" title="Unduh data LGT dengan rekapitulasi sheet Pivot Excel">
                 Ekspor Excel (Pivot)
             </button>
@@ -113,12 +119,24 @@
         <div class="lg-grid">
             <div class="cbm-form-group"><label class="cbm-form-label" for="lg-date">Tanggal *</label><input id="lg-date" type="date" wire:model="form_date" class="cbm-form-input">@error('form_date')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
             <div class="cbm-form-group"><label class="cbm-form-label" for="lg-sta">Station *</label><input id="lg-sta" type="text" wire:model="form_station" class="cbm-form-input" maxlength="10" style="text-transform:uppercase;" list="lg-stations" @disabled($ownStation)><datalist id="lg-stations">@foreach($stations as $s)<option value="{{ $s }}"></option>@endforeach</datalist>@error('form_station')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
-            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-reg">A/C Reg *</label><input id="lg-reg" type="text" wire:model="aircraft_registration" class="cbm-form-input" maxlength="20" style="text-transform:uppercase;" list="lg-aircraft" autocomplete="off">@error('aircraft_registration')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
+            <div class="cbm-form-group"><label class="cbm-form-label" for="lg-reg">A/C Reg *</label><input id="lg-reg" type="text" wire:model.live.debounce.300ms="aircraft_registration" class="cbm-form-input" maxlength="20" style="text-transform:uppercase;" list="lg-aircraft" autocomplete="off">@error('aircraft_registration')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
             <div class="cbm-form-group"><label class="cbm-form-label" for="lg-in">Jam STA (tiba)</label><input id="lg-in" type="time" wire:model.live="sta_time" class="cbm-form-input">@error('sta_time')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
             <div class="cbm-form-group"><label class="cbm-form-label" for="lg-out">Jam STD (berangkat)</label><input id="lg-out" type="time" wire:model.live="std_time" class="cbm-form-input">@error('std_time')<span class="mod-field-error">{{ $message }}</span>@enderror</div>
             
             @php
                 $modalGt = \App\Livewire\Modules\Lgt\Index::groundMinutes($sta_time, $std_time);
+                $modalAocName = $aircraft_registration !== ''
+                    ? (app(\App\Services\Audit\AocResolver::class)->resolve($aircraft_registration)?->name ?? '')
+                    : '';
+                $isBatikModal = str_contains(strtolower((string) $modalAocName), 'batik');
+                $gtThresholdLabel = 'Ground Time Standby';
+                if ($modalGt !== null) {
+                    if ($isBatikModal && $modalGt >= 90) {
+                        $gtThresholdLabel = 'Long Ground Time Batik Air · >= 1j 30m';
+                    } elseif (! $isBatikModal && $modalGt >= 240) {
+                        $gtThresholdLabel = 'Long Ground Time · >= 4 Jam';
+                    }
+                }
             @endphp
             <div style="grid-column: 1 / -1; background: rgba(59,130,246,0.08); border: 1px dashed rgba(59,130,246,0.3); border-radius: .6rem; padding: .65rem .95rem; display: flex; align-items: center; justify-content: space-between;">
                 <div>
@@ -128,7 +146,7 @@
                     </div>
                 </div>
                 <div style="font-size: .75rem; color: var(--cbm-text-muted); text-align: right;">
-                    {{ $modalGt !== null && $modalGt >= 240 ? 'Long Ground Time (≥ 4 Jam)' : 'Ground Time Standby' }}
+                    {{ $gtThresholdLabel }}
                 </div>
             </div>
         </div>

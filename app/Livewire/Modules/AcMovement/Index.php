@@ -10,6 +10,7 @@ use App\Models\SyncSetting;
 use App\Models\TerminalMovement;
 use App\Notifications\SystemNotification;
 use App\Services\AcMovementSyncService;
+use App\Services\Auth\RbacTierService;
 use Carbon\Carbon;
 use Livewire\Component;
 
@@ -67,6 +68,27 @@ class Index extends Component
         $result = $syncService->pullSync($spreadsheetId);
 
         $this->notifyUser($result['success'] ? 'success' : 'error', $result['message']);
+    }
+
+    public function refreshData(AcMovementSyncService $syncService): void
+    {
+        $this->stretcherRegMap = [];
+        $this->stretcherFltMap = [];
+
+        $setting = SyncSetting::for(SyncSetting::AcMovement);
+        $user = auth()->user();
+
+        if ($setting->spreadsheet_id !== null && $setting->spreadsheet_id !== '' && ! RbacTierService::isViewOnly($user)) {
+            $result = $syncService->pullSync($setting->spreadsheet_id);
+            $cleanMessage = str_replace(['(', ')'], ['· ', ''], $result['message']);
+            $cleanMessage = trim((string) preg_replace('/\s+/', ' ', $cleanMessage));
+
+            $this->notifyUser($result['success'] ? 'success' : 'error', $cleanMessage);
+
+            return;
+        }
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Data AC Movement berhasil dimuat ulang.']);
     }
 
     protected function notifyUser(string $type, string $message): void

@@ -4046,6 +4046,26 @@
             font-size: .78rem !important;
             padding: .35rem .75rem !important;
         }
+        .mcard-quick-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .45rem;
+            padding: .55rem .95rem;
+            border-top: 1px solid var(--cbm-divider);
+            background: rgba(255, 255, 255, .015);
+        }
+        .cbm-light .mcard-quick-actions {
+            background: #FAFBFE;
+        }
+        .mcard-quick-actions > button,
+        .mcard-quick-actions > a {
+            flex: 1 1 auto;
+            min-height: 2.25rem;
+            justify-content: center;
+            text-align: center;
+            font-size: .78rem !important;
+            padding: .35rem .75rem !important;
+        }
         .mcard-empty {
             grid-column: 1 / -1;
             text-align: center;

@@ -534,7 +534,16 @@ class Index extends Component
 
     public function showDetail(int $id): void
     {
-        $this->detailAssetId = $id;
+        $asset = $this->scoped()->find($id);
+        if (! $asset) {
+            return;
+        }
+
+        $this->isStickerModalOpen = false;
+        $this->isRequestDetailOpen = false;
+        $this->isBastModalOpen = false;
+        $this->isScannerOpen = false;
+        $this->detailAssetId = $asset->id;
         $this->detailScanStatus = '';
         $this->isDetailOpen = true;
     }
@@ -1010,7 +1019,16 @@ class Index extends Component
 
     public function showRequestDetail(int $id): void
     {
-        $this->detailRequestId = $id;
+        $req = AssetRequest::find($id);
+        if (! $req) {
+            return;
+        }
+
+        $this->isDetailOpen = false;
+        $this->isStickerModalOpen = false;
+        $this->isBastModalOpen = false;
+        $this->isScannerOpen = false;
+        $this->detailRequestId = $req->id;
         $this->isRequestDetailOpen = true;
     }
 
@@ -1379,9 +1397,13 @@ class Index extends Component
 
         // Detail asset
         $detailAsset = $this->detailAssetId ? Asset::with(['assignments.employee', 'maintenanceLogs.reporter'])->find($this->detailAssetId) : null;
-        $detailQrSvg = $detailAsset ? QrCodeService::svg(QrCodeService::assetTrackUrl($detailAsset), 180, 4) : '';
+        $detailTrackUrl = $detailAsset ? QrCodeService::assetTrackUrl($detailAsset) : '';
+        $detailQrSvg = $detailAsset ? QrCodeService::svg($detailTrackUrl, 180, 4) : '';
+        $detailQrDataUri = $detailAsset ? QrCodeService::pngDataUri($detailTrackUrl, 240, 4) : '';
         $stickerAsset = $this->stickerAssetId ? Asset::find($this->stickerAssetId) : null;
-        $stickerQrSvg = $stickerAsset ? QrCodeService::svg(QrCodeService::assetTrackUrl($stickerAsset), 132, 4) : '';
+        $stickerTrackUrl = $stickerAsset ? QrCodeService::assetTrackUrl($stickerAsset) : '';
+        $stickerQrSvg = $stickerAsset ? QrCodeService::svg($stickerTrackUrl, 164, 4) : '';
+        $stickerQrDataUri = $stickerAsset ? QrCodeService::pngDataUri($stickerTrackUrl, 240, 4) : '';
         $bastAssignment = $this->bastAssignmentId ? AssetAssignment::with(['asset', 'employee'])->find($this->bastAssignmentId) : null;
         $detailRequest = $this->detailRequestId ? AssetRequest::find($this->detailRequestId) : null;
 
@@ -1427,9 +1449,13 @@ class Index extends Component
             'totalActiveLoans' => $totalActiveLoans,
             'totalMaintenanceLogs' => $totalMaintenanceLogs,
             'detailAsset' => $detailAsset,
+            'detailTrackUrl' => $detailTrackUrl,
             'detailQrSvg' => $detailQrSvg,
+            'detailQrDataUri' => $detailQrDataUri,
             'stickerAsset' => $stickerAsset,
+            'stickerTrackUrl' => $stickerTrackUrl,
             'stickerQrSvg' => $stickerQrSvg,
+            'stickerQrDataUri' => $stickerQrDataUri,
             'bastAssignment' => $bastAssignment,
             'detailRequest' => $detailRequest,
             'employees' => $employees,

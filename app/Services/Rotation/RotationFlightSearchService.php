@@ -57,7 +57,7 @@ class RotationFlightSearchService
 
         $absPath = Storage::path($filePath);
         $mtime = @filemtime($absPath) ?: 0;
-        $cacheKey = "rotation_legs_v2_{$rotation->id}_{$mtime}";
+        $cacheKey = "rotation_legs_v3_{$rotation->id}_{$mtime}";
 
         return Cache::remember($cacheKey, 3600, function () use ($absPath): array {
             return $this->parseWorkbook($absPath);
@@ -336,6 +336,7 @@ class RotationFlightSearchService
                             'registration' => $resolvedReg,
                             'short_reg' => $shortReg,
                             'sheet_name' => $sheetTitle,
+                            'row_key' => $sheetTitle.'#'.$r,
                             'rotation_chain' => $chain,
                             'remarks' => $legRemarks,
                         ];

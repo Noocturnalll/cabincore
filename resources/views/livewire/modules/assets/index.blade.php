@@ -252,8 +252,16 @@
         .as-doc-logo { width: 3rem; height: 3rem; object-fit: contain; flex-shrink: 0; }
         .as-qr-card {
             background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: .65rem;
-            padding: .45rem; display: inline-flex; flex-direction: column; align-items: center;
+            padding: .5rem; display: inline-flex; flex-direction: column; align-items: center;
             flex-shrink: 0;
+        }
+        .as-qr-img {
+            display: block; width: 184px; height: 184px;
+            aspect-ratio: 1 / 1; object-fit: contain;
+            image-rendering: pixelated; background: #ffffff; flex-shrink: 0;
+        }
+        .as-qr-img-sticker {
+            width: 164px; height: 164px;
         }
         .as-qr-brand {
             display: inline-flex; align-items: center; justify-content: center; gap: .28rem;
@@ -295,6 +303,8 @@
             .as-doc-header { flex-direction: column; gap: .75rem; }
             .as-doc-no { text-align: left; }
             .as-doc-signatures { grid-template-columns: 1fr; gap: 1.25rem; }
+            .as-detail-card-hero > div { flex-wrap: wrap; }
+            .as-sticker-row { flex-direction: column; align-items: flex-start !important; }
         }
 
         /* =========================================================================
@@ -764,6 +774,11 @@
                                 </div>
                             </x-slot:summary>
 
+                            <x-slot:quickActions>
+                                <button type="button" wire:click="showDetail({{ $a->id }})" class="mod-action-btn">Detail</button>
+                                <button type="button" wire:click="openSticker({{ $a->id }})" class="mod-action-btn">QR Stiker</button>
+                            </x-slot:quickActions>
+
                             <dl class="mcard-dl">
                                 <div class="mcard-kv">
                                     <dt class="mcard-k">Kode</dt>
@@ -805,17 +820,17 @@
                                 </div>
                             </dl>
 
-                            <x-slot:actions>
-                                <button type="button" wire:click="showDetail({{ $a->id }})" class="mod-action-btn">Detail</button>
-                                <button type="button" wire:click="openSticker({{ $a->id }})" class="mod-action-btn">QR Stiker</button>
-                                @if($canAssign)
-                                    <button type="button" wire:click="openLend({{ $a->id }})" class="mod-action-btn">Serah Terima</button>
-                                @endif
-                                @if($canManage)
-                                    <button type="button" wire:click="edit({{ $a->id }})" class="mod-action-btn">Edit</button>
-                                    <button type="button" wire:click="delete({{ $a->id }})" wire:confirm="Hapus aset '{{ $a->name }}' kode {{ $a->code }} dari inventaris?" class="mod-action-btn as-icon-btn-danger">Hapus</button>
-                                @endif
-                            </x-slot:actions>
+                            @if($canAssign || $canManage)
+                                <x-slot:actions>
+                                    @if($canAssign)
+                                        <button type="button" wire:click="openLend({{ $a->id }})" class="mod-action-btn">Serah Terima</button>
+                                    @endif
+                                    @if($canManage)
+                                        <button type="button" wire:click="edit({{ $a->id }})" class="mod-action-btn">Edit</button>
+                                        <button type="button" wire:click="delete({{ $a->id }})" wire:confirm="Hapus aset '{{ $a->name }}' kode {{ $a->code }} dari inventaris?" class="mod-action-btn as-icon-btn-danger">Hapus</button>
+                                    @endif
+                                </x-slot:actions>
+                            @endif
                         </x-mobile.card>
                     @endforeach
                 @endif
@@ -1218,6 +1233,10 @@
                                 </div>
                             </x-slot:summary>
 
+                            <x-slot:quickActions>
+                                <button type="button" wire:click="showRequestDetail({{ $r->id }})" class="mod-action-btn">Detail</button>
+                            </x-slot:quickActions>
+
                             <dl class="mcard-dl">
                                 <div class="mcard-kv">
                                     <dt class="mcard-k">Pemohon</dt>
@@ -1239,9 +1258,8 @@
                                 </div>
                             </dl>
 
-                            <x-slot:actions>
-                                <button type="button" wire:click="showRequestDetail({{ $r->id }})" class="mod-action-btn">Detail</button>
-                                @if($canManage)
+                            @if($canManage)
+                                <x-slot:actions>
                                     @if(! $r->converted_asset_id)
                                         <button type="button" wire:click="convertToActiveAsset({{ $r->id }})" wire:confirm="Masukkan barang ini ke Database Inventaris Aset?" class="mod-action-btn">+ Jadi Aset</button>
                                     @else
@@ -1249,8 +1267,8 @@
                                     @endif
                                     <button type="button" wire:click="editRequest({{ $r->id }})" class="mod-action-btn">Edit</button>
                                     <button type="button" wire:click="deleteRequest({{ $r->id }})" wire:confirm="Hapus pengajuan '{{ $r->request_no }}'?" class="mod-action-btn as-icon-btn-danger">Hapus</button>
-                                @endif
-                            </x-slot:actions>
+                                </x-slot:actions>
+                            @endif
                         </x-mobile.card>
                     @endforeach
                 @endif
@@ -1277,6 +1295,7 @@
             $dNew = strtoupper($detailAsset->item_state ?? 'NEW') === 'NEW';
         @endphp
         <div
+            wire:key="as-detail-modal-{{ $detailAsset->id }}"
             class="cbm-modal-overlay"
             style="display:flex;"
             x-data
@@ -1343,9 +1362,9 @@
                     <div class="as-detail-stack">
                         {{-- Card 1: QR & Aksi Cepat --}}
                         <div class="as-detail-card as-detail-card-hero">
-                            <div style="display:flex;align-items:center;gap:.9rem;min-width:0;">
+                            <div style="display:flex;align-items:center;gap:.9rem;min-width:0;flex-wrap:wrap;">
                                 <div class="as-qr-card">
-                                    {!! $detailQrSvg !!}
+                                    <img src="{{ $detailQrDataUri }}" alt="QR Aset {{ $detailAsset->code }}" class="as-qr-img">
                                     <div class="as-qr-brand">
                                         <img src="{{ asset('images/lion-logo.png') }}" alt="Logo BAT">
                                         <span>BAT &middot; CBM</span>
@@ -1361,7 +1380,7 @@
                                 </div>
                             </div>
                             <div class="as-no-print" style="display:flex;gap:.4rem;flex-wrap:wrap;">
-                                <a href="{{ route('assets.track', ['code' => $detailAsset->code]) }}" target="_blank" class="mod-action-btn" style="color:var(--cbm-blue);border-color:rgba(59,130,246,.35);background:var(--cbm-card-bg);" title="Buka halaman QR aset">
+                                <a href="{{ $detailTrackUrl }}" target="_blank" class="mod-action-btn" style="color:var(--cbm-blue);border-color:rgba(59,130,246,.35);background:var(--cbm-card-bg);" title="Buka halaman QR aset">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                                     Halaman QR
                                 </a>
@@ -1647,6 +1666,7 @@
             $reqClass = $reqDone ? 'as-badge-done' : ($reqPartial ? 'as-badge-partial' : 'as-badge-pending');
         @endphp
         <div
+            wire:key="as-req-detail-modal-{{ $detailRequest->id }}"
             class="cbm-modal-overlay"
             style="display:flex;"
             x-data
@@ -2330,6 +2350,7 @@
     {{-- ========================================================================= --}}
     @if($isStickerModalOpen && $stickerAsset)
         <div
+            wire:key="as-sticker-modal-{{ $stickerAsset->id }}"
             class="cbm-modal-overlay"
             style="display:flex;"
             x-data
@@ -2374,9 +2395,9 @@
                             </div>
                         </div>
 
-                        <div style="display:flex;align-items:center;gap:.9rem;">
-                            <div class="as-qr-card" style="border:1.5px solid #0f172a;border-radius:.4rem;padding:.25rem;">
-                                {!! $stickerQrSvg !!}
+                        <div class="as-sticker-row" style="display:flex;align-items:center;gap:.9rem;">
+                            <div class="as-qr-card" style="border:1.5px solid #0f172a;border-radius:.4rem;padding:.5rem;">
+                                <img src="{{ $stickerQrDataUri }}" alt="Stiker QR Aset {{ $stickerAsset->code }}" class="as-qr-img as-qr-img-sticker">
                                 <div class="as-qr-brand" style="margin-top:.18rem;padding-top:.18rem;border-top-color:#94a3b8;">
                                     <img src="{{ asset('images/lion-logo.png') }}" alt="Logo BAT">
                                     <span>BAT &middot; CBM</span>
@@ -2417,7 +2438,7 @@
                         Tutup
                     </button>
                     <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
-                        <a href="{{ route('assets.track', ['code' => $stickerAsset->code]) }}" target="_blank" class="mod-btn-outline" style="color:var(--cbm-blue);border-color:rgba(59,130,246,.35);">
+                        <a href="{{ $stickerTrackUrl }}" target="_blank" class="mod-btn-outline" style="color:var(--cbm-blue);border-color:rgba(59,130,246,.35);">
                             Halaman QR
                         </a>
                         <button type="button" onclick="window.print()" class="mod-btn-primary">
@@ -2435,6 +2456,7 @@
     {{-- ========================================================================= --}}
     @if($isBastModalOpen && $bastAssignment)
         <div
+            wire:key="as-bast-modal-{{ $bastAssignment->id }}"
             class="cbm-modal-overlay"
             style="display:flex;"
             x-data
@@ -2714,23 +2736,28 @@
                     const video = this.$refs.videoElem;
                     const self = this;
                     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                        this.errorMessage = 'Browser tidak mendukung kamera. Gunakan upload foto stiker atau ketik kode manual.';
+                        this.errorMessage = 'Browser tidak mendukung kamera. Gunakan kamera bawaan HP untuk memindai QR, atau ketik kode aset secara manual di bawah.';
                         return;
                     }
-                    navigator.mediaDevices.getUserMedia({
-                        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
-                    }).then((stream) => {
+                    const attachStream = (stream) => {
                         self.stream = stream;
                         if (video) {
                             video.srcObject = stream;
                             video.setAttribute('playsinline', true);
-                            video.play();
+                            video.play().catch(() => {});
                             self.hasCamera = true;
                             self.startDetecting();
                         }
-                    }).catch((err) => {
-                        console.error('Camera access error:', err);
-                        self.errorMessage = 'Kamera tidak aktif atau izin ditolak. Aktifkan izin kamera atau upload foto stiker.';
+                    };
+                    navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+                    }).then(attachStream).catch(() => {
+                        navigator.mediaDevices.getUserMedia({ video: true })
+                            .then(attachStream)
+                            .catch((err) => {
+                                console.error('Camera access error:', err);
+                                self.errorMessage = 'Kamera tidak aktif atau izin ditolak. Aktifkan izin kamera, gunakan Google Lens atau kamera HP, atau ketik kode aset manual di bawah.';
+                            });
                     });
                 },
                 stopCamera() {
@@ -2779,7 +2806,7 @@
                     this.isScanning = false;
                     this.playBeep();
                     this.stopCamera();
-                    @this.call('scanCode', val);
+                    $wire.scanCode(val);
                 },
                 playBeep() {
                     try {
@@ -2847,7 +2874,7 @@
                 {{-- Scrollable Body --}}
                 <div class="cbm-modal-body">
                     <div class="as-scanner-viewport">
-                        <video x-ref="videoElem" class="as-scanner-video" muted></video>
+                        <video x-ref="videoElem" class="as-scanner-video" autoplay playsinline muted></video>
                         <div class="as-scanner-frame"></div>
                         <div class="as-scanner-laser"></div>
 

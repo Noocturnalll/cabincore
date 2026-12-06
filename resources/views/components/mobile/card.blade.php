@@ -73,12 +73,18 @@
         @endisset
     </div>
 
+    @isset($quickActions)
+        <div class="mcard-quick-actions">
+            {{ $quickActions }}
+        </div>
+    @endisset
+
     @if($collapsible)
         <div class="mcard-body" x-show="open" x-cloak x-transition.opacity.duration.150ms>
             {{ $slot }}
 
             @isset($actions)
-                <div class="mcard-actions" @click.stop>
+                <div class="mcard-actions">
                     {{ $actions }}
                 </div>
             @endisset
@@ -88,7 +94,7 @@
             {{ $slot }}
 
             @isset($actions)
-                <div class="mcard-actions" @click.stop>
+                <div class="mcard-actions">
                     {{ $actions }}
                 </div>
             @endisset

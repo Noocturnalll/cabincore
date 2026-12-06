@@ -7,8 +7,10 @@ use App\Helpers\RoleHelper;
 use App\Models\Aircraft;
 use App\Models\LgtRecord;
 use App\Models\RosterEntry;
+use App\Models\Rotation;
 use App\Services\Audit\AocResolver;
 use App\Services\Ims\ImsNotifier;
+use App\Services\Rotation\RotationLgtSyncService;
 use Carbon\Carbon;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Url;
@@ -98,6 +100,31 @@ class Index extends Component
     public function today(): void
     {
         $this->date = now()->toDateString();
+    }
+
+    public function syncFromRotation(): void
+    {
+        $u = auth()->user();
+        abort_unless($u->can('lgt.manage') || $u->can('lgt.plan'), 403);
+
+        $syncService = app(RotationLgtSyncService::class);
+        $rotation = $syncService->findRotationForDate($this->date)
+            ?? Rotation::query()->latest()->latest('id')->first();
+
+        if (! $rotation) {
+            $this->dispatch('notify', ['icon' => 'warning', 'message' => 'Belum ada file Aircraft Rotation Excel yang diunggah.']);
+
+            return;
+        }
+
+        $res = $syncService->syncFromRotation($rotation, $u->id, $this->ownStation());
+        $this->date = $res['work_date'];
+
+        $message = $res['total_detected'] === 0
+            ? 'Tidak ada jadwal Batik Air dengan ground time minimal 1 jam 30 menit pada rotasi tersebut.'
+            : "{$res['created']} LGT Batik Air ditambahkan · {$res['skipped']} sudah ada · tanggal {$res['work_date']}.";
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $message]);
     }
 
     public function exportExcel()

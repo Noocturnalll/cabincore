@@ -153,7 +153,7 @@
 
                 {{-- QR Code Display --}}
                 <div style="text-align:center;background:#ffffff;padding:.5rem;border-radius:.65rem;border:1px solid #cbd5e1;display:inline-flex;flex-direction:column;align-items:center;">
-                    {!! $qrSvg !!}
+                    <img src="{{ $qrDataUri }}" alt="QR Aset {{ $asset->code }}" style="display:block;width:190px;height:190px;aspect-ratio:1/1;object-fit:contain;image-rendering:pixelated;background:#ffffff;">
                     <div style="display:inline-flex;align-items:center;gap:.3rem;font-size:.65rem;font-weight:800;color:#0f172a;font-family:monospace;margin-top:.3rem;padding-top:.25rem;border-top:1px dashed #cbd5e1;width:100%;justify-content:center;">
                         <img src="{{ asset('images/lion-logo.png') }}" alt="Logo BAT" style="width:13px;height:13px;object-fit:contain;display:block;">
                         <span>{{ $asset->barcode ?: $asset->code }}</span>

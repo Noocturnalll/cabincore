@@ -160,6 +160,81 @@
             @endif
         </div>
 
+        {{-- Batik Air Long Ground Time (>= 1 jam 30 menit) Connection to LGT --}}
+        <div class="mod-card" style="margin-bottom:1.25rem;">
+            <div class="mod-card-header" style="flex-wrap:wrap;gap:.75rem;">
+                <div>
+                    <h3 class="mod-card-title">LGT Batik Air &middot; Ground Time &ge; 1j 30m</h3>
+                    <p class="mod-card-subtitle">
+                        Deteksi otomatis turnaround Batik Air ID minimal 1 jam 30 menit pada tanggal <strong>{{ \Carbon\Carbon::parse($batikLgtDate)->format('d M Y') }}</strong> &middot; {{ count($batikLgtCandidates) }} jadwal terdeteksi
+                    </p>
+                </div>
+                <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;">
+                    @if(auth()->user()?->canAny(['menu.capacity', 'menu.capacity.rotation', 'menu.production', 'lgt.plan', 'lgt.manage']) && ! \App\Services\Auth\RbacTierService::isViewOnly(auth()->user()))
+                        <button type="button" wire:click="syncBatikLgt" wire:loading.attr="disabled" wire:target="syncBatikLgt" class="mod-btn-primary" style="padding:.42rem .9rem;font-size:.78rem;">
+                            <span wire:loading.remove wire:target="syncBatikLgt">Sinkron ke LGT</span>
+                            <span wire:loading wire:target="syncBatikLgt"><span class="cbm-spinner"></span> Menyinkronkan...</span>
+                        </button>
+                    @endif
+                    @if(auth()->user()?->can('lgt.view'))
+                        <a href="{{ route('modules.lgt', ['d' => $batikLgtDate]) }}" wire:navigate class="mod-btn-outline" style="padding:.42rem .85rem;font-size:.78rem;">
+                            Buka Modul LGT
+                        </a>
+                    @endif
+                </div>
+            </div>
+
+            @if($batikLgtCandidates !== [])
+                <div class="mod-table-wrap" style="max-height:20rem;">
+                    <table class="mod-table" style="white-space:nowrap;">
+                        <thead>
+                            <tr>
+                                <th>A/C REG</th>
+                                <th>STATION</th>
+                                <th>INBOUND</th>
+                                <th>STA</th>
+                                <th>OUTBOUND</th>
+                                <th>STD</th>
+                                <th>GROUND TIME</th>
+                                <th>STATUS LGT</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($batikLgtCandidates as $cand)
+                                @php
+                                    $candKey = $cand['station'].'|'.$cand['aircraft_registration'].'|'.$cand['sta_time'].'|'.$cand['std_time'];
+                                    $isSynced = isset($existingLgtKeys[$candKey]);
+                                    $gtHours = intdiv($cand['ground_minutes'], 60);
+                                    $gtMins = str_pad((string) ($cand['ground_minutes'] % 60), 2, '0', STR_PAD_LEFT);
+                                @endphp
+                                <tr wire:key="batik-lgt-{{ md5($candKey) }}">
+                                    <td><span class="mod-aircraft-name">{{ $cand['aircraft_registration'] }}</span></td>
+                                    <td><strong>{{ $cand['station'] }}</strong></td>
+                                    <td>{{ $cand['flight_in'] ?: '-' }}</td>
+                                    <td>{{ $cand['sta_time'] }}</td>
+                                    <td>{{ $cand['flight_out'] ?: '-' }}</td>
+                                    <td>{{ $cand['std_time'] }}</td>
+                                    <td><strong style="color:var(--cbm-blue);">{{ $gtHours }}j {{ $gtMins }}m</strong></td>
+                                    <td>
+                                        @if($isSynced)
+                                            <span class="mod-badge-green" style="font-size:.7rem;">Tersinkron ke LGT</span>
+                                        @else
+                                            <span class="mod-badge-neutral" style="font-size:.7rem;">Belum di LGT</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <div class="mod-empty" style="padding:1.5rem 1rem;">
+                    <div class="mod-empty-title" style="font-size:.9rem;">Tidak ada turnaround Batik Air &ge; 1j 30m</div>
+                    <div class="mod-empty-sub">Rotasi yang dipilih belum memiliki jadwal antar-flight Batik Air ID dengan durasi ground time minimal 90 menit.</div>
+                </div>
+            @endif
+        </div>
+
         <div class="rot-layout" x-data="{
                 current: {{ $selectedRotation?->id ?? $rotations->first()->id }},
                 mode: '{{ ($selectedRotation ?? $rotations->first())->html_path ? 'excel' : 'pdf' }}',

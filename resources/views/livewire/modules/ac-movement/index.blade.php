@@ -7,10 +7,11 @@
             <div class="mod-subtitle">Pergerakan pesawat di terminal dan daftar RON. Data dari Google Sheets.</div>
         </div>
         <div class="mod-actions">
-            <button type="button" class="mod-btn-outline" wire:click="$refresh" wire:loading.attr="disabled" wire:target="$refresh">
+            <button type="button" class="mod-btn-outline" wire:click="refreshData" wire:loading.attr="disabled" wire:target="refreshData">
                 <span style="display:inline-flex;align-items:center;gap:.4rem;">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1rem;height:1rem;" wire:loading.class="animate-spin" wire:target="$refresh"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
-                    Refresh
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1rem;height:1rem;" wire:loading.class="animate-spin" wire:target="refreshData"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+                    <span wire:loading.remove wire:target="refreshData">Refresh</span>
+                    <span wire:loading wire:target="refreshData">Menyegarkan...</span>
                 </span>
             </button>
         </div>

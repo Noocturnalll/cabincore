@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Modules\AircraftRotation;
 
+use App\Models\LgtRecord;
 use App\Models\Rotation;
 use App\Services\Auth\RbacTierService;
 use App\Services\Rotation\RotationFlightSearchService;
+use App\Services\Rotation\RotationLgtSyncService;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 
@@ -58,6 +60,31 @@ class Index extends Component
         $this->limit += 20;
     }
 
+    public function syncBatikLgt(): void
+    {
+        RbacTierService::authorizeWrite();
+        abort_unless(auth()->user()?->canAny(['menu.capacity', 'menu.capacity.rotation', 'menu.production', 'lgt.plan', 'lgt.manage']), 403);
+
+        $rotation = $this->selectedRotationId
+            ? Rotation::find($this->selectedRotationId)
+            : Rotation::latest()->latest('id')->first();
+
+        if (! $rotation) {
+            $this->dispatch('notify', ['icon' => 'warning', 'message' => 'Pilih atau unggah file rotasi Excel terlebih dahulu.']);
+
+            return;
+        }
+
+        $res = app(RotationLgtSyncService::class)->syncFromRotation($rotation, auth()->id());
+
+        $message = $res['total_detected'] === 0
+            ? 'Tidak ada ground time Batik Air minimal 1 jam 30 menit pada rotasi ini.'
+            : "{$res['created']} draft LGT Batik Air ditambahkan · {$res['skipped']} sudah terdaftar · tanggal {$res['work_date']}.";
+
+        session()->flash('success', $message);
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $message]);
+    }
+
     public function deleteRotation($id)
     {
         RbacTierService::authorizeWrite();
@@ -105,11 +132,34 @@ class Index extends Component
             );
         }
 
+        $batikLgtCandidates = [];
+        $batikLgtDate = now()->toDateString();
+        $existingLgtKeys = [];
+
+        if ($selectedRotation) {
+            $lgtSyncService = app(RotationLgtSyncService::class);
+            $batikLgtDate = $lgtSyncService->resolveOperationDate($selectedRotation);
+            $batikLgtCandidates = $lgtSyncService->extractBatikAirLgtCandidates($selectedRotation);
+
+            if ($batikLgtCandidates !== []) {
+                $existingLgtKeys = LgtRecord::query()
+                    ->whereDate('work_date', $batikLgtDate)
+                    ->get(['station', 'aircraft_registration', 'sta_time', 'std_time'])
+                    ->mapWithKeys(static fn (LgtRecord $rec): array => [
+                        strtoupper($rec->station).'|'.strtoupper($rec->aircraft_registration).'|'.($rec->sta_time ?? '').'|'.($rec->std_time ?? '') => true,
+                    ])
+                    ->all();
+            }
+        }
+
         return view('livewire.modules.aircraft-rotation.index', [
             'rotations' => $rotations,
             'total' => $total,
             'selectedRotation' => $selectedRotation,
             'searchResult' => $searchResult,
+            'batikLgtCandidates' => $batikLgtCandidates,
+            'batikLgtDate' => $batikLgtDate,
+            'existingLgtKeys' => $existingLgtKeys,
         ])->layout('components.layouts.app', ['title' => 'Aircraft Rotation']);
     }
 }

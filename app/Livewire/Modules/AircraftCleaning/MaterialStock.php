@@ -1,0 +1,967 @@
+<?php
+
+namespace App\Livewire\Modules\AircraftCleaning;
+
+use App\Helpers\RoleHelper;
+use App\Models\AiecMaterial;
+use App\Models\AiecMaterialUsage;
+use App\Models\AiecStationStock;
+use App\Models\Aircraft;
+use App\Models\CbmStation;
+use App\Models\RosterEntry;
+use App\Services\Aiec\AiecStockService;
+use App\Services\Auth\RbacTierService;
+use Carbon\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+class MaterialStock extends Component
+{
+    use WithPagination;
+
+    public const CLEANING_TYPES = ['Transit', 'GCI', 'DCI', 'DCE', 'LGT', 'Other'];
+
+    public const UNIT_OPTIONS = ['EA', 'LT', 'BOTTLE', 'KG', 'LEMBAR', 'PCS', 'SET', 'ROLL', 'BOX'];
+
+    #[Url(as: 'tab')]
+    public string $activeTab = 'stock';
+
+    #[Url(as: 'sta')]
+    public string $station = '';
+
+    public string $stockSearch = '';
+
+    public string $stockCriteriaFilter = '';
+
+    /** @var array<int|string, array{qty: string, note: string}> */
+    public array $stockEdits = [];
+
+    /** @var array<string, string> */
+    public array $addMaterialSelection = [];
+
+    // Station row quick-edit modal (qty + note for mobile/single row)
+    public bool $isRowModalOpen = false;
+
+    #[Locked]
+    public ?int $editStockId = null;
+
+    public string $rowEditName = '';
+
+    public string $rowEditPartNumber = '';
+
+    public string $rowEditUnit = 'EA';
+
+    public string $rowEditQty = '0';
+
+    public string $rowEditNote = '';
+
+    // WhatsApp report modal
+    public bool $isWhatsappModalOpen = false;
+
+    public string $whatsappReportDate = '';
+
+    public string $whatsappText = '';
+
+    // Aircraft usage quick-entry & log filters
+    public string $usagePeriod = 'monthly';
+
+    public string $usageSearch = '';
+
+    public string $usageDate = '';
+
+    public string $usageAircraft = '';
+
+    public string $usageCleaningType = 'GCI';
+
+    public string $usageShift = '';
+
+    public string $usageNotes = '';
+
+    /** @var array<int, array{criteria: string, material_id: string, qty: string}> */
+    public array $usageRows = [];
+
+    // Usage edit modal
+    public bool $isUsageModalOpen = false;
+
+    #[Locked]
+    public ?int $editUsageId = null;
+
+    public string $editUsageDate = '';
+
+    public string $editUsageAircraft = '';
+
+    public string $editUsageCleaningType = 'GCI';
+
+    public string $editUsageMaterialId = '';
+
+    public string $editUsageQty = '';
+
+    public string $editUsageShift = '';
+
+    public string $editUsageNotes = '';
+
+    // Item Master modal & search
+    public string $masterSearch = '';
+
+    public string $masterCriteriaFilter = '';
+
+    public bool $isMasterModalOpen = false;
+
+    #[Locked]
+    public ?int $editMasterId = null;
+
+    public string $masterCriteria = 'GENERAL PART';
+
+    public string $masterNewCriteria = '';
+
+    public string $masterName = '';
+
+    public string $masterPartNumber = '';
+
+    public string $masterUnit = 'EA';
+
+    public string $masterMinStock = '0';
+
+    public string $masterDefaultNote = '';
+
+    public string $masterSortOrder = '100';
+
+    public bool $masterIsActive = true;
+
+    public bool $masterAlsoAddToStation = false;
+
+    public function mount(AiecStockService $service): void
+    {
+        $user = auth()->user();
+        abort_unless($user && $user->canAny(['menu.cleaning', 'menu.inventory']), 403, 'Anda tidak memiliki akses ke modul AIEC Stock & Usage.');
+
+        if (! in_array($this->activeTab, ['stock', 'usage', 'master'], true)) {
+            $this->activeTab = 'stock';
+        }
+
+        if ($this->whatsappReportDate === '') {
+            $this->whatsappReportDate = now()->toDateString();
+        }
+        if ($this->usageDate === '') {
+            $this->usageDate = now()->toDateString();
+        }
+        if ($this->usageRows === []) {
+            $this->usageRows = [
+                ['criteria' => 'CHEMICAL', 'material_id' => '', 'qty' => ''],
+            ];
+        }
+
+        $this->resolveStation($service);
+    }
+
+    public function setTab(string $tab): void
+    {
+        if (in_array($tab, ['stock', 'usage', 'master'], true)) {
+            $this->activeTab = $tab;
+            $this->resetPage();
+        }
+    }
+
+    public function updatedStation(AiecStockService $service): void
+    {
+        $this->station = strtoupper(trim($this->station));
+        $this->resolveStation($service);
+        $this->resetPage();
+    }
+
+    public function updatedUsagePeriod(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedUsageSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedMasterSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedMasterCriteriaFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    /**
+     * @param  mixed  $value
+     */
+    public function updatedUsageRows($value, ?string $key = null): void
+    {
+        if ($key !== null && str_ends_with($key, '.criteria')) {
+            [$index] = explode('.', $key);
+            if (isset($this->usageRows[(int) $index])) {
+                $this->usageRows[(int) $index]['material_id'] = '';
+            }
+        }
+    }
+
+    public function saveAllStocks(AiecStockService $service): void
+    {
+        $this->assertStationAllowed($this->station);
+
+        $updated = $service->bulkUpdateStocks($this->station, $this->stockEdits, auth()->id());
+        $this->loadStockEdits();
+
+        $msg = $updated > 0
+            ? "Berhasil menyimpan perubahan {$updated} item di STA {$this->station}."
+            : "Tidak ada perubahan stok di STA {$this->station}.";
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+    }
+
+    public function addItemFromDropdown(string $criteria, AiecStockService $service): void
+    {
+        $this->assertStationAllowed($this->station);
+
+        $selected = trim((string) ($this->addMaterialSelection[$criteria] ?? ''));
+        if ($selected === '') {
+            return;
+        }
+
+        if ($selected === '__new__') {
+            $this->addMaterialSelection[$criteria] = '';
+            $this->openMasterModal(null, $criteria, true);
+
+            return;
+        }
+
+        $materialId = (int) $selected;
+        if ($materialId <= 0) {
+            return;
+        }
+
+        $stock = $service->addMaterialToStation($this->station, $materialId, 0.0, null, auth()->id());
+        $this->addMaterialSelection[$criteria] = '';
+        $this->loadStockEdits();
+
+        $name = $stock->material?->name ?? 'Item';
+        $this->dispatch('notify', ['icon' => 'success', 'message' => "{$name} ditambahkan ke STA {$this->station}."]);
+    }
+
+    public function removeStockRow(int $stockId, AiecStockService $service): void
+    {
+        $this->assertStationAllowed($this->station);
+
+        $service->removeStationStock($this->station, $stockId);
+        unset($this->stockEdits[$stockId]);
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => "Baris dihapus dari STA {$this->station}. Item tetap aman di Item Master."]);
+    }
+
+    public function syncMasterItems(AiecStockService $service): void
+    {
+        $this->assertStationAllowed($this->station);
+
+        $added = $service->syncMissingMasterItems($this->station, auth()->id());
+        $this->loadStockEdits();
+
+        $msg = $added > 0
+            ? "{$added} item baru dari Item Master ditambahkan ke STA {$this->station}."
+            : "Seluruh item aktif dari Item Master sudah ada di STA {$this->station}.";
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+    }
+
+    public function openRowModal(int $stockId): void
+    {
+        $this->assertStationAllowed($this->station);
+
+        $stock = AiecStationStock::with('material')
+            ->where('station', $this->station)
+            ->findOrFail($stockId);
+
+        $this->resetValidation();
+        $this->editStockId = $stock->id;
+        $this->rowEditName = (string) ($stock->material?->name ?? '');
+        $this->rowEditPartNumber = (string) ($stock->material?->part_number ?? '');
+        $this->rowEditUnit = (string) ($stock->material?->unit ?? 'EA');
+        $this->rowEditQty = AiecMaterial::formatQty((float) $stock->qty) === 'NIL'
+            ? '0'
+            : AiecMaterial::formatQty((float) $stock->qty);
+        $this->rowEditNote = (string) ($stock->note ?? '');
+        $this->isRowModalOpen = true;
+    }
+
+    public function closeRowModal(): void
+    {
+        $this->isRowModalOpen = false;
+        $this->editStockId = null;
+        $this->resetValidation();
+    }
+
+    public function saveRowEdit(AiecStockService $service): void
+    {
+        $this->assertStationAllowed($this->station);
+        if (! $this->editStockId) {
+            return;
+        }
+
+        $this->validate([
+            'rowEditQty' => ['required', 'string', 'max:30'],
+            'rowEditNote' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $service->bulkUpdateStocks($this->station, [
+            $this->editStockId => [
+                'qty' => $this->rowEditQty,
+                'note' => $this->rowEditNote,
+            ],
+        ], auth()->id());
+
+        $this->loadStockEdits();
+        $this->closeRowModal();
+        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Stok baris berhasil diperbarui.']);
+    }
+
+    public function openWhatsappModal(AiecStockService $service): void
+    {
+        $this->assertStationAllowed($this->station);
+
+        // Save any unsaved inline edits before generating the WA report so copied numbers match screen
+        if ($this->stockEdits !== []) {
+            $service->bulkUpdateStocks($this->station, $this->stockEdits, auth()->id());
+            $this->loadStockEdits();
+        }
+
+        $date = $this->whatsappReportDate !== '' ? $this->whatsappReportDate : now()->toDateString();
+        $this->whatsappReportDate = $date;
+        $this->whatsappText = $service->buildWhatsappReport($this->station, $date);
+        $this->isWhatsappModalOpen = true;
+    }
+
+    public function updatedWhatsappReportDate(AiecStockService $service): void
+    {
+        if ($this->station !== '' && $this->whatsappReportDate !== '') {
+            $this->whatsappText = $service->buildWhatsappReport($this->station, $this->whatsappReportDate);
+        }
+    }
+
+    public function closeWhatsappModal(): void
+    {
+        $this->isWhatsappModalOpen = false;
+    }
+
+    // ==================== AIRCRAFT USAGE CRUD ====================
+
+    public function addUsageRow(): void
+    {
+        $this->usageRows[] = ['criteria' => 'CHEMICAL', 'material_id' => '', 'qty' => ''];
+    }
+
+    public function removeUsageRow(int $index): void
+    {
+        if (count($this->usageRows) <= 1) {
+            $this->usageRows = [['criteria' => 'CHEMICAL', 'material_id' => '', 'qty' => '']];
+
+            return;
+        }
+
+        unset($this->usageRows[$index]);
+        $this->usageRows = array_values($this->usageRows);
+    }
+
+    public function submitUsage(AiecStockService $service): void
+    {
+        $this->assertStationAllowed($this->station);
+
+        $this->validate([
+            'usageDate' => ['required', 'date'],
+            'usageAircraft' => ['required', 'string', 'max:20'],
+            'usageCleaningType' => ['required', 'string', Rule::in(self::CLEANING_TYPES)],
+            'usageShift' => ['nullable', 'string', 'max:20'],
+            'usageNotes' => ['nullable', 'string', 'max:255'],
+        ], [], [
+            'usageDate' => 'tanggal',
+            'usageAircraft' => 'registrasi pesawat',
+            'usageCleaningType' => 'tipe pekerjaan',
+        ]);
+
+        $lines = [];
+        foreach ($this->usageRows as $row) {
+            $matId = (int) ($row['material_id'] ?? 0);
+            $qty = AiecMaterial::parseDecimal($row['qty'] ?? 0);
+            if ($matId > 0 && $qty > 0.0) {
+                $lines[] = [
+                    'aiec_material_id' => $matId,
+                    'qty' => $qty,
+                ];
+            }
+        }
+
+        if ($lines === []) {
+            $this->addError('usageRows', 'Pilih minimal 1 material dengan qty lebih dari 0.');
+
+            return;
+        }
+
+        $created = $service->recordUsages(
+            $this->station,
+            $this->usageDate,
+            $this->usageAircraft,
+            $this->usageCleaningType,
+            $this->usageShift,
+            $this->usageNotes,
+            $lines,
+            auth()->id()
+        );
+
+        $this->usageAircraft = '';
+        $this->usageNotes = '';
+        $this->usageRows = [['criteria' => 'CHEMICAL', 'material_id' => '', 'qty' => '']];
+        $this->loadStockEdits();
+        $this->resetPage();
+
+        $count = count($created);
+        $this->dispatch('notify', ['icon' => 'success', 'message' => "{$count} item pemakaian pesawat berhasil dicatat dan stok STA {$this->station} terpotong."]);
+    }
+
+    public function editUsage(int $id): void
+    {
+        $usage = AiecMaterialUsage::findOrFail($id);
+        $this->assertStationAllowed((string) $usage->station);
+
+        $this->resetValidation();
+        $this->editUsageId = $usage->id;
+        $this->editUsageDate = $usage->usage_date?->toDateString() ?? now()->toDateString();
+        $this->editUsageAircraft = (string) $usage->aircraft_registration;
+        $this->editUsageCleaningType = (string) $usage->cleaning_type;
+        $this->editUsageMaterialId = (string) $usage->aiec_material_id;
+        $this->editUsageQty = AiecMaterial::formatQty((float) $usage->qty) === 'NIL'
+            ? '0'
+            : AiecMaterial::formatQty((float) $usage->qty);
+        $this->editUsageShift = (string) ($usage->shift ?? '');
+        $this->editUsageNotes = (string) ($usage->notes ?? '');
+        $this->isUsageModalOpen = true;
+    }
+
+    public function closeUsageModal(): void
+    {
+        $this->isUsageModalOpen = false;
+        $this->editUsageId = null;
+        $this->resetValidation();
+    }
+
+    public function saveUsageEdit(AiecStockService $service): void
+    {
+        if (! $this->editUsageId) {
+            return;
+        }
+
+        $usage = AiecMaterialUsage::findOrFail($this->editUsageId);
+        $this->assertStationAllowed((string) $usage->station);
+
+        $this->validate([
+            'editUsageDate' => ['required', 'date'],
+            'editUsageAircraft' => ['required', 'string', 'max:20'],
+            'editUsageCleaningType' => ['required', 'string', Rule::in(self::CLEANING_TYPES)],
+            'editUsageMaterialId' => ['required', 'integer', 'exists:aiec_materials,id'],
+            'editUsageQty' => ['required', 'string', 'max:30'],
+            'editUsageShift' => ['nullable', 'string', 'max:20'],
+            'editUsageNotes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $qty = AiecMaterial::parseDecimal($this->editUsageQty);
+        if ($qty <= 0.0) {
+            $this->addError('editUsageQty', 'Qty pemakaian harus lebih dari 0.');
+
+            return;
+        }
+
+        $service->updateUsage($usage, [
+            'usage_date' => $this->editUsageDate,
+            'aiec_material_id' => (int) $this->editUsageMaterialId,
+            'aircraft_registration' => $this->editUsageAircraft,
+            'cleaning_type' => $this->editUsageCleaningType,
+            'qty' => $qty,
+            'shift' => $this->editUsageShift,
+            'notes' => $this->editUsageNotes,
+        ], auth()->id());
+
+        $this->loadStockEdits();
+        $this->closeUsageModal();
+        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Data pemakaian diperbarui dan saldo stok STA disesuaikan otomatis.']);
+    }
+
+    public function deleteUsage(int $id, AiecStockService $service): void
+    {
+        $usage = AiecMaterialUsage::findOrFail($id);
+        $this->assertStationAllowed((string) $usage->station);
+
+        $service->deleteUsage($usage, auth()->id());
+        $this->loadStockEdits();
+        $this->resetPage();
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Catatan pemakaian dihapus dan qty dikembalikan ke stok STA.']);
+    }
+
+    // ==================== SHARED ITEM MASTER CRUD (ALL USERS) ====================
+
+    public function openMasterModal(
+        ?int $materialId = null,
+        ?string $presetCriteria = null,
+        bool $alsoAddToStation = false
+    ): void {
+        $this->resetValidation();
+        $this->editMasterId = $materialId;
+        $this->masterNewCriteria = '';
+        $this->masterAlsoAddToStation = $alsoAddToStation;
+
+        if ($materialId !== null) {
+            $mat = AiecMaterial::findOrFail($materialId);
+            $this->masterCriteria = (string) $mat->criteria;
+            $this->masterName = (string) $mat->name;
+            $this->masterPartNumber = (string) ($mat->part_number ?? '');
+            $this->masterUnit = (string) $mat->unit;
+            $this->masterMinStock = AiecMaterial::formatQty((float) $mat->min_stock) === 'NIL'
+                ? '0'
+                : AiecMaterial::formatQty((float) $mat->min_stock);
+            $this->masterDefaultNote = (string) ($mat->default_note ?? '');
+            $this->masterSortOrder = (string) $mat->sort_order;
+            $this->masterIsActive = (bool) $mat->is_active;
+        } else {
+            $nextSort = ((int) AiecMaterial::max('sort_order')) + 10;
+            $this->masterCriteria = $presetCriteria && trim($presetCriteria) !== ''
+                ? strtoupper(trim($presetCriteria))
+                : 'GENERAL PART';
+            $this->masterName = '';
+            $this->masterPartNumber = '';
+            $this->masterUnit = $this->masterCriteria === 'CHEMICAL' ? 'LT' : 'EA';
+            $this->masterMinStock = '0';
+            $this->masterDefaultNote = '';
+            $this->masterSortOrder = (string) max(10, $nextSort);
+            $this->masterIsActive = true;
+        }
+
+        $this->isMasterModalOpen = true;
+    }
+
+    public function closeMasterModal(): void
+    {
+        $this->isMasterModalOpen = false;
+        $this->editMasterId = null;
+        $this->masterAlsoAddToStation = false;
+        $this->resetValidation();
+    }
+
+    public function saveMasterItem(AiecStockService $service): void
+    {
+        $this->validate([
+            'masterCriteria' => ['required', 'string', 'max:80'],
+            'masterNewCriteria' => ['nullable', 'string', 'max:80'],
+            'masterName' => ['required', 'string', 'max:255'],
+            'masterPartNumber' => ['nullable', 'string', 'max:120'],
+            'masterUnit' => ['required', 'string', 'max:30'],
+            'masterMinStock' => ['nullable', 'string', 'max:30'],
+            'masterDefaultNote' => ['nullable', 'string', 'max:255'],
+            'masterSortOrder' => ['nullable', 'integer', 'min:0', 'max:999999'],
+            'masterIsActive' => ['boolean'],
+        ], [], [
+            'masterName' => 'nama item',
+            'masterUnit' => 'satuan',
+        ]);
+
+        $finalCriteria = $this->masterCriteria === '__custom__'
+            ? strtoupper(trim($this->masterNewCriteria))
+            : strtoupper(trim($this->masterCriteria));
+
+        if ($finalCriteria === '') {
+            $this->addError('masterNewCriteria', 'Nama kriteria baru wajib diisi.');
+
+            return;
+        }
+
+        $payload = [
+            'criteria' => $finalCriteria,
+            'name' => strtoupper(trim($this->masterName)),
+            'part_number' => trim($this->masterPartNumber) !== '' ? strtoupper(trim($this->masterPartNumber)) : null,
+            'unit' => strtoupper(trim($this->masterUnit)),
+            'min_stock' => AiecMaterial::parseDecimal($this->masterMinStock),
+            'default_note' => trim($this->masterDefaultNote) !== '' ? strtoupper(trim($this->masterDefaultNote)) : null,
+            'sort_order' => (int) ($this->masterSortOrder !== '' ? $this->masterSortOrder : 100),
+            'is_active' => $this->masterIsActive,
+            'updated_by' => auth()->id(),
+        ];
+
+        $isNew = $this->editMasterId === null;
+        if ($isNew) {
+            $payload['created_by'] = auth()->id();
+            $material = AiecMaterial::create($payload);
+        } else {
+            $material = AiecMaterial::findOrFail($this->editMasterId);
+            $material->update($payload);
+        }
+
+        if ($this->masterAlsoAddToStation && $this->station !== '') {
+            $this->assertStationAllowed($this->station);
+            $service->addMaterialToStation($this->station, $material->id, 0.0, $material->default_note, auth()->id());
+        }
+
+        $this->loadStockEdits();
+        $this->closeMasterModal();
+
+        $msg = $isNew
+            ? "Item {$material->name} berhasil ditambahkan ke Item Master."
+            : "Item Master {$material->name} diperbarui untuk seluruh station.";
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+    }
+
+    public function deleteMasterItem(int $materialId): void
+    {
+        $material = AiecMaterial::findOrFail($materialId);
+        $name = $material->name;
+        $material->delete();
+
+        $this->loadStockEdits();
+        $this->dispatch('notify', ['icon' => 'success', 'message' => "Item Master {$name} berhasil dihapus."]);
+    }
+
+    public function render()
+    {
+        $allowed = $this->allowedStations();
+        $stations = $this->availableStations($allowed);
+
+        $allMaterials = AiecMaterial::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        $criteriaList = $this->orderedCriteriaList($allMaterials->pluck('criteria'));
+
+        $stationStocks = AiecStationStock::query()
+            ->with('material')
+            ->where('station', $this->station)
+            ->whereHas('material', fn ($q) => $q->where('is_active', true))
+            ->get()
+            ->sortBy(fn (AiecStationStock $s): array => [
+                $this->criteriaWeight((string) ($s->material?->criteria ?? ''), $criteriaList),
+                (int) ($s->material?->sort_order ?? 999999),
+                (int) ($s->material?->id ?? 0),
+            ])
+            ->values();
+
+        // Group stocks & identify missing master items per criteria for "+ Add Item" dropdown
+        $presentMaterialIds = $stationStocks->pluck('aiec_material_id')->all();
+        $searchStock = strtoupper(trim($this->stockSearch));
+        $criteriaFilter = strtoupper(trim($this->stockCriteriaFilter));
+
+        $criteriaSections = [];
+        foreach ($criteriaList as $criteria) {
+            if ($criteriaFilter !== '' && $criteria !== $criteriaFilter) {
+                continue;
+            }
+
+            $rowsForCriteria = $stationStocks->filter(function (AiecStationStock $s) use ($criteria, $searchStock): bool {
+                if (strtoupper((string) ($s->material?->criteria ?? '')) !== $criteria) {
+                    return false;
+                }
+                if ($searchStock === '') {
+                    return true;
+                }
+                $haystack = strtoupper(
+                    ($s->material?->name ?? '').' '.($s->material?->part_number ?? '').' '.($s->note ?? '')
+                );
+
+                return str_contains($haystack, $searchStock);
+            })->values();
+
+            $availableToAdd = $allMaterials->filter(function (AiecMaterial $m) use ($criteria, $presentMaterialIds): bool {
+                return strtoupper((string) $m->criteria) === $criteria
+                    && ! in_array($m->id, $presentMaterialIds, true);
+            })->values();
+
+            $criteriaSections[] = [
+                'criteria' => $criteria,
+                'stocks' => $rowsForCriteria,
+                'availableToAdd' => $availableToAdd,
+            ];
+        }
+
+        // Station summary KPIs
+        $totalActiveRows = $stationStocks->count();
+        $readyRows = $stationStocks->filter(fn (AiecStationStock $s): bool => (float) $s->qty > 0.0)->count();
+        $nilRows = $totalActiveRows - $readyRows;
+        $belowMinRows = $stationStocks->filter(function (AiecStationStock $s): bool {
+            $min = (float) ($s->material?->min_stock ?? 0);
+
+            return $min > 0 && (float) $s->qty < $min;
+        })->count();
+
+        // Usage tab queries
+        [$fromDate, $toDate, $periodLabel] = $this->usagePeriodBounds();
+        $usageBase = AiecMaterialUsage::query()
+            ->with(['material', 'recorder'])
+            ->where('station', $this->station)
+            ->whereBetween('usage_date', [$fromDate, $toDate]);
+
+        if (trim($this->usageSearch) !== '') {
+            $term = '%'.trim($this->usageSearch).'%';
+            $usageBase->where(function ($q) use ($term): void {
+                $q->where('aircraft_registration', 'like', $term)
+                    ->orWhere('cleaning_type', 'like', $term)
+                    ->orWhere('notes', 'like', $term)
+                    ->orWhereHas('material', fn ($m) => $m->where('name', 'like', $term)->orWhere('part_number', 'like', $term));
+            });
+        }
+
+        $usageLogs = (clone $usageBase)
+            ->orderByDesc('usage_date')
+            ->orderByDesc('id')
+            ->paginate(15, ['*'], 'usagePage');
+
+        $usageAll = (clone $usageBase)->get();
+        $usageSummary = [
+            'entries' => $usageAll->count(),
+            'aircraft_count' => $usageAll->pluck('aircraft_registration')->unique()->count(),
+            'top_items' => $usageAll->groupBy('aiec_material_id')->map(function (Collection $group): array {
+                $first = $group->first();
+
+                return [
+                    'name' => (string) ($first?->material?->name ?? '-'),
+                    'unit' => (string) ($first?->material?->unit ?? 'EA'),
+                    'total_qty' => round((float) $group->sum('qty'), 2),
+                    'flights' => $group->pluck('aircraft_registration')->unique()->count(),
+                ];
+            })->sortByDesc('total_qty')->take(5)->values()->all(),
+        ];
+
+        // Materials grouped by criteria for usage row dropdowns
+        $materialsByCriteria = $allMaterials->groupBy(fn (AiecMaterial $m): string => strtoupper((string) $m->criteria));
+
+        // Master tab query
+        $masterQuery = AiecMaterial::query()
+            ->when($this->masterCriteriaFilter !== '', fn ($q) => $q->where('criteria', $this->masterCriteriaFilter))
+            ->when(trim($this->masterSearch) !== '', function ($q): void {
+                $term = '%'.trim($this->masterSearch).'%';
+                $q->where(fn ($w) => $w->where('name', 'like', $term)->orWhere('part_number', 'like', $term));
+            })
+            ->orderBy('sort_order')
+            ->orderBy('id');
+
+        $masterMaterials = $masterQuery->paginate(20, ['*'], 'masterPage');
+
+        $aircraftOptions = Schema::hasTable('aircrafts')
+            ? Aircraft::query()->orderBy('registration')->pluck('registration')->all()
+            : [];
+
+        return view('livewire.modules.aircraft-cleaning.material-stock', [
+            'stations' => $stations,
+            'canSwitchStation' => $allowed === null || count($allowed) > 1,
+            'criteriaList' => $criteriaList,
+            'criteriaSections' => $criteriaSections,
+            'stockStats' => [
+                'total' => $totalActiveRows,
+                'ready' => $readyRows,
+                'nil' => $nilRows,
+                'low' => $belowMinRows,
+            ],
+            'usageLogs' => $usageLogs,
+            'usageSummary' => $usageSummary,
+            'usagePeriodLabel' => $periodLabel,
+            'materialsByCriteria' => $materialsByCriteria,
+            'allMaterials' => $allMaterials,
+            'masterMaterials' => $masterMaterials,
+            'aircraftOptions' => $aircraftOptions,
+            'cleaningTypes' => self::CLEANING_TYPES,
+            'unitOptions' => self::UNIT_OPTIONS,
+        ])->layout('components.layouts.app', [
+            'title' => 'AIEC Material Stock & Usage',
+        ]);
+    }
+
+    /** @return array<int, string>|null null = all stations */
+    private function allowedStations(): ?array
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return null;
+        }
+
+        if (
+            $user->hasAnyRole(array_merge(RoleHelper::GENERAL_SCOPE_ROLES, [RoleHelper::DEPUTY]))
+            || $user->can('registry.view_all')
+        ) {
+            return null;
+        }
+
+        $tierScope = RbacTierService::stationScopeFor($user);
+        if ($tierScope['has_tier']) {
+            return $tierScope['stations'];
+        }
+
+        $korhubs = CbmStation::korhubsForUser($user);
+        if (! empty($korhubs) || $user->hasAnyRole([RoleHelper::PIC_OUT_STA_A, RoleHelper::PIC_OUT_STA_B])) {
+            $stations = CbmStation::stationsForUser($user);
+            if (is_array($stations) && $stations !== []) {
+                return array_values(array_unique(array_filter(array_map(
+                    static fn (mixed $s): string => strtoupper(trim((string) $s)),
+                    $stations
+                ))));
+            }
+        }
+
+        if (RoleHelper::isSingleStationLeader($user)) {
+            return CbmStation::stationsForUser($user);
+        }
+
+        if ($user->hasAnyRole([RoleHelper::PIC_AIEC, RoleHelper::ADMIN_AIEC, RoleHelper::PIC_SUPPORTING])) {
+            return null;
+        }
+
+        if ($user->hasRole(RoleHelper::ADMIN_CGK)) {
+            return ['CGK'];
+        }
+
+        $sta = strtoupper(trim((string) ($user->station ?? '')));
+
+        return $sta !== '' ? [$sta] : null;
+    }
+
+    private function assertStationAllowed(string $stationCode): void
+    {
+        $target = strtoupper(trim($stationCode));
+        $allowed = $this->allowedStations();
+
+        abort_unless($target !== '', 422, 'Station wajib dipilih.');
+        if ($allowed !== null) {
+            abort_unless(in_array($target, $allowed, true), 403, "Anda tidak memiliki akses ke station {$target}.");
+        }
+    }
+
+    private function resolveStation(AiecStockService $service): void
+    {
+        $allowed = $this->allowedStations();
+        $stations = $this->availableStations($allowed);
+
+        $requested = strtoupper(trim($this->station));
+        if ($requested !== '' && ($allowed === null || in_array($requested, $allowed, true))) {
+            $this->station = $requested;
+        } else {
+            $userSta = strtoupper(trim((string) (auth()->user()?->station ?? '')));
+            if ($userSta !== '' && in_array($userSta, $stations, true)) {
+                $this->station = $userSta;
+            } elseif (in_array('CGK', $stations, true)) {
+                $this->station = 'CGK';
+            } else {
+                $this->station = $stations[0] ?? 'CGK';
+            }
+        }
+
+        $service->ensureStationInitialized($this->station, auth()->id());
+        $this->loadStockEdits();
+    }
+
+    /**
+     * @param  array<int, string>|null  $allowed
+     * @return array<int, string>
+     */
+    private function availableStations(?array $allowed): array
+    {
+        if ($allowed !== null && $allowed !== []) {
+            sort($allowed);
+
+            return $allowed;
+        }
+
+        $codes = collect();
+        if (Schema::hasTable('cbm_stations')) {
+            $codes = $codes->merge(CbmStation::query()->where('status', 'Aktif')->pluck('station_code'));
+        }
+        if (Schema::hasTable('roster_entries')) {
+            $codes = $codes->merge(RosterEntry::query()->distinct()->pluck('station'));
+        }
+        if (Schema::hasTable('aiec_station_stocks')) {
+            $codes = $codes->merge(AiecStationStock::query()->distinct()->pluck('station'));
+        }
+        if (Schema::hasTable('aiec_material_usages')) {
+            $codes = $codes->merge(AiecMaterialUsage::query()->distinct()->pluck('station'));
+        }
+
+        $list = $codes
+            ->map(static fn (mixed $s): string => strtoupper(trim((string) $s)))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        return $list !== [] ? $list : ['CGK'];
+    }
+
+    private function loadStockEdits(): void
+    {
+        if ($this->station === '') {
+            $this->stockEdits = [];
+
+            return;
+        }
+
+        $stocks = AiecStationStock::query()
+            ->where('station', $this->station)
+            ->get(['id', 'qty', 'note']);
+
+        $edits = [];
+        foreach ($stocks as $stock) {
+            $qty = (float) $stock->qty;
+            $qtyText = $qty <= 0.0 ? '0' : AiecMaterial::formatQty($qty);
+            $edits[$stock->id] = [
+                'qty' => $qtyText,
+                'note' => (string) ($stock->note ?? ''),
+            ];
+        }
+
+        $this->stockEdits = $edits;
+    }
+
+    /**
+     * @param  Collection<int, string>  $presentCriteria
+     * @return array<int, string>
+     */
+    private function orderedCriteriaList(Collection $presentCriteria): array
+    {
+        $list = AiecMaterial::DEFAULT_CRITERIA;
+        foreach ($presentCriteria as $c) {
+            $norm = strtoupper(trim((string) $c));
+            if ($norm !== '' && ! in_array($norm, $list, true)) {
+                $list[] = $norm;
+            }
+        }
+
+        return $list;
+    }
+
+    /** @param array<int, string> $orderedCriteria */
+    private function criteriaWeight(string $criteria, array $orderedCriteria): int
+    {
+        $idx = array_search(strtoupper(trim($criteria)), $orderedCriteria, true);
+
+        return $idx === false ? 999 : $idx;
+    }
+
+    /** @return array{0: string, 1: string, 2: string} */
+    private function usagePeriodBounds(): array
+    {
+        $now = Carbon::now();
+
+        return match ($this->usagePeriod) {
+            'daily' => [$now->toDateString(), $now->toDateString(), $now->translatedFormat('d M Y')],
+            'weekly' => [$now->copy()->startOfWeek()->toDateString(), $now->copy()->endOfWeek()->toDateString(), $now->copy()->startOfWeek()->format('d M').' - '.$now->copy()->endOfWeek()->format('d M Y')],
+            'quarterly' => [$now->copy()->startOfQuarter()->toDateString(), $now->copy()->endOfQuarter()->toDateString(), 'Q'.$now->quarter.' '.$now->year],
+            'yearly' => [$now->copy()->startOfYear()->toDateString(), $now->copy()->endOfYear()->toDateString(), 'Year '.$now->year],
+            default => [$now->copy()->startOfMonth()->toDateString(), $now->copy()->endOfMonth()->toDateString(), $now->translatedFormat('F Y')],
+        };
+    }
+}

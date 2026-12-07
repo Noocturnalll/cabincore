@@ -394,9 +394,29 @@ class CbmStation extends Model
             return $tierScope['stations'];
         }
 
-        // Single-station Leader accounts stay locked to their assigned STA regardless of Korhub grouping
+        // Leader accounts stay locked to their assigned STA (or explicit multi-STA position such as "MDC - AMQ")
         if (RoleHelper::isSingleStationLeader($user)) {
             $leaderSta = strtoupper(trim((string) ($user->station ?? '')));
+            $posName = strtoupper(trim((string) ($user->position?->name ?? '')));
+
+            if ($posName !== '') {
+                $knownCodes = static::query()
+                    ->where('status', 'Aktif')
+                    ->pluck('station_code')
+                    ->map(static fn (mixed $s): string => strtoupper(trim((string) $s)))
+                    ->filter()
+                    ->all();
+
+                $tokens = preg_split('/[\s\/,&\-]+/', $posName) ?: [];
+                $matched = array_values(array_unique(array_intersect($tokens, $knownCodes)));
+                if (count($matched) >= 2) {
+                    if ($leaderSta !== '' && ! in_array($leaderSta, $matched, true)) {
+                        array_unshift($matched, $leaderSta);
+                    }
+
+                    return $matched;
+                }
+            }
 
             return $leaderSta !== '' ? [$leaderSta] : ['__NO_STATION__'];
         }

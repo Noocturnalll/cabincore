@@ -48,6 +48,7 @@ use App\Livewire\Modules\AircraftCleaning\GeneralInterior;
 use App\Livewire\Modules\AircraftCleaning\Hub;
 use App\Livewire\Modules\AircraftCleaning\Interior;
 use App\Livewire\Modules\AircraftCleaning\LongGroundTime;
+use App\Livewire\Modules\AircraftCleaning\MaterialStock;
 use App\Livewire\Modules\AircraftCleaning\Sync;
 use App\Livewire\Modules\Assets\Track;
 use App\Livewire\Modules\CmlLog\Pivot;
@@ -204,6 +205,7 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
     Route::get('/modules/aircraft-cleaning/interior', Interior::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.interior');
     Route::get('/modules/aircraft-cleaning/exterior', Exterior::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.exterior');
     Route::get('/modules/aircraft-cleaning/daily-report', DailyReport::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.daily-report');
+    Route::get('/modules/aircraft-cleaning/materials', MaterialStock::class)->middleware('permission:menu.cleaning|menu.inventory')->name('modules.cleaning.materials');
     Route::get('/modules/aircraft-cleaning/sync', Sync::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.sync');
     // old addresses of the cleaning pages (each type used to have its own menu item) land on the hub, never on a 404
     Route::redirect('/modules/aircraft-cleaning/transit', '/modules/aircraft-cleaning?tipe=transit');

@@ -287,6 +287,10 @@ class DashboardPptxExecutiveTest extends TestCase
         $ctXml = (string) $zip->getFromName('[Content_Types].xml');
         $this->assertSame(1, substr_count($ctXml, '<Default Extension="png"'));
 
+        $presPropsXml = (string) $zip->getFromName('ppt/presProps.xml');
+        $this->assertStringContainsString('<p:presentationPr', $presPropsXml);
+        $this->assertStringNotContainsString('<p:presPr', $presPropsXml);
+
         // 2. Validate ALL XML/.rels parts parse cleanly and verify slide structure
         $slideTitles = [];
         $totalTables = 0;

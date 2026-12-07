@@ -779,7 +779,11 @@ class DashboardPptxService
         if ($topReasons !== []) {
             $pairs = [];
             foreach (array_slice($topReasons, 0, 2, true) as $code => $cnt) {
-                $pairs[] = "{$code}: {$cnt}";
+                $cleanCode = trim(str_replace(['(', ')'], '', (string) $code));
+                if ($cleanCode === '' || strcasecmp($cleanCode, 'belum ada code') === 0) {
+                    $cleanCode = 'Unclassified';
+                }
+                $pairs[] = "{$cleanCode}: {$cnt}";
             }
             $topReasonStr = 'Top Hold: '.implode(', ', $pairs).'.';
         }
@@ -3209,7 +3213,7 @@ class DashboardPptxService
     private function presPropsXml(): string
     {
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            .'<p:presPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>';
+            .'<p:presentationPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>';
     }
 
     private function viewPropsXml(): string

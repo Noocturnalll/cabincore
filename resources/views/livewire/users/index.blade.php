@@ -35,7 +35,13 @@
                 @endif
                 <span wire:loading wire:target="search, roleFilter, statusFilter" class="cbm-spinner" aria-label="Memuat"></span>
             </div>
-            <div class="mod-meta"><span class="mod-record-count">{{ number_format($users->total()) }} pengguna</span></div>
+            <div class="mod-meta" style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;">
+                <button type="button" wire:click="syncSupervisorsFromEmployees" wire:loading.attr="disabled" wire:target="syncSupervisorsFromEmployees" class="mod-btn-outline mod-btn-sm" title="Sinkronkan kolom Atasan Langsung semua akun dari Employee Database">
+                    <span wire:loading.remove wire:target="syncSupervisorsFromEmployees">Sinkron Atasan Employee</span>
+                    <span wire:loading wire:target="syncSupervisorsFromEmployees">Menyinkronkan...</span>
+                </button>
+                <span class="mod-record-count">{{ number_format($users->total()) }} pengguna</span>
+            </div>
         </div>
 
         <div class="mod-table-wrap">
@@ -130,7 +136,7 @@
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:1rem;">
             <div class="cbm-form-group">
                 <label class="cbm-form-label" for="u-nik">ID *</label>
-                <input id="u-nik" type="text" wire:model="nik" class="cbm-form-input" maxlength="20" autocomplete="off">
+                <input id="u-nik" type="text" wire:model.live.debounce.400ms="nik" class="cbm-form-input" maxlength="20" autocomplete="off">
                 @error('nik') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
             <div class="cbm-form-group">
@@ -202,7 +208,12 @@
                 @error('korhub') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
             <div class="cbm-form-group" style="grid-column:1/-1;">
-                <label class="cbm-form-label" for="u-supervisor">Atasan Langsung</label>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.35rem;">
+                    <label class="cbm-form-label" for="u-supervisor" style="margin:0;">Atasan Langsung</label>
+                    <button type="button" wire:click="fillSupervisorFromEmployee" class="mod-btn-outline mod-btn-sm" style="padding:.2rem .55rem;font-size:.72rem;">
+                        Tarik dari Employee
+                    </button>
+                </div>
                 <div class="cbm-select-wrap">
                     <select id="u-supervisor" wire:model.live="supervisor_id" class="cbm-form-select">
                         <option value="">-- Tanpa atasan langsung --</option>
@@ -218,7 +229,9 @@
                         @endforeach
                     </select>
                 </div>
-                <span class="mod-hint-inline">Leader diarahkan ke PIC divisinya, sedangkan PIC diarahkan ke Korhub wilayah.</span>
+                <span class="mod-hint-inline">
+                    {{ $employeeSupervisorHint !== '' ? $employeeSupervisorHint : 'Leader diarahkan ke PIC divisinya, sedangkan PIC diarahkan ke Korhub wilayah.' }}
+                </span>
                 @error('supervisor_id') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
             <div class="cbm-form-group" style="grid-column:1/-1;">

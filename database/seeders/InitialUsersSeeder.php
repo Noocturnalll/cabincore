@@ -64,6 +64,7 @@ class InitialUsersSeeder extends Seeder
         '241925' => ['Muhammad Arfi Abdillah', 'Cabin', 'Staff', 'CGK'],
         '240740' => ['Khusnul Padila', 'Cabin', 'Staff', 'CGK'],
         '240879' => ['Dina Rachmawati', 'Cabin', 'Staff', 'CGK'],
+        '241924' => ['Jihan Dwi Tamira', 'Cabin', 'Staff', 'CGK'],
         '53041523' => ['Dody Wirman', 'Cabin', 'Staff', 'CGK'],
         '241923' => ['Deni Andreanus', 'Cabin', 'Staff', 'CGK'],
         '241926' => ['RM Iqbal', 'Cabin', 'Staff', 'CGK'],

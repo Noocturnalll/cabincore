@@ -8,6 +8,7 @@ use App\Models\CbmStation;
 use App\Models\Division;
 use App\Models\Position;
 use App\Models\User;
+use App\Services\Users\EmployeeSupervisorSyncService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -59,6 +60,8 @@ class Index extends Component
     public $isEditMode = false;
 
     public $isOpen = false;
+
+    public string $employeeSupervisorHint = '';
 
     public function updatingSearch()
     {
@@ -140,6 +143,118 @@ class Index extends Component
         }
     }
 
+    public function updatedNik($value, EmployeeSupervisorSyncService $sync): void
+    {
+        $cleanNik = trim((string) $value);
+        if ($cleanNik === '') {
+            $this->employeeSupervisorHint = '';
+
+            return;
+        }
+
+        $resolved = $sync->resolveForNik($cleanNik, $this->user_id ? (int) $this->user_id : null);
+        $employee = $resolved['employee'];
+
+        if (! $employee) {
+            $this->employeeSupervisorHint = 'NIK belum ditemukan di Employee Database.';
+
+            return;
+        }
+
+        if (! $this->isEditMode) {
+            if (trim((string) $this->name) === '' && trim((string) $employee->name) !== '') {
+                $this->name = ucwords(strtolower(trim((string) $employee->name)));
+            }
+            if (trim((string) $this->email) === '') {
+                $this->email = strtolower($cleanNik).'@bat.local';
+            }
+            $empSta = strtoupper(trim((string) ($employee->station ?? '')));
+            if ($empSta !== '' && trim((string) $this->station) === '' && in_array($empSta, CbmStation::masterStationCodes(), true)) {
+                $this->station = $empSta;
+                if (trim((string) $this->korhub) === '') {
+                    $this->korhub = (string) (CbmStation::korhubForStation($empSta) ?? '');
+                }
+            }
+            if (! $this->division_id && $employee->division_id) {
+                $this->division_id = $employee->division_id;
+            }
+            if (! $this->supervisor_id && $resolved['supervisor']) {
+                $this->supervisor_id = $resolved['supervisor']->id;
+            }
+        }
+
+        $this->employeeSupervisorHint = $this->formatSupervisorHint($resolved);
+    }
+
+    public function fillSupervisorFromEmployee(EmployeeSupervisorSyncService $sync): void
+    {
+        $this->authorizeManage();
+
+        $resolved = $sync->resolveForNik((string) $this->nik, $this->user_id ? (int) $this->user_id : null);
+        if (! $resolved['employee']) {
+            $this->employeeSupervisorHint = 'NIK belum terdaftar di Employee Database.';
+
+            return;
+        }
+
+        if (! $resolved['supervisor']) {
+            $rawSup = $resolved['supervisor_name'];
+            $this->employeeSupervisorHint = $rawSup
+                ? "Atasan di Employee: {$rawSup} (belum memiliki akun User)."
+                : 'Kolom atasan langsung di Employee Database masih kosong.';
+
+            return;
+        }
+
+        $this->supervisor_id = $resolved['supervisor']->id;
+        if (trim((string) $this->korhub) === '') {
+            $this->korhub = (string) ($resolved['supervisor']->resolvedKorhub() ?? '');
+        }
+        $this->employeeSupervisorHint = $this->formatSupervisorHint($resolved);
+    }
+
+    public function syncSupervisorsFromEmployees(EmployeeSupervisorSyncService $sync): void
+    {
+        $this->authorizeManage();
+
+        $stats = $sync->syncAllUsers(true);
+        AuditLog::create([
+            'user_id' => auth()->id(),
+            'action' => 'Sinkron atasan Employee',
+            'description' => "Update {$stats['updated']} akun, tetap {$stats['unchanged']} akun"
+                .($stats['unmatched'] !== [] ? ', belum ada akun user: '.implode(', ', $stats['unmatched']) : ''),
+            'ip_address' => request()->ip(),
+        ]);
+
+        $msg = "Sinkron atasan selesai: {$stats['updated']} diperbarui, {$stats['unchanged']} tidak berubah.";
+        if ($stats['unmatched'] !== []) {
+            $msg .= ' Belum punya akun user: '.implode(', ', array_slice($stats['unmatched'], 0, 5));
+        }
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg, 'timer' => 5000]);
+    }
+
+    /**
+     * @param  array{employee: ?\App\Models\Employee, supervisor: ?User, supervisor_name: ?string}  $resolved
+     */
+    private function formatSupervisorHint(array $resolved): string
+    {
+        if (! $resolved['employee']) {
+            return '';
+        }
+
+        $supName = $resolved['supervisor_name'];
+        if (! $supName) {
+            return 'Employee ditemukan, tetapi atasan langsung belum diisi di HR.';
+        }
+
+        if ($resolved['supervisor']) {
+            return "Cocok dengan Employee DB: {$resolved['supervisor']->name} ({$resolved['supervisor']->nik}).";
+        }
+
+        return "Atasan di Employee DB: {$supName} (belum punya akun di User Management).";
+    }
+
     public function edit($id)
     {
         $this->resetInputFields();
@@ -156,6 +271,9 @@ class Index extends Component
         $this->status = $user->status;
         $this->selectedRoles = $user->roles->pluck('name')->values()->all();
         $this->role = $this->selectedRoles[0] ?? '';
+        $this->employeeSupervisorHint = $this->formatSupervisorHint(
+            app(EmployeeSupervisorSyncService::class)->resolveForNik((string) $user->nik, $user->id)
+        );
 
         $this->isOpen = true;
         $this->isEditMode = true;
@@ -358,6 +476,7 @@ class Index extends Component
         $this->role = '';
         $this->selectedRoles = [];
         $this->status = 'active';
+        $this->employeeSupervisorHint = '';
         $this->resetValidation();
     }
 
@@ -387,7 +506,12 @@ class Index extends Component
         $supervisorOptions = User::with('roles')
             ->where('status', 'active')
             ->when($this->user_id, fn ($q) => $q->where('id', '!=', $this->user_id))
-            ->whereHas('roles', fn ($q) => $q->whereIn('name', $supervisorRoleNames))
+            ->where(function ($q) use ($supervisorRoleNames): void {
+                $q->whereHas('roles', fn ($r) => $r->whereIn('name', $supervisorRoleNames));
+                if ($this->supervisor_id) {
+                    $q->orWhere('id', (int) $this->supervisor_id);
+                }
+            })
             ->orderBy('name')
             ->get(['id', 'nik', 'name', 'station', 'korhub']);
 

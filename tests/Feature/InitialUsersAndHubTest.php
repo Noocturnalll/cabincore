@@ -26,11 +26,11 @@ class InitialUsersAndHubTest extends TestCase
         $coreNiks = ['000000', '83119910', '83099398', '145340', '83040043', '53030503', '83075251', '221927', '212223'];
         $unassignedNiks = [
             '240862', '240863', '241551', '241560', '83086608', '83102208', '152475', '135040', '83063945', '83075406', '145323',
-            '142262', '83102209', '83130108', '83102747', '53020311', '241925', '240740', '240879', '53041523', '241923', '241926', '83075849',
+            '142262', '83102209', '83130108', '83102747', '53020311', '241925', '240740', '240879', '241924', '53041523', '241923', '241926', '83075849',
         ];
 
         $this->assertSame(9, User::whereIn('nik', $coreNiks)->count());
-        $this->assertSame(23, User::whereIn('nik', $unassignedNiks)->count());
+        $this->assertSame(24, User::whereIn('nik', $unassignedNiks)->count());
 
         $joko = User::where('nik', '142262')->firstOrFail();
         $haris = User::where('nik', '83119910')->firstOrFail();
@@ -46,6 +46,9 @@ class InitialUsersAndHubTest extends TestCase
 
         $dody = User::where('nik', '53041523')->firstOrFail();
         $this->assertSame($bambang->id, $dody->supervisor_id);
+
+        $jihan = User::where('nik', '241924')->firstOrFail();
+        $this->assertSame($bambang->id, $jihan->supervisor_id);
 
         $this->assertFalse(Division::where('name', 'IT')->exists());
         $this->assertNull(User::where('nik', '000000')->value('division_id'));
@@ -100,7 +103,7 @@ class InitialUsersAndHubTest extends TestCase
         $this->assertTrue(Hash::check('my-own-secret-1', $user->password));
         $this->assertFalse((bool) $user->is_default_password);
         $this->assertTrue($staff->hasRole(RoleHelper::COD), 'manually assigned role on unassigned staff must be preserved');
-        $this->assertSame(32, User::where('email', 'like', '%@bat.local')->count());
+        $this->assertSame(33, User::where('email', 'like', '%@bat.local')->count());
     }
 
     public function test_the_default_password_for_new_users_is_the_agreed_one(): void

@@ -40,6 +40,11 @@
                     @error('pptxTemplate') <div style="color:#ef4444;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
                 </div>
                 <div>
+                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Logo Perusahaan (.png / .jpg opsional)</label>
+                    <input type="file" wire:model="logoFile" accept=".png,.jpg,.jpeg" class="cbm-input" style="width:100%;" />
+                    @error('logoFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
+                </div>
+                <div>
                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Warna Dasar Slide</label>
                     <input type="color" wire:model="primaryColor" style="width:100%;height:38px;border-radius:6px;border:1px solid var(--cbm-card-border);" />
                 </div>
@@ -94,6 +99,9 @@
                                     @endif
                                     @if($theme->pptx_template_path)
                                         <span class="mod-badge-closed">PPTX Template</span>
+                                    @endif
+                                    @if($theme->logo_path)
+                                        <span class="mod-badge-closed">Logo</span>
                                     @endif
                                 </div>
                             </td>

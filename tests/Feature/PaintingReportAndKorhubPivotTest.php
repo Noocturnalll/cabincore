@@ -128,7 +128,7 @@ class PaintingReportAndKorhubPivotTest extends TestCase
             ->assertSee('OPERATOR')
             ->assertSee('AC TYPE')
             ->assertSee('AC STATUS')
-            ->assertSee('KORHUB')
+            ->assertDontSee('<th>KORHUB</th>', false)
             ->assertSee('DOC TYPE')
             ->assertSee('DEFECT FINDING')
             ->assertSee('ACTION TAKEN')
@@ -137,7 +137,6 @@ class PaintingReportAndKorhubPivotTest extends TestCase
             ->assertSee('BATIK AIR')
             ->assertSee('PK-LAM')
             ->assertSee('C158210')
-            ->assertSee('KORHUB 7')
             ->assertSee('PERFORM REPAINT LH LOWER WING')
             ->call('setTab', 'summary')
             ->assertSee('Rekapitulasi Aircraft Painting per Korhub')
@@ -145,7 +144,7 @@ class PaintingReportAndKorhubPivotTest extends TestCase
 
         $export = new PaintingDailyReportExport;
         $this->assertSame([
-            'ID', 'DATE', 'OPERATOR', 'AC TYPE', 'AC REG', 'AC STATUS', 'STATION', 'KORHUB',
+            'ID', 'DATE', 'OPERATOR', 'AC TYPE', 'AC REG', 'AC STATUS', 'STATION',
             'SHIFT', 'TASK TYPE', 'DOC TYPE', 'DOC NUMBER', 'STATUS', 'DEFECT FINDING',
             'ACTION TAKEN', 'START', 'FINISH', 'MP 1', 'MP 2', 'MP 3', 'MP 4', 'MP 5', 'MP 6',
         ], $export->headings());

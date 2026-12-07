@@ -53,6 +53,16 @@ class PptTheme extends Model
         return is_file($full) ? $full : null;
     }
 
+    public function logoAbsolutePath(): ?string
+    {
+        if (! $this->logo_path) {
+            return null;
+        }
+        $full = Storage::disk('public')->path($this->logo_path);
+
+        return is_file($full) ? $full : null;
+    }
+
     public function templateAbsolutePath(): ?string
     {
         if (! $this->pptx_template_path) {

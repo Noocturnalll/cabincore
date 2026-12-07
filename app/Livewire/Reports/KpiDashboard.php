@@ -115,7 +115,7 @@ class KpiDashboard extends Component
 
     public function setKind(string $kind): void
     {
-        $this->kind = in_array($kind, ['day', 'week', 'month'], true) ? $kind : 'week';
+        $this->kind = in_array($kind, ['day', 'week', 'month', 'quarter', 'year'], true) ? $kind : 'week';
     }
 
     public function move(int $steps): void
@@ -124,6 +124,8 @@ class KpiDashboard extends Component
         $next = match ($this->kind) {
             'day' => $d->addDays($steps),
             'week' => $d->addWeeks($steps),
+            'quarter' => $d->addMonthsNoOverflow($steps * 3),
+            'year' => $d->addYearsNoOverflow($steps),
             default => $d->addMonthsNoOverflow($steps),
         };
         $this->date = $next->toDateString();

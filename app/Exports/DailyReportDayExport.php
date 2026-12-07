@@ -3,6 +3,11 @@
 namespace App\Exports;
 
 use App\Exports\Sheets\DetailDataSheet;
+use App\Models\CbmStation;
+use App\Models\CmlLog;
+use App\Models\DmiLog;
+use App\Models\NsrdiLog;
+use App\Models\WoLog;
 use App\Services\Dja\DjaPersister;
 use App\Services\Kpi\OperationalInsights;
 use App\Services\Kpi\ReportPeriod;
@@ -12,8 +17,8 @@ use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 /**
- * One workbook for one day: DJA (WO, DMI, NSRDI), Unplanned (WO, DMI, NSRDI), CML and DBI, each with its own pivot
- * and detail, followed by the advanced pivots (WG, AOC, ageing, reasons, planned vs unplanned, man hours) of that day.
+ * One workbook for one day: Summary CBM, DJA (WO, DMI, NSRDI), Unplanned (WO, DMI, NSRDI), CML and DBI,
+ * each with its own pivot and detail, followed by the advanced pivots (WG, AOC, ageing, reasons, planned vs unplanned, man hours) of that day.
  */
 class DailyReportDayExport implements Export, WithMultipleSheets
 {
@@ -41,7 +46,7 @@ class DailyReportDayExport implements Export, WithMultipleSheets
 
     public function sheets(): array
     {
-        $sheets = [];
+        $sheets = [$this->summarySheet()];
         foreach (self::TABS as $tab => $prefix) {
             foreach ((new DailyReportExport($this->search, $this->date, $tab))->withSheetPrefix($prefix)->sheets() as $sheet) {
                 $sheets[] = $sheet;
@@ -49,6 +54,98 @@ class DailyReportDayExport implements Export, WithMultipleSheets
         }
 
         return array_merge($sheets, $this->insightSheets());
+    }
+
+    private function summarySheet(): DetailDataSheet
+    {
+        $user = auth()->check() ? auth()->user() : null;
+        $d = $this->date;
+
+        $woQuery = WoLog::where('is_submitted', true)
+            ->where(fn ($q) => $q->whereHas('dailyJobAssignment', fn ($j) => $j->whereDate('date', $d))->orWhereDate('date', $d));
+        $dmiQuery = DmiLog::where('is_submitted', true)
+            ->where(fn ($q) => $q->whereHas('dailyJobAssignment', fn ($j) => $j->whereDate('date', $d))->orWhereDate('date', $d));
+        $nsrdiQuery = NsrdiLog::where('is_submitted', true)
+            ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'))
+            ->where(fn ($q) => $q->whereHas('dailyJobAssignment', fn ($j) => $j->whereDate('date', $d))->orWhereDate('plan_date', $d)->orWhereDate('report_date', $d));
+        $cmlQuery = CmlLog::whereDate('date', $d);
+
+        if ($user) {
+            CbmStation::applyOperationalStationScope($woQuery, $user, ['act_station', 'plan_station'], true);
+            CbmStation::applyOperationalStationScope($dmiQuery, $user, ['act_station', 'plan_station'], true);
+            CbmStation::applyOperationalStationScope($nsrdiQuery, $user, ['act_station', 'plan_station'], true);
+            CbmStation::applyOperationalStationScope($cmlQuery, $user, 'station');
+        }
+
+        $summary = [];
+        $ensureStation = static function (string $sta) use (&$summary): string {
+            $key = strtoupper(trim($sta)) ?: 'LAINNYA';
+            if (! isset($summary[$key])) {
+                $summary[$key] = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'DBI' => 0, 'TOTAL' => 0];
+            }
+
+            return $key;
+        };
+
+        foreach ($woQuery->get(['act_station', 'plan_station']) as $wo) {
+            $key = $ensureStation((string) ($wo->act_station ?: ($wo->plan_station ?: '')));
+            $summary[$key]['WO']++;
+            $summary[$key]['TOTAL']++;
+        }
+
+        foreach ($dmiQuery->get(['act_station', 'plan_station']) as $dmi) {
+            $key = $ensureStation((string) ($dmi->act_station ?: ($dmi->plan_station ?: '')));
+            $summary[$key]['DMI']++;
+            $summary[$key]['TOTAL']++;
+        }
+
+        foreach ($nsrdiQuery->get(['act_station', 'plan_station']) as $nsrdi) {
+            $key = $ensureStation((string) ($nsrdi->act_station ?: ($nsrdi->plan_station ?: '')));
+            $summary[$key]['NSRDI']++;
+            $summary[$key]['TOTAL']++;
+        }
+
+        foreach ($cmlQuery->get(['station', 'kind']) as $cml) {
+            $key = $ensureStation((string) ($cml->station ?: ''));
+            $col = strtoupper((string) $cml->kind) === 'DBI' ? 'DBI' : 'CML';
+            $summary[$key][$col]++;
+            $summary[$key]['TOTAL']++;
+        }
+
+        uasort($summary, fn (array $a, array $b): int => $b['TOTAL'] <=> $a['TOTAL']);
+
+        $totWo = $totDmi = $totNsrdi = $totCml = $totDbi = $grandTotal = 0;
+        $rows = collect();
+        $no = 1;
+
+        foreach ($summary as $sta => $counts) {
+            $totWo += $counts['WO'];
+            $totDmi += $counts['DMI'];
+            $totNsrdi += $counts['NSRDI'];
+            $totCml += $counts['CML'];
+            $totDbi += $counts['DBI'];
+            $grandTotal += $counts['TOTAL'];
+
+            $rows->push([
+                $no++,
+                $sta,
+                $counts['WO'],
+                $counts['DMI'],
+                $counts['NSRDI'],
+                $counts['CML'],
+                $counts['DBI'],
+                $counts['TOTAL'],
+            ]);
+        }
+
+        $footerRow = ['', 'TOTAL OVERALL', $totWo, $totDmi, $totNsrdi, $totCml, $totDbi, $grandTotal];
+
+        return new DetailDataSheet(
+            $rows,
+            ['NO', 'STATION', 'TOTAL WO', 'TOTAL DMI', 'TOTAL NSRDI', 'TOTAL CML', 'TOTAL DBI', 'GRAND TOTAL'],
+            'Summary CBM',
+            $footerRow
+        );
     }
 
     /** @return array<int, DetailDataSheet> */
@@ -98,3 +195,4 @@ class DailyReportDayExport implements Export, WithMultipleSheets
         return $sheets;
     }
 }
+

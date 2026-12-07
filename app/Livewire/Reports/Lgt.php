@@ -2,7 +2,10 @@
 
 namespace App\Livewire\Reports;
 
+use App\Helpers\RoleHelper;
+use App\Models\CbmStation;
 use App\Models\LgtRecord;
+use App\Services\Auth\RbacTierService;
 use App\Services\Kpi\ReportPeriod;
 use Carbon\Carbon;
 use Livewire\Component;
@@ -42,12 +45,11 @@ class Lgt extends Component
     public function render()
     {
         $period = ReportPeriod::of($this->kind, Carbon::parse($this->date ?: now()), Carbon::MONDAY);
-        $user = auth()->user();
-        $stationOnly = ! $user->can('registry.view_all') && $user->station ? strtoupper($user->station) : null;
+        $allowed = $this->allowedStations();
 
         $records = LgtRecord::query()
             ->whereDate('work_date', '>=', $period->from->toDateString())->whereDate('work_date', '<=', $period->to->toDateString())
-            ->when($stationOnly, fn ($q) => $q->where('station', $stationOnly))
+            ->when($allowed !== null, fn ($q) => $q->whereIn('station', $allowed))
             ->get(['station', 'cbm_status', 'aiec_status', 'reason']);
 
         $count = fn ($rows, string $field, string $status) => $rows->where($field, $status)->count();
@@ -76,5 +78,45 @@ class Lgt extends Component
 
         return view('livewire.reports.lgt', compact('period', 'stations', 'totals', 'reasons'))
             ->layout('components.layouts.app', ['title' => 'LGT Monitoring']);
+    }
+
+    /** @return array<int, string>|null null = all stations */
+    private function allowedStations(): ?array
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return null;
+        }
+
+        if (
+            $user->hasAnyRole(array_merge(RoleHelper::GENERAL_SCOPE_ROLES, [RoleHelper::DEPUTY]))
+            || $user->can('registry.view_all')
+        ) {
+            return null;
+        }
+
+        $tierScope = RbacTierService::stationScopeFor($user);
+        if ($tierScope['has_tier']) {
+            return $tierScope['stations'];
+        }
+
+        $korhubs = CbmStation::korhubsForUser($user);
+        if (! empty($korhubs) || $user->hasAnyRole([RoleHelper::PIC_OUT_STA_A, RoleHelper::PIC_OUT_STA_B])) {
+            $stations = CbmStation::stationsForUser($user);
+            if (is_array($stations)) {
+                return array_values(array_unique(array_filter(array_map(
+                    static fn (mixed $s): string => strtoupper(trim((string) $s)),
+                    $stations
+                ))));
+            }
+        }
+
+        if ($user->hasRole(RoleHelper::ADMIN_CGK)) {
+            return ['CGK'];
+        }
+
+        $sta = strtoupper(trim((string) ($user->station ?? '')));
+
+        return $sta !== '' ? [$sta] : null;
     }
 }

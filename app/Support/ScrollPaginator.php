@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 
 class ScrollPaginator
 {
-    public const MAX_ROWS = 2000;
+    public const MAX_ROWS = 25000;
 
     /**
      * Build a cumulative scroll-loaded paginator from an Eloquent or query builder.

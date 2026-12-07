@@ -62,7 +62,7 @@ class PptThemes extends Component
             'accentColor' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'textColor' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'backgroundImage' => 'nullable|image|extensions:png,jpg,jpeg|mimes:png,jpg,jpeg|max:10240',
-            'pptxTemplate' => 'nullable|file|extensions:pptx|mimes:pptx,zip|max:20480',
+            'pptxTemplate' => 'nullable|file|extensions:pptx|mimes:pptx,zip|max:51200',
             'logoFile' => 'nullable|image|extensions:png,jpg,jpeg|mimes:png,jpg,jpeg|max:5120',
         ]);
 

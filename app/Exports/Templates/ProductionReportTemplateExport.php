@@ -2,6 +2,7 @@
 
 namespace App\Exports\Templates;
 
+use App\Exports\PaintingDailyReportExport;
 use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
 use Illuminate\Support\Collection;
@@ -83,9 +84,9 @@ class ProductionReportTemplateExport implements Export, WithMultipleSheets
         return match ($this->type) {
             'painting' => [
                 'Report of Aircraft Painting (KORHUB 7)',
-                ['ID', 'DATE', 'OPERATOR', 'AC TYPE', 'AC REG', 'AC STATUS', 'STATION', 'KORHUB', 'SHIFT', 'TASK TYPE', 'DOC TYPE', 'DOC NUMBER', 'STATUS', 'DEFECT FINDING', 'ACTION TAKEN', 'START', 'FINISH', 'MP 1', 'MP 2', 'MP 3', 'MP 4', 'MP 5', 'MP 6'],
+                PaintingDailyReportExport::HEADINGS,
                 [
-                    ['1', $today, 'BATIK AIR', 'A320', 'PK-LAM', 'RON', 'CGK', 'KORHUB 7', 'NIGHT', 'UNSCHEDULE', 'CML', 'C158210', 'CLOSED', 'LH LOWER WING PAINT PEEL OFF', 'PERFORMED SURFACE PREP & REPAINT LH LOWER WING', '21:00', '23:30', '83102118', '135016', '', '', '', ''],
+                    ['1', $today, 'BATIK AIR', 'A320', 'PK-LAM', 'RON', 'CGK', 'NIGHT', 'UNSCHEDULE', 'CML', 'C158210', 'CLOSED', 'LH LOWER WING PAINT PEEL OFF', 'PERFORMED SURFACE PREP & REPAINT LH LOWER WING', '21:00', '23:30', '83102118', '135016', '', '', '', ''],
                 ],
                 [
                     ['1', 'Format Tanggal', 'Gunakan format YYYY-MM-DD (contoh: '.$today.').'],

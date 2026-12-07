@@ -18,6 +18,37 @@ use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 class PaintingDailyReportExport implements Export, FromCollection, WithHeadings, WithMultipleSheets
 {
+    /**
+     * Exact 22 operational headings matching "REPORT OF _    AIRCRAFT PAINTING 1.xlsx"
+     * (excluding Microsoft Forms system columns Start time / Completion time / Email / Name).
+     *
+     * @var array<int, string>
+     */
+    public const HEADINGS = [
+        'ID',
+        'DATE',
+        'OPERATOR',
+        'AC TYPE',
+        'AC REG',
+        'AC STATUS',
+        'STATION',
+        'SHIFT',
+        'TASK TYPE',
+        'DOC TYPE',
+        'DOC NUMBER',
+        'STATUS',
+        'DEFECT FINDING',
+        'ACTION TAKEN',
+        'START',
+        'FINISH',
+        'MP 1',
+        'MP 2',
+        'MP 3',
+        'MP 4',
+        'MP 5',
+        'MP 6',
+    ];
+
     protected string $sheetPrefix = '';
 
     public function __construct(
@@ -52,7 +83,9 @@ class PaintingDailyReportExport implements Export, FromCollection, WithHeadings,
 
     public function sheets(): array
     {
-        $data = $this->collection();
+        $records = $this->baseQuery()->get();
+        $data = $this->mapDetailRows($records);
+        $pivotData = $this->mapPivotRows($records);
 
         $metadata = [
             'Modul' => 'Report of Aircraft Painting',
@@ -65,7 +98,7 @@ class PaintingDailyReportExport implements Export, FromCollection, WithHeadings,
         ];
 
         $matrixKorhub = PivotBuilder::buildMatrix(
-            $data,
+            $pivotData,
             'korhub',
             'status',
             ['OPEN', 'CLOSED'],
@@ -74,7 +107,7 @@ class PaintingDailyReportExport implements Export, FromCollection, WithHeadings,
         );
 
         $matrixStation = PivotBuilder::buildMatrix(
-            $data,
+            $pivotData,
             'station',
             'status',
             ['OPEN', 'CLOSED'],
@@ -83,7 +116,7 @@ class PaintingDailyReportExport implements Export, FromCollection, WithHeadings,
         );
 
         $matrixDocType = PivotBuilder::buildMatrix(
-            $data,
+            $pivotData,
             'doc_type',
             'status',
             ['OPEN', 'CLOSED'],
@@ -92,7 +125,7 @@ class PaintingDailyReportExport implements Export, FromCollection, WithHeadings,
         );
 
         $matrixOperator = PivotBuilder::buildMatrix(
-            $data,
+            $pivotData,
             'operator',
             'status',
             ['OPEN', 'CLOSED'],
@@ -109,6 +142,17 @@ class PaintingDailyReportExport implements Export, FromCollection, WithHeadings,
     }
 
     public function collection(): Collection
+    {
+        return $this->mapDetailRows($this->baseQuery()->get());
+    }
+
+    /** @return array<int, string> */
+    public function headings(): array
+    {
+        return self::HEADINGS;
+    }
+
+    protected function baseQuery(): Builder
     {
         $activeDate = now()->hour >= 18 ? now()->format('Y-m-d') : now()->subDays(1)->format('Y-m-d');
         $query = NsrdiLog::query()
@@ -195,71 +239,60 @@ class PaintingDailyReportExport implements Export, FromCollection, WithHeadings,
             });
         }
 
-        $seq = 0;
-
         return $query
             ->orderByRaw('COALESCE(plan_date, report_date, created_at) DESC')
             ->orderByDesc('external_row_id')
-            ->orderByDesc('id')
-            ->get()
-            ->map(function (NsrdiLog $item) use (&$seq): array {
-                $seq++;
-                $sta = strtoupper(trim((string) ($item->act_station ?: ($item->plan_station ?: 'N/A'))));
-
-                return [
-                    'id' => $item->external_row_id ?: $seq,
-                    'date' => $item->plan_date ? $item->plan_date->format('Y-m-d') : ($item->report_date ? $item->report_date->format('Y-m-d') : null),
-                    'operator' => $item->operator_name ?: ($item->aoc ?: '-'),
-                    'ac_type' => $item->type ?: '-',
-                    'ac_reg' => $item->aircraft_registration,
-                    'ac_status' => $item->ac_status ?: '-',
-                    'station' => $sta,
-                    'korhub' => DailyReport::resolveOperationalKorhub($sta, true),
-                    'shift' => $item->shift ?: '-',
-                    'task_type' => $item->task_type ?: ($item->dja_id ? 'SCHEDULE' : 'UNSCHEDULE'),
-                    'doc_type' => $item->doc_type ?: 'NSRDIL',
-                    'doc_number' => $item->nsrdi_number ?: '-',
-                    'status' => strtoupper((string) ($item->status ?: 'CLOSED')),
-                    'defect_finding' => $item->description ?: '-',
-                    'action_taken' => $item->action_taken ?: ($item->remarks ?: '-'),
-                    'start' => $item->start_time ?: ($item->start_at ? Carbon::parse($item->start_at)->format('H:i') : '-'),
-                    'finish' => $item->finish_time ?: ($item->end_at ? Carbon::parse($item->end_at)->format('H:i') : '-'),
-                    'mp_1' => $item->mp_1,
-                    'mp_2' => $item->mp_2,
-                    'mp_3' => $item->mp_3,
-                    'mp_4' => $item->mp_4,
-                    'mp_5' => $item->mp_5,
-                    'mp_6' => $item->mp_6,
-                ];
-            });
+            ->orderByDesc('id');
     }
 
-    public function headings(): array
+    private function mapDetailRows(Collection $records): Collection
     {
-        return [
-            'ID',
-            'DATE',
-            'OPERATOR',
-            'AC TYPE',
-            'AC REG',
-            'AC STATUS',
-            'STATION',
-            'KORHUB',
-            'SHIFT',
-            'TASK TYPE',
-            'DOC TYPE',
-            'DOC NUMBER',
-            'STATUS',
-            'DEFECT FINDING',
-            'ACTION TAKEN',
-            'START',
-            'FINISH',
-            'MP 1',
-            'MP 2',
-            'MP 3',
-            'MP 4',
-            'MP 5',
-            'MP 6',
-        ];
+        $seq = 0;
+
+        return $records->map(function (NsrdiLog $item) use (&$seq): array {
+            $seq++;
+            $sta = strtoupper(trim((string) ($item->act_station ?: ($item->plan_station ?: ''))));
+
+            return [
+                'id' => $item->external_row_id ?: $seq,
+                'date' => $item->plan_date ? $item->plan_date->format('Y-m-d') : ($item->report_date ? $item->report_date->format('Y-m-d') : ''),
+                'operator' => (string) ($item->operator_name ?: ($item->aoc ?: '')),
+                'ac_type' => (string) ($item->type ?: ''),
+                'ac_reg' => (string) ($item->aircraft_registration ?: ''),
+                'ac_status' => (string) ($item->ac_status ?: ''),
+                'station' => $sta,
+                'shift' => (string) ($item->shift ?: ''),
+                'task_type' => (string) ($item->task_type ?: ($item->dja_id ? 'SCHEDULE' : 'UNSCHEDULE')),
+                'doc_type' => (string) ($item->doc_type ?: 'NSRDIL'),
+                'doc_number' => (string) ($item->nsrdi_number ?: ''),
+                'status' => strtoupper((string) ($item->status ?: 'OPEN')),
+                'defect_finding' => (string) ($item->description ?: ''),
+                'action_taken' => (string) ($item->action_taken ?: ($item->remarks ?: '')),
+                'start' => (string) ($item->start_time ?: ($item->start_at ? Carbon::parse($item->start_at)->format('H:i') : '')),
+                'finish' => (string) ($item->finish_time ?: ($item->end_at ? Carbon::parse($item->end_at)->format('H:i') : '')),
+                'mp_1' => (string) ($item->mp_1 ?: ''),
+                'mp_2' => (string) ($item->mp_2 ?: ''),
+                'mp_3' => (string) ($item->mp_3 ?: ''),
+                'mp_4' => (string) ($item->mp_4 ?: ''),
+                'mp_5' => (string) ($item->mp_5 ?: ''),
+                'mp_6' => (string) ($item->mp_6 ?: ''),
+            ];
+        });
+    }
+
+    private function mapPivotRows(Collection $records): Collection
+    {
+        return $records->map(function (NsrdiLog $item): array {
+            $sta = strtoupper(trim((string) ($item->act_station ?: ($item->plan_station ?: 'N/A'))));
+
+            return [
+                'korhub' => DailyReport::resolveOperationalKorhub($sta, true),
+                'station' => $sta,
+                'doc_type' => (string) ($item->doc_type ?: 'NSRDIL'),
+                'operator' => (string) ($item->operator_name ?: ($item->aoc ?: 'N/A')),
+                'status' => strtoupper((string) ($item->status ?: 'OPEN')),
+            ];
+        });
     }
 }
+

@@ -29,8 +29,8 @@
 <body>
     <div class="no-print" style="margin-bottom:14px;display:flex;gap:8px;align-items:center;">
         <button type="button" onclick="window.print()" style="padding:8px 14px;background:#0f172a;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:700;">Cetak / Simpan PDF</button>
-        <a href="{{ route('dashboard.export.pptx', ['year' => $report['year'], 'month' => $report['month']]) }}" style="padding:8px 14px;background:#dc2626;color:#fff;text-decoration:none;border-radius:6px;font-weight:700;">Download PPTX</a>
-        <a href="{{ route('reports.template.download', ['type' => 'executive-action']) }}" style="padding:8px 14px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-weight:700;">Download Template Action Taken (Excel)</a>
+        <a href="{{ route('dashboard.export.pptx', ['year' => $report['year'], 'month' => $report['month'], 'period' => $report['period_mode'] ?? 'month', 'quarter' => $report['quarter_num'] ?? 1]) }}" style="padding:8px 14px;background:#dc2626;color:#fff;text-decoration:none;border-radius:6px;font-weight:700;">Download PPTX</a>
+        <a href="{{ route('reports.template.download', ['type' => 'executive-action']) }}" style="padding:8px 14px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-weight:700;">Download Template Action Taken Excel</a>
     </div>
 
     @php
@@ -42,7 +42,7 @@
         <div>
             <div style="font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:.4px;">Batam Aero Technic &bull; Member of Lion Group</div>
             <h1 style="margin:2px 0 0;font-size:18px;">Cluster Cabin Maintenance &mdash; Monthly KPI &amp; Action Taken Report</h1>
-            <div style="color:#475569;margin-top:4px;">Periode: <strong>{{ $report['month_label'] }} ({{ $report['quarter'] }})</strong> &bull; Scope: <strong>{{ $scopeLabel }}</strong> &bull; Struktur: <strong>KORHUB 1&ndash;7 (Painting di KORHUB 7)</strong></div>
+            <div style="color:#475569;margin-top:4px;">Periode: <strong>{{ $report['period_label'] ?? $report['month_label'] }}</strong> &bull; Scope: <strong>{{ $scopeLabel }}</strong> &bull; Struktur: <strong>KORHUB 1&ndash;7 &mdash; Painting di KORHUB 7</strong></div>
         </div>
         <div style="text-align:right;font-size:10.5px;color:#475569;">
             <div class="doc-no">{{ $docNo }}</div><br>

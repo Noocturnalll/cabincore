@@ -37,7 +37,7 @@
     </div>
 
     <div class="mod-card mod-card-accent-blue">
-        <div class="mod-table-wrap">
+        <div class="mod-table-wrap" style="max-height:none;overflow-y:visible;">
             <table class="mod-table">
                 <thead>
                     <tr>

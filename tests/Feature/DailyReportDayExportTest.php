@@ -33,17 +33,26 @@ class DailyReportDayExportTest extends TestCase
         foreach ($titles as $t) {
             $this->assertLessThanOrEqual(31, mb_strlen($t));
         }
-        foreach (['DJA WO - Detail', 'Unplanned WO - Pivot', 'DJA DMI - Detail', 'DJA NSRDI - Pivot', 'CML - Detail', 'DBI - Detail', 'Umur Open', 'Man-hour CML & DBI'] as $expected) {
+        foreach (['Summary CBM', 'DJA WO - Detail', 'Unplanned WO - Pivot', 'DJA DMI - Detail', 'DJA NSRDI - Pivot', 'CML - Detail', 'DBI - Detail', 'Umur Open', 'Man-hour CML & DBI'] as $expected) {
             $this->assertContains($expected, $titles);
         }
     }
 
-    public function test_painting_day_export_has_both_tabs(): void
+    public function test_painting_day_export_has_summary_and_all_painting_tabs(): void
     {
         $titles = $this->titles((new PaintingDailyReportDayExport('2026-10-12'))->sheets());
 
         $this->assertSame($titles, array_values(array_unique($titles)));
-        $this->assertContains('DJA Painting - Detail', $titles);
-        $this->assertContains('Unplanned Painting - Pivot', $titles);
+        foreach ([
+            'Summary Painting',
+            'All Report - Pivot',
+            'All Report - Sheet1',
+            'Schedule DJA - Pivot',
+            'Schedule DJA - Sheet1',
+            'Unschedule - Pivot',
+            'Unschedule - Sheet1',
+        ] as $expected) {
+            $this->assertContains($expected, $titles);
+        }
     }
 }

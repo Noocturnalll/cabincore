@@ -9,17 +9,26 @@ use Livewire\Component;
 
 class MonthlyReport extends Component
 {
+    #[Url(as: 'mr_p')]
+    public string $periodMode = 'month';
+
     #[Url(as: 'mr_y')]
     public int $year = 0;
 
     #[Url(as: 'mr_m')]
     public int $month = 0;
 
+    #[Url(as: 'mr_q')]
+    public int $quarter = 0;
+
     #[Url(as: 'sec')]
     public string $activeSection = 'all';
 
     public function mount(): void
     {
+        if (! in_array($this->periodMode, ['month', 'quarter', 'year'], true)) {
+            $this->periodMode = 'month';
+        }
         if ($this->year <= 0) {
             $fallbackY = request()->routeIs('reports.monthly') ? (int) request()->query('y', 0) : 0;
             $this->year = $fallbackY > 0 ? $fallbackY : (int) now()->year;
@@ -28,6 +37,14 @@ class MonthlyReport extends Component
             $fallbackM = request()->routeIs('reports.monthly') ? (int) request()->query('m', 0) : 0;
             $this->month = ($fallbackM >= 1 && $fallbackM <= 12) ? $fallbackM : (int) now()->month;
         }
+        if ($this->quarter < 1 || $this->quarter > 4) {
+            $this->quarter = (int) ceil($this->month / 3);
+        }
+    }
+
+    public function setPeriodMode(string $mode): void
+    {
+        $this->periodMode = in_array($mode, ['month', 'quarter', 'year'], true) ? $mode : 'month';
     }
 
     public function setSection(string $section): void
@@ -41,9 +58,11 @@ class MonthlyReport extends Component
         $scope = DashboardScope::for($user);
         $allowedSections = KpiScorecard::sectionsFor($user);
 
-        $report = $scorecardService->buildMonthlyReport(
+        $report = $scorecardService->buildPeriodReport(
+            $this->periodMode,
             $this->year,
             $this->month,
+            $this->quarter,
             $scope->stations,
             $allowedSections,
         );
@@ -52,7 +71,8 @@ class MonthlyReport extends Component
             'report' => $report,
             'stationsScope' => $scope->stations,
         ])->layout('components.layouts.app', [
-            'title' => 'Monthly KPI Report — '.$report['month_label'],
+            'title' => 'Performance Report — '.$report['period_label'],
         ]);
     }
 }
+

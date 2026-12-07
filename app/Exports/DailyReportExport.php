@@ -6,11 +6,13 @@ use App\Exports\Helpers\PivotBuilder;
 use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
 use App\Livewire\Modules\Painting\DailyReport;
+use App\Models\CbmStation;
 use App\Models\CmlLog;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\WoLog;
 use App\Support\ManHours;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -19,11 +21,43 @@ use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 class DailyReportExport implements Export, FromCollection, WithHeadings, WithMultipleSheets
 {
+    /** @var array<int, string> */
+    public const WO_HEADINGS = [
+        'DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'WO DESCRIPTION', 'PN PICKLIST', 'MAN HOUR',
+        'OPERATOR', 'TYPE', 'PLAN STA', 'REMARKS PPC TO LM', 'ACT STA', 'STATUS', 'CODE REASON',
+        'REASON OPEN', 'ATA', 'TASK CARD', 'TASK CARD DESCRIPTION', 'RII', 'ETOPS', 'ERU',
+        'IERA', 'SITE', 'DUE DATE WO', 'CLASS WO', 'MATERIALS', 'TOOLS', 'PLAN DATE',
+        'PLANNER', 'PPC ONDUTY', 'CLOSE DATE', 'HIGHLIGHT',
+    ];
+
+    /** @var array<int, string> */
+    public const DMI_HEADINGS = [
+        'DATE', 'REG', 'DMI DESCRIPTION', 'PN REQUIRED', 'DMI NO', 'DMI CAT', 'PLAN STA', 'CAT',
+        'STATUS', 'REMARK', 'WG', 'ATA', 'DEFER TYPE', 'STATUS WO', 'WO', 'DUE DATE DMI',
+        'PICKLIST NUMBER', 'AOC', 'TYPE', 'PLAN DATE', 'CLOSE DATE', 'HIGHLIGHT',
+    ];
+
+    /** @var array<int, string> */
+    public const NSRDI_HEADINGS = [
+        'DATE', 'WG', 'AC REG', 'NSRDI', 'FINDING DESCRIPTION', 'CATEGORY', 'REPORT DATE',
+        'DUE DATE', 'PART NUMBER', 'PART DESCRIPTION', 'DEFER', 'AOC', 'TYPE', 'PLAN STA',
+        'PLAN DATE', 'REMARKS', 'STATUS', 'CLOSE DATE', 'ACT STA', 'CODE REASON', 'REASON OPEN',
+    ];
+
+    /** @var array<int, string> */
+    public const CML_DBI_HEADINGS = [
+        'DATE', 'OPERATOR', 'A/C TYPE', 'A/C REG', 'A/C STATUS', 'STA', 'SHIFT', 'TASK TYPE',
+        'DOC TYPE', 'STATUS', 'NO.DOC', 'ACTION TAKEN / REASON', 'START PERFORM', 'FINISH PERFORM',
+        'MP 1', 'MP 2', 'MP 3', 'MP 4', 'MP 5', 'TOTAL MP', 'INDIVIDUAL MHRS', 'ACTUAL MHRS',
+    ];
+
     protected $search;
 
     protected $dateFilter;
 
     protected $activeTab;
+
+    protected string $sheetPrefix = '';
 
     public function __construct($search = '', $dateFilter = '', $activeTab = 'dja-wo')
     {
@@ -31,8 +65,6 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
         $this->dateFilter = $dateFilter;
         $this->activeTab = $activeTab ?: 'dja-wo';
     }
-
-    protected string $sheetPrefix = '';
 
     /** Titles every sheet with a prefix, so several tabs can live in one workbook. */
     public function withSheetPrefix(string $prefix): static
@@ -52,44 +84,45 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
 
     public function sheets(): array
     {
-        $data = $this->collection();
+        $records = $this->fetchRecords();
+        $data = $this->mapDetailRows($records);
+        $pivotData = $this->mapPivotRows($records);
 
         $metadata = [
             'Total Record' => number_format($data->count()).' logs',
             'Kategori / Tab' => strtoupper($this->activeTab),
-            'Filter Tanggal' => $this->dateFilter ?: 'Default (Tanggal Aktif)',
+            'Filter Tanggal' => $this->dateFilter ?: 'Default (Sebelum Tanggal Aktif)',
             'Pencarian' => $this->search ?: 'Semua Data',
             'Waktu Ekspor' => now()->translatedFormat('d F Y H:i:s'),
         ];
 
-        $first = $data->first();
-        $stationKey = isset($first['plan_station']) ? 'plan_station' : (isset($first['station']) ? 'station' : 'act_station');
-        $statusKey = isset($first['status']) ? 'status' : 'work_group';
-
         $matrixKorhub = PivotBuilder::buildMatrix(
-            $data,
+            $pivotData,
             'korhub',
-            $statusKey,
+            'status',
             ['Open', 'Closed'],
             'Wilayah Korhub',
-            '1. Matriks Rekapitulasi: Korhub vs '.strtoupper(str_replace('_', ' ', $statusKey))
+            '1. Matriks Rekapitulasi: Korhub vs STATUS'
         );
 
         $matrixStation = PivotBuilder::buildMatrix(
-            $data,
-            $stationKey,
-            $statusKey,
+            $pivotData,
+            'station',
+            'status',
             ['Open', 'Closed'],
             'Station / STA',
-            '2. Matriks Rekapitulasi: Station vs '.strtoupper(str_replace('_', ' ', $statusKey))
+            '2. Matriks Rekapitulasi: Station vs STATUS'
         );
 
-        $regKey = isset($first['registration']) ? 'registration' : (isset($first['operator']) ? 'operator' : 'aircraft_registration');
+        $regLabel = match ($this->tabFamily()) {
+            'cml' => 'OPERATOR',
+            default => 'AIRCRAFT REGISTRATION',
+        };
         $breakdownReg = PivotBuilder::buildBreakdown(
-            $data,
-            $regKey,
-            strtoupper(str_replace('_', ' ', $regKey)),
-            '3. Rekapitulasi per '.strtoupper(str_replace('_', ' ', $regKey))
+            $pivotData,
+            'group_key',
+            $regLabel,
+            '3. Rekapitulasi per '.$regLabel
         );
 
         $tables = [$matrixKorhub, $matrixStation, $breakdownReg];
@@ -102,298 +135,408 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
 
     public function collection(): Collection
     {
+        return $this->mapDetailRows($this->fetchRecords());
+    }
+
+    /** @return array<int, string> */
+    public function headings(): array
+    {
+        return match ($this->tabFamily()) {
+            'wo' => self::WO_HEADINGS,
+            'dmi' => self::DMI_HEADINGS,
+            'nsrdi' => self::NSRDI_HEADINGS,
+            default => self::CML_DBI_HEADINGS,
+        };
+    }
+
+    private function tabFamily(): string
+    {
+        return match ($this->activeTab) {
+            'wo', 'dja-wo', 'unplanned-wo' => 'wo',
+            'dmi', 'dja-dmi', 'unplanned-dmi' => 'dmi',
+            'nsrdi', 'dja-nsrdi', 'unplanned-nsrdi' => 'nsrdi',
+            default => 'cml',
+        };
+    }
+
+    private function fetchRecords(): Collection
+    {
         $activeDate = now()->hour >= 18 ? now()->format('Y-m-d') : now()->subDays(1)->format('Y-m-d');
+        $user = auth()->check() ? auth()->user() : null;
 
         switch ($this->activeTab) {
+            case 'wo':
             case 'dja-wo':
-                $query = WoLog::whereNotNull('dja_id')->where('is_submitted', true)->whereHas('dailyJobAssignment', function ($q) use ($activeDate) {
-                    $q->whereDate('date', '<', $activeDate);
-                });
-                if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('wo_number', 'like', '%'.$this->search.'%')
-                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('operator', 'like', '%'.$this->search.'%')
-                            ->orWhere('work_group', 'like', '%'.$this->search.'%');
-                    });
-                }
-                if ($this->dateFilter) {
-                    $query->whereHas('dailyJobAssignment', function ($q) {
-                        $q->whereDate('date', $this->dateFilter);
-                    });
-                }
-
-                return $query->latest()->get()->map(function ($item) {
-                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
-
-                    return [
-                        'date' => $item->date,
-                        'registration' => $item->aircraft_registration,
-                        'wo_number' => $item->wo_number,
-                        'work_group' => $item->work_group,
-                        'description' => $item->description,
-                        'plan_station' => $item->plan_station,
-                        'act_station' => $item->act_station,
-                        'korhub' => DailyReport::resolveOperationalKorhub($sta),
-                        'operator' => $item->operator,
-                        'status' => $item->status,
-                        'action_taken' => $item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: '')),
-                    ];
-                });
-
             case 'unplanned-wo':
-                $query = WoLog::whereNull('dja_id')->where('is_submitted', true)->whereDate('date', '<', $activeDate);
+                $query = WoLog::with('dailyJobAssignment')->where('is_submitted', true);
+                if ($user) {
+                    CbmStation::applyOperationalStationScope($query, $user, ['act_station', 'plan_station'], true);
+                }
+
+                if ($this->activeTab === 'dja-wo') {
+                    $query->whereNotNull('dja_id');
+                    if ($this->dateFilter !== '') {
+                        $query->whereHas('dailyJobAssignment', fn ($q) => $q->whereDate('date', $this->dateFilter));
+                    } else {
+                        $query->whereHas('dailyJobAssignment', fn ($q) => $q->whereDate('date', '<', $activeDate));
+                    }
+                } elseif ($this->activeTab === 'unplanned-wo') {
+                    $query->whereNull('dja_id');
+                    if ($this->dateFilter !== '') {
+                        $query->whereDate('date', $this->dateFilter);
+                    } else {
+                        $query->whereDate('date', '<', $activeDate);
+                    }
+                } else {
+                    if ($this->dateFilter !== '') {
+                        $d = $this->dateFilter;
+                        $query->where(function ($q) use ($d) {
+                            $q->whereHas('dailyJobAssignment', fn ($dja) => $dja->whereDate('date', $d))
+                                ->orWhereDate('date', $d);
+                        });
+                    } else {
+                        $query->where(function ($q) use ($activeDate) {
+                            $q->whereHas('dailyJobAssignment', fn ($dja) => $dja->whereDate('date', '<', $activeDate))
+                                ->orWhere(function ($x) use ($activeDate) {
+                                    $x->whereNull('dja_id')->whereDate('date', '<', $activeDate);
+                                });
+                        });
+                    }
+                }
+
                 if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('wo_number', 'like', '%'.$this->search.'%')
-                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('operator', 'like', '%'.$this->search.'%')
-                            ->orWhere('work_group', 'like', '%'.$this->search.'%');
+                    $term = '%'.$this->search.'%';
+                    $query->where(function ($q) use ($term) {
+                        $q->where('aircraft_registration', 'like', $term)
+                            ->orWhere('wo_number', 'like', $term)
+                            ->orWhere('plan_station', 'like', $term)
+                            ->orWhere('act_station', 'like', $term)
+                            ->orWhere('operator', 'like', $term)
+                            ->orWhere('work_group', 'like', $term);
                     });
                 }
-                if ($this->dateFilter) {
-                    $query->whereDate('date', $this->dateFilter);
-                }
 
-                return $query->orderBy('date', 'desc')->get()->map(function ($item) {
-                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
+                return $query->orderByRaw('COALESCE(date, created_at) DESC')->orderByDesc('id')->get();
 
-                    return [
-                        'date' => $item->date,
-                        'registration' => $item->aircraft_registration,
-                        'wo_number' => $item->wo_number,
-                        'work_group' => $item->work_group,
-                        'description' => $item->description,
-                        'plan_station' => $item->plan_station,
-                        'act_station' => $item->act_station,
-                        'korhub' => DailyReport::resolveOperationalKorhub($sta),
-                        'operator' => $item->operator,
-                        'status' => $item->status,
-                        'action_taken' => $item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: '')),
-                    ];
-                });
-
+            case 'dmi':
             case 'dja-dmi':
-                $query = DmiLog::whereNotNull('dja_id')->where('is_submitted', true)->whereHas('dailyJobAssignment', function ($q) use ($activeDate) {
-                    $q->whereDate('date', '<', $activeDate);
-                });
-                if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('dmi_number', 'like', '%'.$this->search.'%')
-                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('category', 'like', '%'.$this->search.'%');
-                    });
-                }
-                if ($this->dateFilter) {
-                    $query->whereHas('dailyJobAssignment', function ($q) {
-                        $q->whereDate('date', $this->dateFilter);
-                    });
-                }
-
-                return $query->latest()->get()->map(function ($item) {
-                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
-
-                    return [
-                        'date' => $item->date,
-                        'registration' => $item->aircraft_registration,
-                        'dmi_number' => $item->dmi_number,
-                        'description' => $item->description,
-                        'plan_station' => $item->plan_station,
-                        'act_station' => $item->act_station,
-                        'korhub' => DailyReport::resolveOperationalKorhub($sta),
-                        'category' => $item->category,
-                        'status' => $item->status,
-                        'action_taken' => $item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: '')),
-                    ];
-                });
-
             case 'unplanned-dmi':
-                $query = DmiLog::whereNull('dja_id')->where('is_submitted', true)->whereDate('date', '<', $activeDate);
+                $query = DmiLog::with('dailyJobAssignment')->where('is_submitted', true);
+                if ($user) {
+                    CbmStation::applyOperationalStationScope($query, $user, ['act_station', 'plan_station'], true);
+                }
+
+                if ($this->activeTab === 'dja-dmi') {
+                    $query->whereNotNull('dja_id');
+                    if ($this->dateFilter !== '') {
+                        $query->whereHas('dailyJobAssignment', fn ($q) => $q->whereDate('date', $this->dateFilter));
+                    } else {
+                        $query->whereHas('dailyJobAssignment', fn ($q) => $q->whereDate('date', '<', $activeDate));
+                    }
+                } elseif ($this->activeTab === 'unplanned-dmi') {
+                    $query->whereNull('dja_id');
+                    if ($this->dateFilter !== '') {
+                        $query->whereDate('date', $this->dateFilter);
+                    } else {
+                        $query->whereDate('date', '<', $activeDate);
+                    }
+                } else {
+                    if ($this->dateFilter !== '') {
+                        $d = $this->dateFilter;
+                        $query->where(function ($q) use ($d) {
+                            $q->whereHas('dailyJobAssignment', fn ($dja) => $dja->whereDate('date', $d))
+                                ->orWhereDate('date', $d);
+                        });
+                    } else {
+                        $query->where(function ($q) use ($activeDate) {
+                            $q->whereHas('dailyJobAssignment', fn ($dja) => $dja->whereDate('date', '<', $activeDate))
+                                ->orWhere(function ($x) use ($activeDate) {
+                                    $x->whereNull('dja_id')->whereDate('date', '<', $activeDate);
+                                });
+                        });
+                    }
+                }
+
                 if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('dmi_number', 'like', '%'.$this->search.'%')
-                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('category', 'like', '%'.$this->search.'%');
+                    $term = '%'.$this->search.'%';
+                    $query->where(function ($q) use ($term) {
+                        $q->where('aircraft_registration', 'like', $term)
+                            ->orWhere('dmi_number', 'like', $term)
+                            ->orWhere('plan_station', 'like', $term)
+                            ->orWhere('act_station', 'like', $term)
+                            ->orWhere('category', 'like', $term);
                     });
                 }
-                if ($this->dateFilter) {
-                    $query->whereDate('date', $this->dateFilter);
-                }
 
-                return $query->orderBy('date', 'desc')->get()->map(function ($item) {
-                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
+                return $query->orderByRaw('COALESCE(date, created_at) DESC')->orderByDesc('id')->get();
 
-                    return [
-                        'date' => $item->date,
-                        'registration' => $item->aircraft_registration,
-                        'dmi_number' => $item->dmi_number,
-                        'description' => $item->description,
-                        'plan_station' => $item->plan_station,
-                        'act_station' => $item->act_station,
-                        'korhub' => DailyReport::resolveOperationalKorhub($sta),
-                        'category' => $item->category,
-                        'status' => $item->status,
-                        'action_taken' => $item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: '')),
-                    ];
-                });
-
+            case 'nsrdi':
             case 'dja-nsrdi':
-                $query = NsrdiLog::where('is_submitted', true)
-                    ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'))
-                    ->where(function ($q) use ($activeDate) {
-                        $q->where(function ($x) use ($activeDate) {
-                            $x->whereNotNull('dja_id')->whereHas('dailyJobAssignment', function ($d) use ($activeDate) {
-                                $d->whereDate('date', '<', $activeDate);
-                            });
-                        })->orWhere(function ($x) use ($activeDate) {
-                            $x->whereNull('dja_id')->where('import_source', 'dja')->whereDate('plan_date', '<', $activeDate);
-                        });
-                    });
-                if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('nsrdi_number', 'like', '%'.$this->search.'%')
-                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('category', 'like', '%'.$this->search.'%')
-                            ->orWhere('aoc', 'like', '%'.$this->search.'%');
-                    });
-                }
-                if ($this->dateFilter) {
-                    $query->where(function ($q) {
-                        $q->whereHas('dailyJobAssignment', function ($d) {
-                            $d->whereDate('date', $this->dateFilter);
-                        })->orWhere(function ($x) {
-                            $x->whereNull('dja_id')->where('import_source', 'dja')->whereDate('plan_date', $this->dateFilter);
-                        });
-                    });
-                }
-
-                return $query->orderByRaw('COALESCE(plan_date, created_at) DESC')->orderBy('id')->get()->map(function ($item) {
-                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
-                    $isPaint = strtoupper((string) $item->category) === 'PAINTING';
-
-                    return [
-                        'plan_date' => $item->plan_date,
-                        'registration' => $item->aircraft_registration,
-                        'nsrdi_number' => $item->nsrdi_number,
-                        'description' => $item->description,
-                        'plan_station' => $item->plan_station,
-                        'act_station' => $item->act_station,
-                        'korhub' => DailyReport::resolveOperationalKorhub($sta, $isPaint),
-                        'category' => $item->category,
-                        'aoc' => $item->aoc,
-                        'status' => $item->status,
-                        'action_taken' => $item->action_taken ?: ($item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: ''))),
-                    ];
-                });
-
             case 'unplanned-nsrdi':
-                $query = NsrdiLog::whereNull('dja_id')->where('is_submitted', true)
-                    ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'))
-                    ->where(function ($q) {
-                        $q->whereNull('import_source')->orWhere('import_source', 'unplanned');
-                    })
-                    ->whereRaw('DATE(COALESCE(plan_date, report_date)) < ?', [$activeDate]);
+                $query = NsrdiLog::with('dailyJobAssignment')
+                    ->where('is_submitted', true)
+                    ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'));
+                if ($user) {
+                    CbmStation::applyOperationalStationScope($query, $user, ['act_station', 'plan_station'], true);
+                }
+
+                if ($this->activeTab === 'dja-nsrdi') {
+                    $query->where(function ($q) use ($activeDate) {
+                        if ($this->dateFilter !== '') {
+                            $d = $this->dateFilter;
+                            $q->where(fn ($x) => $x->whereNotNull('dja_id')->whereHas('dailyJobAssignment', fn ($j) => $j->whereDate('date', $d)))
+                                ->orWhere(fn ($x) => $x->whereNull('dja_id')->where('import_source', 'dja')->whereDate('plan_date', $d));
+                        } else {
+                            $q->where(fn ($x) => $x->whereNotNull('dja_id')->whereHas('dailyJobAssignment', fn ($j) => $j->whereDate('date', '<', $activeDate)))
+                                ->orWhere(fn ($x) => $x->whereNull('dja_id')->where('import_source', 'dja')->whereDate('plan_date', '<', $activeDate));
+                        }
+                    });
+                } elseif ($this->activeTab === 'unplanned-nsrdi') {
+                    $query->whereNull('dja_id')
+                        ->where(fn ($q) => $q->whereNull('import_source')->orWhereIn('import_source', ['unplanned', 'reporting']));
+                    if ($this->dateFilter !== '') {
+                        $query->whereRaw('DATE(COALESCE(plan_date, report_date)) = ?', [$this->dateFilter]);
+                    } else {
+                        $query->whereRaw('DATE(COALESCE(plan_date, report_date)) < ?', [$activeDate]);
+                    }
+                } else {
+                    if ($this->dateFilter !== '') {
+                        $d = $this->dateFilter;
+                        $query->where(function ($q) use ($d) {
+                            $q->whereHas('dailyJobAssignment', fn ($j) => $j->whereDate('date', $d))
+                                ->orWhereRaw('DATE(COALESCE(plan_date, report_date)) = ?', [$d]);
+                        });
+                    } else {
+                        $query->where(function ($q) use ($activeDate) {
+                            $q->whereHas('dailyJobAssignment', fn ($j) => $j->whereDate('date', '<', $activeDate))
+                                ->orWhere(function ($x) use ($activeDate) {
+                                    $x->whereNull('dja_id')->whereRaw('DATE(COALESCE(plan_date, report_date)) < ?', [$activeDate]);
+                                });
+                        });
+                    }
+                }
+
                 if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('nsrdi_number', 'like', '%'.$this->search.'%')
-                            ->orWhere('plan_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('act_station', 'like', '%'.$this->search.'%')
-                            ->orWhere('category', 'like', '%'.$this->search.'%')
-                            ->orWhere('aoc', 'like', '%'.$this->search.'%');
+                    $term = '%'.$this->search.'%';
+                    $query->where(function ($q) use ($term) {
+                        $q->where('aircraft_registration', 'like', $term)
+                            ->orWhere('nsrdi_number', 'like', $term)
+                            ->orWhere('plan_station', 'like', $term)
+                            ->orWhere('act_station', 'like', $term)
+                            ->orWhere('category', 'like', $term)
+                            ->orWhere('aoc', 'like', $term);
                     });
                 }
-                if ($this->dateFilter) {
-                    $query->whereRaw('DATE(COALESCE(plan_date, report_date)) = ?', [$this->dateFilter]);
-                }
 
-                return $query->orderByRaw('COALESCE(plan_date, report_date) DESC')->orderBy('id')->get()->map(function ($item) {
-                    $sta = (string) ($item->act_station ?: ($item->plan_station ?: ''));
-                    $isPaint = strtoupper((string) $item->category) === 'PAINTING';
-
-                    return [
-                        'date' => $item->plan_date ?? $item->report_date,
-                        'registration' => $item->aircraft_registration,
-                        'nsrdi_number' => $item->nsrdi_number,
-                        'description' => $item->description,
-                        'plan_station' => $item->plan_station,
-                        'act_station' => $item->act_station,
-                        'korhub' => DailyReport::resolveOperationalKorhub($sta, $isPaint),
-                        'category' => $item->category,
-                        'aoc' => $item->aoc,
-                        'status' => $item->status,
-                        'action_taken' => $item->action_taken ?: ($item->hold_remarks ?: ($item->reason_open ?: ($item->remarks ?: ''))),
-                    ];
-                });
+                return $query->orderByRaw('COALESCE(plan_date, report_date, created_at) DESC')->orderBy('id')->get();
 
             case 'dbi':
             case 'cml':
             default:
-                $query = CmlLog::where('kind', $this->activeTab === 'dbi' ? 'DBI' : 'CML')->whereDate('date', '<', $activeDate);
+                $query = $this->activeTab === 'dbi'
+                    ? CmlLog::where('kind', 'DBI')
+                    : CmlLog::where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', 'DBI'));
+                if ($user) {
+                    CbmStation::applyOperationalStationScope($query, $user, 'station');
+                }
+                if ($this->dateFilter !== '') {
+                    $query->whereDate('date', $this->dateFilter);
+                } else {
+                    $query->whereDate('date', '<', $activeDate);
+                }
                 if ($this->search) {
-                    $query->where(function ($q) {
-                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                            ->orWhere('status', 'like', '%'.$this->search.'%')
-                            ->orWhere('doc_type', 'like', '%'.$this->search.'%')
-                            ->orWhere('no_doc', 'like', '%'.$this->search.'%')
-                            ->orWhere('station', 'like', '%'.$this->search.'%')
-                            ->orWhere('operator', 'like', '%'.$this->search.'%');
+                    $term = '%'.$this->search.'%';
+                    $query->where(function ($q) use ($term) {
+                        $q->where('aircraft_registration', 'like', $term)
+                            ->orWhere('status', 'like', $term)
+                            ->orWhere('doc_type', 'like', $term)
+                            ->orWhere('no_doc', 'like', $term)
+                            ->orWhere('station', 'like', $term)
+                            ->orWhere('operator', 'like', $term);
                     });
                 }
-                if ($this->dateFilter) {
-                    $query->whereDate('date', $this->dateFilter);
-                }
 
-                return $query->orderBy('date', 'desc')->get()->map(function ($item) {
-                    return [
-                        'date' => $item->date,
-                        'registration' => $item->aircraft_registration,
-                        'doc_type' => $item->doc_type,
-                        'no_doc' => $item->no_doc,
-                        'station' => $item->station,
-                        'korhub' => DailyReport::resolveOperationalKorhub((string) ($item->station ?? '')),
-                        'operator' => $item->operator,
-                        'status' => $item->status,
-                        'action_taken' => $item->description,
-                        'ac_type' => $item->ac_type,
-                        'shift' => $item->shift,
-                        'task_type' => $item->task_type,
-                        'start' => ManHours::clockText($item->start_perform),
-                        'finish' => ManHours::clockText($item->finish_perform),
-                        'mp1' => $item->mp1, 'mp2' => $item->mp2, 'mp3' => $item->mp3, 'mp4' => $item->mp4, 'mp5' => $item->mp5,
-                        'total_mp' => $item->man_power,
-                        'individual_mhrs' => $item->individual_mhrs,
-                        'actual_mhrs' => $item->man_hour,
-                    ];
-                });
+                return $query->orderBy('date', 'desc')->orderByDesc('id')->get();
         }
     }
 
-    public function headings(): array
+    private function mapDetailRows(Collection $records): Collection
     {
-        switch ($this->activeTab) {
-            case 'dja-wo':
-            case 'unplanned-wo':
-                return ['Date', 'Aircraft Registration', 'WO Number', 'Work Group', 'Description', 'Plan Station', 'Act Station', 'Korhub', 'Operator', 'Status', 'Action Taken / Reason'];
-            case 'dja-dmi':
-            case 'unplanned-dmi':
-                return ['Date', 'Aircraft Registration', 'DMI Number', 'Description', 'Plan Station', 'Act Station', 'Korhub', 'Category', 'Status', 'Action Taken / Reason'];
-            case 'dja-nsrdi':
-            case 'unplanned-nsrdi':
-                return ['Date', 'Aircraft Registration', 'NSRDI Number', 'Description', 'Plan Station', 'Act Station', 'Korhub', 'Category', 'AOC', 'Status', 'Action Taken / Reason'];
-            case 'cml':
-            default:
-                return ['Date', 'Aircraft Registration', 'Doc Type', 'No Doc', 'Station', 'Korhub', 'Operator', 'Status', 'Action Taken / Reason', 'A/C Type', 'Shift', 'Task Type', 'Start Perform', 'Finish Perform', 'MP 1', 'MP 2', 'MP 3', 'MP 4', 'MP 5', 'Total MP', 'Individual MHRS', 'Actual MHRS'];
+        return match ($this->tabFamily()) {
+            'wo' => $records->map(function (WoLog $item): array {
+                $displayDate = $item->dailyJobAssignment?->date ?? $item->date;
+                $status = (empty($item->dja_id) || ($item->status ?? '') === 'Closed') ? 'Closed' : 'Open';
+
+                return [
+                    'date' => $this->formatDate($displayDate),
+                    'wg' => (string) ($item->work_group ?? ''),
+                    'ac_reg' => (string) ($item->aircraft_registration ?? ''),
+                    'wo' => (string) ($item->wo_number ?? ''),
+                    'wo_cat' => (string) ($item->wo_category ?? ''),
+                    'wo_description' => (string) ($item->description ?? ''),
+                    'pn_picklist' => (string) ($item->pn_picklist ?? ''),
+                    'man_hour' => $item->man_hour !== null ? (string) $item->man_hour : '',
+                    'operator' => (string) ($item->operator ?? ''),
+                    'type' => (string) ($item->type ?? ''),
+                    'plan_sta' => (string) ($item->plan_station ?? ''),
+                    'remarks_ppc_to_lm' => (string) ($item->remarks_ppc_to_lm ?? ''),
+                    'act_sta' => (string) ($item->act_station ?? ''),
+                    'status' => $status,
+                    'code_reason' => empty($item->dja_id) ? '' : (string) ($item->hold_reason_category ?? ''),
+                    'reason_open' => empty($item->dja_id) ? '' : (string) ($item->hold_remarks ?? ''),
+                    'ata' => (string) ($item->ata ?? ''),
+                    'task_card' => (string) ($item->task_card ?? ''),
+                    'task_card_description' => (string) ($item->task_card_description ?? ''),
+                    'rii' => (string) ($item->rii ?? ''),
+                    'etops' => (string) ($item->etops ?? ''),
+                    'eru' => (string) ($item->eru ?? ''),
+                    'iera' => (string) ($item->iera ?? ''),
+                    'site' => (string) ($item->site ?? ''),
+                    'due_date_wo' => $this->formatDate($item->due_date_wo),
+                    'class_wo' => (string) ($item->class_wo ?? ''),
+                    'materials' => (string) ($item->materials ?? ''),
+                    'tools' => (string) ($item->tools ?? ''),
+                    'plan_date' => $this->formatDate($item->plan_date),
+                    'planner' => (string) ($item->planner ?? ''),
+                    'ppc_onduty' => (string) ($item->ppc_onduty ?? ''),
+                    'close_date' => $this->formatDate($item->close_date),
+                    'highlight' => (string) ($item->highlight ?? ''),
+                ];
+            }),
+
+            'dmi' => $records->map(function (DmiLog $item): array {
+                $displayDate = $item->dailyJobAssignment?->date ?? $item->date;
+                $status = (empty($item->dja_id) || ($item->status ?? '') === 'Closed') ? 'Closed' : 'Open';
+
+                return [
+                    'date' => $this->formatDate($displayDate),
+                    'reg' => (string) ($item->aircraft_registration ?? ''),
+                    'dmi_description' => (string) ($item->description ?? ''),
+                    'pn_required' => (string) ($item->pn_required ?? ''),
+                    'dmi_no' => (string) ($item->dmi_number ?? ''),
+                    'dmi_cat' => (string) ($item->dmi_category ?? ''),
+                    'plan_sta' => (string) ($item->plan_station ?? ''),
+                    'cat' => (string) ($item->category ?? ''),
+                    'status' => $status,
+                    'remark' => empty($item->dja_id) ? '' : (string) ($item->hold_remarks ?? $item->remarks ?? ''),
+                    'wg' => (string) ($item->work_group ?? ''),
+                    'ata' => (string) ($item->ata ?? ''),
+                    'defer_type' => (string) ($item->defer_type ?? ''),
+                    'status_wo' => (string) ($item->status_wo ?? ''),
+                    'wo' => (string) ($item->wo_number ?? ''),
+                    'due_date_dmi' => $this->formatDate($item->due_date_dmi),
+                    'picklist_number' => (string) ($item->picklist_number ?? ''),
+                    'aoc' => (string) ($item->aoc ?? ''),
+                    'type' => (string) ($item->type ?? ''),
+                    'plan_date' => $this->formatDate($item->plan_date),
+                    'close_date' => $this->formatDate($item->close_date),
+                    'highlight' => (string) ($item->highlight ?? ''),
+                ];
+            }),
+
+            'nsrdi' => $records->map(function (NsrdiLog $item): array {
+                $displayDate = $item->dailyJobAssignment?->date ?? ($item->plan_date ?? $item->report_date);
+                $status = (empty($item->dja_id) || ($item->status ?? '') === 'Closed') ? 'Closed' : 'Open';
+
+                return [
+                    'date' => $this->formatDate($displayDate),
+                    'wg' => (string) ($item->work_group ?? ''),
+                    'ac_reg' => (string) ($item->aircraft_registration ?? ''),
+                    'nsrdi' => (string) ($item->nsrdi_number ?? ''),
+                    'finding_description' => (string) ($item->description ?? ''),
+                    'category' => (string) ($item->category ?? ''),
+                    'report_date' => $this->formatDate($item->report_date),
+                    'due_date' => $this->formatDate($item->due_date),
+                    'part_number' => (string) ($item->part_number ?? ''),
+                    'part_description' => (string) ($item->part_description ?? ''),
+                    'defer' => (string) ($item->defer ?? ''),
+                    'aoc' => (string) ($item->aoc ?? ''),
+                    'type' => (string) ($item->type ?? ''),
+                    'plan_sta' => (string) ($item->plan_station ?? ''),
+                    'plan_date' => $this->formatDate($item->plan_date),
+                    'remarks' => (string) ($item->remarks ?? ''),
+                    'status' => $status,
+                    'close_date' => $this->formatDate($item->close_date),
+                    'act_sta' => (string) ($item->act_station ?? ''),
+                    'code_reason' => empty($item->dja_id) ? '' : (string) ($item->hold_reason_category ?? ''),
+                    'reason_open' => empty($item->dja_id) ? '' : (string) ($item->hold_remarks ?? ''),
+                ];
+            }),
+
+            default => $records->map(function (CmlLog $item): array {
+                $status = strtolower((string) $item->status) === 'closed' ? 'Closed' : ($item->status ?: 'Open');
+
+                return [
+                    'date' => $this->formatDate($item->date),
+                    'operator' => (string) ($item->operator ?? ''),
+                    'ac_type' => (string) ($item->ac_type ?? ''),
+                    'ac_reg' => (string) ($item->aircraft_registration ?? ''),
+                    'ac_status' => (string) ($item->ac_status ?? ''),
+                    'sta' => (string) ($item->station ?? ''),
+                    'shift' => (string) ($item->shift ?? ''),
+                    'task_type' => (string) ($item->task_type ?? ''),
+                    'doc_type' => (string) ($item->doc_type ?? ''),
+                    'status' => (string) $status,
+                    'no_doc' => (string) ($item->no_doc ?? ''),
+                    'action_taken' => (string) ($item->description ?? ''),
+                    'start_perform' => (string) (ManHours::clockText($item->start_perform) ?? ''),
+                    'finish_perform' => (string) (ManHours::clockText($item->finish_perform) ?? ''),
+                    'mp1' => (string) ($item->mp1 ?? ''),
+                    'mp2' => (string) ($item->mp2 ?? ''),
+                    'mp3' => (string) ($item->mp3 ?? ''),
+                    'mp4' => (string) ($item->mp4 ?? ''),
+                    'mp5' => (string) ($item->mp5 ?? ''),
+                    'total_mp' => $item->man_power ?? '',
+                    'individual_mhrs' => $item->individual_mhrs !== null ? round((float) $item->individual_mhrs, 2) : '',
+                    'actual_mhrs' => $item->man_hour !== null ? round((float) $item->man_hour, 2) : '',
+                ];
+            }),
+        };
+    }
+
+    private function mapPivotRows(Collection $records): Collection
+    {
+        return match ($this->tabFamily()) {
+            'cml' => $records->map(function (CmlLog $item): array {
+                $sta = strtoupper(trim((string) ($item->station ?: 'N/A')));
+
+                return [
+                    'korhub' => DailyReport::resolveOperationalKorhub($sta),
+                    'station' => $sta,
+                    'status' => strtolower((string) $item->status) === 'closed' ? 'Closed' : ($item->status ?: 'Open'),
+                    'group_key' => (string) ($item->operator ?: ($item->aircraft_registration ?: 'N/A')),
+                ];
+            }),
+            default => $records->map(function ($item): array {
+                $sta = strtoupper(trim((string) ($item->act_station ?: ($item->plan_station ?: 'N/A'))));
+                $isPaint = strtoupper((string) ($item->category ?? '')) === 'PAINTING';
+                $status = (empty($item->dja_id) || ($item->status ?? '') === 'Closed') ? 'Closed' : 'Open';
+
+                return [
+                    'korhub' => DailyReport::resolveOperationalKorhub($sta, $isPaint),
+                    'station' => (string) ($item->plan_station ?: $sta),
+                    'status' => $status,
+                    'group_key' => (string) ($item->aircraft_registration ?: 'N/A'),
+                ];
+            }),
+        };
+    }
+
+    private function formatDate(mixed $value): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        try {
+            return Carbon::parse((string) $value)->format('Y-m-d');
+        } catch (\Throwable) {
+            return (string) $value;
         }
     }
 }
+

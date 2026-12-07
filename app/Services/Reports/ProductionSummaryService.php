@@ -77,14 +77,28 @@ class ProductionSummaryService
             case 'weekly':
                 $start = $customStart ? Carbon::parse($customStart) : now()->copy()->startOfWeek();
                 $end = $customEnd ? Carbon::parse($customEnd) : now()->copy()->endOfWeek();
-                $label = 'Pekan Ini ('.$start->translatedFormat('d M').' - '.$end->translatedFormat('d M Y').')';
+                $label = 'Weekly · '.$start->format('d M').' - '.$end->format('d M Y');
+                break;
+
+            case 'quarterly':
+                $ref = $customStart ? Carbon::parse($customStart) : $latestCarbon->copy();
+                $start = $customStart ? Carbon::parse($customStart) : $ref->copy()->startOfQuarter();
+                $end = $customEnd ? Carbon::parse($customEnd) : $ref->copy()->endOfQuarter();
+                $label = 'Q'.$start->quarter.' '.$start->year.' · '.$start->format('d M').' - '.$end->format('d M Y');
+                break;
+
+            case 'yearly':
+                $ref = $customStart ? Carbon::parse($customStart) : $latestCarbon->copy();
+                $start = $customStart ? Carbon::parse($customStart) : $ref->copy()->startOfYear();
+                $end = $customEnd ? Carbon::parse($customEnd) : $ref->copy()->endOfYear();
+                $label = 'Full Year '.$start->year.' · '.$start->format('d M').' - '.$end->format('d M Y');
                 break;
 
             case 'monthly':
             default:
                 $start = $customStart ? Carbon::parse($customStart) : now()->copy()->startOfMonth();
                 $end = $customEnd ? Carbon::parse($customEnd) : now()->startOfDay();
-                $label = 'Bulan Berjalan ('.$start->translatedFormat('d M').' - '.$end->translatedFormat('d M Y').')';
+                $label = 'Monthly · '.$start->format('d M').' - '.$end->format('d M Y');
                 break;
 
             case 'custom':

@@ -17,6 +17,7 @@ class StationTimezone
         'BTJ', 'BKS', 'TNJ', 'FLZ', 'DTB', 'GNS', 'MEQ', 'LSW', 'MLG', 'BWX',
         'SMQ', 'PKN', 'KTG', 'SQG', 'PSU', 'DUM', 'RGT', 'AEG', 'SIW', 'LLJ',
         'NTX', 'MWK', 'BTO', 'CBN', 'TGL', 'PWL', 'CPF', 'KWB', 'SUM', 'BGN',
+        'LKI', 'DHX', 'SKJ', 'BUU', 'LMU', 'HMS',
     ];
 
     /** @var array<int, string> */
@@ -26,6 +27,7 @@ class StationTimezone
         'BJW', 'LKA', 'ARD', 'RTI', 'SAU', 'ABU', 'BUW', 'KSR', 'MJU', 'LUW',
         'PSJ', 'TLI', 'UOL', 'NAH', 'MNA', 'BEJ', 'TJS', 'NNX', 'KBU', 'TJG',
         'SRI',
+        'MOH', 'KXB', 'LLO', 'BTW', 'GHS', 'TRT', 'LWE', 'MWS', 'TQQ', 'LNU',
     ];
 
     /** @var array<int, string> */
@@ -33,6 +35,7 @@ class StationTimezone
         'DJJ', 'AMQ', 'SOQ', 'TIM', 'MKQ', 'MKW', 'BIK', 'TTE', 'NBX', 'WMX',
         'FKQ', 'KNG', 'BXB', 'LUV', 'SXK', 'DOB', 'KAZ', 'LAH', 'OTI', 'GLX',
         'OBD', 'NAM', 'BJK', 'OKL', 'DEX', 'TMH', 'RDE', 'KEI', 'TAX',
+        'WDB', 'EWE',
     ];
 
     /** @var array<string, array{tz: string, label: string}> */
@@ -89,6 +92,7 @@ class StationTimezone
         'CTU' => ['tz' => 'Asia/Shanghai', 'label' => 'CST'],
         'CKG' => ['tz' => 'Asia/Shanghai', 'label' => 'CST'],
         'KMG' => ['tz' => 'Asia/Shanghai', 'label' => 'CST'],
+        'NNG' => ['tz' => 'Asia/Shanghai', 'label' => 'CST'],
         'SZX' => ['tz' => 'Asia/Shanghai', 'label' => 'CST'],
         'HGH' => ['tz' => 'Asia/Shanghai', 'label' => 'CST'],
         'XIY' => ['tz' => 'Asia/Shanghai', 'label' => 'CST'],
@@ -201,10 +205,15 @@ class StationTimezone
             $guard++;
         }
 
+        $durationMinutes = (int) round(($arrTs - $depTs) / 60);
+        if ($durationMinutes <= 0 || $durationMinutes > 960) {
+            return null;
+        }
+
         return [
             'dep_ts' => $depTs,
             'arr_ts' => $arrTs,
-            'duration_minutes' => (int) round(($arrTs - $depTs) / 60),
+            'duration_minutes' => $durationMinutes,
             'origin_tz' => self::label($origin),
             'dest_tz' => self::label($destination),
         ];

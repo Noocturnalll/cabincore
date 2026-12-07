@@ -362,7 +362,6 @@
                             <th>AC REG</th>
                             <th>AC STATUS</th>
                             <th>STATION</th>
-                            <th>KORHUB</th>
                             <th>SHIFT</th>
                             <th>TASK TYPE</th>
                             <th>DOC TYPE</th>
@@ -384,7 +383,6 @@
                         @forelse($logs as $idx => $log)
                             @php
                                 $sta = strtoupper(trim((string) ($log->act_station ?: ($log->plan_station ?: '-'))));
-                                $korhubName = \App\Livewire\Modules\Painting\DailyReport::resolveOperationalKorhub($sta, true);
                                 $rowDate = $log->plan_date ? $log->plan_date->format('Y-m-d') : ($log->report_date ? $log->report_date->format('Y-m-d') : '-');
                                 $operatorDisplay = $log->operator_name ?: ($log->aoc ?: '-');
                                 $taskTypeDisplay = $log->task_type ?: ($log->dja_id ? 'SCHEDULE' : 'UNSCHEDULE');
@@ -410,15 +408,6 @@
                                     @endif
                                 </td>
                                 <td style="font-weight:700;">{{ $sta }}</td>
-                                <td>
-                                    @if($korhubName !== 'Unassigned')
-                                        <span style="display:inline-block; padding:.14rem .45rem; border-radius:.35rem; font-size:.68rem; font-weight:700; background:rgba(168,85,247,0.14); color:#c084fc; border:1px solid rgba(168,85,247,0.28);">
-                                            {{ $korhubName }}
-                                        </span>
-                                    @else
-                                        <span style="color:var(--cbm-text-muted); font-size:.72rem;">-</span>
-                                    @endif
-                                </td>
                                 <td>
                                     @if($log->shift)
                                         <span style="font-size:.72rem; font-weight:700; color:{{ strtoupper($log->shift) === 'NIGHT' ? '#818cf8' : '#f59e0b' }};">
@@ -463,7 +452,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="23">
+                                <td colspan="22">
                                     <div class="mod-empty">
                                         <div class="mod-empty-title">Belum ada data Report Aircraft Painting untuk filter ini</div>
                                         <div class="mod-empty-sub">Ubah filter pencarian/tanggal atau import file Excel Painting melalui menu Input / Import Report Painting.</div>

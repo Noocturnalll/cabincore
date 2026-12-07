@@ -19,7 +19,7 @@
     <div class="kd-bar">
         <div class="kd-group">
             <div class="kd-seg" role="tablist" aria-label="Periode">
-                @foreach(['day' => 'Hari', 'week' => 'Minggu', 'month' => 'Bulan'] as $k => $l)
+                @foreach(['day' => 'Daily', 'week' => 'Weekly', 'month' => 'Monthly', 'quarter' => 'Quarterly', 'year' => 'Yearly'] as $k => $l)
                     <button type="button" role="tab" aria-selected="{{ $kind === $k ? 'true' : 'false' }}" wire:click="setKind('{{ $k }}')" class="{{ $kind === $k ? 'on' : '' }}">{{ $l }}</button>
                 @endforeach
             </div>
@@ -65,7 +65,7 @@
                 'sec-charts' => collect($charts)->flatten(1)->isNotEmpty() ? 'Charts' : null,
                 'sec-ops' => count($pivot['rows']) && collect($pivot['blocks'])->except('cleaning')->isNotEmpty() ? 'Station Operations' : null,
                 'sec-cleaning' => isset($pivot['blocks']['cleaning']) && count($pivot['rows']) ? 'Cleaning by Type' : null,
-                'sec-days' => ($period->days() > 1 && count($pivot['days'])) ? 'Daily Trend' : null,
+                'sec-days' => ($period->days() > 1 && $period->days() <= 45 && count($pivot['days'])) ? 'Daily Trend' : null,
                 'sec-kpi' => 'Man Hours KPI',
             ]);
         @endphp
@@ -125,7 +125,7 @@
     {{-- Charts: percentages first --}}
     @if(collect($charts)->flatten(1)->isNotEmpty())
         <div class="kd-sec" id="sec-charts" data-kd-sec>Performance Charts · {{ $period->label() }}</div>
-        @foreach(['production' => 'Production Operations', 'cleaning' => 'Aircraft Cleaning (AIEC)', 'kpi' => 'Station Man Hours KPI'] as $group => $groupLabel)
+        @foreach(['production' => 'Production Operations', 'cleaning' => 'Aircraft Cleaning AIEC', 'kpi' => 'Station Man Hours KPI'] as $group => $groupLabel)
             @if(! empty($charts[$group]))
                 <div class="kd-sub" style="margin:.35rem 0 .45rem;font-weight:700;">{{ $groupLabel }}</div>
                 <div class="kd-chart-grid">

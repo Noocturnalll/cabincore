@@ -11,7 +11,7 @@ use Livewire\Component;
 class Summary extends Component
 {
     /**
-     * Active time period preset: 'daily', 'weekly', 'monthly', 'custom'.
+     * Active time period preset: 'daily', 'weekly', 'monthly', 'quarterly', 'yearly', 'custom'.
      */
     public string $period = 'daily';
 
@@ -53,6 +53,12 @@ class Summary extends Component
             } elseif ($this->period === 'monthly') {
                 $this->startDate = Carbon::parse($latest)->startOfMonth()->toDateString();
                 $this->endDate = Carbon::parse($latest)->toDateString();
+            } elseif ($this->period === 'quarterly') {
+                $this->startDate = Carbon::parse($latest)->startOfQuarter()->toDateString();
+                $this->endDate = Carbon::parse($latest)->endOfQuarter()->toDateString();
+            } elseif ($this->period === 'yearly') {
+                $this->startDate = Carbon::parse($latest)->startOfYear()->toDateString();
+                $this->endDate = Carbon::parse($latest)->endOfYear()->toDateString();
             }
         }
     }
@@ -77,6 +83,12 @@ class Summary extends Component
         } elseif ($val === 'monthly') {
             $this->startDate = Carbon::parse($latest)->startOfMonth()->toDateString();
             $this->endDate = Carbon::parse($latest)->toDateString();
+        } elseif ($val === 'quarterly') {
+            $this->startDate = Carbon::parse($latest)->startOfQuarter()->toDateString();
+            $this->endDate = Carbon::parse($latest)->endOfQuarter()->toDateString();
+        } elseif ($val === 'yearly') {
+            $this->startDate = Carbon::parse($latest)->startOfYear()->toDateString();
+            $this->endDate = Carbon::parse($latest)->endOfYear()->toDateString();
         }
     }
 

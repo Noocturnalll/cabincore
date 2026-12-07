@@ -63,7 +63,7 @@ class RotationLgtSyncService
         if (Storage::exists($filePath)) {
             $mtime = @filemtime(Storage::path($filePath)) ?: 0;
         }
-        $cacheKey = "rotation_scope_v3_{$rotation->id}_{$mtime}";
+        $cacheKey = "rotation_scope_v4_{$rotation->id}_{$mtime}";
 
         $cached = Cache::get($cacheKey);
         if (is_string($cached) && in_array($cached, [self::SCOPE_BATIK_LGT, self::SCOPE_ALL_AOC, self::SCOPE_PDF], true)) {
@@ -206,8 +206,13 @@ class RotationLgtSyncService
                     continue;
                 }
 
-                $groundMinutes = LgtIndex::groundMinutes($sta, $std);
-                if ($groundMinutes === null || $groundMinutes < self::BATIK_AIR_MIN_GROUND_MINUTES) {
+                $groundMinutes = is_int($prev['next_ground_minutes'] ?? null)
+                    ? $prev['next_ground_minutes']
+                    : LgtIndex::groundMinutes($sta, $std);
+                if ($groundMinutes === null || $groundMinutes < self::BATIK_AIR_MIN_GROUND_MINUTES || $groundMinutes > 1080) {
+                    continue;
+                }
+                if (isset($prev['dest_col'], $next['origin_col']) && $prev['dest_col'] !== $next['origin_col']) {
                     continue;
                 }
 
@@ -242,9 +247,7 @@ class RotationLgtSyncService
     }
 
     /**
-     * Sync Batik Air >= 90m candidates into LGT without duplicating or overwriting filled team tasks.
-     * Unfilled Draft records with shifted STA/STD in a later revision (e.g. All AOC) are updated in place.
-     *
+     * @param  array<int, string>|string|null  $onlyStation
      * @return array{
      *     work_date: string,
      *     rotation_title: string,
@@ -258,24 +261,31 @@ class RotationLgtSyncService
      *     candidates: array<int, array<string, mixed>>
      * }
      */
-    public function syncFromRotation(Rotation $rotation, ?int $userId = null, ?string $onlyStation = null): array
+    public function syncFromRotation(Rotation $rotation, ?int $userId = null, array|string|null $onlyStation = null): array
     {
         $workDate = $this->resolveOperationDate($rotation);
         $scope = $this->detectRotationScope($rotation, true);
         $scopeLabel = $this->scopeLabel($scope);
         $candidates = $this->extractBatikAirLgtCandidates($rotation);
 
-        $filterStation = $onlyStation !== null && trim($onlyStation) !== ''
-            ? strtoupper(trim($onlyStation))
-            : null;
+        $allowedStations = null;
+        if (is_string($onlyStation)) {
+            $clean = strtoupper(trim($onlyStation));
+            $allowedStations = $clean !== '' ? [$clean] : null;
+        } elseif (is_array($onlyStation)) {
+            $allowedStations = array_values(array_unique(array_filter(array_map(
+                static fn (mixed $s): string => strtoupper(trim((string) $s)),
+                $onlyStation
+            ))));
+        }
 
-        $scoped = $filterStation !== null
-            ? array_values(array_filter($candidates, static fn (array $c): bool => $c['station'] === $filterStation))
+        $scoped = $allowedStations !== null
+            ? array_values(array_filter($candidates, static fn (array $c): bool => in_array($c['station'], $allowedStations, true)))
             : $candidates;
 
         $existingRows = LgtRecord::query()
             ->whereDate('work_date', $workDate)
-            ->when($filterStation !== null, fn ($q) => $q->where('station', $filterStation))
+            ->when($allowedStations !== null, fn ($q) => $q->whereIn('station', $allowedStations))
             ->orderBy('id')
             ->get();
 

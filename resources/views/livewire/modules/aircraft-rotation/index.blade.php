@@ -187,8 +187,8 @@
                                                     @endif
                                                 </div>
                                                 <div class="rot-tl-times">
-                                                    <div><strong>{{ $tLeg['origin'] }}</strong> <span style="color:var(--cbm-text-muted);">{{ $tLeg['etd'] ?? '-' }} {{ $tLeg['origin_tz'] ?? '' }}</span></div>
-                                                    <div><strong>{{ $tLeg['destination'] }}</strong> <span style="color:var(--cbm-text-muted);">{{ $tLeg['eta'] ?? '-' }} {{ $tLeg['dest_tz'] ?? '' }}</span></div>
+                                                    <div><strong>{{ $tLeg['origin'] }}</strong> <span style="color:var(--cbm-text-muted);">STD {{ $tLeg['etd'] ?? '-' }} {{ $tLeg['origin_tz'] ?? '' }}</span></div>
+                                                    <div><strong>{{ $tLeg['destination'] }}</strong> <span style="color:var(--cbm-text-muted);">STA {{ $tLeg['eta'] ?? '-' }} {{ $tLeg['dest_tz'] ?? '' }}</span></div>
                                                 </div>
                                                 <div class="rot-track">
                                                     <div class="rot-track-fill" :style="{ width: barWidth(@js($depTs), @js($arrTs)) + '%' }"></div>
@@ -204,7 +204,7 @@
                                             @if(! empty($tLeg['next_ground_label']))
                                                 <div class="rot-gt-chip" :class="{ 'is-ground-now': isOnGround(@js($gtStartTs), @js($gtEndTs)) }">
                                                     <strong style="color:var(--cbm-text);">{{ $tLeg['next_ground_station'] }} &middot; {{ $tLeg['next_ground_label'] }}</strong>
-                                                    <span>Ground {{ $tLeg['eta'] ?? '-' }} &rarr; {{ $tLeg['next_etd'] ?? '-' }}</span>
+                                                    <span>STA {{ $tLeg['eta'] ?? '-' }} &rarr; STD {{ $tLeg['next_etd'] ?? '-' }}</span>
                                                 </div>
                                             @endif
                                         @endforeach
@@ -311,13 +311,13 @@
                                                     <div x-show="!isInFlight(@js($rowDepTs), @js($rowArrTs))" style="font-size:.72rem;color:var(--cbm-text-muted);">
                                                         <span x-text="legStatusText(@js($rowDepTs), @js($rowArrTs))"></span>
                                                         @if(! empty($leg['flight_duration_label']))
-                                                            &middot; Durasi {{ $leg['flight_duration_label'] }}
+                                                            &middot; Tempuh {{ $leg['flight_duration_label'] }}
                                                         @endif
                                                     </div>
                                                 @endif
                                                 @if(! empty($leg['next_ground_label']))
                                                     <div style="font-size:.72rem;margin-top:.18rem;" :style="{ fontWeight: isOnGround(@js($rowGtStart), @js($rowGtEnd)) ? '700' : '500', color: isOnGround(@js($rowGtStart), @js($rowGtEnd)) ? '#b45309' : 'var(--cbm-text-muted)' }">
-                                                        Ground {{ $leg['next_ground_station'] }} &middot; <strong>{{ $leg['next_ground_label'] }}</strong> &middot; Lanjut {{ $leg['next_flight_no'] }} {{ $leg['next_etd'] }}
+                                                        Ground {{ $leg['next_ground_station'] }} &middot; <strong>{{ $leg['next_ground_label'] }}</strong> &middot; STA {{ $leg['eta'] ?? '-' }} &rarr; STD {{ $leg['next_etd'] ?? '-' }} &middot; {{ $leg['next_flight_no'] }}
                                                     </div>
                                                 @endif
                                             @endif

@@ -34,21 +34,52 @@ class ReportPeriod
         return new self($d->copy()->startOfMonth(), $d->copy()->endOfMonth()->startOfDay(), 'month');
     }
 
+    public static function quarter(CarbonInterface $date): self
+    {
+        $d = Carbon::instance($date);
+
+        return new self($d->copy()->startOfQuarter(), $d->copy()->endOfQuarter()->startOfDay(), 'quarter');
+    }
+
+    public static function fromQuarter(int $year, int $quarter): self
+    {
+        $q = max(1, min(4, $quarter));
+        $startMonth = (($q - 1) * 3) + 1;
+
+        return self::quarter(Carbon::create($year, $startMonth, 1));
+    }
+
+    public static function year(CarbonInterface $date): self
+    {
+        $d = Carbon::instance($date);
+
+        return new self($d->copy()->startOfYear(), $d->copy()->endOfYear()->startOfDay(), 'year');
+    }
+
+    public static function fromYear(int $year): self
+    {
+        return self::year(Carbon::create($year, 1, 1));
+    }
+
     public static function of(string $kind, CarbonInterface $date, ?int $weekStartsOn = null): self
     {
         return match ($kind) {
             'week' => self::week($date, $weekStartsOn),
             'month' => self::month($date),
+            'quarter' => self::quarter($date),
+            'year' => self::year($date),
             default => self::day($date),
         };
     }
 
-    /** The period right before this one (yesterday, last week, last month) for "vs periode lalu" comparisons. */
+    /** The period right before this one (yesterday, last week, last month, last quarter, last year). */
     public function previous(): self
     {
         return match ($this->kind) {
             'week' => self::week($this->from->copy()->subDay()),
             'month' => self::month($this->from->copy()->subDay()),
+            'quarter' => self::quarter($this->from->copy()->subDay()),
+            'year' => self::year($this->from->copy()->subDay()),
             default => self::day($this->from->copy()->subDay()),
         };
     }
@@ -60,8 +91,13 @@ class ReportPeriod
 
     public function label(): string
     {
-        return $this->kind === 'day'
-            ? $this->from->translatedFormat('d M Y')
-            : $this->from->translatedFormat('d M').' - '.$this->to->translatedFormat('d M Y');
+        return match ($this->kind) {
+            'day' => $this->from->format('d M Y'),
+            'week' => $this->from->format('d M').' - '.$this->to->format('d M Y'),
+            'month' => $this->from->format('F Y'),
+            'quarter' => 'Q'.$this->from->quarter.' '.$this->from->year,
+            'year' => 'Full Year '.$this->from->year,
+            default => $this->from->format('d M').' - '.$this->to->format('d M Y'),
+        };
     }
 }

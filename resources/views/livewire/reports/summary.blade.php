@@ -143,14 +143,14 @@
                             Production Summary
                         </h1>
                         <span class="badge-chip" style="background:var(--cbm-lavender-surface, #2E2D4D); color:var(--cbm-lavender-text, #DAD9FB); border:1px solid var(--cbm-lavender-border, #423F73);">
-                            Daily &bull; Weekly &bull; Monthly
+                            Daily &bull; Weekly &bull; Monthly &bull; Quarterly &bull; Yearly
                         </span>
                         <span class="badge-chip badge-chip-blue">
-                            Data Terakhir: {{ \Carbon\Carbon::parse($summary['meta']['latest_operational_date'])->format('d M Y') }}
+                            Latest Data: {{ \Carbon\Carbon::parse($summary['meta']['latest_operational_date'])->format('d M Y') }}
                         </span>
                     </div>
                     <p style="font-size:0.875rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem; margin-bottom:0;">
-                        Ringkasan gabungan &amp; pemisahan per stream (WO, DMI, NSRDI, CML, DBI) &bull; Tracking Achievement (Closed) &bull; Matching DJA (Planned vs Unplanned)
+                        Rekap gabungan dan per stream untuk WO, DMI, NSRDI, CML, dan DBI beserta pencapaian closed dan status DJA.
                     </p>
                 </div>
             </div>
@@ -177,13 +177,19 @@
                         Periode:
                     </span>
                     <button type="button" wire:click="setPeriod('daily')" class="ch-tab {{ $period === 'daily' ? 'on' : '' }}">
-                        Harian (H-1 Terakhir)
+                        Daily
                     </button>
                     <button type="button" wire:click="setPeriod('weekly')" class="ch-tab {{ $period === 'weekly' ? 'on' : '' }}">
-                        Pekan Ini
+                        Weekly
                     </button>
                     <button type="button" wire:click="setPeriod('monthly')" class="ch-tab {{ $period === 'monthly' ? 'on' : '' }}">
-                        Bulan Berjalan
+                        Monthly
+                    </button>
+                    <button type="button" wire:click="setPeriod('quarterly')" class="ch-tab {{ $period === 'quarterly' ? 'on' : '' }}">
+                        Quarterly
+                    </button>
+                    <button type="button" wire:click="setPeriod('yearly')" class="ch-tab {{ $period === 'yearly' ? 'on' : '' }}">
+                        Yearly
                     </button>
                     <button type="button" wire:click="setPeriod('custom')" class="ch-tab {{ $period === 'custom' ? 'on' : '' }}">
                         Custom

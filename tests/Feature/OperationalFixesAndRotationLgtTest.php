@@ -15,6 +15,7 @@ use App\Models\TerminalMovement;
 use App\Models\User;
 use App\Services\Asset\QrCodeService;
 use App\Services\GoogleSheetsReader;
+use App\Services\Rotation\RotationFlightSearchService;
 use App\Services\Rotation\RotationLgtSyncService;
 use Database\Seeders\RegistryPermissionSeeder;
 use Google\Service\Sheets;
@@ -440,5 +441,127 @@ class OperationalFixesAndRotationLgtTest extends TestCase
             'file_path' => $relPath,
             'html_path' => '',
         ]);
+    }
+
+    public function test_rotation_flight_and_ground_time_handles_perth_regional_timezones_and_adjacent_gaps(): void
+    {
+        Storage::fake('local');
+
+        $book = new Spreadsheet;
+
+        // 1. Batik Air Perth rotation (SUB -> DPS -> PER -> DPS -> SUB): PER must NOT be skipped!
+        $airbus = $book->getActiveSheet();
+        $airbus->setTitle('AIRBUS');
+        $airbus->fromArray([
+            ['AIRBUS A320'],
+            [],
+            [],
+            [null, null, null, null, null, '6414', null, null, '6007', null, null, '6008', null, null, '6415'],
+            ['PK-LAZ', null, null, 'SUB', null, null, 'DPS', null, null, 'PER', null, null, 'DPS', null, null, 'SUB'],
+            [],
+            [null, '1', null, null, '05:15', null, '07:15', '09:30', null, '13:15', '14:15', null, '18:05', '20:30', null, '20:30'],
+            [],
+            // Unparseable gap case: PK-GAP has missing flight no between BPN -> CGK -> KNO
+            [null, null, null, null, null, '6100', null, null, null, null, null, '6200'],
+            ['PK-GAP', null, null, 'CGK', null, null, 'CGK', null, null, 'CGK', null, null, 'KNO'],
+            [],
+            [null, '2', null, null, '05:00', null, '07:00', null, null, null, '15:00', null, '17:20'],
+        ]);
+
+        // 2. Wings Air regional airports across WIB, WITA, WIT
+        $wings = $book->createSheet();
+        $wings->setTitle('04 NOV 2026');
+        $wings->fromArray([
+            ['WINGS AIR'],
+            [],
+            [],
+            [null, null, null, null, null, '1382', null, null, '1383'],
+            ['PK-WHK', null, null, 'BDJ', null, null, 'BTW', null, null, 'BDJ'],
+            [],
+            [null, '1', null, null, '12:50', null, '13:30', '13:50', null, '14:30'],
+            [],
+            [null, null, null, null, null, '1995', null, null, '1994'],
+            ['PK-WFW', null, null, 'KOE', null, null, 'LWE', null, null, 'KOE'],
+            [],
+            [null, '2', null, null, '08:30', null, '09:25', '09:50', null, '10:45'],
+            [],
+            [null, null, null, null, null, '1604', null, null, '1605'],
+            ['PK-WGT', null, null, 'TIM', null, null, 'EWE', null, null, 'TIM'],
+            [],
+            [null, '3', null, null, '08:25', null, '09:10', '09:45', null, '10:30'],
+        ]);
+
+        $rel = 'rotations/rotation-tz-perth-test.xlsx';
+        $abs = Storage::path($rel);
+        @mkdir(dirname($abs), 0777, true);
+        (new Xlsx($book))->save($abs);
+        $book->disconnectWorksheets();
+
+        $rotation = Rotation::create([
+            'title' => 'AIRCRAFT ROTATION 04 NOV 2026',
+            'file_path' => $rel,
+            'html_path' => '',
+        ]);
+
+        $searchService = app(RotationFlightSearchService::class);
+        $perthLegs = array_values(array_filter(
+            $searchService->search($rotation, 'PK-LAZ')['legs'],
+            static fn (array $l): bool => ($l['entry_type'] ?? 'flight') === 'flight'
+        ));
+
+        $this->assertCount(4, $perthLegs);
+        // Leg 1: ID6414 SUB (WIB 05:15) -> DPS (WITA 07:15) = 60m flight time, next GT @ DPS (07:15 -> 09:30) = 135m
+        $this->assertSame('ID6414', $perthLegs[0]['full_flight_no']);
+        $this->assertSame(60, $perthLegs[0]['flight_duration_minutes']);
+        $this->assertSame('DPS', $perthLegs[0]['next_ground_station']);
+        $this->assertSame(135, $perthLegs[0]['next_ground_minutes']);
+
+        // Leg 2: ID6007 DPS (09:30) -> PER (13:15 AWST = +08:00) = 225m flight time, next GT @ PER (13:15 -> 14:15) = 60m
+        $this->assertSame('PER', $perthLegs[1]['destination']);
+        $this->assertSame(225, $perthLegs[1]['flight_duration_minutes']);
+        $this->assertSame('PER', $perthLegs[1]['next_ground_station']);
+        $this->assertSame(60, $perthLegs[1]['next_ground_minutes']);
+
+        // Leg 3: ID6008 PER (14:15) -> DPS (18:05) = 230m flight time, next GT @ DPS (18:05 -> 20:30) = 145m
+        $this->assertSame('PER', $perthLegs[2]['origin']);
+        $this->assertSame(230, $perthLegs[2]['flight_duration_minutes']);
+        $this->assertSame(145, $perthLegs[2]['next_ground_minutes']);
+
+        // Leg 4: ID6415 DPS (WITA 20:30) -> SUB (WIB 20:30) = 60m flight time
+        $this->assertSame(60, $perthLegs[3]['flight_duration_minutes']);
+
+        // Unparseable gap leg must NEVER bridge ground time across missing column
+        $gapLegs = array_values(array_filter(
+            $searchService->search($rotation, 'PK-GAP')['legs'],
+            static fn (array $l): bool => ($l['entry_type'] ?? 'flight') === 'flight'
+        ));
+        $this->assertCount(2, $gapLegs);
+        $this->assertNull($gapLegs[0]['next_ground_minutes']);
+
+        // Missing regional airports must NOT wrap flight duration to 24h (1440m / 1420m / 1365m)
+        $whk = array_values(array_filter(
+            $searchService->search($rotation, 'PK-WHK')['legs'],
+            static fn (array $l): bool => ($l['entry_type'] ?? 'flight') === 'flight'
+        ));
+        $this->assertSame('WITA', $whk[0]['dest_tz']);
+        $this->assertSame(40, $whk[0]['flight_duration_minutes']); // BDJ(WITA 12:50) -> BTW(WITA 13:30) = 40m
+        $this->assertSame(20, $whk[0]['next_ground_minutes']);    // BTW 13:30 -> 13:50 = 20m
+
+        $wfw = array_values(array_filter(
+            $searchService->search($rotation, 'PK-WFW')['legs'],
+            static fn (array $l): bool => ($l['entry_type'] ?? 'flight') === 'flight'
+        ));
+        $this->assertSame(55, $wfw[0]['flight_duration_minutes']); // KOE 08:30 -> LWE 09:25 (both WITA) = 55m
+        $this->assertSame(25, $wfw[0]['next_ground_minutes']);    // LWE 09:25 -> 09:50 = 25m
+        $this->assertSame(55, $wfw[1]['flight_duration_minutes']); // LWE 09:50 -> KOE 10:45 = 55m
+
+        $wgt = array_values(array_filter(
+            $searchService->search($rotation, 'PK-WGT')['legs'],
+            static fn (array $l): bool => ($l['entry_type'] ?? 'flight') === 'flight'
+        ));
+        $this->assertSame('WIT', $wgt[0]['dest_tz']);
+        $this->assertSame(45, $wgt[0]['flight_duration_minutes']); // TIM 08:25 -> EWE 09:10 (both WIT) = 45m
+        $this->assertSame(35, $wgt[0]['next_ground_minutes']);    // EWE 09:10 -> 09:45 = 35m
+        $this->assertSame(45, $wgt[1]['flight_duration_minutes']); // EWE 09:45 -> TIM 10:30 = 45m
     }
 }

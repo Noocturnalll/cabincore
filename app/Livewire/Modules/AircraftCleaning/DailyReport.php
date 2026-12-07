@@ -99,7 +99,10 @@ class DailyReport extends Component
                 $this->stationFilter,
                 $this->shiftFilter,
                 $this->operatorFilter,
-                $this->statusFilter
+                $this->statusFilter,
+                $this->dailyStaStartDate,
+                $this->dailyStaEndDate,
+                true,
             ),
             'AIEC_Report_Export_'.date('Y-m-d_His').'.xlsx'
         );

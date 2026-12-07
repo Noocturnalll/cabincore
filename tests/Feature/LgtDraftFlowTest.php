@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\Lgt\Index;
+use App\Livewire\Reports\Lgt as LgtReport;
 use App\Models\LgtRecord;
 use App\Models\User;
 use Database\Seeders\RegistryPermissionSeeder;
@@ -97,5 +98,65 @@ class LgtDraftFlowTest extends TestCase
 
         Livewire::actingAs($painting)->test(Index::class)->call('create')->assertForbidden();
         $this->assertSame(0, LgtRecord::count());
+    }
+
+    public function test_lgt_station_scoping_grants_all_stations_to_admin_and_cod_and_korhub_stations_to_korhub(): void
+    {
+        LgtRecord::create(['work_date' => '2026-10-08', 'station' => 'CGK', 'aircraft_registration' => 'PK-CGK', 'cbm_action' => 'CHK', 'cbm_status' => 'OPEN']);
+        LgtRecord::create(['work_date' => '2026-10-08', 'station' => 'UPG', 'aircraft_registration' => 'PK-UPG', 'cbm_action' => 'CHK', 'cbm_status' => 'OPEN']);
+        LgtRecord::create(['work_date' => '2026-10-08', 'station' => 'SUB', 'aircraft_registration' => 'PK-SUB', 'cbm_action' => 'CHK', 'cbm_status' => 'OPEN']);
+        LgtRecord::create(['work_date' => '2026-10-08', 'station' => 'SRG', 'aircraft_registration' => 'PK-SRG', 'cbm_action' => 'CHK', 'cbm_status' => 'OPEN']);
+
+        // National / admin / COD desk users with station='CGK' must see ALL stations on LGT Module & LGT Monitoring
+        foreach ([RoleHelper::SUPER_ADMIN, RoleHelper::COD, RoleHelper::PIC_CBM_PRODUCTION] as $nationalRole) {
+            $u = $this->user($nationalRole, 'CGK');
+            Livewire::actingAs($u)
+                ->test(Index::class)
+                ->set('date', '2026-10-08')
+                ->assertViewHas('seesAll', true)
+                ->assertViewHas('canFilterStations', true)
+                ->assertSee('PK-CGK')
+                ->assertSee('PK-UPG')
+                ->assertSee('PK-SUB');
+
+            Livewire::actingAs($u)
+                ->test(LgtReport::class)
+                ->set('kind', 'day')
+                ->set('date', '2026-10-08')
+                ->assertSee('CGK')
+                ->assertSee('UPG')
+                ->assertSee('SUB');
+        }
+
+        // KORHUB 3 must see all Korhub 3 stations (SUB, SRG) with dropdown, without CGK/UPG
+        $korhub3 = $this->user(RoleHelper::KORHUB_3, 'SUB');
+        Livewire::actingAs($korhub3)
+            ->test(Index::class)
+            ->set('date', '2026-10-08')
+            ->assertViewHas('seesAll', false)
+            ->assertViewHas('canFilterStations', true)
+            ->assertSee('PK-SUB')
+            ->assertSee('PK-SRG')
+            ->assertDontSee('PK-CGK')
+            ->assertDontSee('PK-UPG');
+
+        Livewire::actingAs($korhub3)
+            ->test(LgtReport::class)
+            ->set('kind', 'day')
+            ->set('date', '2026-10-08')
+            ->assertSee('SUB')
+            ->assertSee('SRG')
+            ->assertDontSee('CGK')
+            ->assertDontSee('UPG');
+
+        // ADMIN_CGK remains strictly scoped to CGK only
+        $adminCgk = $this->user(RoleHelper::ADMIN_CGK, 'CGK');
+        Livewire::actingAs($adminCgk)
+            ->test(Index::class)
+            ->set('date', '2026-10-08')
+            ->assertViewHas('ownStation', 'CGK')
+            ->assertViewHas('canFilterStations', false)
+            ->assertSee('PK-CGK')
+            ->assertDontSee('PK-UPG');
     }
 }

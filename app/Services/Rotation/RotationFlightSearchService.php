@@ -27,7 +27,7 @@ class RotationFlightSearchService
 
     private const NON_STATION_TOKENS = [
         'AOG', 'RON', 'MNT', 'CHK', 'OFF', 'NIL', 'REQ', 'MAX', 'DAY', 'HRS', 'FOR',
-        'NOT', 'AND', 'THE', 'IFE', 'DMI', 'APU', 'GSE', 'ENG', 'RUN', 'WAY', 'PER',
+        'NOT', 'AND', 'THE', 'IFE', 'DMI', 'APU', 'GSE', 'ENG', 'RUN', 'WAY',
         'NEW', 'OLD', 'END', 'STD', 'STA', 'ETD', 'ETA', 'FLT', 'REG', 'AVG', 'MIN',
         'SUM', 'ALL', 'YES', 'NON', 'TBD', 'TBA', 'VIP', 'OUT', 'INB', 'DLY', 'CNL',
         'EXT', 'DER', 'OBS', 'FERRY', 'CHARTER',
@@ -107,7 +107,7 @@ class RotationFlightSearchService
         $absPath = Storage::path($filePath);
         $mtime = @filemtime($absPath) ?: 0;
         $workDate = $this->resolveOperationDate($rotation);
-        $cacheKey = "rotation_legs_v5_{$rotation->id}_{$mtime}_{$workDate}";
+        $cacheKey = "rotation_legs_v6_{$rotation->id}_{$mtime}_{$workDate}";
 
         return Cache::remember($cacheKey, 3600, function () use ($absPath, $workDate): array {
             return $this->parseWorkbook($absPath, $workDate);
@@ -539,6 +539,31 @@ class RotationFlightSearchService
                         }
                     }
 
+                    // Handle shifted station chains after AOG/remark columns on resumed +3 spacing (e.g. cols 14, 17, 20...)
+                    $flightRow = $rows[$r - 1] ?? [];
+                    for ($c = $regCol + 4; $c < $maxCol; $c++) {
+                        if (isset($stationsByCol[$c])) {
+                            continue;
+                        }
+                        $val = trim((string) ($row[$c] ?? ''));
+                        if ($val === '') {
+                            continue;
+                        }
+                        $parsedSta = $this->extractStationCode($val);
+                        if ($parsedSta === null) {
+                            continue;
+                        }
+                        $prevAligned = isset($stationsByCol[$c - 3]);
+                        $nextSta = $this->extractStationCode(trim((string) ($row[$c + 3] ?? '')));
+                        if ($prevAligned || ($nextSta !== null && $this->findFlightCell($flightRow, $c) !== null)) {
+                            $stationsByCol[$c] = $parsedSta[0];
+                            if ($parsedSta[1] !== null) {
+                                $remarkParts[] = "{$parsedSta[0]} {$parsedSta[1]}";
+                            }
+                        }
+                    }
+                    ksort($stationsByCol);
+
                     // Handle single-station grounded aircraft rows (AOG / MAINTENANCE / C-CHECK / STBY / DEREG)
                     if (count($stationsByCol) === 1) {
                         $baseStation = reset($stationsByCol);
@@ -576,6 +601,8 @@ class RotationFlightSearchService
                                     'flight_note' => null,
                                     'origin' => $baseStation,
                                     'destination' => '',
+                                    'origin_col' => null,
+                                    'dest_col' => null,
                                     'route' => "{$baseStation} · {$groundStatus}",
                                     'etd' => null,
                                     'original_etd' => null,
@@ -697,6 +724,8 @@ class RotationFlightSearchService
                             'flight_note' => $flightNote,
                             'origin' => $origin,
                             'destination' => $destination,
+                            'origin_col' => $colA,
+                            'dest_col' => $colB,
                             'route' => "{$origin} → {$destination}",
                             'etd' => $etd,
                             'original_etd' => $etdResolved['original'],
@@ -733,7 +762,7 @@ class RotationFlightSearchService
                         ];
                     }
 
-                    // Link consecutive turnaround ground times across legs on this aircraft row
+                    // Link consecutive turnaround ground times across strictly adjacent legs (STA -> next STD)
                     $rowLegCount = count($rowLegs);
                     for ($i = 0; $i < $rowLegCount - 1; $i++) {
                         $curr = &$rowLegs[$i];
@@ -741,14 +770,25 @@ class RotationFlightSearchService
                         if ($curr['destination'] !== $next['origin']) {
                             continue;
                         }
+                        if (isset($curr['dest_col'], $next['origin_col']) && $curr['dest_col'] !== $next['origin_col']) {
+                            continue;
+                        }
 
                         $gtMinutes = null;
                         $gtStart = $curr['arr_ts'];
                         $gtEnd = $next['dep_ts'];
-                        if ($gtStart !== null && $gtEnd !== null && $gtEnd >= $gtStart) {
-                            $gtMinutes = (int) round(($gtEnd - $gtStart) / 60);
+                        if ($gtStart !== null && $gtEnd !== null) {
+                            if ($gtEnd >= $gtStart) {
+                                $diff = (int) round(($gtEnd - $gtStart) / 60);
+                                if ($diff <= 1080) {
+                                    $gtMinutes = $diff;
+                                }
+                            }
                         } else {
-                            $gtMinutes = LgtIndex::groundMinutes($curr['eta'], $next['etd']);
+                            $clockDiff = LgtIndex::groundMinutes($curr['eta'], $next['etd']);
+                            if ($clockDiff !== null && $clockDiff <= 1080) {
+                                $gtMinutes = $clockDiff;
+                            }
                         }
 
                         if ($gtMinutes !== null && $gtMinutes >= 0) {

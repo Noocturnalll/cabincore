@@ -135,15 +135,47 @@ class KpiScorecard
 
     /**
      * Structured Monthly Report payload matching the Cabin Maintenance KPI presentation
-     * (8 PIC sections, Q1-Q4 & selected month achievement, HITS/MISSES summary, AOC & Station breakdowns).
+     * (delegates to buildPeriodReport with 'month' mode for backwards compatibility).
      *
      * @param  array<int, string>|null  $stations
      * @return array<string, mixed>
      */
     public function buildMonthlyReport(int $year, int $month, ?array $stations = null, ?array $sections = null): array
     {
+        return $this->buildPeriodReport('month', $year, $month, (int) ceil($month / 3), $stations, $sections);
+    }
+
+    /**
+     * Structured KPI & operational period report across Monthly, Quarterly, or Yearly horizons.
+     *
+     * @param  array<int, string>|null  $stations
+     * @param  array<int, string>|null  $sections
+     * @return array<string, mixed>
+     */
+    public function buildPeriodReport(string $periodMode, int $year, int $month, int $quarter, ?array $stations = null, ?array $sections = null): array
+    {
+        $periodMode = in_array($periodMode, ['month', 'quarter', 'year'], true) ? $periodMode : 'month';
+        $month = max(1, min(12, $month));
+        $quarter = max(1, min(4, $quarter));
+
+        if ($periodMode === 'quarter') {
+            $reportPeriod = ReportPeriod::fromQuarter($year, $quarter);
+            $uptoMonth = $quarter * 3;
+            $periodLabel = "Q{$quarter} {$year}";
+        } elseif ($periodMode === 'year') {
+            $reportPeriod = ReportPeriod::fromYear($year);
+            $uptoMonth = $year < (int) now()->year ? 12 : ($year > (int) now()->year ? 1 : (int) now()->month);
+            $periodLabel = "Full Year {$year}";
+        } else {
+            $baseMonth = Carbon::create($year, $month, 1);
+            $reportPeriod = ReportPeriod::month($baseMonth);
+            $uptoMonth = $month;
+            $periodLabel = $baseMonth->format('F Y');
+            $quarter = (int) ceil($month / 3);
+        }
+
         $sections ??= array_keys(KpiDefinition::sectionsMap());
-        $scorecard = $this->build($year, $sections, $stations, uptoMonth: $month);
+        $scorecard = $this->build($year, $sections, $stations, uptoMonth: $uptoMonth);
 
         $totalKpis = 0;
         $evaluated = 0;
@@ -156,7 +188,12 @@ class KpiScorecard
             $secMisses = 0;
             foreach ($sec['kpis'] as $kpi) {
                 $totalKpis++;
-                $st = $kpi['months'][$month]['status'] ?? null;
+                $evalCell = match ($periodMode) {
+                    'quarter' => $kpi['quarters']["Q{$quarter}"] ?? null,
+                    'year' => $kpi['ytd'] ?? null,
+                    default => $kpi['months'][$month] ?? null,
+                };
+                $st = $evalCell['status'] ?? null;
                 if ($st === 'HITS') {
                     $hits++;
                     $secHits++;
@@ -176,8 +213,8 @@ class KpiScorecard
             ];
         }
 
-        $from = Carbon::create($year, $month, 1)->toDateString();
-        $to = Carbon::create($year, $month, 1)->endOfMonth()->toDateString();
+        $from = $reportPeriod->from->toDateString();
+        $to = $reportPeriod->to->toDateString();
 
         // Station WO & NSRDI closure breakdown
         $stationBreakdown = [];
@@ -259,8 +296,12 @@ class KpiScorecard
         return [
             'year' => $year,
             'month' => $month,
-            'month_label' => Carbon::create($year, $month, 1)->translatedFormat('F Y'),
-            'quarter' => 'Q'.(int) ceil($month / 3),
+            'active_month' => $uptoMonth,
+            'period_mode' => $periodMode,
+            'quarter_num' => $quarter,
+            'period_label' => $periodLabel,
+            'month_label' => $periodLabel,
+            'quarter' => 'Q'.$quarter,
             'summary' => [
                 'total_kpis' => $totalKpis,
                 'evaluated' => $evaluated,
@@ -272,7 +313,180 @@ class KpiScorecard
             'scorecard' => $scorecard,
             'station_breakdown' => array_values($stationBreakdown),
             'aoc_breakdown' => array_values($aocBreakdown),
+            'division_summary' => $this->buildDivisionSummary($from, $to, $stations),
+            'operational' => $this->buildOperationalSummary($reportPeriod, $stations),
         ];
+    }
+
+    /**
+     * Monthly operational volume & closure summary across CBM, AIEC, Aircraft Painting, and LGT.
+     *
+     * @param  array<int, string>|null  $stations
+     * @return array<string, array<string, int|float>>
+     */
+    private function buildDivisionSummary(string $from, string $to, ?array $stations): array
+    {
+        $logStation = "UPPER(COALESCE(NULLIF(TRIM(act_station), ''), NULLIF(TRIM(plan_station), '')))";
+        $scope = fn ($q, string $expr) => $stations === null ? $q : $q->whereIn(DB::raw($expr), $stations);
+
+        $summary = [
+            'wo' => ['total' => 0, 'closed' => 0, 'open' => 0, 'rate' => 0.0],
+            'dmi' => ['total' => 0, 'closed' => 0, 'open' => 0, 'rate' => 0.0],
+            'nsrdi_cbm' => ['total' => 0, 'closed' => 0, 'open' => 0, 'rate' => 0.0],
+            'cml' => ['total' => 0, 'hours' => 0.0],
+            'dbi' => ['total' => 0, 'hours' => 0.0],
+            'aiec' => ['total' => 0, 'transit' => 0, 'general' => 0, 'dci' => 0, 'dce' => 0, 'closed' => 0, 'rate' => 0.0],
+            'painting' => ['total' => 0, 'closed' => 0, 'open' => 0, 'schedule' => 0, 'unschedule' => 0, 'rate' => 0.0],
+            'lgt' => ['total' => 0, 'closed' => 0, 'open' => 0, 'rate' => 0.0],
+        ];
+
+        if (Schema::hasTable('wo_logs')) {
+            $r = $scope(DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), $logStation)
+                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'closed' THEN 1 ELSE 0 END) as closed")
+                ->first();
+            $tot = (int) ($r->total ?? 0);
+            $cls = (int) ($r->closed ?? 0);
+            $summary['wo'] = [
+                'total' => $tot,
+                'closed' => $cls,
+                'open' => max(0, $tot - $cls),
+                'rate' => $tot > 0 ? round(($cls / $tot) * 100, 1) : 0.0,
+            ];
+        }
+
+        if (Schema::hasTable('dmi_logs')) {
+            $r = $scope(DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), $logStation)
+                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'closed' THEN 1 ELSE 0 END) as closed")
+                ->first();
+            $tot = (int) ($r->total ?? 0);
+            $cls = (int) ($r->closed ?? 0);
+            $summary['dmi'] = [
+                'total' => $tot,
+                'closed' => $cls,
+                'open' => max(0, $tot - $cls),
+                'rate' => $tot > 0 ? round(($cls / $tot) * 100, 1) : 0.0,
+            ];
+        }
+
+        if (Schema::hasTable('nsrdi_logs')) {
+            $rCbm = $scope(
+                DB::table('nsrdi_logs')
+                    ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'))
+                    ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
+                $logStation
+            )
+                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'closed' THEN 1 ELSE 0 END) as closed")
+                ->first();
+            $tot = (int) ($rCbm->total ?? 0);
+            $cls = (int) ($rCbm->closed ?? 0);
+            $summary['nsrdi_cbm'] = [
+                'total' => $tot,
+                'closed' => $cls,
+                'open' => max(0, $tot - $cls),
+                'rate' => $tot > 0 ? round(($cls / $tot) * 100, 1) : 0.0,
+            ];
+
+            $rPaint = $scope(
+                DB::table('nsrdi_logs')
+                    ->where('category', 'PAINTING')
+                    ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
+                $logStation
+            )
+                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'closed' THEN 1 ELSE 0 END) as closed, SUM(CASE WHEN dja_id IS NOT NULL OR UPPER(COALESCE(task_type, '')) = 'SCHEDULE' THEN 1 ELSE 0 END) as sch")
+                ->first();
+            $pTot = (int) ($rPaint->total ?? 0);
+            $pCls = (int) ($rPaint->closed ?? 0);
+            $pSch = (int) ($rPaint->sch ?? 0);
+            $summary['painting'] = [
+                'total' => $pTot,
+                'closed' => $pCls,
+                'open' => max(0, $pTot - $pCls),
+                'schedule' => $pSch,
+                'unschedule' => max(0, $pTot - $pSch),
+                'rate' => $pTot > 0 ? round(($pCls / $pTot) * 100, 1) : 0.0,
+            ];
+        }
+
+        if (Schema::hasTable('cml_logs')) {
+            $rCml = $scope(
+                DB::table('cml_logs')
+                    ->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', 'DBI'))
+                    ->whereDate('date', '>=', $from)
+                    ->whereDate('date', '<=', $to),
+                'UPPER(station)'
+            )->selectRaw('COUNT(*) as total, SUM(COALESCE(man_hour, 0)) as hrs')->first();
+            $summary['cml'] = [
+                'total' => (int) ($rCml->total ?? 0),
+                'hours' => round((float) ($rCml->hrs ?? 0), 1),
+            ];
+
+            $rDbi = $scope(
+                DB::table('cml_logs')
+                    ->where('kind', 'DBI')
+                    ->whereDate('date', '>=', $from)
+                    ->whereDate('date', '<=', $to),
+                'UPPER(station)'
+            )->selectRaw('COUNT(*) as total, SUM(COALESCE(man_hour, 0)) as hrs')->first();
+            $summary['dbi'] = [
+                'total' => (int) ($rDbi->total ?? 0),
+                'hours' => round((float) ($rDbi->hrs ?? 0), 1),
+            ];
+        }
+
+        if (Schema::hasTable('aircraft_cleanings')) {
+            $rAiec = $scope(
+                DB::table('aircraft_cleanings')
+                    ->where(fn ($q) => $q->whereNull('type')->orWhereNotIn('type', ['DBI', 'LGT']))
+                    ->whereDate('date', '>=', $from)
+                    ->whereDate('date', '<=', $to),
+                'UPPER(station)'
+            )->selectRaw("
+                COUNT(*) as total,
+                SUM(CASE WHEN UPPER(COALESCE(type, '')) = 'TRANSIT' THEN 1 ELSE 0 END) as transit,
+                SUM(CASE WHEN UPPER(COALESCE(type, '')) IN ('GENERAL', 'GCI', 'GCE', 'GENERAL EXTERIOR') THEN 1 ELSE 0 END) as general,
+                SUM(CASE WHEN UPPER(COALESCE(type, '')) = 'DCI' THEN 1 ELSE 0 END) as dci,
+                SUM(CASE WHEN UPPER(COALESCE(type, '')) = 'DCE' THEN 1 ELSE 0 END) as dce,
+                SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'closed' THEN 1 ELSE 0 END) as closed
+            ")->first();
+            $aTot = (int) ($rAiec->total ?? 0);
+            $aCls = (int) ($rAiec->closed ?? 0);
+            $summary['aiec'] = [
+                'total' => $aTot,
+                'transit' => (int) ($rAiec->transit ?? 0),
+                'general' => (int) ($rAiec->general ?? 0),
+                'dci' => (int) ($rAiec->dci ?? 0),
+                'dce' => (int) ($rAiec->dce ?? 0),
+                'closed' => $aCls,
+                'rate' => $aTot > 0 ? round(($aCls / $aTot) * 100, 1) : 0.0,
+            ];
+        }
+
+        if (Schema::hasTable('lgt_records')) {
+            $rLgt = $scope(
+                DB::table('lgt_records')->whereDate('work_date', '>=', $from)->whereDate('work_date', '<=', $to),
+                'UPPER(station)'
+            )->selectRaw("COUNT(*) as total, SUM(CASE WHEN UPPER(COALESCE(cbm_status, aiec_status, '')) IN ('CLOSED', 'COMPLETED', 'CONDUCTED') THEN 1 ELSE 0 END) as closed")->first();
+            $lTot = (int) ($rLgt->total ?? 0);
+            $lCls = (int) ($rLgt->closed ?? 0);
+            $summary['lgt'] = [
+                'total' => $lTot,
+                'closed' => $lCls,
+                'open' => max(0, $lTot - $lCls),
+                'rate' => $lTot > 0 ? round(($lCls / $lTot) * 100, 1) : 0.0,
+            ];
+        }
+
+        return $summary;
+    }
+
+    /** @return array<string, mixed> */
+    private function buildOperationalSummary(ReportPeriod $period, ?array $stations): array
+    {
+        try {
+            return app(OperationalInsights::class)->build($period, $stations);
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     /** value, achievement % against the target, and HITS / MISSES */

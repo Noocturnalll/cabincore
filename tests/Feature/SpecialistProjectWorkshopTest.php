@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exports\SpecialistProjectExport;
 use App\Livewire\Modules\SpecialistProject\Index;
 use App\Models\Aircraft;
 use App\Models\SpecialistProject;
@@ -9,6 +10,8 @@ use App\Models\User;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class SpecialistProjectWorkshopTest extends TestCase
@@ -300,6 +303,227 @@ class SpecialistProjectWorkshopTest extends TestCase
             'name' => strtoupper('Half Size Meal Trolley'),
             'category' => 'GENERAL',
             'room_name' => 'Gudang CBM Utama Blok B-04',
+        ]);
+    }
+
+    public function test_export_excel_current_tab_matches_unified_table_headings_and_filters(): void
+    {
+        SpecialistProject::create([
+            'code' => 'SP-REP-01',
+            'wo_number' => 'WO-1001',
+            'title' => 'Repair Meal Cart',
+            'part_name' => 'Meal Trolley Full Size',
+            'part_number' => 'MT-737-01',
+            'serial_number' => 'SN-5501',
+            'quantity' => 3,
+            'reg' => 'PK-LFF',
+            'donor_reg' => 'PK-LFF',
+            'type' => 'Cabin Component Repair',
+            'category' => SpecialistProject::CAT_REPAIR,
+            'station' => 'BTH (Hanggar 2)',
+            'rack_location' => 'Workshop Bay A-01',
+            'start_date' => '2026-12-01',
+            'target_date' => '2026-12-05',
+            'progress' => 60,
+            'lead' => 'Ahmad Fauzi',
+            'status' => SpecialistProject::STATUS_IN_PROGRESS,
+            'condition' => SpecialistProject::COND_IN_REPAIR,
+            'priority' => SpecialistProject::PRIORITY_URGENT,
+            'damage_description' => 'Latch pintu bengkok',
+            'repair_action' => 'Ganti pin & align latch',
+        ]);
+
+        SpecialistProject::create([
+            'code' => 'SP-INC-01',
+            'title' => 'Antrean Lain',
+            'part_name' => 'Window Shade',
+            'quantity' => 1,
+            'reg' => 'PK-LGH',
+            'donor_reg' => 'PK-LGH',
+            'type' => 'Cabin Component Repair',
+            'category' => SpecialistProject::CAT_INCOMING,
+            'station' => 'CGK',
+            'start_date' => '2026-12-02',
+            'target_date' => '2026-12-06',
+            'progress' => 0,
+            'lead' => 'Teknisi Workshop',
+            'status' => SpecialistProject::STATUS_QUEUED,
+            'condition' => SpecialistProject::COND_UNSERVICEABLE,
+            'priority' => SpecialistProject::PRIORITY_NORMAL,
+        ]);
+
+        $tmpPath = storage_path('app/tmp/test_sp_current.xlsx');
+        @mkdir(dirname($tmpPath), 0775, true);
+        @unlink($tmpPath);
+
+        $raw = Excel::raw(
+            new SpecialistProjectExport('current', 'in_repair', 'Meal', 'BTH', SpecialistProject::PRIORITY_URGENT),
+            \Maatwebsite\Excel\Excel::XLSX
+        );
+        file_put_contents($tmpPath, $raw);
+
+        $spreadsheet = IOFactory::load($tmpPath);
+        $this->assertSame(['Workshop Repair', 'Pivot Rekapitulasi'], $spreadsheet->getSheetNames());
+
+        $sheet = $spreadsheet->getSheetByName('Workshop Repair');
+        $headers = [];
+        for ($c = 1; $c <= count(SpecialistProjectExport::HEADINGS); $c++) {
+            $headers[] = $sheet->getCell([$c, 1])->getValue();
+        }
+        $this->assertSame(SpecialistProjectExport::HEADINGS, $headers);
+        $this->assertSame('SP-REP-01', $sheet->getCell('B2')->getValue());
+        $this->assertSame('WO-1001', $sheet->getCell('C2')->getValue());
+        $this->assertSame('Meal Trolley Full Size', $sheet->getCell('D2')->getValue());
+        $this->assertSame(3, (int) $sheet->getCell('G2')->getValue());
+        $this->assertSame('TOTAL', $sheet->getCell('A3')->getValue());
+        $this->assertSame(3, (int) $sheet->getCell('G3')->getValue());
+
+        Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->call('exportExcel')
+            ->assertFileDownloaded();
+
+        @unlink($tmpPath);
+    }
+
+    public function test_export_all_tabs_produces_pivot_and_all_four_category_sheets(): void
+    {
+        SpecialistProject::create([
+            'code' => 'SP-ROB-09',
+            'wo_number' => 'WO-ROB-99',
+            'title' => 'Kanibal Galley Latch',
+            'part_name' => 'Galley Door Latch',
+            'quantity' => 2,
+            'reg' => 'PK-LGI',
+            'donor_reg' => 'PK-LGH',
+            'recipient_reg' => 'PK-LGI',
+            'type' => 'Part Robbing',
+            'category' => SpecialistProject::CAT_ROBBING,
+            'station' => 'CGK',
+            'start_date' => '2026-12-03',
+            'target_date' => '2026-12-03',
+            'completed_at' => now(),
+            'progress' => 100,
+            'lead' => 'Gunawan Wibisono',
+            'status' => SpecialistProject::STATUS_INSTALLED,
+            'condition' => SpecialistProject::COND_INSTALLED,
+            'priority' => SpecialistProject::PRIORITY_AOG,
+        ]);
+
+        $tmpPath = storage_path('app/tmp/test_sp_all.xlsx');
+        @mkdir(dirname($tmpPath), 0775, true);
+        @unlink($tmpPath);
+
+        $raw = Excel::raw(new SpecialistProjectExport('all'), \Maatwebsite\Excel\Excel::XLSX);
+        file_put_contents($tmpPath, $raw);
+
+        $spreadsheet = IOFactory::load($tmpPath);
+        $this->assertSame([
+            'Pivot Rekapitulasi',
+            'Incoming Queue',
+            'Workshop Repair',
+            'Part Robbing',
+            'Ready Stock',
+        ], $spreadsheet->getSheetNames());
+
+        $robbingSheet = $spreadsheet->getSheetByName('Part Robbing');
+        $headers = [];
+        for ($c = 1; $c <= count(SpecialistProjectExport::HEADINGS); $c++) {
+            $headers[] = $robbingSheet->getCell([$c, 1])->getValue();
+        }
+        $this->assertSame(SpecialistProjectExport::HEADINGS, $headers);
+        $this->assertSame('PK-LGH', $robbingSheet->getCell('H2')->getValue());
+        $this->assertSame('PK-LGI', $robbingSheet->getCell('I2')->getValue());
+
+        Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->call('exportAllTabs')
+            ->assertFileDownloaded();
+
+        @unlink($tmpPath);
+    }
+
+    public function test_can_edit_and_delete_specialist_project_crud(): void
+    {
+        $item = SpecialistProject::create([
+            'code' => 'SP-INC-2026-001',
+            'wo_number' => 'WO-OLD-01',
+            'title' => 'Perbaikan Seat Lama',
+            'part_name' => 'Passenger Seat Single',
+            'part_number' => 'PN-OLD-1',
+            'serial_number' => 'SN-OLD-1',
+            'quantity' => 1,
+            'reg' => 'PK-LFF',
+            'donor_reg' => 'PK-LFF',
+            'type' => 'Cabin Component Repair',
+            'category' => SpecialistProject::CAT_INCOMING,
+            'station' => 'BTH',
+            'rack_location' => 'Staging A',
+            'start_date' => '2026-12-01',
+            'target_date' => '2026-12-05',
+            'progress' => 0,
+            'lead' => 'Teknisi Awal',
+            'status' => SpecialistProject::STATUS_QUEUED,
+            'condition' => SpecialistProject::COND_UNSERVICEABLE,
+            'priority' => SpecialistProject::PRIORITY_NORMAL,
+            'damage_description' => 'Busa sobek',
+        ]);
+
+        // Edit CRUD via Edit Modal
+        $component = Livewire::actingAs($this->user)
+            ->test(Index::class)
+            ->call('openEditModal', $item->id)
+            ->assertSet('showEditModal', true)
+            ->set('m_title', 'Perbaikan Seat Revisi')
+            ->set('m_wo_number', 'WO-NEW-99')
+            ->set('m_part_name', 'Passenger Seat Revised')
+            ->set('m_quantity', 4)
+            ->set('m_station', 'CGK')
+            ->set('m_priority', SpecialistProject::PRIORITY_AOG)
+            ->set('m_category', SpecialistProject::CAT_REPAIR)
+            ->set('m_condition', SpecialistProject::COND_IN_REPAIR)
+            ->set('m_status', SpecialistProject::STATUS_IN_PROGRESS)
+            ->set('m_progress', 65)
+            ->set('m_lead', 'Ahmad Fauzi')
+            ->set('m_repair_action', 'Ganti cover kulit & foam')
+            ->call('saveEditItem')
+            ->assertSet('showEditModal', false)
+            ->assertDispatched('notify');
+
+        $item->refresh();
+        $this->assertSame('Perbaikan Seat Revisi', $item->title);
+        $this->assertSame('WO-NEW-99', $item->wo_number);
+        $this->assertSame('Passenger Seat Revised', $item->part_name);
+        $this->assertSame(4, $item->quantity);
+        $this->assertSame('CGK', $item->station);
+        $this->assertSame(SpecialistProject::PRIORITY_AOG, $item->priority);
+        $this->assertSame(SpecialistProject::CAT_REPAIR, $item->category);
+        $this->assertSame(65, $item->progress);
+        $this->assertSame('Ahmad Fauzi', $item->lead);
+
+        // Delete CRUD removes record cleanly
+        $component
+            ->call('deleteItem', $item->id)
+            ->assertDispatched('notify');
+
+        $this->assertDatabaseMissing('specialist_projects', ['id' => $item->id]);
+
+        // Creating a subsequent incoming item still generates a unique code
+        $component
+            ->call('openIncomingModal')
+            ->set('m_title', 'Item Baru Setelah Hapus')
+            ->set('m_part_name', 'Tray Table Assembly')
+            ->set('m_quantity', 1)
+            ->set('m_donor_reg', 'PK-LGH')
+            ->set('m_station', 'CGK')
+            ->set('m_priority', SpecialistProject::PRIORITY_NORMAL)
+            ->set('m_damage_description', 'Engsel macet')
+            ->call('saveIncomingItem')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('specialist_projects', [
+            'title' => 'Item Baru Setelah Hapus',
+            'part_name' => 'Tray Table Assembly',
         ]);
     }
 }

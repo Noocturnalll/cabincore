@@ -628,7 +628,7 @@
         $defects = $audit->defects->values();
         $openCount = $defects->reject->is_closed->count();
         $closedCount = $defects->count() - $openCount;
-        $photoDefects = $defects->filter(fn ($defect) => filled($defect->photo_path));
+        $photoDefects = $defects->filter(fn ($defect) => filled($defect->photo_path) || filled($defect->closed_photo_path));
         $sectionIndex = 1;
     @endphp
 
@@ -1010,7 +1010,27 @@
                     <span class="{{ $defect->is_closed ? 'status-closed' : 'status-open' }}">{{ $defect->is_closed ? 'CLOSED' : 'OPEN' }}</span>
                 </div>
                 <div class="attachment-desc">{{ $defect->defect_description }}</div>
-                <img src="{{ route('modules.inspection.self-audit.defect-photo', $defect->id, false) }}" alt="Evidence photo {{ $defect->no_finding }}">
+                @if($defect->closing_remarks)
+                    <div class="text-small text-muted" style="margin-bottom:2mm;">Closing Remarks: {{ $defect->closing_remarks }}</div>
+                @endif
+                <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4mm;">
+                    <div>
+                        <div class="text-small font-bold text-muted" style="margin-bottom:1mm;">OPEN EVIDENCE</div>
+                        @if($defect->photo_path)
+                            <img src="{{ route('modules.inspection.self-audit.defect-photo', $defect->id, false) }}" alt="Open evidence photo {{ $defect->no_finding }}">
+                        @else
+                            <div class="text-small text-muted">No open photo attached.</div>
+                        @endif
+                    </div>
+                    <div>
+                        <div class="text-small font-bold" style="color:var(--pass); margin-bottom:1mm;">CLOSED EVIDENCE</div>
+                        @if($defect->closed_photo_path)
+                            <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $defect->id, 'type' => 'closed'], false) }}" alt="Closed evidence photo {{ $defect->no_finding }}">
+                        @else
+                            <div class="text-small text-muted">No closed photo attached.</div>
+                        @endif
+                    </div>
+                </div>
             </div>
             @endforeach
         </div>

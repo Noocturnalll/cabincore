@@ -38,6 +38,11 @@ class AiecMaterial extends Model
         return $this->hasMany(AiecMaterialUsage::class);
     }
 
+    public function dailyLogs(): HasMany
+    {
+        return $this->hasMany(AiecDailyStockLog::class);
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');

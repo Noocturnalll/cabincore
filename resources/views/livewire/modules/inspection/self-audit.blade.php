@@ -572,8 +572,7 @@
                     @php
                         $isRoom = $a->isRoomAudit();
                         $tone = $a->status === 'Passed' ? 'ok' : ($a->status === 'Resolved' ? 'info' : 'danger');
-                        $photoDefects = $a->defects->filter(fn ($defItem) => filled($defItem->photo_path));
-                        $photoCount = $photoDefects->count();
+                        $photoCount = $a->defects->sum(fn ($defItem): int => (filled($defItem->photo_path) ? 1 : 0) + (filled($defItem->closed_photo_path) ? 1 : 0));
                     @endphp
                     <x-mobile.card :tone="$tone" wire:key="audit-mcard-{{ $a->id }}">
                         <x-slot:eyebrow>
@@ -738,7 +737,7 @@
                             <th>STATUS DOC</th>
                             <th>CLOSED DATE</th>
                             <th>STA</th>
-                            <th style="text-align:center;">PHOTO</th>
+                            <th style="text-align:center;">OPEN &amp; CLOSED PHOTO</th>
                             <th style="text-align:center;">ACTION</th>
                         </tr>
                     </thead>
@@ -785,27 +784,62 @@
                                     <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
                                 @endif
                                 <td style="text-align:center;">
-                                    @if($def->photo_path)
-                                    <button type="button"
-                                            wire:click="openDefectPhoto({{ $def->id }})"
-                                            style="background:none; border:1px solid var(--cbm-card-border); border-radius:6px; padding:0.2rem 0.45rem; cursor:pointer; color:#0284c7; display:inline-flex; align-items:center; gap:0.35rem; font-size:0.74rem; font-weight:700;">
-                                        <img src="{{ route('modules.inspection.self-audit.defect-photo', $def->id, false) }}"
-                                             alt="{{ $def->no_finding }}"
-                                             loading="lazy"
-                                             style="width:28px; height:28px; object-fit:cover; border-radius:4px; display:block;">
-                                        <span>View</span>
-                                    </button>
-                                    @else
-                                    <span style="color:var(--cbm-text-muted); font-size:0.75rem;">-</span>
-                                    @endif
+                                    <div style="display:inline-flex; flex-direction:column; gap:0.25rem; align-items:center;">
+                                        @if($def->photo_path)
+                                        <button type="button"
+                                                wire:click="openDefectPhoto({{ $def->id }}, 'open')"
+                                                style="background:none; border:1px solid var(--cbm-card-border); border-radius:6px; padding:0.18rem 0.4rem; cursor:pointer; color:#0284c7; display:inline-flex; align-items:center; gap:0.3rem; font-size:0.7rem; font-weight:700;">
+                                            <img src="{{ route('modules.inspection.self-audit.defect-photo', $def->id, false) }}"
+                                                 alt="{{ $def->no_finding }}"
+                                                 loading="lazy"
+                                                 style="width:24px; height:24px; object-fit:cover; border-radius:4px; display:block;">
+                                            <span>Open</span>
+                                        </button>
+                                        @endif
+                                        @if($def->closed_photo_path)
+                                        <button type="button"
+                                                wire:click="openDefectPhoto({{ $def->id }}, 'closed')"
+                                                style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.18rem 0.4rem; cursor:pointer; color:#10b981; display:inline-flex; align-items:center; gap:0.3rem; font-size:0.7rem; font-weight:700;">
+                                            <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $def->id, 'type' => 'closed'], false) }}"
+                                                 alt="{{ $def->no_finding }}"
+                                                 loading="lazy"
+                                                 style="width:24px; height:24px; object-fit:cover; border-radius:4px; display:block;">
+                                            <span>Closed</span>
+                                        </button>
+                                        @endif
+                                        @if(! $def->photo_path && ! $def->closed_photo_path)
+                                        <button type="button"
+                                                wire:click="openEvidenceModal({{ $def->id }}, {{ $def->is_closed ? 'false' : 'true' }})"
+                                                style="background:none; border:1px dashed var(--cbm-card-border); border-radius:6px; padding:0.2rem 0.45rem; cursor:pointer; color:var(--cbm-text-muted); font-size:0.7rem; font-weight:700;">
+                                            + Photo
+                                        </button>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td style="text-align:center;">
-                                    <button type="button"
-                                            wire:click="toggleDefectStatus({{ $def->id }})"
-                                            class="mod-btn-outline"
-                                            style="padding:0.3rem 0.6rem; font-size:0.72rem;">
-                                        {{ $def->is_closed ? 'Reopen' : 'Close' }}
-                                    </button>
+                                    <div style="display:inline-flex; gap:0.3rem; align-items:center; justify-content:center;">
+                                        @if($def->is_closed)
+                                            <button type="button"
+                                                    wire:click="openEvidenceModal({{ $def->id }}, false)"
+                                                    class="mod-btn-outline"
+                                                    style="padding:0.28rem 0.5rem; font-size:0.7rem; color:#0284c7; border-color:rgba(2,132,199,0.35);">
+                                                Evidence
+                                            </button>
+                                            <button type="button"
+                                                    wire:click="toggleDefectStatus({{ $def->id }})"
+                                                    class="mod-btn-outline"
+                                                    style="padding:0.28rem 0.5rem; font-size:0.7rem;">
+                                                Reopen
+                                            </button>
+                                        @else
+                                            <button type="button"
+                                                    wire:click="openEvidenceModal({{ $def->id }}, true)"
+                                                    class="mod-btn-outline"
+                                                    style="padding:0.3rem 0.6rem; font-size:0.72rem;">
+                                                Close
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -846,15 +880,30 @@
                         </div>
 
                         @if($def->photo_path)
-                        <div style="margin-bottom:0.55rem;">
+                        <div style="margin-bottom:0.45rem;">
                             <button type="button"
-                                    wire:click="openDefectPhoto({{ $def->id }})"
+                                    wire:click="openDefectPhoto({{ $def->id }}, 'open')"
                                     style="display:inline-flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.6rem; border-radius:8px; border:1px solid rgba(2,132,199,0.35); background:rgba(2,132,199,0.06); color:#0284c7; font-size:0.76rem; font-weight:700; cursor:pointer; text-align:left;">
                                 <img src="{{ route('modules.inspection.self-audit.defect-photo', $def->id, false) }}"
                                      alt="{{ $def->no_finding }}"
                                      loading="lazy"
                                      style="width:48px; height:48px; object-fit:cover; border-radius:6px; flex-shrink:0;">
-                                <span style="flex:1 1 auto;">Evidence Photo Attached</span>
+                                <span style="flex:1 1 auto;">Open Evidence Photo</span>
+                                <span>View Photo</span>
+                            </button>
+                        </div>
+                        @endif
+
+                        @if($def->closed_photo_path)
+                        <div style="margin-bottom:0.55rem;">
+                            <button type="button"
+                                    wire:click="openDefectPhoto({{ $def->id }}, 'closed')"
+                                    style="display:inline-flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.6rem; border-radius:8px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.08); color:#10b981; font-size:0.76rem; font-weight:700; cursor:pointer; text-align:left;">
+                                <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $def->id, 'type' => 'closed'], false) }}"
+                                     alt="{{ $def->no_finding }}"
+                                     loading="lazy"
+                                     style="width:48px; height:48px; object-fit:cover; border-radius:6px; flex-shrink:0;">
+                                <span style="flex:1 1 auto;">Closed Evidence Photo</span>
                                 <span>View Photo</span>
                             </button>
                         </div>
@@ -875,6 +924,12 @@
                                 <div class="mcard-kv-value">{{ $def->corrective_action }}</div>
                             </div>
                             @endif
+                            @if($def->closing_remarks)
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">Closing Note</div>
+                                <div class="mcard-kv-value">{{ $def->closing_remarks }}</div>
+                            </div>
+                            @endif
                             @if($ict?->no_doc)
                             <div class="mcard-kv">
                                 <div class="mcard-kv-label">Document</div>
@@ -884,14 +939,18 @@
                         </div>
 
                         <x-slot:actions>
-                            @if($def->photo_path)
-                            <button type="button" wire:click="openDefectPhoto({{ $def->id }})" class="mod-btn-outline" style="padding:0.4rem 0.75rem; font-size:0.76rem; color:#0284c7; border-color:rgba(2,132,199,0.4);">
-                                View Photo
+                            @if($def->is_closed)
+                            <button type="button" wire:click="openEvidenceModal({{ $def->id }}, false)" class="mod-btn-outline" style="padding:0.4rem 0.75rem; font-size:0.76rem; color:#0284c7; border-color:rgba(2,132,199,0.4);">
+                                Evidence
+                            </button>
+                            <button type="button" wire:click="toggleDefectStatus({{ $def->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.75rem; font-size:0.76rem;">
+                                Reopen
+                            </button>
+                            @else
+                            <button type="button" wire:click="openEvidenceModal({{ $def->id }}, true)" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.75rem; font-size:0.76rem;">
+                                Close Finding
                             </button>
                             @endif
-                            <button type="button" wire:click="toggleDefectStatus({{ $def->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.75rem; font-size:0.76rem;">
-                                {{ $def->is_closed ? 'Reopen' : 'Close Finding' }}
-                            </button>
                         </x-slot:actions>
                     </x-mobile.card>
                 @empty
@@ -989,7 +1048,7 @@
                             <th>SEVERITY</th>
                             <th>STATUS</th>
                             <th>CLEARED DATE</th>
-                            <th style="text-align:center;">PHOTO</th>
+                            <th style="text-align:center;">OPEN &amp; CLOSED PHOTO</th>
                             <th style="text-align:center;">ACTION</th>
                         </tr>
                     </thead>
@@ -1010,6 +1069,9 @@
                                     @if($def->corrective_action)
                                         <div style="font-size:0.72rem; color:var(--cbm-text-muted);">Action: {{ $def->corrective_action }}</div>
                                     @endif
+                                    @if($def->closing_remarks)
+                                        <div style="font-size:0.72rem; color:#10b981;">Closing: {{ $def->closing_remarks }}</div>
+                                    @endif
                                 </td>
                                 <td>{{ $def->severity ?: 'Minor' }}</td>
                                 <td>
@@ -1021,27 +1083,62 @@
                                 </td>
                                 <td style="white-space:nowrap;">{{ $def->closed_at ? $def->closed_at->format('d M Y') : '-' }}</td>
                                 <td style="text-align:center;">
-                                    @if($def->photo_path)
-                                    <button type="button"
-                                            wire:click="openDefectPhoto({{ $def->id }})"
-                                            style="background:none; border:1px solid var(--cbm-card-border); border-radius:6px; padding:0.2rem 0.45rem; cursor:pointer; color:var(--cbm-blue); display:inline-flex; align-items:center; gap:0.35rem; font-size:0.74rem; font-weight:700;">
-                                        <img src="{{ route('modules.inspection.self-audit.defect-photo', $def->id, false) }}"
-                                             alt="{{ $def->no_finding }}"
-                                             loading="lazy"
-                                             style="width:28px; height:28px; object-fit:cover; border-radius:4px; display:block;">
-                                        <span>View Photo</span>
-                                    </button>
-                                    @else
-                                    <span style="color:var(--cbm-text-muted); font-size:0.75rem;">-</span>
-                                    @endif
+                                    <div style="display:inline-flex; flex-direction:column; gap:0.25rem; align-items:center;">
+                                        @if($def->photo_path)
+                                        <button type="button"
+                                                wire:click="openDefectPhoto({{ $def->id }}, 'open')"
+                                                style="background:none; border:1px solid var(--cbm-card-border); border-radius:6px; padding:0.2rem 0.45rem; cursor:pointer; color:var(--cbm-blue); display:inline-flex; align-items:center; gap:0.35rem; font-size:0.72rem; font-weight:700;">
+                                            <img src="{{ route('modules.inspection.self-audit.defect-photo', $def->id, false) }}"
+                                                 alt="{{ $def->no_finding }}"
+                                                 loading="lazy"
+                                                 style="width:26px; height:26px; object-fit:cover; border-radius:4px; display:block;">
+                                            <span>View Photo</span>
+                                        </button>
+                                        @endif
+                                        @if($def->closed_photo_path)
+                                        <button type="button"
+                                                wire:click="openDefectPhoto({{ $def->id }}, 'closed')"
+                                                style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.2rem 0.45rem; cursor:pointer; color:#10b981; display:inline-flex; align-items:center; gap:0.35rem; font-size:0.72rem; font-weight:700;">
+                                            <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $def->id, 'type' => 'closed'], false) }}"
+                                                 alt="{{ $def->no_finding }}"
+                                                 loading="lazy"
+                                                 style="width:26px; height:26px; object-fit:cover; border-radius:4px; display:block;">
+                                            <span>Closed Photo</span>
+                                        </button>
+                                        @endif
+                                        @if(! $def->photo_path || ! $def->closed_photo_path)
+                                        <button type="button"
+                                                wire:click="openEvidenceModal({{ $def->id }}, {{ $def->is_closed ? 'false' : 'true' }})"
+                                                style="background:none; border:1px dashed var(--cbm-card-border); border-radius:6px; padding:0.18rem 0.45rem; cursor:pointer; color:var(--cbm-text-muted); font-size:0.7rem; font-weight:700;">
+                                            {{ ! $def->photo_path && ! $def->closed_photo_path ? '+ Add Evidence' : ($def->closed_photo_path ? '+ Open Photo' : '+ Closed Photo') }}
+                                        </button>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td style="text-align:center;">
-                                    <button type="button"
-                                            wire:click="toggleDefectStatus({{ $def->id }})"
-                                            class="mod-btn-outline"
-                                            style="padding:0.3rem 0.65rem; font-size:0.72rem;">
-                                        {{ $def->is_closed ? 'Reopen' : 'Mark Cleared' }}
-                                    </button>
+                                    <div style="display:inline-flex; gap:0.3rem; align-items:center; justify-content:center;">
+                                        @if($def->is_closed)
+                                            <button type="button"
+                                                    wire:click="openEvidenceModal({{ $def->id }}, false)"
+                                                    class="mod-btn-outline"
+                                                    style="padding:0.28rem 0.55rem; font-size:0.72rem; color:#0284c7; border-color:rgba(2,132,199,0.35);">
+                                                Evidence
+                                            </button>
+                                            <button type="button"
+                                                    wire:click="toggleDefectStatus({{ $def->id }})"
+                                                    class="mod-btn-outline"
+                                                    style="padding:0.28rem 0.55rem; font-size:0.72rem;">
+                                                Reopen
+                                            </button>
+                                        @else
+                                            <button type="button"
+                                                    wire:click="openEvidenceModal({{ $def->id }}, true)"
+                                                    class="mod-btn-outline"
+                                                    style="padding:0.3rem 0.65rem; font-size:0.72rem;">
+                                                Mark Cleared
+                                            </button>
+                                        @endif
+                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -1078,16 +1175,31 @@
                         </div>
 
                         @if($def->photo_path)
-                        <div style="margin-bottom:0.55rem;">
+                        <div style="margin-bottom:0.45rem;">
                             <button type="button"
-                                    wire:click="openDefectPhoto({{ $def->id }})"
+                                    wire:click="openDefectPhoto({{ $def->id }}, 'open')"
                                     style="display:inline-flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.6rem; border-radius:8px; border:1px solid var(--cbm-card-border); background:var(--cbm-bg-subtle); color:var(--cbm-blue); font-size:0.76rem; font-weight:700; cursor:pointer; text-align:left;">
                                 <img src="{{ route('modules.inspection.self-audit.defect-photo', $def->id, false) }}"
                                      alt="{{ $def->no_finding }}"
                                      loading="lazy"
                                      style="width:48px; height:48px; object-fit:cover; border-radius:6px; flex-shrink:0;">
-                                <span style="flex:1 1 auto;">Evidence Photo Attached</span>
+                                <span style="flex:1 1 auto;">Open Evidence Photo</span>
                                 <span>View Photo</span>
+                            </button>
+                        </div>
+                        @endif
+
+                        @if($def->closed_photo_path)
+                        <div style="margin-bottom:0.55rem;">
+                            <button type="button"
+                                    wire:click="openDefectPhoto({{ $def->id }}, 'closed')"
+                                    style="display:inline-flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.6rem; border-radius:8px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.08); color:#10b981; font-size:0.76rem; font-weight:700; cursor:pointer; text-align:left;">
+                                <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $def->id, 'type' => 'closed'], false) }}"
+                                     alt="{{ $def->no_finding }}"
+                                     loading="lazy"
+                                     style="width:48px; height:48px; object-fit:cover; border-radius:6px; flex-shrink:0;">
+                                <span style="flex:1 1 auto;">Closed Evidence Photo</span>
+                                <span>Closed Photo</span>
                             </button>
                         </div>
                         @endif
@@ -1107,17 +1219,27 @@
                                 <div class="mcard-kv-value">{{ $def->corrective_action }}</div>
                             </div>
                             @endif
+                            @if($def->closing_remarks)
+                            <div class="mcard-kv">
+                                <div class="mcard-kv-label">Closing Note</div>
+                                <div class="mcard-kv-value">{{ $def->closing_remarks }}</div>
+                            </div>
+                            @endif
                         </div>
 
                         <x-slot:actions>
-                            @if($def->photo_path)
-                            <button type="button" wire:click="openDefectPhoto({{ $def->id }})" class="mod-btn-outline" style="padding:0.4rem 0.75rem; font-size:0.76rem; color:var(--cbm-blue);">
-                                View Photo
+                            @if($def->is_closed)
+                            <button type="button" wire:click="openEvidenceModal({{ $def->id }}, false)" class="mod-btn-outline" style="padding:0.4rem 0.75rem; font-size:0.76rem; color:#0284c7; border-color:rgba(2,132,199,0.4);">
+                                Evidence
+                            </button>
+                            <button type="button" wire:click="toggleDefectStatus({{ $def->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.75rem; font-size:0.76rem;">
+                                Reopen
+                            </button>
+                            @else
+                            <button type="button" wire:click="openEvidenceModal({{ $def->id }}, true)" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.75rem; font-size:0.76rem;">
+                                Mark Cleared
                             </button>
                             @endif
-                            <button type="button" wire:click="toggleDefectStatus({{ $def->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.75rem; font-size:0.76rem;">
-                                {{ $def->is_closed ? 'Reopen' : 'Mark Cleared' }}
-                            </button>
                         </x-slot:actions>
                     </x-mobile.card>
                 @empty
@@ -1947,7 +2069,7 @@
                                         </div>
 
                                         <div>
-                                            <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Evidence Photo</label>
+                                            <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Open Evidence Photo</label>
                                             <input type="file"
                                                    wire:model="roomFindingPhotos.{{ $rIdx }}"
                                                    accept="image/*"
@@ -2357,7 +2479,7 @@
                                                 </div>
 
                                                 <div>
-                                                    <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Evidence Photo</label>
+                                                    <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.25rem;">Open Evidence Photo</label>
                                                     <input type="file"
                                                            wire:model="defectPhotos.{{ $itemKey }}.{{ $defectIndex }}"
                                                            accept="image/*"
@@ -2662,15 +2784,32 @@
                                         @if($d->corrective_action)
                                             <div style="font-size:0.7rem; color:var(--cbm-text-muted); line-height:1.35; margin-top:0.2rem;">Action: {{ $d->corrective_action }}</div>
                                         @endif
-                                        @if($d->photo_path)
-                                            <button type="button"
-                                                    wire:click="openDefectPhoto({{ $d->id }})"
-                                                    style="background:none; border:1px solid rgba(2,132,199,0.35); border-radius:6px; padding:0.25rem 0.5rem; margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#0284c7; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem;">
-                                                <img src="{{ route('modules.inspection.self-audit.defect-photo', $d->id, false) }}"
-                                                     alt="{{ $d->no_finding }}"
-                                                     style="width:28px; height:28px; object-fit:cover; border-radius:4px;">
-                                                <span>View Photo</span>
-                                            </button>
+                                        @if($d->closing_remarks)
+                                            <div style="font-size:0.7rem; color:#10b981; line-height:1.35; margin-top:0.15rem;">Closing: {{ $d->closing_remarks }}</div>
+                                        @endif
+                                        @if($d->photo_path || $d->closed_photo_path)
+                                            <div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-top:0.35rem;">
+                                                @if($d->photo_path)
+                                                <button type="button"
+                                                        wire:click="openDefectPhoto({{ $d->id }}, 'open')"
+                                                        style="background:none; border:1px solid rgba(2,132,199,0.35); border-radius:6px; padding:0.25rem 0.5rem; font-size:0.72rem; font-weight:700; color:#0284c7; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem;">
+                                                    <img src="{{ route('modules.inspection.self-audit.defect-photo', $d->id, false) }}"
+                                                         alt="{{ $d->no_finding }}"
+                                                         style="width:28px; height:28px; object-fit:cover; border-radius:4px;">
+                                                    <span>View Photo</span>
+                                                </button>
+                                                @endif
+                                                @if($d->closed_photo_path)
+                                                <button type="button"
+                                                        wire:click="openDefectPhoto({{ $d->id }}, 'closed')"
+                                                        style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.25rem 0.5rem; font-size:0.72rem; font-weight:700; color:#10b981; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem;">
+                                                    <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $d->id, 'type' => 'closed'], false) }}"
+                                                         alt="{{ $d->no_finding }}"
+                                                         style="width:28px; height:28px; object-fit:cover; border-radius:4px;">
+                                                    <span>Closed Photo</span>
+                                                </button>
+                                                @endif
+                                            </div>
                                         @endif
                                     </td>
                                     @if(! $detailIsRoom)
@@ -2702,12 +2841,29 @@
                                         </span>
                                     </td>
                                     <td style="text-align:center;">
-                                        <button type="button"
-                                                wire:click="toggleDefectStatus({{ $d->id }})"
-                                                class="mod-btn-outline"
-                                                style="padding:0.2rem 0.55rem; font-size:0.7rem; cursor:pointer;">
-                                            {{ $isClosed ? 'Reopen' : 'Close' }}
-                                        </button>
+                                        <div style="display:inline-flex; flex-direction:column; gap:0.25rem; align-items:center;">
+                                            @if($isClosed)
+                                                <button type="button"
+                                                        wire:click="openEvidenceModal({{ $d->id }}, false)"
+                                                        class="mod-btn-outline"
+                                                        style="padding:0.2rem 0.5rem; font-size:0.68rem; color:#0284c7; border-color:rgba(2,132,199,0.35); cursor:pointer;">
+                                                    Evidence
+                                                </button>
+                                                <button type="button"
+                                                        wire:click="toggleDefectStatus({{ $d->id }})"
+                                                        class="mod-btn-outline"
+                                                        style="padding:0.2rem 0.5rem; font-size:0.68rem; cursor:pointer;">
+                                                    Reopen
+                                                </button>
+                                            @else
+                                                <button type="button"
+                                                        wire:click="openEvidenceModal({{ $d->id }}, true)"
+                                                        class="mod-btn-outline"
+                                                        style="padding:0.2rem 0.55rem; font-size:0.7rem; cursor:pointer;">
+                                                    Close
+                                                </button>
+                                            @endif
+                                        </div>
                                     </td>
                                 </tr>
                                 @endforeach
@@ -2751,50 +2907,103 @@
                             </div>
                             @endif
 
+                            @if($d->closing_remarks)
+                            <div style="font-size:0.72rem; color:#10b981; margin-bottom:0.4rem;">
+                                Closing: {{ $d->closing_remarks }}
+                            </div>
+                            @endif
+
                             @if($d->photo_path)
                             <button type="button"
-                                    wire:click="openDefectPhoto({{ $d->id }})"
-                                    style="display:flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.55rem; margin-bottom:0.5rem; border-radius:8px; border:1px solid rgba(2,132,199,0.35); background:rgba(2,132,199,0.06); color:#0284c7; font-size:0.75rem; font-weight:700; cursor:pointer; text-align:left;">
+                                    wire:click="openDefectPhoto({{ $d->id }}, 'open')"
+                                    style="display:flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.55rem; margin-bottom:0.4rem; border-radius:8px; border:1px solid rgba(2,132,199,0.35); background:rgba(2,132,199,0.06); color:#0284c7; font-size:0.75rem; font-weight:700; cursor:pointer; text-align:left;">
                                 <img src="{{ route('modules.inspection.self-audit.defect-photo', $d->id, false) }}"
                                      alt="{{ $d->no_finding }}"
                                      loading="lazy"
                                      style="width:52px; height:52px; object-fit:cover; border-radius:6px; flex-shrink:0;">
-                                <span style="flex:1 1 auto;">Evidence Photo</span>
+                                <span style="flex:1 1 auto;">Open Evidence</span>
                                 <span>View Photo</span>
                             </button>
                             @endif
 
-                            <div style="display:flex; justify-content:flex-end;">
+                            @if($d->closed_photo_path)
+                            <button type="button"
+                                    wire:click="openDefectPhoto({{ $d->id }}, 'closed')"
+                                    style="display:flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.55rem; margin-bottom:0.5rem; border-radius:8px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.08); color:#10b981; font-size:0.75rem; font-weight:700; cursor:pointer; text-align:left;">
+                                <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $d->id, 'type' => 'closed'], false) }}"
+                                     alt="{{ $d->no_finding }}"
+                                     loading="lazy"
+                                     style="width:52px; height:52px; object-fit:cover; border-radius:6px; flex-shrink:0;">
+                                <span style="flex:1 1 auto;">Closed Evidence</span>
+                                <span>Closed Photo</span>
+                            </button>
+                            @endif
+
+                            <div style="display:flex; justify-content:flex-end; gap:0.4rem;">
+                                @if($isClosed)
+                                <button type="button"
+                                        wire:click="openEvidenceModal({{ $d->id }}, false)"
+                                        class="mod-btn-outline"
+                                        style="padding:0.35rem 0.75rem; font-size:0.74rem; color:#0284c7; border-color:rgba(2,132,199,0.4); cursor:pointer;">
+                                    Evidence
+                                </button>
                                 <button type="button"
                                         wire:click="toggleDefectStatus({{ $d->id }})"
                                         class="mod-btn-outline"
                                         style="padding:0.35rem 0.75rem; font-size:0.74rem; cursor:pointer;">
-                                    {{ $isClosed ? 'Reopen' : 'Close Finding' }}
+                                    Reopen
                                 </button>
+                                @else
+                                <button type="button"
+                                        wire:click="openEvidenceModal({{ $d->id }}, true)"
+                                        class="mod-btn-outline"
+                                        style="padding:0.35rem 0.75rem; font-size:0.74rem; cursor:pointer;">
+                                    Close Finding
+                                </button>
+                                @endif
                             </div>
                         </div>
                         @endforeach
                     </div>
 
                     @php
-                        $detailPhotoDefects = $selectedAudit->defects->filter(fn ($d) => filled($d->photo_path));
+                        $detailPhotoDefects = $selectedAudit->defects->filter(fn ($d) => filled($d->photo_path) || filled($d->closed_photo_path));
                     @endphp
                     @if($detailPhotoDefects->isNotEmpty())
                     <div style="margin-top:1rem;">
                         <div style="font-size:0.82rem; font-weight:800; color:var(--cbm-text); margin-bottom:0.45rem;">
-                            Evidence Photos &bull; {{ $detailPhotoDefects->count() }}
+                            Evidence Photos &bull; Open &amp; Closed
                         </div>
-                        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:0.6rem;">
+                        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:0.6rem;">
                             @foreach($detailPhotoDefects as $pd)
-                            <button type="button"
-                                    wire:click="openDefectPhoto({{ $pd->id }})"
-                                    style="display:flex; flex-direction:column; gap:0.3rem; padding:0.35rem; border-radius:8px; border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg); cursor:pointer; text-align:left;">
-                                <img src="{{ route('modules.inspection.self-audit.defect-photo', $pd->id, false) }}"
-                                     alt="{{ $pd->no_finding }}"
-                                     loading="lazy"
-                                     style="width:100%; height:96px; object-fit:cover; border-radius:6px; display:block;">
-                                <span style="font-size:0.68rem; font-weight:800; color:#0284c7; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ $pd->no_finding }}</span>
-                            </button>
+                                @if($pd->photo_path)
+                                <button type="button"
+                                        wire:click="openDefectPhoto({{ $pd->id }}, 'open')"
+                                        style="display:flex; flex-direction:column; gap:0.3rem; padding:0.35rem; border-radius:8px; border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg); cursor:pointer; text-align:left;">
+                                    <img src="{{ route('modules.inspection.self-audit.defect-photo', $pd->id, false) }}"
+                                         alt="{{ $pd->no_finding }}"
+                                         loading="lazy"
+                                         style="width:100%; height:96px; object-fit:cover; border-radius:6px; display:block;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.3rem;">
+                                        <span style="font-size:0.66rem; font-weight:800; color:#0284c7; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ $pd->no_finding }}</span>
+                                        <span style="font-size:0.6rem; font-weight:800; padding:0.1rem 0.35rem; border-radius:4px; background:rgba(2,132,199,0.14); color:#0284c7;">OPEN</span>
+                                    </div>
+                                </button>
+                                @endif
+                                @if($pd->closed_photo_path)
+                                <button type="button"
+                                        wire:click="openDefectPhoto({{ $pd->id }}, 'closed')"
+                                        style="display:flex; flex-direction:column; gap:0.3rem; padding:0.35rem; border-radius:8px; border:1px solid rgba(16,185,129,0.45); background:rgba(16,185,129,0.04); cursor:pointer; text-align:left;">
+                                    <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $pd->id, 'type' => 'closed'], false) }}"
+                                         alt="{{ $pd->no_finding }}"
+                                         loading="lazy"
+                                         style="width:100%; height:96px; object-fit:cover; border-radius:6px; display:block;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.3rem;">
+                                        <span style="font-size:0.66rem; font-weight:800; color:#10b981; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ $pd->no_finding }}</span>
+                                        <span style="font-size:0.6rem; font-weight:800; padding:0.1rem 0.35rem; border-radius:4px; background:rgba(16,185,129,0.18); color:#10b981;">CLOSED</span>
+                                    </div>
+                                </button>
+                                @endif
                             @endforeach
                         </div>
                     </div>
@@ -3121,6 +3330,120 @@
                 <button type="submit" class="mod-btn-primary" wire:loading.attr="disabled" wire:target="importFile, importPi">
                     <span wire:loading.remove wire:target="importPi">Upload &amp; Import</span>
                     <span wire:loading wire:target="importPi">Importing...</span>
+                </button>
+            </div>
+        </form>
+    </div>
+    @endif
+
+    {{-- ════════════════════════════════════════════════════════════════════════ --}}
+    {{-- MODAL: CLOSE FINDING & UPLOAD OPEN / CLOSED EVIDENCE                     --}}
+    {{-- ════════════════════════════════════════════════════════════════════════ --}}
+    @if($showEvidenceModal && $evidenceDefect)
+    @php $evAudit = $evidenceDefect->selfAudit; @endphp
+    <div class="cbm-modal-overlay" style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.72)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10030; padding:1.25rem;" wire:click.self="closeEvidenceModal">
+        <form wire:submit="saveDefectEvidence" class="cbm-panel-card cbm-modal-card" style="max-width:600px; width:100%; max-height:90vh; overflow-y:auto; padding:1.35rem !important; border-radius:0.875rem; box-shadow:0 24px 48px rgba(0,0,0,0.5); background:var(--cbm-card-bg, #ffffff) !important; border:1px solid var(--cbm-card-border, #cbd5e1);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; margin-bottom:0.85rem;">
+                <div>
+                    <h2 style="font-size:1.05rem; font-weight:800; color:var(--cbm-text); margin:0;">
+                        {{ $evidenceMarkClosed && ! $evidenceDefect->is_closed ? 'Close Finding & Evidence' : 'Finding Evidence Photos' }}
+                    </h2>
+                    <div style="font-size:0.76rem; color:var(--cbm-text-muted); margin-top:0.2rem;">
+                        {{ $evidenceDefect->no_finding }} &bull; {{ $evAudit?->audit_target_label ?? '-' }} &bull; {{ $evAudit?->station ?? '-' }}
+                    </div>
+                </div>
+                <button type="button" wire:click="closeEvidenceModal" style="background:none; border:none; font-size:1.25rem; color:var(--cbm-text-muted); cursor:pointer; padding:0.15rem 0.4rem; line-height:1;">&times;</button>
+            </div>
+
+            <div style="padding:0.65rem 0.85rem; border-radius:8px; background:var(--cbm-bg-subtle, rgba(148,163,200,0.08)); border:1px solid var(--cbm-card-border); font-size:0.8rem; color:var(--cbm-text); margin-bottom:1rem;">
+                {{ $evidenceDefect->defect_description }}
+            </div>
+
+            <div class="sa-plan-grid" style="margin-bottom:0.9rem;">
+                <div style="padding:0.75rem; border-radius:8px; border:1px solid rgba(2,132,199,0.3); background:rgba(2,132,199,0.04);">
+                    <label style="display:block; font-size:0.74rem; font-weight:800; color:#0284c7; margin-bottom:0.4rem;">Open Evidence Photo</label>
+                    @if($evidenceDefect->photo_path)
+                    <div style="margin-bottom:0.5rem;">
+                        <button type="button" wire:click="openDefectPhoto({{ $evidenceDefect->id }}, 'open')" style="background:none; border:1px solid rgba(2,132,199,0.35); border-radius:6px; padding:0.25rem; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem; font-size:0.72rem; color:#0284c7; font-weight:700;">
+                            <img src="{{ route('modules.inspection.self-audit.defect-photo', $evidenceDefect->id, false) }}" alt="Open Evidence" style="width:44px; height:44px; object-fit:cover; border-radius:4px;">
+                            <span>View Photo</span>
+                        </button>
+                    </div>
+                    @endif
+                    <input type="file" wire:model="openEvidencePhoto" accept="image/*" style="width:100%; font-size:0.74rem; color:var(--cbm-text-muted);">
+                    <div wire:loading wire:target="openEvidencePhoto" style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#0284c7;">Uploading open photo...</div>
+                    @error('openEvidencePhoto') <div class="mod-field-error" style="margin-top:0.3rem;">{{ $message }}</div> @enderror
+                    @php
+                        $tmpOpenUrl = null;
+                        if ($openEvidencePhoto) {
+                            try {
+                                $tmpOpenUrl = method_exists($openEvidencePhoto, 'temporaryUrl') ? $openEvidencePhoto->temporaryUrl() : null;
+                            } catch (\Throwable) {
+                                $tmpOpenUrl = null;
+                            }
+                        }
+                    @endphp
+                    @if($openEvidencePhoto)
+                    <div style="margin-top:0.45rem; display:flex; align-items:center; gap:0.45rem;">
+                        @if($tmpOpenUrl)
+                        <img src="{{ $tmpOpenUrl }}" alt="Open Preview" style="width:48px; height:48px; object-fit:cover; border-radius:6px;">
+                        @endif
+                        <span style="font-size:0.7rem; font-weight:700; color:#10b981;">Ready</span>
+                    </div>
+                    @endif
+                </div>
+
+                <div style="padding:0.75rem; border-radius:8px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.05);">
+                    <label style="display:block; font-size:0.74rem; font-weight:800; color:#10b981; margin-bottom:0.4rem;">Closed Evidence Photo</label>
+                    @if($evidenceDefect->closed_photo_path)
+                    <div style="margin-bottom:0.5rem;">
+                        <button type="button" wire:click="openDefectPhoto({{ $evidenceDefect->id }}, 'closed')" style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.25rem; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem; font-size:0.72rem; color:#10b981; font-weight:700;">
+                            <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $evidenceDefect->id, 'type' => 'closed'], false) }}" alt="Closed Evidence" style="width:44px; height:44px; object-fit:cover; border-radius:4px;">
+                            <span>Closed Photo</span>
+                        </button>
+                    </div>
+                    @endif
+                    <input type="file" wire:model="closedEvidencePhoto" accept="image/*" style="width:100%; font-size:0.74rem; color:var(--cbm-text-muted);">
+                    <div wire:loading wire:target="closedEvidencePhoto" style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#10b981;">Uploading closed photo...</div>
+                    @error('closedEvidencePhoto') <div class="mod-field-error" style="margin-top:0.3rem;">{{ $message }}</div> @enderror
+                    @php
+                        $tmpClosedUrl = null;
+                        if ($closedEvidencePhoto) {
+                            try {
+                                $tmpClosedUrl = method_exists($closedEvidencePhoto, 'temporaryUrl') ? $closedEvidencePhoto->temporaryUrl() : null;
+                            } catch (\Throwable) {
+                                $tmpClosedUrl = null;
+                            }
+                        }
+                    @endphp
+                    @if($closedEvidencePhoto)
+                    <div style="margin-top:0.45rem; display:flex; align-items:center; gap:0.45rem;">
+                        @if($tmpClosedUrl)
+                        <img src="{{ $tmpClosedUrl }}" alt="Closed Preview" style="width:48px; height:48px; object-fit:cover; border-radius:6px;">
+                        @endif
+                        <span style="font-size:0.7rem; font-weight:700; color:#10b981;">Ready</span>
+                    </div>
+                    @endif
+                </div>
+            </div>
+
+            <div style="margin-bottom:1rem;">
+                <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Closing Remarks</label>
+                <textarea wire:model="evidenceClosingRemarks" rows="2" placeholder="Rectification notes or clearance summary..." class="cbm-input-control" style="width:100%; resize:vertical;"></textarea>
+                @error('evidenceClosingRemarks') <div class="mod-field-error">{{ $message }}</div> @enderror
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+                <button type="button" wire:click="closeEvidenceModal" class="mod-btn-outline">Cancel</button>
+                <button type="submit"
+                        class="mod-btn-primary"
+                        style="background:#059669; border-color:#047857;"
+                        wire:loading.attr="disabled"
+                        wire:target="openEvidencePhoto, closedEvidencePhoto, saveDefectEvidence">
+                    <span wire:loading.remove wire:target="saveDefectEvidence">
+                        {{ $evidenceMarkClosed && ! $evidenceDefect->is_closed ? 'Save & Close Finding' : 'Save Evidence' }}
+                    </span>
+                    <span wire:loading wire:target="saveDefectEvidence">Saving...</span>
                 </button>
             </div>
         </form>

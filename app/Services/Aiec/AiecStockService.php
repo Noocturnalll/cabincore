@@ -2,6 +2,7 @@
 
 namespace App\Services\Aiec;
 
+use App\Models\AiecDailyStockLog;
 use App\Models\AiecMaterial;
 use App\Models\AiecMaterialUsage;
 use App\Models\AiecStationStock;
@@ -144,6 +145,233 @@ class AiecStockService
 
             return $updated;
         });
+    }
+
+    /**
+     * Record incoming stock additions ("Stock In") for a date without time/shift restrictions.
+     *
+     * @param  array<int|string, array{add_qty?: mixed, note?: mixed}>  $rows
+     */
+    public function recordDailyStockIn(string $station, string $logDate, array $rows, ?int $userId = null): int
+    {
+        $stationCode = strtoupper(trim($station));
+        $dateStr = Carbon::parse($logDate)->toDateString();
+        if ($stationCode === '' || $rows === []) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($stationCode, $dateStr, $rows, $userId): int {
+            $stockIds = array_map('intval', array_keys($rows));
+            $stocks = AiecStationStock::query()
+                ->where('station', $stationCode)
+                ->whereIn('id', $stockIds)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $updated = 0;
+
+            foreach ($rows as $id => $payload) {
+                $stock = $stocks->get((int) $id);
+                if (! $stock) {
+                    continue;
+                }
+
+                $addQty = AiecMaterial::parseDecimal($payload['add_qty'] ?? 0);
+                $newNote = array_key_exists('note', $payload)
+                    ? (trim((string) ($payload['note'] ?? '')) ?: null)
+                    : $stock->note;
+                $noteChanged = $stock->note !== $newNote;
+
+                if ($addQty <= 0.0 && ! $noteChanged) {
+                    continue;
+                }
+
+                $log = AiecDailyStockLog::query()
+                    ->where('station', $stationCode)
+                    ->where('aiec_material_id', $stock->aiec_material_id)
+                    ->whereDate('log_date', $dateStr)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $log) {
+                    $openingQty = $this->resolveOpeningQty($stationCode, (int) $stock->aiec_material_id, $dateStr, (float) $stock->qty);
+                    $log = new AiecDailyStockLog([
+                        'log_date' => $dateStr,
+                        'station' => $stationCode,
+                        'aiec_material_id' => $stock->aiec_material_id,
+                        'opening_qty' => $openingQty,
+                        'stock_in_qty' => $addQty,
+                        'closing_qty' => null,
+                        'usage_qty' => 0.0,
+                    ]);
+                } else {
+                    $log->stock_in_qty = round((float) $log->stock_in_qty + $addQty, 2);
+                    if ($log->closing_qty !== null) {
+                        $log->closing_qty = round((float) $log->closing_qty + $addQty, 2);
+                    }
+                }
+
+                $log->note = $newNote;
+                if ($addQty > 0.0 || $log->stock_in_by === null) {
+                    $log->stock_in_by = $userId;
+                    $log->stock_in_at = now();
+                }
+                $log->save();
+
+                $hasNewerLog = AiecDailyStockLog::query()
+                    ->where('station', $stationCode)
+                    ->where('aiec_material_id', $stock->aiec_material_id)
+                    ->whereDate('log_date', '>', $dateStr)
+                    ->exists();
+
+                if (! $hasNewerLog) {
+                    $stock->qty = round((float) $stock->qty + $addQty, 2);
+                    $stock->note = $newNote;
+                    $stock->updated_by = $userId;
+                    $stock->save();
+                }
+
+                $updated++;
+            }
+
+            return $updated;
+        });
+    }
+
+    /**
+     * Record end-of-day / end-of-shift closing stock and automatically compute 1-day usage:
+     * usage = max(0, opening + stock_in - closing).
+     *
+     * @param  array<int|string, array{qty?: mixed, note?: mixed}>  $rows
+     */
+    public function recordDailyClosing(string $station, string $logDate, array $rows, ?int $userId = null): int
+    {
+        $stationCode = strtoupper(trim($station));
+        $dateStr = Carbon::parse($logDate)->toDateString();
+        if ($stationCode === '' || $rows === []) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($stationCode, $dateStr, $rows, $userId): int {
+            $stockIds = array_map('intval', array_keys($rows));
+            $stocks = AiecStationStock::query()
+                ->where('station', $stationCode)
+                ->whereIn('id', $stockIds)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $updated = 0;
+
+            foreach ($rows as $id => $payload) {
+                $stock = $stocks->get((int) $id);
+                if (! $stock) {
+                    continue;
+                }
+
+                $closingQty = array_key_exists('qty', $payload)
+                    ? AiecMaterial::parseDecimal($payload['qty'])
+                    : (float) $stock->qty;
+
+                $newNote = array_key_exists('note', $payload)
+                    ? (trim((string) ($payload['note'] ?? '')) ?: null)
+                    : $stock->note;
+
+                $log = AiecDailyStockLog::query()
+                    ->where('station', $stationCode)
+                    ->where('aiec_material_id', $stock->aiec_material_id)
+                    ->whereDate('log_date', $dateStr)
+                    ->lockForUpdate()
+                    ->first();
+
+                $openingQty = $log
+                    ? (float) $log->opening_qty
+                    : $this->resolveOpeningQty($stationCode, (int) $stock->aiec_material_id, $dateStr, (float) $stock->qty);
+                $stockInQty = $log ? (float) $log->stock_in_qty : 0.0;
+                $available = round($openingQty + $stockInQty, 2);
+
+                $currentReference = $log && $log->closing_qty !== null
+                    ? (float) $log->closing_qty
+                    : $available;
+
+                $qtyChanged = abs($currentReference - $closingQty) >= 0.005
+                    || abs((float) $stock->qty - $closingQty) >= 0.005;
+                $noteChanged = $stock->note !== $newNote || ($log && $log->note !== $newNote);
+
+                if (! $qtyChanged && ! $noteChanged) {
+                    continue;
+                }
+
+                $usageQty = $closingQty <= $available
+                    ? round($available - $closingQty, 2)
+                    : 0.0;
+
+                if (! $log) {
+                    $log = new AiecDailyStockLog([
+                        'log_date' => $dateStr,
+                        'station' => $stationCode,
+                        'aiec_material_id' => $stock->aiec_material_id,
+                        'opening_qty' => $openingQty,
+                        'stock_in_qty' => $stockInQty,
+                    ]);
+                }
+
+                $log->closing_qty = $closingQty;
+                $log->usage_qty = $usageQty;
+                $log->note = $newNote;
+                $log->closing_by = $userId;
+                $log->closing_at = now();
+                $log->save();
+
+                $hasNewerLog = AiecDailyStockLog::query()
+                    ->where('station', $stationCode)
+                    ->where('aiec_material_id', $stock->aiec_material_id)
+                    ->whereDate('log_date', '>', $dateStr)
+                    ->exists();
+
+                if (! $hasNewerLog) {
+                    $stock->qty = $closingQty;
+                    $stock->note = $newNote;
+                    $stock->updated_by = $userId;
+                    $stock->save();
+                }
+
+                $updated++;
+            }
+
+            return $updated;
+        });
+    }
+
+    public function deleteDailyLog(int $logId, string $station): void
+    {
+        $stationCode = strtoupper(trim($station));
+        $log = AiecDailyStockLog::query()
+            ->where('station', $stationCode)
+            ->findOrFail($logId);
+
+        $log->delete();
+    }
+
+    private function resolveOpeningQty(string $stationCode, int $materialId, string $dateStr, float $fallbackStockQty): float
+    {
+        $prev = AiecDailyStockLog::query()
+            ->where('station', $stationCode)
+            ->where('aiec_material_id', $materialId)
+            ->whereDate('log_date', '<', $dateStr)
+            ->orderByDesc('log_date')
+            ->first();
+
+        if ($prev) {
+            if ($prev->closing_qty !== null) {
+                return (float) $prev->closing_qty;
+            }
+
+            return round((float) $prev->opening_qty + (float) $prev->stock_in_qty, 2);
+        }
+
+        return $fallbackStockQty;
     }
 
     public function addMaterialToStation(

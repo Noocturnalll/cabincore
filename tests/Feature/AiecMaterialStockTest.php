@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Exports\AiecStockMaterialExport;
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\AircraftCleaning\MaterialStock;
+use App\Models\AiecDailyStockLog;
 use App\Models\AiecMaterial;
 use App\Models\AiecMaterialUsage;
 use App\Models\AiecStationStock;
@@ -14,6 +16,8 @@ use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class AiecMaterialStockTest extends TestCase
@@ -273,5 +277,99 @@ class AiecMaterialStockTest extends TestCase
             ->assertOk()
             ->assertSet('station', 'UPG')
             ->assertViewHas('canSwitchStation', true);
+    }
+
+    public function test_aiec_stock_material_daily_stock_in_then_closing_usage_reconciliation_and_export(): void
+    {
+        $leaderMorning = $this->user(RoleHelper::LEADER_AIEC, ['station' => 'MDC', 'name' => 'Leader Pagi']);
+        $leaderNight = $this->user(RoleHelper::LEADER_AIEC, ['station' => 'MDC', 'name' => 'Leader Malam']);
+        $date = '2026-12-08';
+
+        $this->actingAs($leaderMorning)
+            ->get(route('modules.cleaning.materials'))
+            ->assertOk()
+            ->assertSee('AIEC Stock Material');
+
+        $ardrox = AiecMaterial::where('part_number', 'ARDROX-6025')->firstOrFail();
+        $ardroxStock = AiecStationStock::where('station', 'MDC')->where('aiec_material_id', $ardrox->id)->firstOrFail();
+        $ardroxStock->update(['qty' => 10.0]);
+
+        // Morning leader adds incoming stock (Stock In) using unified form mode without shift restrictions
+        Livewire::actingAs($leaderMorning)
+            ->test(MaterialStock::class, ['station' => 'MDC'])
+            ->set('logDate', $date)
+            ->call('setUpdateMode', 'stock_in')
+            ->assertSet('updateMode', 'stock_in')
+            ->set("stockEdits.{$ardroxStock->id}.add_qty", '5,5')
+            ->set("stockEdits.{$ardroxStock->id}.note", 'DROP GUDANG PAGI')
+            ->call('saveDailyUpdate')
+            ->assertDispatched('notify');
+
+        $this->assertEquals(15.5, (float) $ardroxStock->fresh()->qty);
+        $log = AiecDailyStockLog::where('station', 'MDC')
+            ->where('aiec_material_id', $ardrox->id)
+            ->whereDate('log_date', $date)
+            ->firstOrFail();
+
+        $this->assertEquals(10.0, (float) $log->opening_qty);
+        $this->assertEquals(5.5, (float) $log->stock_in_qty);
+        $this->assertNull($log->closing_qty);
+        $this->assertSame($leaderMorning->id, $log->stock_in_by);
+
+        // Night leader (or any leader) updates closing stock => system calculates 1-day usage = 10 + 5.5 - 12 = 3.5
+        $nightComponent = Livewire::actingAs($leaderNight)
+            ->test(MaterialStock::class, ['station' => 'MDC'])
+            ->set('logDate', $date)
+            ->call('setUpdateMode', 'closing')
+            ->assertSet('updateMode', 'closing')
+            ->set("stockEdits.{$ardroxStock->id}.qty", '12')
+            ->call('saveDailyUpdate')
+            ->assertDispatched('notify');
+
+        $log->refresh();
+        $this->assertEquals(12.0, (float) $log->closing_qty);
+        $this->assertEquals(3.5, (float) $log->usage_qty);
+        $this->assertSame($leaderNight->id, $log->closing_by);
+        $this->assertEquals(12.0, (float) $ardroxStock->fresh()->qty);
+
+        // Correcting closing to 11 updates usage to 4.5 without double-counting
+        $nightComponent
+            ->set("stockEdits.{$ardroxStock->id}.qty", '11')
+            ->call('saveDailyUpdate');
+
+        $log->refresh();
+        $this->assertEquals(11.0, (float) $log->closing_qty);
+        $this->assertEquals(4.5, (float) $log->usage_qty);
+        $this->assertEquals(11.0, (float) $ardroxStock->fresh()->qty);
+
+        // Switching to Usage Recap tab renders recap metrics and exportExcel downloads workbook
+        $nightComponent
+            ->call('setTab', 'usage')
+            ->assertSee('Daily Stock & Usage Recap')
+            ->assertSee('4,5 LT')
+            ->call('exportExcel')
+            ->assertFileDownloaded();
+
+        $tmpPath = storage_path('app/tmp/test_aiec_stock_material.xlsx');
+        @mkdir(dirname($tmpPath), 0775, true);
+        @unlink($tmpPath);
+
+        $raw = Excel::raw(
+            new AiecStockMaterialExport('MDC', $date, '2026-12-01', '2026-12-31'),
+            \Maatwebsite\Excel\Excel::XLSX
+        );
+        file_put_contents($tmpPath, $raw);
+
+        $spreadsheet = IOFactory::load($tmpPath);
+        $this->assertSame(['Stock Level', 'Usage Recap'], $spreadsheet->getSheetNames());
+
+        $recapSheet = $spreadsheet->getSheetByName('Usage Recap');
+        $this->assertSame($date, $recapSheet->getCell('A2')->getValue());
+        $this->assertEquals(10.0, (float) $recapSheet->getCell('G2')->getValue());
+        $this->assertEquals(5.5, (float) $recapSheet->getCell('H2')->getValue());
+        $this->assertEquals(11.0, (float) $recapSheet->getCell('I2')->getValue());
+        $this->assertEquals(4.5, (float) $recapSheet->getCell('J2')->getValue());
+
+        @unlink($tmpPath);
     }
 }

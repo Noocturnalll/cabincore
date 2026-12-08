@@ -1,5 +1,83 @@
+@use('App\Exports\SpecialistProjectExport')
 @use('App\Models\SpecialistProject')
 <div class="cbm-page-container">
+    <style>
+        .sp-mobile-cards { display: none; }
+        .sp-header-actions {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .sp-top-scroll {
+            width: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            border-bottom: 1px solid var(--cbm-card-border, rgba(255,255,255,.08));
+            scrollbar-width: thin;
+        }
+        .sp-top-scroll-inner { height: 1px; }
+        .sp-table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        .sp-table {
+            width: max-content !important;
+            min-width: 100% !important;
+            table-layout: auto;
+            font-size: .8rem;
+        }
+        .sp-table th {
+            white-space: nowrap;
+        }
+        .sp-table td {
+            vertical-align: top;
+        }
+        .sp-cell-wrap {
+            white-space: normal;
+            min-width: 11rem;
+            max-width: 18rem;
+            line-height: 1.38;
+        }
+        @media (max-width: 768px) {
+            .sp-top-scroll,
+            .sp-desktop-table { display: none; }
+            .sp-mobile-cards { display: grid; gap: .65rem; padding: .75rem; }
+            .sp-mcard {
+                border: 1px solid var(--cbm-card-border, rgba(255,255,255,.08));
+                border-radius: .7rem;
+                padding: .8rem .9rem;
+                background: var(--cbm-nav-hover, rgba(255,255,255,.02));
+            }
+            .sp-mcard-head {
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                gap: .5rem;
+                margin-bottom: .45rem;
+            }
+            .sp-mcard-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: .35rem .65rem;
+                font-size: .76rem;
+                margin-bottom: .5rem;
+            }
+        }
+        @media (max-width: 640px) {
+            .sp-header-actions {
+                width: 100%;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: .45rem;
+            }
+            .sp-header-actions button {
+                width: 100%;
+                justify-content: center;
+            }
+        }
+    </style>
     {{-- Autocomplete Datalist for Aircraft Registrations --}}
     <datalist id="aircraft-reg-list">
         @foreach($aircraftList as $reg)
@@ -20,7 +98,7 @@
                 Tracking incoming unserviceable part, workshop repair, part robbing, dan ready stock.
             </p>
         </div>
-        <div class="mod-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+        <div class="mod-actions sp-header-actions">
             <button type="button" wire:click="openIncomingModal" class="mod-btn-primary">
                 <svg style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z"/></svg>
                 Incoming Repair
@@ -28,6 +106,14 @@
             <button type="button" wire:click="openRobbingModal" class="mod-btn-outline">
                 <svg style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M13.2 2.24a.75.75 0 00.04 1.06l2.1 1.95H6.75a.75.75 0 000 1.5h8.59l-2.1 1.95a.75.75 0 101.02 1.1l3.5-3.25a.75.75 0 000-1.1l-3.5-3.25a.75.75 0 00-1.06.04zm-6.4 8a.75.75 0 00-1.06-.04l-3.5 3.25a.75.75 0 000 1.1l3.5 3.25a.75.75 0 101.02-1.1l-2.1-1.95h8.59a.75.75 0 000-1.5H4.66l2.1-1.95a.75.75 0 00.04-1.06z" clip-rule="evenodd"/></svg>
                 Part Robbing
+            </button>
+            <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel" class="mod-btn-outline" style="background:#107c41;color:#fff;border-color:#107c41;" title="Ekspor tabel tab aktif ke Excel">
+                <span wire:loading.remove wire:target="exportExcel">Export Excel</span>
+                <span wire:loading wire:target="exportExcel">Mengekspor...</span>
+            </button>
+            <button type="button" wire:click="exportAllTabs" wire:loading.attr="disabled" wire:target="exportAllTabs" class="mod-btn-outline" title="Ekspor seluruh 4 tab dan Pivot Rekapitulasi ke Excel">
+                <span wire:loading.remove wire:target="exportAllTabs">Export Semua Tab</span>
+                <span wire:loading wire:target="exportAllTabs">Mengekspor...</span>
             </button>
         </div>
     </div>
@@ -160,227 +246,188 @@
             </div>
         </div>
 
-        {{-- Table Content --}}
-        <div class="mod-table-wrap">
-            <table class="mod-table" style="width: 100%; table-layout: auto;">
-                <thead>
-                    <tr>
-                        <th style="width: 44px; text-align: center;">NO</th>
-                        <th style="width: 145px;">CODE / WO</th>
-                        <th style="min-width: 180px; width: 20%;">PART NAME &amp; SPEC</th>
-                        <th style="min-width: 230px; width: 28%;">DESKRIPSI &amp; CATATAN REPAIR</th>
-                        <th style="width: 135px;">
-                            @if($activeTab === 'robbing')
-                                DONOR &rarr; RECIPIENT
-                            @else
-                                A/C REG &amp; QTY
-                            @endif
-                        </th>
-                        <th style="min-width: 150px; width: 15%;">STATION &amp; RAK</th>
-                        <th style="min-width: 185px; text-align: right;">STATUS &amp; ACTION</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($items as $index => $item)
-                        @php
-                            $pBadge = $item->priorityBadge();
-                            $cBadge = $item->conditionBadge();
-                            $partDisplay = $item->part_name ?: $item->title;
-                            $titleSub = ($item->title && $item->part_name && mb_strtolower(trim($item->title)) !== mb_strtolower(trim($item->part_name)))
-                                ? $item->title
-                                : null;
-                        @endphp
-                        <tr wire:key="sp-item-{{ $item->id }}">
-                            <td style="text-align: center; font-weight: 700; color: var(--cbm-text-muted); vertical-align: top; padding-top: 0.9rem;">
-                                {{ $items->firstItem() + $index }}
-                            </td>
+        {{-- Table Content (Unified 20 Columns Matching Excel Export 1-to-1) --}}
+        <div
+            x-data="{
+                trackW: 0,
+                syncing: false,
+                syncWidth() {
+                    this.trackW = this.$refs.spTable ? this.$refs.spTable.scrollWidth : 0;
+                },
+                init() {
+                    this.$nextTick(() => this.syncWidth());
+                    if (typeof ResizeObserver !== 'undefined' && this.$refs.spWrap) {
+                        new ResizeObserver(() => this.syncWidth()).observe(this.$refs.spWrap);
+                    }
+                },
+                fromTop() {
+                    if (this.syncing || !this.$refs.spWrap || !this.$refs.spTop) return;
+                    this.syncing = true;
+                    this.$refs.spWrap.scrollLeft = this.$refs.spTop.scrollLeft;
+                    requestAnimationFrame(() => { this.syncing = false; });
+                },
+                fromWrap() {
+                    if (this.syncing || !this.$refs.spWrap || !this.$refs.spTop) return;
+                    this.syncing = true;
+                    this.$refs.spTop.scrollLeft = this.$refs.spWrap.scrollLeft;
+                    requestAnimationFrame(() => { this.syncing = false; });
+                }
+            }"
+        >
+            @if($items->isNotEmpty())
+                <div class="sp-top-scroll" x-ref="spTop" x-on:scroll="fromTop()" aria-hidden="true">
+                    <div class="sp-top-scroll-inner" :style="'width:' + trackW + 'px'"></div>
+                </div>
+            @endif
 
-                            {{-- COL 2: CODE / WO / PRIORITY --}}
-                            <td style="vertical-align: top; padding-top: 0.85rem;">
-                                <div style="font-weight: 800; font-family: monospace; font-size: 0.82rem; color: var(--cbm-blue);">
-                                    {{ $item->code }}
-                                </div>
-                                @if($item->wo_number)
-                                    <div style="margin-top: 0.25rem;">
-                                        <span class="wf-badge wf-badge-info" style="font-size: 0.66rem; font-family: monospace;">
-                                            WO: {{ $item->wo_number }}
-                                        </span>
-                                    </div>
-                                @endif
-                                <div style="margin-top: 0.28rem;">
-                                    <span class="wf-badge" style="font-size: 0.64rem; padding: 0.1rem 0.45rem; {{ $pBadge['style'] }}">
-                                        {{ $pBadge['label'] }}
-                                    </span>
-                                </div>
-                            </td>
-
-                            {{-- COL 3: PART NAME & SPEC --}}
-                            <td style="white-space: normal; vertical-align: top; padding-top: 0.85rem;">
-                                <div style="font-weight: 800; color: var(--cbm-text); font-size: 0.86rem; line-height: 1.35;">
-                                    {{ $partDisplay }}
-                                </div>
-                                @if($titleSub)
-                                    <div style="font-size: 0.75rem; font-weight: 600; color: var(--cbm-text-muted); margin-top: 0.15rem;">
-                                        {{ $titleSub }}
-                                    </div>
-                                @endif
-                                <div style="font-size: 0.73rem; color: var(--cbm-text-muted); margin-top: 0.25rem; display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center;">
-                                    @if($item->part_number)
-                                        <span style="color: var(--cbm-blue); font-weight: 700; font-family: monospace;">P/N: {{ $item->part_number }}</span>
-                                    @endif
-                                    @if($item->serial_number)
-                                        <span style="font-family: monospace;">&bull; S/N: {{ $item->serial_number }}</span>
-                                    @endif
-                                </div>
-                            </td>
-
-                            {{-- COL 4: DESKRIPSI & CATATAN REPAIR (Always visible on all 4 tabs) --}}
-                            <td style="white-space: normal; vertical-align: top; padding-top: 0.85rem;">
-                                @if($item->damage_description)
-                                    <div style="font-size: 0.78rem; color: var(--cbm-text); line-height: 1.4; margin-bottom: 0.25rem;">
-                                        <span style="font-weight: 800; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: #f59e0b;">Temuan:</span>
-                                        {{ Str::limit($item->damage_description, 110) }}
-                                    </div>
-                                @endif
-                                @if($item->repair_action)
-                                    <div style="font-size: 0.77rem; color: var(--cbm-text); line-height: 1.4; margin-bottom: 0.25rem;">
-                                        <span style="font-weight: 800; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: #10b981;">Tindakan:</span>
-                                        {{ Str::limit($item->repair_action, 110) }}
-                                    </div>
-                                @endif
-                                @if($item->description && $item->description !== $item->damage_description && $item->description !== $item->repair_action)
-                                    <div style="font-size: 0.75rem; color: var(--cbm-text-muted); line-height: 1.38;">
-                                        {{ Str::limit($item->description, 110) }}
-                                    </div>
-                                @elseif(! $item->damage_description && ! $item->repair_action)
-                                    <div style="font-size: 0.76rem; color: var(--cbm-text-muted);">
-                                        {{ $item->description ?: 'Komponen kabin hasil pemeriksaan & perbaikan workshop.' }}
-                                    </div>
-                                @endif
-                            </td>
-
-                            {{-- COL 5: A/C REG & QTY --}}
-                            <td style="vertical-align: top; padding-top: 0.85rem;">
-                                @if($activeTab === 'robbing')
-                                    <div style="display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap;">
-                                        <span class="wf-badge wf-badge-warning" style="font-weight: 800; font-size: 0.72rem;">
-                                            {{ $item->donor_reg ?: '-' }}
-                                        </span>
-                                        <span style="color: var(--cbm-text-muted); font-weight: 700;">&rarr;</span>
-                                        <span class="wf-badge wf-badge-info" style="font-weight: 800; font-size: 0.72rem;">
-                                            {{ $item->recipient_reg ?: '-' }}
-                                        </span>
-                                    </div>
-                                @else
-                                    <div style="font-weight: 800; font-size: 0.85rem; color: var(--cbm-blue);">
-                                        {{ $item->donor_reg ?: ($item->reg ?: '-') }}
-                                    </div>
-                                @endif
-                                <div style="margin-top: 0.28rem; font-size: 0.75rem; color: var(--cbm-text-muted); font-weight: 700;">
-                                    Qty: <strong style="color: var(--cbm-text);">{{ $item->quantity }}</strong> unit
-                                </div>
-                            </td>
-
-                            {{-- COL 6: STATION & RAK --}}
-                            <td style="white-space: normal; vertical-align: top; padding-top: 0.85rem;">
-                                <div style="font-weight: 700; font-size: 0.8rem; color: var(--cbm-text);">
-                                    {{ $item->station ?: '-' }}
-                                </div>
-                                @if($item->rack_location)
-                                    <div style="margin-top: 0.25rem;">
-                                        <span class="{{ $activeTab === 'ready' ? 'mod-badge-closed' : 'wf-badge wf-badge-warning' }}" style="font-size: 0.68rem;">
-                                            {{ $item->rack_location }}
-                                        </span>
-                                    </div>
-                                @endif
-                                @if($item->asset)
-                                    <div style="margin-top: 0.25rem;">
-                                        <span class="wf-badge wf-badge-info" style="font-size: 0.65rem;">
-                                            Asset: {{ $item->asset->code }}
-                                        </span>
-                                    </div>
-                                @endif
-                            </td>
-
-                            {{-- COL 7: STATUS & ACTION --}}
-                            <td style="text-align: right; vertical-align: top; padding-top: 0.85rem;">
-                                @if($activeTab === 'incoming')
-                                    <div style="margin-bottom: 0.4rem;">
-                                        <span class="wf-badge" style="font-size: 0.68rem; {{ $cBadge['style'] }}">
-                                            {{ $cBadge['label'] }}
-                                        </span>
-                                    </div>
-                                    <button type="button" wire:click="startRepair({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">
-                                        Mulai Repair
-                                    </button>
-                                @elseif($activeTab === 'in_repair')
-                                    <div style="display: flex; align-items: center; justify-content: flex-end; gap: 0.45rem; margin-bottom: 0.3rem;">
-                                        <div style="width: 85px; height: 7px; background: var(--cbm-bg-subtle); border-radius: 999px; overflow: hidden;">
-                                            <div style="width: {{ $item->progress }}%; height: 100%; background: {{ $item->progress >= 80 ? '#10b981' : 'var(--cbm-blue)' }}; border-radius: 999px;"></div>
-                                        </div>
-                                        <span style="font-size: 0.75rem; font-weight: 800; color: var(--cbm-text);">
-                                            {{ $item->progress }}%
-                                        </span>
-                                    </div>
-                                    <div style="font-size: 0.71rem; color: var(--cbm-text-muted); margin-bottom: 0.4rem;">
-                                        PIC: <strong style="color: var(--cbm-text);">{{ $item->lead ?: '-' }}</strong>
-                                        @if($item->target_date)
-                                            &bull; Target {{ $item->target_date->format('d M') }}
-                                        @endif
-                                    </div>
-                                    <button type="button" wire:click="openProgressModal({{ $item->id }})" class="wf-btn wf-btn-xs">
-                                        Update Progress
-                                    </button>
-                                @elseif($activeTab === 'robbing')
-                                    <div style="margin-bottom: 0.25rem;">
-                                        @if($item->status === SpecialistProject::STATUS_INSTALLED)
-                                            <span class="mod-badge-closed" style="font-size: 0.7rem;">
-                                                Installed &bull; {{ $item->recipient_reg }}
-                                            </span>
-                                        @else
-                                            <span class="mod-badge-info" style="font-size: 0.7rem;">
-                                                In Progress
-                                            </span>
-                                        @endif
-                                    </div>
-                                    <div style="font-size: 0.72rem; color: var(--cbm-text-muted);">
-                                        PIC: <strong style="color: var(--cbm-text);">{{ $item->lead ?: '-' }}</strong>
-                                    </div>
-                                @else
-                                    <div style="display: flex; justify-content: flex-end; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.3rem;">
-                                        <span class="wf-badge" style="font-size: 0.66rem; {{ $cBadge['style'] }}">
-                                            {{ $cBadge['label'] }}
-                                        </span>
-                                        @if($item->status === SpecialistProject::STATUS_INSTALLED)
-                                            <span class="mod-badge-info" style="font-size: 0.68rem;">Installed &bull; {{ $item->recipient_reg }}</span>
-                                        @else
-                                            <span class="mod-badge-closed" style="font-size: 0.68rem;">Available</span>
-                                        @endif
-                                    </div>
-                                    <div style="font-size: 0.7rem; color: var(--cbm-text-muted); margin-bottom: 0.4rem;">
-                                        Selesai: {{ $item->completed_at ? $item->completed_at->format('d M Y') : ($item->target_date ? $item->target_date->format('d M Y') : '-') }}
-                                    </div>
-                                    <button type="button" wire:click="openDispatchModal({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">
-                                        Alokasi Part
-                                    </button>
-                                @endif
-                            </td>
-                        </tr>
-                    @empty
+            <div class="mod-table-wrap sp-desktop-table sp-table-wrap" x-ref="spWrap" x-on:scroll="fromWrap()">
+                <table class="mod-table sp-table" x-ref="spTable">
+                    <thead>
                         <tr>
-                            <td colspan="7">
-                                <div class="mod-empty">
-                                    <div class="mod-empty-icon">
-                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"/></svg>
-                                    </div>
-                                    <div class="mod-empty-title">Belum ada data pada tab ini</div>
-                                    <div class="mod-empty-sub">Tambahkan catatan baru melalui tombol di kanan atas atau ubah filter pencarian.</div>
-                                </div>
-                            </td>
+                            @foreach($tableHeadings as $hdr)
+                                <th style="{{ in_array($hdr, ['NO', 'QTY', 'PROGRESS'], true) ? 'text-align:center;' : '' }}">{{ $hdr }}</th>
+                            @endforeach
+                            <th style="text-align: right;">ACTION</th>
                         </tr>
-                    @endforelse
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @forelse($items as $index => $item)
+                            @php
+                                $pBadge = $item->priorityBadge();
+                                $cBadge = $item->conditionBadge();
+                                $partDisplay = $item->part_name ?: ($item->title ?: '-');
+                                $notesDisplay = SpecialistProjectExport::displayNotes($item);
+                            @endphp
+                            <tr wire:key="sp-item-{{ $item->id }}">
+                                <td style="text-align: center; font-weight: 700; color: var(--cbm-text-muted);">{{ $items->firstItem() + $index }}</td>
+                                <td style="font-weight: 800; font-family: monospace; color: var(--cbm-blue); white-space: nowrap;">{{ $item->code ?: '-' }}</td>
+                                <td style="font-family: monospace; white-space: nowrap;">{{ $item->wo_number ?: '-' }}</td>
+                                <td class="sp-cell-wrap" style="font-weight: 700; color: var(--cbm-text);">
+                                    {{ $partDisplay }}
+                                    @if($item->title && $item->part_name && mb_strtolower(trim($item->title)) !== mb_strtolower(trim($item->part_name)))
+                                        <div style="font-size: 0.72rem; font-weight: 500; color: var(--cbm-text-muted); margin-top: 0.12rem;">{{ $item->title }}</div>
+                                    @endif
+                                </td>
+                                <td style="font-family: monospace; white-space: nowrap; color: var(--cbm-blue); font-weight: 700;">{{ $item->part_number ?: '-' }}</td>
+                                <td style="font-family: monospace; white-space: nowrap;">{{ $item->serial_number ?: '-' }}</td>
+                                <td style="text-align: center; font-weight: 700;">{{ (int) ($item->quantity ?: 1) }}</td>
+                                <td style="font-weight: 700; color: var(--cbm-blue); white-space: nowrap;">{{ $item->donor_reg ?: ($item->reg ?: '-') }}</td>
+                                <td style="font-weight: 700; white-space: nowrap;">{{ $item->recipient_reg ?: '-' }}</td>
+                                <td style="white-space: nowrap;">{{ $item->station ?: '-' }}</td>
+                                <td style="white-space: nowrap;">
+                                    {{ $item->rack_location ?: '-' }}
+                                    @if($item->asset)
+                                        <div style="font-size: 0.68rem; color: var(--cbm-blue);">Asset: {{ $item->asset->code }}</div>
+                                    @endif
+                                </td>
+                                <td style="white-space: nowrap;">
+                                    <span class="wf-badge" style="font-size: 0.68rem; {{ $pBadge['style'] }}">{{ $item->priority ?: '-' }}</span>
+                                </td>
+                                <td style="white-space: nowrap;">
+                                    <span class="wf-badge" style="font-size: 0.68rem; {{ $cBadge['style'] }}">{{ $item->condition ?: '-' }}</span>
+                                </td>
+                                <td style="white-space: nowrap; font-weight: 700;">{{ $item->status ?: '-' }}</td>
+                                <td style="text-align: center; white-space: nowrap; font-weight: 700;">{{ (int) ($item->progress ?? 0) }}%</td>
+                                <td style="white-space: nowrap;">{{ $item->start_date?->format('Y-m-d') ?? '-' }}</td>
+                                <td style="white-space: nowrap;">{{ $item->completed_at?->format('Y-m-d') ?? ($item->target_date?->format('Y-m-d') ?? '-') }}</td>
+                                <td style="white-space: nowrap;">{{ $item->lead ?: '-' }}</td>
+                                <td class="sp-cell-wrap" style="color: var(--cbm-text);">{{ $item->damage_description ?: '-' }}</td>
+                                <td class="sp-cell-wrap" style="color: var(--cbm-text-muted);">{{ $notesDisplay }}</td>
+                                <td style="text-align: right; white-space: nowrap;">
+                                    <div style="display:inline-flex;align-items:center;gap:.35rem;justify-content:flex-end;">
+                                        @if($activeTab === 'incoming')
+                                            <button type="button" wire:click="startRepair({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">
+                                                Mulai Repair
+                                            </button>
+                                        @elseif($activeTab === 'in_repair')
+                                            <button type="button" wire:click="openProgressModal({{ $item->id }})" class="wf-btn wf-btn-xs">
+                                                Update Progress
+                                            </button>
+                                        @elseif($activeTab === 'ready')
+                                            <button type="button" wire:click="openDispatchModal({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">
+                                                Alokasi Part
+                                            </button>
+                                        @endif
+                                        <button type="button" wire:click="openEditModal({{ $item->id }})" class="wf-btn wf-btn-xs" title="Edit item">
+                                            Edit
+                                        </button>
+                                        <button type="button"
+                                                wire:click="deleteItem({{ $item->id }})"
+                                                wire:confirm="Hapus data {{ $item->code }}? Tindakan ini tidak dapat dibatalkan."
+                                                class="wf-btn wf-btn-xs"
+                                                style="color:#ef4444;border-color:rgba(239,68,68,.35);"
+                                                title="Hapus item">
+                                            Hapus
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="{{ count($tableHeadings) + 1 }}">
+                                    <div class="mod-empty">
+                                        <div class="mod-empty-icon">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z"/></svg>
+                                        </div>
+                                        <div class="mod-empty-title">Belum ada data pada tab ini</div>
+                                        <div class="mod-empty-sub">Tambahkan catatan baru melalui tombol di kanan atas atau ubah filter pencarian.</div>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+
+            {{-- Mobile Cards (HP) --}}
+            <div class="sp-mobile-cards">
+                @forelse($items as $item)
+                    @php
+                        $pBadge = $item->priorityBadge();
+                        $cBadge = $item->conditionBadge();
+                        $partDisplay = $item->part_name ?: ($item->title ?: '-');
+                    @endphp
+                    <div class="sp-mcard" wire:key="sp-mcard-{{ $item->id }}">
+                        <div class="sp-mcard-head">
+                            <div>
+                                <div style="font-weight: 800; font-family: monospace; font-size: 0.78rem; color: var(--cbm-blue);">{{ $item->code }}</div>
+                                <strong style="font-size: 0.86rem;">{{ $partDisplay }}</strong>
+                            </div>
+                            <span class="wf-badge" style="font-size: 0.66rem; {{ $pBadge['style'] }}">{{ $item->priority }}</span>
+                        </div>
+                        <div class="sp-mcard-grid">
+                            <div>WO: <strong>{{ $item->wo_number ?: '-' }}</strong></div>
+                            <div>Qty: <strong>{{ (int) ($item->quantity ?: 1) }}</strong></div>
+                            <div>P/N: <strong>{{ $item->part_number ?: '-' }}</strong></div>
+                            <div>S/N: <strong>{{ $item->serial_number ?: '-' }}</strong></div>
+                            <div>Donor A/C: <strong>{{ $item->donor_reg ?: ($item->reg ?: '-') }}</strong></div>
+                            <div>Recipient: <strong>{{ $item->recipient_reg ?: '-' }}</strong></div>
+                            <div>Station: <strong>{{ $item->station ?: '-' }}</strong></div>
+                            <div>Rack: <strong>{{ $item->rack_location ?: '-' }}</strong></div>
+                            <div>Status: <strong>{{ $item->status }} &bull; {{ (int) $item->progress }}%</strong></div>
+                            <div>PIC: <strong>{{ $item->lead ?: '-' }}</strong></div>
+                        </div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                            <span class="wf-badge" style="font-size: 0.66rem; {{ $cBadge['style'] }}">{{ $item->condition }}</span>
+                            <div style="display:flex;gap:.35rem;flex-wrap:wrap;">
+                                @if($activeTab === 'incoming')
+                                    <button type="button" wire:click="startRepair({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">Mulai Repair</button>
+                                @elseif($activeTab === 'in_repair')
+                                    <button type="button" wire:click="openProgressModal({{ $item->id }})" class="wf-btn wf-btn-xs">Update Progress</button>
+                                @elseif($activeTab === 'ready')
+                                    <button type="button" wire:click="openDispatchModal({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">Alokasi Part</button>
+                                @endif
+                                <button type="button" wire:click="openEditModal({{ $item->id }})" class="wf-btn wf-btn-xs">Edit</button>
+                                <button type="button" wire:click="deleteItem({{ $item->id }})" wire:confirm="Hapus data {{ $item->code }}?" class="wf-btn wf-btn-xs" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                            </div>
+                        </div>
+                    </div>
+                @empty
+                    <div class="mod-empty">
+                        <div class="mod-empty-title">Belum ada data pada tab ini</div>
+                    </div>
+                @endforelse
+            </div>
         </div>
 
         {{-- Pagination --}}
@@ -784,6 +831,187 @@
                     <div class="cbm-modal-footer">
                         <button type="button" wire:click="closeDispatchModal" class="mod-btn-outline">Batal</button>
                         <button type="submit" class="mod-btn-primary">Konfirmasi Alokasi</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    {{-- ========================================================== --}}
+    {{-- MODAL 5: FULL EDIT SPECIALIST PROJECT                      --}}
+    {{-- ========================================================== --}}
+    @if($showEditModal)
+        <div class="cbm-modal-overlay" wire:click.self="closeEditModal">
+            <div class="cbm-modal-panel" style="max-width: 44rem; max-height: 90vh; overflow-y: auto;">
+                <div class="cbm-modal-header">
+                    <div>
+                        <div class="cbm-modal-title">Edit Data Specialist Project</div>
+                        <div class="cbm-modal-subtitle">Kode: <strong style="font-family:monospace;">{{ $m_code }}</strong></div>
+                    </div>
+                    <button type="button" class="cbm-modal-close" wire:click="closeEditModal" aria-label="Close">
+                        <svg viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"/></svg>
+                    </button>
+                </div>
+
+                <form wire:submit.prevent="saveEditItem">
+                    <div class="cbm-modal-body" style="display: flex; flex-direction: column; gap: 0.85rem;">
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Project Title *</label>
+                                <input type="text" wire:model="m_title" class="cbm-form-input" required>
+                                @error('m_title') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">WO Number</label>
+                                <input type="text" wire:model="m_wo_number" class="cbm-form-input" style="text-transform: uppercase;">
+                                @error('m_wo_number') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Part Name *</label>
+                                <input type="text" wire:model="m_part_name" class="cbm-form-input" required>
+                                @error('m_part_name') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Qty *</label>
+                                <input type="number" wire:model="m_quantity" min="1" max="500" class="cbm-form-input" required>
+                                @error('m_quantity') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Part Number</label>
+                                <input type="text" wire:model="m_part_number" class="cbm-form-input">
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Serial Number</label>
+                                <input type="text" wire:model="m_serial_number" class="cbm-form-input">
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Donor / A/C Reg</label>
+                                <input type="text" wire:model="m_donor_reg" list="aircraft-reg-list" class="cbm-form-input" style="text-transform: uppercase;">
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Recipient A/C</label>
+                                <input type="text" wire:model="m_recipient_reg" list="aircraft-reg-list" class="cbm-form-input" style="text-transform: uppercase;">
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Station *</label>
+                                <select wire:model="m_station" class="cbm-form-select" required>
+                                    @if($m_station && ! $stationOptions->contains('kode', $m_station))
+                                        <option value="{{ $m_station }}">{{ $m_station }}</option>
+                                    @endif
+                                    @foreach($stationOptions as $sta)
+                                        <option value="{{ $sta->kode }}">{{ $sta->kode }} &mdash; {{ $sta->nama }}</option>
+                                    @endforeach
+                                </select>
+                                @error('m_station') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Rack Location</label>
+                                <input type="text" wire:model="m_rack_location" list="edit-rack-list" class="cbm-form-input">
+                                <datalist id="edit-rack-list">
+                                    @foreach($workshopRacks as $rack)
+                                        <option value="{{ $rack->rack_name }} ({{ $rack->rack_code }})"></option>
+                                    @endforeach
+                                </datalist>
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Tab / Stage *</label>
+                                <select wire:model="m_category" class="cbm-form-select" required>
+                                    <option value="{{ SpecialistProject::CAT_INCOMING }}">Incoming Queue</option>
+                                    <option value="{{ SpecialistProject::CAT_REPAIR }}">Workshop Repair</option>
+                                    <option value="{{ SpecialistProject::CAT_ROBBING }}">Part Robbing</option>
+                                    <option value="{{ SpecialistProject::CAT_READY }}">Ready Stock</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Condition *</label>
+                                <select wire:model="m_condition" class="cbm-form-select" required>
+                                    <option value="{{ SpecialistProject::COND_UNSERVICEABLE }}">UNSERVICEABLE</option>
+                                    <option value="{{ SpecialistProject::COND_IN_REPAIR }}">IN_REPAIR</option>
+                                    <option value="{{ SpecialistProject::COND_SERVICEABLE }}">SERVICEABLE</option>
+                                    <option value="{{ SpecialistProject::COND_INSTALLED }}">INSTALLED</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Priority *</label>
+                                <select wire:model="m_priority" class="cbm-form-select" required>
+                                    <option value="{{ SpecialistProject::PRIORITY_NORMAL }}">NORMAL</option>
+                                    <option value="{{ SpecialistProject::PRIORITY_URGENT }}">URGENT</option>
+                                    <option value="{{ SpecialistProject::PRIORITY_AOG }}">AOG</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Status *</label>
+                                <select wire:model="m_status" class="cbm-form-select" required>
+                                    <option value="{{ SpecialistProject::STATUS_QUEUED }}">Queued</option>
+                                    <option value="{{ SpecialistProject::STATUS_IN_PROGRESS }}">In Progress</option>
+                                    <option value="{{ SpecialistProject::STATUS_AWAITING_PARTS }}">Awaiting Parts</option>
+                                    <option value="{{ SpecialistProject::STATUS_QC_INSPECTION }}">QC Inspection</option>
+                                    <option value="{{ SpecialistProject::STATUS_COMPLETED }}">Completed</option>
+                                    <option value="{{ SpecialistProject::STATUS_INSTALLED }}">Installed</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Progress (%) *</label>
+                                <input type="number" wire:model="m_progress" min="0" max="100" class="cbm-form-input" required>
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">PIC *</label>
+                                <input type="text" wire:model="m_lead" class="cbm-form-input" required>
+                                @error('m_lead') <span class="mod-field-error">{{ $message }}</span> @enderror
+                            </div>
+                        </div>
+
+                        <div class="cbm-grid-2">
+                            <div>
+                                <label class="cbm-form-label">Start Date</label>
+                                <input type="date" wire:model="m_start_date" class="cbm-form-input">
+                            </div>
+                            <div>
+                                <label class="cbm-form-label">Target Date</label>
+                                <input type="date" wire:model="m_target_date" class="cbm-form-input">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="cbm-form-label">Damage / Findings</label>
+                            <textarea wire:model="m_damage_description" rows="2" class="cbm-form-textarea"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="cbm-form-label">Repair Action</label>
+                            <textarea wire:model="m_repair_action" rows="2" class="cbm-form-textarea"></textarea>
+                        </div>
+
+                        <div>
+                            <label class="cbm-form-label">Additional Notes</label>
+                            <textarea wire:model="m_description" rows="2" class="cbm-form-textarea"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="cbm-modal-footer">
+                        <button type="button" wire:click="closeEditModal" class="mod-btn-outline">Batal</button>
+                        <button type="submit" class="mod-btn-primary">Simpan Perubahan</button>
                     </div>
                 </form>
             </div>

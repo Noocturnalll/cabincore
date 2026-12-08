@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Modules\AircraftCleaning;
 
+use App\Exports\AiecStockMaterialExport;
 use App\Helpers\RoleHelper;
+use App\Models\AiecDailyStockLog;
 use App\Models\AiecMaterial;
 use App\Models\AiecMaterialUsage;
 use App\Models\AiecStationStock;
@@ -19,6 +21,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Maatwebsite\Excel\Facades\Excel;
 
 class MaterialStock extends Component
 {
@@ -38,7 +41,11 @@ class MaterialStock extends Component
 
     public string $stockCriteriaFilter = '';
 
-    /** @var array<int|string, array{qty: string, note: string}> */
+    public string $logDate = '';
+
+    public string $updateMode = 'closing'; // 'stock_in' | 'closing'
+
+    /** @var array<int|string, array{qty: string, add_qty?: string, note: string}> */
     public array $stockEdits = [];
 
     /** @var array<string, string> */
@@ -138,12 +145,15 @@ class MaterialStock extends Component
     public function mount(AiecStockService $service): void
     {
         $user = auth()->user();
-        abort_unless($user && $user->canAny(['menu.cleaning', 'menu.inventory']), 403, 'Anda tidak memiliki akses ke modul AIEC Stock & Usage.');
+        abort_unless($user && $user->canAny(['menu.cleaning', 'menu.inventory']), 403, 'Anda tidak memiliki akses ke modul AIEC Stock Material.');
 
         if (! in_array($this->activeTab, ['stock', 'usage', 'master'], true)) {
             $this->activeTab = 'stock';
         }
 
+        if ($this->logDate === '') {
+            $this->logDate = now()->toDateString();
+        }
         if ($this->whatsappReportDate === '') {
             $this->whatsappReportDate = now()->toDateString();
         }
@@ -157,6 +167,22 @@ class MaterialStock extends Component
         }
 
         $this->resolveStation($service);
+    }
+
+    public function setUpdateMode(string $mode): void
+    {
+        if (in_array($mode, ['closing', 'stock_in'], true)) {
+            $this->updateMode = $mode;
+            $this->loadStockEdits();
+        }
+    }
+
+    public function updatedLogDate(): void
+    {
+        if ($this->logDate === '') {
+            $this->logDate = now()->toDateString();
+        }
+        $this->loadStockEdits();
     }
 
     public function setTab(string $tab): void
@@ -207,18 +233,64 @@ class MaterialStock extends Component
         }
     }
 
+    public function saveDailyUpdate(AiecStockService $service): void
+    {
+        $this->assertStationAllowed($this->station);
+        $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
+
+        if ($this->updateMode === 'stock_in') {
+            $updated = $service->recordDailyStockIn($this->station, $dateStr, $this->stockEdits, auth()->id());
+            $this->loadStockEdits();
+
+            $msg = $updated > 0
+                ? "Penambahan Stock In berhasil disimpan untuk {$updated} item di STA {$this->station} tanggal {$dateStr}."
+                : "Tidak ada penambahan Stock In yang dicatat di STA {$this->station}.";
+        } else {
+            $updated = $service->recordDailyClosing($this->station, $dateStr, $this->stockEdits, auth()->id());
+            $this->loadStockEdits();
+
+            $msg = $updated > 0
+                ? "Update stok akhir & kalkulasi usage berhasil disimpan untuk {$updated} item di STA {$this->station}."
+                : "Tidak ada perubahan stok di STA {$this->station}.";
+        }
+
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+    }
+
     public function saveAllStocks(AiecStockService $service): void
+    {
+        $this->saveDailyUpdate($service);
+    }
+
+    public function deleteDailyLog(int $logId, AiecStockService $service): void
     {
         $this->assertStationAllowed($this->station);
 
-        $updated = $service->bulkUpdateStocks($this->station, $this->stockEdits, auth()->id());
+        $service->deleteDailyLog($logId, $this->station);
         $this->loadStockEdits();
+        $this->resetPage('usagePage');
 
-        $msg = $updated > 0
-            ? "Berhasil menyimpan perubahan {$updated} item di STA {$this->station}."
-            : "Tidak ada perubahan stok di STA {$this->station}.";
+        $this->dispatch('notify', ['icon' => 'success', 'message' => "Catatan harian di STA {$this->station} berhasil dihapus."]);
+    }
 
-        $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+    public function exportExcel()
+    {
+        $this->assertStationAllowed($this->station);
+        $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
+        [$fromDate, $toDate] = $this->usagePeriodBounds();
+        $filename = 'AIEC-Stock-Material-'.$this->station.'-'.$dateStr.'.xlsx';
+
+        return Excel::download(
+            new AiecStockMaterialExport(
+                $this->station,
+                $dateStr,
+                $fromDate,
+                $toDate,
+                $this->stockCriteriaFilter,
+                $this->stockSearch
+            ),
+            $filename
+        );
     }
 
     public function addItemFromDropdown(string $criteria, AiecStockService $service): void
@@ -313,7 +385,8 @@ class MaterialStock extends Component
             'rowEditNote' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $service->bulkUpdateStocks($this->station, [
+        $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
+        $service->recordDailyClosing($this->station, $dateStr, [
             $this->editStockId => [
                 'qty' => $this->rowEditQty,
                 'note' => $this->rowEditNote,
@@ -322,7 +395,7 @@ class MaterialStock extends Component
 
         $this->loadStockEdits();
         $this->closeRowModal();
-        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Stok baris berhasil diperbarui.']);
+        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Stok baris berhasil diperbarui dan usage harian dikalkulasi otomatis.']);
     }
 
     public function openWhatsappModal(AiecStockService $service): void
@@ -331,7 +404,12 @@ class MaterialStock extends Component
 
         // Save any unsaved inline edits before generating the WA report so copied numbers match screen
         if ($this->stockEdits !== []) {
-            $service->bulkUpdateStocks($this->station, $this->stockEdits, auth()->id());
+            $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
+            if ($this->updateMode === 'stock_in') {
+                $service->recordDailyStockIn($this->station, $dateStr, $this->stockEdits, auth()->id());
+            } else {
+                $service->recordDailyClosing($this->station, $dateStr, $this->stockEdits, auth()->id());
+            }
             $this->loadStockEdits();
         }
 
@@ -700,8 +778,57 @@ class MaterialStock extends Component
             return $min > 0 && (float) $s->qty < $min;
         })->count();
 
-        // Usage tab queries
+        // Usage recap queries (daily reconciliation + optional legacy logs)
+        $activeLogDate = $this->logDate !== '' ? $this->logDate : now()->toDateString();
+        $dailyLogsByMat = AiecDailyStockLog::query()
+            ->where('station', $this->station)
+            ->whereDate('log_date', $activeLogDate)
+            ->get()
+            ->keyBy('aiec_material_id');
+
         [$fromDate, $toDate, $periodLabel] = $this->usagePeriodBounds();
+        $dailyRecapBase = AiecDailyStockLog::query()
+            ->with(['material', 'stockInUser:id,name', 'closingUser:id,name'])
+            ->where('station', $this->station)
+            ->whereBetween('log_date', [$fromDate, $toDate]);
+
+        if (trim($this->usageSearch) !== '') {
+            $term = '%'.trim($this->usageSearch).'%';
+            $dailyRecapBase->where(function ($q) use ($term): void {
+                $q->where('note', 'like', $term)
+                    ->orWhereHas('material', fn ($m) => $m->where('name', 'like', $term)->orWhere('part_number', 'like', $term)->orWhere('criteria', 'like', $term))
+                    ->orWhereHas('stockInUser', fn ($u) => $u->where('name', 'like', $term))
+                    ->orWhereHas('closingUser', fn ($u) => $u->where('name', 'like', $term));
+            });
+        }
+
+        $dailyRecapLogs = (clone $dailyRecapBase)
+            ->orderByDesc('log_date')
+            ->orderByDesc('id')
+            ->paginate(15, ['*'], 'usagePage');
+
+        $dailyRecapAll = (clone $dailyRecapBase)->get();
+        $dailyUsageSummary = [
+            'entries' => $dailyRecapAll->count(),
+            'total_stock_in' => round((float) $dailyRecapAll->sum('stock_in_qty'), 2),
+            'total_usage' => round((float) $dailyRecapAll->sum('usage_qty'), 2),
+            'items_used' => $dailyRecapAll->filter(fn (AiecDailyStockLog $l): bool => (float) $l->usage_qty > 0)->pluck('aiec_material_id')->unique()->count(),
+            'days_recorded' => $dailyRecapAll->pluck('log_date')->map(fn ($d) => $d?->toDateString())->filter()->unique()->count(),
+            'top_items' => $dailyRecapAll
+                ->filter(fn (AiecDailyStockLog $l): bool => (float) $l->usage_qty > 0)
+                ->groupBy('aiec_material_id')
+                ->map(function (Collection $group): array {
+                    $first = $group->first();
+
+                    return [
+                        'name' => (string) ($first?->material?->name ?? '-'),
+                        'unit' => (string) ($first?->material?->unit ?? 'EA'),
+                        'total_qty' => round((float) $group->sum('usage_qty'), 2),
+                        'stock_in_qty' => round((float) $group->sum('stock_in_qty'), 2),
+                    ];
+                })->sortByDesc('total_qty')->take(5)->values()->all(),
+        ];
+
         $usageBase = AiecMaterialUsage::query()
             ->with(['material', 'recorder'])
             ->where('station', $this->station)
@@ -720,7 +847,7 @@ class MaterialStock extends Component
         $usageLogs = (clone $usageBase)
             ->orderByDesc('usage_date')
             ->orderByDesc('id')
-            ->paginate(15, ['*'], 'usagePage');
+            ->paginate(15, ['*'], 'legacyUsagePage');
 
         $usageAll = (clone $usageBase)->get();
         $usageSummary = [
@@ -762,12 +889,15 @@ class MaterialStock extends Component
             'canSwitchStation' => $allowed === null || count($allowed) > 1,
             'criteriaList' => $criteriaList,
             'criteriaSections' => $criteriaSections,
+            'dailyLogsByMat' => $dailyLogsByMat,
             'stockStats' => [
                 'total' => $totalActiveRows,
                 'ready' => $readyRows,
                 'nil' => $nilRows,
                 'low' => $belowMinRows,
             ],
+            'dailyRecapLogs' => $dailyRecapLogs,
+            'dailyUsageSummary' => $dailyUsageSummary,
             'usageLogs' => $usageLogs,
             'usageSummary' => $usageSummary,
             'usagePeriodLabel' => $periodLabel,
@@ -778,7 +908,7 @@ class MaterialStock extends Component
             'cleaningTypes' => self::CLEANING_TYPES,
             'unitOptions' => self::UNIT_OPTIONS,
         ])->layout('components.layouts.app', [
-            'title' => 'AIEC Material Stock & Usage',
+            'title' => 'AIEC Stock Material',
         ]);
     }
 
@@ -909,17 +1039,33 @@ class MaterialStock extends Component
             return;
         }
 
+        $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
         $stocks = AiecStationStock::query()
             ->where('station', $this->station)
-            ->get(['id', 'qty', 'note']);
+            ->get(['id', 'aiec_material_id', 'qty', 'note']);
+
+        $logsByMat = AiecDailyStockLog::query()
+            ->where('station', $this->station)
+            ->whereDate('log_date', $dateStr)
+            ->get()
+            ->keyBy('aiec_material_id');
 
         $edits = [];
         foreach ($stocks as $stock) {
-            $qty = (float) $stock->qty;
+            $log = $logsByMat->get($stock->aiec_material_id);
+            if ($log && $log->closing_qty !== null) {
+                $qty = (float) $log->closing_qty;
+            } elseif ($log) {
+                $qty = round((float) $log->opening_qty + (float) $log->stock_in_qty, 2);
+            } else {
+                $qty = (float) $stock->qty;
+            }
+
             $qtyText = $qty <= 0.0 ? '0' : AiecMaterial::formatQty($qty);
             $edits[$stock->id] = [
                 'qty' => $qtyText,
-                'note' => (string) ($stock->note ?? ''),
+                'add_qty' => '',
+                'note' => (string) ($log?->note ?? $stock->note ?? ''),
             ];
         }
 

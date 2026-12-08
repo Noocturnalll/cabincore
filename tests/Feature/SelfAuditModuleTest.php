@@ -785,4 +785,82 @@ class SelfAuditModuleTest extends TestCase
             ->assertSee('View Photo')
             ->assertSee($expectedPhotoUrl);
     }
+
+    public function test_room_and_aircraft_open_and_closed_evidence_workflow_and_pdf(): void
+    {
+        Storage::fake('public');
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        $openRoomPhoto = UploadedFile::fake()->image('room-open.jpg', 500, 400);
+        $closedRoomPhoto = UploadedFile::fake()->image('room-closed.jpg', 500, 400);
+
+        $component = Livewire::actingAs($user)
+            ->test(SelfAudit::class)
+            ->call('startInput', 'room')
+            ->set('f_room_name', 'Chemical Room')
+            ->set('f_room_location', 'Hangar 2')
+            ->set('f_station', 'CGK')
+            ->set('f_schedule_type', 'CBM')
+            ->set('f_inspector_name', 'Inspector Room')
+            ->call('setRoomCondition', 'finding')
+            ->set('roomFindings', [[
+                'area' => 'Materials & Chemical Control',
+                'severity' => 'Major',
+                'defect_description' => 'Spill tray missing under drum',
+                'corrective_action' => 'Place secondary containment tray',
+            ]])
+            ->set('roomFindingPhotos.0', $openRoomPhoto)
+            ->call('saveAudit')
+            ->assertHasNoErrors();
+
+        $roomAudit = SelfAuditModel::where('room_name', 'Chemical Room')->firstOrFail();
+        $roomDefect = $roomAudit->defects()->firstOrFail();
+        $this->assertNotNull($roomDefect->photo_path);
+        $this->assertNull($roomDefect->closed_photo_path);
+
+        // Close room finding with Closed Evidence photo and closing remarks
+        $component
+            ->call('openEvidenceModal', $roomDefect->id, true)
+            ->assertSet('showEvidenceModal', true)
+            ->set('closedEvidencePhoto', $closedRoomPhoto)
+            ->set('evidenceClosingRemarks', 'Containment tray installed and area cleaned.')
+            ->call('saveDefectEvidence')
+            ->assertSet('showEvidenceModal', false)
+            ->assertHasNoErrors();
+
+        $roomDefect->refresh();
+        $roomAudit->refresh();
+        $this->assertSame('Closed', $roomDefect->status);
+        $this->assertSame('Resolved', $roomAudit->status);
+        $this->assertNotNull($roomDefect->closed_photo_path);
+        $this->assertSame('Containment tray installed and area cleaned.', $roomDefect->closing_remarks);
+        Storage::disk('public')->assertExists($roomDefect->photo_path);
+        Storage::disk('public')->assertExists($roomDefect->closed_photo_path);
+
+        $openUrl = route('modules.inspection.self-audit.defect-photo', $roomDefect->id, false);
+        $closedUrl = route('modules.inspection.self-audit.defect-photo', ['defect' => $roomDefect->id, 'type' => 'closed'], false);
+
+        $this->actingAs($user)->get($openUrl)->assertOk();
+        $this->actingAs($user)->get($closedUrl)->assertOk();
+
+        $unauthorized = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
+        $this->actingAs($unauthorized)->get($closedUrl)->assertForbidden();
+
+        $component->call('setTab', 'room_findings')
+            ->assertSee($openUrl)
+            ->assertSee($closedUrl)
+            ->call('openDetail', $roomAudit->id)
+            ->assertSee($openUrl)
+            ->assertSee($closedUrl)
+            ->assertSee('Containment tray installed and area cleaned.');
+
+        $this->actingAs($user)
+            ->get(route('modules.inspection.self-audit.pdf', $roomAudit->id))
+            ->assertOk()
+            ->assertSee('OPEN EVIDENCE')
+            ->assertSee('CLOSED EVIDENCE')
+            ->assertSee($openUrl)
+            ->assertSee($closedUrl);
+    }
 }

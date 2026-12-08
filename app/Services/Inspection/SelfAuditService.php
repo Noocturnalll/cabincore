@@ -681,20 +681,38 @@ class SelfAuditService
     }
 
     /**
-     * Update status finding defect (Open -> Closed / In Progress)
+     * Update status finding defect (Open -> Closed / In Progress) along with optional Open/Closed evidence photos.
      */
-    public function updateDefectStatus(int $defectId, string $status, ?string $closedBy = null): bool
-    {
+    public function updateDefectStatus(
+        int $defectId,
+        string $status,
+        ?string $closedBy = null,
+        ?string $closedPhotoPath = null,
+        ?string $closingRemarks = null,
+        ?string $openPhotoPath = null
+    ): bool {
         $defect = SelfAuditDefect::with('selfAudit')->find($defectId);
         if (! $defect) {
             return false;
         }
 
-        $defect->update([
+        $payload = [
             'status' => $status,
             'closed_at' => $status === 'Closed' ? now() : null,
             'closed_by' => $status === 'Closed' ? ($closedBy ?? auth()->user()?->name) : null,
-        ]);
+        ];
+
+        if ($openPhotoPath !== null) {
+            $payload['photo_path'] = $openPhotoPath;
+        }
+        if ($closedPhotoPath !== null) {
+            $payload['closed_photo_path'] = $closedPhotoPath;
+        }
+        if ($closingRemarks !== null) {
+            $payload['closing_remarks'] = trim($closingRemarks) !== '' ? trim($closingRemarks) : null;
+        }
+
+        $defect->update($payload);
 
         if ($defect->ict_finding_id) {
             IctFinding::where('id', $defect->ict_finding_id)->update([
@@ -716,6 +734,38 @@ class SelfAuditService
 
         if ($defect->selfAudit && ! $defect->selfAudit->isRoomAudit() && ! empty($defect->selfAudit->ac_reg)) {
             app(AcscInspectionService::class)->recalculateAircraftFromIct($defect->selfAudit->ac_reg);
+        }
+
+        return true;
+    }
+
+    /**
+     * Attach or update Open and Closed evidence photos/remarks without changing current status.
+     */
+    public function updateDefectEvidence(
+        int $defectId,
+        ?string $openPhotoPath = null,
+        ?string $closedPhotoPath = null,
+        ?string $closingRemarks = null
+    ): bool {
+        $defect = SelfAuditDefect::find($defectId);
+        if (! $defect) {
+            return false;
+        }
+
+        $payload = [];
+        if ($openPhotoPath !== null) {
+            $payload['photo_path'] = $openPhotoPath;
+        }
+        if ($closedPhotoPath !== null) {
+            $payload['closed_photo_path'] = $closedPhotoPath;
+        }
+        if ($closingRemarks !== null) {
+            $payload['closing_remarks'] = trim($closingRemarks) !== '' ? trim($closingRemarks) : null;
+        }
+
+        if ($payload !== []) {
+            $defect->update($payload);
         }
 
         return true;

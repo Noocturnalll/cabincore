@@ -144,6 +144,20 @@ class SelfAudit extends Component
 
     public ?string $previewPhotoTitle = null;
 
+    // Close / Evidence Upload Modal
+    public bool $showEvidenceModal = false;
+
+    #[Locked]
+    public ?int $evidenceDefectId = null;
+
+    public bool $evidenceMarkClosed = true;
+
+    public $openEvidencePhoto = null;
+
+    public $closedEvidencePhoto = null;
+
+    public string $evidenceClosingRemarks = '';
+
     // ── Form Input State ──
     public string $f_audit_type = SelfAuditModel::TYPE_AIRCRAFT;
 
@@ -915,21 +929,110 @@ class SelfAudit extends Component
         $this->previewPhotoUrl = null;
     }
 
-    public function openDefectPhoto(int $defectId): void
+    public function openDefectPhoto(int $defectId, string $type = 'open'): void
     {
         $defect = SelfAuditDefect::find($defectId);
-        if (! $defect?->photo_path) {
+        if (! $defect) {
             return;
         }
 
-        $this->previewPhotoUrl = route('modules.inspection.self-audit.defect-photo', $defect->id, false);
-        $this->previewPhotoTitle = $defect->no_finding;
+        $isClosed = strtolower(trim($type)) === 'closed';
+        $hasPhoto = $isClosed ? filled($defect->closed_photo_path) : filled($defect->photo_path);
+        if (! $hasPhoto) {
+            return;
+        }
+
+        $this->previewPhotoUrl = route(
+            'modules.inspection.self-audit.defect-photo',
+            $isClosed ? ['defect' => $defect->id, 'type' => 'closed'] : $defect->id,
+            false
+        );
+        $this->previewPhotoTitle = $isClosed
+            ? $defect->no_finding.' — Closed Evidence'
+            : $defect->no_finding;
     }
 
     public function closePhotoPreview(): void
     {
         $this->previewPhotoUrl = null;
         $this->previewPhotoTitle = null;
+    }
+
+    public function openEvidenceModal(int $defectId, bool $markClosed = true): void
+    {
+        $defect = SelfAuditDefect::with('selfAudit:id,station,audit_type,room_name,ac_reg')->find($defectId);
+        if (! $defect) {
+            return;
+        }
+
+        $this->authorizeSelfAuditWrite($defect->selfAudit?->station);
+        $this->resetValidation();
+        $this->evidenceDefectId = $defect->id;
+        $this->evidenceMarkClosed = $markClosed;
+        $this->openEvidencePhoto = null;
+        $this->closedEvidencePhoto = null;
+        $this->evidenceClosingRemarks = (string) ($defect->closing_remarks ?? '');
+        $this->showEvidenceModal = true;
+    }
+
+    public function closeEvidenceModal(): void
+    {
+        $this->showEvidenceModal = false;
+        $this->evidenceDefectId = null;
+        $this->openEvidencePhoto = null;
+        $this->closedEvidencePhoto = null;
+        $this->evidenceClosingRemarks = '';
+        $this->resetValidation();
+    }
+
+    public function saveDefectEvidence(SelfAuditService $service): void
+    {
+        if (! $this->evidenceDefectId) {
+            return;
+        }
+
+        $defect = SelfAuditDefect::with('selfAudit:id,station')->findOrFail($this->evidenceDefectId);
+        $this->authorizeSelfAuditWrite($defect->selfAudit?->station);
+
+        $this->validate([
+            'openEvidencePhoto' => 'nullable|file|image|max:15360',
+            'closedEvidencePhoto' => 'nullable|file|image|max:15360',
+            'evidenceClosingRemarks' => 'nullable|string|max:2000',
+        ], [
+            'openEvidencePhoto.image' => 'Open evidence photo must be a valid image file.',
+            'openEvidencePhoto.max' => 'Open evidence photo may not exceed 15 MB.',
+            'closedEvidencePhoto.image' => 'Closed evidence photo must be a valid image file.',
+            'closedEvidencePhoto.max' => 'Closed evidence photo may not exceed 15 MB.',
+        ]);
+
+        $openPath = $this->openEvidencePhoto && is_object($this->openEvidencePhoto)
+            ? $this->openEvidencePhoto->store('self-audit-defects', 'public')
+            : null;
+        $closedPath = $this->closedEvidencePhoto && is_object($this->closedEvidencePhoto)
+            ? $this->closedEvidencePhoto->store('self-audit-defects', 'public')
+            : null;
+        $remarks = trim($this->evidenceClosingRemarks);
+
+        if ($this->evidenceMarkClosed && ! $defect->is_closed) {
+            $service->updateDefectStatus(
+                $defect->id,
+                'Closed',
+                auth()->user()?->name,
+                $closedPath,
+                $remarks,
+                $openPath
+            );
+            $msg = "Finding {$defect->no_finding} closed with evidence updated.";
+        } else {
+            $service->updateDefectEvidence($defect->id, $openPath, $closedPath, $remarks);
+            $msg = "Evidence for finding {$defect->no_finding} updated.";
+        }
+
+        $this->closeEvidenceModal();
+        session()->flash('message', $msg);
+        if ($this->showDetailModal) {
+            session()->flash('detail_message', $msg);
+        }
     }
 
     public function toggleDefectStatus(int $defectId, SelfAuditService $service): void
@@ -1249,6 +1352,10 @@ class SelfAudit extends Component
             ? SelfAuditModel::with(['items', 'defects.ictFinding'])->find($this->selectedAuditId)
             : null;
 
+        $evidenceDefect = ($this->showEvidenceModal && $this->evidenceDefectId)
+            ? SelfAuditDefect::with(['selfAudit:id,no_rec,audit_type,room_name,room_location,ac_reg,station'])->find($this->evidenceDefectId)
+            : null;
+
         if ($allowedStations !== null) {
             $stationOptions = array_values(array_filter(
                 $allowedStations,
@@ -1325,6 +1432,7 @@ class SelfAudit extends Component
             'stats' => $stats,
             'formSummary' => $formSummary,
             'selectedAudit' => $selectedAudit,
+            'evidenceDefect' => $evidenceDefect,
             'stationOptions' => $stationOptions,
             'isStationLocked' => $this->isStationLockedForCurrentUser(),
             'lockedDivision' => $lockedDivision,

@@ -2,15 +2,18 @@
 
 namespace App\Livewire\Modules\SpecialistProject;
 
+use App\Exports\SpecialistProjectExport;
 use App\Models\Aircraft;
 use App\Models\Asset;
 use App\Models\CbmStation;
 use App\Models\SpecialistProject;
 use App\Models\WorkshopCatalogItem;
 use App\Models\WorkshopRack;
+use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Maatwebsite\Excel\Facades\Excel;
 
 class Index extends Component
 {
@@ -37,9 +40,17 @@ class Index extends Component
 
     public bool $showDispatchModal = false;
 
+    public bool $showEditModal = false;
+
     public ?int $selectedProjectId = null;
 
     public ?int $selected_catalog_id = null;
+
+    public string $m_code = '';
+
+    public string $m_category = SpecialistProject::CAT_INCOMING;
+
+    public string $m_condition = SpecialistProject::COND_UNSERVICEABLE;
 
     // Form fields - Incoming Repair
     public string $m_title = '';
@@ -190,7 +201,7 @@ class Index extends Component
             'm_damage_description' => 'required|string|max:1000',
         ]);
 
-        $code = 'SP-INC-'.now()->format('Y').'-'.str_pad((string) (SpecialistProject::count() + 1), 3, '0', STR_PAD_LEFT);
+        $code = $this->generateUniqueCode('SP-INC');
 
         SpecialistProject::create([
             'code' => $code,
@@ -275,7 +286,7 @@ class Index extends Component
             'm_description' => 'required|string|max:1000',
         ]);
 
-        $code = 'SP-ROB-'.now()->format('Y').'-'.str_pad((string) (SpecialistProject::count() + 1), 3, '0', STR_PAD_LEFT);
+        $code = $this->generateUniqueCode('SP-ROB');
         $donor = strtoupper(trim($this->m_donor_reg));
         $recipient = strtoupper(trim($this->m_recipient_reg));
 
@@ -481,21 +492,191 @@ class Index extends Component
     }
 
     // ──────────────────────────────────────────────
+    // 5. FULL EDIT & DELETE CRUD
+    // ──────────────────────────────────────────────
+
+    public function openEditModal(int $id): void
+    {
+        $this->resetValidation();
+        $item = SpecialistProject::findOrFail($id);
+
+        $this->selectedProjectId = $item->id;
+        $this->m_code = (string) ($item->code ?? '');
+        $this->m_wo_number = (string) ($item->wo_number ?? '');
+        $this->m_title = (string) ($item->title ?? '');
+        $this->m_part_name = (string) ($item->part_name ?? '');
+        $this->m_part_number = (string) ($item->part_number ?? '');
+        $this->m_serial_number = (string) ($item->serial_number ?? '');
+        $this->m_quantity = (int) ($item->quantity ?: 1);
+        $this->m_donor_reg = (string) ($item->donor_reg ?: ($item->reg ?? ''));
+        $this->m_recipient_reg = (string) ($item->recipient_reg ?? '');
+        $this->m_type = (string) ($item->type ?: 'Cabin Component Repair');
+        $this->m_category = (string) ($item->category ?: SpecialistProject::CAT_INCOMING);
+        $this->m_station = (string) ($item->station ?? '');
+        $this->m_rack_location = (string) ($item->rack_location ?? '');
+        $this->m_start_date = $item->start_date?->toDateString() ?? now()->toDateString();
+        $this->m_target_date = $item->target_date?->toDateString() ?? now()->toDateString();
+        $this->m_progress = (int) ($item->progress ?? 0);
+        $this->m_lead = (string) ($item->lead ?? '');
+        $this->m_status = (string) ($item->status ?: SpecialistProject::STATUS_QUEUED);
+        $this->m_condition = (string) ($item->condition ?: SpecialistProject::COND_UNSERVICEABLE);
+        $this->m_priority = (string) ($item->priority ?: SpecialistProject::PRIORITY_NORMAL);
+        $this->m_description = (string) ($item->description ?? '');
+        $this->m_damage_description = (string) ($item->damage_description ?? '');
+        $this->m_repair_action = (string) ($item->repair_action ?? '');
+
+        $this->showEditModal = true;
+    }
+
+    public function closeEditModal(): void
+    {
+        $this->showEditModal = false;
+        $this->selectedProjectId = null;
+        $this->resetValidation();
+    }
+
+    public function saveEditItem(): void
+    {
+        $item = SpecialistProject::findOrFail($this->selectedProjectId);
+
+        $this->validate([
+            'm_title' => 'required|string|max:150',
+            'm_wo_number' => 'nullable|string|max:60',
+            'm_part_name' => 'required|string|max:120',
+            'm_part_number' => 'nullable|string|max:60',
+            'm_serial_number' => 'nullable|string|max:60',
+            'm_quantity' => 'required|integer|min:1|max:500',
+            'm_category' => 'required|in:INCOMING_REPAIR,WORKSHOP_REPAIR,ROBBING,READY_STOCK',
+            'm_donor_reg' => 'nullable|string|max:30',
+            'm_recipient_reg' => 'nullable|string|max:30',
+            'm_station' => 'required|string|max:60',
+            'm_rack_location' => 'nullable|string|max:120',
+            'm_priority' => 'required|in:NORMAL,URGENT,AOG',
+            'm_condition' => 'required|in:UNSERVICEABLE,IN_REPAIR,SERVICEABLE,INSTALLED',
+            'm_status' => 'required|string|max:40',
+            'm_progress' => 'required|integer|min:0|max:100',
+            'm_start_date' => 'nullable|date',
+            'm_target_date' => 'nullable|date',
+            'm_lead' => 'required|string|max:100',
+            'm_damage_description' => 'nullable|string|max:1000',
+            'm_repair_action' => 'nullable|string|max:1000',
+            'm_description' => 'nullable|string|max:2000',
+        ]);
+
+        $donor = trim($this->m_donor_reg) !== '' ? strtoupper(trim($this->m_donor_reg)) : null;
+        $recipient = trim($this->m_recipient_reg) !== '' ? strtoupper(trim($this->m_recipient_reg)) : null;
+        $isFinished = in_array($this->m_status, [SpecialistProject::STATUS_COMPLETED, SpecialistProject::STATUS_INSTALLED], true)
+            || $this->m_progress === 100;
+
+        $item->update([
+            'wo_number' => trim($this->m_wo_number) !== '' ? strtoupper(trim($this->m_wo_number)) : null,
+            'title' => trim($this->m_title),
+            'part_name' => trim($this->m_part_name),
+            'part_number' => trim($this->m_part_number) !== '' ? trim($this->m_part_number) : null,
+            'serial_number' => trim($this->m_serial_number) !== '' ? trim($this->m_serial_number) : null,
+            'quantity' => $this->m_quantity,
+            'reg' => $recipient ?: ($donor ?: $item->reg),
+            'donor_reg' => $donor,
+            'recipient_reg' => $recipient,
+            'category' => $this->m_category,
+            'station' => trim($this->m_station),
+            'rack_location' => trim($this->m_rack_location) !== '' ? trim($this->m_rack_location) : null,
+            'priority' => $this->m_priority,
+            'condition' => $this->m_condition,
+            'status' => $this->m_status,
+            'progress' => $this->m_progress,
+            'start_date' => $this->m_start_date ?: $item->start_date,
+            'target_date' => $this->m_target_date ?: $item->target_date,
+            'completed_at' => $isFinished ? ($item->completed_at ?? now()) : null,
+            'lead' => trim($this->m_lead),
+            'damage_description' => trim($this->m_damage_description) !== '' ? trim($this->m_damage_description) : null,
+            'repair_action' => trim($this->m_repair_action) !== '' ? trim($this->m_repair_action) : null,
+            'description' => trim($this->m_description) !== '' ? trim($this->m_description) : null,
+        ]);
+
+        $code = $item->code;
+        $this->closeEditModal();
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "Data {$code} berhasil diperbarui.",
+        ]);
+    }
+
+    public function deleteItem(int $id): void
+    {
+        $item = SpecialistProject::findOrFail($id);
+        $code = $item->code ?: ('#'.$item->id);
+        $item->delete();
+
+        if ($this->selectedProjectId === $id) {
+            $this->closeEditModal();
+        }
+
+        $this->resetPage();
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "Data {$code} berhasil dihapus.",
+        ]);
+    }
+
+    private function generateUniqueCode(string $prefix): string
+    {
+        $year = now()->format('Y');
+        $seq = ((int) SpecialistProject::max('id')) + 1;
+
+        do {
+            $candidate = $prefix.'-'.$year.'-'.str_pad((string) $seq, 3, '0', STR_PAD_LEFT);
+            $seq++;
+        } while (SpecialistProject::where('code', $candidate)->exists());
+
+        return $candidate;
+    }
+
+    // ──────────────────────────────────────────────
+    // EXPORT EXCEL (UNIFIED 20-COLUMN SCHEMA)
+    // ──────────────────────────────────────────────
+
+    public function exportExcel()
+    {
+        $filename = 'Specialist-Project-'.$this->activeTab.'-'.now()->format('Y-m-d').'.xlsx';
+
+        return Excel::download(
+            new SpecialistProjectExport(
+                'current',
+                $this->activeTab,
+                $this->search,
+                $this->stationFilter,
+                $this->priorityFilter
+            ),
+            $filename
+        );
+    }
+
+    public function exportAllTabs()
+    {
+        $filename = 'Specialist-Project-All-Tabs-'.now()->format('Y-m-d').'.xlsx';
+
+        return Excel::download(
+            new SpecialistProjectExport(
+                'all',
+                $this->activeTab,
+                $this->search,
+                $this->stationFilter,
+                $this->priorityFilter
+            ),
+            $filename
+        );
+    }
+
+    // ──────────────────────────────────────────────
     // RENDER
     // ──────────────────────────────────────────────
 
-    public function render()
+    private function baseQuery(string $category): Builder
     {
-        $cat = match ($this->activeTab) {
-            'incoming' => SpecialistProject::CAT_INCOMING,
-            'robbing' => SpecialistProject::CAT_ROBBING,
-            'ready' => SpecialistProject::CAT_READY,
-            default => SpecialistProject::CAT_REPAIR,
-        };
-
-        $query = SpecialistProject::query()
-            ->where('category', $cat)
-            ->when($this->search !== '', fn ($q) => $q->where(function ($sq) {
+        return SpecialistProject::query()
+            ->where('category', $category)
+            ->when($this->search !== '', fn (Builder $q) => $q->where(function (Builder $sq): void {
                 $sq->where('title', 'like', '%'.$this->search.'%')
                     ->orWhere('code', 'like', '%'.$this->search.'%')
                     ->orWhere('wo_number', 'like', '%'.$this->search.'%')
@@ -509,11 +690,21 @@ class Index extends Component
                     ->orWhere('damage_description', 'like', '%'.$this->search.'%')
                     ->orWhere('repair_action', 'like', '%'.$this->search.'%');
             }))
-            ->when($this->stationFilter !== '', fn ($q) => $q->where('station', 'like', '%'.$this->stationFilter.'%'))
-            ->when($this->priorityFilter !== '', fn ($q) => $q->where('priority', $this->priorityFilter))
+            ->when($this->stationFilter !== '', fn (Builder $q) => $q->where('station', 'like', '%'.$this->stationFilter.'%'))
+            ->when($this->priorityFilter !== '', fn (Builder $q) => $q->where('priority', $this->priorityFilter))
             ->orderByDesc('id');
+    }
 
-        $items = $query->scrollPaginate(25);
+    public function render()
+    {
+        $cat = match ($this->activeTab) {
+            'incoming' => SpecialistProject::CAT_INCOMING,
+            'robbing' => SpecialistProject::CAT_ROBBING,
+            'ready' => SpecialistProject::CAT_READY,
+            default => SpecialistProject::CAT_REPAIR,
+        };
+
+        $items = $this->baseQuery($cat)->scrollPaginate(25);
 
         // Stats across all 4 operational states
         $stats = [
@@ -530,6 +721,7 @@ class Index extends Component
         return view('livewire.modules.specialist-project.index', [
             'items' => $items,
             'stats' => $stats,
+            'tableHeadings' => SpecialistProjectExport::HEADINGS,
             'aircraftList' => Aircraft::orderBy('registration')->pluck('registration'),
             'catalogItems' => $catalogItems,
             'workshopRacks' => $workshopRacks,

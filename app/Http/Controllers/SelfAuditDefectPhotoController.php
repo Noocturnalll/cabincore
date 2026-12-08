@@ -13,7 +13,7 @@ class SelfAuditDefectPhotoController extends Controller
     /**
      * Stream a stored Self Audit defect photo to authorized users within their station scope.
      */
-    public function __invoke(Request $request, SelfAuditDefect $defect): StreamedResponse
+    public function __invoke(Request $request, SelfAuditDefect $defect, string $type = 'open'): StreamedResponse
     {
         $defect->loadMissing('selfAudit:id,station');
 
@@ -23,7 +23,9 @@ class SelfAuditDefectPhotoController extends Controller
             abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403);
         }
 
-        $path = trim((string) ($defect->photo_path ?? ''));
+        $path = $type === 'closed'
+            ? trim((string) ($defect->closed_photo_path ?? ''))
+            : trim((string) ($defect->photo_path ?? ''));
         abort_unless($path !== '', 404);
 
         $headers = [

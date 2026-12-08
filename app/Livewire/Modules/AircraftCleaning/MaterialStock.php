@@ -45,7 +45,7 @@ class MaterialStock extends Component
 
     public string $updateMode = 'closing'; // 'stock_in' | 'closing'
 
-    /** @var array<int|string, array{qty: string, add_qty?: string, note: string}> */
+    /** @var array<int|string, array{qty: string, add_qty?: string, is_nil?: bool, note: string}> */
     public array $stockEdits = [];
 
     /** @var array<string, string> */
@@ -64,6 +64,8 @@ class MaterialStock extends Component
     public string $rowEditUnit = 'EA';
 
     public string $rowEditQty = '0';
+
+    public bool $rowEditIsNil = false;
 
     public string $rowEditNote = '';
 
@@ -233,6 +235,37 @@ class MaterialStock extends Component
         }
     }
 
+    /**
+     * @param  mixed  $value
+     */
+    public function updatedStockEdits($value, ?string $key = null): void
+    {
+        if ($key === null || ! str_contains($key, '.')) {
+            return;
+        }
+
+        [$rowId, $field] = explode('.', $key, 2);
+        if (! isset($this->stockEdits[$rowId])) {
+            return;
+        }
+
+        if ($field === 'is_nil') {
+            $isNil = (bool) $value;
+            $this->stockEdits[$rowId]['is_nil'] = $isNil;
+            if ($isNil) {
+                $this->stockEdits[$rowId]['qty'] = '0';
+            } elseif (trim((string) ($this->stockEdits[$rowId]['qty'] ?? '')) === '0') {
+                $this->stockEdits[$rowId]['qty'] = '';
+            }
+
+            return;
+        }
+
+        if ($field === 'qty') {
+            $this->stockEdits[$rowId]['is_nil'] = AiecMaterial::parseDecimal($value) <= 0.0;
+        }
+    }
+
     public function saveDailyUpdate(AiecStockService $service): void
     {
         $this->assertStationAllowed($this->station);
@@ -246,7 +279,7 @@ class MaterialStock extends Component
                 ? "Penambahan Stock In berhasil disimpan untuk {$updated} item di STA {$this->station} tanggal {$dateStr}."
                 : "Tidak ada penambahan Stock In yang dicatat di STA {$this->station}.";
         } else {
-            $updated = $service->recordDailyClosing($this->station, $dateStr, $this->stockEdits, auth()->id());
+            $updated = $service->recordDailyClosing($this->station, $dateStr, $this->normalizedClosingRows(), auth()->id());
             $this->loadStockEdits();
 
             $msg = $updated > 0
@@ -362,14 +395,30 @@ class MaterialStock extends Component
         $this->rowEditQty = AiecMaterial::formatQty((float) $stock->qty) === 'NIL'
             ? '0'
             : AiecMaterial::formatQty((float) $stock->qty);
+        $this->rowEditIsNil = (float) $stock->qty <= 0.0;
         $this->rowEditNote = (string) ($stock->note ?? '');
         $this->isRowModalOpen = true;
+    }
+
+    public function updatedRowEditIsNil(bool $value): void
+    {
+        if ($value) {
+            $this->rowEditQty = '0';
+        } elseif (trim($this->rowEditQty) === '0') {
+            $this->rowEditQty = '';
+        }
+    }
+
+    public function updatedRowEditQty(string $value): void
+    {
+        $this->rowEditIsNil = AiecMaterial::parseDecimal($value) <= 0.0;
     }
 
     public function closeRowModal(): void
     {
         $this->isRowModalOpen = false;
         $this->editStockId = null;
+        $this->rowEditIsNil = false;
         $this->resetValidation();
     }
 
@@ -381,14 +430,14 @@ class MaterialStock extends Component
         }
 
         $this->validate([
-            'rowEditQty' => ['required', 'string', 'max:30'],
+            'rowEditQty' => $this->rowEditIsNil ? ['nullable', 'string', 'max:30'] : ['required', 'string', 'max:30'],
             'rowEditNote' => ['nullable', 'string', 'max:255'],
         ]);
 
         $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
         $service->recordDailyClosing($this->station, $dateStr, [
             $this->editStockId => [
-                'qty' => $this->rowEditQty,
+                'qty' => $this->rowEditIsNil ? '0' : $this->rowEditQty,
                 'note' => $this->rowEditNote,
             ],
         ], auth()->id());
@@ -408,7 +457,7 @@ class MaterialStock extends Component
             if ($this->updateMode === 'stock_in') {
                 $service->recordDailyStockIn($this->station, $dateStr, $this->stockEdits, auth()->id());
             } else {
-                $service->recordDailyClosing($this->station, $dateStr, $this->stockEdits, auth()->id());
+                $service->recordDailyClosing($this->station, $dateStr, $this->normalizedClosingRows(), auth()->id());
             }
             $this->loadStockEdits();
         }
@@ -1065,11 +1114,31 @@ class MaterialStock extends Component
             $edits[$stock->id] = [
                 'qty' => $qtyText,
                 'add_qty' => '',
+                'is_nil' => $qty <= 0.0,
                 'note' => (string) ($log?->note ?? $stock->note ?? ''),
             ];
         }
 
         $this->stockEdits = $edits;
+    }
+
+    /**
+     * Normalize `stockEdits` before saving closing stocks so any item ticked as NIL forces qty = 0.
+     *
+     * @return array<int|string, array{qty: mixed, note: mixed}>
+     */
+    private function normalizedClosingRows(): array
+    {
+        $rows = [];
+        foreach ($this->stockEdits as $id => $row) {
+            $isNil = ! empty($row['is_nil']);
+            $rows[$id] = [
+                'qty' => $isNil ? '0' : ($row['qty'] ?? '0'),
+                'note' => $row['note'] ?? null,
+            ];
+        }
+
+        return $rows;
     }
 
     /**

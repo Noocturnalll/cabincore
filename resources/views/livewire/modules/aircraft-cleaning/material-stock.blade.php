@@ -386,7 +386,7 @@
                 </select>
             </div>
             <div class="mod-subtitle" style="font-size:.76rem;">
-                {{ $updateMode === 'stock_in' ? 'Isi jumlah barang masuk pada kolom Tambah Qty lalu klik Simpan Penambahan.' : 'Sesuaikan angka Closing Stok lalu klik Simpan Update & Usage. Ketik 0 jika stok NIL.' }}
+                {{ $updateMode === 'stock_in' ? 'Isi jumlah barang masuk pada kolom Tambah Qty lalu klik Simpan Penambahan.' : 'Sesuaikan Closing Stok atau centang NIL jika habis. Hapus centang untuk mengubah stok kembali.' }}
             </div>
         </div>
 
@@ -431,19 +431,28 @@
                         <table class="mod-table" style="font-size:.82rem;">
                             <thead>
                                 <tr>
-                                    <th style="width:32%;">MATERIAL ITEM &amp; PART NUMBER</th>
-                                    <th style="width:7%;">UNIT</th>
-                                    <th style="width:9%;text-align:right;">OPENING</th>
-                                    <th style="width:9%;text-align:right;">STOCK IN</th>
                                     @if($updateMode === 'stock_in')
-                                        <th style="width:11%;text-align:right;">TAMBAH QTY</th>
-                                        <th style="width:9%;text-align:right;">EST. TOTAL</th>
+                                        <th style="width:29%;">MATERIAL ITEM &amp; PART NUMBER</th>
+                                        <th style="width:7%;">UNIT</th>
+                                        <th style="width:8%;text-align:right;">OPENING</th>
+                                        <th style="width:8%;text-align:right;">STOCK IN</th>
+                                        <th style="width:10%;text-align:right;">TAMBAH QTY</th>
+                                        <th style="width:8%;text-align:right;">EST. TOTAL</th>
+                                        <th style="width:9%;text-align:center;">STATUS</th>
+                                        <th style="width:12%;">NOTES</th>
+                                        <th style="width:9%;text-align:right;">ACTION</th>
                                     @else
-                                        <th style="width:11%;text-align:right;">CLOSING</th>
-                                        <th style="width:9%;text-align:right;">USAGE</th>
+                                        <th style="width:27%;">MATERIAL ITEM &amp; PART NUMBER</th>
+                                        <th style="width:6%;">UNIT</th>
+                                        <th style="width:7%;text-align:right;">OPENING</th>
+                                        <th style="width:7%;text-align:right;">STOCK IN</th>
+                                        <th style="width:10%;text-align:right;">CLOSING</th>
+                                        <th style="width:6%;text-align:center;">NIL</th>
+                                        <th style="width:7%;text-align:right;">USAGE</th>
+                                        <th style="width:9%;text-align:center;">STATUS</th>
+                                        <th style="width:12%;">NOTES</th>
+                                        <th style="width:9%;text-align:right;">ACTION</th>
                                     @endif
-                                    <th style="width:13%;">NOTES</th>
-                                    <th style="width:10%;text-align:right;">ACTION</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -457,13 +466,16 @@
                                         $closingVal = $dailyLog && $dailyLog->closing_qty !== null ? (float) $dailyLog->closing_qty : $availableVal;
                                         $usageVal = $dailyLog ? (float) $dailyLog->usage_qty : max(0.0, round($availableVal - $closingVal, 2));
                                         $editQtyStr = (string) ($stockEdits[$stock->id]['qty'] ?? ($closingVal <= 0.0 ? '0' : \App\Models\AiecMaterial::formatQty($closingVal)));
+                                        $isNilRow = (bool) ($stockEdits[$stock->id]['is_nil'] ?? ($closingVal <= 0.0));
                                         $minVal = (float) ($mat?->min_stock ?? 0);
-                                        $isLow = $minVal > 0 && (float) $stock->qty < $minVal;
+                                        $isLow = $minVal > 0 && (float) $stock->qty > 0 && (float) $stock->qty < $minVal;
                                     @endphp
                                     <tr wire:key="stock-row-{{ $stock->id }}-{{ $updateMode }}"
                                         x-data="{
                                             avail: {{ $availableVal }},
+                                            minStock: {{ $minVal }},
                                             closingInput: @js($editQtyStr),
+                                            isNil: @js($isNilRow),
                                             addInput: '',
                                             parseDec(v) {
                                                 const n = parseFloat(String(v || '').replace(',', '.').replace(/[^0-9.\-]/g, ''));
@@ -473,6 +485,30 @@
                                                 if (!n || n <= 0) return '0';
                                                 const r = Math.round(n * 100) / 100;
                                                 return Number.isInteger(r) ? String(r) : String(r).replace('.', ',');
+                                            },
+                                            effectiveQty() {
+                                                return this.isNil ? 0 : this.parseDec(this.closingInput);
+                                            },
+                                            toggleNil(checked) {
+                                                this.isNil = checked;
+                                                if (checked) {
+                                                    this.closingInput = '0';
+                                                    $wire.set('stockEdits.{{ $stock->id }}.is_nil', true, false);
+                                                    $wire.set('stockEdits.{{ $stock->id }}.qty', '0', false);
+                                                } else {
+                                                    if (String(this.closingInput).trim() === '0') {
+                                                        this.closingInput = '';
+                                                    }
+                                                    $wire.set('stockEdits.{{ $stock->id }}.is_nil', false, false);
+                                                    $wire.set('stockEdits.{{ $stock->id }}.qty', this.closingInput, false);
+                                                    this.$nextTick(() => this.$refs.closingQty?.focus());
+                                                }
+                                            },
+                                            onClosingTyped(val) {
+                                                this.closingInput = val;
+                                                const num = this.parseDec(val);
+                                                this.isNil = (num <= 0);
+                                                $wire.set('stockEdits.{{ $stock->id }}.is_nil', this.isNil, false);
                                             }
                                         }">
                                         <td>
@@ -508,26 +544,65 @@
                                             <td style="text-align:right;font-weight:800;color:#10b981;font-variant-numeric:tabular-nums;">
                                                 <span x-text="fmt(avail + parseDec(addInput))">{{ \App\Models\AiecMaterial::formatQty($availableVal, true) === 'NIL' ? '0' : \App\Models\AiecMaterial::formatQty($availableVal, true) }}</span>
                                             </td>
+                                            <td style="text-align:center;white-space:nowrap;">
+                                                <template x-if="(avail + parseDec(addInput)) <= 0">
+                                                    <span class="mod-badge-open" style="font-size:.68rem;">NIL / HABIS</span>
+                                                </template>
+                                                <template x-if="(avail + parseDec(addInput)) > 0 && minStock > 0 && (avail + parseDec(addInput)) < minStock">
+                                                    <span class="mod-badge-progress" style="font-size:.68rem;">LOW</span>
+                                                </template>
+                                                <template x-if="(avail + parseDec(addInput)) > 0 && (minStock <= 0 || (avail + parseDec(addInput)) >= minStock)">
+                                                    <span class="mod-badge-closed" style="font-size:.68rem;">READY</span>
+                                                </template>
+                                            </td>
                                         @else
                                             <td style="text-align:right;">
                                                 <input
+                                                    x-ref="closingQty"
                                                     type="text"
                                                     inputmode="decimal"
                                                     wire:model="stockEdits.{{ $stock->id }}.qty"
-                                                    x-on:input="closingInput = $event.target.value"
+                                                    x-on:input="onClosingTyped($event.target.value)"
+                                                    :value="closingInput"
+                                                    :readonly="isNil"
+                                                    :style="isNil ? 'opacity:.55;cursor:not-allowed;background:rgba(239,68,68,0.08);' : ''"
+                                                    placeholder="0"
                                                     class="cbm-input aiec-qty-input"
                                                     aria-label="Closing Qty {{ $mat?->name }}"
                                                 >
                                             </td>
+                                            <td style="text-align:center;">
+                                                <label style="display:inline-flex;align-items:center;justify-content:center;gap:.25rem;cursor:pointer;" title="Centang jika stok kosong / NIL">
+                                                    <input
+                                                        type="checkbox"
+                                                        wire:model="stockEdits.{{ $stock->id }}.is_nil"
+                                                        x-on:change="toggleNil($event.target.checked)"
+                                                        :checked="isNil"
+                                                        style="width:1rem;height:1rem;accent-color:#ef4444;cursor:pointer;"
+                                                        aria-label="Tandai NIL {{ $mat?->name }}"
+                                                    >
+                                                </label>
+                                            </td>
                                             <td style="text-align:right;font-weight:800;font-variant-numeric:tabular-nums;">
-                                                <template x-if="parseDec(closingInput) > avail">
+                                                <template x-if="effectiveQty() > avail">
                                                     <span style="color:#f59e0b;font-size:.72rem;" title="Closing melebihi saldo tersedia, dihitung sebagai penyesuaian stok">+Adjust</span>
                                                 </template>
-                                                <template x-if="parseDec(closingInput) <= avail">
-                                                    <span :style="(avail - parseDec(closingInput)) > 0 ? 'color:#f59e0b;' : 'color:var(--cbm-text-muted);'"
-                                                          x-text="fmt(avail - parseDec(closingInput))">
+                                                <template x-if="effectiveQty() <= avail">
+                                                    <span :style="(avail - effectiveQty()) > 0 ? 'color:#f59e0b;' : 'color:var(--cbm-text-muted);'"
+                                                          x-text="fmt(avail - effectiveQty())">
                                                         {{ $usageVal > 0 ? \App\Models\AiecMaterial::formatQty($usageVal, true) : '0' }}
                                                     </span>
+                                                </template>
+                                            </td>
+                                            <td style="text-align:center;white-space:nowrap;">
+                                                <template x-if="isNil || effectiveQty() <= 0">
+                                                    <span class="mod-badge-open" style="font-size:.68rem;">NIL / HABIS</span>
+                                                </template>
+                                                <template x-if="!isNil && effectiveQty() > 0 && minStock > 0 && effectiveQty() < minStock">
+                                                    <span class="mod-badge-progress" style="font-size:.68rem;">LOW</span>
+                                                </template>
+                                                <template x-if="!isNil && effectiveQty() > 0 && (minStock <= 0 || effectiveQty() >= minStock)">
+                                                    <span class="mod-badge-closed" style="font-size:.68rem;">READY</span>
                                                 </template>
                                             </td>
                                         @endif
@@ -559,12 +634,44 @@
                                 $openingVal = $dailyLog ? (float) $dailyLog->opening_qty : (float) $stock->qty;
                                 $stockInVal = $dailyLog ? (float) $dailyLog->stock_in_qty : 0.0;
                                 $availableVal = round($openingVal + $stockInVal, 2);
+                                $closingVal = $dailyLog && $dailyLog->closing_qty !== null ? (float) $dailyLog->closing_qty : $availableVal;
                                 $qtyVal = (float) $stock->qty;
                                 $minVal = (float) ($mat?->min_stock ?? 0);
-                                $isLow = $minVal > 0 && $qtyVal < $minVal;
+                                $isLow = $minVal > 0 && $qtyVal > 0 && $qtyVal < $minVal;
                                 $qtyDisplay = \App\Models\AiecMaterial::formatQty($qtyVal, true);
+                                $isNilCard = (bool) ($stockEdits[$stock->id]['is_nil'] ?? ($closingVal <= 0.0));
+                                $mCardQtyStr = (string) ($stockEdits[$stock->id]['qty'] ?? ($closingVal <= 0.0 ? '0' : \App\Models\AiecMaterial::formatQty($closingVal)));
                             @endphp
-                            <div class="aiec-mcard" wire:key="stock-mcard-{{ $stock->id }}-{{ $updateMode }}">
+                            <div class="aiec-mcard"
+                                 wire:key="stock-mcard-{{ $stock->id }}-{{ $updateMode }}"
+                                 x-data="{
+                                     isNil: @js($isNilCard),
+                                     closingInput: @js($mCardQtyStr),
+                                     parseDec(v) {
+                                         const n = parseFloat(String(v || '').replace(',', '.').replace(/[^0-9.\-]/g, ''));
+                                         return isNaN(n) || n < 0 ? 0 : Math.round(n * 100) / 100;
+                                     },
+                                     toggleNil(checked) {
+                                         this.isNil = checked;
+                                         if (checked) {
+                                             this.closingInput = '0';
+                                             $wire.set('stockEdits.{{ $stock->id }}.is_nil', true, false);
+                                             $wire.set('stockEdits.{{ $stock->id }}.qty', '0', false);
+                                         } else {
+                                             if (String(this.closingInput).trim() === '0') {
+                                                 this.closingInput = '';
+                                             }
+                                             $wire.set('stockEdits.{{ $stock->id }}.is_nil', false, false);
+                                             $wire.set('stockEdits.{{ $stock->id }}.qty', this.closingInput, false);
+                                             this.$nextTick(() => this.$refs.mClosingQty?.focus());
+                                         }
+                                     },
+                                     onTyped(val) {
+                                         this.closingInput = val;
+                                         this.isNil = this.parseDec(val) <= 0;
+                                         $wire.set('stockEdits.{{ $stock->id }}.is_nil', this.isNil, false);
+                                     }
+                                 }">
                                 <div class="aiec-mcard-head">
                                     <div style="min-width:0;">
                                         <div style="font-weight:700;font-size:.84rem;word-break:break-word;">{{ $mat?->name ?? '-' }}</div>
@@ -582,10 +689,22 @@
                                             <span class="mod-badge-open" style="font-size:.66rem;margin-top:.15rem;">Min {{ \App\Models\AiecMaterial::formatQty($minVal) }} {{ $mat?->unit }}</span>
                                         @endif
                                     </div>
-                                    <span class="{{ $qtyVal > 0 ? 'mod-badge-closed' : 'mod-subtitle' }}" style="font-weight:700;font-size:.74rem;white-space:nowrap;">
-                                        {{ $qtyVal > 0 ? $qtyDisplay.' '.$mat?->unit : 'NIL' }}
+                                    <span :class="(isNil || parseDec(closingInput) <= 0) ? 'mod-badge-open' : 'mod-badge-closed'" style="font-weight:700;font-size:.72rem;white-space:nowrap;" x-text="(isNil || parseDec(closingInput) <= 0) ? 'NIL / HABIS' : 'READY'">
+                                        {{ ($isNilCard || $qtyVal <= 0) ? 'NIL / HABIS' : $qtyDisplay.' '.$mat?->unit }}
                                     </span>
                                 </div>
+                                @if($updateMode === 'closing')
+                                <label style="display:inline-flex;align-items:center;gap:.4rem;font-size:.76rem;font-weight:700;margin-bottom:.5rem;cursor:pointer;color:{{ $isNilCard ? '#ef4444' : 'var(--cbm-text-muted)' }};">
+                                    <input
+                                        type="checkbox"
+                                        wire:model="stockEdits.{{ $stock->id }}.is_nil"
+                                        x-on:change="toggleNil($event.target.checked)"
+                                        :checked="isNil"
+                                        style="width:1rem;height:1rem;accent-color:#ef4444;"
+                                    >
+                                    <span>Tandai Stok NIL / Habis</span>
+                                </label>
+                                @endif
                                 <div class="aiec-mcard-grid" style="margin-bottom:.55rem;">
                                     <div>
                                         @if($updateMode === 'stock_in')
@@ -593,7 +712,18 @@
                                             <input type="text" inputmode="decimal" wire:model="stockEdits.{{ $stock->id }}.add_qty" placeholder="0" class="cbm-input aiec-mcard-input" style="font-weight:700;">
                                         @else
                                             <label class="mod-subtitle" style="display:block;font-size:.7rem;margin-bottom:.15rem;">Closing {{ $mat?->unit }}</label>
-                                            <input type="text" inputmode="decimal" wire:model="stockEdits.{{ $stock->id }}.qty" class="cbm-input aiec-mcard-input" style="font-weight:700;">
+                                            <input
+                                                x-ref="mClosingQty"
+                                                type="text"
+                                                inputmode="decimal"
+                                                wire:model="stockEdits.{{ $stock->id }}.qty"
+                                                x-on:input="onTyped($event.target.value)"
+                                                :value="closingInput"
+                                                :readonly="isNil"
+                                                :style="isNil ? 'opacity:.55;cursor:not-allowed;background:rgba(239,68,68,0.08);' : ''"
+                                                placeholder="0"
+                                                class="cbm-input aiec-mcard-input"
+                                                style="font-weight:700;">
                                         @endif
                                     </div>
                                     <div>
@@ -861,8 +991,12 @@
                 @endif
             </div>
             <div>
+                <label style="display:inline-flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:700;cursor:pointer;margin-bottom:.45rem;color:{{ $rowEditIsNil ? '#ef4444' : 'var(--cbm-text)' }};">
+                    <input type="checkbox" wire:model.live="rowEditIsNil" style="width:1rem;height:1rem;accent-color:#ef4444;">
+                    <span>Tandai Stok NIL / Habis</span>
+                </label>
                 <label class="mod-subtitle" style="display:block;font-size:.74rem;font-weight:700;margin-bottom:.25rem;">Qty &bull; {{ $rowEditUnit }}</label>
-                <input type="text" inputmode="decimal" wire:model="rowEditQty" class="cbm-input" style="width:100%;font-weight:700;" required>
+                <input type="text" inputmode="decimal" wire:model.live="rowEditQty" @disabled($rowEditIsNil) class="cbm-input" style="width:100%;font-weight:700;{{ $rowEditIsNil ? 'opacity:.55;' : '' }}" @required(! $rowEditIsNil)>
                 @error('rowEditQty') <div style="color:#ef4444;font-size:.72rem;margin-top:.15rem;">{{ $message }}</div> @enderror
             </div>
             <div>

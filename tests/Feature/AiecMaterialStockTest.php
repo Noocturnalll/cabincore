@@ -372,4 +372,58 @@ class AiecMaterialStockTest extends TestCase
 
         @unlink($tmpPath);
     }
+
+    public function test_nil_checkbox_marks_stock_nil_and_unchecking_restores_qty_editing(): void
+    {
+        $leader = $this->user(RoleHelper::LEADER_AIEC, ['station' => 'MDC', 'name' => 'Leader AIEC']);
+        $date = '2026-12-08';
+
+        app(AiecStockService::class)->ensureStationInitialized('MDC', $leader->id);
+
+        $ardrox = AiecMaterial::where('part_number', 'ARDROX-6025')->firstOrFail();
+        $ardroxStock = AiecStationStock::where('station', 'MDC')->where('aiec_material_id', $ardrox->id)->firstOrFail();
+        $ardroxStock->update(['qty' => 8.0]);
+
+        $component = Livewire::actingAs($leader)
+            ->test(MaterialStock::class, ['station' => 'MDC'])
+            ->set('logDate', $date)
+            ->assertSet("stockEdits.{$ardroxStock->id}.is_nil", false)
+            ->assertSet("stockEdits.{$ardroxStock->id}.qty", '8')
+            ->assertSee('NIL / HABIS');
+
+        // Tick NIL checkbox -> qty resets to 0, saving turns stock to 0 (NIL) & calculates usage = 8
+        $component
+            ->set("stockEdits.{$ardroxStock->id}.is_nil", true)
+            ->assertSet("stockEdits.{$ardroxStock->id}.qty", '0')
+            ->call('saveDailyUpdate');
+
+        $this->assertEquals(0.0, (float) $ardroxStock->fresh()->qty);
+        $log = AiecDailyStockLog::where('station', 'MDC')
+            ->where('aiec_material_id', $ardrox->id)
+            ->whereDate('log_date', $date)
+            ->firstOrFail();
+        $this->assertEquals(0.0, (float) $log->closing_qty);
+        $this->assertEquals(8.0, (float) $log->usage_qty);
+        $component->assertSet("stockEdits.{$ardroxStock->id}.is_nil", true);
+
+        // Uncheck NIL and enter new stock qty -> status becomes ready & qty updates cleanly
+        $component
+            ->set("stockEdits.{$ardroxStock->id}.is_nil", false)
+            ->assertSet("stockEdits.{$ardroxStock->id}.qty", '')
+            ->set("stockEdits.{$ardroxStock->id}.qty", '7,5')
+            ->assertSet("stockEdits.{$ardroxStock->id}.is_nil", false)
+            ->call('saveDailyUpdate');
+
+        $this->assertEquals(7.5, (float) $ardroxStock->fresh()->qty);
+
+        // Quick row modal NIL toggle also marks stock back to 0 cleanly
+        $component
+            ->call('openRowModal', $ardroxStock->id)
+            ->assertSet('rowEditIsNil', false)
+            ->set('rowEditIsNil', true)
+            ->assertSet('rowEditQty', '0')
+            ->call('saveRowEdit');
+
+        $this->assertEquals(0.0, (float) $ardroxStock->fresh()->qty);
+    }
 }

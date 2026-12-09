@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\AircraftCleaning;
 
+use App\Exports\AiecStockAllStationCompareExport;
 use App\Exports\AiecStockMaterialExport;
 use App\Helpers\RoleHelper;
 use App\Models\AiecDailyStockLog;
@@ -121,6 +122,15 @@ class MaterialStock extends Component
 
     public string $masterCriteriaFilter = '';
 
+    // All-STA comparison filters
+    public string $comparePeriod = 'monthly';
+
+    public string $compareCriteriaFilter = '';
+
+    public string $compareMaterialId = '';
+
+    public string $compareSearch = '';
+
     public bool $isMasterModalOpen = false;
 
     #[Locked]
@@ -151,7 +161,11 @@ class MaterialStock extends Component
         $user = auth()->user();
         abort_unless($user && $user->canAny(['menu.cleaning', 'menu.inventory']), 403, 'Anda tidak memiliki akses ke modul AIEC Stock Material.');
 
-        if (! in_array($this->activeTab, ['stock', 'usage', 'master'], true)) {
+        $validTabs = $this->canCompareAllStations($this->allowedStations())
+            ? ['stock', 'usage', 'compare', 'master']
+            : ['stock', 'usage', 'master'];
+
+        if (! in_array($this->activeTab, $validTabs, true)) {
             $this->activeTab = 'stock';
         }
 
@@ -191,7 +205,11 @@ class MaterialStock extends Component
 
     public function setTab(string $tab): void
     {
-        if (in_array($tab, ['stock', 'usage', 'master'], true)) {
+        $validTabs = $this->canCompareAllStations($this->allowedStations())
+            ? ['stock', 'usage', 'compare', 'master']
+            : ['stock', 'usage', 'master'];
+
+        if (in_array($tab, $validTabs, true)) {
             $this->activeTab = $tab;
             $this->resetPage();
         }
@@ -221,6 +239,41 @@ class MaterialStock extends Component
 
     public function updatedMasterCriteriaFilter(): void
     {
+        $this->resetPage();
+    }
+
+    public function updatedComparePeriod(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedCompareCriteriaFilter(): void
+    {
+        if ($this->compareMaterialId !== '') {
+            $mat = AiecMaterial::find((int) $this->compareMaterialId);
+            if (! $mat || ($this->compareCriteriaFilter !== '' && strtoupper((string) $mat->criteria) !== strtoupper(trim($this->compareCriteriaFilter)))) {
+                $this->compareMaterialId = '';
+            }
+        }
+        $this->resetPage();
+    }
+
+    public function updatedCompareMaterialId(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedCompareSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function inspectStation(string $stationCode, AiecStockService $service): void
+    {
+        $this->assertStationAllowed($stationCode);
+        $this->station = strtoupper(trim($stationCode));
+        $this->resolveStation($service);
+        $this->activeTab = 'stock';
         $this->resetPage();
     }
 
@@ -323,6 +376,29 @@ class MaterialStock extends Component
                 $toDate,
                 $this->stockCriteriaFilter,
                 $this->stockSearch
+            ),
+            $filename
+        );
+    }
+
+    public function exportCompareExcel()
+    {
+        $allowed = $this->allowedStations();
+        abort_unless($this->canCompareAllStations($allowed), 403, 'Anda tidak memiliki akses perbandingan antar station.');
+
+        $stations = $this->availableStations($allowed);
+        [$fromDate, $toDate] = $this->periodBoundsFor($this->comparePeriod);
+        $matId = $this->compareMaterialId !== '' ? (int) $this->compareMaterialId : null;
+        $filename = "AIEC-Compare-All-STA-{$fromDate}-to-{$toDate}.xlsx";
+
+        return Excel::download(
+            new AiecStockAllStationCompareExport(
+                $stations,
+                $fromDate,
+                $toDate,
+                $this->compareCriteriaFilter,
+                $matId,
+                $this->compareSearch
             ),
             $filename
         );
@@ -937,9 +1013,38 @@ class MaterialStock extends Component
             ? Aircraft::query()->orderBy('registration')->pluck('registration')->all()
             : [];
 
+        $canCompareAllStations = $this->canCompareAllStations($allowed);
+        $isAllStationScope = $allowed === null;
+        $compareData = null;
+        $comparePeriodLabel = '';
+        $compareMaterialOptions = $allMaterials->when(
+            trim($this->compareCriteriaFilter) !== '',
+            fn (Collection $items): Collection => $items->filter(
+                fn (AiecMaterial $m): bool => strtoupper((string) $m->criteria) === strtoupper(trim($this->compareCriteriaFilter))
+            )
+        )->values();
+
+        if ($this->activeTab === 'compare' && $canCompareAllStations) {
+            [$compareFrom, $compareTo, $comparePeriodLabel] = $this->periodBoundsFor($this->comparePeriod);
+            $compareMatId = $this->compareMaterialId !== '' ? (int) $this->compareMaterialId : null;
+            $compareData = app(AiecStockService::class)->buildAllStationComparison(
+                $stations,
+                $compareFrom,
+                $compareTo,
+                $this->compareCriteriaFilter,
+                $compareMatId,
+                $this->compareSearch
+            );
+        }
+
         return view('livewire.modules.aircraft-cleaning.material-stock', [
             'stations' => $stations,
-            'canSwitchStation' => $allowed === null || count($allowed) > 1,
+            'canSwitchStation' => $canCompareAllStations,
+            'canCompareAllStations' => $canCompareAllStations,
+            'isAllStationScope' => $isAllStationScope,
+            'compareData' => $compareData,
+            'comparePeriodLabel' => $comparePeriodLabel,
+            'compareMaterialOptions' => $compareMaterialOptions,
             'criteriaList' => $criteriaList,
             'criteriaSections' => $criteriaSections,
             'dailyLogsByMat' => $dailyLogsByMat,
@@ -963,6 +1068,12 @@ class MaterialStock extends Component
         ])->layout('components.layouts.app', [
             'title' => 'AIEC Stock Material',
         ]);
+    }
+
+    /** @param array<int, string>|null $allowed */
+    private function canCompareAllStations(?array $allowed): bool
+    {
+        return $allowed === null || count($allowed) > 1;
     }
 
     /** @return array<int, string>|null null = all stations */
@@ -1174,9 +1285,15 @@ class MaterialStock extends Component
     /** @return array{0: string, 1: string, 2: string} */
     private function usagePeriodBounds(): array
     {
+        return $this->periodBoundsFor($this->usagePeriod);
+    }
+
+    /** @return array{0: string, 1: string, 2: string} */
+    private function periodBoundsFor(string $period): array
+    {
         $now = Carbon::now();
 
-        return match ($this->usagePeriod) {
+        return match ($period) {
             'daily' => [$now->toDateString(), $now->toDateString(), $now->translatedFormat('d M Y')],
             'weekly' => [$now->copy()->startOfWeek()->toDateString(), $now->copy()->endOfWeek()->toDateString(), $now->copy()->startOfWeek()->format('d M').' - '.$now->copy()->endOfWeek()->format('d M Y')],
             'quarterly' => [$now->copy()->startOfQuarter()->toDateString(), $now->copy()->endOfQuarter()->toDateString(), 'Q'.$now->quarter.' '.$now->year],

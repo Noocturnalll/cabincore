@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exports\AiecStockAllStationCompareExport;
 use App\Exports\AiecStockMaterialExport;
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\AircraftCleaning\MaterialStock;
@@ -445,5 +446,174 @@ class AiecMaterialStockTest extends TestCase
             ->call('saveRowEdit');
 
         $this->assertEquals(0.0, (float) $ardroxStock->fresh()->qty);
+    }
+
+    public function test_authorized_all_station_user_can_compare_all_stations_rank_highest_usage_and_export_excel(): void
+    {
+        $pic = $this->user(RoleHelper::PIC_AIEC, ['station' => 'CGK']);
+        $today = now()->toDateString();
+
+        $service = app(AiecStockService::class);
+        $service->ensureStationInitialized('CGK', $pic->id);
+        $service->ensureStationInitialized('SUB', $pic->id);
+        $service->ensureStationInitialized('MDC', $pic->id);
+
+        $ardrox = AiecMaterial::where('part_number', 'ARDROX-6025')->firstOrFail();
+        $ceeBee = AiecMaterial::where('part_number', 'CEEBEERUG')->firstOrFail();
+        $bag = AiecMaterial::where('part_number', 'AIRSICKNES-LG')->firstOrFail();
+
+        // Seed CGK usage = 12 LT (Ardrox) + 8 LT (CeeBee) = 20 total via daily logs & aircraft usage
+        $cgkArdroxStock = AiecStationStock::where('station', 'CGK')->where('aiec_material_id', $ardrox->id)->firstOrFail();
+        $cgkArdroxStock->update(['qty' => 25.0]);
+        $service->recordDailyClosing('CGK', $today, [
+            $cgkArdroxStock->id => ['qty' => '13'],
+        ], $pic->id); // usage = 12 LT
+
+        $service->recordUsages('CGK', $today, 'PK-BKF', 'DCI', 'Malam', null, [
+            ['aiec_material_id' => $ceeBee->id, 'qty' => 8.0],
+        ], $pic->id);
+
+        // Seed SUB usage = 30 EA (Bag) + 5 LT (Ardrox) = 35 total -> should rank #1 overall
+        $subBagStock = AiecStationStock::where('station', 'SUB')->where('aiec_material_id', $bag->id)->firstOrFail();
+        $subBagStock->update(['qty' => 50.0]);
+        $service->recordDailyClosing('SUB', $today, [
+            $subBagStock->id => ['qty' => '20'],
+        ], $pic->id); // usage = 30 EA
+
+        $subArdroxStock = AiecStationStock::where('station', 'SUB')->where('aiec_material_id', $ardrox->id)->firstOrFail();
+        $subArdroxStock->update(['qty' => 15.0]);
+        $service->recordDailyClosing('SUB', $today, [
+            $subArdroxStock->id => ['qty' => '10'],
+        ], $pic->id); // usage = 5 LT
+
+        // Seed MDC usage = 4 LT (Ardrox)
+        $mdcArdroxStock = AiecStationStock::where('station', 'MDC')->where('aiec_material_id', $ardrox->id)->firstOrFail();
+        $mdcArdroxStock->update(['qty' => 10.0]);
+        $service->recordDailyClosing('MDC', $today, [
+            $mdcArdroxStock->id => ['qty' => '6'],
+        ], $pic->id); // usage = 4 LT
+
+        $component = Livewire::actingAs($pic)
+            ->test(MaterialStock::class)
+            ->assertViewHas('canCompareAllStations', true)
+            ->assertSee('Compare All STA')
+            ->call('setTab', 'compare')
+            ->assertSet('activeTab', 'compare')
+            ->assertSee('Ranking Pemakaian Material Terbanyak per STA');
+
+        $compareData = $component->viewData('compareData');
+        $this->assertNotNull($compareData);
+        $this->assertSame('SUB', $compareData['summary']['top_station']['station']);
+        $this->assertEquals(35.0, $compareData['summary']['top_station']['total_usage']);
+        $this->assertSame('CGK', $compareData['summary']['runner_up_station']['station']);
+        $this->assertEquals(20.0, $compareData['summary']['runner_up_station']['total_usage']);
+        $this->assertEquals(59.0, $compareData['summary']['total_usage']);
+
+        // Filtering by CHEMICAL only makes CGK #1 (20 LT) ahead of SUB (5 LT) and MDC (4 LT)
+        $component->set('compareCriteriaFilter', 'CHEMICAL');
+        $chemData = $component->viewData('compareData');
+        $this->assertSame('CGK', $chemData['summary']['top_station']['station']);
+        $this->assertEquals(20.0, $chemData['summary']['top_station']['total_usage']);
+        $this->assertSame('CGK', $chemData['material_comparisons'][0]['top_station']);
+
+        // Filtering by specific material (Ardrox) isolates its top station
+        $component->set('compareMaterialId', (string) $ardrox->id);
+        $ardroxData = $component->viewData('compareData');
+        $this->assertCount(1, $ardroxData['material_comparisons']);
+        $this->assertSame('CGK', $ardroxData['material_comparisons'][0]['top_station']);
+        $this->assertEquals(12.0, $ardroxData['material_comparisons'][0]['top_station_qty']);
+
+        // Export Compare Excel succeeds and produces Ranking STA + Compare per Material sheets
+        $component->call('exportCompareExcel')->assertFileDownloaded();
+
+        $tmpPath = storage_path('app/tmp/test_aiec_compare_all_sta.xlsx');
+        @mkdir(dirname($tmpPath), 0775, true);
+        @unlink($tmpPath);
+
+        $raw = Excel::raw(
+            new AiecStockAllStationCompareExport(['CGK', 'SUB', 'MDC'], now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()),
+            \Maatwebsite\Excel\Excel::XLSX
+        );
+        file_put_contents($tmpPath, $raw);
+
+        $spreadsheet = IOFactory::load($tmpPath);
+        $this->assertSame(['Ranking STA', 'Compare per Material'], $spreadsheet->getSheetNames());
+
+        $rankingSheet = $spreadsheet->getSheetByName('Ranking STA');
+        $this->assertSame(1, (int) $rankingSheet->getCell('A2')->getValue());
+        $this->assertSame('SUB', $rankingSheet->getCell('B2')->getValue());
+        $this->assertEquals(35.0, (float) $rankingSheet->getCell('C2')->getValue());
+
+        $materialSheet = $spreadsheet->getSheetByName('Compare per Material');
+        $this->assertSame('AIRSICKNES-LG', $materialSheet->getCell('D2')->getValue());
+        $this->assertSame('SUB', $materialSheet->getCell('G2')->getValue());
+
+        @unlink($tmpPath);
+
+        // Drilling down via inspectStation jumps to that station's Stock tab
+        $component
+            ->call('inspectStation', 'SUB')
+            ->assertSet('station', 'SUB')
+            ->assertSet('activeTab', 'stock');
+    }
+
+    public function test_multi_station_leader_compares_only_authorized_stations_and_single_station_user_cannot_access_compare(): void
+    {
+        $this->seed(AiecLeaderUsersSeeder::class);
+        $today = now()->toDateString();
+
+        $pic = $this->user(RoleHelper::PIC_AIEC, ['station' => 'CGK']);
+        $service = app(AiecStockService::class);
+        $service->ensureStationInitialized('CGK', $pic->id);
+        $service->ensureStationInitialized('MDC', $pic->id);
+        $service->ensureStationInitialized('AMQ', $pic->id);
+
+        $ardrox = AiecMaterial::where('part_number', 'ARDROX-6025')->firstOrFail();
+
+        $service->recordUsages('CGK', $today, 'PK-CGK', 'DCI', null, null, [
+            ['aiec_material_id' => $ardrox->id, 'qty' => 99.0],
+        ], $pic->id);
+        $service->recordUsages('AMQ', $today, 'PK-AMQ', 'DCI', null, null, [
+            ['aiec_material_id' => $ardrox->id, 'qty' => 6.0],
+        ], $pic->id);
+        $service->recordUsages('MDC', $today, 'PK-MDC', 'DCI', null, null, [
+            ['aiec_material_id' => $ardrox->id, 'qty' => 2.5],
+        ], $pic->id);
+
+        // Lira covers MDC & AMQ: sees Compare STA (2), ranks AMQ (#1) over MDC (#2), never sees CGK's 99 LT
+        $lira = User::where('nik', '240881')->firstOrFail();
+        $liraComponent = Livewire::actingAs($lira)
+            ->test(MaterialStock::class)
+            ->assertViewHas('canCompareAllStations', true)
+            ->call('setTab', 'compare')
+            ->assertSet('activeTab', 'compare')
+            ->assertSee('STA AMQ')
+            ->assertSee('STA MDC')
+            ->assertDontSee('STA CGK');
+
+        $liraCompare = $liraComponent->viewData('compareData');
+        $this->assertSame('AMQ', $liraCompare['summary']['top_station']['station']);
+        $this->assertEquals(8.5, $liraCompare['summary']['total_usage']);
+        $this->assertSame(['AMQ', 'MDC'], array_column($liraCompare['station_rankings'], 'station'));
+
+        $liraComponent->call('inspectStation', 'CGK')->assertStatus(403);
+
+        // Single-station Leader AIEC BPN (Dedy) & Admin CGK cannot access Compare All STA tab or export
+        $dedy = User::where('nik', '131240')->firstOrFail();
+        Livewire::actingAs($dedy)
+            ->test(MaterialStock::class, ['activeTab' => 'compare'])
+            ->assertSet('activeTab', 'stock')
+            ->assertViewHas('canCompareAllStations', false)
+            ->assertDontSee('Compare All STA')
+            ->call('exportCompareExcel')
+            ->assertStatus(403);
+
+        $adminCgk = $this->user(RoleHelper::ADMIN_CGK, ['station' => 'CGK']);
+        Livewire::actingAs($adminCgk)
+            ->test(MaterialStock::class)
+            ->call('setTab', 'compare')
+            ->assertSet('activeTab', 'stock')
+            ->call('exportCompareExcel')
+            ->assertStatus(403);
     }
 }

@@ -678,6 +678,382 @@ class AiecStockService
         return $unitJoined;
     }
 
+    /**
+     * Build cross-station stock & material usage comparison plus highest-usage station ranking.
+     *
+     * @param  array<int, string>  $stations
+     * @return array{
+     *     summary: array{
+     *         total_stations: int,
+     *         stations_with_usage: int,
+     *         total_usage: float,
+     *         total_stock_in: float,
+     *         top_station: ?array<string, mixed>,
+     *         runner_up_station: ?array<string, mixed>,
+     *         top_material: ?array<string, mixed>,
+     *         unit_totals: array<string, float>
+     *     },
+     *     station_rankings: array<int, array<string, mixed>>,
+     *     material_comparisons: array<int, array<string, mixed>>,
+     *     active_usage_stations: array<int, string>
+     * }
+     */
+    public function buildAllStationComparison(
+        array $stations,
+        string $fromDate,
+        string $toDate,
+        string $criteriaFilter = '',
+        ?int $materialIdFilter = null,
+        string $search = ''
+    ): array {
+        $targetStations = array_values(array_unique(array_filter(array_map(
+            static fn (mixed $s): string => strtoupper(trim((string) $s)),
+            $stations
+        ))));
+
+        $emptyResult = [
+            'summary' => [
+                'total_stations' => 0,
+                'stations_with_usage' => 0,
+                'total_usage' => 0.0,
+                'total_stock_in' => 0.0,
+                'top_station' => null,
+                'runner_up_station' => null,
+                'top_material' => null,
+                'unit_totals' => [],
+            ],
+            'station_rankings' => [],
+            'material_comparisons' => [],
+            'active_usage_stations' => [],
+        ];
+
+        if ($targetStations === []) {
+            return $emptyResult;
+        }
+
+        $normCriteria = strtoupper(trim($criteriaFilter));
+        $materials = AiecMaterial::query()
+            ->where('is_active', true)
+            ->when($normCriteria !== '', static fn ($q) => $q->where('criteria', $normCriteria))
+            ->when($materialIdFilter !== null && $materialIdFilter > 0, static fn ($q) => $q->where('id', $materialIdFilter))
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->keyBy('id');
+
+        $searchTerm = strtoupper(trim($search));
+        if ($searchTerm !== '') {
+            $matchedMaterials = $materials->filter(function (AiecMaterial $m) use ($searchTerm): bool {
+                $haystack = strtoupper(
+                    ($m->name ?? '').' '.($m->part_number ?? '').' '.($m->criteria ?? '')
+                );
+
+                return str_contains($haystack, $searchTerm);
+            });
+
+            if ($matchedMaterials->isNotEmpty()) {
+                $materials = $matchedMaterials;
+            } else {
+                $matchedStations = array_values(array_filter(
+                    $targetStations,
+                    static fn (string $sta): bool => str_contains($sta, $searchTerm)
+                ));
+                if ($matchedStations !== []) {
+                    $targetStations = $matchedStations;
+                } else {
+                    $materials = collect();
+                }
+            }
+        }
+
+        if ($materials->isEmpty()) {
+            $emptyResult['summary']['total_stations'] = count($targetStations);
+
+            return $emptyResult;
+        }
+
+        $materialIds = $materials->keys()->all();
+
+        $dailyLogs = AiecDailyStockLog::query()
+            ->whereIn('station', $targetStations)
+            ->whereIn('aiec_material_id', $materialIds)
+            ->whereBetween('log_date', [$fromDate, $toDate])
+            ->get(['station', 'aiec_material_id', 'log_date', 'stock_in_qty', 'usage_qty']);
+
+        $aircraftUsages = AiecMaterialUsage::query()
+            ->whereIn('station', $targetStations)
+            ->whereIn('aiec_material_id', $materialIds)
+            ->whereBetween('usage_date', [$fromDate, $toDate])
+            ->get(['station', 'aiec_material_id', 'usage_date', 'qty']);
+
+        $stationStocks = AiecStationStock::query()
+            ->whereIn('station', $targetStations)
+            ->whereIn('aiec_material_id', $materialIds)
+            ->get(['station', 'aiec_material_id', 'qty']);
+
+        // Initialize accumulators per station and per material
+        $staAccum = [];
+        foreach ($targetStations as $staCode) {
+            $staAccum[$staCode] = [
+                'station' => $staCode,
+                'total_usage' => 0.0,
+                'total_stock_in' => 0.0,
+                'mat_usage' => [],
+                'dates' => [],
+                'unit_breakdown' => [],
+                'stock_ready' => 0,
+                'stock_nil' => 0,
+                'stock_low' => 0,
+                'current_stock_total' => 0.0,
+            ];
+        }
+
+        $matAccum = [];
+        foreach ($materials as $mat) {
+            $matAccum[$mat->id] = [
+                'material' => $mat,
+                'total_usage' => 0.0,
+                'total_stock_in' => 0.0,
+                'total_current_stock' => 0.0,
+                'by_station' => [],
+                'stock_by_station' => [],
+            ];
+        }
+
+        $unitTotals = [];
+
+        foreach ($dailyLogs as $log) {
+            $sta = strtoupper(trim((string) $log->station));
+            $matId = (int) $log->aiec_material_id;
+            if (! isset($staAccum[$sta]) || ! isset($matAccum[$matId])) {
+                continue;
+            }
+
+            $stockIn = round((float) $log->stock_in_qty, 2);
+            $usage = round((float) $log->usage_qty, 2);
+            $unit = strtoupper(trim((string) ($matAccum[$matId]['material']->unit ?? 'EA')));
+            $dateStr = $log->log_date?->toDateString();
+
+            if ($stockIn > 0.0) {
+                $staAccum[$sta]['total_stock_in'] += $stockIn;
+                $matAccum[$matId]['total_stock_in'] += $stockIn;
+                if ($dateStr) {
+                    $staAccum[$sta]['dates'][$dateStr] = true;
+                }
+            }
+
+            if ($usage > 0.0) {
+                $staAccum[$sta]['total_usage'] += $usage;
+                $staAccum[$sta]['mat_usage'][$matId] = ($staAccum[$sta]['mat_usage'][$matId] ?? 0.0) + $usage;
+                $staAccum[$sta]['unit_breakdown'][$unit] = ($staAccum[$sta]['unit_breakdown'][$unit] ?? 0.0) + $usage;
+                $matAccum[$matId]['total_usage'] += $usage;
+                $matAccum[$matId]['by_station'][$sta] = ($matAccum[$matId]['by_station'][$sta] ?? 0.0) + $usage;
+                $unitTotals[$unit] = ($unitTotals[$unit] ?? 0.0) + $usage;
+                if ($dateStr) {
+                    $staAccum[$sta]['dates'][$dateStr] = true;
+                }
+            }
+        }
+
+        foreach ($aircraftUsages as $au) {
+            $sta = strtoupper(trim((string) $au->station));
+            $matId = (int) $au->aiec_material_id;
+            if (! isset($staAccum[$sta]) || ! isset($matAccum[$matId])) {
+                continue;
+            }
+
+            $usage = round((float) $au->qty, 2);
+            if ($usage <= 0.0) {
+                continue;
+            }
+
+            $unit = strtoupper(trim((string) ($matAccum[$matId]['material']->unit ?? 'EA')));
+            $dateStr = $au->usage_date?->toDateString();
+
+            $staAccum[$sta]['total_usage'] += $usage;
+            $staAccum[$sta]['mat_usage'][$matId] = ($staAccum[$sta]['mat_usage'][$matId] ?? 0.0) + $usage;
+            $staAccum[$sta]['unit_breakdown'][$unit] = ($staAccum[$sta]['unit_breakdown'][$unit] ?? 0.0) + $usage;
+            $matAccum[$matId]['total_usage'] += $usage;
+            $matAccum[$matId]['by_station'][$sta] = ($matAccum[$matId]['by_station'][$sta] ?? 0.0) + $usage;
+            $unitTotals[$unit] = ($unitTotals[$unit] ?? 0.0) + $usage;
+            if ($dateStr) {
+                $staAccum[$sta]['dates'][$dateStr] = true;
+            }
+        }
+
+        foreach ($stationStocks as $st) {
+            $sta = strtoupper(trim((string) $st->station));
+            $matId = (int) $st->aiec_material_id;
+            if (! isset($staAccum[$sta]) || ! isset($matAccum[$matId])) {
+                continue;
+            }
+
+            $qty = round((float) $st->qty, 2);
+            $minStock = (float) ($matAccum[$matId]['material']->min_stock ?? 0);
+
+            $staAccum[$sta]['current_stock_total'] += $qty;
+            if ($qty > 0.0) {
+                $staAccum[$sta]['stock_ready']++;
+            } else {
+                $staAccum[$sta]['stock_nil']++;
+            }
+            if ($minStock > 0.0 && $qty < $minStock) {
+                $staAccum[$sta]['stock_low']++;
+            }
+
+            $matAccum[$matId]['total_current_stock'] += $qty;
+            $matAccum[$matId]['stock_by_station'][$sta] = $qty;
+        }
+
+        $grandTotalUsage = round(array_sum(array_map(static fn (array $row): float => $row['total_usage'], $staAccum)), 2);
+        $grandTotalStockIn = round(array_sum(array_map(static fn (array $row): float => $row['total_stock_in'], $staAccum)), 2);
+
+        $maxStationUsage = 0.0;
+        foreach ($staAccum as $row) {
+            if ($row['total_usage'] > $maxStationUsage) {
+                $maxStationUsage = $row['total_usage'];
+            }
+        }
+
+        $stationRankings = [];
+        foreach ($staAccum as $sta => $row) {
+            $totalUsage = round($row['total_usage'], 2);
+            $unitBreakdown = [];
+            foreach ($row['unit_breakdown'] as $u => $uQty) {
+                $unitBreakdown[$u] = round($uQty, 2);
+            }
+            arsort($unitBreakdown);
+
+            $topMat = null;
+            if ($row['mat_usage'] !== []) {
+                $sortedMatUsage = $row['mat_usage'];
+                arsort($sortedMatUsage);
+                $topMatId = (int) array_key_first($sortedMatUsage);
+                $topMatQty = round((float) $sortedMatUsage[$topMatId], 2);
+                $matObj = $materials->get($topMatId);
+                if ($matObj && $topMatQty > 0.0) {
+                    $topMat = [
+                        'name' => (string) $matObj->name,
+                        'unit' => (string) $matObj->unit,
+                        'qty' => $topMatQty,
+                    ];
+                }
+            }
+
+            $stationRankings[] = [
+                'rank' => 0,
+                'station' => $sta,
+                'total_usage' => $totalUsage,
+                'share_pct' => $grandTotalUsage > 0.0 ? round(($totalUsage / $grandTotalUsage) * 100, 1) : 0.0,
+                'bar_pct' => $maxStationUsage > 0.0 ? round(($totalUsage / $maxStationUsage) * 100, 1) : 0.0,
+                'total_stock_in' => round($row['total_stock_in'], 2),
+                'items_used' => count(array_filter($row['mat_usage'], static fn (float $q): bool => $q > 0.0)),
+                'days_recorded' => count($row['dates']),
+                'unit_breakdown' => $unitBreakdown,
+                'top_material' => $topMat,
+                'stock_ready' => $row['stock_ready'],
+                'stock_nil' => $row['stock_nil'],
+                'stock_low' => $row['stock_low'],
+                'current_stock_total' => round($row['current_stock_total'], 2),
+            ];
+        }
+
+        usort($stationRankings, static function (array $a, array $b): int {
+            $cmpUsage = $b['total_usage'] <=> $a['total_usage'];
+            if ($cmpUsage !== 0) {
+                return $cmpUsage;
+            }
+            $cmpItems = $b['items_used'] <=> $a['items_used'];
+            if ($cmpItems !== 0) {
+                return $cmpItems;
+            }
+
+            return $a['station'] <=> $b['station'];
+        });
+
+        foreach ($stationRankings as $idx => &$r) {
+            $r['rank'] = $idx + 1;
+        }
+        unset($r);
+
+        $activeUsageStations = array_values(array_map(
+            static fn (array $r): string => $r['station'],
+            array_filter($stationRankings, static fn (array $r): bool => $r['total_usage'] > 0.0)
+        ));
+
+        $materialComparisons = [];
+        $explicitMaterialSelected = $materialIdFilter !== null && $materialIdFilter > 0;
+        foreach ($matAccum as $matId => $mRow) {
+            $totalMatUsage = round($mRow['total_usage'], 2);
+            if ($totalMatUsage <= 0.0 && ! $explicitMaterialSelected) {
+                continue;
+            }
+
+            $byStation = [];
+            foreach ($mRow['by_station'] as $sta => $q) {
+                $qRounded = round($q, 2);
+                if ($qRounded > 0.0) {
+                    $byStation[$sta] = $qRounded;
+                }
+            }
+            arsort($byStation);
+
+            $topSta = $byStation !== [] ? (string) array_key_first($byStation) : null;
+            $topStaQty = $topSta !== null ? $byStation[$topSta] : 0.0;
+            $matObj = $mRow['material'];
+
+            $materialComparisons[] = [
+                'material_id' => $matObj->id,
+                'criteria' => (string) $matObj->criteria,
+                'name' => (string) $matObj->name,
+                'part_number' => $matObj->part_number ? (string) $matObj->part_number : null,
+                'unit' => (string) $matObj->unit,
+                'sort_order' => (int) $matObj->sort_order,
+                'total_usage' => $totalMatUsage,
+                'total_stock_in' => round($mRow['total_stock_in'], 2),
+                'total_current_stock' => round($mRow['total_current_stock'], 2),
+                'top_station' => $topSta,
+                'top_station_qty' => $topStaQty,
+                'stations_used_count' => count($byStation),
+                'by_station' => $byStation,
+                'stock_by_station' => $mRow['stock_by_station'],
+            ];
+        }
+
+        usort($materialComparisons, static function (array $a, array $b): int {
+            $cmpUsage = $b['total_usage'] <=> $a['total_usage'];
+            if ($cmpUsage !== 0) {
+                return $cmpUsage;
+            }
+
+            return $a['sort_order'] <=> $b['sort_order'];
+        });
+
+        $sortedUnitTotals = [];
+        foreach ($unitTotals as $u => $uQty) {
+            $sortedUnitTotals[$u] = round($uQty, 2);
+        }
+        arsort($sortedUnitTotals);
+
+        $stationsWithUsage = count($activeUsageStations);
+
+        return [
+            'summary' => [
+                'total_stations' => count($targetStations),
+                'stations_with_usage' => $stationsWithUsage,
+                'total_usage' => $grandTotalUsage,
+                'total_stock_in' => $grandTotalStockIn,
+                'top_station' => $grandTotalUsage > 0.0 ? ($stationRankings[0] ?? null) : null,
+                'runner_up_station' => ($grandTotalUsage > 0.0 && ($stationRankings[1]['total_usage'] ?? 0.0) > 0.0) ? $stationRankings[1] : null,
+                'top_material' => $grandTotalUsage > 0.0 ? ($materialComparisons[0] ?? null) : null,
+                'unit_totals' => $sortedUnitTotals,
+            ],
+            'station_rankings' => $stationRankings,
+            'material_comparisons' => $materialComparisons,
+            'active_usage_stations' => $activeUsageStations,
+        ];
+    }
+
     private function criteriaWeight(string $criteria): int
     {
         $idx = array_search(strtoupper(trim($criteria)), AiecMaterial::DEFAULT_CRITERIA, true);

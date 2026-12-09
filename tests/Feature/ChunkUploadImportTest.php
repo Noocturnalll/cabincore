@@ -220,7 +220,9 @@ class ChunkUploadImportTest extends TestCase
             ->assertSeeHtml('multiple')
             ->assertSeeHtml('wire:ignore')
             ->assertSeeHtml('data-upload-url')
-            ->assertSeeHtml('importSingleChunk');
+            ->assertSeeHtml('importSingleChunk')
+            ->assertSeeHtml('this.$root')
+            ->assertDontSee('this.$el.dataset.uploadUrl', false);
 
         $component
             ->call('importSingleChunk', $tokenOne, 'R01 DJA 14 OKT.xlsx')

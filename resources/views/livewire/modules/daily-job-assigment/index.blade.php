@@ -543,6 +543,8 @@
                     data-upload-url="{{ route('uploads.chunk') }}"
                     data-csrf="{{ csrf_token() }}"
                     x-data="{
+                        uploadUrl: ($el && $el.dataset && $el.dataset.uploadUrl) ? $el.dataset.uploadUrl : '/uploads/chunk',
+                        csrfToken: ($el && $el.dataset && $el.dataset.csrf) ? $el.dataset.csrf : '',
                         queue: [],
                         running: false,
                         currentPosition: 0,
@@ -645,9 +647,11 @@
                             });
                         },
                         async uploadFileChunks(rawFile, onProgress) {
-                            var uploadUrl = this.$el.dataset.uploadUrl;
+                            var uploadUrl = this.uploadUrl || (this.$root && this.$root.dataset && this.$root.dataset.uploadUrl) || '/uploads/chunk';
                             var csrfMeta = document.querySelector('meta[name=\'csrf-token\']');
-                            var csrf = csrfMeta ? csrfMeta.getAttribute('content') : (this.$el.dataset.csrf || '');
+                            var csrf = (csrfMeta && csrfMeta.getAttribute('content'))
+                                ? csrfMeta.getAttribute('content')
+                                : (this.csrfToken || (this.$root && this.$root.dataset && this.$root.dataset.csrf) || '');
 
                             var chunkSize = 750 * 1024;
                             var totalChunks = Math.max(1, Math.ceil(rawFile.size / chunkSize));

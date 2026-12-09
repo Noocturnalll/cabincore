@@ -785,6 +785,7 @@
 
                 this.uploading = true;
                 try {
+                    var targetUrl = this.uploadUrl || (this.$root && this.$root.dataset && this.$root.dataset.uploadUrl) || '/uploads/chunk';
                     var finalResult = null;
                     for (var idx = 0; idx < totalChunks; idx++) {
                         var start = idx * chunkSize;
@@ -799,9 +800,11 @@
                         formData.append('chunk', blob, file.name);
 
                         var csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                        var csrf = (csrfMeta && csrfMeta.getAttribute('content')) ? csrfMeta.getAttribute('content') : this.csrfToken;
+                        var csrf = (csrfMeta && csrfMeta.getAttribute('content'))
+                            ? csrfMeta.getAttribute('content')
+                            : (this.csrfToken || (this.$root && this.$root.dataset && this.$root.dataset.csrf) || '');
 
-                        var response = await fetch(this.uploadUrl, {
+                        var response = await fetch(targetUrl, {
                             method: 'POST',
                             headers: {
                                 'X-CSRF-TOKEN': csrf,

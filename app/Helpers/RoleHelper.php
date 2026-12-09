@@ -162,8 +162,16 @@ class RoleHelper
     /** Roles that can see verification queue */
     public const VERIFICATION_ROLES = [self::ADMIN_CGK, ...self::ALL_PIC, ...self::CBM_PIC_ROLES];
 
-    /** Roles that can see aircraft history */
-    public const AIRCRAFT_HISTORY_ROLES = [self::MANAGER, ...self::ALL_PIC, ...self::CBM_PIC_ROLES];
+    /** Roles that can see aircraft history (route and sidebar use this same list; other roles get it through the menu.aircraft_history permission) */
+    public const AIRCRAFT_HISTORY_ROLES = [
+        self::SUPER_ADMIN,
+        self::MANAGER,
+        self::PEMBINA,
+        self::PIC_CBM_PRODUCTION,
+        ...self::ALL_PIC,
+        ...self::CBM_PIC_ROLES,
+        ...self::KORHUB_ROLES,
+    ];
 
     /** Middleware string for all PIC roles */
     public static function picMiddleware(): string

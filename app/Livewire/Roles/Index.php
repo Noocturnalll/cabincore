@@ -248,6 +248,9 @@ class Index extends Component
         }
 
         $requestedPerms = $this->flattenPermissions($this->selectedPermissions);
+        if (in_array('menu.aircraft_history', $requestedPerms, true)) {
+            Permission::firstOrCreate(['name' => 'menu.aircraft_history', 'guard_name' => 'web']);
+        }
         $validPerms = Permission::where('guard_name', 'web')->whereIn('name', $requestedPerms)->pluck('name')->all();
 
         // Sync only registered permissions
@@ -257,11 +260,11 @@ class Index extends Component
         AuditLog::create([
             'user_id' => auth()->id(),
             'action' => 'Ubah Hak Akses Role',
-            'description' => "Role '{$role->name}': ".count($validPerms).' izin disinkronkan',
+            'description' => "Role '{$role->name}': ".count($validPerms).' hak akses disimpan',
             'ip_address' => request()->ip(),
         ]);
 
-        session()->flash('message', "Hak akses untuk role '{$role->name}' (".count($validPerms).' izin) berhasil diperbarui.');
+        session()->flash('message', "Hak akses untuk role '{$role->name}' (".count($validPerms).' hak akses) berhasil diperbarui.');
         $this->isMatrixModalOpen = false;
         $this->reset(['matrixRoleId', 'matrixRoleName', 'selectedPermissions', 'permissionSearch']);
     }
@@ -327,13 +330,13 @@ class Index extends Component
                 'title' => 'Divisi Cabin Maintenance (CBM)',
                 'desc' => 'DJA, log teknis kabin, tracking stretcher, daily report, dan pengawasan NSRDI.',
                 'items' => [
-                    'menu.production' => 'Akses Induk Modul Cabin Maintenance',
+                    'menu.production' => 'Akses Menu Cabin Maintenance',
                     'menu.cabin.dja' => 'DJA (Daily Job Assignment)',
                     'menu.cabin.cml' => 'CML Logs (Cabin Maintenance Log)',
                     'menu.cabin.nsrdi' => 'NSRDI Logs (Non-Routine Defects)',
                     'menu.cabin.dmi' => 'DMI Logs (Deferred Maintenance Item)',
                     'menu.cabin.wo' => 'WO Logs (Work Order)',
-                    'menu.cabin.stretcher' => 'Stretcher Tracking (Pemasangan & Pelepasan)',
+                    'menu.cabin.stretcher' => 'Stretcher Records',
                     'menu.cabin.dbi' => 'DBI',
                     'menu.cabin.daily_report' => 'Daily Report Cabin Maintenance',
                     'lgt.view' => 'LGT Monitoring',
@@ -342,14 +345,14 @@ class Index extends Component
                     'leader.import' => 'Laporan Leader & Closing DJA',
                     'menu.nsrdi.overdue' => 'NSRDI Overdue Monitoring',
                     'menu.nsrdi.no_spare' => 'NSRDI No Spare',
-                    'menu.nsrdi.pivot' => 'Pivot Analisis per AOC',
+                    'menu.nsrdi.pivot' => 'NSRDI Pivot per AOC',
                 ],
             ],
             'painting' => [
                 'title' => 'Divisi Aircraft Painting',
                 'desc' => 'Task pengecatan eksterior/interior pesawat, NSRDI khusus painting & daily report.',
                 'items' => [
-                    'menu.painting' => 'Akses Induk Modul Aircraft Painting',
+                    'menu.painting' => 'Akses Menu Aircraft Painting',
                     'menu.painting.nsrdi' => 'NSRDI Logs Painting',
                     'menu.painting.daily_report' => 'Daily Report Painting',
                 ],
@@ -358,8 +361,8 @@ class Index extends Component
                 'title' => 'Divisi Aircraft Cleaning (AIEC)',
                 'desc' => 'Pembersihan interior, eksterior, 7 tipe cleaning log, sinkronisasi dan laporan.',
                 'items' => [
-                    'menu.cleaning' => 'Akses Induk Modul Aircraft Cleaning',
-                    'menu.cleaning.hub' => 'Cleaning Logs (7 Jenis: General, Interior, Exterior, GCI, GCE, LGT, Transit)',
+                    'menu.cleaning' => 'Akses Menu Aircraft Cleaning',
+                    'menu.cleaning.hub' => 'Cleaning Logs',
                     'menu.cleaning.daily_report' => 'Daily Report Aircraft Cleaning',
                     'menu.cleaning.sync' => 'Cleaning Data Sync',
                 ],
@@ -368,26 +371,26 @@ class Index extends Component
                 'title' => 'Divisi Supporting & Inventory (IMS & Asset)',
                 'desc' => 'Manajemen stok gudang suku cadang, permintaan, persetujuan, repair, serta inventaris aset.',
                 'items' => [
-                    'menu.inventory' => 'Akses Induk Inventory Management (IMS)',
-                    'ims.catalog.view' => 'Lihat Katalog Barang & Ketersediaan Stok',
-                    'ims.request.create' => 'Ajukan Permintaan Pengambilan Barang',
+                    'menu.inventory' => 'Akses Menu Inventory Management',
+                    'ims.catalog.view' => 'Lihat Katalog & Stok Barang',
+                    'ims.request.create' => 'Ajukan Permintaan Barang',
                     'ims.request.view_own' => 'Lihat Riwayat Permintaan Sendiri',
                     'ims.request.view_all' => 'Lihat Semua Permintaan Barang',
-                    'ims.approval.view' => 'Buka Menu Antrean Persetujuan Barang',
-                    'ims.approval.act' => 'Beri Persetujuan / Tolak Permintaan (Approval)',
-                    'ims.stock.handover' => 'Serah Terima Fisik Barang Gudang (Handover)',
-                    'ims.stock.in' => 'Penerimaan Barang Masuk (Receive)',
+                    'ims.approval.view' => 'Lihat Antrean Persetujuan Barang',
+                    'ims.approval.act' => 'Setujui / Tolak Permintaan Barang',
+                    'ims.stock.handover' => 'Serah Terima Barang Gudang',
+                    'ims.stock.in' => 'Penerimaan Barang Masuk',
                     'ims.stock.adjust' => 'Stock Opname & Penyesuaian Saldo',
                     'ims.stock.transfer' => 'Transfer Stok Antar Lokasi / Rak',
-                    'ims.repair.request' => 'Buat Tiket Barang Rusak Masuk Repair',
-                    'ims.repair.manage' => 'Proses & Update Status Barang Repair',
+                    'ims.repair.request' => 'Ajukan Barang Rusak untuk Repair',
+                    'ims.repair.manage' => 'Proses Barang Repair',
                     'ims.report.view' => 'Lihat Laporan Mutasi & Stok Gudang',
                     'ims.report.export' => 'Export Laporan Gudang (Excel/PDF)',
-                    'ims.master.manage' => 'Kelola Master Barang, Kategori, & Rak IMS',
-                    'asset.view' => 'Lihat Daftar Data Asset Perusahaan',
+                    'ims.master.manage' => 'Kelola Master Barang, Kategori & Rak',
+                    'asset.view' => 'Lihat Data Asset',
                     'asset.manage' => 'Tambah, Edit & Hapus Data Asset',
                     'asset.assign' => 'Peminjaman & Pengembalian Asset',
-                    'menu.tools_equipment' => 'Tools & Equipment Operasional',
+                    'menu.tools_equipment' => 'Tools & Equipment',
                     'compliance.view' => 'Briefing, Attlist & 5R',
                 ],
             ],
@@ -395,7 +398,7 @@ class Index extends Component
                 'title' => 'Divisi ICT & IFE',
                 'desc' => 'Pencatatan dan tindak lanjut temuan ICT PI, QAA, dan status perbaikan.',
                 'items' => [
-                    'menu.ict' => 'Akses Induk Modul Finding ICT',
+                    'menu.ict' => 'Akses Menu ICT Findings',
                     'menu.ict.pi' => 'Findings ICT PI',
                     'menu.ict.qaa' => 'Findings ICT QAA',
                 ],
@@ -404,10 +407,10 @@ class Index extends Component
                 'title' => 'Capacity & Planning',
                 'desc' => 'Monitoring kapasitas station, target, pergerakan armada (AC Movement) & rotasi pesawat.',
                 'items' => [
-                    'menu.capacity' => 'Akses Induk Capacity Management',
+                    'menu.capacity' => 'Akses Menu Capacity',
                     'menu.capacity.index' => 'Capacity Station & Target',
-                    'menu.capacity.rotation' => 'Aircraft Rotation (Rotasi Jadwal Pesawat)',
-                    'menu.capacity.movement' => 'AC Movement (Pergerakan Armada Pesawat)',
+                    'menu.capacity.rotation' => 'Aircraft Rotation',
+                    'menu.capacity.movement' => 'AC Movement',
                 ],
             ],
             'people' => [
@@ -433,24 +436,25 @@ class Index extends Component
             ],
             'operational' => [
                 'title' => 'Operasional & Dispatch',
-                'desc' => 'Antrean verifikasi hasil task teknisi dan rekap giliran kerja shift.',
+                'desc' => 'Riwayat pesawat, antrean verifikasi hasil task, dan rekap shift.',
                 'items' => [
-                    'menu.operational.verification' => 'Verification Queue Hasil Task',
-                    'menu.operational.shift_recap' => 'Shift Recap Operasional',
+                    'menu.aircraft_history' => 'Aircraft History',
+                    'menu.operational.verification' => 'Verification Queue',
+                    'menu.operational.shift_recap' => 'Shift Recap',
                 ],
             ],
             'analytics' => [
                 'title' => 'Analitik & Reporting',
                 'desc' => 'Statistik performa armada, ringkasan eksekutif, akurasi dokumen, dan KPI harian.',
                 'items' => [
-                    'menu.analytics' => 'Akses Induk Menu Analitik',
+                    'menu.analytics' => 'Akses Menu Analytics',
                     'reports.summary.view' => 'Summary Performa Operasional',
                     'reports.kpi.view' => 'KPI & Man Hours Karyawan',
                     'kpi.view' => 'Kartu KPI Dashboard & Performa Station',
                     'reports.document_accuracy.view' => 'KPI Document Accuracy',
                     'reports.lgt.view' => 'LGT Monitoring Report',
-                    'reports.manpower.view' => 'Manpower Harian Karyawan',
-                    'reports.executive.view' => 'Executive Reports (Ringkasan Manajemen)',
+                    'reports.manpower.view' => 'Manpower Harian',
+                    'reports.executive.view' => 'Executive Report',
                 ],
             ],
             'master_data' => [
@@ -463,18 +467,18 @@ class Index extends Component
                     'master.divisions.view' => 'Master Divisi Perusahaan',
                     'master.positions.view' => 'Master Jabatan / Posisi',
                     'master.capacity.view' => 'Master Kapasitas Station & Target',
-                    'master.system.view' => 'Master Data Sistem (Kustom)',
+                    'master.system.view' => 'Master Data Sistem',
                     'sources.view' => 'Lihat Status Sumber Data',
-                    'sources.sync' => 'Jalankan Sinkronisasi Sumber Data Manual',
+                    'sources.sync' => 'Sinkronisasi Sumber Data Manual',
                 ],
             ],
             'security' => [
                 'title' => 'Sistem & Keamanan',
-                'desc' => 'Manajemen akun pengguna, konfigurasi matriks peran (roles), dan audit trail.',
+                'desc' => 'Akun pengguna, role dan hak akses, serta audit trail.',
                 'items' => [
-                    'security.users.view' => 'User Management (Kelola Akun)',
-                    'security.roles.view' => 'Peran & Hak Akses (Role Matrix)',
-                    'security.audit.view' => 'Audit Trail (Jejak Log Aktivitas)',
+                    'security.users.view' => 'User Management',
+                    'security.roles.view' => 'Peran & Hak Akses',
+                    'security.audit.view' => 'Audit Trail',
                 ],
             ],
             'documents' => [

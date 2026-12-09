@@ -3,7 +3,7 @@
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-purple">Master Data RBAC</div>
             <div class="mod-title">Tingkatan Akses View-Only &amp; Scope STA</div>
-            <div class="mod-subtitle">Kelola tingkatan role view-only, hak lihat per modul, dan pembatasan data berdasarkan Station (STA) langsung dari Master Data tanpa ubah backend.</div>
+            <div class="mod-subtitle">Kelola tingkatan role view-only, menu yang boleh dilihat per role, dan pembatasan data berdasarkan Station (STA).</div>
         </div>
     </div>
 
@@ -56,7 +56,7 @@
             </div>
 
             <div style="margin-top:1rem;">
-                <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.5rem;">Modul yang Boleh Dilihat (selain Dashboard):</label>
+                <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.5rem;">Modul yang boleh dilihat (selain Dashboard):</label>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.5rem;">
                     @foreach($permissionCatalog as $permKey => $permLabel)
                         <label style="display:flex;align-items:center;gap:.5rem;padding:.45rem .65rem;border:1px solid var(--cbm-card-border);border-radius:8px;cursor:pointer;font-size:.78rem;">
@@ -126,7 +126,7 @@
                     @empty
                         <tr>
                             <td colspan="6" class="mod-subtitle" style="text-align:center;padding:1.25rem;">
-                                Belum ada tingkatan RBAC kustom. Buat tier view-only di formulir atas untuk mengelola akses secara dinamis.
+                                Belum ada tingkatan RBAC. Buat tingkatan view-only lewat formulir di atas.
                             </td>
                         </tr>
                     @endforelse

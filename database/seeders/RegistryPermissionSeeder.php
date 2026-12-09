@@ -82,7 +82,7 @@ class RegistryPermissionSeeder extends Seeder
             'menu.cleaning.hub', 'menu.cleaning.daily_report', 'menu.cleaning.sync',
             'menu.tools_equipment', 'menu.ict.pi', 'menu.ict.qaa',
             'menu.capacity.index', 'menu.capacity.rotation', 'menu.capacity.movement',
-            'menu.operational.verification', 'menu.operational.shift_recap',
+            'menu.operational.verification', 'menu.operational.shift_recap', 'menu.aircraft_history',
             'reports.summary.view', 'reports.kpi.view', 'reports.document_accuracy.view', 'reports.lgt.view', 'reports.manpower.view', 'reports.executive.view',
             'master.airports.view', 'master.aircraft.view', 'master.categories.view', 'master.divisions.view', 'master.positions.view', 'master.capacity.view', 'master.system.view',
             'security.users.view', 'security.roles.view', 'security.audit.view',

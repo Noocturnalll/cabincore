@@ -5,11 +5,7 @@
         // 1. Main
         $canOverview = (bool) $u?->can('kpi.view');
         $canAircraftHistory = Route::has('aircraft.history') && $u && (
-            $u->hasAnyRole(array_merge([
-                $RH::SUPER_ADMIN, $RH::MANAGER, $RH::PIC_CBM, $RH::PIC_PAINTING,
-                $RH::PIC_AIEC, $RH::PIC_SUPPORTING, $RH::PIC_FINISHING,
-                $RH::PEMBINA, $RH::PIC_CBM_PRODUCTION,
-            ], $RH::KORHUB_ROLES))
+            $u->hasAnyRole(array_unique($RH::AIRCRAFT_HISTORY_ROLES))
             || $u->can('menu.aircraft_history')
         );
 
@@ -223,9 +219,7 @@
             <div x-data="{ open: {{ request()->routeIs(['modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'true' : 'false' }} }">
                 <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
                     <div style="display: flex; align-items: center; gap: .75rem; min-width: 0;">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                            <path fill-rule="evenodd" d="M2.515 10.674a1.875 1.875 0 012.385-2.222l4.896 1.632-1.393-4.18a1.875 1.875 0 012.222-2.385l4.811 1.604a3.75 3.75 0 011.666 6.326L13.626 15h.874a2.25 2.25 0 012.25 2.25v2.25a.75.75 0 01-1.5 0v-2.25a.75.75 0 00-.75-.75h-1.5a.75.75 0 01-.75-.75v-1.5a.75.75 0 00-.75-.75h-1.5a.75.75 0 01-.75-.75v-1.5h-1.28l-3.476 3.476a3.75 3.75 0 01-6.326-1.666l-1.604-4.811z" clip-rule="evenodd" />
-                        </svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M17 18h1"/><path d="M12 18h1"/><path d="M7 18h1"/></svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Production</span>
                     </div>
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }">
@@ -259,7 +253,7 @@
                     @endif
                     @if($canWo)
                     <a href="{{ route('modules.wo') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.wo') ? 'cbm-active' : '' }}">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 6.75a5.25 5.25 0 016.775-5.025.75.75 0 01.313.983l-2.43 4.86a2.25 2.25 0 00-.083 1.772l3.321 6.643a1.875 1.875 0 01-.839 2.508l-.44.22a1.875 1.875 0 01-2.508-.838l-3.32-6.643a2.25 2.25 0 00-1.428-1.077l-4.86 2.43a.75.75 0 01-.983-.313A5.25 5.25 0 0112 6.75z" clip-rule="evenodd" /><path d="M5.25 17.25a2.25 2.25 0 114.5 0 2.25 2.25 0 01-4.5 0z" /></svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
                         WO
                     </a>
                     @endif
@@ -277,7 +271,7 @@
                     @endif
                     @if($canDmi)
                     <a href="{{ route('modules.dmi') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.dmi') ? 'cbm-active' : '' }}">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75-4.365 9.75-9.75 9.75S17.385 2.25 12 2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z" clip-rule="evenodd" /></svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><circle cx="16" cy="16" r="6"/><path d="M16 14v2l1.5 1"/></svg>
                         DMI
                     </a>
                     @endif
@@ -418,9 +412,7 @@
             <div x-data="{ open: {{ request()->routeIs(['modules.inspection.*']) ? 'true' : 'false' }} }">
                 <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['modules.inspection.*']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
                     <div style="display: flex; align-items: center; gap: .75rem; min-width: 0;">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
-                            <path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75-4.365 9.75-9.75 9.75S17.385 2.25 12 2.25zm4.28 8.03a.75.75 0 00-1.06-1.06l-4.5 4.5-1.97-1.97a.75.75 0 10-1.06 1.06l2.5 2.5a.75.75 0 001.06 0l5.03-5.03z" clip-rule="evenodd" />
-                        </svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/><path d="m16 16-1.9-1.9"/></svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Inspection</span>
                     </div>
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem; flex-shrink: 0; transition: transform 0.2s ease;" :style="{ transform: open ? 'rotate(180deg)' : 'rotate(0deg)' }">
@@ -460,7 +452,7 @@
                     @endif
                     @if($canInspPnInvestigate)
                     <a href="{{ route('modules.inspection.pn-investigate') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.inspection.pn-investigate') ? 'cbm-active' : '' }}">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75-4.365 9.75-9.75 9.75S17.385 2.25 12 2.25zM10.5 7.5a3 3 0 101.972 5.258l2.635 2.636a.75.75 0 101.06-1.06l-2.635-2.636A3 3 0 0010.5 7.5z" clip-rule="evenodd" /></svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="11.5" cy="14.5" r="2.5"/><path d="M13.3 16.3 15 18"/></svg>
                         PN Investigate
                     </a>
                     @endif
@@ -531,7 +523,7 @@
                     @endif
                     @if($canAssessment)
                     <a href="{{ route('modules.assessment') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.assessment') ? 'cbm-active' : '' }}">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12zm4.28 8.03a.75.75 0 00-1.06-1.06l-4.5 4.5-1.97-1.97a.75.75 0 10-1.06 1.06l2.5 2.5a.75.75 0 001.06 0l5.03-5.03z" clip-rule="evenodd" /></svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg>
                         Assessment
                     </a>
                     @endif
@@ -599,7 +591,7 @@
                     </a>
                     @if($canCompliance)
                     <a href="{{ route('compliance.daily') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('compliance.daily') ? 'cbm-active' : '' }}">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75-4.365 9.75-9.75 9.75S17.385 2.25 12 2.25zm4.28 8.03a.75.75 0 00-1.06-1.06l-4.5 4.5-1.97-1.97a.75.75 0 10-1.06 1.06l2.5 2.5a.75.75 0 001.06 0l5.03-5.03z" clip-rule="evenodd" /></svg>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>
                         Briefing &amp; 5R Compliance
                     </a>
                     @endif

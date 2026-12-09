@@ -1,7 +1,7 @@
 <div>
     <x-master.page-header 
         title="Roles & Permissions" 
-        subtitle="Kelola role dan matriks hak akses." 
+        subtitle="Kelola role pengguna dan hak aksesnya." 
         accent="lavender" 
         eyebrow="System & Security" 
         create-label="Tambah Peran" 
@@ -12,19 +12,19 @@
     {{-- Stats Overview --}}
     <div class="mod-stats">
         <div class="mod-stat">
-            <div class="mod-stat-label">Total Peran (Roles)</div>
+            <div class="mod-stat-label">Total Role</div>
             <div class="mod-stat-value" style="color:var(--cbm-text);">{{ $totalRoles }}</div>
-            <div class="mod-stat-sub">aktif di sistem</div>
+            <div class="mod-stat-sub">terdaftar</div>
         </div>
         <div class="mod-stat">
-            <div class="mod-stat-label">Total Izin Fitur</div>
+            <div class="mod-stat-label">Total Hak Akses</div>
             <div class="mod-stat-value" style="color:var(--cbm-blue);">{{ $totalPermissions }}</div>
-            <div class="mod-stat-sub">titik kontrol otorisasi</div>
+            <div class="mod-stat-sub">terdaftar</div>
         </div>
         <div class="mod-stat">
-            <div class="mod-stat-label">Mode Otorisasi</div>
-            <div class="mod-stat-value" style="color:var(--cbm-status-success-text);font-size:1.15rem;font-weight:800;">Role &amp; Permission</div>
-            <div class="mod-stat-sub">Spatie dynamic matrix</div>
+            <div class="mod-stat-label">Pengaturan Akses</div>
+            <div class="mod-stat-value" style="color:var(--cbm-status-success-text);font-size:1.15rem;font-weight:800;">Per Role</div>
+            <div class="mod-stat-sub">diatur lewat matriks hak akses</div>
         </div>
     </div>
 
@@ -34,7 +34,7 @@
             <div class="mod-filters">
                 <div class="mod-field mod-field-search">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
-                    <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Cari nama peran / role..." aria-label="Cari peran">
+                    <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Cari nama role..." aria-label="Cari role">
                 </div>
                 @if($search)
                     <button type="button" wire:click="$set('search', '')" class="mod-btn-outline mod-btn-sm">Reset</button>
@@ -42,7 +42,7 @@
                 <span wire:loading wire:target="search" class="cbm-spinner" aria-label="Memuat"></span>
             </div>
             <div class="mod-meta">
-                <span class="mod-record-count">{{ number_format($roles->total()) }} peran terdaftar</span>
+                <span class="mod-record-count">{{ number_format($roles->total()) }} role terdaftar</span>
             </div>
         </div>
 
@@ -50,10 +50,10 @@
             <table class="mod-table">
                 <thead>
                     <tr>
-                        <th style="width:30%;">ROLE NAME</th>
-                        <th style="width:20%;">PENGGUNA AKTIF</th>
-                        <th style="width:25%;">HAK AKSES FITUR</th>
-                        <th style="text-align:right;width:25%;">ACTION</th>
+                        <th style="width:30%;">NAMA ROLE</th>
+                        <th style="width:20%;">PENGGUNA</th>
+                        <th style="width:25%;">HAK AKSES</th>
+                        <th style="text-align:right;width:25%;">AKSI</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -70,7 +70,7 @@
                                         <div class="mod-aircraft-name" style="font-weight:800;font-size:.95rem;">
                                             {{ $role->name }}
                                             @if($role->name === \App\Helpers\RoleHelper::SUPER_ADMIN)
-                                                <span class="mod-badge-closed" style="margin-left:.35rem;font-size:.7rem;">Super User</span>
+                                                <span class="mod-badge-closed" style="margin-left:.35rem;font-size:.7rem;">Akses Penuh</span>
                                             @endif
                                         </div>
                                         <div class="mod-aircraft-sub">Guard: <code>{{ $role->guard_name }}</code></div>
@@ -84,10 +84,10 @@
                             </td>
                             <td>
                                 @if($role->name === \App\Helpers\RoleHelper::SUPER_ADMIN)
-                                    <span class="mod-badge-closed" style="background:rgba(16,185,129,.1);color:#10b981;border-color:rgba(16,185,129,.3);">Semua Fitur (Bypass)</span>
+                                    <span class="mod-badge-closed" style="background:rgba(16,185,129,.1);color:#10b981;border-color:rgba(16,185,129,.3);">Semua Hak Akses</span>
                                 @else
                                     <span class="mod-badge-open" style="font-weight:700;">
-                                        {{ $role->permissions_count }} izin aktif
+                                        {{ $role->permissions_count }} hak akses
                                     </span>
                                 @endif
                             </td>
@@ -114,7 +114,7 @@
                     @empty
                         <tr>
                             <td colspan="4" style="text-align:center;padding:2.5rem 1rem;color:var(--cbm-text-muted);">
-                                Tidak ada peran yang sesuai pencarian.
+                                Tidak ada role yang sesuai pencarian.
                             </td>
                         </tr>
                     @endforelse
@@ -130,12 +130,12 @@
     </div>
 
     {{-- Modal Tambah / Edit Role --}}
-    <x-master.modal :show="$isRoleModalOpen" :title="$isEditRoleMode ? 'Edit Nama Peran' : 'Tambah Peran (Role) Baru'" submit-label="Simpan Peran" submit="saveRole" close="closeRoleModal">
+    <x-master.modal :show="$isRoleModalOpen" :title="$isEditRoleMode ? 'Edit Nama Role' : 'Tambah Role Baru'" submit-label="Simpan Role" submit="saveRole" close="closeRoleModal">
         <div style="display:flex;flex-direction:column;gap:1.25rem;">
             <div class="cbm-form-group" style="margin-bottom:0;">
-                <label class="cbm-form-label" for="role-name">Nama Peran / Role *</label>
-                <input id="role-name" wire:model="roleName" type="text" class="cbm-form-input" placeholder="Contoh: QC Inspector, Admin Dispatch, Staff Painting...">
-                <span class="mod-hint-inline">Nama unik jabatan atau peran kerja di operasional cabin.</span>
+                <label class="cbm-form-label" for="role-name">Nama Role *</label>
+                <input id="role-name" wire:model="roleName" type="text" class="cbm-form-input" placeholder="Contoh: Admin Station">
+                <span class="mod-hint-inline">Nama role tidak boleh sama dengan role lain.</span>
                 @error('roleName') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
         </div>
@@ -146,7 +146,7 @@
         <div style="display:flex;flex-direction:column;gap:1.25rem;max-height:72vh;overflow-y:auto;padding-right:.35rem;">
             <div class="mod-hint mod-hint-ok" style="margin:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem;">
                 <div>
-                    Centang izin fitur apa saja yang boleh diakses oleh pengguna dengan role <strong>{{ $matrixRoleName }}</strong>. Setiap menu dan sub-menu sidebar dapat diatur secara spesifik.
+                    Centang menu dan fitur yang boleh diakses oleh pengguna dengan role <strong>{{ $matrixRoleName }}</strong>.
                 </div>
                 <span class="mod-badge-closed" style="background:var(--cbm-lavender-surface);color:var(--cbm-lavender-text);border-color:var(--cbm-lavender-border);font-size:.8rem;font-weight:700;">
                     {{ count(array_filter($selectedPermissions)) }} hak akses aktif
@@ -157,14 +157,14 @@
             <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:.75rem 1rem;background:var(--cbm-card-bg);border:1px solid var(--cbm-card-border);border-radius:.875rem;">
                 <div class="mod-field mod-field-search" style="flex:1;min-width:16rem;max-width:28rem;">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
-                    <input wire:model.live.debounce.250ms="permissionSearch" class="mod-search-input" type="search" placeholder="Cari menu, sub-menu, atau kode izin..." aria-label="Cari hak akses">
+                    <input wire:model.live.debounce.250ms="permissionSearch" class="mod-search-input" type="search" placeholder="Cari menu atau kode hak akses..." aria-label="Cari hak akses">
                 </div>
                 <div style="display:flex;gap:.5rem;align-items:center;">
                     <button type="button" wire:click="toggleAll(true)" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:var(--cbm-lavender-text);background:var(--cbm-lavender-surface);border-color:var(--cbm-lavender-border);">
-                        Select All System
+                        Pilih Semua
                     </button>
                     <button type="button" wire:click="toggleAll(false)" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:#ef4444;background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.25);">
-                        Deselect All
+                        Kosongkan Semua
                     </button>
                 </div>
             </div>
@@ -187,10 +187,10 @@
                         </div>
                         <div style="display:flex;gap:.5rem;">
                             <button type="button" wire:click="toggleCategory('{{ $groupKey }}', true)" class="mod-action-btn" style="font-size:.75rem;padding:.25rem .6rem;">
-                                Select All
+                                Pilih Semua
                             </button>
                             <button type="button" wire:click="toggleCategory('{{ $groupKey }}', false)" class="mod-action-btn" style="font-size:.75rem;padding:.25rem .6rem;">
-                                Deselect All
+                                Kosongkan Semua
                             </button>
                         </div>
                     </div>

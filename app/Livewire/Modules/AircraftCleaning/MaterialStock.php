@@ -48,6 +48,8 @@ class MaterialStock extends Component
     /** @var array<int|string, array{qty: string, add_qty?: string, is_nil?: bool, note: string}> */
     public array $stockEdits = [];
 
+    public int $editVersion = 0;
+
     /** @var array<string, string> */
     public array $addMaterialSelection = [];
 
@@ -261,8 +263,8 @@ class MaterialStock extends Component
             return;
         }
 
-        if ($field === 'qty') {
-            $this->stockEdits[$rowId]['is_nil'] = AiecMaterial::parseDecimal($value) <= 0.0;
+        if ($field === 'qty' && AiecMaterial::parseDecimal($value) > 0.0) {
+            $this->stockEdits[$rowId]['is_nil'] = false;
         }
     }
 
@@ -395,7 +397,7 @@ class MaterialStock extends Component
         $this->rowEditQty = AiecMaterial::formatQty((float) $stock->qty) === 'NIL'
             ? '0'
             : AiecMaterial::formatQty((float) $stock->qty);
-        $this->rowEditIsNil = (float) $stock->qty <= 0.0;
+        $this->rowEditIsNil = false;
         $this->rowEditNote = (string) ($stock->note ?? '');
         $this->isRowModalOpen = true;
     }
@@ -411,7 +413,9 @@ class MaterialStock extends Component
 
     public function updatedRowEditQty(string $value): void
     {
-        $this->rowEditIsNil = AiecMaterial::parseDecimal($value) <= 0.0;
+        if (AiecMaterial::parseDecimal($value) > 0.0) {
+            $this->rowEditIsNil = false;
+        }
     }
 
     public function closeRowModal(): void
@@ -1114,12 +1118,13 @@ class MaterialStock extends Component
             $edits[$stock->id] = [
                 'qty' => $qtyText,
                 'add_qty' => '',
-                'is_nil' => $qty <= 0.0,
+                'is_nil' => false,
                 'note' => (string) ($log?->note ?? $stock->note ?? ''),
             ];
         }
 
         $this->stockEdits = $edits;
+        $this->editVersion++;
     }
 
     /**

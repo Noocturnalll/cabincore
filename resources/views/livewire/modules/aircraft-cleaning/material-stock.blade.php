@@ -134,8 +134,25 @@
             grid-template-columns: 1fr 1fr 1fr;
             gap: .65rem;
         }
+        .aiec-desktop-submit-bar {
+            position: sticky;
+            bottom: .75rem;
+            z-index: 25;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: .75rem;
+            padding: .75rem 1rem;
+            margin-top: .75rem;
+            border-radius: .75rem;
+            background: var(--cbm-card-bg, #161b26);
+            border: 1px solid var(--cbm-card-border, rgba(255,255,255,.12));
+            box-shadow: 0 10px 26px rgba(0, 0, 0, .28);
+        }
         @media (max-width: 768px) {
-            .aiec-desktop-table { display: none; }
+            .aiec-desktop-table,
+            .aiec-desktop-submit-bar { display: none; }
             .aiec-mobile-cards { display: grid; gap: .6rem; padding: .75rem; }
             .aiec-mcard {
                 border: 1px solid var(--cbm-card-border, rgba(255,255,255,.08));
@@ -279,7 +296,7 @@
                     <span wire:loading wire:target="exportExcel">Mengekspor...</span>
                 </button>
                 <button type="button" wire:click="saveDailyUpdate" wire:loading.attr="disabled" wire:target="saveDailyUpdate,saveAllStocks" class="mod-btn-primary aiec-btn-span2">
-                    <span wire:loading.remove wire:target="saveDailyUpdate,saveAllStocks">{{ $updateMode === 'stock_in' ? 'Simpan Penambahan' : 'Simpan Update & Usage' }}</span>
+                    <span wire:loading.remove wire:target="saveDailyUpdate,saveAllStocks">{{ $updateMode === 'stock_in' ? 'Submit Penambahan' : 'Submit Update & Usage' }}</span>
                     <span wire:loading wire:target="saveDailyUpdate,saveAllStocks">Menyimpan...</span>
                 </button>
             @elseif($activeTab === 'usage')
@@ -386,7 +403,7 @@
                 </select>
             </div>
             <div class="mod-subtitle" style="font-size:.76rem;">
-                {{ $updateMode === 'stock_in' ? 'Isi jumlah barang masuk pada kolom Tambah Qty lalu klik Simpan Penambahan.' : 'Sesuaikan Closing Stok atau centang NIL jika habis. Hapus centang untuk mengubah stok kembali.' }}
+                {{ $updateMode === 'stock_in' ? 'Isi jumlah barang masuk pada kolom Tambah Qty lalu klik Submit Penambahan.' : 'Sesuaikan Closing Stok atau centang NIL jika habis, lalu klik Submit Update & Usage. Default tidak tercentang agar stok dapat langsung diubah.' }}
             </div>
         </div>
 
@@ -466,11 +483,11 @@
                                         $closingVal = $dailyLog && $dailyLog->closing_qty !== null ? (float) $dailyLog->closing_qty : $availableVal;
                                         $usageVal = $dailyLog ? (float) $dailyLog->usage_qty : max(0.0, round($availableVal - $closingVal, 2));
                                         $editQtyStr = (string) ($stockEdits[$stock->id]['qty'] ?? ($closingVal <= 0.0 ? '0' : \App\Models\AiecMaterial::formatQty($closingVal)));
-                                        $isNilRow = (bool) ($stockEdits[$stock->id]['is_nil'] ?? ($closingVal <= 0.0));
+                                        $isNilRow = (bool) ($stockEdits[$stock->id]['is_nil'] ?? false);
                                         $minVal = (float) ($mat?->min_stock ?? 0);
                                         $isLow = $minVal > 0 && (float) $stock->qty > 0 && (float) $stock->qty < $minVal;
                                     @endphp
-                                    <tr wire:key="stock-row-{{ $stock->id }}-{{ $updateMode }}"
+                                    <tr wire:key="stock-row-{{ $stock->id }}-{{ $updateMode }}-v{{ $editVersion }}"
                                         x-data="{
                                             avail: {{ $availableVal }},
                                             minStock: {{ $minVal }},
@@ -506,9 +523,10 @@
                                             },
                                             onClosingTyped(val) {
                                                 this.closingInput = val;
-                                                const num = this.parseDec(val);
-                                                this.isNil = (num <= 0);
-                                                $wire.set('stockEdits.{{ $stock->id }}.is_nil', this.isNil, false);
+                                                if (this.parseDec(val) > 0 && this.isNil) {
+                                                    this.isNil = false;
+                                                    $wire.set('stockEdits.{{ $stock->id }}.is_nil', false, false);
+                                                }
                                             }
                                         }">
                                         <td>
@@ -639,11 +657,11 @@
                                 $minVal = (float) ($mat?->min_stock ?? 0);
                                 $isLow = $minVal > 0 && $qtyVal > 0 && $qtyVal < $minVal;
                                 $qtyDisplay = \App\Models\AiecMaterial::formatQty($qtyVal, true);
-                                $isNilCard = (bool) ($stockEdits[$stock->id]['is_nil'] ?? ($closingVal <= 0.0));
+                                $isNilCard = (bool) ($stockEdits[$stock->id]['is_nil'] ?? false);
                                 $mCardQtyStr = (string) ($stockEdits[$stock->id]['qty'] ?? ($closingVal <= 0.0 ? '0' : \App\Models\AiecMaterial::formatQty($closingVal)));
                             @endphp
                             <div class="aiec-mcard"
-                                 wire:key="stock-mcard-{{ $stock->id }}-{{ $updateMode }}"
+                                 wire:key="stock-mcard-{{ $stock->id }}-{{ $updateMode }}-v{{ $editVersion }}"
                                  x-data="{
                                      isNil: @js($isNilCard),
                                      closingInput: @js($mCardQtyStr),
@@ -668,8 +686,10 @@
                                      },
                                      onTyped(val) {
                                          this.closingInput = val;
-                                         this.isNil = this.parseDec(val) <= 0;
-                                         $wire.set('stockEdits.{{ $stock->id }}.is_nil', this.isNil, false);
+                                         if (this.parseDec(val) > 0 && this.isNil) {
+                                             this.isNil = false;
+                                             $wire.set('stockEdits.{{ $stock->id }}.is_nil', false, false);
+                                         }
                                      }
                                  }">
                                 <div class="aiec-mcard-head">
@@ -742,13 +762,32 @@
             </div>
         @endforeach
 
+        {{-- Sticky Submit Bar for Desktop Stock Editing --}}
+        <div class="aiec-desktop-submit-bar">
+            <div style="display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;">
+                <span class="mod-badge-closed" style="font-size:.74rem;">STA {{ $station }} &bull; {{ $logDate }}</span>
+                <span class="mod-subtitle" style="font-size:.78rem;">
+                    {{ $updateMode === 'stock_in' ? 'Mode Penambahan Stock In' : 'Mode Update Stok & Usage' }}
+                </span>
+            </div>
+            <div style="display:flex;align-items:center;gap:.55rem;">
+                <button type="button" wire:click="openWhatsappModal" class="mod-btn-outline" style="color:#10b981;border-color:rgba(16,185,129,.35);">
+                    Format WhatsApp
+                </button>
+                <button type="button" wire:click="saveDailyUpdate" wire:loading.attr="disabled" wire:target="saveDailyUpdate,saveAllStocks" class="mod-btn-primary">
+                    <span wire:loading.remove wire:target="saveDailyUpdate,saveAllStocks">{{ $updateMode === 'stock_in' ? 'Submit Penambahan' : 'Submit Update & Usage' }}</span>
+                    <span wire:loading wire:target="saveDailyUpdate,saveAllStocks">Menyimpan...</span>
+                </button>
+            </div>
+        </div>
+
         {{-- Sticky Bottom Bar for Mobile Stock Editing --}}
         <div class="aiec-mobile-sticky-bar">
             <button type="button" wire:click="openWhatsappModal" class="mod-btn-outline" style="width:100%;color:#10b981;border-color:rgba(16,185,129,.35);padding:.5rem .65rem;font-size:.8rem;">
                 Format WhatsApp
             </button>
             <button type="button" wire:click="saveDailyUpdate" wire:loading.attr="disabled" wire:target="saveDailyUpdate,saveAllStocks" class="mod-btn-primary" style="width:100%;padding:.5rem .75rem;font-size:.8rem;">
-                <span wire:loading.remove wire:target="saveDailyUpdate,saveAllStocks">{{ $updateMode === 'stock_in' ? 'Simpan Penambahan' : 'Simpan Update & Usage' }}</span>
+                <span wire:loading.remove wire:target="saveDailyUpdate,saveAllStocks">{{ $updateMode === 'stock_in' ? 'Submit Penambahan' : 'Submit Update & Usage' }}</span>
                 <span wire:loading wire:target="saveDailyUpdate,saveAllStocks">Menyimpan...</span>
             </button>
         </div>

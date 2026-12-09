@@ -3,12 +3,14 @@
 namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
+use App\Livewire\Roles\Index as RolesIndex;
 use App\Models\Division;
 use App\Models\User;
 use Database\Seeders\RegistryPermissionSeeder;
 use DOMDocument;
 use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -170,5 +172,40 @@ class SidebarAccessParityTest extends TestCase
         $this->assertContains(route('master.workshop'), $sidebarPicProd['links']);
         $this->assertNotContains(route('master.compliance-kpi'), $sidebarPicProd['links']);
         $this->assertNotContains(route('master.codes'), $sidebarPicProd['links']);
+    }
+
+    public function test_aircraft_history_access_follows_role_list_and_matrix_permission(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+
+        // Every role in the shared list sees the link and can open the page.
+        foreach ([RoleHelper::PIC_OUT_STA_A, RoleHelper::PIC_OUT_STA_B, RoleHelper::PIC_CBM, RoleHelper::KORHUB_1] as $roleName) {
+            $this->actingAs($this->createUser($roleName));
+            $sidebar = $this->inspectSidebar($this->get(route('dashboard'))->assertOk()->getContent());
+            $this->assertContains(route('aircraft.history'), $sidebar['links'], "{$roleName} should see Aircraft History.");
+            $this->get(route('aircraft.history'))->assertOk();
+        }
+
+        // A role outside the list has no link and gets 403 until Aircraft History is ticked in the matrix.
+        $role = Role::create(['name' => 'Role Uji History', 'guard_name' => 'web']);
+
+        $this->actingAs($this->createUser($role->name));
+        $sidebar = $this->inspectSidebar($this->get(route('dashboard'))->assertOk()->getContent());
+        $this->assertNotContains(route('aircraft.history'), $sidebar['links']);
+        $this->get(route('aircraft.history'))->assertForbidden();
+
+        $superAdmin = $this->createUser(RoleHelper::SUPER_ADMIN);
+        Livewire::actingAs($superAdmin)
+            ->test(RolesIndex::class)
+            ->call('openPermissionsMatrix', $role->id)
+            ->set('selectedPermissions.menu.aircraft_history', true)
+            ->call('savePermissions');
+
+        $this->assertTrue($role->fresh()->hasPermissionTo('menu.aircraft_history'));
+
+        $this->actingAs($this->createUser($role->name));
+        $sidebar = $this->inspectSidebar($this->get(route('dashboard'))->assertOk()->getContent());
+        $this->assertContains(route('aircraft.history'), $sidebar['links']);
+        $this->get(route('aircraft.history'))->assertOk();
     }
 }

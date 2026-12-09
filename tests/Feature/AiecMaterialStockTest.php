@@ -384,14 +384,28 @@ class AiecMaterialStockTest extends TestCase
         $ardroxStock = AiecStationStock::where('station', 'MDC')->where('aiec_material_id', $ardrox->id)->firstOrFail();
         $ardroxStock->update(['qty' => 8.0]);
 
+        $safetyA330 = AiecMaterial::where('part_number', 'SAFETY-CARD-A330-R7')->firstOrFail();
+        $zeroStock = AiecStationStock::where('station', 'MDC')->where('aiec_material_id', $safetyA330->id)->firstOrFail();
+        $zeroStock->update(['qty' => 0.0]);
+
         $component = Livewire::actingAs($leader)
             ->test(MaterialStock::class, ['station' => 'MDC'])
             ->set('logDate', $date)
+            ->assertSet("stockEdits.{$zeroStock->id}.is_nil", false)
+            ->assertSet("stockEdits.{$zeroStock->id}.qty", '0')
             ->assertSet("stockEdits.{$ardroxStock->id}.is_nil", false)
             ->assertSet("stockEdits.{$ardroxStock->id}.qty", '8')
-            ->assertSee('NIL / HABIS');
+            ->assertSee('NIL / HABIS')
+            ->assertSee('Submit Update &amp; Usage', false);
 
-        // Tick NIL checkbox -> qty resets to 0, saving turns stock to 0 (NIL) & calculates usage = 8
+        $component
+            ->call('setUpdateMode', 'stock_in')
+            ->assertSee('Submit Penambahan')
+            ->call('setUpdateMode', 'closing')
+            ->assertSee('Submit Update &amp; Usage', false);
+
+        // Tick NIL checkbox -> qty resets to 0, saving turns stock to 0 (NIL) & calculates usage = 8,
+        // while checkbox resets to unchecked by default after reload so qty remains editable
         $component
             ->set("stockEdits.{$ardroxStock->id}.is_nil", true)
             ->assertSet("stockEdits.{$ardroxStock->id}.qty", '0')
@@ -404,20 +418,26 @@ class AiecMaterialStockTest extends TestCase
             ->firstOrFail();
         $this->assertEquals(0.0, (float) $log->closing_qty);
         $this->assertEquals(8.0, (float) $log->usage_qty);
-        $component->assertSet("stockEdits.{$ardroxStock->id}.is_nil", true);
+        $component->assertSet("stockEdits.{$ardroxStock->id}.is_nil", false);
 
-        // Uncheck NIL and enter new stock qty -> status becomes ready & qty updates cleanly
+        // Typing '0' or clearing qty keeps NIL checkbox unchecked; unchecking NIL and entering '7,5' saves cleanly
         $component
+            ->set("stockEdits.{$ardroxStock->id}.qty", '0')
+            ->assertSet("stockEdits.{$ardroxStock->id}.is_nil", false)
+            ->set("stockEdits.{$ardroxStock->id}.qty", '')
+            ->assertSet("stockEdits.{$ardroxStock->id}.is_nil", false)
             ->set("stockEdits.{$ardroxStock->id}.is_nil", false)
-            ->assertSet("stockEdits.{$ardroxStock->id}.qty", '')
             ->set("stockEdits.{$ardroxStock->id}.qty", '7,5')
             ->assertSet("stockEdits.{$ardroxStock->id}.is_nil", false)
             ->call('saveDailyUpdate');
 
         $this->assertEquals(7.5, (float) $ardroxStock->fresh()->qty);
 
-        // Quick row modal NIL toggle also marks stock back to 0 cleanly
+        // Quick row modal starts unchecked even on zero-stock items, and toggling NIL saves qty = 0
         $component
+            ->call('openRowModal', $zeroStock->id)
+            ->assertSet('rowEditIsNil', false)
+            ->call('closeRowModal')
             ->call('openRowModal', $ardroxStock->id)
             ->assertSet('rowEditIsNil', false)
             ->set('rowEditIsNil', true)

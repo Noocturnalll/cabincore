@@ -22,17 +22,17 @@ class RbacTierService
     public static function availableModulePermissions(): array
     {
         return [
-            'profile.view' => 'Profile (STA Scoped)',
+            'profile.view' => 'Profile (sesuai STA)',
             'kpi.view' => 'KPI Dashboard, KPI Scorecard & Monthly Report',
             'menu.aircraft_history' => 'Aircraft History',
-            'hr.view' => 'Employee Database / HR Profiles (STA Scoped)',
-            'attendance.view' => 'Attendance & Discipline (View Only)',
-            'menu.production' => 'Production Logs — WO, DMI, NSRDI, Daily Report (View Only)',
-            'menu.painting' => 'Painting & PPO (View Only)',
-            'menu.cleaning' => 'Aircraft Cleaning / AIEC (View Only)',
-            'asset.view' => 'Assets Inventory (View Only)',
-            'compliance.view' => 'Daily Compliance / 5R (View Only)',
-            'lgt.view' => 'LGT Monitoring (View Only)',
+            'hr.view' => 'Employee Database / HR Profiles (sesuai STA)',
+            'attendance.view' => 'Attendance & Discipline',
+            'menu.production' => 'Production — WO, DMI, NSRDI, Daily Report',
+            'menu.painting' => 'Painting & PPO',
+            'menu.cleaning' => 'Aircraft Cleaning / AIEC',
+            'asset.view' => 'Assets Inventory',
+            'compliance.view' => 'Briefing & 5R Compliance',
+            'lgt.view' => 'LGT Monitoring',
         ];
     }
 

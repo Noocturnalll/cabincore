@@ -1375,9 +1375,10 @@
                 <table class="mod-table">
                     <thead>
                         <tr>
-                            <th style="width: 14rem;">AIRCRAFT REG</th>
-                            <th style="width: 12rem;">AIRCRAFT TYPE</th>
+                            <th style="width: 12rem;">AIRCRAFT REG</th>
+                            <th style="width: 11rem;">AIRCRAFT TYPE</th>
                             <th>OPERATOR</th>
+                            <th style="width: 18rem;">OPEN (NSRDI / CML) &amp; MH</th>
                             <th style="text-align: right; width: 9rem;">AKSI</th>
                         </tr>
                     </thead>
@@ -1385,8 +1386,10 @@
                         @forelse($fleetList as $ac)
                             @php
                                 $reg = $ac->registration ?? '-';
+                                $regKey = strtoupper(trim((string) $reg));
                                 $type = $ac->canonical_type ?: ($ac->tipe ?: ($ac->type_raw ?: '-'));
                                 $operator = $ac->maskapai ?: 'LION GROUP';
+                                $acStat = $fleetOpenStats[$regKey] ?? ['nsrdi_open' => 0, 'cml_open' => 0, 'total_mh' => 0.0];
                             @endphp
                             <tr wire:key="ac-{{ $reg }}" wire:click="inspectAircraft('{{ $reg }}')" class="ach-fleet-row">
                                 <td>
@@ -1404,6 +1407,21 @@
                                         {{ $operator }}
                                     </span>
                                 </td>
+                                <td>
+                                    <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
+                                        <span class="ach-status-pill {{ $acStat['nsrdi_open'] > 0 ? 'ach-status-open' : 'ach-status-closed' }}" style="font-size: 0.68rem;">
+                                            NSRDI Open: {{ $acStat['nsrdi_open'] }}
+                                        </span>
+                                        <span class="ach-status-pill {{ $acStat['cml_open'] > 0 ? 'ach-status-open' : 'ach-status-closed' }}" style="font-size: 0.68rem;">
+                                            CML Open: {{ $acStat['cml_open'] }}
+                                        </span>
+                                        @if($acStat['total_mh'] > 0)
+                                            <span class="ach-sta-chip" style="font-size: 0.68rem; background: rgba(53, 91, 245, 0.1); color: var(--cbm-blue); border-color: rgba(53, 91, 245, 0.25);">
+                                                {{ rtrim(rtrim(number_format((float) $acStat['total_mh'], 2, '.', ''), '0'), '.') }} MH
+                                            </span>
+                                        @endif
+                                    </div>
+                                </td>
                                 <td style="text-align: right;">
                                     <button
                                         type="button"
@@ -1420,7 +1438,7 @@
                             </tr>
                         @empty
                             <tr wire:key="ac-empty">
-                                <td colspan="4">
+                                <td colspan="5">
                                     <div class="mod-empty">
                                         <div class="mod-empty-title">Pesawat tidak ditemukan</div>
                                         <div class="mod-empty-sub">Coba ubah kata kunci pencarian atau reset filter.</div>
@@ -1437,8 +1455,10 @@
                 @forelse($fleetList as $ac)
                     @php
                         $reg = $ac->registration ?? '-';
+                        $regKey = strtoupper(trim((string) $reg));
                         $type = $ac->canonical_type ?: ($ac->tipe ?: ($ac->type_raw ?: '-'));
                         $operator = $ac->maskapai ?: 'LION GROUP';
+                        $acStat = $fleetOpenStats[$regKey] ?? ['nsrdi_open' => 0, 'cml_open' => 0, 'total_mh' => 0.0];
                     @endphp
                     <div wire:key="ac-card-{{ $reg }}" wire:click="inspectAircraft('{{ $reg }}')" class="ach-fleet-card">
                         <div style="min-width: 0; flex: 1;">
@@ -1448,6 +1468,19 @@
                             <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.3rem;">
                                 <span class="ach-sta-chip" style="font-size: 0.72rem;">{{ $type }}</span>
                                 <span style="font-size: 0.78rem; font-weight: 600; color: var(--cbm-text-muted);">{{ $operator }}</span>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.35rem;">
+                                <span class="ach-status-pill {{ $acStat['nsrdi_open'] > 0 ? 'ach-status-open' : 'ach-status-closed' }}" style="font-size: 0.66rem;">
+                                    NSRDI Open: {{ $acStat['nsrdi_open'] }}
+                                </span>
+                                <span class="ach-status-pill {{ $acStat['cml_open'] > 0 ? 'ach-status-open' : 'ach-status-closed' }}" style="font-size: 0.66rem;">
+                                    CML Open: {{ $acStat['cml_open'] }}
+                                </span>
+                                @if($acStat['total_mh'] > 0)
+                                    <span class="ach-sta-chip" style="font-size: 0.66rem; background: rgba(53, 91, 245, 0.1); color: var(--cbm-blue);">
+                                        {{ rtrim(rtrim(number_format((float) $acStat['total_mh'], 2, '.', ''), '0'), '.') }} MH
+                                    </span>
+                                @endif
                             </div>
                         </div>
                         <button
@@ -1856,6 +1889,17 @@
                 </div>
                 <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.45rem;">
                     {{ $detailStats['open_findings'] }} Findings open &bull; {{ max(0, $detailStats['open'] - $detailStats['open_findings']) }} Work Order open
+                    @if(($detailStats['open_man_hours'] ?? 0) > 0)
+                        &bull; {{ rtrim(rtrim(number_format((float) $detailStats['open_man_hours'], 2, '.', ''), '0'), '.') }} MH
+                    @endif
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.45rem;">
+                    <button type="button" wire:click.stop="setDetailTab('nsrdi_open')" class="ach-sta-chip ach-sta-filter-chip {{ $activeTab === 'nsrdi_open' ? 'is-active' : '' }}" style="font-size: 0.68rem;">
+                        NSRDI Open: {{ $detailStats['nsrdi_open'] ?? 0 }}
+                    </button>
+                    <button type="button" wire:click.stop="setDetailTab('cml_open')" class="ach-sta-chip ach-sta-filter-chip {{ $activeTab === 'cml_open' ? 'is-active' : '' }}" style="font-size: 0.68rem;">
+                        CML Open: {{ $detailStats['cml_open'] ?? 0 }}
+                    </button>
                 </div>
             </div>
 
@@ -1875,6 +1919,9 @@
                 </div>
                 <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.45rem;">
                     {{ $detailStats['closed_findings'] }} Findings closed &bull; {{ max(0, $detailStats['closed'] - $detailStats['closed_findings']) }} Work Order closed
+                    @if(($detailStats['closed_man_hours'] ?? 0) > 0)
+                        &bull; {{ rtrim(rtrim(number_format((float) $detailStats['closed_man_hours'], 2, '.', ''), '0'), '.') }} MH
+                    @endif
                 </div>
             </div>
 
@@ -1886,7 +1933,7 @@
                             Total Pengerjaan
                         </span>
                         <span style="font-size: 0.7rem; font-weight: 700; color: var(--cbm-text-muted);">
-                            {{ $detailStations->count() }} Station
+                            {{ $detailStations->count() }} Station &bull; {{ rtrim(rtrim(number_format((float) ($detailStats['total_man_hours'] ?? 0), 2, '.', ''), '0'), '.') }} MH
                         </span>
                     </div>
                     <div style="font-size: 2rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.35rem; line-height: 1.1;">

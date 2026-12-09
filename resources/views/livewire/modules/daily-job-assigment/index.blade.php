@@ -7,6 +7,15 @@
             <div class="mod-subtitle">Monitoring dan sinkronisasi penugasan kerja harian.</div>
         </div>
         <div class="mod-actions" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+            @if($canReview)
+                <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-primary" style="background:#355BF5;border-color:#355BF5;display:inline-flex;align-items:center;gap:.4rem;">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clip-rule="evenodd"/></svg>
+                    <span>Quick Filter WO &amp; DMI</span>
+                    @if(($newSortirCounts['total'] ?? 0) > 0)
+                        <span style="background:rgba(255,255,255,.22);color:#fff;border-radius:999px;padding:.05rem .45rem;font-size:.7rem;font-weight:800;">{{ $newSortirCounts['total'] }}</span>
+                    @endif
+                </button>
+            @endif
             <button type="button" wire:click="matchDailyReport" wire:loading.attr="disabled" wire:target="matchDailyReport" class="mod-btn-outline" style="border-color:rgba(59,130,246,.45);color:var(--cbm-blue,#3b82f6);display:inline-flex;align-items:center;gap:.4rem;">
                 <span wire:loading.remove wire:target="matchDailyReport">Match Daily Report</span>
                 <span wire:loading wire:target="matchDailyReport"><span class="cbm-spinner"></span> Mencocokkan...</span>
@@ -55,9 +64,14 @@
                     Terdapat <strong>{{ number_format($newSortirCounts['total']) }}</strong> baris deskripsi baru dari DJA R01 (WO: {{ $newSortirCounts['wo'] }}, DMI: {{ $newSortirCounts['dmi'] }}) yang belum disortir.
                 </span>
             </div>
-            <button type="button" wire:click="setTab('sortir')" class="mod-btn-primary" style="background:#0d9488;border-color:#14b8a6;padding:.45rem .95rem;font-size:.8125rem;">
-                Buka Sortir Checkbox &rarr;
-            </button>
+            <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-primary" style="background:#355BF5;border-color:#355BF5;padding:.45rem .95rem;font-size:.8125rem;">
+                    Quick Filter Modal &rarr;
+                </button>
+                <button type="button" wire:click="setTab('sortir')" class="mod-btn-primary" style="background:#0d9488;border-color:#14b8a6;padding:.45rem .95rem;font-size:.8125rem;">
+                    Buka Sortir Checkbox &rarr;
+                </button>
+            </div>
         </div>
     @endif
 
@@ -517,6 +531,16 @@
                         <span wire:loading.remove wire:target="syncNow">Mulai Sinkronisasi</span>
                         <span wire:loading wire:target="syncNow"><span class="cbm-spinner"></span> Menyinkronkan...</span>
                     </button>
+                    @if($canReview)
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;">
+                            <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(53,91,245,.45);color:var(--cbm-blue,#355BF5);">
+                                Filter WO ({{ $newSortirCounts['wo'] ?? 0 }})
+                            </button>
+                            <button type="button" wire:click="openQuickFilterModal('dmi')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(245,158,11,.45);color:#f59e0b;">
+                                Filter DMI ({{ $newSortirCounts['dmi'] ?? 0 }})
+                            </button>
+                        </div>
+                    @endif
                 </form>
 
                 @include('livewire.modules.partials.sync-status', [
@@ -869,11 +893,230 @@
                 </div>
 
                 @error('file') <span class="mod-field-error">{{ $message }}</span> @enderror
-                <div style="margin-top:.55rem;">
+                <div style="margin-top:.55rem;display:grid;gap:.5rem;">
+                    @if($canReview)
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;">
+                            <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(53,91,245,.45);color:var(--cbm-blue,#355BF5);">
+                                Quick Filter WO ({{ $newSortirCounts['wo'] ?? 0 }})
+                            </button>
+                            <button type="button" wire:click="openQuickFilterModal('dmi')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(245,158,11,.45);color:#f59e0b;">
+                                Quick Filter DMI ({{ $newSortirCounts['dmi'] ?? 0 }})
+                            </button>
+                        </div>
+                    @endif
                     <button type="button" wire:click="matchDailyReport" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.55rem 1rem;" wire:loading.attr="disabled" wire:target="matchDailyReport">
                         <span wire:loading.remove wire:target="matchDailyReport">Match Daily Report</span>
                         <span wire:loading wire:target="matchDailyReport"><span class="cbm-spinner"></span> Mencocokkan...</span>
                     </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- ==================== QUICK FILTER MODAL (WO & DMI DESCRIPTIONS) ==================== --}}
+    @if($isQuickFilterOpen && $canReview && is_array($quickFilterData))
+        @php
+            $qfSaved = $quickFilterData['saved_filters'];
+            $qfQueue = $quickFilterData['queue_groups'];
+            $qfTotalRows = (int) ($quickFilterData['total_queue_rows'] ?? 0);
+        @endphp
+        <div class="cbm-modal-overlay" x-on:keydown.escape.window="$wire.closeQuickFilterModal()" wire:click.self="closeQuickFilterModal" style="display:flex;">
+            <div class="cbm-modal-panel" style="max-width:58rem;width:96%;" @click.stop role="dialog" aria-modal="true" aria-labelledby="qf-modal-title">
+                <div class="cbm-modal-header">
+                    <div>
+                        <h3 id="qf-modal-title" class="cbm-modal-title" style="margin:0;">Quick Filter Pekerjaan CBM (WO &amp; DMI)</h3>
+                        <div class="cbm-modal-subtitle">
+                            Centang deskripsi yang termasuk pekerjaan CBM. Item yang sudah masuk filter langsung sah masuk DJA; sisanya otomatis dihapus dari antrian.
+                        </div>
+                    </div>
+                    <button type="button" class="cbm-modal-close" wire:click="closeQuickFilterModal" aria-label="Tutup">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                <div class="cbm-modal-body" style="display:grid;gap:.9rem;max-height:72vh;overflow-y:auto;">
+                    {{-- Kind Switcher --}}
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;">
+                        <div class="cbm-seg">
+                            <button type="button" wire:click="setQuickFilterKind('wo')" class="cbm-seg-btn {{ $quickFilterKind === 'wo' ? 'active' : '' }}">
+                                WO (Taskcard &amp; WO Desc)
+                                <span class="cbm-tab-count">{{ $newSortirCounts['wo'] ?? 0 }} antrian</span>
+                            </button>
+                            <button type="button" wire:click="setQuickFilterKind('dmi')" class="cbm-seg-btn {{ $quickFilterKind === 'dmi' ? 'active' : '' }}">
+                                DMI (DMI Description)
+                                <span class="cbm-tab-count">{{ $newSortirCounts['dmi'] ?? 0 }} antrian</span>
+                            </button>
+                        </div>
+                        <div style="display:flex;gap:.45rem;flex-wrap:wrap;">
+                            <button type="button" wire:click="selectAllQuickFilterQueue" class="mod-btn-outline" style="padding:.35rem .7rem;font-size:.75rem;">
+                                Centang Semua
+                            </button>
+                            <button type="button" wire:click="clearQuickFilterSelection" class="mod-btn-outline" style="padding:.35rem .7rem;font-size:.75rem;">
+                                Kosongkan Pilihan
+                            </button>
+                        </div>
+                    </div>
+
+                    {{-- Add Custom Filter Input + Search --}}
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.65rem;">
+                        <div style="display:flex;gap:.45rem;align-items:flex-start;">
+                            <div style="flex:1;">
+                                <input
+                                    type="text"
+                                    wire:model="quickFilterNewDescription"
+                                    wire:keydown.enter.prevent="addQuickFilterItem"
+                                    class="mod-search-input mod-input-plain"
+                                    style="width:100%;padding-left:.75rem;"
+                                    placeholder="+ Tambah deskripsi filter {{ strtoupper($quickFilterKind) }} baru..."
+                                >
+                                @error('quickFilterNewDescription')
+                                    <div style="color:#ef4444;font-size:.72rem;margin-top:.2rem;">{{ $message }}</div>
+                                @enderror
+                            </div>
+                            <button type="button" wire:click="addQuickFilterItem" class="mod-btn-primary" style="padding:.5rem .9rem;white-space:nowrap;">
+                                + Tambah
+                            </button>
+                        </div>
+                        <div>
+                            <input
+                                type="search"
+                                wire:model.live.debounce.200ms="quickFilterSearch"
+                                class="mod-search-input mod-input-plain"
+                                style="width:100%;padding-left:.75rem;"
+                                placeholder="Cari teks deskripsi, task ID, atau registrasi..."
+                            >
+                        </div>
+                    </div>
+
+                    {{-- Section 1: Antrian Baru / Update dari Sync & Import --}}
+                    <div style="border:1px solid var(--cbm-card-border);border-radius:.75rem;overflow:hidden;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;padding:.65rem .9rem;background:var(--cbm-bg-subtle);border-bottom:1px solid var(--cbm-divider);flex-wrap:wrap;gap:.4rem;">
+                            <strong style="font-size:.82rem;">
+                                Antrian {{ strtoupper($quickFilterKind) }} ({{ $qfTotalRows }} baris / {{ count($qfQueue) }} deskripsi unik)
+                            </strong>
+                            <span style="font-size:.73rem;color:var(--cbm-text-muted);">
+                                Yang tidak dicentang akan otomatis terhapus saat Terapkan Filter
+                            </span>
+                        </div>
+
+                        @if(empty($qfQueue))
+                            <div style="padding:1.25rem;text-align:center;color:var(--cbm-text-muted);font-size:.82rem;">
+                                Tidak ada item antrian {{ strtoupper($quickFilterKind) }} yang menunggu sortir.
+                            </div>
+                        @else
+                            <div style="max-height:17rem;overflow-y:auto;divide-y:1px solid var(--cbm-divider);">
+                                @foreach($qfQueue as $gIdx => $group)
+                                    <label
+                                        wire:key="qf-q-{{ $quickFilterKind }}-{{ md5($group['normalized_key']) }}"
+                                        style="display:flex;align-items:flex-start;gap:.75rem;padding:.65rem .9rem;cursor:pointer;border-bottom:1px solid var(--cbm-divider);"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            wire:model.live="quickFilterCheckedKeys"
+                                            value="{{ $group['normalized_key'] }}"
+                                            style="width:1.1rem;height:1.1rem;margin-top:.15rem;accent-color:#355BF5;flex-shrink:0;cursor:pointer;"
+                                        >
+                                        <div style="flex:1;min-width:0;">
+                                            <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+                                                <span style="font-weight:700;font-size:.84rem;color:var(--cbm-text);word-break:break-word;">
+                                                    {{ $group['primary_description'] }}
+                                                </span>
+                                                <span class="mod-badge-progress" style="font-size:.66rem;">
+                                                    {{ $group['queue_count'] }} item
+                                                </span>
+                                                @if($group['is_saved'])
+                                                    <span class="mod-badge-closed" style="font-size:.65rem;">Sudah di Filter</span>
+                                                @endif
+                                            </div>
+                                            @if(!empty($group['secondary_descriptions']))
+                                                <div style="font-size:.74rem;color:var(--cbm-text-muted);margin-top:.18rem;">
+                                                    WO Desc: {{ implode(' | ', $group['secondary_descriptions']) }}
+                                                </div>
+                                            @endif
+                                            @if(!empty($group['sample_tasks']))
+                                                <div style="font-size:.7rem;color:var(--cbm-text-muted);font-family:monospace;margin-top:.15rem;">
+                                                    {{ implode(' • ', $group['sample_tasks']) }}
+                                                </div>
+                                            @endif
+                                        </div>
+                                    </label>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+
+                    {{-- Section 2: Daftar Filter CBM Tersimpan (Auto-Sah di Sync/Import berikutnya) --}}
+                    <div style="border:1px solid var(--cbm-card-border);border-radius:.75rem;overflow:hidden;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;padding:.65rem .9rem;background:var(--cbm-bg-subtle);border-bottom:1px solid var(--cbm-divider);flex-wrap:wrap;gap:.4rem;">
+                            <strong style="font-size:.82rem;">
+                                Filter {{ strtoupper($quickFilterKind) }} Tersimpan ({{ $qfSaved->count() }} deskripsi aktif)
+                            </strong>
+                            <span style="font-size:.73rem;color:var(--cbm-text-muted);">
+                                Otomatis sah masuk DJA tanpa masuk antrian pada sync/import berikutnya
+                            </span>
+                        </div>
+
+                        @if($qfSaved->isEmpty())
+                            <div style="padding:1rem;text-align:center;color:var(--cbm-text-muted);font-size:.8rem;">
+                                Belum ada filter {{ strtoupper($quickFilterKind) }} tersimpan. Centang dari antrian di atas atau tambahkan deskripsi baru.
+                            </div>
+                        @else
+                            <div style="max-height:13rem;overflow-y:auto;">
+                                @foreach($qfSaved as $savedItem)
+                                    <div
+                                        wire:key="qf-s-{{ $savedItem->id }}"
+                                        style="display:flex;align-items:center;justify-content:space-between;gap:.65rem;padding:.5rem .9rem;border-bottom:1px solid var(--cbm-divider);"
+                                    >
+                                        <label style="display:flex;align-items:center;gap:.65rem;flex:1;min-width:0;cursor:pointer;">
+                                            <input
+                                                type="checkbox"
+                                                wire:model.live="quickFilterCheckedKeys"
+                                                value="{{ $savedItem->normalized_key }}"
+                                                style="width:1rem;height:1rem;accent-color:#10b981;flex-shrink:0;cursor:pointer;"
+                                            >
+                                            <span style="font-size:.81rem;font-weight:600;color:var(--cbm-text);word-break:break-word;">
+                                                {{ $savedItem->description }}
+                                            </span>
+                                        </label>
+                                        <button
+                                            type="button"
+                                            wire:click="removeQuickFilterItem({{ $savedItem->id }})"
+                                            class="mod-btn-outline"
+                                            style="padding:.2rem .55rem;font-size:.72rem;color:#ef4444;border-color:rgba(239,68,68,.35);flex-shrink:0;"
+                                        >
+                                            Hapus
+                                        </button>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                </div>
+
+                <div class="cbm-modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
+                    <div style="font-size:.76rem;color:var(--cbm-text-muted);">
+                        <strong>{{ count($quickFilterCheckedKeys) }}</strong> deskripsi dicentang sebagai pekerjaan CBM.
+                    </div>
+                    <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                        <button type="button" wire:click="closeQuickFilterModal" class="mod-btn-outline">Tutup</button>
+                        <button
+                            type="button"
+                            wire:click="applyQuickFilter(false)"
+                            wire:loading.attr="disabled"
+                            class="mod-btn-primary"
+                            style="background:#0d9488;border-color:#14b8a6;"
+                        >
+                            Terapkan Filter (Hapus Sisanya)
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="applyQuickFilter(true)"
+                            wire:loading.attr="disabled"
+                            class="mod-btn-primary"
+                        >
+                            Terapkan &amp; Compare Daily Report
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

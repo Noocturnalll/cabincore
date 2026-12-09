@@ -8,6 +8,7 @@ use App\Livewire\Modules\DailyJobAssigment\Index as DjaPage;
 use App\Livewire\Modules\NsrdiLog\Index as NsrdiPage;
 use App\Livewire\Modules\WoLog\Index as WoPage;
 use App\Models\DailyJobAssignment;
+use App\Models\DjaDescriptionFilter;
 use App\Models\DjaSyncReview;
 use App\Models\NsrdiLog;
 use App\Models\SheetSyncLog;
@@ -68,13 +69,15 @@ class DjaPipelineTest extends TestCase
 
     public function test_rows_are_accepted_parked_or_rejected_and_nothing_disappears(): void
     {
+        DjaDescriptionFilter::register('wo', 'Replace seat cover');
+
         $this->fakeSheets(['DJA' => [
             self::WO_HEADER,
-            $this->woRow('WO-1', 'Replace seat cover', '25-21'),         // ATA accept
-            $this->woRow('WO-2', 'Cabin carpet worn out'),                // weak keyword -> review
-            $this->woRow('WO-3', 'Replace fuel boost pump', '28-10'),     // no signal -> reject
-            $this->woRow('WO-4', 'Seat track near engine', ''),           // conflict -> review
-            $this->woRow('WO-5', 'Seat belt check', '72-00'),             // ATA reject
+            $this->woRow('WO-1', 'Replace seat cover', '25-21'),         // Quick Filter accept
+            $this->woRow('WO-2', 'Cabin carpet worn out'),                // Unfiltered -> queue
+            $this->woRow('WO-3', 'Replace fuel boost pump', '28-10'),     // Unfiltered -> queue
+            $this->woRow('WO-4', 'Seat track near engine', ''),           // Unfiltered -> queue
+            $this->woRow('WO-5', 'Seat belt check', '72-00'),             // Unfiltered -> queue
         ]]);
 
         $result = $this->sync();
@@ -82,13 +85,13 @@ class DjaPipelineTest extends TestCase
         $this->assertTrue($result['success']);
         $this->assertSame(['WO-1'], DailyJobAssignment::pluck('task_id')->all());
         $this->assertSame(1, $result['stats']['created']);
-        $this->assertSame(2, $result['stats']['review']);
-        $this->assertSame(2, $result['stats']['rejected']);
-        $this->assertStringContainsString('2 baris perlu review', $result['message']);
+        $this->assertSame(4, $result['stats']['review']);
+        $this->assertSame(0, $result['stats']['rejected']);
+        $this->assertStringContainsString('4 baris perlu review', $result['message']);
 
         $this->assertSame(4, DjaSyncReview::count(), 'Every non-accepted row stays visible.');
-        $this->assertSame('keyword.conflict', DjaSyncReview::where('task_id', 'WO-4')->value('rule'));
-        $this->assertSame('ata.reject', DjaSyncReview::where('task_id', 'WO-5')->value('rule'));
+        $this->assertSame('dja.unfiltered', DjaSyncReview::where('task_id', 'WO-4')->value('rule'));
+        $this->assertSame('dja.unfiltered', DjaSyncReview::where('task_id', 'WO-5')->value('rule'));
     }
 
     public function test_a_person_can_accept_a_parked_row_and_it_is_remembered(): void
@@ -148,8 +151,8 @@ class DjaPipelineTest extends TestCase
         $this->sync();
         $this->assertSame(1, DjaSyncReview::count());
 
-        // The planner fills in the ATA chapter
-        $this->fakeSheets(['DJA' => [self::WO_HEADER, $this->woRow('WO-9', 'Check something', '25-10')]]);
+        // The planner adds the description to Quick Filter whitelist
+        DjaDescriptionFilter::register('wo', 'Check something');
         $this->sync();
 
         $this->assertSame(0, DjaSyncReview::count());
@@ -160,6 +163,7 @@ class DjaPipelineTest extends TestCase
 
     public function test_the_log_gets_the_same_columns_as_an_excel_import_would(): void
     {
+        DjaDescriptionFilter::register('wo', 'Replace seat cover');
         $this->fakeSheets(['DJA' => [self::WO_HEADER, $this->woRow('WO-1', 'Replace seat cover', '25-21', 'knO')]]);
         $this->sync();
 
@@ -179,6 +183,7 @@ class DjaPipelineTest extends TestCase
 
     public function test_default_station_is_used_when_the_sheet_has_none(): void
     {
+        DjaDescriptionFilter::register('wo', 'Replace seat cover');
         $this->fakeSheets(['DJA' => [self::WO_HEADER, $this->woRow('WO-1', 'Replace seat cover', '25-21', '')]]);
         $this->sync();
 
@@ -187,6 +192,7 @@ class DjaPipelineTest extends TestCase
 
     public function test_reordered_columns_are_read_by_header_name(): void
     {
+        DjaDescriptionFilter::register('wo', 'Replace life vest');
         $header = ['TASK ID', 'DESCRIPTION', 'AC REG', 'ATA', 'CATEGORY'];
         $this->fakeSheets(['DJA' => [$header, ['WO-7', 'Replace life vest', 'PK-ABC', '', 'CBM']]]);
         $this->sync();
@@ -199,6 +205,8 @@ class DjaPipelineTest extends TestCase
 
     public function test_resync_refreshes_planner_fields_but_never_overwrites_work_done_in_cbm(): void
     {
+        DjaDescriptionFilter::register('wo', 'Replace seat cover');
+        DjaDescriptionFilter::register('wo', 'Replace seat cover and belt');
         $this->fakeSheets(['DJA' => [self::WO_HEADER, $this->woRow('WO-1', 'Replace seat cover', '25-21')]]);
         $this->sync();
 
@@ -219,6 +227,7 @@ class DjaPipelineTest extends TestCase
 
     public function test_resync_updates_status_to_closed_when_gss_is_marked_closed(): void
     {
+        DjaDescriptionFilter::register('wo', 'Replace seat cover');
         // 1. Initially Open in GSS and created as Open in CBM
         $this->fakeSheets(['DJA' => [self::WO_HEADER, $this->woRow('WO-1', 'Replace seat cover', '25-21')]]);
         $this->sync();
@@ -276,13 +285,15 @@ class DjaPipelineTest extends TestCase
 
     public function test_excel_import_and_google_sync_give_the_same_result(): void
     {
+        DjaDescriptionFilter::register('wo', 'Replace life vest');
+
         // Positional row (no header): same layout the Excel template uses
         $positional = ['1', 'CABIN', 'PK-GQA', 'WO-1', 'CBM', 'Replace life vest', '', '2', 'Budi', 'ROUTINE', 'KNO', 'note', '', '', '', ''];
         (new DjaSheetImport('DJA'))->model($positional);
         (new DjaSheetImport('DJA'))->model(['1', 'CABIN', 'PK-GQA', 'WO-2', 'CBM', 'Replace fuel pump']);
 
         $this->assertSame(['WO-1'], DailyJobAssignment::pluck('task_id')->all());
-        $this->assertSame(1, DjaSyncReview::where('task_id', 'WO-2')->where('bucket', 'reject')->count());
+        $this->assertSame(1, DjaSyncReview::where('task_id', 'WO-2')->where('bucket', 'review')->count());
         $this->assertSame('KNO', WoLog::firstOrFail()->plan_station);
     }
 

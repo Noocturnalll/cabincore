@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Modules\DailyJobAssigment\Index;
 use App\Models\DailyJobAssignment;
+use App\Models\DjaDescriptionFilter;
 use App\Models\SyncSetting;
 use App\Models\User;
 use App\Models\WoLog;
@@ -40,6 +41,9 @@ class DjaSyncTest extends TestCase
 
     public function test_livewire_sync_sets_daily_sheet_and_scheduler_follows_the_new_sheet(): void
     {
+        DjaDescriptionFilter::register('wo', 'REPLACE SEAT COVER');
+        DjaDescriptionFilter::register('wo', 'CHECK LIFE VEST');
+
         $this->fakeSheets([
             self::MondaySheet => ['DJA' => [self::Header, ['1', '', 'PK-GQA', 'WO-001', 'CABIN', 'REPLACE SEAT COVER', '25-21']]],
             self::TuesdaySheet => ['DJA' => [self::Header, ['1', '', 'PK-GQB', 'WO-002', 'CABIN', 'CHECK LIFE VEST', '25-60']]],
@@ -70,6 +74,8 @@ class DjaSyncTest extends TestCase
 
     public function test_command_accepts_new_sheet_option(): void
     {
+        DjaDescriptionFilter::register('wo', 'CHECK LIFE VEST');
+
         $this->fakeSheets([
             self::TuesdaySheet => ['DJA' => [self::Header, ['1', '', 'PK-GQB', 'WO-002', 'CABIN', 'CHECK LIFE VEST', '25-60']]],
         ]);
@@ -83,6 +89,9 @@ class DjaSyncTest extends TestCase
 
     public function test_task_removed_from_sheet_is_soft_deleted_and_log_becomes_unplanned(): void
     {
+        DjaDescriptionFilter::register('wo', 'REPLACE SEAT COVER');
+        DjaDescriptionFilter::register('wo', 'OXYGEN MASK CHECK');
+
         $this->fakeSheets([
             self::MondaySheet => ['DJA' => [
                 self::Header,
@@ -105,6 +114,8 @@ class DjaSyncTest extends TestCase
 
     public function test_unreadable_sheet_never_deletes_existing_tasks(): void
     {
+        DjaDescriptionFilter::register('wo', 'REPLACE SEAT COVER');
+
         $this->fakeSheets([
             self::MondaySheet => ['DJA' => [self::Header, ['1', '', 'PK-GQA', 'WO-001', 'CABIN', 'REPLACE SEAT COVER', '25-21']]],
         ]);

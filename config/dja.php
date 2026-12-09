@@ -25,6 +25,6 @@ return [
     // AC Movement is mirrored every 5 minutes; warn when the last successful run is older than this.
     'ac_movement_stale_after_minutes' => 10,
 
-    // Allowed explicit categories for NSRDI rows from the planner sheet.
-    'nsrdi_categories' => ['CBM', 'PAINTING', 'CABIN', 'INTERIOR', 'CABIN MAINTENANCE', 'AOC', 'NSRDI'],
+    // Allowed explicit categories for NSRDI rows from the planner sheet (CBM & PAINTING only).
+    'nsrdi_categories' => ['CBM', 'PAINTING'],
 ];

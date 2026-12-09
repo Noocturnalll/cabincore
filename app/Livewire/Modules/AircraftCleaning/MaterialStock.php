@@ -4,6 +4,7 @@ namespace App\Livewire\Modules\AircraftCleaning;
 
 use App\Exports\AiecStockAllStationCompareExport;
 use App\Exports\AiecStockMaterialExport;
+use App\Exports\AiecStockMatrixExport;
 use App\Helpers\RoleHelper;
 use App\Models\AiecDailyStockLog;
 use App\Models\AiecMaterial;
@@ -54,11 +55,17 @@ class MaterialStock extends Component
     /** @var array<string, string> */
     public array $addMaterialSelection = [];
 
-    // Station row quick-edit modal (qty + note for mobile/single row)
+    // Station row quick-edit modal (qty + note for mobile/single row/matrix cell)
     public bool $isRowModalOpen = false;
 
     #[Locked]
     public ?int $editStockId = null;
+
+    #[Locked]
+    public string $rowEditStation = '';
+
+    #[Locked]
+    public ?int $editRowMaterialId = null;
 
     public string $rowEditName = '';
 
@@ -131,6 +138,21 @@ class MaterialStock extends Component
 
     public string $compareSearch = '';
 
+    // Item x STA matrix filters
+    public string $matrixMetric = 'stock';
+
+    public string $matrixPeriod = 'monthly';
+
+    public string $matrixCriteriaFilter = '';
+
+    public string $matrixKorhubFilter = '';
+
+    public string $matrixSearch = '';
+
+    public bool $matrixOnlyFilledStations = false;
+
+    public bool $matrixOnlyNonZeroItems = false;
+
     public bool $isMasterModalOpen = false;
 
     #[Locked]
@@ -162,7 +184,7 @@ class MaterialStock extends Component
         abort_unless($user && $user->canAny(['menu.cleaning', 'menu.inventory']), 403, 'Anda tidak memiliki akses ke modul AIEC Stock Material.');
 
         $validTabs = $this->canCompareAllStations($this->allowedStations())
-            ? ['stock', 'usage', 'compare', 'master']
+            ? ['stock', 'matrix', 'usage', 'compare', 'master']
             : ['stock', 'usage', 'master'];
 
         if (! in_array($this->activeTab, $validTabs, true)) {
@@ -206,12 +228,19 @@ class MaterialStock extends Component
     public function setTab(string $tab): void
     {
         $validTabs = $this->canCompareAllStations($this->allowedStations())
-            ? ['stock', 'usage', 'compare', 'master']
+            ? ['stock', 'matrix', 'usage', 'compare', 'master']
             : ['stock', 'usage', 'master'];
 
         if (in_array($tab, $validTabs, true)) {
             $this->activeTab = $tab;
             $this->resetPage();
+        }
+    }
+
+    public function setMatrixMetric(string $metric): void
+    {
+        if (in_array($metric, ['stock', 'usage', 'stock_in'], true)) {
+            $this->matrixMetric = $metric;
         }
     }
 
@@ -271,6 +300,7 @@ class MaterialStock extends Component
     public function inspectStation(string $stationCode, AiecStockService $service): void
     {
         $this->assertStationAllowed($stationCode);
+        $this->closeRowModal();
         $this->station = strtoupper(trim($stationCode));
         $this->resolveStation($service);
         $this->activeTab = 'stock';
@@ -404,6 +434,38 @@ class MaterialStock extends Component
         );
     }
 
+    public function exportMatrixExcel()
+    {
+        $allowed = $this->allowedStations();
+        abort_unless($this->canCompareAllStations($allowed), 403, 'Anda tidak memiliki akses matrix stok antar station.');
+
+        $stations = $this->resolveMatrixStations($this->availableStations($allowed));
+        [$fromDate, $toDate] = $this->periodBoundsFor($this->matrixPeriod);
+        $metricSlug = match ($this->matrixMetric) {
+            'usage' => 'Usage',
+            'stock_in' => 'Stock-In',
+            default => 'Stok',
+        };
+        $dateSuffix = $this->matrixMetric === 'stock'
+            ? now()->toDateString()
+            : "{$fromDate}-to-{$toDate}";
+        $filename = "AIEC-Matrix-{$metricSlug}-All-STA-{$dateSuffix}.xlsx";
+
+        return Excel::download(
+            new AiecStockMatrixExport(
+                $stations,
+                $this->matrixMetric,
+                $fromDate,
+                $toDate,
+                $this->matrixCriteriaFilter,
+                $this->matrixSearch,
+                $this->matrixOnlyFilledStations,
+                $this->matrixOnlyNonZeroItems
+            ),
+            $filename
+        );
+    }
+
     public function addItemFromDropdown(string $criteria, AiecStockService $service): void
     {
         $this->assertStationAllowed($this->station);
@@ -467,6 +529,8 @@ class MaterialStock extends Component
 
         $this->resetValidation();
         $this->editStockId = $stock->id;
+        $this->editRowMaterialId = (int) $stock->aiec_material_id;
+        $this->rowEditStation = $this->station;
         $this->rowEditName = (string) ($stock->material?->name ?? '');
         $this->rowEditPartNumber = (string) ($stock->material?->part_number ?? '');
         $this->rowEditUnit = (string) ($stock->material?->unit ?? 'EA');
@@ -475,6 +539,31 @@ class MaterialStock extends Component
             : AiecMaterial::formatQty((float) $stock->qty);
         $this->rowEditIsNil = false;
         $this->rowEditNote = (string) ($stock->note ?? '');
+        $this->isRowModalOpen = true;
+    }
+
+    public function openMatrixCellModal(string $stationCode, int $materialId): void
+    {
+        $targetStation = strtoupper(trim($stationCode));
+        $this->assertStationAllowed($targetStation);
+
+        $material = AiecMaterial::findOrFail($materialId);
+        $stock = AiecStationStock::query()
+            ->where('station', $targetStation)
+            ->where('aiec_material_id', $material->id)
+            ->first();
+
+        $this->resetValidation();
+        $this->editStockId = $stock?->id;
+        $this->editRowMaterialId = $material->id;
+        $this->rowEditStation = $targetStation;
+        $this->rowEditName = (string) $material->name;
+        $this->rowEditPartNumber = (string) ($material->part_number ?? '');
+        $this->rowEditUnit = (string) $material->unit;
+        $qty = $stock ? (float) $stock->qty : 0.0;
+        $this->rowEditQty = $qty <= 0.0 ? '0' : AiecMaterial::formatQty($qty);
+        $this->rowEditIsNil = false;
+        $this->rowEditNote = (string) ($stock?->note ?? $material->default_note ?? '');
         $this->isRowModalOpen = true;
     }
 
@@ -498,33 +587,47 @@ class MaterialStock extends Component
     {
         $this->isRowModalOpen = false;
         $this->editStockId = null;
+        $this->editRowMaterialId = null;
+        $this->rowEditStation = '';
         $this->rowEditIsNil = false;
         $this->resetValidation();
     }
 
     public function saveRowEdit(AiecStockService $service): void
     {
-        $this->assertStationAllowed($this->station);
-        if (! $this->editStockId) {
-            return;
-        }
+        $targetStation = $this->rowEditStation !== ''
+            ? strtoupper(trim($this->rowEditStation))
+            : $this->station;
+        $this->assertStationAllowed($targetStation);
 
         $this->validate([
             'rowEditQty' => $this->rowEditIsNil ? ['nullable', 'string', 'max:30'] : ['required', 'string', 'max:30'],
             'rowEditNote' => ['nullable', 'string', 'max:255'],
         ]);
 
+        $stockId = $this->editStockId;
+        if ($stockId === null && $this->editRowMaterialId !== null) {
+            $stock = $service->addMaterialToStation($targetStation, $this->editRowMaterialId, 0.0, null, auth()->id());
+            $stockId = $stock->id;
+        }
+
+        if (! $stockId) {
+            return;
+        }
+
         $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
-        $service->recordDailyClosing($this->station, $dateStr, [
-            $this->editStockId => [
+        $service->recordDailyClosing($targetStation, $dateStr, [
+            $stockId => [
                 'qty' => $this->rowEditIsNil ? '0' : $this->rowEditQty,
                 'note' => $this->rowEditNote,
             ],
         ], auth()->id());
 
-        $this->loadStockEdits();
+        if ($targetStation === $this->station) {
+            $this->loadStockEdits();
+        }
         $this->closeRowModal();
-        $this->dispatch('notify', ['icon' => 'success', 'message' => 'Stok baris berhasil diperbarui dan usage harian dikalkulasi otomatis.']);
+        $this->dispatch('notify', ['icon' => 'success', 'message' => "Stok STA {$targetStation} berhasil diperbarui dan usage harian dikalkulasi otomatis."]);
     }
 
     public function openWhatsappModal(AiecStockService $service): void
@@ -1017,6 +1120,9 @@ class MaterialStock extends Component
         $isAllStationScope = $allowed === null;
         $compareData = null;
         $comparePeriodLabel = '';
+        $matrixData = null;
+        $matrixPeriodLabel = '';
+        $matrixKorhubOptions = $canCompareAllStations ? $this->matrixKorhubOptions($stations) : [];
         $compareMaterialOptions = $allMaterials->when(
             trim($this->compareCriteriaFilter) !== '',
             fn (Collection $items): Collection => $items->filter(
@@ -1037,6 +1143,21 @@ class MaterialStock extends Component
             );
         }
 
+        if ($this->activeTab === 'matrix' && $canCompareAllStations) {
+            [$matrixFrom, $matrixTo, $matrixPeriodLabel] = $this->periodBoundsFor($this->matrixPeriod);
+            $matrixStations = $this->resolveMatrixStations($stations);
+            $matrixData = app(AiecStockService::class)->buildStationItemMatrix(
+                $matrixStations,
+                $this->matrixMetric,
+                $matrixFrom,
+                $matrixTo,
+                $this->matrixCriteriaFilter,
+                $this->matrixSearch,
+                $this->matrixOnlyFilledStations,
+                $this->matrixOnlyNonZeroItems
+            );
+        }
+
         return view('livewire.modules.aircraft-cleaning.material-stock', [
             'stations' => $stations,
             'canSwitchStation' => $canCompareAllStations,
@@ -1045,6 +1166,9 @@ class MaterialStock extends Component
             'compareData' => $compareData,
             'comparePeriodLabel' => $comparePeriodLabel,
             'compareMaterialOptions' => $compareMaterialOptions,
+            'matrixData' => $matrixData,
+            'matrixPeriodLabel' => $matrixPeriodLabel,
+            'matrixKorhubOptions' => $matrixKorhubOptions,
             'criteriaList' => $criteriaList,
             'criteriaSections' => $criteriaSections,
             'dailyLogsByMat' => $dailyLogsByMat,
@@ -1300,5 +1424,47 @@ class MaterialStock extends Component
             'yearly' => [$now->copy()->startOfYear()->toDateString(), $now->copy()->endOfYear()->toDateString(), 'Year '.$now->year],
             default => [$now->copy()->startOfMonth()->toDateString(), $now->copy()->endOfMonth()->toDateString(), $now->translatedFormat('F Y')],
         };
+    }
+
+    /**
+     * @param  array<int, string>  $stations
+     * @return array<string, array<int, string>>
+     */
+    private function matrixKorhubOptions(array $stations): array
+    {
+        $options = [];
+        foreach (CbmStation::korhubStationMap() as $korhub => $khStations) {
+            if ($korhub === RoleHelper::KORHUB_PAINTING) {
+                continue;
+            }
+            $intersect = array_values(array_intersect($stations, $khStations));
+            if ($intersect !== []) {
+                $options[$korhub] = $intersect;
+            }
+        }
+
+        return $options;
+    }
+
+    /**
+     * @param  array<int, string>  $stations
+     * @return array<int, string>
+     */
+    private function resolveMatrixStations(array $stations): array
+    {
+        $korhub = trim($this->matrixKorhubFilter);
+        if ($korhub === '') {
+            return $stations;
+        }
+
+        $options = $this->matrixKorhubOptions($stations);
+        if (! isset($options[$korhub])) {
+            return $stations;
+        }
+
+        $filtered = array_values(array_intersect($stations, $options[$korhub]));
+        sort($filtered);
+
+        return $filtered;
     }
 }

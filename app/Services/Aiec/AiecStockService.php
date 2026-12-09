@@ -1054,6 +1054,305 @@ class AiecStockService
         ];
     }
 
+    /**
+     * Build an Item (rows) x Station (columns) matrix across authorized stations.
+     *
+     * @param  array<int, string>  $stations
+     * @return array{
+     *     metric: string,
+     *     stations: array<int, string>,
+     *     all_stations_count: int,
+     *     rows: array<int, array<string, mixed>>,
+     *     grouped_rows: array<string, array<int, array<string, mixed>>>,
+     *     station_totals: array<string, array{sum: float, filled_items: int, low_items: int, nil_items: int}>,
+     *     summary: array{total_items: int, items_with_value: int, total_stations: int, stations_with_value: int, grand_total: float, low_cells: int}
+     * }
+     */
+    public function buildStationItemMatrix(
+        array $stations,
+        string $metric = 'stock',
+        ?string $fromDate = null,
+        ?string $toDate = null,
+        string $criteriaFilter = '',
+        string $search = '',
+        bool $onlyFilledStations = false,
+        bool $onlyNonZeroItems = false
+    ): array {
+        $resolvedMetric = in_array($metric, ['stock', 'usage', 'stock_in'], true) ? $metric : 'stock';
+        $targetStations = array_values(array_unique(array_filter(array_map(
+            static fn (mixed $s): string => strtoupper(trim((string) $s)),
+            $stations
+        ))));
+
+        $emptyResult = [
+            'metric' => $resolvedMetric,
+            'stations' => [],
+            'all_stations_count' => count($targetStations),
+            'rows' => [],
+            'grouped_rows' => [],
+            'station_totals' => [],
+            'summary' => [
+                'total_items' => 0,
+                'items_with_value' => 0,
+                'total_stations' => count($targetStations),
+                'stations_with_value' => 0,
+                'grand_total' => 0.0,
+                'low_cells' => 0,
+            ],
+        ];
+
+        if ($targetStations === []) {
+            return $emptyResult;
+        }
+
+        $normCriteria = strtoupper(trim($criteriaFilter));
+        $materials = AiecMaterial::query()
+            ->where('is_active', true)
+            ->when($normCriteria !== '', static fn ($q) => $q->where('criteria', $normCriteria))
+            ->get()
+            ->sortBy(fn (AiecMaterial $m): array => [
+                $this->criteriaWeight((string) $m->criteria),
+                (int) $m->sort_order,
+                (int) $m->id,
+            ])
+            ->values();
+
+        $searchTerm = strtoupper(trim($search));
+        if ($searchTerm !== '') {
+            $matchedMaterials = $materials->filter(function (AiecMaterial $m) use ($searchTerm): bool {
+                $haystack = strtoupper(
+                    ($m->name ?? '').' '.($m->part_number ?? '').' '.($m->criteria ?? '')
+                );
+
+                return str_contains($haystack, $searchTerm);
+            })->values();
+
+            if ($matchedMaterials->isNotEmpty()) {
+                $materials = $matchedMaterials;
+            } else {
+                $matchedStations = array_values(array_filter(
+                    $targetStations,
+                    static fn (string $sta): bool => str_contains($sta, $searchTerm)
+                ));
+                if ($matchedStations !== []) {
+                    $targetStations = $matchedStations;
+                } else {
+                    $materials = collect();
+                }
+            }
+        }
+
+        if ($materials->isEmpty()) {
+            $emptyResult['stations'] = $targetStations;
+            $emptyResult['all_stations_count'] = count($targetStations);
+            $emptyResult['summary']['total_stations'] = count($targetStations);
+
+            return $emptyResult;
+        }
+
+        $materialIds = $materials->pluck('id')->all();
+
+        $stationStocks = AiecStationStock::query()
+            ->whereIn('station', $targetStations)
+            ->whereIn('aiec_material_id', $materialIds)
+            ->get(['station', 'aiec_material_id', 'qty']);
+
+        $stockGrid = [];
+        $hasRowGrid = [];
+        foreach ($stationStocks as $st) {
+            $sta = strtoupper(trim((string) $st->station));
+            $matId = (int) $st->aiec_material_id;
+            $stockGrid[$matId][$sta] = round((float) $st->qty, 2);
+            $hasRowGrid[$matId][$sta] = true;
+        }
+
+        $metricGrid = [];
+        if ($resolvedMetric === 'usage' || $resolvedMetric === 'stock_in') {
+            $from = $fromDate ?: now()->startOfMonth()->toDateString();
+            $to = $toDate ?: now()->endOfMonth()->toDateString();
+
+            $dailyLogs = AiecDailyStockLog::query()
+                ->whereIn('station', $targetStations)
+                ->whereIn('aiec_material_id', $materialIds)
+                ->whereBetween('log_date', [$from, $to])
+                ->get(['station', 'aiec_material_id', 'stock_in_qty', 'usage_qty']);
+
+            foreach ($dailyLogs as $log) {
+                $sta = strtoupper(trim((string) $log->station));
+                $matId = (int) $log->aiec_material_id;
+                $val = $resolvedMetric === 'stock_in'
+                    ? round((float) $log->stock_in_qty, 2)
+                    : round((float) $log->usage_qty, 2);
+
+                if ($val > 0.0) {
+                    $metricGrid[$matId][$sta] = round(($metricGrid[$matId][$sta] ?? 0.0) + $val, 2);
+                }
+            }
+
+            if ($resolvedMetric === 'usage') {
+                $aircraftUsages = AiecMaterialUsage::query()
+                    ->whereIn('station', $targetStations)
+                    ->whereIn('aiec_material_id', $materialIds)
+                    ->whereBetween('usage_date', [$from, $to])
+                    ->get(['station', 'aiec_material_id', 'qty']);
+
+                foreach ($aircraftUsages as $au) {
+                    $sta = strtoupper(trim((string) $au->station));
+                    $matId = (int) $au->aiec_material_id;
+                    $val = round((float) $au->qty, 2);
+                    if ($val > 0.0) {
+                        $metricGrid[$matId][$sta] = round(($metricGrid[$matId][$sta] ?? 0.0) + $val, 2);
+                    }
+                }
+            }
+        }
+
+        $rawRows = [];
+        foreach ($materials as $mat) {
+            $matId = (int) $mat->id;
+            $values = [];
+            $stockValues = [];
+            $hasStockRow = [];
+            $rowTotal = 0.0;
+            $filledStations = 0;
+
+            foreach ($targetStations as $staCode) {
+                $stockVal = (float) ($stockGrid[$matId][$staCode] ?? 0.0);
+                $cellVal = $resolvedMetric === 'stock'
+                    ? $stockVal
+                    : (float) ($metricGrid[$matId][$staCode] ?? 0.0);
+
+                $values[$staCode] = round($cellVal, 2);
+                $stockValues[$staCode] = round($stockVal, 2);
+                $hasStockRow[$staCode] = (bool) ($hasRowGrid[$matId][$staCode] ?? false);
+
+                if ($cellVal > 0.0) {
+                    $rowTotal = round($rowTotal + $cellVal, 2);
+                    $filledStations++;
+                }
+            }
+
+            if ($onlyNonZeroItems && $rowTotal <= 0.0) {
+                continue;
+            }
+
+            $rawRows[] = [
+                'material_id' => $matId,
+                'criteria' => strtoupper(trim((string) $mat->criteria)),
+                'name' => (string) $mat->name,
+                'part_number' => $mat->part_number ? (string) $mat->part_number : null,
+                'unit' => (string) $mat->unit,
+                'min_stock' => round((float) $mat->min_stock, 2),
+                'sort_order' => (int) $mat->sort_order,
+                'values' => $values,
+                'stock_values' => $stockValues,
+                'has_stock_row' => $hasStockRow,
+                'row_total' => $rowTotal,
+                'filled_stations' => $filledStations,
+            ];
+        }
+
+        $displayStations = $targetStations;
+        if ($onlyFilledStations) {
+            $displayStations = array_values(array_filter($targetStations, static function (string $staCode) use ($rawRows): bool {
+                foreach ($rawRows as $row) {
+                    if ((float) ($row['values'][$staCode] ?? 0.0) > 0.0) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }));
+        }
+
+        $rows = [];
+        $groupedRows = [];
+        $stationTotals = [];
+        foreach ($displayStations as $staCode) {
+            $stationTotals[$staCode] = [
+                'sum' => 0.0,
+                'filled_items' => 0,
+                'low_items' => 0,
+                'nil_items' => 0,
+            ];
+        }
+
+        $grandTotal = 0.0;
+        $itemsWithValue = 0;
+        $lowCells = 0;
+
+        foreach ($rawRows as $row) {
+            $filteredValues = [];
+            $filteredStockValues = [];
+            $filteredHasRow = [];
+            $rowTotal = 0.0;
+            $filledStations = 0;
+            $minStock = (float) $row['min_stock'];
+
+            foreach ($displayStations as $staCode) {
+                $val = (float) ($row['values'][$staCode] ?? 0.0);
+                $stockVal = (float) ($row['stock_values'][$staCode] ?? 0.0);
+                $hasRow = (bool) ($row['has_stock_row'][$staCode] ?? false);
+
+                $filteredValues[$staCode] = $val;
+                $filteredStockValues[$staCode] = $stockVal;
+                $filteredHasRow[$staCode] = $hasRow;
+
+                $stationTotals[$staCode]['sum'] = round($stationTotals[$staCode]['sum'] + $val, 2);
+                if ($val > 0.0) {
+                    $rowTotal = round($rowTotal + $val, 2);
+                    $filledStations++;
+                    $stationTotals[$staCode]['filled_items']++;
+                }
+
+                if ($stockVal > 0.0) {
+                    if ($minStock > 0.0 && $stockVal < $minStock) {
+                        $stationTotals[$staCode]['low_items']++;
+                        $lowCells++;
+                    }
+                } elseif ($hasRow) {
+                    $stationTotals[$staCode]['nil_items']++;
+                }
+            }
+
+            $row['values'] = $filteredValues;
+            $row['stock_values'] = $filteredStockValues;
+            $row['has_stock_row'] = $filteredHasRow;
+            $row['row_total'] = $rowTotal;
+            $row['filled_stations'] = $filledStations;
+
+            if ($rowTotal > 0.0) {
+                $itemsWithValue++;
+            }
+            $grandTotal = round($grandTotal + $rowTotal, 2);
+
+            $rows[] = $row;
+            $groupedRows[$row['criteria']][] = $row;
+        }
+
+        $stationsWithValue = count(array_filter(
+            $stationTotals,
+            static fn (array $t): bool => $t['filled_items'] > 0
+        ));
+
+        return [
+            'metric' => $resolvedMetric,
+            'stations' => $displayStations,
+            'all_stations_count' => count($targetStations),
+            'rows' => $rows,
+            'grouped_rows' => $groupedRows,
+            'station_totals' => $stationTotals,
+            'summary' => [
+                'total_items' => count($rows),
+                'items_with_value' => $itemsWithValue,
+                'total_stations' => count($displayStations),
+                'stations_with_value' => $stationsWithValue,
+                'grand_total' => $grandTotal,
+                'low_cells' => $lowCells,
+            ],
+        ];
+    }
+
     private function criteriaWeight(string $criteria): int
     {
         $idx = array_search(strtoupper(trim($criteria)), AiecMaterial::DEFAULT_CRITERIA, true);

@@ -150,6 +150,193 @@
             border: 1px solid var(--cbm-card-border, rgba(255,255,255,.12));
             box-shadow: 0 10px 26px rgba(0, 0, 0, .28);
         }
+        /* Matrix Item x STA Cross-Tab */
+        .aiec-matrix-wrap {
+            overflow: auto;
+            max-height: 70vh;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
+        }
+        .aiec-matrix-table {
+            border-collapse: separate;
+            border-spacing: 0;
+            width: 100%;
+            font-size: .8rem;
+        }
+        .aiec-matrix-table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 4;
+            background: var(--cbm-card-bg, #222127);
+            box-shadow: inset 0 -2px 0 var(--cbm-divider);
+            padding: .62rem .55rem;
+            text-align: center;
+            vertical-align: middle;
+        }
+        .cbm-light .aiec-matrix-table thead th {
+            background: #F4F5FB;
+        }
+        .aiec-matrix-table th.aiec-matrix-no,
+        .aiec-matrix-table td.aiec-matrix-no {
+            position: sticky;
+            left: 0;
+            width: 3rem;
+            min-width: 3rem;
+            max-width: 3rem;
+            text-align: center;
+            background: var(--cbm-card-bg, #222127);
+            z-index: 2;
+        }
+        .aiec-matrix-table th.aiec-matrix-no {
+            z-index: 6;
+        }
+        .aiec-matrix-table th.aiec-matrix-item,
+        .aiec-matrix-table td.aiec-matrix-item {
+            position: sticky;
+            left: 3rem;
+            min-width: 14.5rem;
+            max-width: 19rem;
+            text-align: left;
+            white-space: normal;
+            background: var(--cbm-card-bg, #222127);
+            border-right: 1px solid var(--cbm-divider);
+            box-shadow: 4px 0 10px -6px rgba(0, 0, 0, .38);
+            z-index: 2;
+        }
+        .aiec-matrix-table th.aiec-matrix-item {
+            z-index: 6;
+        }
+        .cbm-light .aiec-matrix-table th.aiec-matrix-no,
+        .cbm-light .aiec-matrix-table th.aiec-matrix-item {
+            background: #F4F5FB;
+        }
+        .cbm-light .aiec-matrix-table td.aiec-matrix-no,
+        .cbm-light .aiec-matrix-table td.aiec-matrix-item {
+            background: #FFFFFF;
+            box-shadow: 4px 0 10px -6px rgba(37, 41, 67, .12);
+        }
+        .aiec-matrix-table tbody tr:hover td.aiec-matrix-no,
+        .aiec-matrix-table tbody tr:hover td.aiec-matrix-item {
+            background: var(--cbm-card-bg-elevated, #2C2B33);
+        }
+        .cbm-light .aiec-matrix-table tbody tr:hover td.aiec-matrix-no,
+        .cbm-light .aiec-matrix-table tbody tr:hover td.aiec-matrix-item {
+            background: #F4F6FC;
+        }
+        .aiec-matrix-crit-row td {
+            background: var(--cbm-card-bg-subtle, rgba(255,255,255,.04)) !important;
+            padding: .48rem .65rem !important;
+            border-top: 1px solid var(--cbm-divider);
+            border-bottom: 1px solid var(--cbm-divider);
+        }
+        .aiec-matrix-crit-row td.aiec-matrix-no,
+        .aiec-matrix-crit-row td.aiec-matrix-item {
+            background: var(--cbm-card-bg-elevated, #2C2B33) !important;
+        }
+        .cbm-light .aiec-matrix-crit-row td {
+            background: #F4F6FC !important;
+        }
+        .cbm-light .aiec-matrix-crit-row td.aiec-matrix-no,
+        .cbm-light .aiec-matrix-crit-row td.aiec-matrix-item {
+            background: #EEF1FA !important;
+        }
+        .aiec-matrix-sta-btn {
+            background: transparent;
+            border: 0;
+            color: inherit;
+            font: inherit;
+            font-weight: 800;
+            cursor: pointer;
+            padding: .15rem .35rem;
+            border-radius: .35rem;
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            gap: .08rem;
+        }
+        .aiec-matrix-sta-btn:hover {
+            background: var(--cbm-nav-hover);
+            color: var(--cbm-text);
+        }
+        .aiec-matrix-cell {
+            text-align: right;
+            padding: .35rem .45rem !important;
+            min-width: 4.35rem;
+        }
+        .aiec-matrix-cell-btn {
+            width: 100%;
+            min-width: 3.4rem;
+            padding: .28rem .45rem;
+            border-radius: .42rem;
+            border: 1px solid transparent;
+            background: transparent;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            text-align: right;
+            cursor: pointer;
+            transition: transform .1s ease, border-color .15s ease, background .15s ease;
+        }
+        .aiec-matrix-cell-btn:hover {
+            border-color: rgba(53, 91, 245, .5);
+            background: rgba(53, 91, 245, .12);
+        }
+        .aiec-matrix-cell-btn.is-ready {
+            color: #10b981;
+            background: rgba(16, 185, 129, .1);
+            border-color: rgba(16, 185, 129, .24);
+        }
+        .aiec-matrix-cell-btn.is-low {
+            color: #f59e0b;
+            background: rgba(245, 158, 11, .14);
+            border-color: rgba(245, 158, 11, .35);
+        }
+        .aiec-matrix-cell-btn.is-zero {
+            color: var(--cbm-text-muted);
+            opacity: .55;
+            font-weight: 500;
+        }
+        .aiec-matrix-cell-btn.is-usage {
+            color: #f59e0b;
+            background: rgba(245, 158, 11, .12);
+            border-color: rgba(245, 158, 11, .28);
+        }
+        .aiec-matrix-cell-btn.is-stock-in {
+            color: #38bdf8;
+            background: rgba(56, 189, 248, .12);
+            border-color: rgba(56, 189, 248, .28);
+        }
+        .aiec-matrix-total-col {
+            text-align: right !important;
+            font-weight: 900 !important;
+            min-width: 5.5rem;
+            border-left: 1px solid var(--cbm-divider);
+            background: rgba(53, 91, 245, .05);
+        }
+        .aiec-matrix-table tfoot th,
+        .aiec-matrix-table tfoot td {
+            background: var(--cbm-card-bg-elevated, #2C2B33);
+            border-top: 2px solid var(--cbm-divider);
+            font-variant-numeric: tabular-nums;
+        }
+        .cbm-light .aiec-matrix-table tfoot th,
+        .cbm-light .aiec-matrix-table tfoot td {
+            background: #F4F5FB;
+        }
+        .aiec-matrix-toggles {
+            display: flex;
+            align-items: center;
+            gap: .9rem;
+            flex-wrap: wrap;
+        }
+        .aiec-matrix-toggle-lbl {
+            display: inline-flex;
+            align-items: center;
+            gap: .38rem;
+            font-size: .76rem;
+            font-weight: 700;
+            cursor: pointer;
+            color: var(--cbm-text);
+        }
         @media (max-width: 768px) {
             .aiec-desktop-table,
             .aiec-desktop-submit-bar { display: none; }
@@ -262,13 +449,23 @@
                 min-width: 0;
                 max-width: 100%;
             }
+            .aiec-matrix-table th.aiec-matrix-no,
+            .aiec-matrix-table td.aiec-matrix-no {
+                display: none;
+            }
+            .aiec-matrix-table th.aiec-matrix-item,
+            .aiec-matrix-table td.aiec-matrix-item {
+                left: 0;
+                min-width: 10.75rem;
+                max-width: 12.5rem;
+            }
         }
     </style>
 
     <div class="mod-header">
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-blue">
-                @if($activeTab === 'compare' && $canCompareAllStations)
+                @if(in_array($activeTab, ['compare', 'matrix'], true) && $canCompareAllStations)
                     Aircraft Cleaning &bull; {{ $isAllStationScope ? 'All Stations (' . count($stations) . ' STA)' : 'Multi-STA (' . count($stations) . ' STA)' }}
                 @else
                     Aircraft Cleaning &bull; STA {{ $station }}
@@ -280,7 +477,7 @@
             </div>
         </div>
         <div class="mod-actions aiec-header-actions">
-            @if($activeTab !== 'compare')
+            @if(! in_array($activeTab, ['compare', 'matrix'], true))
                 @if($canSwitchStation)
                     <select wire:model.live="station" class="cbm-select-control" aria-label="Pilih Station">
                         @foreach($stations as $staCode)
@@ -306,6 +503,11 @@
                 <button type="button" wire:click="saveDailyUpdate" wire:loading.attr="disabled" wire:target="saveDailyUpdate,saveAllStocks" class="mod-btn-primary aiec-btn-span2">
                     <span wire:loading.remove wire:target="saveDailyUpdate,saveAllStocks">{{ $updateMode === 'stock_in' ? 'Submit Penambahan' : 'Submit Update & Usage' }}</span>
                     <span wire:loading wire:target="saveDailyUpdate,saveAllStocks">Menyimpan...</span>
+                </button>
+            @elseif($activeTab === 'matrix' && $canCompareAllStations)
+                <button type="button" wire:click="exportMatrixExcel" wire:loading.attr="disabled" wire:target="exportMatrixExcel" class="mod-btn-outline aiec-btn-span2" style="background:#107c41;color:#fff;border-color:#107c41;">
+                    <span wire:loading.remove wire:target="exportMatrixExcel">Export Excel Matrix</span>
+                    <span wire:loading wire:target="exportMatrixExcel">Mengekspor...</span>
                 </button>
             @elseif($activeTab === 'usage')
                 <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel" class="mod-btn-outline" style="background:#107c41;color:#fff;border-color:#107c41;">
@@ -333,6 +535,11 @@
             <button type="button" role="tab" aria-selected="{{ $activeTab === 'stock' ? 'true' : 'false' }}" wire:click="setTab('stock')" class="cbm-seg-btn {{ $activeTab === 'stock' ? 'active' : '' }}">
                 Stock Material STA {{ $station }}
             </button>
+            @if($canCompareAllStations)
+                <button type="button" role="tab" aria-selected="{{ $activeTab === 'matrix' ? 'true' : 'false' }}" wire:click="setTab('matrix')" class="cbm-seg-btn {{ $activeTab === 'matrix' ? 'active' : '' }}">
+                    {{ $isAllStationScope ? 'Matrix Stok All STA' : 'Matrix Stok STA ('.count($stations).')' }}
+                </button>
+            @endif
             <button type="button" role="tab" aria-selected="{{ $activeTab === 'usage' ? 'true' : 'false' }}" wire:click="setTab('usage')" class="cbm-seg-btn {{ $activeTab === 'usage' ? 'active' : '' }}">
                 Usage Recap &amp; History
             </button>
@@ -808,6 +1015,247 @@
                 <span wire:loading.remove wire:target="saveDailyUpdate,saveAllStocks">{{ $updateMode === 'stock_in' ? 'Submit Penambahan' : 'Submit Update & Usage' }}</span>
                 <span wire:loading wire:target="saveDailyUpdate,saveAllStocks">Menyimpan...</span>
             </button>
+        </div>
+
+    {{-- ==================== TAB 1B: MATRIX ITEM x STA ==================== --}}
+    @elseif($activeTab === 'matrix' && $canCompareAllStations && is_array($matrixData))
+        @php
+            $mStations = $matrixData['stations'];
+            $mGroupedRows = $matrixData['grouped_rows'];
+            $mStationTotals = $matrixData['station_totals'];
+            $mSummary = $matrixData['summary'];
+            $mMetric = $matrixData['metric'];
+            $fmtMatrixNum = static function (float $val): string {
+                if ($val <= 0.0) {
+                    return '0';
+                }
+                $formatted = \App\Models\AiecMaterial::formatQty($val, true);
+
+                return $formatted === 'NIL' ? '0' : $formatted;
+            };
+            $metricLabel = match ($mMetric) {
+                'usage' => 'Pemakaian (Usage)',
+                'stock_in' => 'Barang Masuk (Stock In)',
+                default => 'Stok Saat Ini',
+            };
+        @endphp
+
+        <div class="mod-card aiec-mode-bar">
+            <div class="aiec-mode-left">
+                <div>
+                    <label class="mod-subtitle" style="display:block;font-size:.68rem;font-weight:800;text-transform:uppercase;margin-bottom:.2rem;">Nilai Sel Tabel</label>
+                    <div style="display:inline-flex;gap:.4rem;flex-wrap:wrap;">
+                        <button type="button" wire:click="setMatrixMetric('stock')" class="aiec-mode-btn {{ $matrixMetric === 'stock' ? 'is-active-closing' : '' }}">
+                            Stok Saat Ini
+                        </button>
+                        <button type="button" wire:click="setMatrixMetric('usage')" class="aiec-mode-btn {{ $matrixMetric === 'usage' ? 'is-active-in' : '' }}">
+                            Usage
+                        </button>
+                        <button type="button" wire:click="setMatrixMetric('stock_in')" class="aiec-mode-btn {{ $matrixMetric === 'stock_in' ? 'is-active-in' : '' }}">
+                            Stock In
+                        </button>
+                    </div>
+                </div>
+                @if($matrixMetric !== 'stock')
+                    <div>
+                        <label class="mod-subtitle" style="display:block;font-size:.68rem;font-weight:800;text-transform:uppercase;margin-bottom:.2rem;">Periode</label>
+                        <select wire:model.live="matrixPeriod" class="cbm-select-control" aria-label="Periode Matrix">
+                            <option value="daily">Daily (Hari Ini)</option>
+                            <option value="weekly">Weekly (Minggu Ini)</option>
+                            <option value="monthly">Monthly (Bulan Ini)</option>
+                            <option value="quarterly">Quarterly</option>
+                            <option value="yearly">Yearly</option>
+                        </select>
+                    </div>
+                @endif
+            </div>
+            <div class="mod-subtitle" style="font-size:.76rem;max-width:34rem;line-height:1.45;">
+                <strong>Matrix Item &times; STA:</strong> Item material disusun ke bawah dan kode STA ke kanan. Klik angka pada sel mana pun untuk quick-edit stok STA tersebut, atau klik kode STA di header untuk membuka tab STA.
+            </div>
+        </div>
+
+        <div class="mod-card aiec-filter-bar">
+            <div class="aiec-filter-controls">
+                <input type="search" wire:model.live.debounce.250ms="matrixSearch" class="cbm-input aiec-search-input" placeholder="Cari item (misal MAJUN), part number, atau STA...">
+                <select wire:model.live="matrixCriteriaFilter" class="cbm-select-control" aria-label="Filter Kriteria Matrix">
+                    <option value="">Semua Kriteria</option>
+                    @foreach($criteriaList as $crit)
+                        <option value="{{ $crit }}">{{ $crit }}</option>
+                    @endforeach
+                </select>
+                @if(count($matrixKorhubOptions) > 1)
+                    <select wire:model.live="matrixKorhubFilter" class="cbm-select-control" aria-label="Filter Korhub Matrix">
+                        <option value="">Semua Korhub ({{ count($stations) }} STA)</option>
+                        @foreach($matrixKorhubOptions as $khName => $khStations)
+                            <option value="{{ $khName }}">{{ $khName }} ({{ count($khStations) }} STA)</option>
+                        @endforeach
+                    </select>
+                @endif
+            </div>
+            <div class="aiec-matrix-toggles">
+                <label class="aiec-matrix-toggle-lbl">
+                    <input type="checkbox" wire:model.live="matrixOnlyFilledStations" style="width:1rem;height:1rem;accent-color:#355BF5;">
+                    <span>Hanya STA terisi</span>
+                </label>
+                <label class="aiec-matrix-toggle-lbl">
+                    <input type="checkbox" wire:model.live="matrixOnlyNonZeroItems" style="width:1rem;height:1rem;accent-color:#355BF5;">
+                    <span>Hanya item &gt; 0</span>
+                </label>
+                @if($matrixMetric !== 'stock')
+                    <span class="mod-badge-closed" style="font-size:.72rem;">{{ $matrixPeriodLabel }}</span>
+                @endif
+            </div>
+        </div>
+
+        <div class="aiec-stat-grid">
+            <div class="mod-card" style="padding:.9rem 1.05rem;">
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:var(--cbm-text-muted);">Total Item Material</div>
+                <div class="aiec-stat-val" style="font-size:1.65rem;font-weight:900;margin-top:.15rem;">{{ $mSummary['total_items'] }}</div>
+                <div class="mod-subtitle">{{ $mSummary['items_with_value'] }} item bernilai &gt; 0</div>
+            </div>
+            <div class="mod-card" style="padding:.9rem 1.05rem;">
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#38bdf8;">Kolom Station (STA)</div>
+                <div class="aiec-stat-val" style="font-size:1.65rem;font-weight:900;color:#38bdf8;margin-top:.15rem;">{{ $mSummary['total_stations'] }}</div>
+                <div class="mod-subtitle">{{ $mSummary['stations_with_value'] }} STA terisi {{ $matrixMetric === 'stock' ? 'stok' : $matrixMetric }}</div>
+            </div>
+            <div class="mod-card" style="padding:.9rem 1.05rem;">
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#10b981;">Total Akumulasi</div>
+                <div class="aiec-stat-val" style="font-size:1.65rem;font-weight:900;color:#10b981;margin-top:.15rem;">{{ $fmtMatrixNum((float) $mSummary['grand_total']) }}</div>
+                <div class="mod-subtitle">{{ $metricLabel }} seluruh kolom STA</div>
+            </div>
+            <div class="mod-card" style="padding:.9rem 1.05rem;">
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#f59e0b;">Stok Below Min</div>
+                <div class="aiec-stat-val" style="font-size:1.65rem;font-weight:900;color:#f59e0b;margin-top:.15rem;">{{ $mSummary['low_cells'] }}</div>
+                <div class="mod-subtitle">Sel STA di bawah minimum stok</div>
+            </div>
+        </div>
+
+        <div class="mod-card">
+            <div class="mod-toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
+                <div>
+                    <strong>Matrix {{ $metricLabel }} &mdash; Item ke Bawah &times; STA ke Kanan</strong>
+                    <div class="mod-subtitle" style="font-size:.76rem;">
+                        Menampilkan {{ $mSummary['total_items'] }} item material melintasi {{ count($mStations) }} STA. Geser tabel ke kanan untuk melihat semua STA.
+                    </div>
+                </div>
+                <span class="mod-badge-closed" style="font-size:.74rem;">{{ count($mStations) }} STA &times; {{ $mSummary['total_items'] }} Item</span>
+            </div>
+
+            @if(empty($mStations) || empty($mGroupedRows))
+                <div class="mod-empty" style="padding:1.75rem;">
+                    <div class="mod-empty-title">Tidak ada data matrix yang cocok dengan filter</div>
+                    <div class="mod-subtitle">Ubah kata kunci pencarian, kriteria, atau matikan filter "Hanya STA terisi" / "Hanya item &gt; 0".</div>
+                </div>
+            @else
+                <div class="mod-table-wrap aiec-matrix-wrap">
+                    <table class="mod-table mod-table-pivot aiec-matrix-table">
+                        <thead>
+                            <tr>
+                                <th class="aiec-matrix-no">NO</th>
+                                <th class="aiec-matrix-item">MATERIAL ITEM</th>
+                                @foreach($mStations as $staCode)
+                                    @php
+                                        $staFilled = (int) ($mStationTotals[$staCode]['filled_items'] ?? 0);
+                                    @endphp
+                                    <th>
+                                        <button type="button" wire:click="inspectStation('{{ $staCode }}')" class="aiec-matrix-sta-btn" title="Buka tab Stock Material STA {{ $staCode }}">
+                                            <span>{{ $staCode }}</span>
+                                            <span style="font-size:.62rem;font-weight:600;color:var(--cbm-text-muted);">{{ $staFilled }} item</span>
+                                        </button>
+                                    </th>
+                                @endforeach
+                                <th class="aiec-matrix-total-col">TOTAL</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @php $rowNo = 1; @endphp
+                            @foreach($mGroupedRows as $critName => $critRows)
+                                <tr class="aiec-matrix-crit-row" wire:key="matrix-crit-{{ md5($critName) }}">
+                                    <td class="aiec-matrix-no"></td>
+                                    <td class="aiec-matrix-item">
+                                        <strong style="font-size:.74rem;letter-spacing:.04em;">{{ $critName }}</strong>
+                                        <span class="mod-subtitle" style="font-size:.7rem;margin-left:.35rem;">({{ count($critRows) }})</span>
+                                    </td>
+                                    <td colspan="{{ count($mStations) + 1 }}"></td>
+                                </tr>
+                                @foreach($critRows as $mRow)
+                                    @php
+                                        $minVal = (float) ($mRow['min_stock'] ?? 0);
+                                    @endphp
+                                    <tr wire:key="matrix-row-{{ $mRow['material_id'] }}">
+                                        <td class="aiec-matrix-no mod-subtitle">{{ $rowNo++ }}</td>
+                                        <td class="aiec-matrix-item">
+                                            <div style="font-weight:700;font-size:.79rem;line-height:1.25;">{{ $mRow['name'] }}</div>
+                                            <div style="display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;margin-top:.12rem;">
+                                                <span class="mod-subtitle" style="font-size:.69rem;font-weight:700;">{{ $mRow['unit'] }}</span>
+                                                @if($mRow['part_number'])
+                                                    <span class="mod-subtitle" style="font-size:.68rem;font-family:monospace;">[{{ $mRow['part_number'] }}]</span>
+                                                @endif
+                                                @if($minVal > 0)
+                                                    <span class="mod-badge-open" style="font-size:.6rem;padding:.05rem .35rem;">Min {{ $fmtMatrixNum($minVal) }}</span>
+                                                @endif
+                                            </div>
+                                        </td>
+                                        @foreach($mStations as $staCode)
+                                            @php
+                                                $val = (float) ($mRow['values'][$staCode] ?? 0.0);
+                                                $stockVal = (float) ($mRow['stock_values'][$staCode] ?? 0.0);
+                                                $isLowCell = $mMetric === 'stock' && $minVal > 0 && $stockVal > 0 && $stockVal < $minVal;
+                                                $btnClass = 'aiec-matrix-cell-btn ';
+                                                if ($val <= 0.0) {
+                                                    $btnClass .= 'is-zero';
+                                                } elseif ($mMetric === 'usage') {
+                                                    $btnClass .= 'is-usage';
+                                                } elseif ($mMetric === 'stock_in') {
+                                                    $btnClass .= 'is-stock-in';
+                                                } elseif ($isLowCell) {
+                                                    $btnClass .= 'is-low';
+                                                } else {
+                                                    $btnClass .= 'is-ready';
+                                                }
+                                            @endphp
+                                            <td class="aiec-matrix-cell">
+                                                <button
+                                                    type="button"
+                                                    wire:click="openMatrixCellModal('{{ $staCode }}', {{ $mRow['material_id'] }})"
+                                                    class="{{ $btnClass }}"
+                                                    title="{{ $mRow['name'] }} &bull; STA {{ $staCode }}: {{ $fmtMatrixNum($val) }} {{ $mRow['unit'] }} (klik untuk edit stok STA {{ $staCode }})"
+                                                >
+                                                    {{ $fmtMatrixNum($val) }}
+                                                </button>
+                                            </td>
+                                        @endforeach
+                                        <td class="aiec-matrix-total-col">
+                                            <span>{{ $fmtMatrixNum((float) $mRow['row_total']) }}</span>
+                                            <span class="mod-subtitle" style="font-size:.68rem;font-weight:600;margin-left:.18rem;">{{ $mRow['unit'] }}</span>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            @endforeach
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th class="aiec-matrix-no"></th>
+                                <th class="aiec-matrix-item">
+                                    <strong>TOTAL ({{ $mSummary['total_items'] }} ITEM)</strong>
+                                </th>
+                                @foreach($mStations as $staCode)
+                                    @php
+                                        $colStats = $mStationTotals[$staCode] ?? ['sum' => 0.0, 'filled_items' => 0];
+                                    @endphp
+                                    <td style="text-align:right;padding:.65rem .55rem;">
+                                        <div>{{ $fmtMatrixNum((float) $colStats['sum']) }}</div>
+                                        <div class="mod-subtitle" style="font-size:.66rem;font-weight:600;">{{ $colStats['filled_items'] }} terisi</div>
+                                    </td>
+                                @endforeach
+                                <td class="aiec-matrix-total-col" style="padding:.65rem .75rem;">
+                                    {{ $fmtMatrixNum((float) $mSummary['grand_total']) }}
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            @endif
         </div>
 
     {{-- ==================== TAB 2: USAGE RECAP & HISTORY ==================== --}}
@@ -1382,13 +1830,21 @@
     @endif
 
     {{-- ==================== MODAL: QUICK EDIT STATION ROW ==================== --}}
-    <x-master.modal :show="$isRowModalOpen" title="Edit Station Stock Row" subtitle="Ubah jumlah stok dan catatan khusus untuk station {{ $station }}." close="closeRowModal" submit="saveRowEdit" max-width="28rem">
+    @php $modalStation = $rowEditStation !== '' ? $rowEditStation : $station; @endphp
+    <x-master.modal :show="$isRowModalOpen" title="Edit Station Stock Row" subtitle="Ubah jumlah stok dan catatan khusus untuk station {{ $modalStation }}." close="closeRowModal" submit="saveRowEdit" max-width="28rem">
         <div style="display:grid;gap:.7rem;">
-            <div>
-                <div class="mod-subtitle" style="font-size:.74rem;">Material</div>
-                <strong>{{ $rowEditName }}</strong>
-                @if($rowEditPartNumber !== '')
-                    <div class="mod-subtitle" style="font-size:.74rem;font-family:monospace;">[{{ $rowEditPartNumber }}]</div>
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;">
+                <div>
+                    <div class="mod-subtitle" style="font-size:.74rem;">Material &bull; STA {{ $modalStation }}</div>
+                    <strong>{{ $rowEditName }}</strong>
+                    @if($rowEditPartNumber !== '')
+                        <div class="mod-subtitle" style="font-size:.74rem;font-family:monospace;">[{{ $rowEditPartNumber }}]</div>
+                    @endif
+                </div>
+                @if($activeTab === 'matrix' && $rowEditStation !== '')
+                    <button type="button" wire:click="inspectStation('{{ $rowEditStation }}')" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.72rem;white-space:nowrap;">
+                        Buka Tab STA {{ $rowEditStation }}
+                    </button>
                 @endif
             </div>
             <div>

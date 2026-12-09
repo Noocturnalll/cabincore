@@ -19,6 +19,28 @@
             Findings
             <span class="wf-tab-count">{{ $detailStats['findings'] }}</span>
         </button>
+        <button type="button" wire:click="setDetailTab('nsrdi_open')" class="wf-tab {{ $activeTab === 'nsrdi_open' ? 'on' : '' }}">
+            NSRDI Open
+            <span class="wf-tab-count" style="{{ $detailStats['nsrdi_open'] > 0 && $activeTab !== 'nsrdi_open' ? 'background: rgba(245, 158, 11, 0.2); color: #d97706;' : '' }}">
+                {{ $detailStats['nsrdi_open'] }}
+            </span>
+            @if(($detailStats['nsrdi_open_man_hours'] ?? 0) > 0)
+                <span class="wf-tab-count" style="background: rgba(53, 91, 245, 0.12); color: var(--cbm-blue);">
+                    {{ rtrim(rtrim(number_format((float) $detailStats['nsrdi_open_man_hours'], 2, '.', ''), '0'), '.') }} MH
+                </span>
+            @endif
+        </button>
+        <button type="button" wire:click="setDetailTab('cml_open')" class="wf-tab {{ $activeTab === 'cml_open' ? 'on' : '' }}">
+            CML Open
+            <span class="wf-tab-count" style="{{ $detailStats['cml_open'] > 0 && $activeTab !== 'cml_open' ? 'background: rgba(245, 158, 11, 0.2); color: #d97706;' : '' }}">
+                {{ $detailStats['cml_open'] }}
+            </span>
+            @if(($detailStats['cml_open_man_hours'] ?? 0) > 0)
+                <span class="wf-tab-count" style="background: rgba(53, 91, 245, 0.12); color: var(--cbm-blue);">
+                    {{ rtrim(rtrim(number_format((float) $detailStats['cml_open_man_hours'], 2, '.', ''), '0'), '.') }} MH
+                </span>
+            @endif
+        </button>
     </div>
 
     {{-- Detail Table Card --}}
@@ -75,10 +97,15 @@
                 @endif
             </div>
 
-            <div class="mod-meta">
+            <div class="mod-meta" style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
                 <span class="mod-record-count">
                     {{ number_format($detailTimeline->count()) }} Record
                 </span>
+                @if(($detailStats['filtered_man_hours'] ?? 0) > 0)
+                    <span class="mod-record-count" style="background: rgba(53, 91, 245, 0.1); color: var(--cbm-blue);">
+                        {{ rtrim(rtrim(number_format((float) $detailStats['filtered_man_hours'], 2, '.', ''), '0'), '.') }} MH
+                    </span>
+                @endif
             </div>
         </div>
 
@@ -238,6 +265,13 @@
                                         {{ $item['manpower_meta'] }}
                                     </div>
                                 @endif
+                                @if(!empty($item['man_hour']) && (float) $item['man_hour'] > 0)
+                                    <div style="margin-top: 0.22rem;">
+                                        <span style="display: inline-block; font-size: 0.66rem; font-weight: 700; padding: 0.08rem 0.4rem; border-radius: 999px; background: rgba(53, 91, 245, 0.1); color: var(--cbm-blue);">
+                                            {{ rtrim(rtrim(number_format((float) $item['man_hour'], 2, '.', ''), '0'), '.') }} MH
+                                        </span>
+                                    </div>
+                                @endif
                             </td>
 
                             {{-- Status --}}
@@ -262,7 +296,13 @@
                         <tr wire:key="det-empty">
                             <td colspan="7">
                                 <div class="mod-empty">
-                                    @if($activeTab === 'open')
+                                    @if($activeTab === 'nsrdi_open')
+                                        <div class="mod-empty-title">Tidak ada item NSRDI Open untuk {{ $selectedReg }}</div>
+                                        <div class="mod-empty-sub">Semua item NSRDI pada pesawat ini sudah berstatus Closed.</div>
+                                    @elseif($activeTab === 'cml_open')
+                                        <div class="mod-empty-title">Tidak ada item CML Open untuk {{ $selectedReg }}</div>
+                                        <div class="mod-empty-sub">Semua temuan CML pada pesawat ini sudah berstatus Closed.</div>
+                                    @elseif($activeTab === 'open')
                                         <div class="mod-empty-title">Tidak ada item Open untuk {{ $selectedReg }}</div>
                                         <div class="mod-empty-sub">Semua pengerjaan dan findings tercatat sudah Closed.</div>
                                     @else
@@ -324,6 +364,12 @@
                             <span class="mcard-stat-k">Waktu</span>
                             <span class="mcard-stat-v">{{ $item['time_meta'] ?: '-' }}</span>
                         </div>
+                        @if(!empty($item['man_hour']) && (float) $item['man_hour'] > 0)
+                            <div class="mcard-stat">
+                                <span class="mcard-stat-k">Man Hour</span>
+                                <span class="mcard-stat-v">{{ rtrim(rtrim(number_format((float) $item['man_hour'], 2, '.', ''), '0'), '.') }} MH</span>
+                            </div>
+                        @endif
                     </x-slot:summary>
 
                     <dl class="mcard-dl">
@@ -392,7 +438,13 @@
                 </x-mobile.card>
             @empty
                 <div class="mcard-empty">
-                    @if($activeTab === 'open')
+                    @if($activeTab === 'nsrdi_open')
+                        <div class="mod-empty-title">Tidak ada item NSRDI Open untuk {{ $selectedReg }}</div>
+                        <div class="mod-empty-sub">Semua item NSRDI pada pesawat ini sudah berstatus Closed.</div>
+                    @elseif($activeTab === 'cml_open')
+                        <div class="mod-empty-title">Tidak ada item CML Open untuk {{ $selectedReg }}</div>
+                        <div class="mod-empty-sub">Semua temuan CML pada pesawat ini sudah berstatus Closed.</div>
+                    @elseif($activeTab === 'open')
                         <div class="mod-empty-title">Tidak ada item Open untuk {{ $selectedReg }}</div>
                         <div class="mod-empty-sub">Semua pengerjaan dan findings tercatat sudah Closed.</div>
                     @else

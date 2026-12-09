@@ -7,6 +7,7 @@ use App\Imports\Sheets\DailyReportSheetImport;
 use App\Livewire\Modules\DailyJobAssigment\Index as DjaIndex;
 use App\Models\CapacityStation;
 use App\Models\DailyJobAssignment;
+use App\Models\DjaDescriptionFilter;
 use App\Models\DjaSyncReview;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
@@ -98,6 +99,9 @@ class DjaImportAllSheetsAndMatchTest extends TestCase
             'is_submitted' => true,
             'import_source' => 'unplanned',
         ]);
+
+        // Plan-only WO without Daily Report match needs Quick Filter whitelist to enter DJA directly
+        DjaDescriptionFilter::register('wo', 'REPLACE SEAT COVER 11A');
 
         $book = new Spreadsheet;
 
@@ -377,6 +381,9 @@ class DjaImportAllSheetsAndMatchTest extends TestCase
             'description' => 'REPLACE SEAT COVER',
             'status' => 'Open',
         ]);
+
+        // Plan-only WO without Daily Report match needs Quick Filter whitelist to enter DJA directly
+        DjaDescriptionFilter::register('wo', 'REPLACE SEAT COVER 11A');
 
         $book = new Spreadsheet;
         $ws = $book->getActiveSheet();

@@ -818,4 +818,100 @@ class AircraftHistoryTest extends TestCase
         $export = new AircraftHistoryExport($payload);
         $this->assertCount(2, $export->sheets());
     }
+
+    public function test_nsrdi_open_and_cml_open_have_separate_tabs_and_compute_man_hours(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->createManagerUser();
+
+        Aircraft::create([
+            'registration' => 'PK-MHS',
+            'tipe' => 'B737-800',
+            'maskapai' => 'LION AIR',
+            'status' => 'Aktif',
+        ]);
+
+        // Open NSRDI with no explicit man_hour -> auto-computed from start_time/finish_time (2 hours x 2 MP = 4.0 MH)
+        $djaNsrdi = \App\Models\DailyJobAssignment::create([
+            'task_id' => 'NSRDI-OPEN-MHS',
+            'date' => now()->subDays(25)->toDateString(),
+            'aircraft_registration' => 'PK-MHS',
+            'job_type' => 'AOC/NSRDI',
+            'station' => 'CGK',
+        ]);
+
+        $nsrdiOpen = NsrdiLog::create([
+            'dja_id' => $djaNsrdi->id,
+            'nsrdi_number' => 'NSRDI-OPEN-MHS',
+            'aircraft_registration' => 'PK-MHS',
+            'plan_station' => 'CGK',
+            'category' => 'CBM',
+            'description' => 'Damaged armrest cover row 15F',
+            'status' => 'Open',
+            'report_date' => now()->subDays(25)->toDateString(),
+            'plan_date' => now()->subDays(25)->toDateString(),
+            'start_time' => '08:00',
+            'finish_time' => '10:00',
+            'mp_1' => 'Budi',
+            'mp_2' => 'Andi',
+        ]);
+        $this->assertEquals(4.0, (float) $nsrdiOpen->man_hour);
+
+        // Open CML older than 7 days with 1.5 hours x 2 MP = 3.0 MH
+        $cmlOpen = CmlLog::create([
+            'date' => now()->subDays(18)->toDateString(),
+            'aircraft_registration' => 'PK-MHS',
+            'station' => 'SUB',
+            'kind' => 'CML',
+            'no_doc' => 'CML-OPEN-MHS',
+            'description' => 'Broken tray table latch 20A',
+            'status' => 'Open',
+            'start_perform' => '13:00',
+            'finish_perform' => '14:30',
+            'mp1' => 'Citra',
+            'mp2' => 'Deni',
+        ]);
+        $this->assertEquals(3.0, (float) $cmlOpen->man_hour);
+
+        // Fleet list shows open counters & total MH
+        Livewire::actingAs($user)
+            ->test(History::class)
+            ->assertSee('NSRDI Open: 1')
+            ->assertSee('CML Open: 1')
+            ->assertSee('7 MH');
+
+        // Detail view stats & separate tabs
+        $component = Livewire::actingAs($user)
+            ->test(History::class)
+            ->call('inspectAircraft', 'PK-MHS')
+            ->assertViewHas('detailStats', fn (array $s): bool => $s['nsrdi_open'] === 1
+                && $s['cml_open'] === 1
+                && (float) $s['total_man_hours'] === 7.0
+                && (float) $s['nsrdi_open_man_hours'] === 4.0
+                && (float) $s['cml_open_man_hours'] === 3.0)
+            ->assertSee('Damaged armrest cover row 15F')
+            ->assertSee('Broken tray table latch 20A');
+
+        // NSRDI Open tab isolates NSRDI open items only
+        $component->call('setDetailTab', 'nsrdi_open')
+            ->assertSet('activeTab', 'nsrdi_open')
+            ->assertSee('NSRDI-OPEN-MHS')
+            ->assertSee('4 MH')
+            ->assertDontSee('CML-OPEN-MHS');
+
+        // CML Open tab isolates CML open items only
+        $component->call('setDetailTab', 'cml_open')
+            ->assertSet('activeTab', 'cml_open')
+            ->assertSee('CML-OPEN-MHS')
+            ->assertSee('3 MH')
+            ->assertDontSee('NSRDI-OPEN-MHS');
+
+        // Export contains Man Hour column and stats
+        $payload = (new History)->buildExportPayload('PK-MHS', 7, 'all', '', '', $user);
+        $this->assertSame(7.0, (float) $payload['stats']['total_man_hours']);
+        $export = new AircraftHistoryExport($payload);
+        $sheets = $export->sheets();
+        $this->assertSame(2, $sheets[1]->collection()->count());
+        $this->assertContains((float) $sheets[1]->collection()->first()[11], [3.0, 4.0]);
+    }
 }

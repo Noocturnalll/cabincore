@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\DailyJobAssigment\Index as DjaPage;
+use App\Models\DjaDescriptionFilter;
 use App\Models\DjaSyncReview;
 use App\Models\User;
 use App\Models\WoLog;
@@ -81,7 +82,8 @@ class ClassificationMemoryTest extends TestCase
 
     public function test_a_review_decision_is_remembered_and_applied_to_the_next_sync(): void
     {
-        // day 1: ATA 33 is accepted by the rules, so the job lands in the cabin WO log
+        // day 1: Quick Filter accepts W1 into the cabin WO log
+        DjaDescriptionFilter::register('wo', 'EMERGENCY LIGHTS OPERATIONAL CHECK OF EMERGENCY LIGHTS');
         $this->sync([$this->row('W1', 'EMERGENCY LIGHTS OPERATIONAL CHECK OF EMERGENCY LIGHTS', 'B789-33-010-00-01-IDN')]);
         $this->assertSame(1, WoLog::where('wo_number', 'W1')->count());
         // the planner says it is line maintenance: remove it and teach the memory

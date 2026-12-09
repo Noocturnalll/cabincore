@@ -26,6 +26,7 @@ use App\Services\Master\MasterSettings;
 use App\Support\AircraftExteriorSchema;
 use App\Support\AircraftLiverySchema;
 use App\Support\AircraftLopaCarpetSchema;
+use App\Support\ManHours;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -61,7 +62,7 @@ class History extends Component
     public int $periodDays = 7; // Default 1 minggu (7 hari) untuk histori closed; item Open selalu tampil
 
     #[Url(as: 'tab')]
-    public string $activeTab = 'all'; // 'all' | 'open' | 'closed' | 'findings'
+    public string $activeTab = 'all'; // 'all' | 'open' | 'closed' | 'findings' | 'nsrdi_open' | 'cml_open'
 
     #[Url(as: 'mod')]
     public string $detailModule = ''; // '' | 'FINDING' | 'CML' | 'WO' | 'DMI' | 'NSRDI' | 'DBI' | 'PPO' | 'CLEANING' | 'TRANSIT' | 'SURVEILLANCE'
@@ -267,7 +268,7 @@ class History extends Component
 
     public function setDetailTab(string $tab): void
     {
-        $this->activeTab = in_array($tab, ['all', 'open', 'closed', 'findings'], true) ? $tab : 'all';
+        $this->activeTab = in_array($tab, ['all', 'open', 'closed', 'findings', 'nsrdi_open', 'cml_open'], true) ? $tab : 'all';
     }
 
     public function selectStation(string $sta): void
@@ -850,7 +851,7 @@ class History extends Component
             return $this->cachedTimelineRecords;
         }
 
-        $storeKey = 'ach_timeline_v3_'.md5($cacheKey);
+        $storeKey = 'ach_timeline_v4_'.md5($cacheKey);
         if (app()->runningUnitTests()) {
             $rows = $this->buildAircraftDetailTimeline($reg, $startDate, $allowedStations)->all();
         } else {
@@ -1109,9 +1110,23 @@ class History extends Component
             return $dateYmd >= $startStr;
         };
 
-        // Prefetch rows across log tables so we can batch-load job_crew in 1 single query
+        // Prefetch rows across log tables so we can batch-load job_crew in 1 single query.
+        // Always include every Open CML/NSRDI row regardless of age or recent row limit.
+        $closedInSql = "'CLOSED','CLOSE','DONE','COMPLETED','COMPLETE','SELESAI','PASS','PASSED','SERVICEABLE','RESOLVED','OK','FINISHED','CLEARED'";
+
         $cmlRows = Schema::hasTable('cml_logs')
-            ? $this->whereRegMatches(CmlLog::with('dailyJobAssignment'), 'aircraft_registration', $reg)->orderByDesc('date')->limit(250)->get()
+            ? $this->whereRegMatches(CmlLog::with('dailyJobAssignment'), 'aircraft_registration', $reg)
+                ->whereRaw("TRIM(COALESCE(status, '')) != '' AND UPPER(TRIM(COALESCE(status, ''))) NOT IN ({$closedInSql})")
+                ->orderByDesc('date')
+                ->get()
+                ->merge(
+                    $this->whereRegMatches(CmlLog::with('dailyJobAssignment'), 'aircraft_registration', $reg)
+                        ->orderByDesc('date')
+                        ->limit(250)
+                        ->get()
+                )
+                ->unique('id')
+                ->values()
             : collect();
 
         $woRows = Schema::hasTable('wo_logs')
@@ -1123,7 +1138,18 @@ class History extends Component
             : collect();
 
         $nsrdiRows = Schema::hasTable('nsrdi_logs')
-            ? $this->whereRegMatches(NsrdiLog::with('dailyJobAssignment'), 'aircraft_registration', $reg)->orderByDesc('report_date')->limit(200)->get()
+            ? $this->whereRegMatches(NsrdiLog::with('dailyJobAssignment'), 'aircraft_registration', $reg)
+                ->whereRaw("UPPER(TRIM(COALESCE(status, ''))) NOT IN ({$closedInSql})")
+                ->orderByDesc('report_date')
+                ->get()
+                ->merge(
+                    $this->whereRegMatches(NsrdiLog::with('dailyJobAssignment'), 'aircraft_registration', $reg)
+                        ->orderByDesc('report_date')
+                        ->limit(200)
+                        ->get()
+                )
+                ->unique('id')
+                ->values()
             : collect();
 
         $cleaningRows = Schema::hasTable('aircraft_cleanings')
@@ -1162,9 +1188,21 @@ class History extends Component
                 [$c->mp1, $c->mp2, $c->mp3, $c->mp4, $c->mp5],
                 $empIndex
             );
+            $namedMp = collect([$c->mp1, $c->mp2, $c->mp3, $c->mp4, $c->mp5])
+                ->filter(fn (mixed $name): bool => trim((string) $name) !== '')
+                ->count();
+            $resolvedMp = $c->man_power ? (int) $c->man_power : ($namedMp > 0 ? $namedMp : null);
+            $resolvedMh = $c->man_hour !== null ? round((float) $c->man_hour, 2) : null;
+            if ($resolvedMh === null && $c->start_perform && $c->finish_perform) {
+                $dur = ManHours::duration($c->start_perform, $c->finish_perform);
+                if ($dur !== null) {
+                    $resolvedMh = round($dur * max(1, (int) ($resolvedMp ?: 1)), 2);
+                }
+            }
+
             $mpMeta = array_filter([
-                $c->man_power ? $c->man_power.' MP' : null,
-                $c->man_hour ? $c->man_hour.' MH' : null,
+                $resolvedMp ? $resolvedMp.' MP' : null,
+                $resolvedMh !== null && $resolvedMh > 0 ? $resolvedMh.' MH' : null,
             ]);
 
             $photos = [];
@@ -1212,8 +1250,8 @@ class History extends Component
                 'ata' => null,
                 'part_number' => null,
                 'due_date' => null,
-                'man_hour' => $c->man_hour,
-                'man_power' => $c->man_power,
+                'man_hour' => $resolvedMh,
+                'man_power' => $resolvedMp,
             ]);
         }
 
@@ -1399,11 +1437,23 @@ class History extends Component
                 'nsrdi_log',
                 (int) $n->id,
                 $crewMap,
-                [],
+                [$n->mp_1, $n->mp_2, $n->mp_3, $n->mp_4, $n->mp_5, $n->mp_6],
                 $empIndex
             );
+            $namedMp = collect([$n->mp_1, $n->mp_2, $n->mp_3, $n->mp_4, $n->mp_5, $n->mp_6])
+                ->filter(fn (mixed $name): bool => trim((string) $name) !== '')
+                ->count();
+            $resolvedMp = $n->man_power ? (int) $n->man_power : ($namedMp > 0 ? $namedMp : null);
+            $resolvedMh = $n->man_hour !== null ? round((float) $n->man_hour, 2) : null;
+            if ($resolvedMh === null && ($n->start_time || $n->start_at) && ($n->finish_time || $n->end_at)) {
+                $dur = ManHours::duration($n->start_time ?: $n->start_at, $n->finish_time ?: $n->end_at);
+                if ($dur !== null) {
+                    $resolvedMh = round($dur * max(1, (int) ($resolvedMp ?: 1)), 2);
+                }
+            }
             $mpMeta = array_filter([
-                $n->man_power ? $n->man_power.' MP' : null,
+                $resolvedMp ? $resolvedMp.' MP' : null,
+                $resolvedMh !== null && $resolvedMh > 0 ? $resolvedMh.' MH' : null,
                 $n->part_number ? 'PN: '.$n->part_number : null,
             ]);
 
@@ -1449,8 +1499,8 @@ class History extends Component
                 'part_number' => $n->part_number,
                 'due_date' => $n->due_date ? Carbon::parse($n->due_date)->format('d M Y') : null,
                 'defer' => $n->defer,
-                'man_hour' => $n->man_hour,
-                'man_power' => $n->man_power,
+                'man_hour' => $resolvedMh,
+                'man_power' => $resolvedMp,
             ]);
         }
 
@@ -2172,6 +2222,7 @@ class History extends Component
         }
 
         $pagedFleet = new LengthAwarePaginator([], 0, 1, 1);
+        $fleetOpenStats = [];
 
         if ($this->viewMode === 'list' && Schema::hasTable('aircrafts')) {
             $masterQuery = Aircraft::query();
@@ -2208,20 +2259,17 @@ class History extends Component
 
             $totalCount = $allFleet->count();
             $pagedFleet = new LengthAwarePaginator($allFleet, $totalCount, max(1, $totalCount), 1);
+
+            if ($allFleet->isNotEmpty()) {
+                $fleetOpenStats = $this->buildFleetOpenStats();
+            }
         }
 
         $selectedAircraft = null;
         $acscSummary = null;
         $detailTimeline = collect();
         $windowLabel = 'Semua Riwayat';
-        $detailStats = [
-            'all' => 0,
-            'open' => 0,
-            'closed' => 0,
-            'findings' => 0,
-            'open_findings' => 0,
-            'closed_findings' => 0,
-        ];
+        $detailStats = $this->emptyDetailStats();
         $detailModules = collect();
         $detailStations = collect();
 
@@ -2241,18 +2289,7 @@ class History extends Component
 
             $allRecords = $this->getAircraftDetailTimelineCached($reg, $startDate, $allowedStations);
 
-            $openRecords = $allRecords->where('state', 'open');
-            $closedRecords = $allRecords->where('state', 'closed');
-            $findingRecords = $allRecords->where('is_finding', true);
-
-            $detailStats = [
-                'all' => $allRecords->count(),
-                'open' => $openRecords->count(),
-                'closed' => $closedRecords->count(),
-                'findings' => $findingRecords->count(),
-                'open_findings' => $findingRecords->where('state', 'open')->count(),
-                'closed_findings' => $findingRecords->where('state', 'closed')->count(),
-            ];
+            $detailStats = $this->computeDetailStats($allRecords);
 
             $detailModules = $allRecords->pluck('module')->unique()->sort()->values();
             $detailStations = $allRecords->pluck('station')->filter(fn ($s) => $s && $s !== '-')->unique()->sort()->values();
@@ -2484,6 +2521,7 @@ class History extends Component
                 ->take(6);
 
             $detailTimeline = $this->filterDetailTimeline($allRecords);
+            $detailStats['filtered_man_hours'] = round((float) $detailTimeline->sum(fn (array $r): float => (float) ($r['man_hour'] ?? 0)), 2);
 
             $this->renderedTimeline = $detailTimeline->all();
 
@@ -2587,6 +2625,7 @@ class History extends Component
 
         return view('livewire.aircraft.history', [
             'fleetList' => $pagedFleet,
+            'fleetOpenStats' => $fleetOpenStats,
             'availableAocs' => $availableAocs,
             'availableTypes' => $availableTypes,
             'windowLabel' => $windowLabel,
@@ -2628,6 +2667,8 @@ class History extends Component
             ->when($this->activeTab === 'open', fn (Collection $c) => $c->where('state', 'open'))
             ->when($this->activeTab === 'closed', fn (Collection $c) => $c->where('state', 'closed'))
             ->when($this->activeTab === 'findings', fn (Collection $c) => $c->where('is_finding', true))
+            ->when($this->activeTab === 'nsrdi_open', fn (Collection $c) => $c->where('module', 'NSRDI')->where('state', 'open'))
+            ->when($this->activeTab === 'cml_open', fn (Collection $c) => $c->where('module', 'CML')->where('state', 'open'))
             ->when($this->detailModule !== '', fn (Collection $c) => $c->where('module', strtoupper($this->detailModule)))
             ->when($this->detailStation !== '', fn (Collection $c) => $c->where('station', strtoupper($this->detailStation)))
             ->when($this->detailZone !== '', function (Collection $c) {
@@ -2780,7 +2821,22 @@ class History extends Component
      *     active_tab: string,
      *     module: string,
      *     station: string,
-     *     stats: array{all: int, open: int, closed: int, findings: int, open_findings: int, closed_findings: int},
+     *     stats: array{
+     *         all: int,
+     *         open: int,
+     *         closed: int,
+     *         findings: int,
+     *         open_findings: int,
+     *         closed_findings: int,
+     *         nsrdi_open: int,
+     *         cml_open: int,
+     *         total_man_hours: float,
+     *         open_man_hours: float,
+     *         closed_man_hours: float,
+     *         nsrdi_open_man_hours: float,
+     *         cml_open_man_hours: float,
+     *         filtered_man_hours: float
+     *     },
      *     records: Collection<int, array<string, mixed>>
      * }
      */
@@ -2795,7 +2851,7 @@ class History extends Component
         $normalizedReg = strtoupper(trim($reg));
         $this->selectedReg = $normalizedReg;
         $this->periodDays = in_array($periodDays, [0, 7, 14, 30, 90, 365], true) ? $periodDays : max(0, $periodDays);
-        $this->activeTab = in_array($tab, ['all', 'open', 'closed', 'findings'], true) ? $tab : 'all';
+        $this->activeTab = in_array($tab, ['all', 'open', 'closed', 'findings', 'nsrdi_open', 'cml_open'], true) ? $tab : 'all';
         $this->detailModule = strtoupper(trim($module));
         $this->detailStation = strtoupper(trim($station));
 
@@ -2816,8 +2872,6 @@ class History extends Component
         $allRecords = $this->buildAircraftDetailTimeline($normalizedReg, $startDate, $allowedStations);
         $filtered = $this->filterDetailTimeline($allRecords);
 
-        $findingRecords = $allRecords->where('is_finding', true);
-
         return [
             'reg' => $normalizedReg,
             'aircraft' => $aircraft,
@@ -2828,16 +2882,167 @@ class History extends Component
             'active_tab' => $this->activeTab,
             'module' => $this->detailModule,
             'station' => $this->detailStation,
-            'stats' => [
-                'all' => $allRecords->count(),
-                'open' => $allRecords->where('state', 'open')->count(),
-                'closed' => $allRecords->where('state', 'closed')->count(),
-                'findings' => $findingRecords->count(),
-                'open_findings' => $findingRecords->where('state', 'open')->count(),
-                'closed_findings' => $findingRecords->where('state', 'closed')->count(),
-            ],
+            'stats' => $this->computeDetailStats($allRecords, $filtered),
             'records' => $filtered,
         ];
+    }
+
+    /**
+     * @return array{
+     *     all: int,
+     *     open: int,
+     *     closed: int,
+     *     findings: int,
+     *     open_findings: int,
+     *     closed_findings: int,
+     *     nsrdi_open: int,
+     *     cml_open: int,
+     *     total_man_hours: float,
+     *     open_man_hours: float,
+     *     closed_man_hours: float,
+     *     nsrdi_open_man_hours: float,
+     *     cml_open_man_hours: float,
+     *     filtered_man_hours: float
+     * }
+     */
+    private function emptyDetailStats(): array
+    {
+        return [
+            'all' => 0,
+            'open' => 0,
+            'closed' => 0,
+            'findings' => 0,
+            'open_findings' => 0,
+            'closed_findings' => 0,
+            'nsrdi_open' => 0,
+            'cml_open' => 0,
+            'total_man_hours' => 0.0,
+            'open_man_hours' => 0.0,
+            'closed_man_hours' => 0.0,
+            'nsrdi_open_man_hours' => 0.0,
+            'cml_open_man_hours' => 0.0,
+            'filtered_man_hours' => 0.0,
+        ];
+    }
+
+    /**
+     * Compute counts and man-hour aggregates for the aircraft detail timeline.
+     *
+     * @param  Collection<int, array<string, mixed>>  $allRecords
+     * @param  ?Collection<int, array<string, mixed>>  $filteredRecords
+     * @return array{
+     *     all: int,
+     *     open: int,
+     *     closed: int,
+     *     findings: int,
+     *     open_findings: int,
+     *     closed_findings: int,
+     *     nsrdi_open: int,
+     *     cml_open: int,
+     *     total_man_hours: float,
+     *     open_man_hours: float,
+     *     closed_man_hours: float,
+     *     nsrdi_open_man_hours: float,
+     *     cml_open_man_hours: float,
+     *     filtered_man_hours: float
+     * }
+     */
+    private function computeDetailStats(Collection $allRecords, ?Collection $filteredRecords = null): array
+    {
+        $sumMh = static fn (Collection $rows): float => round((float) $rows->sum(fn (array $r): float => (float) ($r['man_hour'] ?? 0)), 2);
+
+        $openRecords = $allRecords->where('state', 'open');
+        $closedRecords = $allRecords->where('state', 'closed');
+        $findingRecords = $allRecords->where('is_finding', true);
+        $nsrdiOpen = $openRecords->where('module', 'NSRDI');
+        $cmlOpen = $openRecords->where('module', 'CML');
+
+        return [
+            'all' => $allRecords->count(),
+            'open' => $openRecords->count(),
+            'closed' => $closedRecords->count(),
+            'findings' => $findingRecords->count(),
+            'open_findings' => $findingRecords->where('state', 'open')->count(),
+            'closed_findings' => $findingRecords->where('state', 'closed')->count(),
+            'nsrdi_open' => $nsrdiOpen->count(),
+            'cml_open' => $cmlOpen->count(),
+            'total_man_hours' => $sumMh($allRecords),
+            'open_man_hours' => $sumMh($openRecords),
+            'closed_man_hours' => $sumMh($closedRecords),
+            'nsrdi_open_man_hours' => $sumMh($nsrdiOpen),
+            'cml_open_man_hours' => $sumMh($cmlOpen),
+            'filtered_man_hours' => $sumMh($filteredRecords ?? $allRecords),
+        ];
+    }
+
+    /**
+     * Aggregate NSRDI Open, CML Open counts and logged Man Hours per aircraft registration.
+     *
+     * @return array<string, array{nsrdi_open: int, cml_open: int, total_mh: float}>
+     */
+    private function buildFleetOpenStats(): array
+    {
+        $stats = [];
+        $closedInSql = "'CLOSED','CLOSE','DONE','COMPLETED','COMPLETE','SELESAI','PASS','PASSED','SERVICEABLE','RESOLVED','OK','FINISHED','CLEARED'";
+
+        $ensure = static function (string $reg) use (&$stats): void {
+            if (! isset($stats[$reg])) {
+                $stats[$reg] = ['nsrdi_open' => 0, 'cml_open' => 0, 'total_mh' => 0.0];
+            }
+        };
+
+        if (Schema::hasTable('nsrdi_logs')) {
+            $nsrdiAgg = DB::table('nsrdi_logs')
+                ->whereNotNull('aircraft_registration')
+                ->whereRaw("TRIM(aircraft_registration) != ''")
+                ->selectRaw("UPPER(TRIM(aircraft_registration)) as reg_key, SUM(CASE WHEN UPPER(TRIM(COALESCE(status, ''))) NOT IN ({$closedInSql}) THEN 1 ELSE 0 END) as open_cnt, COALESCE(SUM(man_hour), 0) as sum_mh")
+                ->groupBy('reg_key')
+                ->get();
+
+            foreach ($nsrdiAgg as $row) {
+                $regKey = (string) $row->reg_key;
+                $ensure($regKey);
+                $stats[$regKey]['nsrdi_open'] += (int) $row->open_cnt;
+                $stats[$regKey]['total_mh'] = round($stats[$regKey]['total_mh'] + (float) $row->sum_mh, 2);
+            }
+        }
+
+        if (Schema::hasTable('cml_logs')) {
+            $cmlAgg = DB::table('cml_logs')
+                ->whereNotNull('aircraft_registration')
+                ->whereRaw("TRIM(aircraft_registration) != ''")
+                ->selectRaw("UPPER(TRIM(aircraft_registration)) as reg_key, SUM(CASE WHEN UPPER(TRIM(COALESCE(kind, 'CML'))) != 'DBI' AND TRIM(COALESCE(status, '')) != '' AND UPPER(TRIM(COALESCE(status, ''))) NOT IN ({$closedInSql}) THEN 1 ELSE 0 END) as open_cnt, COALESCE(SUM(man_hour), 0) as sum_mh")
+                ->groupBy('reg_key')
+                ->get();
+
+            foreach ($cmlAgg as $row) {
+                $regKey = (string) $row->reg_key;
+                $ensure($regKey);
+                $stats[$regKey]['cml_open'] += (int) $row->open_cnt;
+                $stats[$regKey]['total_mh'] = round($stats[$regKey]['total_mh'] + (float) $row->sum_mh, 2);
+            }
+        }
+
+        foreach (['wo_logs', 'dmi_logs'] as $tbl) {
+            if (! Schema::hasTable($tbl)) {
+                continue;
+            }
+            $mhRows = DB::table($tbl)
+                ->whereNotNull('aircraft_registration')
+                ->whereNotNull('man_hour')
+                ->whereRaw("TRIM(aircraft_registration) != ''")
+                ->selectRaw('UPPER(TRIM(aircraft_registration)) as reg_key, COALESCE(SUM(man_hour), 0) as sum_mh')
+                ->groupBy('reg_key')
+                ->get();
+
+            foreach ($mhRows as $row) {
+                $regKey = (string) $row->reg_key;
+                $ensure($regKey);
+                $stats[$regKey]['total_mh'] = round($stats[$regKey]['total_mh'] + (float) $row->sum_mh, 2);
+            }
+        }
+
+        return $stats;
     }
 
     private function formatTimeValue(mixed $value): ?string

@@ -308,6 +308,7 @@ class DjaRowMapper
             'description' => $description,
             'ata' => $ata,
             'task_card' => $get(self::SHARED['task_card']),
+            'task_card_description' => $taskCardDescription,
             // what the classifier reads: the job text plus the task card text, which often names the part
             'classify_text' => trim((string) $description.' '.($taskCardDescription !== $description ? (string) $taskCardDescription : '')),
             'category' => $kind === 'nsrdi' ? $f['category'] : ($f['wo_category'] ?? $f['dmi_category'] ?? null),

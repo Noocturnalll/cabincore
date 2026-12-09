@@ -2,16 +2,28 @@
 
 namespace App\Services\Dja;
 
+use App\Models\DjaDescriptionFilter;
+use App\Models\DjaFilterIgnore;
 use App\Models\DjaSyncReview;
+use Illuminate\Support\Facades\Schema;
 
 /**
- * One pipeline for a planner row: map -> (human decision | rules) -> store, or park in the review list.
+ * One pipeline for a planner row: map -> (Quick Filter | human decision | rules) -> store, or park in the review queue.
  * Shared by the Google Sheets sync and the Excel import so both behave identically.
  */
 class DjaIngestor
 {
     /** @var array<string, string> row_key => accepted|rejected */
     private array $decisions = [];
+
+    /** @var array<string, array<string, true>> kind => [normalized_key => true] */
+    private array $filtersByKind = [
+        'wo' => [],
+        'dmi' => [],
+    ];
+
+    /** @var array<string, string> row_key => content_hash */
+    private array $ignoredHashes = [];
 
     /** @var array<string, int> */
     private array $stats = [];
@@ -24,13 +36,34 @@ class DjaIngestor
         private DjaPersister $persister,
     ) {}
 
-    /** Reset counters and reload the human decisions. Call once per sync run. */
+    /** Reset counters and reload the human decisions, saved description filters, and ignored hashes. Call once per sync run. */
     public function begin(): void
     {
         $this->decisions = DjaSyncReview::whereNotNull('decision')->pluck('decision', 'row_key')->all();
+
+        $this->filtersByKind = ['wo' => [], 'dmi' => []];
+        if (Schema::hasTable('dja_description_filters')) {
+            $filters = DjaDescriptionFilter::query()
+                ->where('is_active', true)
+                ->get(['kind', 'normalized_key']);
+
+            foreach ($filters as $filter) {
+                $kind = strtolower(trim((string) $filter->kind));
+                $normKey = (string) $filter->normalized_key;
+                if ($normKey !== '' && isset($this->filtersByKind[$kind])) {
+                    $this->filtersByKind[$kind][$normKey] = true;
+                }
+            }
+        }
+
+        $this->ignoredHashes = Schema::hasTable('dja_filter_ignores')
+            ? DjaFilterIgnore::query()->pluck('content_hash', 'row_key')->all()
+            : [];
+
         $this->stats = [
             'created' => 0, 'updated' => 0, 'unchanged' => 0,
             'review' => 0, 'rejected' => 0, 'manual_accepted' => 0, 'manual_rejected' => 0,
+            'filtered' => 0, 'ignored' => 0,
         ];
         $this->ready = true;
     }
@@ -71,18 +104,31 @@ class DjaIngestor
 
         $key = DjaSyncReview::keyFor($tab, $mapped['task_id'], $mapped['ac_reg'], $mapped['description']);
         $decision = $this->decisions[$key] ?? null;
+        $matchesFilter = $this->matchesQuickFilter((string) ($mapped['kind'] ?? ''), $mapped);
 
         if ($forceAccept) {
             $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'matched.daily_report', 'reason' => 'Cocok dengan dokumen Daily Report.'];
+        } elseif ($decision === 'accepted') {
+            $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'manual.accepted', 'reason' => 'Diterima manual.'];
+            $this->stats['manual_accepted']++;
+        } elseif ($matchesFilter) {
+            $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'filter.whitelist', 'reason' => 'Cocok dengan Quick Filter CBM.'];
+            $this->stats['filtered']++;
         } elseif ($decision === 'rejected') {
             $this->stats['manual_rejected']++;
             DjaSyncReview::where('row_key', $key)->update(['last_seen_at' => now()]);
 
             return null;
-        } elseif ($decision === 'accepted') {
-            $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'manual.accepted', 'reason' => 'Diterima manual.'];
-            $this->stats['manual_accepted']++;
         } else {
+            if (in_array($mapped['kind'], ['wo', 'dmi'], true)
+                && isset($this->ignoredHashes[$key])
+                && $this->ignoredHashes[$key] === DjaFilterIgnore::contentHashFor($mapped)
+            ) {
+                $this->stats['ignored']++;
+
+                return null;
+            }
+
             $verdict = $this->remembered($mapped) ?? $this->classifier->classify($mapped['kind'], $mapped['ata'], $mapped['category'], $mapped['classify_text'] ?? $mapped['description'], $mapped['log']['work_group'] ?? null);
         }
 
@@ -90,9 +136,13 @@ class DjaIngestor
             $stored = $this->persister->store($mapped, $spreadsheetId, $targetDate);
             $this->stats[$stored['result']]++;
 
-            // Drop any pending/rejected review entry once pulled into DJA
-            if ($decision === null || $forceAccept) {
+            // Drop any pending/ignored queue entries once accepted into DJA
+            if ($decision === null || $forceAccept || $matchesFilter) {
                 DjaSyncReview::where('row_key', $key)->whereNull('decision')->delete();
+                if (isset($this->ignoredHashes[$key]) && Schema::hasTable('dja_filter_ignores')) {
+                    DjaFilterIgnore::where('row_key', $key)->delete();
+                    unset($this->ignoredHashes[$key]);
+                }
             }
 
             return $stored['task_id'];
@@ -102,6 +152,34 @@ class DjaIngestor
         $this->stats[$verdict['action'] === DjaClassifier::REVIEW ? 'review' : 'rejected']++;
 
         return null;
+    }
+
+    /**
+     * Check if a mapped WO/DMI row matches any active Quick Filter description whitelist.
+     *
+     * @param  array<string, mixed>  $mapped
+     */
+    private function matchesQuickFilter(string $kind, array $mapped): bool
+    {
+        $normKind = strtolower(trim($kind));
+        if (! in_array($normKind, ['wo', 'dmi'], true) || empty($this->filtersByKind[$normKind])) {
+            return false;
+        }
+
+        $candidates = [];
+        if ($normKind === 'wo') {
+            $tcDesc = $mapped['task_card_description'] ?? ($mapped['log']['task_card_description'] ?? null);
+            $candidates[] = DjaDescriptionFilter::normalizeKey($tcDesc);
+        }
+        $candidates[] = DjaDescriptionFilter::normalizeKey($mapped['description'] ?? null);
+
+        foreach ($candidates as $candidate) {
+            if ($candidate !== '' && isset($this->filtersByKind[$normKind][$candidate])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** What people decided about the same job before (WO / DMI only): CBM accepts, LINE rejects, conflicting answers go to review. */

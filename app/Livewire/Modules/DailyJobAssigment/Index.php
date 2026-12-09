@@ -6,7 +6,10 @@ use App\Exports\DjaExport;
 use App\Helpers\RoleHelper;
 use App\Imports\DjaImport;
 use App\Livewire\Traits\WithLogTable;
+use App\Models\ClassificationMemoryEntry;
 use App\Models\DailyJobAssignment;
+use App\Models\DjaDescriptionFilter;
+use App\Models\DjaFilterIgnore;
 use App\Models\DjaSyncReview;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
@@ -78,6 +81,18 @@ class Index extends Component
     public $search = '';
 
     public $dateFilter = '';
+
+    // Quick Filter Modal (WO Taskcard/WO Description & DMI Description)
+    public bool $isQuickFilterOpen = false;
+
+    public string $quickFilterKind = 'wo';
+
+    public string $quickFilterSearch = '';
+
+    public string $quickFilterNewDescription = '';
+
+    /** @var array<int, string> */
+    public array $quickFilterCheckedKeys = [];
 
     public function updatingReviewFilter(): void
     {
@@ -607,6 +622,11 @@ class Index extends Component
             $review->update(['decision' => 'accepted', 'decided_by' => auth()->id(), 'decided_at' => now()]);
         });
         app(ClassificationMemory::class)->remember($review->kind, $review->payload['task_card'] ?? null, $review->description, ClassificationMemory::CBM, auth()->id());
+        DjaDescriptionFilter::register(
+            $review->kind,
+            DjaDescriptionFilter::primaryDescription($review->kind, $review->payload['log']['task_card_description'] ?? null, $review->description),
+            auth()->id()
+        );
 
         $this->dispatch('notify', ['icon' => 'success', 'message' => ($review->task_id ?: 'Baris').' diterima dan masuk ke '.strtoupper($review->kind).'.']);
     }
@@ -653,6 +673,11 @@ class Index extends Component
                     $review->payload['task_card'] ?? null,
                     $review->description,
                     ClassificationMemory::CBM,
+                    auth()->id()
+                );
+                DjaDescriptionFilter::register(
+                    $review->kind,
+                    DjaDescriptionFilter::primaryDescription($review->kind, $review->payload['log']['task_card_description'] ?? null, $review->description),
                     auth()->id()
                 );
                 $count++;
@@ -888,6 +913,11 @@ class Index extends Component
                         ClassificationMemory::CBM,
                         auth()->id()
                     );
+                    DjaDescriptionFilter::register(
+                        $review->kind,
+                        DjaDescriptionFilter::primaryDescription($review->kind, $review->payload['log']['task_card_description'] ?? null, $review->description),
+                        auth()->id()
+                    );
                 }
                 $count++;
             }
@@ -1036,6 +1066,360 @@ class Index extends Component
         $this->notifyUser('success', $msg);
     }
 
+    // ── Quick Filter Modal (WO & DMI Descriptions) ──────────────────────
+
+    public function openQuickFilterModal(string $kind = 'wo'): void
+    {
+        $this->authorizeReview();
+        $this->quickFilterKind = in_array($kind, ['wo', 'dmi'], true) ? $kind : 'wo';
+        $this->quickFilterSearch = '';
+        $this->quickFilterNewDescription = '';
+        $this->syncQuickFilterCheckedFromSaved();
+        $this->resetValidation();
+        $this->isQuickFilterOpen = true;
+    }
+
+    public function setQuickFilterKind(string $kind): void
+    {
+        $this->authorizeReview();
+        $this->quickFilterKind = in_array($kind, ['wo', 'dmi'], true) ? $kind : 'wo';
+        $this->quickFilterSearch = '';
+        $this->quickFilterNewDescription = '';
+        $this->syncQuickFilterCheckedFromSaved();
+        $this->resetValidation();
+    }
+
+    public function closeQuickFilterModal(): void
+    {
+        $this->isQuickFilterOpen = false;
+        $this->quickFilterSearch = '';
+        $this->quickFilterNewDescription = '';
+        $this->resetValidation();
+    }
+
+    public function selectAllQuickFilterQueue(): void
+    {
+        $this->authorizeReview();
+        $data = $this->buildQuickFilterData();
+        $keys = $this->quickFilterCheckedKeys;
+
+        foreach ($data['queue_groups'] as $group) {
+            $keys[] = $group['normalized_key'];
+        }
+        foreach ($data['saved_filters'] as $filter) {
+            $keys[] = $filter->normalized_key;
+        }
+
+        $this->quickFilterCheckedKeys = array_values(array_unique(array_filter($keys)));
+    }
+
+    public function clearQuickFilterSelection(): void
+    {
+        $this->authorizeReview();
+        $this->quickFilterCheckedKeys = [];
+    }
+
+    public function addQuickFilterItem(): void
+    {
+        $this->authorizeReview();
+        $this->validate([
+            'quickFilterNewDescription' => ['required', 'string', 'min:2', 'max:500'],
+        ], [], [
+            'quickFilterNewDescription' => 'deskripsi filter',
+        ]);
+
+        $filter = DjaDescriptionFilter::register($this->quickFilterKind, $this->quickFilterNewDescription, auth()->id());
+        if (! $filter) {
+            $this->addError('quickFilterNewDescription', 'Deskripsi filter tidak valid.');
+
+            return;
+        }
+
+        if (! in_array($filter->normalized_key, $this->quickFilterCheckedKeys, true)) {
+            $this->quickFilterCheckedKeys[] = $filter->normalized_key;
+        }
+
+        // Remove any previous ignore lock for matching description so next sync picks it up immediately
+        DjaFilterIgnore::where('kind', $this->quickFilterKind)
+            ->get()
+            ->each(function (DjaFilterIgnore $ignored) use ($filter): void {
+                if (DjaDescriptionFilter::normalizeKey($ignored->description) === $filter->normalized_key) {
+                    $ignored->delete();
+                }
+            });
+
+        $this->quickFilterNewDescription = '';
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "Filter \"{$filter->description}\" ditambahkan ke daftar ".strtoupper($this->quickFilterKind).' CBM.',
+        ]);
+    }
+
+    public function removeQuickFilterItem(int $filterId): void
+    {
+        $this->authorizeReview();
+        $filter = DjaDescriptionFilter::findOrFail($filterId);
+        $kind = (string) $filter->kind;
+        $normKey = (string) $filter->normalized_key;
+        $desc = (string) $filter->description;
+
+        $this->quickFilterCheckedKeys = array_values(array_filter(
+            $this->quickFilterCheckedKeys,
+            static fn (string $k): bool => $k !== $normKey
+        ));
+
+        [$sig] = ClassificationMemory::signature(null, $desc);
+        if ($sig !== null) {
+            ClassificationMemoryEntry::where('kind', $kind)
+                ->where('category', ClassificationMemory::CBM)
+                ->where('signature', $sig)
+                ->delete();
+        }
+
+        $filter->delete();
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "Filter \"{$desc}\" dihapus dari daftar ".strtoupper($kind).' CBM.',
+        ]);
+    }
+
+    public function applyQuickFilter(bool $compareDailyReport = false): void
+    {
+        $this->authorizeReview();
+        $persister = app(DjaPersister::class);
+        $matcher = app(DjaDailyReportMatcher::class);
+        $kind = in_array($this->quickFilterKind, ['wo', 'dmi'], true) ? $this->quickFilterKind : 'wo';
+
+        $checkedKeys = array_values(array_unique(array_filter(array_map(
+            static fn (mixed $k): string => DjaDescriptionFilter::normalizeKey((string) $k),
+            $this->quickFilterCheckedKeys
+        ))));
+        $checkedSet = array_flip($checkedKeys);
+
+        $pendingRows = DjaSyncReview::query()
+            ->where('kind', $kind)
+            ->whereNull('decision')
+            ->get();
+
+        // Collect representative display text for every normalized key in pending queue
+        $displayByKey = [];
+        foreach ($pendingRows as $row) {
+            $tcDesc = $row->payload['log']['task_card_description'] ?? ($row->payload['task_card_description'] ?? null);
+            $primary = DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $row->description);
+            $primaryKey = DjaDescriptionFilter::normalizeKey($primary);
+            if ($primaryKey !== '' && ! isset($displayByKey[$primaryKey])) {
+                $displayByKey[$primaryKey] = $primary;
+            }
+            $descKey = DjaDescriptionFilter::normalizeKey($row->description);
+            if ($descKey !== '' && ! isset($displayByKey[$descKey])) {
+                $displayByKey[$descKey] = (string) $row->description;
+            }
+        }
+
+        $acceptedCount = 0;
+        $deletedCount = 0;
+
+        DB::transaction(function () use (
+            $kind,
+            $checkedKeys,
+            $checkedSet,
+            $pendingRows,
+            $displayByKey,
+            $persister,
+            &$acceptedCount,
+            &$deletedCount
+        ): void {
+            // 1. Sync saved active filters: deactivate/remove unchecked saved filters, register checked ones
+            $existingFilters = DjaDescriptionFilter::where('kind', $kind)->get();
+            foreach ($existingFilters as $ef) {
+                if (! isset($checkedSet[$ef->normalized_key])) {
+                    [$sig] = ClassificationMemory::signature(null, $ef->description);
+                    if ($sig !== null) {
+                        ClassificationMemoryEntry::where('kind', $kind)
+                            ->where('category', ClassificationMemory::CBM)
+                            ->where('signature', $sig)
+                            ->delete();
+                    }
+                    $ef->delete();
+                }
+            }
+
+            foreach ($checkedKeys as $normKey) {
+                $display = $displayByKey[$normKey] ?? $normKey;
+                DjaDescriptionFilter::register($kind, $display, auth()->id());
+            }
+
+            // 2. Process pending queue rows: checked -> enter DJA directly; unchecked -> delete from queue & record ignore hash
+            foreach ($pendingRows as $review) {
+                $tcDesc = $review->payload['log']['task_card_description'] ?? ($review->payload['task_card_description'] ?? null);
+                $candidates = array_filter([
+                    $kind === 'wo' ? DjaDescriptionFilter::normalizeKey($tcDesc) : '',
+                    DjaDescriptionFilter::normalizeKey($review->description),
+                ]);
+
+                $isMatched = false;
+                foreach ($candidates as $cand) {
+                    if (isset($checkedSet[$cand])) {
+                        $isMatched = true;
+                        break;
+                    }
+                }
+
+                if ($isMatched) {
+                    if (! empty($review->payload) && is_array($review->payload)) {
+                        $persister->store($review->payload, $review->spreadsheet_id);
+                    }
+                    DjaFilterIgnore::where('row_key', $review->row_key)->delete();
+                    $review->delete();
+                    $acceptedCount++;
+                } else {
+                    $payload = is_array($review->payload) ? $review->payload : [
+                        'task_card_description' => $tcDesc,
+                        'description' => $review->description,
+                        'category' => $review->category,
+                        'station' => null,
+                    ];
+
+                    DjaFilterIgnore::updateOrCreate(
+                        ['row_key' => $review->row_key],
+                        [
+                            'kind' => $kind,
+                            'content_hash' => DjaFilterIgnore::contentHashFor($payload),
+                            'description' => DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $review->description) ?: $review->description,
+                            'ignored_by' => auth()->id(),
+                            'ignored_at' => now(),
+                        ]
+                    );
+                    $review->delete();
+                    $deletedCount++;
+                }
+            }
+        });
+
+        $matchedDaily = 0;
+        if ($compareDailyReport) {
+            $matchStats = $matcher->reconcile();
+            $matchedDaily = (int) ($matchStats['matched_total'] ?? 0);
+        }
+
+        $this->closeQuickFilterModal();
+        $this->resetSelection();
+        $this->resetPage();
+
+        $msg = 'Filter '.strtoupper($kind)." diterapkan: {$acceptedCount} item sah masuk DJA CBM, {$deletedCount} item non-CBM otomatis terhapus dari antrian.";
+        if ($compareDailyReport) {
+            $msg .= " Compare Daily Report: {$matchedDaily} dokumen cocok menjadi Planned.";
+        }
+
+        $this->notifyUser('success', $msg);
+    }
+
+    private function syncQuickFilterCheckedFromSaved(): void
+    {
+        $this->quickFilterCheckedKeys = DjaDescriptionFilter::query()
+            ->where('kind', $this->quickFilterKind)
+            ->where('is_active', true)
+            ->pluck('normalized_key')
+            ->all();
+    }
+
+    /**
+     * @return array{
+     *     saved_filters: \Illuminate\Support\Collection<int, DjaDescriptionFilter>,
+     *     queue_groups: array<int, array{normalized_key: string, primary_description: string, secondary_descriptions: array<int, string>, sample_tasks: array<int, string>, queue_count: int, is_saved: bool}>,
+     *     total_queue_rows: int
+     * }
+     */
+    private function buildQuickFilterData(): array
+    {
+        $kind = in_array($this->quickFilterKind, ['wo', 'dmi'], true) ? $this->quickFilterKind : 'wo';
+        $search = strtoupper(trim($this->quickFilterSearch));
+
+        $savedFilters = DjaDescriptionFilter::query()
+            ->where('kind', $kind)
+            ->where('is_active', true)
+            ->orderBy('description')
+            ->get();
+
+        $savedKeySet = $savedFilters->pluck('normalized_key')->flip()->all();
+
+        $pendingRows = DjaSyncReview::query()
+            ->where('kind', $kind)
+            ->whereNull('decision')
+            ->orderByDesc('last_seen_at')
+            ->orderBy('id')
+            ->get();
+
+        $groups = [];
+        foreach ($pendingRows as $row) {
+            $tcDesc = $row->payload['log']['task_card_description'] ?? ($row->payload['task_card_description'] ?? null);
+            $primary = DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $row->description);
+            if ($primary === '') {
+                $primary = trim((string) ($row->task_id ?: 'TANPA DESKRIPSI'));
+            }
+            $normKey = DjaDescriptionFilter::normalizeKey($primary);
+            if ($normKey === '') {
+                continue;
+            }
+
+            if (! isset($groups[$normKey])) {
+                $groups[$normKey] = [
+                    'normalized_key' => $normKey,
+                    'primary_description' => $primary,
+                    'secondary_descriptions' => [],
+                    'sample_tasks' => [],
+                    'queue_count' => 0,
+                    'is_saved' => isset($savedKeySet[$normKey]),
+                ];
+            }
+
+            $groups[$normKey]['queue_count']++;
+
+            $woDesc = trim((string) ($row->description ?? ''));
+            if ($woDesc !== '' && strtoupper($woDesc) !== strtoupper($primary) && count($groups[$normKey]['secondary_descriptions']) < 2) {
+                if (! in_array($woDesc, $groups[$normKey]['secondary_descriptions'], true)) {
+                    $groups[$normKey]['secondary_descriptions'][] = $woDesc;
+                }
+            }
+
+            $sampleLabel = trim(($row->task_id ?: '-').($row->aircraft_registration ? ' · '.$row->aircraft_registration : ''));
+            if ($sampleLabel !== '' && count($groups[$normKey]['sample_tasks']) < 3) {
+                if (! in_array($sampleLabel, $groups[$normKey]['sample_tasks'], true)) {
+                    $groups[$normKey]['sample_tasks'][] = $sampleLabel;
+                }
+            }
+        }
+
+        $queueGroups = array_values($groups);
+
+        if ($search !== '') {
+            $savedFilters = $savedFilters->filter(fn (DjaDescriptionFilter $f): bool => str_contains(strtoupper($f->description), $search))->values();
+            $queueGroups = array_values(array_filter($queueGroups, static function (array $g) use ($search): bool {
+                if (str_contains(strtoupper($g['primary_description']), $search)) {
+                    return true;
+                }
+                foreach ($g['secondary_descriptions'] as $sec) {
+                    if (str_contains(strtoupper($sec), $search)) {
+                        return true;
+                    }
+                }
+                foreach ($g['sample_tasks'] as $smp) {
+                    if (str_contains(strtoupper($smp), $search)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }));
+        }
+
+        return [
+            'saved_filters' => $savedFilters,
+            'queue_groups' => $queueGroups,
+            'total_queue_rows' => $pendingRows->count(),
+        ];
+    }
+
     /** @return array{minutes: int|null, stale: bool, failed: bool} */
     private function freshness(SyncSetting $setting): array
     {
@@ -1115,6 +1499,7 @@ class Index extends Component
         $newDmiSortir = DjaSyncReview::whereNull('decision')->where('kind', 'dmi')->count();
         $unplannedCollectCount = WoLog::whereNull('dja_id')->where('is_submitted', false)->count()
             + DmiLog::whereNull('dja_id')->where('is_submitted', false)->count();
+        $quickFilterData = $this->isQuickFilterOpen ? $this->buildQuickFilterData() : null;
 
         return view('livewire.modules.daily-job-assigment.index', [
             'syncSetting' => $setting,
@@ -1134,6 +1519,11 @@ class Index extends Component
                 'review' => DjaSyncReview::whereNull('decision')->where('bucket', 'review')->count(),
                 'reject' => DjaSyncReview::whereNull('decision')->where('bucket', 'reject')->count(),
                 'decided' => DjaSyncReview::whereNotNull('decision')->count(),
+            ],
+            'quickFilterData' => $quickFilterData,
+            'savedFilterCounts' => [
+                'wo' => DjaDescriptionFilter::where('kind', 'wo')->where('is_active', true)->count(),
+                'dmi' => DjaDescriptionFilter::where('kind', 'dmi')->where('is_active', true)->count(),
             ],
             'canReview' => $this->canReview(),
         ])->layout('components.layouts.app', ['title' => 'Daily Job Assignment']);

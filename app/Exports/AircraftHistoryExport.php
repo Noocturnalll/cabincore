@@ -57,13 +57,16 @@ class AircraftHistoryExport implements Export, WithMultipleSheets
                 ! empty($this->payload['station']) ? 'Station: '.$this->payload['station'] : null,
             ])),
             'Ringkasan Status' => sprintf(
-                'Total %d | Open %d | Closed %d | Findings %d (%d Open)',
+                'Total %d | Open %d | Closed %d | Findings %d (%d Open) | NSRDI Open %d | CML Open %d',
                 (int) ($stats['all'] ?? 0),
                 (int) ($stats['open'] ?? 0),
                 (int) ($stats['closed'] ?? 0),
                 (int) ($stats['findings'] ?? 0),
                 (int) ($stats['open_findings'] ?? 0),
+                (int) ($stats['nsrdi_open'] ?? 0),
+                (int) ($stats['cml_open'] ?? 0),
             ),
+            'Total Man Hours' => rtrim(rtrim(number_format((float) ($stats['total_man_hours'] ?? 0), 2, '.', ''), '0'), '.').' MH',
             'Waktu Ekspor' => now()->translatedFormat('d F Y H:i:s'),
         ];
 
@@ -107,6 +110,7 @@ class AircraftHistoryExport implements Export, WithMultipleSheets
                 $item['station'] ?? '-',
                 $performers !== '' ? $performers : '-',
                 $item['status'] ?? '-',
+                ($item['man_hour'] ?? null) !== null ? round((float) $item['man_hour'], 2) : '-',
                 $item['remarks'] ?? '-',
             ];
         });
@@ -123,6 +127,7 @@ class AircraftHistoryExport implements Export, WithMultipleSheets
             'Station',
             'Inspector / Technician',
             'Status',
+            'Man Hour (MH)',
             'Catatan',
         ];
 

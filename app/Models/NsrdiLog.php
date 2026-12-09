@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\NormalizesStations;
 use App\Services\Acsc\AcscInspectionService;
 use App\Services\Ict\IctFindingMatcher;
+use App\Support\ManHours;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -83,6 +84,25 @@ class NsrdiLog extends Model
                 $log->description,
                 $log->work_group
             );
+
+            $namedMp = collect([$log->mp_1, $log->mp_2, $log->mp_3, $log->mp_4, $log->mp_5, $log->mp_6])
+                ->filter(fn (mixed $name): bool => trim((string) $name) !== '')
+                ->count();
+
+            if ($namedMp > 0 && ! $log->man_power) {
+                $log->man_power = $namedMp;
+            }
+
+            if ($log->man_hour === null) {
+                $startRaw = $log->start_time ?: $log->start_at;
+                $finishRaw = $log->finish_time ?: $log->end_at;
+                $hours = ManHours::duration($startRaw, $finishRaw);
+
+                if ($hours !== null) {
+                    $mpCount = max(1, (int) ($log->man_power ?: 1));
+                    $log->man_hour = round($hours * $mpCount, 2);
+                }
+            }
         });
 
         static::saved(function (NsrdiLog $log) {

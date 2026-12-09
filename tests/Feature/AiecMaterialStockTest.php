@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Exports\AiecStockAllStationCompareExport;
 use App\Exports\AiecStockMaterialExport;
+use App\Exports\AiecStockMatrixExport;
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\AircraftCleaning\MaterialStock;
 use App\Models\AiecDailyStockLog;
@@ -614,6 +615,203 @@ class AiecMaterialStockTest extends TestCase
             ->call('setTab', 'compare')
             ->assertSet('activeTab', 'stock')
             ->call('exportCompareExcel')
+            ->assertStatus(403);
+    }
+
+    public function test_authorized_user_can_view_item_by_station_stock_matrix_filter_quick_edit_and_export_excel(): void
+    {
+        $pic = $this->user(RoleHelper::PIC_AIEC, ['station' => 'CGK']);
+        $today = now()->toDateString();
+
+        $service = app(AiecStockService::class);
+        $service->ensureStationInitialized('CGK', $pic->id);
+        $service->ensureStationInitialized('UPG', $pic->id);
+        $service->ensureStationInitialized('SUB', $pic->id);
+
+        $majun = AiecMaterial::where('name', 'MAJUN')->firstOrFail();
+        $ardrox = AiecMaterial::where('part_number', 'ARDROX-6025')->firstOrFail();
+
+        $cgkMajun = AiecStationStock::where('station', 'CGK')->where('aiec_material_id', $majun->id)->firstOrFail();
+        $cgkMajun->update(['qty' => 50.0]);
+
+        $upgMajun = AiecStationStock::where('station', 'UPG')->where('aiec_material_id', $majun->id)->firstOrFail();
+        $upgMajun->update(['qty' => 60.0]);
+
+        $cgkArdrox = AiecStationStock::where('station', 'CGK')->where('aiec_material_id', $ardrox->id)->firstOrFail();
+        $cgkArdrox->update(['qty' => 25.0]);
+        $service->recordDailyStockIn('CGK', $today, [
+            $cgkArdrox->id => ['add_qty' => '5'],
+        ], $pic->id); // opening 25 + stock_in 5 = 30
+        $service->recordDailyClosing('CGK', $today, [
+            $cgkArdrox->id => ['qty' => '22'],
+        ], $pic->id); // usage = 8
+
+        $component = Livewire::actingAs($pic)
+            ->test(MaterialStock::class)
+            ->assertViewHas('canCompareAllStations', true)
+            ->assertSee('Matrix Stok All STA')
+            ->call('setTab', 'matrix')
+            ->assertSet('activeTab', 'matrix')
+            ->assertSee('Item ke Bawah');
+
+        $matrixData = $component->viewData('matrixData');
+        $this->assertNotNull($matrixData);
+        $this->assertSame('stock', $matrixData['metric']);
+
+        $majunRow = collect($matrixData['rows'])->firstWhere('material_id', $majun->id);
+        $this->assertNotNull($majunRow);
+        $this->assertEquals(50.0, $majunRow['values']['CGK']);
+        $this->assertEquals(60.0, $majunRow['values']['UPG']);
+        $this->assertEquals(0.0, $majunRow['values']['SUB']);
+        $this->assertEquals(110.0, $majunRow['row_total']);
+
+        // Toggle filters: only filled stations & only non-zero items + search MAJUN
+        $component
+            ->set('matrixOnlyFilledStations', true)
+            ->set('matrixOnlyNonZeroItems', true)
+            ->set('matrixSearch', 'MAJUN');
+
+        $filteredMatrix = $component->viewData('matrixData');
+        $this->assertSame(['CGK', 'UPG'], $filteredMatrix['stations']);
+        $this->assertCount(1, $filteredMatrix['rows']);
+        $this->assertEquals(110.0, $filteredMatrix['summary']['grand_total']);
+
+        // Reset search/toggles and test Korhub filter (KORHUB 5 -> includes UPG, excludes CGK)
+        $component
+            ->set('matrixSearch', '')
+            ->set('matrixOnlyFilledStations', false)
+            ->set('matrixOnlyNonZeroItems', false)
+            ->set('matrixKorhubFilter', RoleHelper::KORHUB_5);
+
+        $khMatrix = $component->viewData('matrixData');
+        $this->assertContains('UPG', $khMatrix['stations']);
+        $this->assertNotContains('CGK', $khMatrix['stations']);
+
+        // Reset Korhub and verify metric switchers ('usage' and 'stock_in')
+        $component
+            ->set('matrixKorhubFilter', '')
+            ->call('setMatrixMetric', 'usage')
+            ->assertSet('matrixMetric', 'usage');
+
+        $usageMatrix = $component->viewData('matrixData');
+        $ardroxUsageRow = collect($usageMatrix['rows'])->firstWhere('material_id', $ardrox->id);
+        $this->assertNotNull($ardroxUsageRow);
+        $this->assertEquals(8.0, $ardroxUsageRow['values']['CGK']);
+
+        $component
+            ->call('setMatrixMetric', 'stock_in')
+            ->assertSet('matrixMetric', 'stock_in');
+
+        $inMatrix = $component->viewData('matrixData');
+        $ardroxInRow = collect($inMatrix['rows'])->firstWhere('material_id', $ardrox->id);
+        $this->assertNotNull($ardroxInRow);
+        $this->assertEquals(5.0, $ardroxInRow['values']['CGK']);
+
+        // Switch back to stock & quick-edit existing cell (UPG MAJUN: 60 -> 75) and uninitialized station cell (KNO MAJUN: 0 -> 20)
+        $component
+            ->call('setMatrixMetric', 'stock')
+            ->call('openMatrixCellModal', 'UPG', $majun->id)
+            ->assertSet('rowEditStation', 'UPG')
+            ->assertSet('rowEditQty', '60')
+            ->set('rowEditQty', '75')
+            ->call('saveRowEdit');
+
+        $this->assertEquals(75.0, (float) $upgMajun->fresh()->qty);
+
+        $component
+            ->call('openMatrixCellModal', 'KNO', $majun->id)
+            ->assertSet('rowEditStation', 'KNO')
+            ->set('rowEditQty', '20')
+            ->call('saveRowEdit');
+
+        $knoMajun = AiecStationStock::where('station', 'KNO')->where('aiec_material_id', $majun->id)->first();
+        $this->assertNotNull($knoMajun);
+        $this->assertEquals(20.0, (float) $knoMajun->qty);
+
+        // Export Matrix Excel downloads workbook and contains horizontal STA columns + MAJUN row
+        $component->call('exportMatrixExcel')->assertFileDownloaded();
+
+        $tmpPath = storage_path('app/tmp/test_aiec_matrix_all_sta.xlsx');
+        @mkdir(dirname($tmpPath), 0775, true);
+        @unlink($tmpPath);
+
+        $raw = Excel::raw(
+            new AiecStockMatrixExport(['CGK', 'UPG', 'KNO'], 'stock', null, null, '', 'MAJUN', true, true),
+            \Maatwebsite\Excel\Excel::XLSX
+        );
+        file_put_contents($tmpPath, $raw);
+
+        $spreadsheet = IOFactory::load($tmpPath);
+        $this->assertSame(['Matrix Stok STA'], $spreadsheet->getSheetNames());
+
+        $sheet = $spreadsheet->getSheetByName('Matrix Stok STA');
+        $this->assertSame('ITEM MATERIAL', $sheet->getCell('C1')->getValue());
+        $this->assertSame('CGK', $sheet->getCell('F1')->getValue());
+        $this->assertSame('UPG', $sheet->getCell('G1')->getValue());
+        $this->assertSame('KNO', $sheet->getCell('H1')->getValue());
+        $this->assertSame('TOTAL', $sheet->getCell('I1')->getValue());
+
+        $this->assertSame('MAJUN', $sheet->getCell('C2')->getValue());
+        $this->assertEquals(50.0, (float) $sheet->getCell('F2')->getValue());
+        $this->assertEquals(75.0, (float) $sheet->getCell('G2')->getValue());
+        $this->assertEquals(20.0, (float) $sheet->getCell('H2')->getValue());
+        $this->assertEquals(145.0, (float) $sheet->getCell('I2')->getValue());
+
+        @unlink($tmpPath);
+    }
+
+    public function test_matrix_tab_enforces_multi_station_and_single_station_rbac_boundaries(): void
+    {
+        $this->seed(AiecLeaderUsersSeeder::class);
+
+        $pic = $this->user(RoleHelper::PIC_AIEC, ['station' => 'CGK']);
+        $service = app(AiecStockService::class);
+        $service->ensureStationInitialized('CGK', $pic->id);
+        $service->ensureStationInitialized('MDC', $pic->id);
+        $service->ensureStationInitialized('AMQ', $pic->id);
+
+        $majun = AiecMaterial::where('name', 'MAJUN')->firstOrFail();
+        AiecStationStock::where('station', 'CGK')->where('aiec_material_id', $majun->id)->update(['qty' => 50.0]);
+        AiecStationStock::where('station', 'AMQ')->where('aiec_material_id', $majun->id)->update(['qty' => 12.0]);
+
+        // Multi-station leader Lira (MDC & AMQ): sees only AMQ & MDC columns, cannot edit CGK cell
+        $lira = User::where('nik', '240881')->firstOrFail();
+        $liraComponent = Livewire::actingAs($lira)
+            ->test(MaterialStock::class)
+            ->assertViewHas('canCompareAllStations', true)
+            ->call('setTab', 'matrix')
+            ->assertSet('activeTab', 'matrix');
+
+        $liraMatrix = $liraComponent->viewData('matrixData');
+        $this->assertSame(['AMQ', 'MDC'], $liraMatrix['stations']);
+
+        $liraComponent->call('openMatrixCellModal', 'CGK', $majun->id)->assertStatus(403);
+
+        Livewire::actingAs($lira)
+            ->test(MaterialStock::class)
+            ->call('setTab', 'matrix')
+            ->call('openMatrixCellModal', 'AMQ', $majun->id)
+            ->assertSet('rowEditStation', 'AMQ')
+            ->set('rowEditQty', '18')
+            ->call('saveRowEdit');
+        $this->assertEquals(18.0, (float) AiecStationStock::where('station', 'AMQ')->where('aiec_material_id', $majun->id)->value('qty'));
+
+        // Single-station Leader AIEC BPN (Dedy) & Admin CGK cannot open Matrix tab or export Matrix Excel
+        $dedy = User::where('nik', '131240')->firstOrFail();
+        Livewire::actingAs($dedy)
+            ->test(MaterialStock::class, ['activeTab' => 'matrix'])
+            ->assertSet('activeTab', 'stock')
+            ->assertViewHas('canCompareAllStations', false)
+            ->assertDontSee('Matrix Stok All STA')
+            ->call('exportMatrixExcel')
+            ->assertStatus(403);
+
+        $adminCgk = $this->user(RoleHelper::ADMIN_CGK, ['station' => 'CGK']);
+        Livewire::actingAs($adminCgk)
+            ->test(MaterialStock::class)
+            ->call('setTab', 'matrix')
+            ->assertSet('activeTab', 'stock')
+            ->call('openMatrixCellModal', 'UPG', $majun->id)
             ->assertStatus(403);
     }
 }

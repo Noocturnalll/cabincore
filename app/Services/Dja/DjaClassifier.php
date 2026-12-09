@@ -5,9 +5,9 @@ namespace App\Services\Dja;
 /**
  * Clean, deterministic classifier for planner-sheet DJA rows (WO / DMI / NSRDI).
  *
- * Automatic keyword-based filtering is intentionally omitted:
- * - WO and DMI rows are accepted directly without keyword rules (manual human decisions still take precedence in DjaIngestor).
- * - NSRDI rows are classified strictly by their explicit CATEGORY column.
+ * - NSRDI rows are classified strictly by their explicit CATEGORY column (CBM & PAINTING only).
+ * - WO and DMI rows are checked against the saved Quick Filter whitelist in DjaIngestor first;
+ *   unfiltered WO / DMI rows go into the review queue so a user can filter them via Quick Filter.
  */
 class DjaClassifier
 {
@@ -39,14 +39,14 @@ class DjaClassifier
         }
 
         return $this->result(
-            self::ACCEPT,
-            'dja.direct',
-            'Diterima langsung tanpa filter keyword otomatis.'
+            self::REVIEW,
+            'dja.unfiltered',
+            'Deskripsi belum masuk daftar Quick Filter CBM.'
         );
     }
 
     /**
-     * Classify NSRDI rows solely by their explicit category value.
+     * Classify NSRDI rows solely by their explicit category value (CBM & PAINTING only).
      *
      * @return array{action: string, rule: string, reason: string}
      */
@@ -55,7 +55,7 @@ class DjaClassifier
         $normalizedCategory = strtoupper(trim((string) $category));
         $allowed = array_map(
             static fn (mixed $item): string => strtoupper(trim((string) $item)),
-            (array) ($this->config['nsrdi_categories'] ?? ['CBM', 'PAINTING', 'CABIN', 'INTERIOR', 'CABIN MAINTENANCE', 'AOC', 'NSRDI'])
+            (array) ($this->config['nsrdi_categories'] ?? ['CBM', 'PAINTING'])
         );
 
         if ($normalizedCategory === '') {

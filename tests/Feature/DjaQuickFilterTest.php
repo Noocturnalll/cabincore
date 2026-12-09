@@ -1,0 +1,250 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Helpers\RoleHelper;
+use App\Livewire\Modules\DailyJobAssigment\Index;
+use App\Models\DailyJobAssignment;
+use App\Models\DjaDescriptionFilter;
+use App\Models\DjaFilterIgnore;
+use App\Models\DjaSyncReview;
+use App\Models\DmiLog;
+use App\Models\NsrdiLog;
+use App\Models\User;
+use App\Models\WoLog;
+use App\Services\Dja\DjaWorkbookImporter;
+use App\Services\GoogleSheetsReader;
+use App\Services\GoogleSheetsSyncService;
+use Google\Service\Sheets;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Mockery;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Spatie\Permission\Models\Role;
+use Tests\TestCase;
+
+class DjaQuickFilterTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const SHEET = '1QuickFilterSheetAbCdEfGhIjKlMnOp';
+
+    /** @var array<int, string> */
+    private const WO_HEADER = ['NO', 'WG', 'AC REG', 'TASK ID', 'CATEGORY', 'TASK CARD DESCRIPTION', 'WO DESCRIPTION', 'MAN HOUR', 'OPERATOR', 'TYPE', 'PLAN STA', 'REMARKS', 'ACT STA', 'STATUS'];
+
+    /** @var array<int, string> */
+    private const DMI_HEADER = ['NO', 'WG', 'AC REG', 'DMI NO', 'CATEGORY', 'DMI DESCRIPTION', 'ATA', 'PLAN STA', 'PLAN DATE', 'STATUS'];
+
+    /** @var array<int, string> */
+    private const NSRDI_HEADER = ['NO', 'WG', 'AC REG', 'NSRDI', 'DESCRIPTION', 'CATEGORY', 'REPORT DATE', 'PLAN STA', 'STATUS'];
+
+    private function admin(): User
+    {
+        Role::findOrCreate(RoleHelper::SUPER_ADMIN, 'web');
+        $user = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
+        $user->assignRole(RoleHelper::SUPER_ADMIN);
+
+        return $user;
+    }
+
+    /**
+     * @param  array<string, array<int, array<int, mixed>>>  $tabs
+     */
+    private function fakeSheets(array $tabs): void
+    {
+        $reader = Mockery::mock(GoogleSheetsReader::class)->makePartial();
+        $reader->shouldReceive('isReady')->andReturn(true);
+        $reader->shouldReceive('service')->andReturn(Mockery::mock(Sheets::class));
+        $reader->shouldReceive('tabTitles')->andReturn(array_keys($tabs));
+        $reader->shouldReceive('values')->andReturnUsing(fn (string $id, string $tab) => $tabs[$tab] ?? []);
+        $this->app->instance(GoogleSheetsReader::class, $reader);
+    }
+
+    public function test_unfiltered_wo_and_dmi_park_in_queue_until_quick_filter_promotes_cbm_and_deletes_non_cbm(): void
+    {
+        $admin = $this->admin();
+
+        // Sync initial WO & DMI sheet without any Quick Filter saved
+        $this->fakeSheets([
+            'DJA' => [
+                self::WO_HEADER,
+                ['1', 'CABIN', 'PK-GQA', 'WO-CBM-01', 'CBM', 'REPLACE SEAT COVER ROW 12', 'REPLACE SEAT COVER', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['2', 'LINE', 'PK-GQA', 'WO-LINE-02', 'HT', 'ENGINE OIL SERVICING CHECK', 'ENGINE OIL CHECK', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+            ],
+            'DJA DMI' => [
+                self::DMI_HEADER,
+                ['1', 'CABIN', 'PK-GQB', 'DMI-CBM-01', 'B', 'CARPET TEAR AFT GALLEY', '25-20', 'SUB', '2026-10-14', 'Open'],
+                ['2', 'LINE', 'PK-GQB', 'DMI-LINE-02', 'C', 'HYDRAULIC SENSOR FAULT', '29-10', 'SUB', '2026-10-14', 'Open'],
+            ],
+        ]);
+
+        app(GoogleSheetsSyncService::class)->syncDja(self::SHEET);
+
+        // Neither unfiltered WO nor DMI enters DJA directly — all 4 park in DjaSyncReview
+        $this->assertSame(0, DailyJobAssignment::count());
+        $this->assertSame(4, DjaSyncReview::whereNull('decision')->count());
+
+        // Open Quick Filter for WO, check only "REPLACE SEAT COVER ROW 12", apply
+        $seatKey = DjaDescriptionFilter::normalizeKey('REPLACE SEAT COVER ROW 12');
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('openQuickFilterModal', 'wo')
+            ->assertSet('isQuickFilterOpen', true)
+            ->assertSet('quickFilterKind', 'wo')
+            ->set('quickFilterCheckedKeys', [$seatKey])
+            ->call('applyQuickFilter')
+            ->assertSet('isQuickFilterOpen', false);
+
+        // WO-CBM-01 promoted into DJA & WoLog; WO-LINE-02 immediately deleted from queue & recorded in ignore
+        $this->assertSame(['WO-CBM-01'], DailyJobAssignment::where('job_type', 'R01/WO')->pluck('task_id')->all());
+        $this->assertSame(1, WoLog::count());
+        $this->assertDatabaseHas('dja_description_filters', [
+            'kind' => 'wo',
+            'normalized_key' => $seatKey,
+            'is_active' => true,
+        ]);
+        $this->assertSame(0, DjaSyncReview::where('kind', 'wo')->count());
+        $this->assertSame(1, DjaFilterIgnore::where('kind', 'wo')->count());
+
+        // Switch Quick Filter to DMI, check "CARPET TEAR AFT GALLEY", apply
+        $carpetKey = DjaDescriptionFilter::normalizeKey('CARPET TEAR AFT GALLEY');
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('openQuickFilterModal', 'dmi')
+            ->assertSet('quickFilterKind', 'dmi')
+            ->set('quickFilterCheckedKeys', [$carpetKey])
+            ->call('applyQuickFilter');
+
+        $this->assertSame(['DMI-CBM-01'], DailyJobAssignment::where('job_type', 'DMI')->pluck('task_id')->all());
+        $this->assertSame(1, DmiLog::count());
+        $this->assertSame(0, DjaSyncReview::where('kind', 'dmi')->count());
+
+        // Re-sync: unchanged ignored rows stay suppressed, filtered WO-CBM-03 goes STRAIGHT into DJA, updated WO-LINE-02 enters queue
+        $this->fakeSheets([
+            'DJA' => [
+                self::WO_HEADER,
+                ['1', 'CABIN', 'PK-GQA', 'WO-CBM-01', 'CBM', 'REPLACE SEAT COVER ROW 12', 'REPLACE SEAT COVER', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['2', 'LINE', 'PK-GQA', 'WO-LINE-02', 'HT', 'ENGINE OIL SERVICING CHECK UPDATED', 'ENGINE OIL CHECK', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['3', 'CABIN', 'PK-GQC', 'WO-CBM-03', 'CBM', 'REPLACE SEAT COVER ROW 12', 'REPLACE SEAT COVER', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
+            ],
+            'DJA DMI' => [
+                self::DMI_HEADER,
+                ['1', 'CABIN', 'PK-GQB', 'DMI-CBM-01', 'B', 'CARPET TEAR AFT GALLEY', '25-20', 'SUB', '2026-10-14', 'Open'],
+                ['2', 'LINE', 'PK-GQB', 'DMI-LINE-02', 'C', 'HYDRAULIC SENSOR FAULT', '29-10', 'SUB', '2026-10-14', 'Open'],
+            ],
+        ]);
+
+        $syncStats = app(GoogleSheetsSyncService::class)->syncDja(self::SHEET);
+
+        // WO-CBM-03 auto-accepted straight to DJA via saved Quick Filter whitelist!
+        $this->assertTrue(DailyJobAssignment::where('task_id', 'WO-CBM-03')->exists());
+        // Unchanged DMI-LINE-02 stays ignored (not re-queued)
+        $this->assertSame(0, DjaSyncReview::where('kind', 'dmi')->count());
+        $this->assertGreaterThanOrEqual(1, $syncStats['stats']['ignored']);
+        // Updated WO-LINE-02 description re-enters queue for review
+        $this->assertSame(1, DjaSyncReview::where('kind', 'wo')->where('task_id', 'WO-LINE-02')->count());
+    }
+
+    public function test_quick_filter_modal_can_add_and_delete_filters_and_compare_daily_report(): void
+    {
+        $admin = $this->admin();
+
+        // Pre-existing Unplanned Daily Report WO submitted by station team
+        $dailyWo = WoLog::create([
+            'dja_id' => null,
+            'wo_number' => 'WO-DR-777',
+            'aircraft_registration' => 'PK-WFT',
+            'act_station' => 'CGK',
+            'description' => 'LAVATORY MIRROR SEAL REPLACEMENT',
+            'status' => 'Closed',
+            'date' => '2026-10-14',
+            'close_date' => '2026-10-14',
+            'man_power' => 2,
+            'man_hour' => 3.0,
+            'is_submitted' => true,
+        ]);
+
+        // Add & remove a filter item via the Quick Filter modal
+        $page = Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('openQuickFilterModal', 'wo')
+            ->set('quickFilterNewDescription', 'TEMP FILTER ITEM')
+            ->call('addQuickFilterItem');
+
+        $tempFilter = DjaDescriptionFilter::where('kind', 'wo')->firstOrFail();
+        $page->call('removeQuickFilterItem', $tempFilter->id);
+        $this->assertDatabaseMissing('dja_description_filters', ['id' => $tempFilter->id]);
+
+        // Sync sheet containing WO matching the unplanned daily report + a queued CBM item + non-CBM item
+        $this->fakeSheets([
+            'DJA' => [
+                self::WO_HEADER,
+                ['1', 'CABIN', 'PK-WFT', 'WO-DR-777', 'CBM', 'LAVATORY MIRROR SEAL REPLACEMENT', 'LAV MIRROR', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['2', 'CABIN', 'PK-WFT', 'WO-Q-888', 'CBM', 'GALLEY LATCH REPAIR', 'GALLEY LATCH', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['3', 'LINE', 'PK-WFT', 'WO-DROP-999', 'HT', 'LANDING GEAR TORQUE CHECK', 'GEAR TORQUE', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+            ],
+        ]);
+        app(GoogleSheetsSyncService::class)->syncDja(self::SHEET);
+
+        // Check CBM descriptions and apply WITH Daily Report compare (unchecked non-CBM item is deleted)
+        $mirrorKey = DjaDescriptionFilter::normalizeKey('LAVATORY MIRROR SEAL REPLACEMENT');
+        $latchKey = DjaDescriptionFilter::normalizeKey('GALLEY LATCH REPAIR');
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('openQuickFilterModal', 'wo')
+            ->set('quickFilterCheckedKeys', [$mirrorKey, $latchKey])
+            ->call('applyQuickFilter', true);
+
+        $dailyWo->refresh();
+        $this->assertNotNull($dailyWo->dja_id, 'Compare Daily Report should link matching unplanned WO to planned DJA.');
+        $this->assertTrue(DailyJobAssignment::where('task_id', 'WO-Q-888')->exists());
+        $this->assertFalse(DailyJobAssignment::where('task_id', 'WO-DROP-999')->exists());
+        $this->assertSame(0, DjaSyncReview::where('task_id', 'WO-DROP-999')->count());
+    }
+
+    public function test_excel_import_auto_accepts_quick_filter_items_and_queues_new_ones(): void
+    {
+        DjaDescriptionFilter::register('wo', 'GALLEY DOOR GASKET');
+
+        $book = new Spreadsheet;
+        $sheet = $book->getActiveSheet();
+        $sheet->setTitle('DJA');
+        $sheet->fromArray([
+            ['REFRESH DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'TASK CARD DESCRIPTION', 'WO DESCRIPTION', 'PLAN STA', 'PLAN DATE', 'STATUS'],
+            ['2026-10-14', 'CABIN', 'PK-BKF', 'WO-XL-1', 'CBM', 'GALLEY DOOR GASKET', 'GALLEY DOOR', 'CGK', '2026-10-14', 'OPEN'],
+            ['2026-10-14', 'CABIN', 'PK-BKF', 'WO-XL-2', 'CBM', 'UNSEEN CARPET TASK', 'CARPET TASK', 'CGK', '2026-10-14', 'OPEN'],
+        ], null, 'A1');
+
+        $nsrd = $book->createSheet();
+        $nsrd->setTitle('DJA NSRD');
+        $nsrd->fromArray([
+            self::NSRDI_HEADER,
+            ['1', 'CABIN', 'PK-BKF', 'NS-CBM-1', 'Torn seat leather', 'CBM', '2026-10-14', 'CGK', 'Open'],
+            ['2', 'PAINT', 'PK-BKF', 'NS-PNT-2', 'Touch up livery stripe', 'PAINTING', '2026-10-14', 'CGK', 'Open'],
+            ['3', 'AVIONICS', 'PK-BKF', 'NS-OTH-3', 'Radar calibration', 'AVIONICS', '2026-10-14', 'CGK', 'Open'],
+        ], null, 'A1');
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'dja_qf_').'.xlsx';
+        (new Xlsx($book))->save($tmpFile);
+
+        try {
+            app(DjaWorkbookImporter::class)->import($tmpFile, 'DJA_FILTER.xlsx', 'xlsx');
+        } finally {
+            @unlink($tmpFile);
+        }
+
+        // Filtered WO + CBM/PAINTING NSRDI entered DJA directly
+        $this->assertTrue(DailyJobAssignment::where('task_id', 'WO-XL-1')->exists());
+        $this->assertTrue(DailyJobAssignment::where('task_id', 'NS-CBM-1')->exists());
+        $this->assertTrue(DailyJobAssignment::where('task_id', 'NS-PNT-2')->exists());
+        $this->assertFalse(DailyJobAssignment::where('task_id', 'NS-OTH-3')->exists());
+        $this->assertSame(2, NsrdiLog::count());
+
+        // Unfiltered Excel WO row went to review queue instead of DJA
+        $this->assertFalse(DailyJobAssignment::where('task_id', 'WO-XL-2')->exists());
+        $this->assertSame(1, DjaSyncReview::where('task_id', 'WO-XL-2')->where('bucket', 'review')->count());
+    }
+}

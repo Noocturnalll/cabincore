@@ -297,7 +297,7 @@
 
     {{-- WO Category Modal (R5) --}}
     @if($isCategoryModalOpen)
-    <div class="cbm-modal-backdrop" wire:click="closeCategoryModal">
+    <div class="cbm-modal-overlay" wire:click.self="closeCategoryModal" style="display:flex;">
         <div class="cbm-modal-panel" @click.stop style="max-width: 480px;">
             <div class="cbm-modal-header">
                 <div>

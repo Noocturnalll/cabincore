@@ -191,6 +191,12 @@ class Index extends Component
             : ReportingStationStatusService::DIVISION_CBM;
         $this->stationStatusFilter = 'all';
         $this->resetValidation();
+        $this->cbmChunkToken = '';
+        $this->cbmChunkFilename = '';
+        $this->paintingChunkToken = '';
+        $this->paintingChunkFilename = '';
+        $this->aiecChunkToken = '';
+        $this->aiecChunkFilename = '';
         $this->successMessage = '';
         $this->errorMessage = '';
     }
@@ -758,11 +764,16 @@ class Index extends Component
         ];
     }
 
-    public function importCbmExcel(): void
+    public function importCbmExcel(?string $chunkToken = null, ?string $chunkFilename = null): void
     {
         RbacTierService::authorizeWrite();
         $this->errorMessage = '';
         $this->successMessage = '';
+
+        if (is_string($chunkToken) && trim($chunkToken) !== '') {
+            $this->cbmChunkToken = trim($chunkToken);
+            $this->cbmChunkFilename = trim((string) $chunkFilename);
+        }
 
         $resolved = null;
 
@@ -822,11 +833,17 @@ class Index extends Component
         }
     }
 
-    public function importPaintingExcel(PaintingReportImporter $importer): void
+    public function importPaintingExcel(?string $chunkToken = null, ?string $chunkFilename = null): void
     {
         RbacTierService::authorizeWrite();
+        $importer = app(PaintingReportImporter::class);
         $this->errorMessage = '';
         $this->successMessage = '';
+
+        if (is_string($chunkToken) && trim($chunkToken) !== '') {
+            $this->paintingChunkToken = trim($chunkToken);
+            $this->paintingChunkFilename = trim((string) $chunkFilename);
+        }
 
         $resolved = null;
 
@@ -874,11 +891,17 @@ class Index extends Component
         }
     }
 
-    public function importAiecExcel(AiecReportImporter $importer): void
+    public function importAiecExcel(?string $chunkToken = null, ?string $chunkFilename = null): void
     {
         RbacTierService::authorizeWrite();
+        $importer = app(AiecReportImporter::class);
         $this->errorMessage = '';
         $this->successMessage = '';
+
+        if (is_string($chunkToken) && trim($chunkToken) !== '') {
+            $this->aiecChunkToken = trim($chunkToken);
+            $this->aiecChunkFilename = trim((string) $chunkFilename);
+        }
 
         $resolved = null;
 

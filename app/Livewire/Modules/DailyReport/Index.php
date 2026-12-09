@@ -172,7 +172,7 @@ class Index extends Component
             module: 'cbm',
             startDate: $date,
             endDate: $date,
-            station: $this->stationFilter ?: null
+            station: null
         );
     }
 

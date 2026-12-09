@@ -475,6 +475,134 @@
     document.addEventListener('livewire:initialized', bindLivewireAlerts);
     bindLivewireAlerts();
 
+    function extractLivewireErrorMessage(status, body) {
+        var parsedMessage = '';
+        if (typeof body === 'string' && body.trim() !== '') {
+            try {
+                var parsed = JSON.parse(body);
+                if (parsed && typeof parsed.message === 'string' && parsed.message.trim() !== '') {
+                    parsedMessage = parsed.message.trim();
+                }
+            } catch (e) {}
+        }
+
+        if (status === 403) {
+            return parsedMessage || 'Anda tidak memiliki izin untuk melakukan aksi ini.';
+        }
+        if (status === 413) {
+            return 'Ukuran file atau permintaan melebihi batas maksimal server (413).';
+        }
+        if (status === 422) {
+            return parsedMessage || 'Data atau file yang dikirim tidak valid (422).';
+        }
+        if (status === 429) {
+            return 'Terlalu banyak permintaan dalam waktu singkat. Silakan tunggu sebentar lalu coba lagi.';
+        }
+        if (status >= 500) {
+            return 'Terjadi kesalahan pada server (HTTP ' + status + '). Silakan muat ulang halaman atau hubungi administrator.';
+        }
+
+        return parsedMessage || ('Permintaan gagal diproses (HTTP ' + status + ').');
+    }
+
+    function handleLivewireHttpError(status, body, preventDefault) {
+        if (typeof preventDefault === 'function') {
+            preventDefault();
+        }
+
+        var staleDialog = document.getElementById('livewire-error');
+        if (staleDialog) {
+            try {
+                if (typeof staleDialog.close === 'function') {
+                    staleDialog.close();
+                }
+            } catch (e) {}
+            staleDialog.remove();
+            document.body.style.overflow = '';
+        }
+
+        var isLight = document.documentElement.classList.contains('cbm-light');
+
+        if (status === 419) {
+            if (window.__cbmSessionExpiredPrompted) {
+                return;
+            }
+            window.__cbmSessionExpiredPrompted = true;
+
+            if (window.Swal) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Sesi Halaman Berakhir',
+                    text: 'Halaman perlu dimuat ulang agar token keamanan tetap valid.',
+                    showCancelButton: true,
+                    confirmButtonText: 'Muat Ulang',
+                    cancelButtonText: 'Tutup',
+                    confirmButtonColor: isLight ? '#17161B' : '#355BF5',
+                    background: isLight ? '#FFFFFF' : '#222127',
+                    color: isLight ? '#17161B' : '#F5F5F7',
+                }).then(function (res) {
+                    if (res && res.isConfirmed) {
+                        window.location.reload();
+                    } else {
+                        window.__cbmSessionExpiredPrompted = false;
+                    }
+                });
+            } else if (window.confirm('Sesi halaman telah berakhir. Muat ulang halaman sekarang?')) {
+                window.location.reload();
+            } else {
+                window.__cbmSessionExpiredPrompted = false;
+            }
+            return;
+        }
+
+        var msg = extractLivewireErrorMessage(status, body);
+        if (window.Swal) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Gagal Memproses Permintaan',
+                text: msg,
+                confirmButtonText: 'Tutup',
+                confirmButtonColor: '#DC2626',
+                background: isLight ? '#FFFFFF' : '#222127',
+                color: isLight ? '#17161B' : '#F5F5F7',
+            });
+        } else {
+            window.alert(msg);
+        }
+    }
+
+    function bindLivewireErrorInterceptor() {
+        if (window.__cbmLivewireErrorBound || typeof window.Livewire === 'undefined') {
+            return;
+        }
+        window.__cbmLivewireErrorBound = true;
+
+        if (typeof window.Livewire.interceptRequest === 'function') {
+            window.Livewire.interceptRequest(function ({ onError }) {
+                if (typeof onError === 'function') {
+                    onError(function ({ response, body, preventDefault }) {
+                        if (response && response.aborted) {
+                            return;
+                        }
+                        var status = response && typeof response.status === 'number' ? response.status : 500;
+                        handleLivewireHttpError(status, body, preventDefault);
+                    });
+                }
+            });
+        } else if (typeof window.Livewire.hook === 'function') {
+            window.Livewire.hook('request', function ({ fail }) {
+                if (typeof fail === 'function') {
+                    fail(function ({ status, content, preventDefault }) {
+                        handleLivewireHttpError(typeof status === 'number' ? status : 500, content, preventDefault);
+                    });
+                }
+            });
+        }
+    }
+
+    document.addEventListener('livewire:initialized', bindLivewireErrorInterceptor);
+    bindLivewireErrorInterceptor();
+
     window.cbmChunkUploader = window.cbmChunkUploader || function (config) {
         return {
             uploading: false,
@@ -482,18 +610,26 @@
             ready: false,
             readyName: '',
             uploadError: '',
+            async syncWireProps(wire, tokenVal, nameVal) {
+                await wire.set(config.tokenProp, tokenVal);
+                if (config.nameProp) {
+                    await wire.set(config.nameProp, nameVal);
+                }
+            },
             async handleFileChange(event, wire) {
                 var input = event && event.target ? event.target : null;
                 var file = input && input.files ? input.files[0] : null;
+                var hadReady = this.ready;
                 this.uploadError = '';
                 this.ready = false;
                 this.readyName = '';
                 this.progress = 0;
 
                 if (!file) {
-                    await wire.set(config.tokenProp, '');
-                    if (config.nameProp) {
-                        await wire.set(config.nameProp, '');
+                    if (hadReady) {
+                        try {
+                            await this.syncWireProps(wire, '', '');
+                        } catch (clearErr) {}
                     }
                     return;
                 }
@@ -519,9 +655,10 @@
                     : ('chk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
 
                 this.uploading = true;
-                await wire.set(config.tokenProp, '');
-                if (config.nameProp) {
-                    await wire.set(config.nameProp, '');
+                if (hadReady) {
+                    try {
+                        await this.syncWireProps(wire, '', '');
+                    } catch (resetErr) {}
                 }
 
                 try {
@@ -539,7 +676,7 @@
                         formData.append('chunk', blob, file.name);
 
                         var csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                        var csrf = csrfMeta ? csrfMeta.getAttribute('content') : (config.csrfToken || '');
+                        var csrf = (csrfMeta && csrfMeta.getAttribute('content')) ? csrfMeta.getAttribute('content') : (config.csrfToken || '');
 
                         var response = await fetch(config.uploadUrl, {
                             method: 'POST',
@@ -573,18 +710,14 @@
                         throw new Error('Server belum menyelesaikan penggabungan file unggahan.');
                     }
 
-                    await wire.set(config.tokenProp, finalResult.token);
-                    if (config.nameProp) {
-                        await wire.set(config.nameProp, finalResult.filename || file.name);
-                    }
+                    await this.syncWireProps(wire, finalResult.token, finalResult.filename || file.name);
                     this.ready = true;
                     this.readyName = finalResult.filename || file.name;
                 } catch (err) {
                     this.uploadError = (err && err.message) ? err.message : 'Gagal mengunggah file ke server.';
-                    await wire.set(config.tokenProp, '');
-                    if (config.nameProp) {
-                        await wire.set(config.nameProp, '');
-                    }
+                    try {
+                        await this.syncWireProps(wire, '', '');
+                    } catch (rollbackErr) {}
                     input.value = '';
                 } finally {
                     this.uploading = false;
@@ -600,7 +733,143 @@
         };
     };
 
+    window.cbmDirectChunkUploader = window.cbmDirectChunkUploader || function (el) {
+        return {
+            uploadUrl: (el && el.dataset && el.dataset.uploadUrl) ? el.dataset.uploadUrl : '',
+            csrfToken: (el && el.dataset && el.dataset.csrf) ? el.dataset.csrf : '',
+            importMethod: (el && el.dataset && el.dataset.method) ? el.dataset.method : '',
+            uploading: false,
+            importing: false,
+            progress: 0,
+            ready: false,
+            readyName: '',
+            chunkToken: '',
+            uploadError: '',
+            clearFileInput() {
+                if (this.$refs && this.$refs.fileInput) {
+                    this.$refs.fileInput.value = '';
+                }
+            },
+            async handleFileChange(event) {
+                var input = event && event.target ? event.target : null;
+                var file = input && input.files ? input.files[0] : null;
+                this.uploadError = '';
+                this.ready = false;
+                this.readyName = '';
+                this.chunkToken = '';
+                this.progress = 0;
+
+                if (!file) {
+                    return;
+                }
+
+                var ext = (file.name.split('.').pop() || '').toLowerCase();
+                if (['xlsx', 'xls', 'xlsm', 'csv'].indexOf(ext) === -1) {
+                    this.uploadError = 'Format file harus xlsx, xls, xlsm, atau csv.';
+                    input.value = '';
+                    return;
+                }
+
+                var maxBytes = 55 * 1024 * 1024;
+                if (file.size > maxBytes) {
+                    this.uploadError = 'Ukuran file melebihi batas maksimal 55 MB.';
+                    input.value = '';
+                    return;
+                }
+
+                var chunkSize = 750 * 1024;
+                var totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
+                var uploadId = (window.crypto && typeof window.crypto.randomUUID === 'function')
+                    ? window.crypto.randomUUID()
+                    : ('chk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
+
+                this.uploading = true;
+                try {
+                    var finalResult = null;
+                    for (var idx = 0; idx < totalChunks; idx++) {
+                        var start = idx * chunkSize;
+                        var end = Math.min(file.size, start + chunkSize);
+                        var blob = file.slice(start, end);
+
+                        var formData = new FormData();
+                        formData.append('upload_id', uploadId);
+                        formData.append('chunk_index', String(idx));
+                        formData.append('total_chunks', String(totalChunks));
+                        formData.append('filename', file.name);
+                        formData.append('chunk', blob, file.name);
+
+                        var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+                        var csrf = (csrfMeta && csrfMeta.getAttribute('content')) ? csrfMeta.getAttribute('content') : this.csrfToken;
+
+                        var response = await fetch(this.uploadUrl, {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': csrf,
+                                'Accept': 'application/json',
+                            },
+                            credentials: 'same-origin',
+                            body: formData,
+                        });
+
+                        var payload = null;
+                        try {
+                            payload = await response.json();
+                        } catch (parseErr) {
+                            payload = null;
+                        }
+
+                        if (!response.ok) {
+                            var msg = (payload && payload.message)
+                                ? payload.message
+                                : ('Gagal mengunggah potongan file ke server HTTP ' + response.status);
+                            throw new Error(msg);
+                        }
+
+                        this.progress = Math.round(((idx + 1) / totalChunks) * 100);
+                        finalResult = payload;
+                    }
+
+                    if (!finalResult || !finalResult.done || !finalResult.token) {
+                        throw new Error('Server belum menyelesaikan penggabungan file unggahan.');
+                    }
+
+                    this.chunkToken = finalResult.token;
+                    this.readyName = finalResult.filename || file.name;
+                    this.ready = true;
+                } catch (err) {
+                    this.uploadError = (err && err.message) ? err.message : 'Gagal mengunggah file ke server.';
+                    this.chunkToken = '';
+                    this.ready = false;
+                    this.readyName = '';
+                    input.value = '';
+                } finally {
+                    this.uploading = false;
+                }
+            },
+            async submitImport(wire) {
+                if (this.uploading || this.importing || !this.chunkToken || !this.importMethod) {
+                    return;
+                }
+                this.uploadError = '';
+                this.importing = true;
+                try {
+                    await wire[this.importMethod](this.chunkToken, this.readyName);
+                    this.chunkToken = '';
+                    this.ready = false;
+                    this.readyName = '';
+                    this.progress = 0;
+                    this.clearFileInput();
+                } catch (err) {
+                    this.uploadError = (err && err.message) ? err.message : 'Gagal memproses import file ke database.';
+                } finally {
+                    this.importing = false;
+                }
+            },
+        };
+    };
+
     window.cbmMultiChunkDjaUploader = window.cbmMultiChunkDjaUploader || function (config) {
+        var rawFiles = Object.create(null);
         return {
             queue: [],
             running: false,
@@ -644,16 +913,19 @@
                     }
 
                     var duplicate = this.queue.some(function (q) {
-                        return q.file && q.file.name === file.name && q.file.size === file.size && q.file.lastModified === file.lastModified;
+                        return q.name === file.name && q.size === file.size && q.lastModified === file.lastModified;
                     });
                     if (duplicate) {
                         continue;
                     }
 
+                    var id = 'dja-q-' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 7);
+                    rawFiles[id] = file;
                     this.queue.push({
-                        id: 'dja-q-' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 7),
-                        file: file,
+                        id: id,
                         name: file.name,
+                        size: file.size,
+                        lastModified: file.lastModified,
                         sizeLabel: this.formatSize(file.size),
                         status: 'pending',
                         progress: 0,
@@ -672,6 +944,7 @@
                 if (this.running) {
                     return;
                 }
+                delete rawFiles[id];
                 this.queue = this.queue.filter(function (item) {
                     return item.id !== id;
                 });
@@ -680,6 +953,7 @@
                 if (this.running) {
                     return;
                 }
+                rawFiles = Object.create(null);
                 this.queue = [];
                 this.uploadError = '';
             },
@@ -781,13 +1055,17 @@
                 try {
                     for (var i = 0; i < targets.length; i++) {
                         var item = targets[i];
+                        var rawFile = rawFiles[item.id];
                         this.currentPosition = i + 1;
                         item.status = 'uploading';
                         item.progress = 0;
                         item.detail = 'Mengunggah ke server...';
 
                         try {
-                            var uploaded = await this.uploadFileChunks(item.file, function (pct) {
+                            if (!rawFile) {
+                                throw new Error('File lokal tidak ditemukan. Silakan pilih ulang.');
+                            }
+                            var uploaded = await this.uploadFileChunks(rawFile, function (pct) {
                                 item.progress = pct;
                             });
 
@@ -799,6 +1077,7 @@
                             if (res && res.ok) {
                                 item.status = 'done';
                                 item.detail = res.message || 'Berhasil diimport';
+                                delete rawFiles[item.id];
                                 successFiles++;
                                 totalSheets += Number(res.sheets || 0);
                                 totalStored += Number(res.stored || 0);
@@ -835,6 +1114,7 @@
                     );
 
                     if (failedFiles === 0) {
+                        rawFiles = Object.create(null);
                         this.queue = [];
                     }
                 } finally {

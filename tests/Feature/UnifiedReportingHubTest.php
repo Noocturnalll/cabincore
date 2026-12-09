@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\AircraftCleaning\DailyReport as AiecDailyReport;
+use App\Livewire\Modules\DailyReport\Index as DailyReportIndex;
 use App\Livewire\Modules\Reporting\Index as ReportingIndex;
 use App\Models\AircraftCleaning;
 use App\Models\CmlLog;
@@ -572,5 +573,30 @@ class UnifiedReportingHubTest extends TestCase
                 ->where('type', 'Transit')
                 ->exists()
         );
+    }
+
+    public function test_reporting_division_upload_panels_are_isolated_and_daily_report_wa_modal_does_not_crash(): void
+    {
+        $this->seedDivisionManpower();
+        $admin = $this->createSuperAdmin();
+
+        $component = Livewire::actingAs($admin)
+            ->test(ReportingIndex::class)
+            ->assertSeeHtml('reporting-upload-cbm')
+            ->assertSeeHtml('cbmDirectChunkUploader')
+            ->assertSeeHtml('importCbmExcel')
+            ->call('setDivision', 'painting')
+            ->assertSeeHtml('reporting-upload-painting')
+            ->assertSeeHtml('importPaintingExcel')
+            ->call('setDivision', 'aiec')
+            ->assertSeeHtml('reporting-upload-aiec')
+            ->assertSeeHtml('importAiecExcel');
+
+        $this->assertNotNull($component);
+
+        Livewire::actingAs($admin)
+            ->test(DailyReportIndex::class)
+            ->call('openWaModal')
+            ->assertDispatched('open-wa-report-modal');
     }
 }

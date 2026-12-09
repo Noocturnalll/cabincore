@@ -218,7 +218,9 @@ class ChunkUploadImportTest extends TestCase
             ->test(DjaIndex::class)
             ->set('activeTab', 'sync')
             ->assertSeeHtml('multiple')
-            ->assertSeeHtml('cbmMultiChunkDjaUploader');
+            ->assertSeeHtml('wire:ignore')
+            ->assertSeeHtml('data-upload-url')
+            ->assertSeeHtml('importSingleChunk');
 
         $component
             ->call('importSingleChunk', $tokenOne, 'R01 DJA 14 OKT.xlsx')
@@ -260,5 +262,88 @@ class ChunkUploadImportTest extends TestCase
 
         $this->assertNotNull(DailyJobAssignment::where('task_id', 'WO-BATCH-004')->first());
         $this->assertNull(ChunkUploadResolver::resolveForUser($tokenThree, (int) $this->admin->id));
+    }
+
+    public function test_reporting_supports_direct_chunk_arguments_and_layout_intercepts_livewire_dark_error_modal(): void
+    {
+        $uploadChunked = function (string $uploadId, string $filename, string $rawBytes): void {
+            $parts = str_split($rawBytes, max(1, (int) ceil(strlen($rawBytes) / 2)));
+            foreach ($parts as $idx => $partContent) {
+                $partTmp = tempnam(sys_get_temp_dir(), 'partrp_');
+                file_put_contents($partTmp, $partContent);
+                $uploadedPart = new UploadedFile($partTmp, $filename, null, null, true);
+
+                $this->actingAs($this->admin)->postJson(route('uploads.chunk'), [
+                    'upload_id' => $uploadId,
+                    'chunk_index' => $idx,
+                    'total_chunks' => count($parts),
+                    'filename' => $filename,
+                    'chunk' => $uploadedPart,
+                ])->assertOk();
+
+                @unlink($partTmp);
+            }
+        };
+
+        $makeXlsxBytes = static function (string $sheetName, array $rows): string {
+            $book = new Spreadsheet;
+            $sheet = $book->getActiveSheet();
+            $sheet->setTitle($sheetName);
+            $sheet->fromArray($rows, null, 'A1');
+
+            $tmp = tempnam(sys_get_temp_dir(), 'rp_direct_').'.xlsx';
+            (new Xlsx($book))->save($tmp);
+            $bytes = (string) file_get_contents($tmp);
+            @unlink($tmp);
+
+            return $bytes;
+        };
+
+        // 1. CBM direct chunked import arguments
+        $cbmToken = 'testchunk-rp-cbm-1234';
+        $uploadChunked($cbmToken, 'CBM_DIRECT.xlsx', $makeXlsxBytes('DAILY REPORT', [
+            ['DATE', 'REG A/C', 'STA', 'DOC TYPE', 'STATUS', 'NO. DOC', 'ACTION TAKEN / REASON'],
+            ['2026-10-18', 'PK-BKF', 'CGK', 'WO', 'CLOSED', 'WO-DIRECT-001', 'REPLACED SEATBELT'],
+        ]));
+
+        // 2. Painting direct chunked import arguments
+        $paintToken = 'testchunk-rp-paint-1234';
+        $uploadChunked($paintToken, 'PAINT_DIRECT.xlsx', $makeXlsxBytes('PAINTING REPORT', [
+            ['DATE', 'OPERATOR', 'AC TYPE', 'AC REG', 'AC STATUS', 'STATION', 'SHIFT', 'TASK TYPE', 'DOC TYPE', 'DOC NUMBER', 'STATUS', 'DEFECT FINDING', 'ACTION TAKEN'],
+            ['2026-10-18', 'LION AIR', 'A320', 'PK-SJV', 'RON', 'CGK', 'NIGHT', 'REPAINT', 'PPO', 'P-DIRECT-001', 'CLOSED', 'PEEL OFF', 'REPAINTED'],
+        ]));
+
+        // 3. AIEC direct chunked import arguments (including single sheet named DAILY REPORT)
+        $aiecToken = 'testchunk-rp-aiec-1234';
+        $uploadChunked($aiecToken, 'AIEC_DIRECT.xlsx', $makeXlsxBytes('DAILY REPORT', [
+            ['DATE', 'OPERATOR', 'A/C TYPE', 'REG A/C', 'A/C STATUS', 'STA', 'SHIFT', 'TASK TYPE', 'DOC TYPE', 'STATUS', 'NO. DOC', 'ACTION TAKEN / REASON'],
+            ['2026-10-18', 'BATIK AIR', 'A320', 'PK-LGP', 'RON', 'CGK', 'MALAM', 'CLEANING', 'AIEC', 'CLOSE', 'AIEC-DIRECT-001', 'DCI'],
+        ]));
+
+        Livewire::actingAs($this->admin)
+            ->test(ReportingIndex::class)
+            ->call('importCbmExcel', $cbmToken, 'CBM_DIRECT.xlsx')
+            ->assertHasNoErrors()
+            ->assertSet('errorMessage', '')
+            ->call('setDivision', 'painting')
+            ->call('importPaintingExcel', $paintToken, 'PAINT_DIRECT.xlsx')
+            ->assertHasNoErrors()
+            ->assertSet('errorMessage', '')
+            ->call('setDivision', 'aiec')
+            ->call('importAiecExcel', $aiecToken, 'AIEC_DIRECT.xlsx')
+            ->assertHasNoErrors()
+            ->assertSet('errorMessage', '');
+
+        $this->assertTrue(AircraftCleaning::where('ref_no', 'AIEC-DIRECT-001')->exists());
+        $this->assertNull(ChunkUploadResolver::resolveForUser($cbmToken, (int) $this->admin->id));
+        $this->assertNull(ChunkUploadResolver::resolveForUser($paintToken, (int) $this->admin->id));
+        $this->assertNull(ChunkUploadResolver::resolveForUser($aiecToken, (int) $this->admin->id));
+
+        // Layout renders the Livewire HTTP error interceptor that prevents raw #livewire-error dark modal
+        $this->actingAs($this->admin)
+            ->get(route('modules.reporting'))
+            ->assertOk()
+            ->assertSee('handleLivewireHttpError', false)
+            ->assertSee('cbmDirectChunkUploader', false);
     }
 }

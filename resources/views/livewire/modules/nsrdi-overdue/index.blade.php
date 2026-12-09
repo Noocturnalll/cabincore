@@ -511,13 +511,14 @@
         $an = $analysis;
         $viaLabel = ['daily_report' => 'Daily Report', 'bank' => 'Bank Data', 'file' => 'File', 'manual' => 'Manual'];
     @endphp
-    <div class="cbm-modal-backdrop" style="position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:100; display:flex; align-items:center; justify-content:center; padding:1rem;">
+    <div class="cbm-modal-overlay" wire:key="nsrdi-overdue-import-modal" wire:click.self="closeImportModal" style="display:flex;">
         <div class="cbm-modal-content"
+            @click.stop
             x-data="cbmChunkUploader({ uploadUrl: @js(route('uploads.chunk')), csrfToken: @js(csrf_token()), tokenProp: 'chunkToken', nameProp: 'chunkFilename' })"
             style="background:var(--cbm-card-bg); width:100%; max-width:46rem; max-height:92vh; display:flex; flex-direction:column; border-radius:0.75rem; overflow:hidden; box-shadow:0 0.625rem 0.9375rem -3px rgba(0,0,0,0.1);">
-            <div style="padding:1.1rem 1.5rem; border-bottom:1px solid var(--cbm-border); display:flex; justify-content:space-between; align-items:center;">
-                <h3 style="margin:0; font-weight:600; font-size:1.1rem; color:var(--cbm-text-main);">Import NSRDI Overdue</h3>
-                <button type="button" wire:click="closeImportModal" aria-label="Tutup" style="background:transparent; border:none; color:var(--cbm-text-sub); cursor:pointer; font-size:1.4rem; line-height:1;">×</button>
+            <div style="padding:1.1rem 1.5rem; border-bottom:1px solid var(--cbm-card-border); display:flex; justify-content:space-between; align-items:center;">
+                <h3 style="margin:0; font-weight:600; font-size:1.1rem; color:var(--cbm-text);">Import NSRDI Overdue</h3>
+                <button type="button" wire:click="closeImportModal" aria-label="Tutup" style="background:transparent; border:none; color:var(--cbm-text-muted); cursor:pointer; font-size:1.4rem; line-height:1;">×</button>
             </div>
 
             <div style="padding:1.25rem 1.5rem; overflow-y:auto;">
@@ -527,15 +528,17 @@
                 <div x-show="uploadError" x-text="uploadError" style="display:none; margin-bottom:1rem; padding:0.75rem; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:6px; color:#ef4444; font-size:0.875rem;"></div>
 
                 @if(! $importDone)
-                    <label style="display:block; font-size:0.875rem; font-weight:500; color:var(--cbm-text-main); margin-bottom:0.5rem;">Pilih file NSRDI mingguan format xlsx, xls, xlsm, atau csv</label>
-                    <input type="file" x-on:change="handleFileChange($event, $wire)" accept=".xlsx,.xls,.xlsm,.csv" style="display:block; width:100%; padding:0.5rem; border:1px solid var(--cbm-border); border-radius:6px; background:var(--cbm-bg); color:var(--cbm-text-main);">
-                    <div x-show="uploading" class="mod-subtitle" style="display:none; margin-top:.4rem; color:#3b82f6; font-weight:600;">
-                        Mengunggah file ke server: <span x-text="progress + '%'"></span>
+                    <div wire:ignore>
+                        <label style="display:block; font-size:0.875rem; font-weight:500; color:var(--cbm-text); margin-bottom:0.5rem;">Pilih file NSRDI mingguan format xlsx, xls, xlsm, atau csv</label>
+                        <input type="file" x-on:change="handleFileChange($event, $wire)" accept=".xlsx,.xls,.xlsm,.csv" style="display:block; width:100%; padding:0.5rem; border:1px solid var(--cbm-card-border); border-radius:6px; background:var(--cbm-input-bg); color:var(--cbm-text);">
+                        <div x-show="uploading" class="mod-subtitle" style="display:none; margin-top:.4rem; color:#3b82f6; font-weight:600;">
+                            Mengunggah file ke server: <span x-text="progress + '%'"></span>
+                        </div>
+                        <div x-show="ready && !uploading" class="mod-subtitle" style="display:none; margin-top:.4rem; color:#10b981; font-weight:600;">
+                            File siap diproses: <span x-text="readyName"></span>
+                        </div>
                     </div>
-                    <div x-show="ready && !uploading" class="mod-subtitle" style="display:none; margin-top:.4rem; color:#10b981; font-weight:600;">
-                        File siap diproses: <span x-text="readyName"></span>
-                    </div>
-                    <div style="margin-top:.9rem; padding:.7rem .85rem; background:var(--cbm-bg); border:1px solid var(--cbm-border); border-radius:6px; font-size:.78rem; color:var(--cbm-text-sub); line-height:1.55;">
+                    <div style="margin-top:.9rem; padding:.7rem .85rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-card-border); border-radius:6px; font-size:.78rem; color:var(--cbm-text-muted); line-height:1.55;">
                         Sheet daftar defect (PROVIDER, A/C, DEFECT, MDDR, STATUS, AREA, REPORTED_DATE, DUE-DATE) dan sheet part (DOC NO., PART NUMBER, STATUS FINAL) dibaca otomatis.
                         Nomor <strong>MDDR</strong> atau <strong>DEFECT</strong> yang sudah <strong>Closed</strong> di Bank Data / Daily Report ditutup otomatis pada tanggal close di bank;
                         sisanya tetap <strong>Open</strong> dengan due date-nya.
@@ -543,7 +546,7 @@
                 @endif
 
                 @if($an)
-                    <div style="margin-top:1rem; font-weight:600; color:var(--cbm-text-main);">{{ $importDone ? 'Hasil import' : 'Hasil analisis (belum disimpan)' }}</div>
+                    <div style="margin-top:1rem; font-weight:600; color:var(--cbm-text);">{{ $importDone ? 'Hasil import' : 'Hasil analisis (belum disimpan)' }}</div>
                     <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr)); gap:.55rem; margin-top:.55rem;">
                         @foreach([
                             ['Dokumen unik', $an['unique'], '#60a5fa'],
@@ -557,7 +560,7 @@
                         ] as [$label, $value, $color])
                             <div style="padding:.6rem .7rem; border:1px solid var(--cbm-card-border); border-radius:.75rem;">
                                 <div style="font-size:.7rem; color:var(--cbm-text-muted);">{{ $label }}</div>
-                                <div style="font-size:1.3rem; font-weight:700; color:var(--cbm-text-main);">{{ number_format($value) }}</div>
+                                <div style="font-size:1.3rem; font-weight:700; color:var(--cbm-text);">{{ number_format($value) }}</div>
                             </div>
                         @endforeach
                     </div>
@@ -569,8 +572,8 @@
                     @endif
 
                     @if(count($an['closed_by_bank']))
-                        <div style="margin-top:1rem; font-weight:600; color:var(--cbm-text-main);">Ditutup karena nomornya Closed di bank data ({{ count($an['closed_by_bank']) }})</div>
-                        <div style="margin-top:.4rem; border:1px solid var(--cbm-border); border-radius:8px; max-height:14rem; overflow:auto;">
+                        <div style="margin-top:1rem; font-weight:600; color:var(--cbm-text);">Ditutup karena nomornya Closed di bank data ({{ count($an['closed_by_bank']) }})</div>
+                        <div style="margin-top:.4rem; border:1px solid var(--cbm-card-border); border-radius:8px; max-height:14rem; overflow:auto;">
                             <table class="mod-table" style="font-size:.8rem;">
                                 <thead><tr><th>DEFECT</th><th>MDDR</th><th>A/C</th><th>COCOK DENGAN</th><th>CLOSE</th><th>SUMBER</th></tr></thead>
                                 <tbody>
@@ -591,7 +594,7 @@
                     @endif
 
                     @if(! empty($an['by_operator']))
-                        <div style="margin-top:1rem; font-weight:600; color:var(--cbm-text-main);">Masih open per AOC</div>
+                        <div style="margin-top:1rem; font-weight:600; color:var(--cbm-text);">Masih open per AOC</div>
                         <div style="margin-top:.4rem; display:flex; gap:.4rem; flex-wrap:wrap;">
                             @foreach($an['by_operator'] as $op => $n)
                                 <span style="padding:.2rem .6rem; border-radius:999px; background:rgba(96,165,250,.14); font-size:.8rem;"><strong>{{ $op }}</strong> {{ number_format($n) }}</span>
@@ -604,7 +607,7 @@
                 @endif
             </div>
 
-            <div style="padding:1rem 1.5rem; border-top:1px solid var(--cbm-border); background:var(--cbm-bg); display:flex; justify-content:flex-end; gap:0.75rem; flex-wrap:wrap;">
+            <div style="padding:1rem 1.5rem; border-top:1px solid var(--cbm-card-border); background:var(--cbm-input-bg); display:flex; justify-content:flex-end; gap:0.75rem; flex-wrap:wrap;">
                 <button type="button" wire:click="closeImportModal" class="mod-btn-outline" style="border-radius:6px;">{{ $importDone ? 'Selesai' : 'Batal' }}</button>
                 @if(! $importDone)
                     <button type="button" wire:click="analyzeFile" class="mod-btn-outline" style="border-radius:6px;" wire:loading.attr="disabled" wire:target="analyzeFile, importData" x-bind:disabled="uploading || (!ready && !@js((bool) ($file || $chunkToken !== '')))" @disabled(! $file && $chunkToken === '')>

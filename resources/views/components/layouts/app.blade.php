@@ -3174,7 +3174,7 @@
         }
         to {
             opacity: 1;
-            transform: translate3d(0, 0, 0);
+            transform: none;
         }
     }
     .cbm-content > div > .mod-header,
@@ -3219,7 +3219,7 @@
         }
         to {
             opacity: 1;
-            transform: translate3d(0, 0, 0);
+            transform: none;
         }
     }
     @media (max-width: 639px) {

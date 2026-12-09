@@ -157,11 +157,17 @@ class AiecReportImporter
 
             $sharedStrings = $this->readSharedStrings($zip);
 
-            foreach ($sheets as $sheetInfo) {
+            $filteredSheets = array_values(array_filter(
+                $sheets,
+                fn (array $sheetInfo): bool => ! $this->shouldSkipSheet($sheetInfo['name'])
+            ));
+            $selectedSheets = $filteredSheets !== [] ? $filteredSheets : $sheets;
+
+            foreach ($selectedSheets as $sheetInfo) {
                 $sheetName = $sheetInfo['name'];
                 $entryPath = $sheetInfo['target'];
 
-                if ($this->shouldSkipSheet($sheetName) || $zip->locateName($entryPath) === false) {
+                if ($zip->locateName($entryPath) === false) {
                     continue;
                 }
 

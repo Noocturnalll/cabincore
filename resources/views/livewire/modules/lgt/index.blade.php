@@ -219,6 +219,7 @@
 
     @if($isImportModalOpen)
         <div
+            wire:key="lgt-import-modal"
             class="cbm-modal-overlay"
             style="display:flex;"
             x-data="window.cbmChunkUploader({
@@ -247,7 +248,7 @@
                         @enderror
                         <div x-show="uploadError" x-text="uploadError" style="display:none;margin-bottom:.85rem;padding:.7rem .85rem;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);border-radius:.6rem;color:#ef4444;font-size:.82rem;"></div>
 
-                        <div class="cbm-form-group">
+                        <div class="cbm-form-group" wire:ignore>
                             <label class="cbm-form-label" for="lgt-import-file">Pilih File Excel (.xlsx, .xls, .xlsm, .csv)</label>
                             <input id="lgt-import-file" type="file" x-on:change="handleFileChange($event, $wire)" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-form-input">
                             <div x-show="uploading" style="display:none;margin-top:.4rem;font-size:.8rem;color:var(--cbm-blue);font-weight:600;">

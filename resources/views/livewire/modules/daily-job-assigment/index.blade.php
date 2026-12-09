@@ -526,11 +526,7 @@
             </div>
 
             {{-- Import All Sheets Excel --}}
-            <div
-                class="mod-card mod-card-accent-blue"
-                style="padding:1.5rem;"
-                x-data="cbmMultiChunkDjaUploader({ uploadUrl: @js(route('uploads.chunk')), csrfToken: @js(csrf_token()) })"
-            >
+            <div class="mod-card mod-card-accent-blue" style="padding:1.5rem;">
                 <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.35rem;">
                     <div style="width:2rem;height:2rem;border-radius:.5rem;background:rgba(59,130,246,0.12);display:flex;align-items:center;justify-content:center;color:#60a5fa;">
                         <svg xmlns="http://www.w3.org/2000/svg" style="width:1.2rem;height:1.2rem;" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" /></svg>
@@ -540,61 +536,341 @@
                 <p style="font-size:.8125rem;color:var(--cbm-text-muted);margin-bottom:1rem;line-height:1.5;">
                     Baca semua sheet DJA seperti <code>List AC</code>, <code>DJA</code>, <code>DJA DMI</code>, dan <code>DJA NSRD</code> secara langsung tanpa sync Google Sheets (bisa pilih <strong>banyak file sekaligus</strong>), lalu mencocokkan nomor dokumen dengan Daily Report untuk memisahkan Planned dan Unplanned.
                 </p>
-                <form x-on:submit.prevent="submitQueue($wire)">
-                    <div class="cbm-upload-zone" style="padding:1.5rem 1rem;">
-                        <input type="file" multiple x-on:change="handleFilesChange($event)" accept=".xlsx,.xls,.xlsm,.csv" x-bind:disabled="running">
-                        <div class="cbm-upload-icon" style="width:2.5rem;height:2.5rem;margin-bottom:.5rem;">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:1.25rem;height:1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
-                        </div>
-                        <div class="cbm-upload-title" style="font-size:.85rem;" x-text="queue.length > 0 ? (queue.length + ' workbook DJA dipilih (klik untuk tambah lagi)') : 'Klik untuk pilih satu atau banyak workbook Excel DJA'">Klik untuk pilih satu atau banyak workbook Excel DJA</div>
-                        <div class="cbm-upload-sub" style="font-size:.75rem;">atau drag &amp; drop banyak file sekaligus &middot; maks. 55 MB per file</div>
-                        <div class="cbm-upload-badge" style="margin-top:.4rem;"><span>.xlsx</span><span>.xlsm</span><span>.xls</span><span>.csv</span></div>
-                    </div>
 
-                    <div x-show="queue.length > 0" style="margin-top:.75rem;border:1px solid var(--cbm-card-border, rgba(255,255,255,.1));border-radius:.75rem;padding:.7rem .85rem;background:var(--cbm-bg-subtle, rgba(255,255,255,.02));display:none;">
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem;">
-                            <span style="font-size:.76rem;font-weight:800;color:var(--cbm-text);">
-                                Antrean Import (<span x-text="queue.length"></span> file)
-                            </span>
-                            <button type="button" x-show="!running" x-on:click="clearQueue()" class="mod-action-btn" style="font-size:.7rem;padding:.18rem .5rem;">
-                                Kosongkan
-                            </button>
+                <div
+                    wire:key="dja-multi-upload-panel"
+                    wire:ignore
+                    data-upload-url="{{ route('uploads.chunk') }}"
+                    data-csrf="{{ csrf_token() }}"
+                    x-data="{
+                        queue: [],
+                        running: false,
+                        currentPosition: 0,
+                        runTotal: 0,
+                        uploadError: '',
+                        rawStore() {
+                            if (!window.__cbmDjaRawFiles) {
+                                window.__cbmDjaRawFiles = {};
+                            }
+                            return window.__cbmDjaRawFiles;
+                        },
+                        formatSize(bytes) {
+                            if (!bytes || bytes < 1024) {
+                                return (bytes || 0) + ' B';
+                            }
+                            if (bytes < 1024 * 1024) {
+                                return Math.round(bytes / 1024) + ' KB';
+                            }
+                            return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+                        },
+                        handleFilesChange(event) {
+                            if (this.running) {
+                                return;
+                            }
+                            var input = event && event.target ? event.target : null;
+                            var files = input && input.files ? Array.from(input.files) : [];
+                            this.uploadError = '';
+
+                            if (files.length === 0) {
+                                return;
+                            }
+
+                            var maxBytes = 55 * 1024 * 1024;
+                            var rejected = [];
+                            var store = this.rawStore();
+
+                            for (var i = 0; i < files.length; i++) {
+                                var file = files[i];
+                                var ext = (file.name.split('.').pop() || '').toLowerCase();
+                                if (['xlsx', 'xls', 'xlsm', 'csv'].indexOf(ext) === -1) {
+                                    rejected.push(file.name + ' (format bukan xlsx/xls/xlsm/csv)');
+                                    continue;
+                                }
+                                if (file.size > maxBytes) {
+                                    rejected.push(file.name + ' (melebihi batas 55 MB)');
+                                    continue;
+                                }
+
+                                var duplicate = this.queue.some(function (q) {
+                                    return q.name === file.name && q.size === file.size && q.lastModified === file.lastModified;
+                                });
+                                if (duplicate) {
+                                    continue;
+                                }
+
+                                var id = 'dja-q-' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 7);
+                                store[id] = file;
+                                this.queue.push({
+                                    id: id,
+                                    name: file.name,
+                                    size: file.size,
+                                    lastModified: file.lastModified,
+                                    sizeLabel: this.formatSize(file.size),
+                                    status: 'pending',
+                                    progress: 0,
+                                    detail: 'Siap diunggah & diimport',
+                                });
+                            }
+
+                            if (rejected.length > 0) {
+                                this.uploadError = 'Sebagian file dilewati: ' + rejected.join(', ');
+                            }
+                            if (input) {
+                                input.value = '';
+                            }
+                        },
+                        removeFile(id) {
+                            if (this.running) {
+                                return;
+                            }
+                            delete this.rawStore()[id];
+                            this.queue = this.queue.filter(function (item) {
+                                return item.id !== id;
+                            });
+                        },
+                        clearQueue() {
+                            if (this.running) {
+                                return;
+                            }
+                            var store = this.rawStore();
+                            this.queue.forEach(function (item) {
+                                delete store[item.id];
+                            });
+                            this.queue = [];
+                            this.uploadError = '';
+                        },
+                        hasRunnable() {
+                            return this.queue.some(function (item) {
+                                return item.status === 'pending' || item.status === 'error';
+                            });
+                        },
+                        async uploadFileChunks(rawFile, onProgress) {
+                            var uploadUrl = this.$el.dataset.uploadUrl;
+                            var csrfMeta = document.querySelector('meta[name=\'csrf-token\']');
+                            var csrf = csrfMeta ? csrfMeta.getAttribute('content') : (this.$el.dataset.csrf || '');
+
+                            var chunkSize = 750 * 1024;
+                            var totalChunks = Math.max(1, Math.ceil(rawFile.size / chunkSize));
+                            var uploadId = (window.crypto && typeof window.crypto.randomUUID === 'function')
+                                ? window.crypto.randomUUID()
+                                : ('chk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
+
+                            var finalResult = null;
+                            for (var idx = 0; idx < totalChunks; idx++) {
+                                var start = idx * chunkSize;
+                                var end = Math.min(rawFile.size, start + chunkSize);
+                                var blob = rawFile.slice(start, end);
+
+                                var formData = new FormData();
+                                formData.append('upload_id', uploadId);
+                                formData.append('chunk_index', String(idx));
+                                formData.append('total_chunks', String(totalChunks));
+                                formData.append('filename', rawFile.name);
+                                formData.append('chunk', blob, rawFile.name);
+
+                                var response = await fetch(uploadUrl, {
+                                    method: 'POST',
+                                    headers: {
+                                        'X-CSRF-TOKEN': csrf,
+                                        'Accept': 'application/json',
+                                    },
+                                    credentials: 'same-origin',
+                                    body: formData,
+                                });
+
+                                var payload = null;
+                                try {
+                                    payload = await response.json();
+                                } catch (parseErr) {
+                                    payload = null;
+                                }
+
+                                if (!response.ok) {
+                                    var msg = (payload && payload.message)
+                                        ? payload.message
+                                        : ('Gagal mengunggah potongan file ke server HTTP ' + response.status);
+                                    throw new Error(msg);
+                                }
+
+                                if (typeof onProgress === 'function') {
+                                    onProgress(Math.round(((idx + 1) / totalChunks) * 100));
+                                }
+                                finalResult = payload;
+                            }
+
+                            if (!finalResult || !finalResult.done || !finalResult.token) {
+                                throw new Error('Server belum menyelesaikan penggabungan file unggahan.');
+                            }
+
+                            return {
+                                token: finalResult.token,
+                                filename: finalResult.filename || rawFile.name,
+                            };
+                        },
+                        async submitQueue(wire) {
+                            if (this.running) {
+                                return;
+                            }
+
+                            var targets = this.queue.filter(function (item) {
+                                return item.status === 'pending' || item.status === 'error';
+                            });
+                            if (targets.length === 0) {
+                                return;
+                            }
+
+                            this.running = true;
+                            this.uploadError = '';
+                            this.runTotal = targets.length;
+                            this.currentPosition = 0;
+
+                            var store = this.rawStore();
+                            var successFiles = 0;
+                            var failedFiles = 0;
+                            var totalSheets = 0;
+                            var totalStored = 0;
+                            var totalCreated = 0;
+                            var totalUpdated = 0;
+                            var totalMatched = 0;
+                            var totalReview = 0;
+                            var totalRejected = 0;
+                            var totalRonStations = 0;
+
+                            try {
+                                for (var i = 0; i < targets.length; i++) {
+                                    var item = targets[i];
+                                    var rawFile = store[item.id];
+                                    this.currentPosition = i + 1;
+                                    item.status = 'uploading';
+                                    item.progress = 0;
+                                    item.detail = 'Mengunggah ke server...';
+
+                                    try {
+                                        if (!rawFile) {
+                                            throw new Error('File lokal tidak ditemukan. Silakan pilih ulang.');
+                                        }
+                                        var uploaded = await this.uploadFileChunks(rawFile, function (pct) {
+                                            item.progress = pct;
+                                        });
+
+                                        item.status = 'importing';
+                                        item.progress = 100;
+                                        item.detail = 'Memproses semua sheet...';
+
+                                        var res = await wire.importSingleChunk(uploaded.token, uploaded.filename);
+                                        if (res && res.ok) {
+                                            item.status = 'done';
+                                            item.detail = res.message || 'Berhasil diimport';
+                                            delete store[item.id];
+                                            successFiles++;
+                                            totalSheets += Number(res.sheets || 0);
+                                            totalStored += Number(res.stored || 0);
+                                            totalCreated += Number(res.created || 0);
+                                            totalUpdated += Number(res.updated || 0);
+                                            totalMatched += Number(res.matched_total || 0);
+                                            totalReview += Number(res.review || 0);
+                                            totalRejected += Number(res.rejected || 0);
+                                            totalRonStations += Number(res.ron_stations || 0);
+                                        } else {
+                                            item.status = 'error';
+                                            item.detail = (res && res.message) ? res.message : 'Gagal mengimport workbook.';
+                                            failedFiles++;
+                                        }
+                                    } catch (err) {
+                                        item.status = 'error';
+                                        item.detail = (err && err.message) ? err.message : 'Gagal mengunggah atau memproses file.';
+                                        failedFiles++;
+                                    }
+                                }
+
+                                await wire.finishBatchImport(
+                                    targets.length,
+                                    successFiles,
+                                    failedFiles,
+                                    totalSheets,
+                                    totalStored,
+                                    totalCreated,
+                                    totalUpdated,
+                                    totalMatched,
+                                    totalReview,
+                                    totalRejected,
+                                    totalRonStations
+                                );
+
+                                if (failedFiles === 0) {
+                                    this.queue.forEach(function (q) {
+                                        delete store[q.id];
+                                    });
+                                    this.queue = [];
+                                }
+                            } finally {
+                                this.running = false;
+                                this.currentPosition = 0;
+                                this.runTotal = 0;
+                            }
+                        }
+                    }"
+                >
+                    <form x-on:submit.prevent="submitQueue($wire)">
+                        <div class="cbm-upload-zone" style="padding:1.5rem 1rem;">
+                            <input type="file" multiple x-on:change="handleFilesChange($event)" accept=".xlsx,.xls,.xlsm,.csv" x-bind:disabled="running" style="z-index:2;">
+                            <div class="cbm-upload-icon" style="width:2.5rem;height:2.5rem;margin-bottom:.5rem;">
+                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:1.25rem;height:1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+                            </div>
+                            <div class="cbm-upload-title" style="font-size:.85rem;" x-text="queue.length > 0 ? (queue.length + ' workbook DJA dipilih (klik untuk tambah lagi)') : 'Klik untuk pilih satu atau banyak workbook Excel DJA'">Klik untuk pilih satu atau banyak workbook Excel DJA</div>
+                            <div class="cbm-upload-sub" style="font-size:.75rem;">atau drag &amp; drop banyak file sekaligus &middot; maks. 55 MB per file</div>
+                            <div class="cbm-upload-badge" style="margin-top:.4rem;"><span>.xlsx</span><span>.xlsm</span><span>.xls</span><span>.csv</span></div>
                         </div>
-                        <div style="display:flex;flex-direction:column;gap:.4rem;max-height:14rem;overflow-y:auto;">
-                            <template x-for="item in queue" :key="item.id">
-                                <div style="display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.45rem .6rem;border-radius:.55rem;background:var(--cbm-card-bg);border:1px solid var(--cbm-card-border, rgba(255,255,255,.08));font-size:.76rem;">
-                                    <div style="min-width:0;flex:1;">
-                                        <div style="font-weight:700;color:var(--cbm-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" x-text="item.name"></div>
-                                        <div style="font-size:.7rem;color:var(--cbm-text-muted);margin-top:.1rem;">
-                                            <span x-text="item.sizeLabel"></span> &bull; <span x-text="item.detail"></span>
+
+                        <div x-show="queue.length > 0" style="margin-top:.75rem;border:1px solid var(--cbm-card-border, rgba(255,255,255,.1));border-radius:.75rem;padding:.7rem .85rem;background:var(--cbm-bg-subtle, rgba(255,255,255,.02));">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem;">
+                                <span style="font-size:.76rem;font-weight:800;color:var(--cbm-text);">
+                                    Antrean Import (<span x-text="queue.length"></span> file)
+                                </span>
+                                <button type="button" x-show="!running" x-on:click="clearQueue()" class="mod-action-btn" style="font-size:.7rem;padding:.18rem .5rem;">
+                                    Kosongkan
+                                </button>
+                            </div>
+                            <div style="display:flex;flex-direction:column;gap:.4rem;max-height:14rem;overflow-y:auto;">
+                                <template x-for="item in queue" :key="item.id">
+                                    <div style="display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.45rem .6rem;border-radius:.55rem;background:var(--cbm-card-bg);border:1px solid var(--cbm-card-border, rgba(255,255,255,.08));font-size:.76rem;">
+                                        <div style="min-width:0;flex:1;">
+                                            <div style="font-weight:700;color:var(--cbm-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" x-text="item.name"></div>
+                                            <div style="font-size:.7rem;color:var(--cbm-text-muted);margin-top:.1rem;">
+                                                <span x-text="item.sizeLabel"></span> &bull; <span x-text="item.detail"></span>
+                                            </div>
+                                        </div>
+                                        <div style="display:flex;align-items:center;gap:.4rem;flex-shrink:0;">
+                                            <span x-show="item.status === 'pending'" class="mod-badge-progress" style="font-size:.66rem;">Siap</span>
+                                            <span x-show="item.status === 'uploading'" class="mod-badge-progress" style="font-size:.66rem;background:rgba(59,130,246,.12);color:#60a5fa;" x-text="'Upload ' + item.progress + '%'"></span>
+                                            <span x-show="item.status === 'importing'" class="mod-badge-progress" style="font-size:.66rem;">Memproses...</span>
+                                            <span x-show="item.status === 'done'" class="mod-badge-closed" style="font-size:.66rem;">Selesai</span>
+                                            <span x-show="item.status === 'error'" class="mod-badge-open" style="font-size:.66rem;">Gagal</span>
+                                            <button type="button" x-show="!running" x-on:click="removeFile(item.id)" title="Hapus dari antrean" style="background:none;border:none;color:var(--cbm-text-muted);cursor:pointer;font-size:.95rem;line-height:1;padding:0 .2rem;">&times;</button>
                                         </div>
                                     </div>
-                                    <div style="display:flex;align-items:center;gap:.4rem;flex-shrink:0;">
-                                        <span x-show="item.status === 'pending'" class="mod-badge-progress" style="font-size:.66rem;">Siap</span>
-                                        <span x-show="item.status === 'uploading'" class="mod-badge-progress" style="font-size:.66rem;background:rgba(59,130,246,.12);color:#60a5fa;" x-text="'Upload ' + item.progress + '%'"></span>
-                                        <span x-show="item.status === 'importing'" class="mod-badge-progress" style="font-size:.66rem;">Memproses...</span>
-                                        <span x-show="item.status === 'done'" class="mod-badge-closed" style="font-size:.66rem;">Selesai</span>
-                                        <span x-show="item.status === 'error'" class="mod-badge-open" style="font-size:.66rem;">Gagal</span>
-                                        <button type="button" x-show="!running" x-on:click="removeFile(item.id)" title="Hapus dari antrean" style="background:none;border:none;color:var(--cbm-text-muted);cursor:pointer;font-size:.95rem;line-height:1;padding:0 .2rem;">&times;</button>
-                                    </div>
-                                </div>
-                            </template>
+                                </template>
+                            </div>
                         </div>
-                    </div>
 
-                    <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.78rem;font-weight:700;margin-top:.45rem;display:none;"></div>
-                    @error('file') <span class="mod-field-error">{{ $message }}</span> @enderror
-                    <div style="display:flex;gap:.5rem;margin-top:.85rem;flex-wrap:wrap;">
-                        <button type="submit" class="mod-btn-primary" style="flex:1 1 180px;justify-content:center;padding:.6rem 1rem;" x-bind:disabled="running || !hasRunnable()">
-                            <span x-show="!running" x-text="queue.length > 1 ? ('Import ' + queue.length + ' File Excel') : 'Import All Sheets Excel'">Import All Sheets Excel</span>
-                            <span x-show="running" style="display:none;"><span class="cbm-spinner"></span> Memproses file <span x-text="currentPosition + '/' + runTotal"></span>...</span>
-                        </button>
-                        <button type="button" wire:click="matchDailyReport" class="mod-btn-outline" style="flex:1 1 160px;justify-content:center;padding:.6rem 1rem;" wire:loading.attr="disabled" wire:target="matchDailyReport">
-                            <span wire:loading.remove wire:target="matchDailyReport">Match Daily Report</span>
-                            <span wire:loading wire:target="matchDailyReport"><span class="cbm-spinner"></span> Mencocokkan...</span>
-                        </button>
-                    </div>
-                </form>
+                        <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.78rem;font-weight:700;margin-top:.45rem;"></div>
+
+                        <div style="margin-top:.85rem;">
+                            <button type="submit" class="mod-btn-primary" style="width:100%;justify-content:center;padding:.6rem 1rem;" x-bind:disabled="running || !hasRunnable()">
+                                <span x-show="!running" x-text="queue.length > 1 ? ('Import ' + queue.length + ' File Excel') : 'Import All Sheets Excel'">Import All Sheets Excel</span>
+                                <span x-show="running"><span class="cbm-spinner"></span> Memproses file <span x-text="currentPosition + '/' + runTotal"></span>...</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                @error('file') <span class="mod-field-error">{{ $message }}</span> @enderror
+                <div style="margin-top:.55rem;">
+                    <button type="button" wire:click="matchDailyReport" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.55rem 1rem;" wire:loading.attr="disabled" wire:target="matchDailyReport">
+                        <span wire:loading.remove wire:target="matchDailyReport">Match Daily Report</span>
+                        <span wire:loading wire:target="matchDailyReport"><span class="cbm-spinner"></span> Mencocokkan...</span>
+                    </button>
+                </div>
             </div>
         </div>
     @endif

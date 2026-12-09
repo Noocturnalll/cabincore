@@ -529,7 +529,7 @@
             <div
                 class="mod-card mod-card-accent-blue"
                 style="padding:1.5rem;"
-                x-data="cbmChunkUploader({ uploadUrl: @js(route('uploads.chunk')), csrfToken: @js(csrf_token()), tokenProp: 'djaChunkToken', nameProp: 'djaChunkFilename' })"
+                x-data="cbmMultiChunkDjaUploader({ uploadUrl: @js(route('uploads.chunk')), csrfToken: @js(csrf_token()) })"
             >
                 <div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.35rem;">
                     <div style="width:2rem;height:2rem;border-radius:.5rem;background:rgba(59,130,246,0.12);display:flex;align-items:center;justify-content:center;color:#60a5fa;">
@@ -538,31 +538,56 @@
                     <h3 style="font-size:1.05rem;font-weight:800;color:var(--cbm-text);">Import All Sheets Excel DJA</h3>
                 </div>
                 <p style="font-size:.8125rem;color:var(--cbm-text-muted);margin-bottom:1rem;line-height:1.5;">
-                    Baca semua sheet DJA seperti <code>List AC</code>, <code>DJA</code>, <code>DJA DMI</code>, dan <code>DJA NSRD</code> secara langsung tanpa sync Google Sheets, lalu mencocokkan nomor dokumen dengan Daily Report untuk memisahkan Planned dan Unplanned.
+                    Baca semua sheet DJA seperti <code>List AC</code>, <code>DJA</code>, <code>DJA DMI</code>, dan <code>DJA NSRD</code> secara langsung tanpa sync Google Sheets (bisa pilih <strong>banyak file sekaligus</strong>), lalu mencocokkan nomor dokumen dengan Daily Report untuk memisahkan Planned dan Unplanned.
                 </p>
-                <form wire:submit="import">
+                <form x-on:submit.prevent="submitQueue($wire)">
                     <div class="cbm-upload-zone" style="padding:1.5rem 1rem;">
-                        <input type="file" x-on:change="handleFileChange($event, $wire)" accept=".xlsx,.xls,.xlsm,.csv">
+                        <input type="file" multiple x-on:change="handleFilesChange($event)" accept=".xlsx,.xls,.xlsm,.csv" x-bind:disabled="running">
                         <div class="cbm-upload-icon" style="width:2.5rem;height:2.5rem;margin-bottom:.5rem;">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" style="width:1.25rem;height:1.25rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
                         </div>
-                        <div class="cbm-upload-title" style="font-size:.85rem;" x-text="readyName || 'Klik untuk pilih workbook Excel DJA'">Klik untuk pilih workbook Excel DJA</div>
-                        <div class="cbm-upload-sub" style="font-size:.75rem;">atau drag &amp; drop ke sini &middot; maks. 50 MB</div>
+                        <div class="cbm-upload-title" style="font-size:.85rem;" x-text="queue.length > 0 ? (queue.length + ' workbook DJA dipilih (klik untuk tambah lagi)') : 'Klik untuk pilih satu atau banyak workbook Excel DJA'">Klik untuk pilih satu atau banyak workbook Excel DJA</div>
+                        <div class="cbm-upload-sub" style="font-size:.75rem;">atau drag &amp; drop banyak file sekaligus &middot; maks. 55 MB per file</div>
                         <div class="cbm-upload-badge" style="margin-top:.4rem;"><span>.xlsx</span><span>.xlsm</span><span>.xls</span><span>.csv</span></div>
-                        <div x-show="uploading" style="margin-top:.5rem;font-size:.78rem;font-weight:700;color:var(--cbm-blue,#3b82f6);display:none;">
-                            Mengunggah file ke server: <span x-text="progress + '%'"></span>
+                    </div>
+
+                    <div x-show="queue.length > 0" style="margin-top:.75rem;border:1px solid var(--cbm-card-border, rgba(255,255,255,.1));border-radius:.75rem;padding:.7rem .85rem;background:var(--cbm-bg-subtle, rgba(255,255,255,.02));display:none;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem;">
+                            <span style="font-size:.76rem;font-weight:800;color:var(--cbm-text);">
+                                Antrean Import (<span x-text="queue.length"></span> file)
+                            </span>
+                            <button type="button" x-show="!running" x-on:click="clearQueue()" class="mod-action-btn" style="font-size:.7rem;padding:.18rem .5rem;">
+                                Kosongkan
+                            </button>
                         </div>
-                        <div x-show="ready && !uploading" style="margin-top:.5rem;font-size:.78rem;font-weight:700;color:var(--cbm-status-success,#10b981);display:none;">
-                            File siap diimport: <span x-text="readyName"></span>
+                        <div style="display:flex;flex-direction:column;gap:.4rem;max-height:14rem;overflow-y:auto;">
+                            <template x-for="item in queue" :key="item.id">
+                                <div style="display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.45rem .6rem;border-radius:.55rem;background:var(--cbm-card-bg);border:1px solid var(--cbm-card-border, rgba(255,255,255,.08));font-size:.76rem;">
+                                    <div style="min-width:0;flex:1;">
+                                        <div style="font-weight:700;color:var(--cbm-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" x-text="item.name"></div>
+                                        <div style="font-size:.7rem;color:var(--cbm-text-muted);margin-top:.1rem;">
+                                            <span x-text="item.sizeLabel"></span> &bull; <span x-text="item.detail"></span>
+                                        </div>
+                                    </div>
+                                    <div style="display:flex;align-items:center;gap:.4rem;flex-shrink:0;">
+                                        <span x-show="item.status === 'pending'" class="mod-badge-progress" style="font-size:.66rem;">Siap</span>
+                                        <span x-show="item.status === 'uploading'" class="mod-badge-progress" style="font-size:.66rem;background:rgba(59,130,246,.12);color:#60a5fa;" x-text="'Upload ' + item.progress + '%'"></span>
+                                        <span x-show="item.status === 'importing'" class="mod-badge-progress" style="font-size:.66rem;">Memproses...</span>
+                                        <span x-show="item.status === 'done'" class="mod-badge-closed" style="font-size:.66rem;">Selesai</span>
+                                        <span x-show="item.status === 'error'" class="mod-badge-open" style="font-size:.66rem;">Gagal</span>
+                                        <button type="button" x-show="!running" x-on:click="removeFile(item.id)" title="Hapus dari antrean" style="background:none;border:none;color:var(--cbm-text-muted);cursor:pointer;font-size:.95rem;line-height:1;padding:0 .2rem;">&times;</button>
+                                    </div>
+                                </div>
+                            </template>
                         </div>
                     </div>
+
                     <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.78rem;font-weight:700;margin-top:.45rem;display:none;"></div>
                     @error('file') <span class="mod-field-error">{{ $message }}</span> @enderror
                     <div style="display:flex;gap:.5rem;margin-top:.85rem;flex-wrap:wrap;">
-                        <button type="submit" class="mod-btn-primary" style="flex:1 1 180px;justify-content:center;padding:.6rem 1rem;" x-bind:disabled="uploading || !ready" wire:loading.attr="disabled" wire:target="import">
-                            <span x-show="!uploading" wire:loading.remove wire:target="import">Import All Sheets Excel</span>
-                            <span x-show="uploading" style="display:none;"><span class="cbm-spinner"></span> Mengunggah <span x-text="progress + '%'"></span></span>
-                            <span wire:loading wire:target="import"><span class="cbm-spinner"></span> Memproses Workbook...</span>
+                        <button type="submit" class="mod-btn-primary" style="flex:1 1 180px;justify-content:center;padding:.6rem 1rem;" x-bind:disabled="running || !hasRunnable()">
+                            <span x-show="!running" x-text="queue.length > 1 ? ('Import ' + queue.length + ' File Excel') : 'Import All Sheets Excel'">Import All Sheets Excel</span>
+                            <span x-show="running" style="display:none;"><span class="cbm-spinner"></span> Memproses file <span x-text="currentPosition + '/' + runTotal"></span>...</span>
                         </button>
                         <button type="button" wire:click="matchDailyReport" class="mod-btn-outline" style="flex:1 1 160px;justify-content:center;padding:.6rem 1rem;" wire:loading.attr="disabled" wire:target="matchDailyReport">
                             <span wire:loading.remove wire:target="matchDailyReport">Match Daily Report</span>

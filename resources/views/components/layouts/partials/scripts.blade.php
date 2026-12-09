@@ -600,6 +600,252 @@
         };
     };
 
+    window.cbmMultiChunkDjaUploader = window.cbmMultiChunkDjaUploader || function (config) {
+        return {
+            queue: [],
+            running: false,
+            currentPosition: 0,
+            runTotal: 0,
+            uploadError: '',
+            formatSize(bytes) {
+                if (!bytes || bytes < 1024) {
+                    return (bytes || 0) + ' B';
+                }
+                if (bytes < 1024 * 1024) {
+                    return Math.round(bytes / 1024) + ' KB';
+                }
+                return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+            },
+            handleFilesChange(event) {
+                if (this.running) {
+                    return;
+                }
+                var input = event && event.target ? event.target : null;
+                var files = input && input.files ? Array.from(input.files) : [];
+                this.uploadError = '';
+
+                if (files.length === 0) {
+                    return;
+                }
+
+                var maxBytes = 55 * 1024 * 1024;
+                var rejected = [];
+
+                for (var i = 0; i < files.length; i++) {
+                    var file = files[i];
+                    var ext = (file.name.split('.').pop() || '').toLowerCase();
+                    if (['xlsx', 'xls', 'xlsm', 'csv'].indexOf(ext) === -1) {
+                        rejected.push(file.name + ' (format bukan xlsx/xls/xlsm/csv)');
+                        continue;
+                    }
+                    if (file.size > maxBytes) {
+                        rejected.push(file.name + ' (melebihi batas 55 MB)');
+                        continue;
+                    }
+
+                    var duplicate = this.queue.some(function (q) {
+                        return q.file && q.file.name === file.name && q.file.size === file.size && q.file.lastModified === file.lastModified;
+                    });
+                    if (duplicate) {
+                        continue;
+                    }
+
+                    this.queue.push({
+                        id: 'dja-q-' + Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 7),
+                        file: file,
+                        name: file.name,
+                        sizeLabel: this.formatSize(file.size),
+                        status: 'pending',
+                        progress: 0,
+                        detail: 'Siap diunggah & diimport',
+                    });
+                }
+
+                if (rejected.length > 0) {
+                    this.uploadError = 'Sebagian file dilewati: ' + rejected.join(', ');
+                }
+                if (input) {
+                    input.value = '';
+                }
+            },
+            removeFile(id) {
+                if (this.running) {
+                    return;
+                }
+                this.queue = this.queue.filter(function (item) {
+                    return item.id !== id;
+                });
+            },
+            clearQueue() {
+                if (this.running) {
+                    return;
+                }
+                this.queue = [];
+                this.uploadError = '';
+            },
+            hasRunnable() {
+                return this.queue.some(function (item) {
+                    return item.status === 'pending' || item.status === 'error';
+                });
+            },
+            async uploadFileChunks(file, onProgress) {
+                var chunkSize = 750 * 1024;
+                var totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
+                var uploadId = (window.crypto && typeof window.crypto.randomUUID === 'function')
+                    ? window.crypto.randomUUID()
+                    : ('chk-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
+
+                var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+                var csrf = csrfMeta ? csrfMeta.getAttribute('content') : (config.csrfToken || '');
+                var finalResult = null;
+
+                for (var idx = 0; idx < totalChunks; idx++) {
+                    var start = idx * chunkSize;
+                    var end = Math.min(file.size, start + chunkSize);
+                    var blob = file.slice(start, end);
+
+                    var formData = new FormData();
+                    formData.append('upload_id', uploadId);
+                    formData.append('chunk_index', String(idx));
+                    formData.append('total_chunks', String(totalChunks));
+                    formData.append('filename', file.name);
+                    formData.append('chunk', blob, file.name);
+
+                    var response = await fetch(config.uploadUrl, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': csrf,
+                            'Accept': 'application/json',
+                        },
+                        credentials: 'same-origin',
+                        body: formData,
+                    });
+
+                    var payload = null;
+                    try {
+                        payload = await response.json();
+                    } catch (parseErr) {
+                        payload = null;
+                    }
+
+                    if (!response.ok) {
+                        var msg = (payload && payload.message)
+                            ? payload.message
+                            : ('Gagal mengunggah potongan file ke server HTTP ' + response.status);
+                        throw new Error(msg);
+                    }
+
+                    if (typeof onProgress === 'function') {
+                        onProgress(Math.round(((idx + 1) / totalChunks) * 100));
+                    }
+                    finalResult = payload;
+                }
+
+                if (!finalResult || !finalResult.done || !finalResult.token) {
+                    throw new Error('Server belum menyelesaikan penggabungan file unggahan.');
+                }
+
+                return {
+                    token: finalResult.token,
+                    filename: finalResult.filename || file.name,
+                };
+            },
+            async submitQueue(wire) {
+                if (this.running) {
+                    return;
+                }
+
+                var targets = this.queue.filter(function (item) {
+                    return item.status === 'pending' || item.status === 'error';
+                });
+                if (targets.length === 0) {
+                    return;
+                }
+
+                this.running = true;
+                this.uploadError = '';
+                this.runTotal = targets.length;
+                this.currentPosition = 0;
+
+                var successFiles = 0;
+                var failedFiles = 0;
+                var totalSheets = 0;
+                var totalStored = 0;
+                var totalCreated = 0;
+                var totalUpdated = 0;
+                var totalMatched = 0;
+                var totalReview = 0;
+                var totalRejected = 0;
+                var totalRonStations = 0;
+
+                try {
+                    for (var i = 0; i < targets.length; i++) {
+                        var item = targets[i];
+                        this.currentPosition = i + 1;
+                        item.status = 'uploading';
+                        item.progress = 0;
+                        item.detail = 'Mengunggah ke server...';
+
+                        try {
+                            var uploaded = await this.uploadFileChunks(item.file, function (pct) {
+                                item.progress = pct;
+                            });
+
+                            item.status = 'importing';
+                            item.progress = 100;
+                            item.detail = 'Memproses semua sheet...';
+
+                            var res = await wire.importSingleChunk(uploaded.token, uploaded.filename);
+                            if (res && res.ok) {
+                                item.status = 'done';
+                                item.detail = res.message || 'Berhasil diimport';
+                                successFiles++;
+                                totalSheets += Number(res.sheets || 0);
+                                totalStored += Number(res.stored || 0);
+                                totalCreated += Number(res.created || 0);
+                                totalUpdated += Number(res.updated || 0);
+                                totalMatched += Number(res.matched_total || 0);
+                                totalReview += Number(res.review || 0);
+                                totalRejected += Number(res.rejected || 0);
+                                totalRonStations += Number(res.ron_stations || 0);
+                            } else {
+                                item.status = 'error';
+                                item.detail = (res && res.message) ? res.message : 'Gagal mengimport workbook.';
+                                failedFiles++;
+                            }
+                        } catch (err) {
+                            item.status = 'error';
+                            item.detail = (err && err.message) ? err.message : 'Gagal mengunggah atau memproses file.';
+                            failedFiles++;
+                        }
+                    }
+
+                    await wire.finishBatchImport(
+                        targets.length,
+                        successFiles,
+                        failedFiles,
+                        totalSheets,
+                        totalStored,
+                        totalCreated,
+                        totalUpdated,
+                        totalMatched,
+                        totalReview,
+                        totalRejected,
+                        totalRonStations
+                    );
+
+                    if (failedFiles === 0) {
+                        this.queue = [];
+                    }
+                } finally {
+                    this.running = false;
+                    this.currentPosition = 0;
+                    this.runTotal = 0;
+                }
+            },
+        };
+    };
+
     // Global Automatic Responsive Table-to-Card Enhancer for Mobile Viewports
     var enhanceRaf = null;
     window.cbmEnhanceMobileTables = function () {

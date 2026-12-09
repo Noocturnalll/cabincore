@@ -165,4 +165,100 @@ class ChunkUploadImportTest extends TestCase
         $this->assertNotNull(DailyJobAssignment::where('task_id', 'WO-CHUNK-888')->first());
         $this->assertNull(ChunkUploadResolver::resolveForUser($uploadId, (int) $this->admin->id));
     }
+
+    public function test_chunked_upload_imports_multiple_dja_workbooks_sequentially_and_in_batch(): void
+    {
+        $buildDjaBytes = static function (array $rows, string $sheetTitle = 'DJA', array $headers = ['REFRESH DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'WO DESCRIPTION', 'ATA', 'PLAN STA', 'PLAN DATE', 'STATUS']): string {
+            $book = new Spreadsheet;
+            $sheet = $book->getActiveSheet();
+            $sheet->setTitle($sheetTitle);
+            $sheet->fromArray(array_merge([$headers], $rows), null, 'A1');
+
+            $tmp = tempnam(sys_get_temp_dir(), 'multi_dja_').'.xlsx';
+            (new Xlsx($book))->save($tmp);
+            $bytes = (string) file_get_contents($tmp);
+            @unlink($tmp);
+
+            return $bytes;
+        };
+
+        $uploadChunked = function (string $uploadId, string $filename, string $rawBytes): void {
+            $parts = str_split($rawBytes, max(1, (int) ceil(strlen($rawBytes) / 2)));
+            foreach ($parts as $idx => $partContent) {
+                $partTmp = tempnam(sys_get_temp_dir(), 'partm_');
+                file_put_contents($partTmp, $partContent);
+                $uploadedPart = new UploadedFile($partTmp, 'dja.xlsx', null, null, true);
+
+                $this->actingAs($this->admin)->postJson(route('uploads.chunk'), [
+                    'upload_id' => $uploadId,
+                    'chunk_index' => $idx,
+                    'total_chunks' => count($parts),
+                    'filename' => $filename,
+                    'chunk' => $uploadedPart,
+                ])->assertOk();
+
+                @unlink($partTmp);
+            }
+        };
+
+        $bytesOne = $buildDjaBytes([
+            ['2026-10-14', 'WG 10', 'PK-BKF', 'WO-MULTI-001', 'CBM', 'REPLACE SEAT COVER 11A', '2520', 'CGK', '2026-10-14', 'OPEN'],
+        ]);
+        $bytesTwo = $buildDjaBytes([
+            ['2026-10-15', 'WG 10', 'PK-LGP', 'WO-MULTI-002', 'CBM', 'REPAIR TRAY TABLE 14C', '2520', 'SUB', '2026-10-15', 'OPEN'],
+            ['2026-10-15', 'WG 10', 'PK-SJV', 'DMI-MULTI-003', 'CBM', 'CABIN READING LIGHT 06A', '2520', 'CGK', '2026-10-15', 'OPEN'],
+        ]);
+
+        $tokenOne = 'testchunk-multi-0001-1234';
+        $tokenTwo = 'testchunk-multi-0002-1234';
+        $uploadChunked($tokenOne, 'R01 DJA 14 OKT.xlsx', $bytesOne);
+        $uploadChunked($tokenTwo, 'R01 DJA 15 OKT.xlsx', $bytesTwo);
+
+        $component = Livewire::actingAs($this->admin)
+            ->test(DjaIndex::class)
+            ->set('activeTab', 'sync')
+            ->assertSeeHtml('multiple')
+            ->assertSeeHtml('cbmMultiChunkDjaUploader');
+
+        $component
+            ->call('importSingleChunk', $tokenOne, 'R01 DJA 14 OKT.xlsx')
+            ->assertReturned(fn (array $res): bool => ($res['ok'] ?? false) === true && ($res['stored'] ?? 0) === 1);
+
+        $component
+            ->call('importSingleChunk', $tokenTwo, 'R01 DJA 15 OKT.xlsx')
+            ->assertReturned(fn (array $res): bool => ($res['ok'] ?? false) === true && ($res['stored'] ?? 0) === 2);
+
+        $component
+            ->call('finishBatchImport', 2, 2, 0, 2, 3, 3, 0, 0, 0, 0, 0)
+            ->assertDispatched('notify')
+            ->assertSet('activeTab', 'data');
+
+        $this->assertNotNull(DailyJobAssignment::where('task_id', 'WO-MULTI-001')->first());
+        $this->assertNotNull(DailyJobAssignment::where('task_id', 'WO-MULTI-002')->first());
+        $this->assertNotNull(DailyJobAssignment::where('task_id', 'DMI-MULTI-003')->first());
+        $this->assertNull(ChunkUploadResolver::resolveForUser($tokenOne, (int) $this->admin->id));
+        $this->assertNull(ChunkUploadResolver::resolveForUser($tokenTwo, (int) $this->admin->id));
+
+        // Partial batch failure via djaChunkItems keeps activeTab on 'sync' while persisting valid workbooks
+        $bytesThree = $buildDjaBytes([
+            ['2026-10-16', 'WG 10', 'PK-WFT', 'WO-BATCH-004', 'CBM', 'INSTALL ARMREST CAP 08B', '2520', 'CGK', '2026-10-16', 'OPEN'],
+        ]);
+        $tokenThree = 'testchunk-batch-0003-1234';
+        $uploadChunked($tokenThree, 'R01 DJA 16 OKT.xlsx', $bytesThree);
+
+        Livewire::actingAs($this->admin)
+            ->test(DjaIndex::class)
+            ->set('activeTab', 'sync')
+            ->set('djaChunkItems', [
+                ['token' => $tokenThree, 'filename' => 'R01 DJA 16 OKT.xlsx'],
+                ['token' => 'missing-token-9999-1234', 'filename' => 'MISSING.xlsx'],
+            ])
+            ->call('import')
+            ->assertDispatched('notify')
+            ->assertSet('djaChunkItems', [])
+            ->assertSet('activeTab', 'sync');
+
+        $this->assertNotNull(DailyJobAssignment::where('task_id', 'WO-BATCH-004')->first());
+        $this->assertNull(ChunkUploadResolver::resolveForUser($tokenThree, (int) $this->admin->id));
+    }
 }

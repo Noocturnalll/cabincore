@@ -13,6 +13,7 @@ use App\Models\NsrdiLog;
 use App\Models\SyncSetting;
 use App\Models\WoLog;
 use App\Notifications\SystemNotification;
+use App\Services\Auth\RbacTierService;
 use App\Services\Dja\ClassificationMemory;
 use App\Services\Dja\DjaDailyReportMatcher;
 use App\Services\Dja\DjaIngestor;
@@ -70,6 +71,9 @@ class Index extends Component
     public string $djaChunkToken = '';
 
     public string $djaChunkFilename = '';
+
+    /** @var array<int, array{token: string, filename?: string}> */
+    public array $djaChunkItems = [];
 
     public $search = '';
 
@@ -158,6 +162,58 @@ class Index extends Component
 
     public function import(DjaWorkbookImporter $importer): void
     {
+        RbacTierService::authorizeWrite();
+
+        if ($this->djaChunkItems !== []) {
+            $totalFiles = count($this->djaChunkItems);
+            $successFiles = 0;
+            $failedFiles = 0;
+            $totalSheets = 0;
+            $totalStored = 0;
+            $totalCreated = 0;
+            $totalUpdated = 0;
+            $totalMatched = 0;
+            $totalReview = 0;
+            $totalRejected = 0;
+            $totalRonStations = 0;
+
+            foreach ($this->djaChunkItems as $item) {
+                $token = (string) ($item['token'] ?? '');
+                $filename = (string) ($item['filename'] ?? '');
+                $res = $this->importSingleChunk($token, $filename, $importer);
+
+                if (! empty($res['ok'])) {
+                    $successFiles++;
+                    $totalSheets += (int) ($res['sheets'] ?? 0);
+                    $totalStored += (int) ($res['stored'] ?? 0);
+                    $totalCreated += (int) ($res['created'] ?? 0);
+                    $totalUpdated += (int) ($res['updated'] ?? 0);
+                    $totalMatched += (int) ($res['matched_total'] ?? 0);
+                    $totalReview += (int) ($res['review'] ?? 0);
+                    $totalRejected += (int) ($res['rejected'] ?? 0);
+                    $totalRonStations += (int) ($res['ron_stations'] ?? 0);
+                } else {
+                    $failedFiles++;
+                }
+            }
+
+            $this->finishBatchImport(
+                $totalFiles,
+                $successFiles,
+                $failedFiles,
+                $totalSheets,
+                $totalStored,
+                $totalCreated,
+                $totalUpdated,
+                $totalMatched,
+                $totalReview,
+                $totalRejected,
+                $totalRonStations,
+            );
+
+            return;
+        }
+
         $resolved = null;
 
         try {
@@ -211,7 +267,7 @@ class Index extends Component
             }
 
             $this->notifyUser('success', $message.'.');
-            $this->reset(['file', 'djaChunkToken', 'djaChunkFilename']);
+            $this->reset(['file', 'djaChunkToken', 'djaChunkFilename', 'djaChunkItems']);
             $this->activeTab = 'data';
             $this->resetPage();
         } catch (\Illuminate\Validation\ValidationException $e) {
@@ -224,6 +280,193 @@ class Index extends Component
                 @unlink($resolved['path']);
             }
         }
+    }
+
+    /**
+     * Import a single assembled chunk upload for batch multi-file DJA processing.
+     *
+     * @return array{
+     *     ok: bool,
+     *     filename: string,
+     *     message: string,
+     *     sheets: int,
+     *     stored: int,
+     *     created: int,
+     *     updated: int,
+     *     unchanged: int,
+     *     matched_total: int,
+     *     remaining_unplanned: int,
+     *     review: int,
+     *     rejected: int,
+     *     ron_stations: int
+     * }
+     */
+    public function importSingleChunk(string $token, string $filename, DjaWorkbookImporter $importer): array
+    {
+        RbacTierService::authorizeWrite();
+        @ini_set('memory_limit', '1024M');
+        @set_time_limit(300);
+
+        $chunkResolved = ChunkUploadResolver::resolveForUser($token, (int) auth()->id());
+        if ($chunkResolved === null) {
+            return $this->emptyChunkResult(false, $filename, 'File unggahan sementara tidak ditemukan atau sudah kedaluwarsa. Silakan pilih ulang workbook Excel DJA.');
+        }
+
+        $originalName = trim($filename) !== '' ? $filename : basename($chunkResolved['path']);
+
+        try {
+            return $this->importResolvedWorkbook($chunkResolved['path'], $originalName, $chunkResolved['extension'], $importer);
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('DJA Excel import failed: '.$e->getMessage(), ['file' => $originalName]);
+
+            return $this->emptyChunkResult(false, $originalName, 'Gagal mengimport data Excel DJA: '.$e->getMessage());
+        } finally {
+            if (! empty($chunkResolved['cleanup']) && is_string($chunkResolved['path'] ?? null)) {
+                @unlink($chunkResolved['path']);
+            }
+        }
+    }
+
+    public function finishBatchImport(
+        int $totalFiles,
+        int $successFiles,
+        int $failedFiles,
+        int $totalSheets,
+        int $totalStored,
+        int $totalCreated,
+        int $totalUpdated,
+        int $totalMatched,
+        int $totalReview,
+        int $totalRejected,
+        int $totalRonStations,
+    ): void {
+        RbacTierService::authorizeWrite();
+
+        if ($successFiles <= 0) {
+            $this->notifyUser('error', "Import DJA gagal untuk {$failedFiles} file. Periksa detail error pada daftar file.");
+            $this->reset(['file', 'djaChunkToken', 'djaChunkFilename', 'djaChunkItems']);
+
+            return;
+        }
+
+        $prefix = $totalFiles > 1
+            ? "Import batch selesai ({$successFiles}/{$totalFiles} file berhasil) dari {$totalSheets} sheet"
+            : "Import all sheets selesai dari {$totalSheets} sheet";
+
+        $message = "{$prefix}: {$totalStored} task masuk DJA, baru {$totalCreated}, diperbarui {$totalUpdated}";
+        if ($totalMatched > 0) {
+            $message .= ", {$totalMatched} dokumen Daily Report cocok menjadi Planned";
+        }
+        if ($totalReview + $totalRejected > 0) {
+            $message .= ", {$totalReview} perlu review, {$totalRejected} ditolak aturan";
+        }
+        if ($totalRonStations > 0) {
+            $message .= ", data RON {$totalRonStations} station diperbarui";
+        }
+        if ($failedFiles > 0) {
+            $message .= ", {$failedFiles} file gagal";
+        }
+
+        $this->notifyUser('success', $message.'.');
+        $this->reset(['file', 'djaChunkToken', 'djaChunkFilename', 'djaChunkItems']);
+        $this->resetPage();
+        if ($failedFiles === 0) {
+            $this->activeTab = 'data';
+        }
+    }
+
+    /**
+     * @return array{
+     *     ok: bool,
+     *     filename: string,
+     *     message: string,
+     *     sheets: int,
+     *     stored: int,
+     *     created: int,
+     *     updated: int,
+     *     unchanged: int,
+     *     matched_total: int,
+     *     remaining_unplanned: int,
+     *     review: int,
+     *     rejected: int,
+     *     ron_stations: int
+     * }
+     */
+    private function importResolvedWorkbook(string $filePath, string $originalName, string $ext, DjaWorkbookImporter $importer): array
+    {
+        $s = $importer->import($filePath, $originalName, $ext);
+        $stored = $s['created'] + $s['updated'] + $s['unchanged'];
+        $sheetCount = count($s['sheets_imported']);
+
+        if ($stored === 0 && $s['review'] === 0 && $s['ron_stations'] === 0) {
+            return [
+                'ok' => false,
+                'filename' => $originalName,
+                'message' => 'Tidak ada data DJA yang terbaca dari sheet Excel. Pastikan sheet memiliki kolom AC REG serta WO, DMI NO, NSRDI, atau TASK ID.',
+                'sheets' => $sheetCount,
+                'stored' => 0,
+                'created' => 0,
+                'updated' => 0,
+                'unchanged' => 0,
+                'matched_total' => 0,
+                'remaining_unplanned' => (int) ($s['remaining_unplanned'] ?? 0),
+                'review' => 0,
+                'rejected' => (int) ($s['rejected'] ?? 0),
+                'ron_stations' => 0,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'filename' => $originalName,
+            'message' => "{$sheetCount} sheet, {$stored} task ({$s['created']} baru, {$s['updated']} diperbarui)",
+            'sheets' => $sheetCount,
+            'stored' => $stored,
+            'created' => (int) $s['created'],
+            'updated' => (int) $s['updated'],
+            'unchanged' => (int) $s['unchanged'],
+            'matched_total' => (int) $s['matched_total'],
+            'remaining_unplanned' => (int) $s['remaining_unplanned'],
+            'review' => (int) $s['review'],
+            'rejected' => (int) $s['rejected'],
+            'ron_stations' => (int) $s['ron_stations'],
+        ];
+    }
+
+    /**
+     * @return array{
+     *     ok: bool,
+     *     filename: string,
+     *     message: string,
+     *     sheets: int,
+     *     stored: int,
+     *     created: int,
+     *     updated: int,
+     *     unchanged: int,
+     *     matched_total: int,
+     *     remaining_unplanned: int,
+     *     review: int,
+     *     rejected: int,
+     *     ron_stations: int
+     * }
+     */
+    private function emptyChunkResult(bool $ok, string $filename, string $message): array
+    {
+        return [
+            'ok' => $ok,
+            'filename' => $filename,
+            'message' => $message,
+            'sheets' => 0,
+            'stored' => 0,
+            'created' => 0,
+            'updated' => 0,
+            'unchanged' => 0,
+            'matched_total' => 0,
+            'remaining_unplanned' => 0,
+            'review' => 0,
+            'rejected' => 0,
+            'ron_stations' => 0,
+        ];
     }
 
     public function matchDailyReport(DjaDailyReportMatcher $matcher): void

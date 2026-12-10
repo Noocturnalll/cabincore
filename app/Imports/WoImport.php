@@ -15,12 +15,22 @@ class WoImport implements ToModel, WithHeadingRow
 
         $rawCategory = $row['wo_category'] ?? $row['wo_cat'] ?? $row['category'] ?? null;
 
+        $rawType = $row['type'] ?? $row['ac_type'] ?? $row['a_c_type'] ?? null;
+
         return new WoLog([
             'dja_id' => $djaId,
             'aircraft_registration' => $row['aircraft_registration'] ?? $row['ac_reg'] ?? null,
-            'wo_number' => $row['wo_number'] ?? null,
+            'wo_number' => $row['wo_number'] ?? $row['wo'] ?? null,
             'wo_category' => $rawCategory !== null && trim((string) $rawCategory) !== '' ? strtoupper(trim((string) $rawCategory)) : null,
-            'description' => $row['description'] ?? null,
+            'description' => $row['description'] ?? $row['wo_description'] ?? null,
+            'task_card' => $row['task_card'] ?? $row['taskcard'] ?? null,
+            'task_card_description' => $row['task_card_description'] ?? $row['taskcard_description'] ?? null,
+            'ata' => $row['ata'] ?? null,
+            'operator' => $row['operator'] ?? $row['aoc'] ?? null,
+            'type' => $rawType !== null && trim((string) $rawType) !== '' ? strtoupper(trim((string) $rawType)) : null,
+            'man_hour' => $row['man_hour'] ?? $row['man_hours'] ?? null,
+            'materials' => $row['materials'] ?? $row['material'] ?? null,
+            'tools' => $row['tools'] ?? $row['tool'] ?? null,
             'status' => $djaId ? ($row['status'] ?? 'Open') : 'Closed',
             'reason_open' => $djaId ? ($row['reason_open'] ?? null) : null,
             'code_open' => $djaId ? ($row['code_open'] ?? null) : null,

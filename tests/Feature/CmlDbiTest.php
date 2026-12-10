@@ -9,6 +9,7 @@ use App\Livewire\Modules\DailyBeautification\Index;
 use App\Livewire\Modules\DailyReport\Index as DailyReportPage;
 use App\Models\AircraftCleaning;
 use App\Models\CmlLog;
+use App\Models\WoLog;
 use App\Models\User;
 use App\Services\Kpi\ModuleTiles;
 use App\Services\Kpi\OperationalPivot;
@@ -150,5 +151,93 @@ class CmlDbiTest extends TestCase
         // while the Cabin Maintenance DBI page still has it
         $dbi = Livewire::actingAs($this->manager())->test(Index::class);
         $this->assertSame(1, $dbi->viewData('cleanings')->total());
+    }
+
+    public function test_dbi_module_pulls_from_cml_and_daily_report_wo_and_exports_excel(): void
+    {
+        CmlLog::create([
+            'aircraft_registration' => 'PK-CML',
+            'date' => '2026-10-11',
+            'no_doc' => 'C037029',
+            'description' => 'BEAUTIFICATION INSPECTION DAILY HAS BEEN PERFORMED',
+            'station' => 'CGK',
+            'task_type' => 'DBI',
+            'status' => 'Closed',
+            'mp1' => 'Budi',
+            'start_perform' => '08:00',
+            'finish_perform' => '09:00',
+        ]);
+
+        DB::table('cml_logs')->insert([
+            'aircraft_registration' => 'PK-BLK',
+            'date' => '2026-10-12',
+            'no_doc' => 'C037030',
+            'kind' => CmlKind::CML,
+            'description' => 'BEAUTIFICATION INSPECTION BULK',
+            'station' => 'HLP',
+            'status' => 'Open',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        WoLog::create([
+            'aircraft_registration' => 'PK-WOO',
+            'date' => '2026-10-13',
+            'wo_number' => 'WO-DBI-901',
+            'description' => 'PERFORMED DBI CABIN INSPECTION',
+            'act_station' => 'SUB',
+            'man_power' => '2',
+            'man_hour' => '1.5',
+        ]);
+
+        AircraftCleaning::create([
+            'aircraft_registration' => 'PK-MNL',
+            'date' => '2026-10-14',
+            'shift' => 'Pagi',
+            'type' => 'DBI',
+            'status' => 'Closed',
+            'station' => 'CGK',
+        ]);
+
+        $component = Livewire::actingAs($this->manager())->test(Index::class);
+
+        $component->call('syncFromSources')
+            ->assertDispatched('notify');
+
+        $counts = $component->viewData('sourceCounts');
+        $this->assertSame(['all' => 4, 'cml' => 2, 'wo' => 1, 'manual' => 1], $counts);
+
+        $component->assertSee('C037029')
+            ->assertSee('C037030')
+            ->assertSee('WO-DBI-901')
+            ->assertSee('PK-MNL');
+
+        $component->call('setSourceTab', 'cml');
+        $this->assertSame(2, $component->viewData('cleanings')->total());
+
+        $component->call('setSourceTab', 'wo')
+            ->assertSee('WO-DBI-901')
+            ->assertDontSee('C037029');
+        $this->assertSame(1, $component->viewData('cleanings')->total());
+
+        $component->call('setSourceTab', 'manual')
+            ->assertSee('PK-MNL');
+        $this->assertSame(1, $component->viewData('cleanings')->total());
+
+        $component->call('setSourceTab', 'all')
+            ->set('stationFilter', 'SUB');
+        $this->assertSame(1, $component->viewData('cleanings')->total());
+
+        $component->set('stationFilter', '')
+            ->set('statusFilter', 'Open');
+        $this->assertSame(1, $component->viewData('cleanings')->total());
+
+        $component->set('statusFilter', '')
+            ->set('search', 'WO-DBI-901');
+        $this->assertSame(1, $component->viewData('cleanings')->total());
+
+        $component->call('resetDbiFilters')
+            ->call('exportExcel')
+            ->assertFileDownloaded();
     }
 }

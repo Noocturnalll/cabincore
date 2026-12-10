@@ -625,6 +625,8 @@ class AiecMaterialStockTest extends TestCase
 
         $service = app(AiecStockService::class);
         $service->ensureStationInitialized('CGK', $pic->id);
+        $service->ensureStationInitialized('HLP', $pic->id);
+        $service->ensureStationInitialized('CBN', $pic->id);
         $service->ensureStationInitialized('UPG', $pic->id);
         $service->ensureStationInitialized('SUB', $pic->id);
 
@@ -657,6 +659,13 @@ class AiecMaterialStockTest extends TestCase
         $matrixData = $component->viewData('matrixData');
         $this->assertNotNull($matrixData);
         $this->assertSame('stock', $matrixData['metric']);
+
+        // Korhub hierarchy groups CGK, HLP, CBN together under KORHUB 1 above the STA row
+        $korhub1Group = collect($matrixData['korhub_groups'] ?? [])->firstWhere('korhub', RoleHelper::KORHUB_1);
+        $this->assertNotNull($korhub1Group);
+        $this->assertSame(3, $korhub1Group['colspan']);
+        $this->assertEqualsCanonicalizing(['CGK', 'HLP', 'CBN'], $korhub1Group['stations']);
+        $component->assertSeeHtml('aiec-matrix-korhub-row')->assertSeeHtml('colspan="3"')->assertSee(RoleHelper::KORHUB_1);
 
         $majunRow = collect($matrixData['rows'])->firstWhere('material_id', $majun->id);
         $this->assertNotNull($majunRow);
@@ -813,5 +822,87 @@ class AiecMaterialStockTest extends TestCase
             ->assertSet('activeTab', 'stock')
             ->call('openMatrixCellModal', 'UPG', $majun->id)
             ->assertStatus(403);
+    }
+
+    public function test_usage_input_syncs_with_closing_stock_and_deleting_daily_log_reverts_station_stock(): void
+    {
+        $pic = $this->user(RoleHelper::PIC_AIEC, ['station' => 'MDC']);
+        $service = app(AiecStockService::class);
+        $service->ensureStationInitialized('MDC', $pic->id);
+
+        $majun = AiecMaterial::where('name', 'MAJUN')->firstOrFail();
+        $majunStock = AiecStationStock::where('station', 'MDC')->where('aiec_material_id', $majun->id)->firstOrFail();
+        $majunStock->update(['qty' => 50.0]);
+
+        $day1 = '2026-12-08';
+        $day2 = '2026-12-09';
+
+        // Day 1: User enters "Kepake (Usage)" = 12 => Sisa Stok (Closing) auto-computes to 38
+        $component = Livewire::actingAs($pic)
+            ->test(MaterialStock::class, ['station' => 'MDC'])
+            ->set('logDate', $day1)
+            ->assertSet("stockEdits.{$majunStock->id}.qty", '50')
+            ->assertSet("stockEdits.{$majunStock->id}.usage_qty", '0')
+            ->set("stockEdits.{$majunStock->id}.usage_qty", '12')
+            ->assertSet("stockEdits.{$majunStock->id}.qty", '38')
+            ->call('saveDailyUpdate');
+
+        $logDay1 = AiecDailyStockLog::where('station', 'MDC')
+            ->where('aiec_material_id', $majun->id)
+            ->whereDate('log_date', $day1)
+            ->firstOrFail();
+
+        $this->assertEquals(50.0, (float) $logDay1->opening_qty);
+        $this->assertEquals(38.0, (float) $logDay1->closing_qty);
+        $this->assertEquals(12.0, (float) $logDay1->usage_qty);
+        $this->assertEquals(38.0, (float) $majunStock->fresh()->qty);
+
+        // Quick-Edit modal also syncs rowEditUsageQty <-> rowEditQty
+        $component
+            ->call('openRowModal', $majunStock->id)
+            ->assertSet('rowEditQty', '38')
+            ->assertSet('rowEditUsageQty', '12')
+            ->set('rowEditUsageQty', '15')
+            ->assertSet('rowEditQty', '35')
+            ->call('saveRowEdit');
+
+        $logDay1->refresh();
+        $this->assertEquals(35.0, (float) $logDay1->closing_qty);
+        $this->assertEquals(15.0, (float) $logDay1->usage_qty);
+        $this->assertEquals(35.0, (float) $majunStock->fresh()->qty);
+
+        // Day 2: User enters Sisa Stok (Closing) = 25 => Kepake auto-computes to 10 (35 - 25)
+        $component
+            ->set('logDate', $day2)
+            ->assertSet("stockEdits.{$majunStock->id}.qty", '35')
+            ->set("stockEdits.{$majunStock->id}.qty", '25')
+            ->assertSet("stockEdits.{$majunStock->id}.usage_qty", '10')
+            ->call('saveDailyUpdate');
+
+        $logDay2 = AiecDailyStockLog::where('station', 'MDC')
+            ->where('aiec_material_id', $majun->id)
+            ->whereDate('log_date', $day2)
+            ->firstOrFail();
+
+        $this->assertEquals(35.0, (float) $logDay2->opening_qty);
+        $this->assertEquals(25.0, (float) $logDay2->closing_qty);
+        $this->assertEquals(10.0, (float) $logDay2->usage_qty);
+        $this->assertEquals(25.0, (float) $majunStock->fresh()->qty);
+
+        // Deleting Day 1 (intermediate log) recalculates Day 2's opening to 50 and usage to 25 (50 - 25), keeping Day 2 closing = 25
+        $component->call('deleteDailyLog', $logDay1->id);
+        $this->assertDatabaseMissing('aiec_daily_stock_logs', ['id' => $logDay1->id]);
+
+        $logDay2->refresh();
+        $this->assertEquals(50.0, (float) $logDay2->opening_qty);
+        $this->assertEquals(25.0, (float) $logDay2->closing_qty);
+        $this->assertEquals(25.0, (float) $logDay2->usage_qty);
+        $this->assertEquals(25.0, (float) $majunStock->fresh()->qty);
+
+        // Deleting the last remaining log (Day 2) reverts station stock back to 50.0
+        $component->call('deleteDailyLog', $logDay2->id);
+        $this->assertDatabaseMissing('aiec_daily_stock_logs', ['id' => $logDay2->id]);
+        $this->assertEquals(50.0, (float) $majunStock->fresh()->qty);
+        $component->assertSet("stockEdits.{$majunStock->id}.qty", '50');
     }
 }

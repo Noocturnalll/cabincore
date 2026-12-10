@@ -520,6 +520,7 @@ class Index extends Component
             ->when($this->statusFilter !== '', fn ($q) => $q->where(fn ($w) => $w->where('cbm_status', $this->statusFilter)->orWhere('aiec_status', $this->statusFilter)))
             ->orderByDesc('work_date')
             ->orderBy('station')
+            ->orderByRaw('CASE WHEN sta_time IS NULL THEN 1 ELSE 0 END')
             ->orderBy('sta_time')
             ->orderBy('aircraft_registration')
             ->orderBy('id')

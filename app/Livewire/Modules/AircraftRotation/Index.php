@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\AircraftRotation;
 
+use App\Models\LgtRecord;
 use App\Models\Rotation;
 use App\Services\Auth\RbacTierService;
 use App\Services\Rotation\RotationFlightSearchService;
@@ -139,6 +140,9 @@ class Index extends Component
         $batikLgtCandidates = [];
         $batikLgtDate = now()->toDateString();
         $batikLgtStatuses = [];
+        $lgtExistingCount = 0;
+        $lgtMatchedCount = 0;
+        $lgtStaleDraftCount = 0;
         $selectedScope = '';
         $selectedScopeLabel = '';
 
@@ -151,6 +155,11 @@ class Index extends Component
             $batikLgtDate = $lgtSyncService->resolveOperationDate($selectedRotation);
             $batikLgtCandidates = $lgtSyncService->extractBatikAirLgtCandidates($selectedRotation);
             $batikLgtStatuses = $lgtSyncService->evaluateCandidateStatuses($batikLgtCandidates, $batikLgtDate);
+
+            $alignment = $lgtSyncService->summarizeLgtAlignment($batikLgtCandidates, $batikLgtDate);
+            $lgtExistingCount = $alignment['existing_count'];
+            $lgtMatchedCount = $alignment['matched_count'];
+            $lgtStaleDraftCount = $alignment['stale_draft_count'];
         }
 
         return view('livewire.modules.aircraft-rotation.index', [
@@ -161,6 +170,9 @@ class Index extends Component
             'batikLgtCandidates' => $batikLgtCandidates,
             'batikLgtDate' => $batikLgtDate,
             'batikLgtStatuses' => $batikLgtStatuses,
+            'lgtExistingCount' => $lgtExistingCount,
+            'lgtMatchedCount' => $lgtMatchedCount,
+            'lgtStaleDraftCount' => $lgtStaleDraftCount,
             'selectedScope' => $selectedScope,
             'selectedScopeLabel' => $selectedScopeLabel,
         ])->layout('components.layouts.app', ['title' => 'Aircraft Rotation']);

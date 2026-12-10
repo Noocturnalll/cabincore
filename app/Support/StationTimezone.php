@@ -219,6 +219,11 @@ class StationTimezone
         ];
     }
 
+    public static function isInternational(string $iata): bool
+    {
+        return isset(self::INTL_MAP[strtoupper(trim($iata))]);
+    }
+
     public static function formatDuration(int $minutes): string
     {
         if ($minutes < 0) {

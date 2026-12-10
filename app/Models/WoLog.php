@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\NormalizesStations;
+use App\Services\TaskCard\TaskCardSyncService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -55,6 +56,12 @@ class WoLog extends Model
                 $log->hold_remarks = null;
                 $log->code_open = null;
                 $log->reason_open = null;
+            }
+        });
+
+        static::saved(function (self $log): void {
+            if (trim((string) $log->task_card) !== '') {
+                app(TaskCardSyncService::class)->captureFromWoLog($log);
             }
         });
     }

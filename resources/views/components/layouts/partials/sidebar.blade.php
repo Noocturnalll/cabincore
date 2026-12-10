@@ -154,9 +154,10 @@
 
         // 9. Documents & Profile
         $canDocumentsCenter = (bool) $u?->can('documents.view');
+        $canTaskCards = (bool) ($u && ($u->can('documents.view') || $u->can('menu.production')));
         $canDocumentsMaster = (bool) $u?->hasRole($RH::SUPER_ADMIN);
         $canProfile = (bool) $u?->can('profile.view');
-        $canDocsProfileGroup = $canDocumentsCenter || $canDocumentsMaster || $canProfile;
+        $canDocsProfileGroup = $canDocumentsCenter || $canTaskCards || $canDocumentsMaster || $canProfile;
 
         $canOpsSection = $canProductionGroup || $canInspectionGroup || $canDevelopmentGroup || $canSupportingGroup || $canAnalyticsGroup;
         $canAdminSection = $canMasterGroup || $canSecurityGroup || $canDocsProfileGroup;
@@ -873,6 +874,12 @@
                     <a href="{{ route('documents.index') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('documents.index') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M4.5 4.5a3 3 0 00-3 3v9a3 3 0 003 3h8.25a3 3 0 003-3v-9a3 3 0 00-3-3H4.5zm0 1.5h8.25a1.5 1.5 0 011.5 1.5v9a1.5 1.5 0 01-1.5 1.5H4.5A1.5 1.5 0 013 16.5v-9A1.5 1.5 0 014.5 6z" clip-rule="evenodd" /><path d="M19.5 5.25v13.5a1.5 1.5 0 01-1.5 1.5h-3v-16.5h3a1.5 1.5 0 011.5 1.5zM12 9.75a.75.75 0 00-1.5 0v3a.75.75 0 001.5 0v-3z" /></svg>
                         CMPM &amp; SOP Documents
+                    </a>
+                    @endif
+                    @if($canTaskCards)
+                    <a href="{{ route('documents.task-cards') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('documents.task-cards') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M5.625 1.5c-1.036 0-1.875.84-1.875 1.875v17.25c0 1.035.84 1.875 1.875 1.875h12.75c1.035 0 1.875-.84 1.875-1.875V12.75A3.75 3.75 0 0016.5 9h-1.875a1.875 1.875 0 01-1.875-1.875V5.25A3.75 3.75 0 009 1.5H5.625zM7.5 15a.75.75 0 01.75-.75h7.5a.75.75 0 010 1.5h-7.5A.75.75 0 017.5 15zm0-3.75a.75.75 0 01.75-.75h3.75a.75.75 0 010 1.5H8.25a.75.75 0 01-.75-.75z" clip-rule="evenodd" /></svg>
+                        Task Card Library
                     </a>
                     @endif
                     @if($canDocumentsMaster)

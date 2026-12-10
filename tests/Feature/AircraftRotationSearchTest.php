@@ -542,7 +542,12 @@ class AircraftRotationSearchTest extends TestCase
         $component->assertSee('Radar Posisi Pesawat')
             ->assertSee('1j 40m')
             ->assertSee('WIB')
-            ->assertSee('WITA');
+            ->assertSee('WITA')
+            ->assertSeeHtml('rot-tl-scroll-btn')
+            ->assertSeeHtml('rot-tl-strip')
+            ->assertSee('UPG (WITA)')
+            ->assertSeeHtml('min-width:0;width:100%;max-width:100%')
+            ->assertSeeHtml('is-matched');
 
         // 2. CGK turnaround 12:00 -> 13:40 = 1j 40m on PK-BGF
         $bgfLegs = $component->set('flightSearch', 'BGF')->viewData('searchResult')['legs'];

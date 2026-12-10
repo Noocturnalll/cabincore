@@ -2,10 +2,12 @@
 
 namespace App\Services\Aiec;
 
+use App\Helpers\RoleHelper;
 use App\Models\AiecDailyStockLog;
 use App\Models\AiecMaterial;
 use App\Models\AiecMaterialUsage;
 use App\Models\AiecStationStock;
+use App\Models\CbmStation;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -240,10 +242,11 @@ class AiecStockService
     }
 
     /**
-     * Record end-of-day / end-of-shift closing stock and automatically compute 1-day usage:
-     * usage = max(0, opening + stock_in - closing).
+     * Record end-of-day / end-of-shift closing stock (and/or daily usage) and reconcile 1-day usage:
+     * - If `qty` (closing) is provided: usage = max(0, opening + stock_in - closing).
+     * - If only `usage_qty` is provided: closing = max(0, opening + stock_in - usage_qty).
      *
-     * @param  array<int|string, array{qty?: mixed, note?: mixed}>  $rows
+     * @param  array<int|string, array{qty?: mixed, usage_qty?: mixed, note?: mixed}>  $rows
      */
     public function recordDailyClosing(string $station, string $logDate, array $rows, ?int $userId = null): int
     {
@@ -270,10 +273,6 @@ class AiecStockService
                     continue;
                 }
 
-                $closingQty = array_key_exists('qty', $payload)
-                    ? AiecMaterial::parseDecimal($payload['qty'])
-                    : (float) $stock->qty;
-
                 $newNote = array_key_exists('note', $payload)
                     ? (trim((string) ($payload['note'] ?? '')) ?: null)
                     : $stock->note;
@@ -290,6 +289,15 @@ class AiecStockService
                     : $this->resolveOpeningQty($stationCode, (int) $stock->aiec_material_id, $dateStr, (float) $stock->qty);
                 $stockInQty = $log ? (float) $log->stock_in_qty : 0.0;
                 $available = round($openingQty + $stockInQty, 2);
+
+                if (array_key_exists('qty', $payload) && $payload['qty'] !== null && trim((string) $payload['qty']) !== '') {
+                    $closingQty = AiecMaterial::parseDecimal($payload['qty']);
+                } elseif (array_key_exists('usage_qty', $payload) && $payload['usage_qty'] !== null && trim((string) $payload['usage_qty']) !== '') {
+                    $usedInput = max(0.0, AiecMaterial::parseDecimal($payload['usage_qty']));
+                    $closingQty = max(0.0, round($available - $usedInput, 2));
+                } else {
+                    $closingQty = (float) $stock->qty;
+                }
 
                 $currentReference = $log && $log->closing_qty !== null
                     ? (float) $log->closing_qty
@@ -344,14 +352,113 @@ class AiecStockService
         });
     }
 
-    public function deleteDailyLog(int $logId, string $station): void
+    public function deleteDailyLog(int $logId, string $station, ?int $userId = null): void
     {
         $stationCode = strtoupper(trim($station));
-        $log = AiecDailyStockLog::query()
-            ->where('station', $stationCode)
-            ->findOrFail($logId);
 
-        $log->delete();
+        DB::transaction(function () use ($logId, $stationCode, $userId): void {
+            $log = AiecDailyStockLog::query()
+                ->where('station', $stationCode)
+                ->lockForUpdate()
+                ->findOrFail($logId);
+
+            $materialId = (int) $log->aiec_material_id;
+            $deletedDate = $log->log_date?->toDateString() ?? now()->toDateString();
+            $deletedOpening = (float) $log->opening_qty;
+
+            $log->delete();
+
+            // Determine baseline stock before the deleted log
+            $prevLog = AiecDailyStockLog::query()
+                ->where('station', $stationCode)
+                ->where('aiec_material_id', $materialId)
+                ->whereDate('log_date', '<', $deletedDate)
+                ->orderByDesc('log_date')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+
+            $runningQty = $prevLog
+                ? ($prevLog->closing_qty !== null
+                    ? (float) $prevLog->closing_qty
+                    : round((float) $prevLog->opening_qty + (float) $prevLog->stock_in_qty, 2))
+                : $deletedOpening;
+
+            // Recalculate any newer logs chronologically so opening_qty & usage_qty stay consistent
+            $newerLogs = AiecDailyStockLog::query()
+                ->where('station', $stationCode)
+                ->where('aiec_material_id', $materialId)
+                ->whereDate('log_date', '>', $deletedDate)
+                ->orderBy('log_date')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($newerLogs as $nextLog) {
+                $nextLog->opening_qty = max(0.0, round($runningQty, 2));
+                $available = round((float) $nextLog->opening_qty + (float) $nextLog->stock_in_qty, 2);
+
+                if ($nextLog->closing_qty !== null) {
+                    $closing = (float) $nextLog->closing_qty;
+                    $nextLog->usage_qty = $closing <= $available ? round($available - $closing, 2) : 0.0;
+                    $runningQty = $closing;
+                } else {
+                    $nextLog->usage_qty = 0.0;
+                    $runningQty = $available;
+                }
+
+                $nextLog->save();
+            }
+
+            $stock = AiecStationStock::withTrashed()
+                ->where('station', $stationCode)
+                ->where('aiec_material_id', $materialId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($stock) {
+                $stock->qty = max(0.0, round($runningQty, 2));
+                if ($userId !== null) {
+                    $stock->updated_by = $userId;
+                }
+                $stock->save();
+            }
+        });
+    }
+
+    /**
+     * Resolve baseline opening qty per material for a given station and date without N+1 queries.
+     *
+     * @param  \Illuminate\Support\Collection<int, AiecStationStock>  $stocks
+     * @return array<int, float> aiec_material_id => opening_qty
+     */
+    public function resolveOpeningMap(string $station, string $logDate, \Illuminate\Support\Collection $stocks): array
+    {
+        $stationCode = strtoupper(trim($station));
+        $dateStr = Carbon::parse($logDate)->toDateString();
+
+        $priorLogs = AiecDailyStockLog::query()
+            ->where('station', $stationCode)
+            ->whereDate('log_date', '<', $dateStr)
+            ->orderByDesc('log_date')
+            ->orderByDesc('id')
+            ->get()
+            ->unique('aiec_material_id')
+            ->keyBy('aiec_material_id');
+
+        $map = [];
+        foreach ($stocks as $stock) {
+            $prev = $priorLogs->get($stock->aiec_material_id);
+            if ($prev) {
+                $map[(int) $stock->aiec_material_id] = $prev->closing_qty !== null
+                    ? (float) $prev->closing_qty
+                    : round((float) $prev->opening_qty + (float) $prev->stock_in_qty, 2);
+            } else {
+                $map[(int) $stock->aiec_material_id] = (float) $stock->qty;
+            }
+        }
+
+        return $map;
     }
 
     private function resolveOpeningQty(string $stationCode, int $materialId, string $dateStr, float $fallbackStockQty): float
@@ -1061,6 +1168,8 @@ class AiecStockService
      * @return array{
      *     metric: string,
      *     stations: array<int, string>,
+     *     korhub_groups: array<int, array{korhub: string, stations: array<int, string>, colspan: int}>,
+     *     station_korhubs: array<string, string>,
      *     all_stations_count: int,
      *     rows: array<int, array<string, mixed>>,
      *     grouped_rows: array<string, array<int, array<string, mixed>>>,
@@ -1076,7 +1185,8 @@ class AiecStockService
         string $criteriaFilter = '',
         string $search = '',
         bool $onlyFilledStations = false,
-        bool $onlyNonZeroItems = false
+        bool $onlyNonZeroItems = false,
+        bool $groupByKorhub = false
     ): array {
         $resolvedMetric = in_array($metric, ['stock', 'usage', 'stock_in'], true) ? $metric : 'stock';
         $targetStations = array_values(array_unique(array_filter(array_map(
@@ -1084,9 +1194,16 @@ class AiecStockService
             $stations
         ))));
 
+        $korhubMeta = $this->resolveStationKorhubMeta($targetStations, $groupByKorhub);
+        if ($groupByKorhub) {
+            $targetStations = $korhubMeta['ordered_stations'];
+        }
+
         $emptyResult = [
             'metric' => $resolvedMetric,
             'stations' => [],
+            'korhub_groups' => [],
+            'station_korhubs' => $korhubMeta['station_korhubs'],
             'all_stations_count' => count($targetStations),
             'rows' => [],
             'grouped_rows' => [],
@@ -1144,6 +1261,7 @@ class AiecStockService
 
         if ($materials->isEmpty()) {
             $emptyResult['stations'] = $targetStations;
+            $emptyResult['korhub_groups'] = $this->buildKorhubHeaderGroups($targetStations, $korhubMeta['station_korhubs']);
             $emptyResult['all_stations_count'] = count($targetStations);
             $emptyResult['summary']['total_stations'] = count($targetStations);
 
@@ -1335,9 +1453,13 @@ class AiecStockService
             static fn (array $t): bool => $t['filled_items'] > 0
         ));
 
+        $korhubGroups = $this->buildKorhubHeaderGroups($displayStations, $korhubMeta['station_korhubs']);
+
         return [
             'metric' => $resolvedMetric,
             'stations' => $displayStations,
+            'korhub_groups' => $korhubGroups,
+            'station_korhubs' => $korhubMeta['station_korhubs'],
             'all_stations_count' => count($targetStations),
             'rows' => $rows,
             'grouped_rows' => $groupedRows,
@@ -1351,6 +1473,94 @@ class AiecStockService
                 'low_cells' => $lowCells,
             ],
         ];
+    }
+
+    /**
+     * Resolve station-to-Korhub mapping and optionally order stations so Korhub members sit together.
+     *
+     * @param  array<int, string>  $stations
+     * @return array{ordered_stations: array<int, string>, station_korhubs: array<string, string>}
+     */
+    private function resolveStationKorhubMeta(array $stations, bool $groupByKorhub): array
+    {
+        $map = CbmStation::korhubStationMap();
+        $korhubOrder = [];
+        $stationKorhubs = [];
+        $rank = 0;
+
+        foreach ($map as $korhub => $khStations) {
+            if ($korhub === RoleHelper::KORHUB_PAINTING) {
+                continue;
+            }
+            $korhubOrder[$korhub] = $rank++;
+            foreach ($khStations as $sta) {
+                $code = strtoupper(trim((string) $sta));
+                if ($code !== '' && ! isset($stationKorhubs[$code])) {
+                    $stationKorhubs[$code] = $korhub;
+                }
+            }
+        }
+
+        foreach ($stations as $sta) {
+            if (! isset($stationKorhubs[$sta])) {
+                $stationKorhubs[$sta] = 'LAINNYA';
+            }
+        }
+
+        if (! $groupByKorhub) {
+            return [
+                'ordered_stations' => $stations,
+                'station_korhubs' => $stationKorhubs,
+            ];
+        }
+
+        $origIndex = array_flip($stations);
+        $ordered = $stations;
+        usort($ordered, static function (string $a, string $b) use ($stationKorhubs, $korhubOrder, $origIndex): int {
+            $khA = $stationKorhubs[$a] ?? 'LAINNYA';
+            $khB = $stationKorhubs[$b] ?? 'LAINNYA';
+            $rankA = $korhubOrder[$khA] ?? 99;
+            $rankB = $korhubOrder[$khB] ?? 99;
+
+            if ($rankA !== $rankB) {
+                return $rankA <=> $rankB;
+            }
+
+            return ($origIndex[$a] ?? 0) <=> ($origIndex[$b] ?? 0);
+        });
+
+        return [
+            'ordered_stations' => array_values($ordered),
+            'station_korhubs' => $stationKorhubs,
+        ];
+    }
+
+    /**
+     * Group consecutive displayed stations sharing the same Korhub for multi-row matrix headers.
+     *
+     * @param  array<int, string>  $stations
+     * @param  array<string, string>  $stationKorhubs
+     * @return array<int, array{korhub: string, stations: array<int, string>, colspan: int}>
+     */
+    private function buildKorhubHeaderGroups(array $stations, array $stationKorhubs): array
+    {
+        $groups = [];
+        foreach ($stations as $sta) {
+            $kh = $stationKorhubs[$sta] ?? 'LAINNYA';
+            $lastIdx = count($groups) - 1;
+            if ($lastIdx >= 0 && $groups[$lastIdx]['korhub'] === $kh) {
+                $groups[$lastIdx]['stations'][] = $sta;
+                $groups[$lastIdx]['colspan']++;
+            } else {
+                $groups[] = [
+                    'korhub' => $kh,
+                    'stations' => [$sta],
+                    'colspan' => 1,
+                ];
+            }
+        }
+
+        return $groups;
     }
 
     private function criteriaWeight(string $criteria): int

@@ -47,7 +47,7 @@ class MaterialStock extends Component
 
     public string $updateMode = 'closing'; // 'stock_in' | 'closing'
 
-    /** @var array<int|string, array{qty: string, add_qty?: string, is_nil?: bool, note: string}> */
+    /** @var array<int|string, array{qty: string, usage_qty?: string, available_qty?: float, initial_qty?: string, initial_usage_qty?: string, add_qty?: string, is_nil?: bool, note: string}> */
     public array $stockEdits = [];
 
     public int $editVersion = 0;
@@ -74,6 +74,10 @@ class MaterialStock extends Component
     public string $rowEditUnit = 'EA';
 
     public string $rowEditQty = '0';
+
+    public string $rowEditUsageQty = '0';
+
+    public float $rowEditAvailable = 0.0;
 
     public bool $rowEditIsNil = false;
 
@@ -336,9 +340,11 @@ class MaterialStock extends Component
 
         if ($field === 'is_nil') {
             $isNil = (bool) $value;
+            $avail = (float) ($this->stockEdits[$rowId]['available_qty'] ?? 0.0);
             $this->stockEdits[$rowId]['is_nil'] = $isNil;
             if ($isNil) {
                 $this->stockEdits[$rowId]['qty'] = '0';
+                $this->stockEdits[$rowId]['usage_qty'] = $avail <= 0.0 ? '0' : AiecMaterial::formatQty($avail);
             } elseif (trim((string) ($this->stockEdits[$rowId]['qty'] ?? '')) === '0') {
                 $this->stockEdits[$rowId]['qty'] = '';
             }
@@ -346,8 +352,26 @@ class MaterialStock extends Component
             return;
         }
 
-        if ($field === 'qty' && AiecMaterial::parseDecimal($value) > 0.0) {
-            $this->stockEdits[$rowId]['is_nil'] = false;
+        if ($field === 'usage_qty') {
+            $avail = (float) ($this->stockEdits[$rowId]['available_qty'] ?? 0.0);
+            $used = max(0.0, AiecMaterial::parseDecimal($value));
+            $closing = max(0.0, round($avail - $used, 2));
+            $this->stockEdits[$rowId]['qty'] = $closing <= 0.0 ? '0' : AiecMaterial::formatQty($closing);
+            if ($closing > 0.0) {
+                $this->stockEdits[$rowId]['is_nil'] = false;
+            }
+
+            return;
+        }
+
+        if ($field === 'qty') {
+            $avail = (float) ($this->stockEdits[$rowId]['available_qty'] ?? 0.0);
+            $closing = max(0.0, AiecMaterial::parseDecimal($value));
+            $used = $closing <= $avail ? max(0.0, round($avail - $closing, 2)) : 0.0;
+            $this->stockEdits[$rowId]['usage_qty'] = $used <= 0.0 ? '0' : AiecMaterial::formatQty($used);
+            if ($closing > 0.0) {
+                $this->stockEdits[$rowId]['is_nil'] = false;
+            }
         }
     }
 
@@ -384,11 +408,11 @@ class MaterialStock extends Component
     {
         $this->assertStationAllowed($this->station);
 
-        $service->deleteDailyLog($logId, $this->station);
+        $service->deleteDailyLog($logId, $this->station, auth()->id());
         $this->loadStockEdits();
         $this->resetPage('usagePage');
 
-        $this->dispatch('notify', ['icon' => 'success', 'message' => "Catatan harian di STA {$this->station} berhasil dihapus."]);
+        $this->dispatch('notify', ['icon' => 'success', 'message' => "Catatan harian di STA {$this->station} berhasil dihapus dan saldo stok disesuaikan kembali."]);
     }
 
     public function exportExcel()
@@ -527,6 +551,20 @@ class MaterialStock extends Component
             ->where('station', $this->station)
             ->findOrFail($stockId);
 
+        $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
+        $openingMap = app(AiecStockService::class)->resolveOpeningMap($this->station, $dateStr, collect([$stock]));
+        $dailyLog = AiecDailyStockLog::query()
+            ->where('station', $this->station)
+            ->where('aiec_material_id', $stock->aiec_material_id)
+            ->whereDate('log_date', $dateStr)
+            ->first();
+
+        $openingVal = $dailyLog ? (float) $dailyLog->opening_qty : ($openingMap[$stock->aiec_material_id] ?? (float) $stock->qty);
+        $stockInVal = $dailyLog ? (float) $dailyLog->stock_in_qty : 0.0;
+        $availVal = round($openingVal + $stockInVal, 2);
+        $closingVal = $dailyLog && $dailyLog->closing_qty !== null ? (float) $dailyLog->closing_qty : $availVal;
+        $usageVal = $dailyLog ? (float) $dailyLog->usage_qty : ($closingVal <= $availVal ? max(0.0, round($availVal - $closingVal, 2)) : 0.0);
+
         $this->resetValidation();
         $this->editStockId = $stock->id;
         $this->editRowMaterialId = (int) $stock->aiec_material_id;
@@ -534,11 +572,11 @@ class MaterialStock extends Component
         $this->rowEditName = (string) ($stock->material?->name ?? '');
         $this->rowEditPartNumber = (string) ($stock->material?->part_number ?? '');
         $this->rowEditUnit = (string) ($stock->material?->unit ?? 'EA');
-        $this->rowEditQty = AiecMaterial::formatQty((float) $stock->qty) === 'NIL'
-            ? '0'
-            : AiecMaterial::formatQty((float) $stock->qty);
+        $this->rowEditAvailable = $availVal;
+        $this->rowEditQty = $closingVal <= 0.0 ? '0' : AiecMaterial::formatQty($closingVal);
+        $this->rowEditUsageQty = $usageVal <= 0.0 ? '0' : AiecMaterial::formatQty($usageVal);
         $this->rowEditIsNil = false;
-        $this->rowEditNote = (string) ($stock->note ?? '');
+        $this->rowEditNote = (string) ($dailyLog?->note ?? $stock->note ?? '');
         $this->isRowModalOpen = true;
     }
 
@@ -553,6 +591,21 @@ class MaterialStock extends Component
             ->where('aiec_material_id', $material->id)
             ->first();
 
+        $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
+        $openingMap = $stock ? app(AiecStockService::class)->resolveOpeningMap($targetStation, $dateStr, collect([$stock])) : [];
+        $dailyLog = AiecDailyStockLog::query()
+            ->where('station', $targetStation)
+            ->where('aiec_material_id', $material->id)
+            ->whereDate('log_date', $dateStr)
+            ->first();
+
+        $qty = $stock ? (float) $stock->qty : 0.0;
+        $openingVal = $dailyLog ? (float) $dailyLog->opening_qty : ($openingMap[$material->id] ?? $qty);
+        $stockInVal = $dailyLog ? (float) $dailyLog->stock_in_qty : 0.0;
+        $availVal = round($openingVal + $stockInVal, 2);
+        $closingVal = $dailyLog && $dailyLog->closing_qty !== null ? (float) $dailyLog->closing_qty : $availVal;
+        $usageVal = $dailyLog ? (float) $dailyLog->usage_qty : ($closingVal <= $availVal ? max(0.0, round($availVal - $closingVal, 2)) : 0.0);
+
         $this->resetValidation();
         $this->editStockId = $stock?->id;
         $this->editRowMaterialId = $material->id;
@@ -560,10 +613,11 @@ class MaterialStock extends Component
         $this->rowEditName = (string) $material->name;
         $this->rowEditPartNumber = (string) ($material->part_number ?? '');
         $this->rowEditUnit = (string) $material->unit;
-        $qty = $stock ? (float) $stock->qty : 0.0;
-        $this->rowEditQty = $qty <= 0.0 ? '0' : AiecMaterial::formatQty($qty);
+        $this->rowEditAvailable = $availVal;
+        $this->rowEditQty = $closingVal <= 0.0 ? '0' : AiecMaterial::formatQty($closingVal);
+        $this->rowEditUsageQty = $usageVal <= 0.0 ? '0' : AiecMaterial::formatQty($usageVal);
         $this->rowEditIsNil = false;
-        $this->rowEditNote = (string) ($stock?->note ?? $material->default_note ?? '');
+        $this->rowEditNote = (string) ($dailyLog?->note ?? $stock?->note ?? $material->default_note ?? '');
         $this->isRowModalOpen = true;
     }
 
@@ -571,14 +625,28 @@ class MaterialStock extends Component
     {
         if ($value) {
             $this->rowEditQty = '0';
+            $this->rowEditUsageQty = $this->rowEditAvailable <= 0.0 ? '0' : AiecMaterial::formatQty($this->rowEditAvailable);
         } elseif (trim($this->rowEditQty) === '0') {
             $this->rowEditQty = '';
         }
     }
 
+    public function updatedRowEditUsageQty(string $value): void
+    {
+        $used = max(0.0, AiecMaterial::parseDecimal($value));
+        $closing = max(0.0, round($this->rowEditAvailable - $used, 2));
+        $this->rowEditQty = $closing <= 0.0 ? '0' : AiecMaterial::formatQty($closing);
+        if ($closing > 0.0) {
+            $this->rowEditIsNil = false;
+        }
+    }
+
     public function updatedRowEditQty(string $value): void
     {
-        if (AiecMaterial::parseDecimal($value) > 0.0) {
+        $closing = max(0.0, AiecMaterial::parseDecimal($value));
+        $used = $closing <= $this->rowEditAvailable ? max(0.0, round($this->rowEditAvailable - $closing, 2)) : 0.0;
+        $this->rowEditUsageQty = $used <= 0.0 ? '0' : AiecMaterial::formatQty($used);
+        if ($closing > 0.0) {
             $this->rowEditIsNil = false;
         }
     }
@@ -589,6 +657,8 @@ class MaterialStock extends Component
         $this->editStockId = null;
         $this->editRowMaterialId = null;
         $this->rowEditStation = '';
+        $this->rowEditAvailable = 0.0;
+        $this->rowEditUsageQty = '0';
         $this->rowEditIsNil = false;
         $this->resetValidation();
     }
@@ -1012,6 +1082,7 @@ class MaterialStock extends Component
 
         // Usage recap queries (daily reconciliation + optional legacy logs)
         $activeLogDate = $this->logDate !== '' ? $this->logDate : now()->toDateString();
+        $openingByMat = app(AiecStockService::class)->resolveOpeningMap($this->station, $activeLogDate, $stationStocks);
         $dailyLogsByMat = AiecDailyStockLog::query()
             ->where('station', $this->station)
             ->whereDate('log_date', $activeLogDate)
@@ -1154,7 +1225,8 @@ class MaterialStock extends Component
                 $this->matrixCriteriaFilter,
                 $this->matrixSearch,
                 $this->matrixOnlyFilledStations,
-                $this->matrixOnlyNonZeroItems
+                $this->matrixOnlyNonZeroItems,
+                true
             );
         }
 
@@ -1172,6 +1244,7 @@ class MaterialStock extends Component
             'criteriaList' => $criteriaList,
             'criteriaSections' => $criteriaSections,
             'dailyLogsByMat' => $dailyLogsByMat,
+            'openingByMat' => $openingByMat,
             'stockStats' => [
                 'total' => $totalActiveRows,
                 'ready' => $readyRows,
@@ -1338,20 +1411,35 @@ class MaterialStock extends Component
             ->get()
             ->keyBy('aiec_material_id');
 
+        $openingMap = app(AiecStockService::class)->resolveOpeningMap($this->station, $dateStr, $stocks);
+
         $edits = [];
         foreach ($stocks as $stock) {
             $log = $logsByMat->get($stock->aiec_material_id);
+            $opening = $log ? (float) $log->opening_qty : ($openingMap[$stock->aiec_material_id] ?? (float) $stock->qty);
+            $stockIn = $log ? (float) $log->stock_in_qty : 0.0;
+            $avail = round($opening + $stockIn, 2);
+
             if ($log && $log->closing_qty !== null) {
                 $qty = (float) $log->closing_qty;
             } elseif ($log) {
-                $qty = round((float) $log->opening_qty + (float) $log->stock_in_qty, 2);
+                $qty = $avail;
             } else {
-                $qty = (float) $stock->qty;
+                $qty = $opening;
             }
 
+            $usage = $log
+                ? (float) $log->usage_qty
+                : ($qty <= $avail ? max(0.0, round($avail - $qty, 2)) : 0.0);
+
             $qtyText = $qty <= 0.0 ? '0' : AiecMaterial::formatQty($qty);
+            $usageText = $usage <= 0.0 ? '0' : AiecMaterial::formatQty($usage);
             $edits[$stock->id] = [
                 'qty' => $qtyText,
+                'usage_qty' => $usageText,
+                'available_qty' => $avail,
+                'initial_qty' => $qtyText,
+                'initial_usage_qty' => $usageText,
                 'add_qty' => '',
                 'is_nil' => false,
                 'note' => (string) ($log?->note ?? $stock->note ?? ''),
@@ -1363,7 +1451,9 @@ class MaterialStock extends Component
     }
 
     /**
-     * Normalize `stockEdits` before saving closing stocks so any item ticked as NIL forces qty = 0.
+     * Normalize `stockEdits` before saving closing stocks:
+     * - If `is_nil` is ticked, forces closing qty = 0.
+     * - If `usage_qty` ("kepake berapa") was updated while `qty` was untouched, derives closing = max(0, available - usage).
      *
      * @return array<int|string, array{qty: mixed, note: mixed}>
      */
@@ -1372,8 +1462,29 @@ class MaterialStock extends Component
         $rows = [];
         foreach ($this->stockEdits as $id => $row) {
             $isNil = ! empty($row['is_nil']);
+            if ($isNil) {
+                $rows[$id] = [
+                    'qty' => '0',
+                    'note' => $row['note'] ?? null,
+                ];
+
+                continue;
+            }
+
+            $qtyStr = trim((string) ($row['qty'] ?? ''));
+            $initialQtyStr = trim((string) ($row['initial_qty'] ?? ''));
+            $usageStr = trim((string) ($row['usage_qty'] ?? ''));
+            $initialUsageStr = trim((string) ($row['initial_usage_qty'] ?? ''));
+            $avail = (float) ($row['available_qty'] ?? 0.0);
+
+            if ($usageStr !== $initialUsageStr && $qtyStr === $initialQtyStr) {
+                $used = max(0.0, AiecMaterial::parseDecimal($usageStr));
+                $computedClosing = max(0.0, round($avail - $used, 2));
+                $qtyStr = $computedClosing <= 0.0 ? '0' : AiecMaterial::formatQty($computedClosing);
+            }
+
             $rows[$id] = [
-                'qty' => $isNil ? '0' : ($row['qty'] ?? '0'),
+                'qty' => $qtyStr !== '' ? $qtyStr : '0',
                 'note' => $row['note'] ?? null,
             ];
         }

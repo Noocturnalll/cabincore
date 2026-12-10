@@ -18,6 +18,7 @@ use App\Livewire\Auth\ForcePasswordReset;
 use App\Livewire\DashboardHub;
 use App\Livewire\Documents\Center;
 use App\Livewire\Documents\Master;
+use App\Livewire\Documents\TaskCards;
 use App\Livewire\Master\Aircraft;
 use App\Livewire\Master\Airports;
 use App\Livewire\Master\Aocs;
@@ -80,6 +81,7 @@ use App\Livewire\Sync\Log;
 use App\Livewire\Tools\Equipment;
 use App\Models\Document;
 use App\Models\Rotation;
+use App\Models\TaskCard;
 use App\Services\RotationPdfConverter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
@@ -307,6 +309,19 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
 
     // Lainnya
     Route::get('/documents', Center::class)->name('documents.index');
+    Route::get('/documents/task-cards', TaskCards::class)->middleware('permission:documents.view|menu.production')->name('documents.task-cards');
+    Route::get('/documents/task-cards/{taskCard}/download', function (TaskCard $taskCard) {
+        $filePath = (string) $taskCard->file_path;
+        abort_unless(
+            str_starts_with($filePath, 'task-cards/') && ! str_contains($filePath, '..') && $taskCard->fileExists(),
+            404,
+            'File task card tidak ditemukan.'
+        );
+
+        return Storage::disk('public')->download($filePath, $taskCard->downloadFilename(), [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    })->middleware(['permission:documents.view|menu.production', 'throttle:30,1'])->name('documents.task-cards.download');
     Route::get('/documents/master', Master::class)->middleware('role:'.RoleHelper::SUPER_ADMIN)->name('documents.master');
     Route::get('/documents/{document}/download', function (Document $document) {
         $filePath = (string) $document->file_path;

@@ -62,6 +62,7 @@ class RotationFlightSearchService
     public function resolveOperationDate(Rotation $rotation): string
     {
         $title = strtoupper(trim((string) $rotation->title));
+        $fallbackYear = $rotation->created_at instanceof Carbon ? (int) $rotation->created_at->year : (int) now()->year;
 
         if (preg_match('/\b(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})\b/', $title, $m)) {
             if (checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
@@ -75,10 +76,32 @@ class RotationFlightSearchService
             }
         }
 
+        if (preg_match('/\b(\d{1,2})[-\/](\d{1,2})[-\/](\d{2})\b/', $title, $m)) {
+            $yr = 2000 + (int) $m[3];
+            if (checkdate((int) $m[2], (int) $m[1], $yr)) {
+                return sprintf('%04d-%02d-%02d', $yr, (int) $m[2], (int) $m[1]);
+            }
+        }
+
         if (preg_match('/\b(\d{1,2})\s+([A-Z]{3,9})\s+(\d{4})\b/', $title, $m)) {
             $month = self::MONTH_MAP[$m[2]] ?? null;
             if ($month !== null && checkdate((int) $month, (int) $m[1], (int) $m[3])) {
                 return sprintf('%04d-%s-%02d', (int) $m[3], $month, (int) $m[1]);
+            }
+        }
+
+        if (preg_match('/\b(\d{1,2})\s+([A-Z]{3,9})\s+(\d{2})\b/', $title, $m)) {
+            $month = self::MONTH_MAP[$m[2]] ?? null;
+            $yr = 2000 + (int) $m[3];
+            if ($month !== null && checkdate((int) $month, (int) $m[1], $yr)) {
+                return sprintf('%04d-%s-%02d', $yr, $month, (int) $m[1]);
+            }
+        }
+
+        if (preg_match('/\b(\d{1,2})\s+([A-Z]{3,9})\b/', $title, $m)) {
+            $month = self::MONTH_MAP[$m[2]] ?? null;
+            if ($month !== null && checkdate((int) $month, (int) $m[1], $fallbackYear)) {
+                return sprintf('%04d-%s-%02d', $fallbackYear, $month, (int) $m[1]);
             }
         }
 
@@ -107,7 +130,7 @@ class RotationFlightSearchService
         $absPath = Storage::path($filePath);
         $mtime = @filemtime($absPath) ?: 0;
         $workDate = $this->resolveOperationDate($rotation);
-        $cacheKey = "rotation_legs_v6_{$rotation->id}_{$mtime}_{$workDate}";
+        $cacheKey = "rotation_legs_v7_{$rotation->id}_{$mtime}_{$workDate}";
 
         return Cache::remember($cacheKey, 3600, function () use ($absPath, $workDate): array {
             return $this->parseWorkbook($absPath, $workDate);
@@ -469,7 +492,7 @@ class RotationFlightSearchService
         {
             public function readCell(string $columnAddress, int $row, string $worksheetName = ''): bool
             {
-                return $row <= 800 && Coordinate::columnIndexFromString($columnAddress) <= 80;
+                return $row <= 1500 && Coordinate::columnIndexFromString($columnAddress) <= 160;
             }
         });
         $spreadsheet = $reader->load($absPath);
@@ -649,17 +672,22 @@ class RotationFlightSearchService
                     $remarks = implode(' | ', array_unique($remarkParts));
                     $flightRow = $rows[$r - 1] ?? [];
                     $timeRow = $rows[$r + 2] ?? [];
+                    $candAltRow = $rows[$r + 3] ?? [];
                     $altTimeRow = ($r + 3 < $rowCount
                         && $sheet->getRowDimension($r + 4)->getVisible()
-                        && $this->detectRegistrationCell($rows[$r + 3] ?? []) === null
-                        && $this->detectRegistrationCell($rows[$r + 4] ?? []) === null)
-                        ? ($rows[$r + 3] ?? [])
-                        : [];
-                    $secondAltTimeRow = ($r + 4 < $rowCount
-                        && $sheet->getRowDimension($r + 5)->getVisible()
+                        && $this->detectRegistrationCell($candAltRow) === null
                         && $this->detectRegistrationCell($rows[$r + 4] ?? []) === null
-                        && $this->detectRegistrationCell($rows[$r + 5] ?? []) === null)
-                        ? ($rows[$r + 4] ?? [])
+                        && ! $this->looksLikeFlightNumberRow($candAltRow))
+                        ? $candAltRow
+                        : [];
+                    $candSecondAltRow = $rows[$r + 4] ?? [];
+                    $secondAltTimeRow = ($r + 4 < $rowCount
+                        && $altTimeRow !== []
+                        && $sheet->getRowDimension($r + 5)->getVisible()
+                        && $this->detectRegistrationCell($candSecondAltRow) === null
+                        && $this->detectRegistrationCell($rows[$r + 5] ?? []) === null
+                        && ! $this->looksLikeFlightNumberRow($candSecondAltRow))
+                        ? $candSecondAltRow
                         : [];
 
                     $stationCols = array_keys($stationsByCol);
@@ -1325,5 +1353,43 @@ class RotationFlightSearchService
         }
 
         return $str !== '' ? $str : null;
+    }
+
+    /**
+     * Detect whether a row is the next aircraft's flight-number header row (not a revised time row).
+     *
+     * @param  array<int, mixed>  $row
+     */
+    private function looksLikeFlightNumberRow(array $row): bool
+    {
+        if ($row === []) {
+            return false;
+        }
+
+        $flightHits = 0;
+        $maxCol = min(count($row), 60);
+        for ($c = 4; $c < $maxCol; $c++) {
+            $val = $row[$c] ?? null;
+            if ($val === null || $val === '') {
+                continue;
+            }
+            if (is_numeric($val) && (float) $val >= 100 && (float) $val <= 9999 && ! str_contains((string) $val, '.')) {
+                $flightHits++;
+                if ($flightHits >= 2) {
+                    return true;
+                }
+
+                continue;
+            }
+            $str = strtoupper(trim((string) $val));
+            if (preg_match('/^(?:JT|ID|IU|IW|OD|SL)\s*-?\s*\d{2,4}[A-Z]?$/', $str) === 1) {
+                $flightHits++;
+                if ($flightHits >= 2) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

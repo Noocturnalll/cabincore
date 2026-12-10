@@ -6,7 +6,7 @@ use App\Livewire\Modules\Lgt\Index as LgtIndex;
 use App\Models\LgtRecord;
 use App\Models\Rotation;
 use App\Services\Audit\AocResolver;
-use Carbon\Carbon;
+use App\Support\StationTimezone;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -27,22 +27,6 @@ class RotationLgtSyncService
     public const SCOPE_ALL_AOC = 'all_aoc';
 
     public const SCOPE_PDF = 'pdf';
-
-    /** @var array<string, string> */
-    private const MONTH_MAP = [
-        'JAN' => '01', 'JANUARI' => '01', 'JANUARY' => '01',
-        'FEB' => '02', 'FEBRUARI' => '02', 'FEBRUARY' => '02', 'PEB' => '02',
-        'MAR' => '03', 'MARET' => '03', 'MARCH' => '03',
-        'APR' => '04', 'APRIL' => '04',
-        'MEI' => '05', 'MAY' => '05',
-        'JUN' => '06', 'JUNI' => '06', 'JUNE' => '06',
-        'JUL' => '07', 'JULI' => '07', 'JULY' => '07',
-        'AGU' => '08', 'AGUSTUS' => '08', 'AUG' => '08', 'AUGUST' => '08',
-        'SEP' => '09', 'SEPT' => '09', 'SEPTEMBER' => '09',
-        'OKT' => '10', 'OKTOBER' => '10', 'OCT' => '10', 'OCTOBER' => '10',
-        'NOV' => '11', 'NOVEMBER' => '11', 'NOP' => '11',
-        'DES' => '12', 'DESEMBER' => '12', 'DEC' => '12', 'DECEMBER' => '12',
-    ];
 
     public function __construct(
         protected RotationFlightSearchService $searchService,
@@ -113,30 +97,7 @@ class RotationLgtSyncService
      */
     public function resolveOperationDate(Rotation $rotation): string
     {
-        $title = strtoupper(trim((string) $rotation->title));
-
-        if (preg_match('/\b(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})\b/', $title, $m)) {
-            if (checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
-                return sprintf('%04d-%02d-%02d', (int) $m[1], (int) $m[2], (int) $m[3]);
-            }
-        }
-
-        if (preg_match('/\b(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})\b/', $title, $m)) {
-            if (checkdate((int) $m[2], (int) $m[1], (int) $m[3])) {
-                return sprintf('%04d-%02d-%02d', (int) $m[3], (int) $m[2], (int) $m[1]);
-            }
-        }
-
-        if (preg_match('/\b(\d{1,2})\s+([A-Z]{3,9})\s+(\d{4})\b/', $title, $m)) {
-            $month = self::MONTH_MAP[$m[2]] ?? null;
-            if ($month !== null && checkdate((int) $month, (int) $m[1], (int) $m[3])) {
-                return sprintf('%04d-%s-%02d', (int) $m[3], $month, (int) $m[1]);
-            }
-        }
-
-        return $rotation->created_at instanceof Carbon
-            ? $rotation->created_at->toDateString()
-            : now()->toDateString();
+        return $this->searchService->resolveOperationDate($rotation);
     }
 
     /**
@@ -196,7 +157,7 @@ class RotationLgtSyncService
 
                 $station = strtoupper(trim((string) ($prev['destination'] ?? '')));
                 $nextOrigin = strtoupper(trim((string) ($next['origin'] ?? '')));
-                if ($station === '' || $station !== $nextOrigin) {
+                if ($station === '' || $station !== $nextOrigin || StationTimezone::isInternational($station)) {
                     continue;
                 }
 
@@ -258,6 +219,7 @@ class RotationLgtSyncService
      *     updated: int,
      *     protected: int,
      *     skipped: int,
+     *     pruned: int,
      *     candidates: array<int, array<string, mixed>>
      * }
      */
@@ -294,6 +256,7 @@ class RotationLgtSyncService
         $updated = 0;
         $protected = 0;
         $skipped = 0;
+        $pruned = 0;
 
         foreach ($scoped as $item) {
             $match = $this->matchCandidateToExisting($item, $existingRows, $matchedRecordIds);
@@ -304,6 +267,22 @@ class RotationLgtSyncService
                 $matchedRecordIds[$record->id] = true;
 
                 if ($match['kind'] === 'exact') {
+                    $patch = [];
+                    if ($record->flight_in !== ($item['flight_in'] ?: null)) {
+                        $patch['flight_in'] = $item['flight_in'] ?: null;
+                    }
+                    if ($record->flight_out !== ($item['flight_out'] ?: null)) {
+                        $patch['flight_out'] = $item['flight_out'] ?: null;
+                    }
+                    if ((int) $record->source_rotation_id !== (int) $rotation->id) {
+                        $patch['source_rotation_id'] = $rotation->id;
+                    }
+                    if (empty($record->cbm_action) && empty($record->aiec_action) && $record->aoc !== 'Batik Air') {
+                        $patch['aoc'] = 'Batik Air';
+                    }
+                    if ($patch !== []) {
+                        $record->update($patch);
+                    }
                     $skipped++;
 
                     continue;
@@ -311,8 +290,12 @@ class RotationLgtSyncService
 
                 if ($match['kind'] === 'draft_revision') {
                     $record->update([
+                        'aoc' => 'Batik Air',
                         'sta_time' => $item['sta_time'],
                         'std_time' => $item['std_time'],
+                        'flight_in' => $item['flight_in'] ?: null,
+                        'flight_out' => $item['flight_out'] ?: null,
+                        'source_rotation_id' => $rotation->id,
                     ]);
                     $updated++;
 
@@ -320,26 +303,48 @@ class RotationLgtSyncService
                 }
 
                 // Task already filled by CBM/AIEC team: preserve jobs and times untouched
+                if ((int) $record->source_rotation_id !== (int) $rotation->id) {
+                    $record->update(['source_rotation_id' => $rotation->id]);
+                }
                 $protected++;
 
                 continue;
             }
 
-            $resolvedAoc = $this->aocResolver->resolve($item['aircraft_registration'])?->name ?: $item['aoc'];
-
             $newRecord = LgtRecord::create([
                 'work_date' => $item['work_date'],
                 'station' => $item['station'],
                 'aircraft_registration' => $item['aircraft_registration'],
-                'aoc' => $resolvedAoc,
+                'aoc' => 'Batik Air',
                 'sta_time' => $item['sta_time'],
                 'std_time' => $item['std_time'],
+                'flight_in' => $item['flight_in'] ?: null,
+                'flight_out' => $item['flight_out'] ?: null,
                 'drafted_by' => $userId,
+                'source_rotation_id' => $rotation->id,
             ]);
             $matchedRecordIds[$newRecord->id] = true;
             $existingRows->push($newRecord);
 
             $created++;
+        }
+
+        // Remove stale empty drafts from earlier uploads/revisions on this date that are no longer LGT in this Rotation
+        if ($scoped !== []) {
+            foreach ($existingRows as $rec) {
+                if (isset($matchedRecordIds[$rec->id])) {
+                    continue;
+                }
+                $isEmptyDraft = empty($rec->cbm_action)
+                    && empty($rec->aiec_action)
+                    && empty($rec->cbm_status)
+                    && empty($rec->aiec_status);
+
+                if ($isEmptyDraft) {
+                    $rec->delete();
+                    $pruned++;
+                }
+            }
         }
 
         return [
@@ -352,6 +357,7 @@ class RotationLgtSyncService
             'updated' => $updated,
             'protected' => $protected,
             'skipped' => $skipped,
+            'pruned' => $pruned,
             'candidates' => $scoped,
         ];
     }
@@ -406,6 +412,46 @@ class RotationLgtSyncService
         }
 
         return $statuses;
+    }
+
+    /**
+     * Summarize how closely the current LGT database rows for a date align with the extracted Rotation candidates.
+     *
+     * @param  array<int, array<string, mixed>>  $candidates
+     * @return array{existing_count: int, matched_count: int, stale_draft_count: int}
+     */
+    public function summarizeLgtAlignment(array $candidates, string $workDate): array
+    {
+        $existingRows = LgtRecord::query()
+            ->whereDate('work_date', $workDate)
+            ->orderBy('id')
+            ->get();
+
+        $matchedRecordIds = [];
+        foreach ($candidates as $item) {
+            $match = $this->matchCandidateToExisting($item, $existingRows, $matchedRecordIds);
+            if ($match !== null) {
+                $matchedRecordIds[$match['record']->id] = true;
+            }
+        }
+
+        $staleDraftCount = 0;
+        if ($candidates !== []) {
+            foreach ($existingRows as $rec) {
+                if (isset($matchedRecordIds[$rec->id])) {
+                    continue;
+                }
+                if (empty($rec->cbm_action) && empty($rec->aiec_action) && empty($rec->cbm_status) && empty($rec->aiec_status)) {
+                    $staleDraftCount++;
+                }
+            }
+        }
+
+        return [
+            'existing_count' => $existingRows->count(),
+            'matched_count' => count($matchedRecordIds),
+            'stale_draft_count' => $staleDraftCount,
+        ];
     }
 
     /**
@@ -466,12 +512,15 @@ class RotationLgtSyncService
         if ((int) ($res['skipped'] ?? 0) > 0) {
             $parts[] = "{$res['skipped']} sudah sama";
         }
+        if ((int) ($res['pruned'] ?? 0) > 0) {
+            $parts[] = "{$res['pruned']} draft lama dibersihkan";
+        }
 
         return implode(' · ', $parts).'.';
     }
 
     /**
-     * Match one candidate to an unmatched existing LGT row by exact timestamp or overlapping turnaround window.
+     * Match one candidate to an unmatched existing LGT row by exact timestamp, flight pair, or turnaround window.
      *
      * @param  array<string, mixed>  $candidate
      * @param  Collection<int, LgtRecord>  $existingRows
@@ -484,6 +533,8 @@ class RotationLgtSyncService
         $reg = strtoupper(trim((string) ($candidate['aircraft_registration'] ?? '')));
         $sta = (string) ($candidate['sta_time'] ?? '');
         $std = (string) ($candidate['std_time'] ?? '');
+        $flightIn = strtoupper(trim((string) ($candidate['flight_in'] ?? '')));
+        $flightOut = strtoupper(trim((string) ($candidate['flight_out'] ?? '')));
 
         foreach ($existingRows as $rec) {
             if (isset($matchedRecordIds[$rec->id])) {
@@ -497,6 +548,27 @@ class RotationLgtSyncService
             }
         }
 
+        // Exact inbound/outbound flight-number pair identifies a revised turnaround even if STA/STD shifted
+        if ($flightIn !== '' && $flightOut !== '') {
+            foreach ($existingRows as $rec) {
+                if (isset($matchedRecordIds[$rec->id])) {
+                    continue;
+                }
+                if (strtoupper((string) $rec->station) !== $station || strtoupper((string) $rec->aircraft_registration) !== $reg) {
+                    continue;
+                }
+                if (strtoupper(trim((string) $rec->flight_in)) === $flightIn
+                    && strtoupper(trim((string) $rec->flight_out)) === $flightOut) {
+                    $isDraft = empty($rec->cbm_action) && empty($rec->aiec_action) && empty($rec->cbm_status) && empty($rec->aiec_status);
+
+                    return [
+                        'kind' => $isDraft ? 'draft_revision' : 'protected_revision',
+                        'record' => $rec,
+                    ];
+                }
+            }
+        }
+
         foreach ($existingRows as $rec) {
             if (isset($matchedRecordIds[$rec->id])) {
                 continue;
@@ -504,8 +576,13 @@ class RotationLgtSyncService
             if (strtoupper((string) $rec->station) !== $station || strtoupper((string) $rec->aircraft_registration) !== $reg) {
                 continue;
             }
+            // Do not merge into an existing row that explicitly belongs to a different flight-number pair
+            if ($flightIn !== '' && $flightOut !== ''
+                && trim((string) $rec->flight_in) !== '' && trim((string) $rec->flight_out) !== '') {
+                continue;
+            }
             if ($this->isSameTurnaroundWindow($rec->sta_time, $rec->std_time, $sta, $std)) {
-                $isDraft = empty($rec->cbm_action) && empty($rec->aiec_action);
+                $isDraft = empty($rec->cbm_action) && empty($rec->aiec_action) && empty($rec->cbm_status) && empty($rec->aiec_status);
 
                 return [
                     'kind' => $isDraft ? 'draft_revision' : 'protected_revision',
@@ -543,9 +620,8 @@ class RotationLgtSyncService
         }
 
         $diff = abs($s1 - $s2);
-        $circularDiff = min($diff, 1440 - $diff);
 
-        return $circularDiff <= 120;
+        return $diff <= 60;
     }
 
     private function toMinutes(?string $hhmm): ?int

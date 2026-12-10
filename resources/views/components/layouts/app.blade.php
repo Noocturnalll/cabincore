@@ -1064,6 +1064,11 @@
         position: relative;
         min-width: 0;
     }
+    .cbm-content > div {
+        min-width: 0;
+        max-width: 100%;
+        width: 100%;
+    }
 
     /* ═══════════════════════════════════════════════════
        CABIN MAINTENANCE MODULE — Shared Styles (v2 Colorful)
@@ -1321,6 +1326,8 @@
         border-radius: 1.125rem;
         box-shadow: var(--cbm-card-shadow);
         overflow: hidden;
+        min-width: 0;
+        max-width: 100%;
         transition: box-shadow .22s ease, border-color .22s ease;
     }
     .mod-card:hover,

@@ -19,11 +19,21 @@
         .rot-viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .625rem 1rem; border-bottom: 1px solid var(--cbm-divider); background: var(--cbm-nav-hover); }
         .rot-viewer iframe { flex: 1; width: 100%; border: 0; background: #fff; }
         .rot-clock-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.65rem; padding:.65rem 1.25rem; border-bottom:1px solid var(--cbm-card-border); background:var(--cbm-bg-subtle); font-size:.76rem; }
-        .rot-tl-grid { display:flex; flex-direction:column; gap:.65rem; padding:.85rem 1.25rem; border-bottom:1px solid var(--cbm-card-border); }
-        .rot-tl-card { border:1px solid var(--cbm-card-border); border-radius:.85rem; padding:.75rem 1rem; background:var(--cbm-card-bg); }
+        .rot-tl-grid { display:flex; flex-direction:column; gap:.65rem; padding:.85rem 1.25rem; border-bottom:1px solid var(--cbm-card-border); min-width:0; width:100%; max-width:100%; }
+        .rot-tl-card { border:1px solid var(--cbm-card-border); border-radius:.85rem; padding:.75rem 1rem; background:var(--cbm-card-bg); min-width:0; width:100%; max-width:100%; overflow:hidden; }
         .rot-tl-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin-bottom:.65rem; }
-        .rot-tl-strip { display:flex; align-items:center; gap:.5rem; overflow-x:auto; padding-bottom:.35rem; }
-        .rot-tl-leg { min-width:11.5rem; flex:0 0 auto; border:1px solid var(--cbm-card-border); border-radius:.7rem; padding:.5rem .65rem; background:var(--cbm-bg-subtle); }
+        .rot-tl-head-right { display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; }
+        .rot-tl-scroll-btns { display:inline-flex; align-items:center; gap:.25rem; }
+        .rot-tl-scroll-btn { width:1.65rem; height:1.65rem; border-radius:.45rem; border:1px solid var(--cbm-card-border); background:var(--cbm-bg-subtle); color:var(--cbm-text); font-size:.9rem; font-weight:700; line-height:1; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+        .rot-tl-scroll-btn:hover { border-color:var(--cbm-blue); color:var(--cbm-blue); background:var(--cbm-nav-hover); }
+        .rot-tl-strip { display:flex; align-items:stretch; gap:.5rem; width:100%; max-width:100%; min-width:0; overflow-x:auto !important; overflow-y:hidden; padding-bottom:.55rem; -webkit-overflow-scrolling:touch; scrollbar-width:thin !important; scrollbar-color:var(--cbm-border) transparent !important; -ms-overflow-style:auto !important; cursor:grab; scroll-behavior:smooth; }
+        .rot-tl-strip:active { cursor:grabbing; }
+        .rot-tl-strip::-webkit-scrollbar { display:block !important; height:7px !important; width:7px !important; }
+        .rot-tl-strip::-webkit-scrollbar-track { background:transparent !important; }
+        .rot-tl-strip::-webkit-scrollbar-thumb { background:var(--cbm-border, #34333C) !important; border-radius:999px !important; }
+        .rot-tl-strip::-webkit-scrollbar-thumb:hover { background:var(--cbm-blue, #355BF5) !important; }
+        .rot-tl-leg { min-width:12rem; flex:0 0 auto; border:1px solid var(--cbm-card-border); border-radius:.7rem; padding:.5rem .65rem; background:var(--cbm-bg-subtle); }
+        .rot-tl-leg.is-matched { border-color:rgba(16,185,129,.65); box-shadow:inset 0 0 0 1px rgba(16,185,129,.25); }
         .rot-tl-leg.is-flying { border-color:rgba(53,91,245,.55); background:rgba(53,91,245,.07); }
         .rot-tl-times { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; font-size:.74rem; }
         .rot-track { position:relative; height:.45rem; background:var(--cbm-card-border); border-radius:999px; margin:.6rem 0 .4rem; overflow:visible; }
@@ -144,7 +154,8 @@
 
             @if($searchResult !== null)
                 <div x-data="rotationTracker(@js($searchResult['work_date'] ?? $batikLgtDate))"
-                     x-effect="workDate = @js($searchResult['work_date'] ?? $batikLgtDate)">
+                     x-effect="workDate = @js($searchResult['work_date'] ?? $batikLgtDate)"
+                     style="min-width:0;width:100%;max-width:100%;">
                     <div class="rot-clock-bar">
                         <div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;">
                             <strong style="color:var(--cbm-text);">Radar Posisi Pesawat &amp; Ground Time</strong>
@@ -167,19 +178,39 @@
                                         <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
                                             <span class="mod-aircraft-name">{{ $tl['registration'] }}</span>
                                             <span class="mod-badge-neutral" style="font-size:.68rem;">{{ $tl['airline_code'] }} &middot; {{ $tl['airline_name'] }}</span>
-                                            <span style="font-size:.74rem;color:var(--cbm-text-muted);">{{ $tl['sheet_name'] }}</span>
+                                            <span style="font-size:.74rem;color:var(--cbm-text-muted);">{{ $tl['sheet_name'] }} &middot; {{ count($tl['legs']) }} leg</span>
                                         </div>
-                                        <span :class="statusBadgeClass(aircraftLiveState(legs).tone)" style="font-size:.7rem;" x-text="aircraftLiveState(legs).text"></span>
+                                        <div class="rot-tl-head-right">
+                                            <span :class="statusBadgeClass(aircraftLiveState(legs).tone)" style="font-size:.7rem;" x-text="aircraftLiveState(legs).text"></span>
+                                            <div class="rot-tl-scroll-btns" title="Geser timeline rotasi ke kiri / kanan">
+                                                <button type="button" class="rot-tl-scroll-btn" @click="$refs.strip.scrollBy({ left: -280, behavior: 'smooth' })" aria-label="Geser kiri">&lsaquo;</button>
+                                                <button type="button" class="rot-tl-scroll-btn" @click="$refs.strip.scrollBy({ left: 280, behavior: 'smooth' })" aria-label="Geser kanan">&rsaquo;</button>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div class="rot-tl-strip">
+                                    <div class="rot-tl-strip"
+                                         x-ref="strip"
+                                         x-data="{ dragging: false, startX: 0, startLeft: 0 }"
+                                         @mousedown="dragging = true; startX = $event.pageX; startLeft = $el.scrollLeft"
+                                         @mousemove="if (dragging) { $el.scrollLeft = startLeft - ($event.pageX - startX); }"
+                                         @mouseup.window="dragging = false"
+                                         @mouseleave="dragging = false">
+                                        @php
+                                            $needleSearch = strtoupper(trim($flightSearch));
+                                        @endphp
                                         @foreach($tl['legs'] as $tIdx => $tLeg)
                                             @php
                                                 $depTs = $tLeg['dep_ts'] ?? null;
                                                 $arrTs = $tLeg['arr_ts'] ?? null;
                                                 $gtStartTs = $tLeg['next_ground_start_ts'] ?? null;
                                                 $gtEndTs = $tLeg['next_ground_end_ts'] ?? null;
+                                                $isMatchedStation = $needleSearch !== '' && (
+                                                    str_contains(strtoupper((string) ($tLeg['origin'] ?? '')), $needleSearch)
+                                                    || str_contains(strtoupper((string) ($tLeg['destination'] ?? '')), $needleSearch)
+                                                    || str_contains(strtoupper((string) ($tLeg['full_flight_no'] ?? '')), $needleSearch)
+                                                );
                                             @endphp
-                                            <div class="rot-tl-leg" :class="{ 'is-flying': isInFlight(@js($depTs), @js($arrTs)) }">
+                                            <div class="rot-tl-leg {{ $isMatchedStation ? 'is-matched' : '' }}" :class="{ 'is-flying': isInFlight(@js($depTs), @js($arrTs)) }">
                                                 <div style="display:flex;justify-content:space-between;align-items:center;gap:.4rem;font-size:.72rem;margin-bottom:.25rem;">
                                                     <strong style="color:var(--cbm-blue);">{{ $tLeg['full_flight_no'] }}</strong>
                                                     @if(! empty($tLeg['flight_duration_label']))
@@ -203,8 +234,8 @@
                                             </div>
                                             @if(! empty($tLeg['next_ground_label']))
                                                 <div class="rot-gt-chip" :class="{ 'is-ground-now': isOnGround(@js($gtStartTs), @js($gtEndTs)) }">
-                                                    <strong style="color:var(--cbm-text);">{{ $tLeg['next_ground_station'] }} &middot; {{ $tLeg['next_ground_label'] }}</strong>
-                                                    <span>STA {{ $tLeg['eta'] ?? '-' }} &rarr; STD {{ $tLeg['next_etd'] ?? '-' }}</span>
+                                                    <strong style="color:var(--cbm-text);">{{ $tLeg['next_ground_station'] }} ({{ $tLeg['dest_tz'] ?? '' }}) &middot; {{ $tLeg['next_ground_label'] }}</strong>
+                                                    <span>STA {{ $tLeg['eta'] ?? '-' }} &rarr; STD {{ $tLeg['next_etd'] ?? '-' }} {{ $tLeg['dest_tz'] ?? '' }}</span>
                                                 </div>
                                             @endif
                                         @endforeach
@@ -359,7 +390,13 @@
                         @endif
                     </div>
                     <p class="mod-card-subtitle">
-                        Deteksi otomatis turnaround Batik Air ID minimal 1 jam 30 menit pada tanggal <strong>{{ \Carbon\Carbon::parse($batikLgtDate)->format('d M Y') }}</strong> &middot; {{ count($batikLgtCandidates) }} jadwal terdeteksi
+                        Deteksi otomatis turnaround Batik Air ID (domestik) minimal 1 jam 30 menit pada tanggal <strong>{{ \Carbon\Carbon::parse($batikLgtDate)->format('d M Y') }}</strong> &middot; {{ count($batikLgtCandidates) }} jadwal terdeteksi
+                        @if($lgtExistingCount > 0)
+                            &middot; Modul LGT: <strong>{{ $lgtExistingCount }}</strong> baris ({{ $lgtMatchedCount }} cocok)
+                            @if($lgtStaleDraftCount > 0)
+                                &middot; <span style="color:#d97706;font-weight:700;">{{ $lgtStaleDraftCount }} draft lama non-LGT akan dibersihkan saat Sinkron</span>
+                            @endif
+                        @endif
                     </p>
                 </div>
                 <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;">

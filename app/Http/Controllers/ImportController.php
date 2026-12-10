@@ -86,7 +86,7 @@ class ImportController extends Controller
             if ($ext !== 'pdf') {
                 try {
                     $lgtSync = app(RotationLgtSyncService::class)->syncFromRotation($rotation, $request->user()?->id);
-                    $touched = $lgtSync['created'] + $lgtSync['updated'] + $lgtSync['protected'];
+                    $touched = $lgtSync['created'] + $lgtSync['updated'] + $lgtSync['protected'] + ($lgtSync['pruned'] ?? 0);
                     if ($touched > 0 || $lgtSync['total_detected'] > 0) {
                         $lgtSummary = ' '.app(RotationLgtSyncService::class)->formatSyncSummary($lgtSync);
                     }

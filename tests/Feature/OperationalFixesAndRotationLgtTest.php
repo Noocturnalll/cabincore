@@ -564,4 +564,112 @@ class OperationalFixesAndRotationLgtTest extends TestCase
         $this->assertSame(35, $wgt[0]['next_ground_minutes']);    // EWE 09:10 -> 09:45 = 35m
         $this->assertSame(45, $wgt[1]['flight_duration_minutes']); // EWE 09:45 -> TIM 10:30 = 45m
     }
+
+    public function test_deploying_revised_rotation_prunes_stale_non_lgt_drafts_locks_batik_aoc_and_excludes_intl_ports(): void
+    {
+        $admin = $this->makeUser(RoleHelper::SUPER_ADMIN);
+        Storage::fake('local');
+
+        // Stale master aircraft record wrongly tagged as Lion Air for shared PK-L.. tail
+        $lionAoc = \App\Models\Aoc::create(['code' => 'JT', 'name' => 'Lion Air', 'is_active' => true]);
+        \App\Models\Aircraft::create([
+            'registration' => 'PK-LDK',
+            'aoc_id' => $lionAoc->id,
+            'maskapai' => 'Lion Air',
+            'tipe' => 'B737-800',
+            'status' => 'Aktif',
+        ]);
+
+        // Pre-existing LGT rows on 2026-12-10 from an earlier revision:
+        // - PK-BKY (draft, no longer LGT in latest rotation -> MUST be pruned on deploy)
+        // - PK-LBS (filled by CBM team -> MUST remain protected even if revised/absent)
+        LgtRecord::create([
+            'work_date' => '2026-12-10',
+            'station' => 'CGK',
+            'aircraft_registration' => 'PK-BKY',
+            'aoc' => 'Batik Air',
+            'sta_time' => '13:25',
+            'std_time' => '15:15',
+            'drafted_by' => $admin->id,
+        ]);
+        LgtRecord::create([
+            'work_date' => '2026-12-10',
+            'station' => 'CGK',
+            'aircraft_registration' => 'PK-LBS',
+            'aoc' => 'BATIK',
+            'sta_time' => '06:35',
+            'std_time' => '09:15',
+            'cbm_action' => 'Completed seat belt inspection',
+            'cbm_status' => 'CLOSED',
+        ]);
+
+        // Revised workbook with 2-digit year title ("10 DES 26"):
+        // - PK-LDK @ SUB 08:00-09:30 (90m -> LGT)
+        // - PK-BKY @ CGK 13:25-14:30 (65m -> NOT LGT!)
+        // - PK-LBW @ KUL 13:45-19:00 (315m international port -> excluded from domestic CBM LGT!)
+        $wb = new Spreadsheet;
+        $sheet = $wb->getActiveSheet();
+        $sheet->setTitle('BOEING');
+        $sheet->fromArray([
+            ['ROTASI BATIK AIR'],
+            [],
+            [],
+            [null, null, null, null, null, '6180', null, null, '6181'],
+            ['PK-LDK', null, null, 'CGK', null, null, 'SUB', null, null, 'CGK'],
+            [],
+            [null, '1', null, null, '06:00', null, '08:00', '09:30', null, '11:00'],
+            [],
+            [null, null, null, null, null, '6711', null, null, '6818'],
+            ['PK-BKY', null, null, 'TKG', null, null, 'CGK', null, null, 'BKS'],
+            [],
+            [null, '2', null, null, '12:35', null, '13:25', '14:30', null, '15:45'],
+            [],
+            [null, null, null, null, null, '7250', null, null, '7251'],
+            ['PK-LBW', null, null, 'SUB', null, null, 'KUL', null, null, 'SUB'],
+            [],
+            [null, '3', null, null, '10:05', null, '13:45', '19:00', null, '20:45'],
+        ]);
+
+        $rel = 'rotations/batik-10des26.xlsx';
+        @mkdir(dirname(Storage::path($rel)), 0777, true);
+        (new Xlsx($wb))->save(Storage::path($rel));
+        $wb->disconnectWorksheets();
+
+        $rotation = Rotation::create([
+            'title' => 'ROTASI BATIK 10 DES 26',
+            'file_path' => $rel,
+            'html_path' => '',
+        ]);
+
+        $syncService = app(RotationLgtSyncService::class);
+        $this->assertSame('2026-12-10', $syncService->resolveOperationDate($rotation));
+
+        $cands = $syncService->extractBatikAirLgtCandidates($rotation);
+        $this->assertCount(1, $cands);
+        $this->assertSame('PK-LDK', $cands[0]['aircraft_registration']);
+
+        Livewire::actingAs($admin)
+            ->test(AircraftRotationIndex::class)
+            ->assertSee('1 draft lama non-LGT akan dibersihkan')
+            ->call('syncBatikLgt')
+            ->assertDispatched('notify');
+
+        // Stale PK-BKY draft pruned, foreign KUL excluded, PK-LDK locked as Batik Air with flight pair, filled PK-LBS preserved
+        $this->assertDatabaseMissing('lgt_records', ['aircraft_registration' => 'PK-BKY']);
+        $this->assertDatabaseMissing('lgt_records', ['station' => 'KUL']);
+        $this->assertDatabaseHas('lgt_records', [
+            'work_date' => '2026-12-10',
+            'station' => 'SUB',
+            'aircraft_registration' => 'PK-LDK',
+            'aoc' => 'Batik Air',
+            'flight_in' => 'ID6180',
+            'flight_out' => 'ID6181',
+            'source_rotation_id' => $rotation->id,
+        ]);
+        $this->assertDatabaseHas('lgt_records', [
+            'aircraft_registration' => 'PK-LBS',
+            'cbm_action' => 'Completed seat belt inspection',
+        ]);
+        $this->assertSame(2, LgtRecord::whereDate('work_date', '2026-12-10')->count());
+    }
 }

@@ -172,7 +172,14 @@
                             <tr wire:key="lg-{{ $r->id }}">
                                 <td style="white-space:nowrap;">{{ $r->work_date ? $r->work_date->format('d M Y') : '–' }}</td>
                                 <td><strong>{{ $r->station ?: '–' }}</strong></td>
-                                <td><strong>{{ $r->aircraft_registration ?: '–' }}</strong></td>
+                                <td>
+                                    <strong>{{ $r->aircraft_registration ?: '–' }}</strong>
+                                    @if($r->flight_in || $r->flight_out)
+                                        <div style="font-size:.68rem;color:var(--cbm-text-muted);margin-top:.12rem;font-family:monospace;">
+                                            {{ $r->flight_in ?: '?' }} &rarr; {{ $r->flight_out ?: '?' }}
+                                        </div>
+                                    @endif
+                                </td>
                                 <td>{{ $r->aoc ?: '–' }}</td>
                                 <td>{{ $r->sta_time ?? '–' }}</td>
                                 <td>{{ $r->std_time ?? '–' }}</td>

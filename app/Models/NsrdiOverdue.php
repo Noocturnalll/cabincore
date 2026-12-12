@@ -30,7 +30,8 @@ class NsrdiOverdue extends Model
         $cutoff = $ref->startOfMonth()->subMonth()->startOfDay();
 
         return $query->where(function (Builder $q) use ($cutoff) {
-            $q->whereRaw('LOWER(status) != ?', ['closed'])
+            $q->whereNull('status')
+                ->orWhereRaw('LOWER(status) != ?', ['closed'])
                 ->orWhereNull('closed_at')
                 ->orWhere('closed_at', '>=', $cutoff);
         });

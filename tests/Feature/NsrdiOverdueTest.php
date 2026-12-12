@@ -125,9 +125,59 @@ class NsrdiOverdueTest extends TestCase
 
         $fresh = $overdue->fresh();
         $this->assertSame('Closed', $fresh->status);
+        $this->assertSame('manual', $fresh->closed_via);
         $this->assertSame('REPLACED', $fresh->status_final);
         $this->assertSame('Closed manually by leader', $fresh->remarks);
         $this->assertNotNull($fresh->closed_at);
+
+        // Re-opening to Overdue must clear closure metadata
+        Livewire::test(NsrdiOverdueIndex::class)
+            ->call('openEditModal', $overdue->id)
+            ->set('editStatus', 'Overdue')
+            ->call('updateOverdue')
+            ->assertDispatched('notify');
+
+        $reopened = $overdue->fresh();
+        $this->assertSame('Overdue', $reopened->status);
+        $this->assertNull($reopened->closed_at);
+        $this->assertNull($reopened->closed_via);
+        $this->assertNull($reopened->bank_ref);
+    }
+
+    public function test_pivot_click_switches_between_month_and_status_filters_cleanly(): void
+    {
+        $user = $this->adminUser();
+        $this->actingAs($user);
+
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-PIV1',
+            'nsrdi_number' => 'DEF-PIV-1',
+            'status' => 'Open',
+            'month_due' => '10. OCT',
+            'status_final' => 'AVAILABLE',
+        ]);
+
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-PIV2',
+            'nsrdi_number' => 'DEF-PIV-2',
+            'status' => 'Open',
+            'month_due' => '11. NOV',
+            'status_final' => 'WAITING PARTS PMA',
+        ]);
+
+        Livewire::test(NsrdiOverdueIndex::class)
+            ->call('filterByPivot', 'month', 'JT', '10. OCT')
+            ->assertSet('filterMonthDue', '10. OCT')
+            ->assertSet('filterStatusFinal', '')
+            ->assertSee('DEF-PIV-1')
+            ->assertDontSee('DEF-PIV-2')
+            ->call('filterByPivot', 'status', 'JT', 'WAITING PARTS PMA')
+            ->assertSet('filterMonthDue', '')
+            ->assertSet('filterStatusFinal', 'WAITING PARTS PMA')
+            ->assertSee('DEF-PIV-2')
+            ->assertDontSee('DEF-PIV-1');
     }
 
     public function test_export_data_downloads_excel_file(): void

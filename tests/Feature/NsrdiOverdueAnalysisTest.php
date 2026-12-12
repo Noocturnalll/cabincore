@@ -3,11 +3,15 @@
 namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
+use App\Imports\DailyReportImport;
 use App\Livewire\Modules\NsrdiOverdue\Index;
+use App\Models\DailyJobAssignment;
 use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
 use App\Models\User;
+use App\Services\Dja\DjaPersister;
 use App\Services\Nsrdi\NsrdiOverdueSync;
+use App\Services\Painting\PaintingReportImporter;
 use App\Support\ChunkUploadResolver;
 use Carbon\Carbon;
 use Database\Seeders\RegistryPermissionSeeder;
@@ -72,7 +76,27 @@ class NsrdiOverdueAnalysisTest extends TestCase
 
     private function bank(string $number, string $status = 'Closed', ?string $closeDate = '2026-10-10', bool $submitted = true): NsrdiLog
     {
-        return NsrdiLog::create(['nsrdi_number' => $number, 'status' => $status, 'close_date' => $closeDate, 'is_submitted' => $submitted, 'aircraft_registration' => 'PK-LJQ', 'description' => 'seat track cover']);
+        $djaId = null;
+        if (! $submitted || strcasecmp($status, 'Closed') !== 0) {
+            $djaId = DailyJobAssignment::create([
+                'aircraft_registration' => 'PK-LJQ',
+                'date' => $closeDate ?? '2026-10-10',
+                'task_id' => $number,
+                'job_type' => 'AOC/NSRDI',
+                'station' => 'CGK',
+                'description' => 'seat track cover',
+            ])->id;
+        }
+
+        return NsrdiLog::create([
+            'dja_id' => $djaId,
+            'nsrdi_number' => $number,
+            'status' => $status,
+            'close_date' => $closeDate,
+            'is_submitted' => $submitted,
+            'aircraft_registration' => 'PK-LJQ',
+            'description' => 'seat track cover',
+        ]);
     }
 
     // ── matching
@@ -297,5 +321,153 @@ class NsrdiOverdueAnalysisTest extends TestCase
         $this->assertSame('', $page->get('chunkToken'));
         $this->assertSame(2, NsrdiOverdue::count());
         $this->assertFileDoesNotExist($resolvedBefore['path']);
+    }
+
+    public function test_dja_persister_with_formatted_nsrdi_number_and_plan_date_auto_closes_overdue(): void
+    {
+        $overdue = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LJQ',
+            'nsrdi_number' => 'E0400817',
+            'mddr' => 'NLA087482',
+            'status' => 'Open',
+            'due_date' => '2026-10-20',
+        ]);
+
+        app(DjaPersister::class)->store([
+            'kind' => 'nsrdi',
+            'tab' => 'DJA NSRD',
+            'job_type' => 'AOC/NSRDI',
+            'ac_reg' => 'PK-LJQ',
+            'task_id' => 'NLA-087482',
+            'description' => 'COVER WINDOW LIGHT 17DEF BROKEN',
+            'date' => '2026-10-12',
+            'station' => 'CGK',
+            'log' => [
+                'aircraft_registration' => 'PK-LJQ',
+                'nsrdi_number' => 'NLA-087482',
+                'description' => 'COVER WINDOW LIGHT 17DEF BROKEN',
+                'plan_date' => '2026-10-12',
+                'plan_station' => 'CGK',
+                'status' => 'Closed',
+                'close_date' => null,
+                'remarks' => 'Rectified per DJA',
+            ],
+        ], 'sheet-dja-1', '2026-10-12');
+
+        $fresh = $overdue->fresh();
+        $this->assertSame('Closed', $fresh->status);
+        $this->assertSame('2026-10-12', $fresh->closed_at->toDateString());
+        $this->assertSame('NLA-087482', $fresh->bank_ref);
+        $this->assertSame('Rectified per DJA', $fresh->remarks);
+    }
+
+    public function test_imported_daily_report_nsrdi_cml_and_painting_sync_with_overdue(): void
+    {
+        $byMddr = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LJQ',
+            'nsrdi_number' => 'E0411964',
+            'mddr' => 'NLA087469',
+            'status' => 'Open',
+        ]);
+
+        $byCmlDefect = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LJQ',
+            'nsrdi_number' => 'E0400817',
+            'mddr' => 'NLA087482',
+            'status' => 'Open',
+        ]);
+
+        $byPainting = NsrdiOverdue::create([
+            'operator' => 'ID',
+            'aircraft_registration' => 'PK-BKY',
+            'nsrdi_number' => 'NID008751',
+            'area' => 'PAINTING',
+            'status' => 'Open',
+        ]);
+
+        // 1. Daily Report Excel import containing both a CML defect (E0400817) and a hyphenated MDDR in NSRDI (NLA-087469)
+        $drBook = new Spreadsheet;
+        $autoSheet = $drBook->getActiveSheet()->setTitle('DAILY REPORT');
+        $autoSheet->fromArray(['DATE', 'AC REG', 'STA', 'DOC TYPE', 'NO DOC', 'ACTION TAKEN / REASON', 'STATUS', 'REMARKS'], null, 'A1');
+        $autoSheet->fromArray(['2026-10-13', 'PK-LJQ', 'CGK', 'CML', 'E0400817', 'REPLACED LENS', 'CLOSED', 'Closed in CML'], null, 'A2');
+
+        $nsrdiSheet = $drBook->createSheet()->setTitle('NSRDI');
+        $nsrdiSheet->fromArray(['PLAN DATE', 'AC REG', 'NSRDI', 'FINDING DESCRIPTION', 'STATUS', 'ACT STA', 'REMARKS'], null, 'A1');
+        $nsrdiSheet->fromArray(['2026-10-13', 'PK-LJQ', 'NLA-087469', 'SEAT TRACK COVER', 'CLOSED', 'CGK', 'Replaced track'], null, 'A2');
+
+        $drPath = tempnam(sys_get_temp_dir(), 'dr_sync').'.xlsx';
+        IOFactory::createWriter($drBook, 'Xlsx')->save($drPath);
+
+        DailyReportImport::importFile($drPath, 'xlsx');
+
+        $freshMddr = $byMddr->fresh();
+        $this->assertSame('Closed', $freshMddr->status);
+        $this->assertSame('daily_report', $freshMddr->closed_via);
+        $this->assertSame('2026-10-13', $freshMddr->closed_at->toDateString());
+        $this->assertSame('Replaced track', $freshMddr->remarks);
+
+        $freshCml = $byCmlDefect->fresh();
+        $this->assertSame('Closed', $freshCml->status);
+        $this->assertSame('daily_report', $freshCml->closed_via);
+        $this->assertSame('2026-10-13', $freshCml->closed_at->toDateString());
+
+        // 2. Painting Report Excel import (uses DB::table batch inserts) also closes matching NSRDI Overdue
+        $paintBook = new Spreadsheet;
+        $paintSheet = $paintBook->getActiveSheet()->setTitle('PAINTING');
+        $paintSheet->fromArray(['DATE', 'AC REG', 'DOC NUMBER', 'STA', 'STATUS', 'DEFECT FINDING', 'REMARKS'], null, 'A1');
+        $paintSheet->fromArray(['2026-10-13', 'PK-BKY', 'NID-008751', 'CGK', 'CLOSED', 'TOUCH UP PLACARD', 'Painted ok'], null, 'A2');
+
+        $paintPath = tempnam(sys_get_temp_dir(), 'paint_sync').'.xlsx';
+        IOFactory::createWriter($paintBook, 'Xlsx')->save($paintPath);
+
+        app(PaintingReportImporter::class)->import($paintPath, 'xlsx');
+
+        $freshPaint = $byPainting->fresh();
+        $this->assertSame('Closed', $freshPaint->status);
+        $this->assertSame('daily_report', $freshPaint->closed_via);
+        $this->assertSame('2026-10-13', $freshPaint->closed_at->toDateString());
+        $this->assertSame('Painted ok', $freshPaint->remarks);
+
+        // 3. Re-importing weekly overdue workbook later STILL sees Closed CML & Painting records in bank()
+        $laterOverduePath = $this->workbook([
+            ['defect' => 'E0400817', 'mddr' => 'NLA087482'],
+            ['defect' => 'NID008751', 'mddr' => ''],
+        ]);
+        NsrdiOverdue::query()->delete();
+        $report = app(NsrdiOverdueSync::class)->apply($laterOverduePath);
+        $this->assertCount(2, $report['closed_by_bank']);
+        $this->assertSame('Closed', NsrdiOverdue::where('nsrdi_number', 'E0400817')->value('status'));
+        $this->assertSame('Closed', NsrdiOverdue::where('nsrdi_number', 'NID008751')->value('status'));
+    }
+
+    public function test_weekly_reader_handles_banner_rows_indonesian_dates_and_normalized_mddr_parts(): void
+    {
+        $book = new Spreadsheet;
+        $list = $book->getActiveSheet()->setTitle('NSRDIL');
+        $list->fromArray(['WEEKLY NSRDI REPORT'], null, 'A1');
+        $list->fromArray(['PROVIDER', 'A/C', 'STATUS A/C', 'DEFECT', 'MDDR', 'STATUS', 'AREA', 'REPORTED_DATE', 'DUE-DATE', 'MONTH-DUE', 'DEFECT DESCRIPTION'], null, 'A3');
+        $list->fromArray(['JT', 'PK-LJQ', 'OPERATE', 'E0400999', 'NLA087999', 'OPEN', 'CBM', '01 Okt 2026', '29/10/2026', '10. OCT', 'WINDOW SHADE'], null, 'A4');
+
+        $z = $book->createSheet()->setTitle('Z');
+        $z->fromArray(['PART STATUS SHEET'], null, 'A1');
+        $z->fromArray(['DOC NO.', 'PART NUMBER', 'STATUS FINAL', 'REMARKS'], null, 'A2');
+        // Parts sheet lists the formatted MDDR rather than defect E0400999
+        $z->fromArray(['NLA-087999', 'PN-SHADE-01', 'AVAILABLE', 'Ready in store'], null, 'A3');
+
+        $path = tempnam(sys_get_temp_dir(), 'nsrdi_offset').'.xlsx';
+        IOFactory::createWriter($book, 'Xlsx')->save($path);
+
+        $report = app(NsrdiOverdueSync::class)->apply($path);
+
+        $this->assertSame(1, $report['created']);
+        $row = NsrdiOverdue::where('nsrdi_number', 'E0400999')->firstOrFail();
+        $this->assertSame('2026-10-01', $row->report_date->toDateString());
+        $this->assertSame('2026-10-29', $row->due_date->toDateString());
+        $this->assertSame('PN-SHADE-01', $row->part_number);
+        $this->assertSame('AVAILABLE', $row->status_final);
+        $this->assertSame('Ready in store', $row->remarks);
     }
 }

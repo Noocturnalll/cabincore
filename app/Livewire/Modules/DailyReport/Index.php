@@ -349,7 +349,7 @@ class Index extends Component
             case 'dja-wo':
             case 'unplanned-wo':
                 $effectiveSource = $this->activeTab === 'dja-wo' ? 'dja' : ($this->activeTab === 'unplanned-wo' ? 'unplanned' : $this->sourceFilter);
-                $query = WoLog::where('is_submitted', true);
+                $query = WoLog::with('dailyJobAssignment')->where('is_submitted', true);
                 CbmStation::applyOperationalStationScope($query, $user, ['act_station', 'plan_station'], true);
 
                 if ($effectiveSource === 'dja') {
@@ -370,6 +370,9 @@ class Index extends Component
                     $query->where(function ($q) {
                         $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
                             ->orWhere('wo_number', 'like', '%'.$this->search.'%')
+                            ->orWhere('task_card', 'like', '%'.$this->search.'%')
+                            ->orWhere('task_card_description', 'like', '%'.$this->search.'%')
+                            ->orWhere('description', 'like', '%'.$this->search.'%')
                             ->orWhere('plan_station', 'like', '%'.$this->search.'%')
                             ->orWhere('act_station', 'like', '%'.$this->search.'%')
                             ->orWhere('operator', 'like', '%'.$this->search.'%')
@@ -389,7 +392,7 @@ class Index extends Component
             case 'dja-dmi':
             case 'unplanned-dmi':
                 $effectiveSource = $this->activeTab === 'dja-dmi' ? 'dja' : ($this->activeTab === 'unplanned-dmi' ? 'unplanned' : $this->sourceFilter);
-                $query = DmiLog::where('is_submitted', true);
+                $query = DmiLog::with('dailyJobAssignment')->where('is_submitted', true);
                 CbmStation::applyOperationalStationScope($query, $user, ['act_station', 'plan_station'], true);
 
                 if ($effectiveSource === 'dja') {
@@ -428,7 +431,8 @@ class Index extends Component
             case 'dja-nsrdi':
             case 'unplanned-nsrdi':
                 $effectiveSource = $this->activeTab === 'dja-nsrdi' ? 'dja' : ($this->activeTab === 'unplanned-nsrdi' ? 'unplanned' : $this->sourceFilter);
-                $query = NsrdiLog::where('is_submitted', true)
+                $query = NsrdiLog::with('dailyJobAssignment')
+                    ->where('is_submitted', true)
                     ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'));
                 CbmStation::applyOperationalStationScope($query, $user, ['act_station', 'plan_station'], true);
 

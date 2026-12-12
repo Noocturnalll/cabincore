@@ -82,14 +82,12 @@ class Index extends Component
 
     public $dateFilter = '';
 
-    // Quick Filter Modal (WO Taskcard/WO Description & DMI Description)
+    // Quick Filter Modal (WO Task Card from Sheet & DMI Description)
     public bool $isQuickFilterOpen = false;
 
     public string $quickFilterKind = 'wo';
 
     public string $quickFilterSearch = '';
-
-    public string $quickFilterNewDescription = '';
 
     /** @var array<int, string> */
     public array $quickFilterCheckedKeys = [];
@@ -622,9 +620,10 @@ class Index extends Component
             $review->update(['decision' => 'accepted', 'decided_by' => auth()->id(), 'decided_at' => now()]);
         });
         app(ClassificationMemory::class)->remember($review->kind, $review->payload['task_card'] ?? null, $review->description, ClassificationMemory::CBM, auth()->id());
+        $taskCard = $review->payload['log']['task_card'] ?? ($review->payload['task_card'] ?? null);
         DjaDescriptionFilter::register(
             $review->kind,
-            DjaDescriptionFilter::primaryDescription($review->kind, $review->payload['log']['task_card_description'] ?? null, $review->description),
+            DjaDescriptionFilter::primaryDescription($review->kind, $review->payload['log']['task_card_description'] ?? null, $review->description, $taskCard),
             auth()->id()
         );
 
@@ -675,9 +674,10 @@ class Index extends Component
                     ClassificationMemory::CBM,
                     auth()->id()
                 );
+                $taskCard = $review->payload['log']['task_card'] ?? ($review->payload['task_card'] ?? null);
                 DjaDescriptionFilter::register(
                     $review->kind,
-                    DjaDescriptionFilter::primaryDescription($review->kind, $review->payload['log']['task_card_description'] ?? null, $review->description),
+                    DjaDescriptionFilter::primaryDescription($review->kind, $review->payload['log']['task_card_description'] ?? null, $review->description, $taskCard),
                     auth()->id()
                 );
                 $count++;
@@ -863,7 +863,8 @@ class Index extends Component
                 $q->where(fn ($w) => $w->where('aircraft_registration', 'like', $term)
                     ->orWhere('task_id', 'like', $term)
                     ->orWhere('description', 'like', $term)
-                    ->orWhere('ata', 'like', $term));
+                    ->orWhere('ata', 'like', $term)
+                    ->orWhere('payload', 'like', $term));
             });
     }
 
@@ -883,16 +884,7 @@ class Index extends Component
             return;
         }
 
-        $descriptionsByKind = $selected->groupBy('kind')->map(fn ($items) => $items->pluck('description')->filter()->unique()->all());
-        $allReviews = collect($selected);
-
-        foreach ($descriptionsByKind as $kind => $descs) {
-            if (! empty($descs)) {
-                $matching = DjaSyncReview::where('kind', $kind)->whereIn('description', $descs)->get();
-                $allReviews = $allReviews->merge($matching);
-            }
-        }
-        $allReviews = $allReviews->unique('id');
+        $allReviews = $this->expandSelectedSortReviews($selected);
         $count = 0;
 
         DB::transaction(function () use ($allReviews, $persister, &$count) {
@@ -905,17 +897,18 @@ class Index extends Component
                     'decided_by' => auth()->id(),
                     'decided_at' => now(),
                 ]);
-                if (! empty($review->description)) {
+                $taskCard = $review->payload['log']['task_card'] ?? ($review->payload['task_card'] ?? null);
+                if (! empty($review->description) || ! empty($taskCard)) {
                     app(ClassificationMemory::class)->remember(
                         $review->kind,
-                        $review->payload['task_card'] ?? $review->ata,
+                        $taskCard ?: $review->ata,
                         $review->description,
                         ClassificationMemory::CBM,
                         auth()->id()
                     );
                     DjaDescriptionFilter::register(
                         $review->kind,
-                        DjaDescriptionFilter::primaryDescription($review->kind, $review->payload['log']['task_card_description'] ?? null, $review->description),
+                        DjaDescriptionFilter::primaryDescription($review->kind, $review->payload['log']['task_card_description'] ?? null, $review->description, $taskCard),
                         auth()->id()
                     );
                 }
@@ -945,16 +938,7 @@ class Index extends Component
             return;
         }
 
-        $descriptionsByKind = $selected->groupBy('kind')->map(fn ($items) => $items->pluck('description')->filter()->unique()->all());
-        $allReviews = collect($selected);
-
-        foreach ($descriptionsByKind as $kind => $descs) {
-            if (! empty($descs)) {
-                $matching = DjaSyncReview::where('kind', $kind)->whereIn('description', $descs)->get();
-                $allReviews = $allReviews->merge($matching);
-            }
-        }
-        $allReviews = $allReviews->unique('id');
+        $allReviews = $this->expandSelectedSortReviews($selected);
         $count = 0;
 
         DB::transaction(function () use ($allReviews, &$count) {
@@ -982,6 +966,54 @@ class Index extends Component
             'icon' => 'success',
             'message' => "{$count} baris ditandai Bukan CBM dan disembunyikan untuk sync berikutnya.",
         ]);
+    }
+
+    /**
+     * Expand selected Sortir Checkbox rows to sibling rows sharing the same Task Card (for WO)
+     * or same description (fallback / DMI).
+     *
+     * @param  \Illuminate\Support\Collection<int, DjaSyncReview>  $selected
+     * @return \Illuminate\Support\Collection<int, DjaSyncReview>
+     */
+    private function expandSelectedSortReviews(\Illuminate\Support\Collection $selected): \Illuminate\Support\Collection
+    {
+        $allReviews = collect($selected);
+
+        foreach ($selected->groupBy('kind') as $kind => $items) {
+            $taskCardKeys = [];
+            $fallbackDescriptions = [];
+
+            foreach ($items as $item) {
+                $tc = $kind === 'wo'
+                    ? trim((string) ($item->payload['log']['task_card'] ?? ($item->payload['task_card'] ?? '')))
+                    : '';
+
+                if ($tc !== '' && $tc !== '-') {
+                    $taskCardKeys[DjaDescriptionFilter::normalizeKey($tc)] = true;
+                } elseif (! empty($item->description)) {
+                    $fallbackDescriptions[] = $item->description;
+                }
+            }
+
+            if ($taskCardKeys !== []) {
+                $candidates = DjaSyncReview::where('kind', $kind)->get();
+                foreach ($candidates as $cand) {
+                    $candTc = trim((string) ($cand->payload['log']['task_card'] ?? ($cand->payload['task_card'] ?? '')));
+                    $candKey = DjaDescriptionFilter::normalizeKey($candTc);
+                    if ($candKey !== '' && isset($taskCardKeys[$candKey])) {
+                        $allReviews->push($cand);
+                    }
+                }
+            }
+
+            $fallbackDescriptions = array_values(array_unique(array_filter($fallbackDescriptions)));
+            if ($fallbackDescriptions !== []) {
+                $matching = DjaSyncReview::where('kind', $kind)->whereIn('description', $fallbackDescriptions)->get();
+                $allReviews = $allReviews->merge($matching);
+            }
+        }
+
+        return $allReviews->unique('id');
     }
 
     /**
@@ -1066,14 +1098,13 @@ class Index extends Component
         $this->notifyUser('success', $msg);
     }
 
-    // ── Quick Filter Modal (WO & DMI Descriptions) ──────────────────────
+    // ── Quick Filter Modal (WO Task Card & DMI Descriptions) ──────────────
 
     public function openQuickFilterModal(string $kind = 'wo'): void
     {
         $this->authorizeReview();
         $this->quickFilterKind = in_array($kind, ['wo', 'dmi'], true) ? $kind : 'wo';
         $this->quickFilterSearch = '';
-        $this->quickFilterNewDescription = '';
         $this->syncQuickFilterCheckedFromSaved();
         $this->resetValidation();
         $this->isQuickFilterOpen = true;
@@ -1084,7 +1115,6 @@ class Index extends Component
         $this->authorizeReview();
         $this->quickFilterKind = in_array($kind, ['wo', 'dmi'], true) ? $kind : 'wo';
         $this->quickFilterSearch = '';
-        $this->quickFilterNewDescription = '';
         $this->syncQuickFilterCheckedFromSaved();
         $this->resetValidation();
     }
@@ -1093,7 +1123,6 @@ class Index extends Component
     {
         $this->isQuickFilterOpen = false;
         $this->quickFilterSearch = '';
-        $this->quickFilterNewDescription = '';
         $this->resetValidation();
     }
 
@@ -1117,42 +1146,6 @@ class Index extends Component
     {
         $this->authorizeReview();
         $this->quickFilterCheckedKeys = [];
-    }
-
-    public function addQuickFilterItem(): void
-    {
-        $this->authorizeReview();
-        $this->validate([
-            'quickFilterNewDescription' => ['required', 'string', 'min:2', 'max:500'],
-        ], [], [
-            'quickFilterNewDescription' => 'deskripsi filter',
-        ]);
-
-        $filter = DjaDescriptionFilter::register($this->quickFilterKind, $this->quickFilterNewDescription, auth()->id());
-        if (! $filter) {
-            $this->addError('quickFilterNewDescription', 'Deskripsi filter tidak valid.');
-
-            return;
-        }
-
-        if (! in_array($filter->normalized_key, $this->quickFilterCheckedKeys, true)) {
-            $this->quickFilterCheckedKeys[] = $filter->normalized_key;
-        }
-
-        // Remove any previous ignore lock for matching description so next sync picks it up immediately
-        DjaFilterIgnore::where('kind', $this->quickFilterKind)
-            ->get()
-            ->each(function (DjaFilterIgnore $ignored) use ($filter): void {
-                if (DjaDescriptionFilter::normalizeKey($ignored->description) === $filter->normalized_key) {
-                    $ignored->delete();
-                }
-            });
-
-        $this->quickFilterNewDescription = '';
-        $this->dispatch('notify', [
-            'icon' => 'success',
-            'message' => "Filter \"{$filter->description}\" ditambahkan ke daftar ".strtoupper($this->quickFilterKind).' CBM.',
-        ]);
     }
 
     public function removeQuickFilterItem(int $filterId): void
@@ -1204,8 +1197,9 @@ class Index extends Component
         // Collect representative display text for every normalized key in pending queue
         $displayByKey = [];
         foreach ($pendingRows as $row) {
+            $taskCard = $row->payload['log']['task_card'] ?? ($row->payload['task_card'] ?? null);
             $tcDesc = $row->payload['log']['task_card_description'] ?? ($row->payload['task_card_description'] ?? null);
-            $primary = DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $row->description);
+            $primary = DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $row->description, $taskCard);
             $primaryKey = DjaDescriptionFilter::normalizeKey($primary);
             if ($primaryKey !== '' && ! isset($displayByKey[$primaryKey])) {
                 $displayByKey[$primaryKey] = $primary;
@@ -1251,8 +1245,10 @@ class Index extends Component
 
             // 2. Process pending queue rows: checked -> enter DJA directly; unchecked -> delete from queue & record ignore hash
             foreach ($pendingRows as $review) {
+                $taskCard = $review->payload['log']['task_card'] ?? ($review->payload['task_card'] ?? null);
                 $tcDesc = $review->payload['log']['task_card_description'] ?? ($review->payload['task_card_description'] ?? null);
                 $candidates = array_filter([
+                    $kind === 'wo' ? DjaDescriptionFilter::normalizeKey($taskCard) : '',
                     $kind === 'wo' ? DjaDescriptionFilter::normalizeKey($tcDesc) : '',
                     DjaDescriptionFilter::normalizeKey($review->description),
                 ]);
@@ -1274,6 +1270,7 @@ class Index extends Component
                     $acceptedCount++;
                 } else {
                     $payload = is_array($review->payload) ? $review->payload : [
+                        'task_card' => $taskCard,
                         'task_card_description' => $tcDesc,
                         'description' => $review->description,
                         'category' => $review->category,
@@ -1285,7 +1282,7 @@ class Index extends Component
                         [
                             'kind' => $kind,
                             'content_hash' => DjaFilterIgnore::contentHashFor($payload),
-                            'description' => DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $review->description) ?: $review->description,
+                            'description' => DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $review->description, $taskCard) ?: $review->description,
                             'ignored_by' => auth()->id(),
                             'ignored_at' => now(),
                         ]
@@ -1326,7 +1323,7 @@ class Index extends Component
     /**
      * @return array{
      *     saved_filters: \Illuminate\Support\Collection<int, DjaDescriptionFilter>,
-     *     queue_groups: array<int, array{normalized_key: string, primary_description: string, secondary_descriptions: array<int, string>, sample_tasks: array<int, string>, queue_count: int, is_saved: bool}>,
+     *     queue_groups: array<int, array{normalized_key: string, primary_description: string, is_task_card: bool, secondary_descriptions: array<int, string>, sample_tasks: array<int, string>, queue_count: int, is_saved: bool}>,
      *     total_queue_rows: int
      * }
      */
@@ -1352,20 +1349,24 @@ class Index extends Component
 
         $groups = [];
         foreach ($pendingRows as $row) {
+            $taskCard = $row->payload['log']['task_card'] ?? ($row->payload['task_card'] ?? null);
             $tcDesc = $row->payload['log']['task_card_description'] ?? ($row->payload['task_card_description'] ?? null);
-            $primary = DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $row->description);
+            $primary = DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $row->description, $taskCard);
             if ($primary === '') {
-                $primary = trim((string) ($row->task_id ?: 'TANPA DESKRIPSI'));
+                $primary = trim((string) ($row->task_id ?: 'TANPA TASK CARD'));
             }
             $normKey = DjaDescriptionFilter::normalizeKey($primary);
             if ($normKey === '') {
                 continue;
             }
 
+            $isTaskCard = $kind === 'wo' && trim((string) $taskCard) !== '' && trim((string) $taskCard) !== '-';
+
             if (! isset($groups[$normKey])) {
                 $groups[$normKey] = [
                     'normalized_key' => $normKey,
                     'primary_description' => $primary,
+                    'is_task_card' => $isTaskCard,
                     'secondary_descriptions' => [],
                     'sample_tasks' => [],
                     'queue_count' => 0,
@@ -1375,10 +1376,15 @@ class Index extends Component
 
             $groups[$normKey]['queue_count']++;
 
-            $woDesc = trim((string) ($row->description ?? ''));
-            if ($woDesc !== '' && strtoupper($woDesc) !== strtoupper($primary) && count($groups[$normKey]['secondary_descriptions']) < 2) {
-                if (! in_array($woDesc, $groups[$normKey]['secondary_descriptions'], true)) {
-                    $groups[$normKey]['secondary_descriptions'][] = $woDesc;
+            foreach ([trim((string) $tcDesc), trim((string) ($row->description ?? ''))] as $descCandidate) {
+                if (
+                    $descCandidate !== ''
+                    && $descCandidate !== '-'
+                    && strtoupper($descCandidate) !== strtoupper($primary)
+                    && count($groups[$normKey]['secondary_descriptions']) < 3
+                    && ! in_array($descCandidate, $groups[$normKey]['secondary_descriptions'], true)
+                ) {
+                    $groups[$normKey]['secondary_descriptions'][] = $descCandidate;
                 }
             }
 
@@ -1391,6 +1397,7 @@ class Index extends Component
         }
 
         $queueGroups = array_values($groups);
+        usort($queueGroups, static fn (array $a, array $b): int => strnatcasecmp($a['primary_description'], $b['primary_description']));
 
         if ($search !== '') {
             $savedFilters = $savedFilters->filter(fn (DjaDescriptionFilter $f): bool => str_contains(strtoupper($f->description), $search))->values();

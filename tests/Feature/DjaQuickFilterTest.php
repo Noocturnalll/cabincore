@@ -31,7 +31,7 @@ class DjaQuickFilterTest extends TestCase
     private const SHEET = '1QuickFilterSheetAbCdEfGhIjKlMnOp';
 
     /** @var array<int, string> */
-    private const WO_HEADER = ['NO', 'WG', 'AC REG', 'TASK ID', 'CATEGORY', 'TASK CARD DESCRIPTION', 'WO DESCRIPTION', 'MAN HOUR', 'OPERATOR', 'TYPE', 'PLAN STA', 'REMARKS', 'ACT STA', 'STATUS'];
+    private const WO_HEADER = ['NO', 'WG', 'AC REG', 'TASK ID', 'CATEGORY', 'TASKCARD', 'TASK CARD DESCRIPTION', 'WO DESCRIPTION', 'MAN HOUR', 'OPERATOR', 'TYPE', 'PLAN STA', 'REMARKS', 'ACT STA', 'STATUS'];
 
     /** @var array<int, string> */
     private const DMI_HEADER = ['NO', 'WG', 'AC REG', 'DMI NO', 'CATEGORY', 'DMI DESCRIPTION', 'ATA', 'PLAN STA', 'PLAN DATE', 'STATUS'];
@@ -61,16 +61,16 @@ class DjaQuickFilterTest extends TestCase
         $this->app->instance(GoogleSheetsReader::class, $reader);
     }
 
-    public function test_unfiltered_wo_and_dmi_park_in_queue_until_quick_filter_promotes_cbm_and_deletes_non_cbm(): void
+    public function test_unfiltered_wo_and_dmi_park_in_queue_until_quick_filter_promotes_cbm_by_task_card_and_deletes_non_cbm(): void
     {
         $admin = $this->admin();
 
-        // Sync initial WO & DMI sheet without any Quick Filter saved
+        // Sync initial WO (with TASKCARD column) & DMI sheet without any Quick Filter saved
         $this->fakeSheets([
             'DJA' => [
                 self::WO_HEADER,
-                ['1', 'CABIN', 'PK-GQA', 'WO-CBM-01', 'CBM', 'REPLACE SEAT COVER ROW 12', 'REPLACE SEAT COVER', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
-                ['2', 'LINE', 'PK-GQA', 'WO-LINE-02', 'HT', 'ENGINE OIL SERVICING CHECK', 'ENGINE OIL CHECK', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['1', 'CABIN', 'PK-GQA', 'WO-CBM-01', 'CBM', 'TC-25-SEAT-01', 'REPLACE SEAT COVER ROW 12', 'REPLACE SEAT COVER', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['2', 'LINE', 'PK-GQA', 'WO-LINE-02', 'HT', 'TC-72-ENG-02', 'ENGINE OIL SERVICING CHECK', 'ENGINE OIL CHECK', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
             ],
             'DJA DMI' => [
                 self::DMI_HEADER,
@@ -85,15 +85,21 @@ class DjaQuickFilterTest extends TestCase
         $this->assertSame(0, DailyJobAssignment::count());
         $this->assertSame(4, DjaSyncReview::whereNull('decision')->count());
 
-        // Open Quick Filter for WO, check only "REPLACE SEAT COVER ROW 12", apply
-        $seatKey = DjaDescriptionFilter::normalizeKey('REPLACE SEAT COVER ROW 12');
+        // Open Quick Filter for WO: verify Task Card values come directly from the sheet & no manual add input exists
+        $seatCardKey = DjaDescriptionFilter::normalizeKey('TC-25-SEAT-01');
 
-        Livewire::actingAs($admin)
+        $modal = Livewire::actingAs($admin)
             ->test(Index::class)
             ->call('openQuickFilterModal', 'wo')
             ->assertSet('isQuickFilterOpen', true)
-            ->assertSet('quickFilterKind', 'wo')
-            ->set('quickFilterCheckedKeys', [$seatKey])
+            ->assertSet('quickFilterKind', 'wo');
+
+        $html = $modal->html();
+        $this->assertStringContainsString('TC-25-SEAT-01', $html);
+        $this->assertStringContainsString('TC-72-ENG-02', $html);
+        $this->assertStringNotContainsString('+ Tambah deskripsi filter', $html);
+
+        $modal->set('quickFilterCheckedKeys', [$seatCardKey])
             ->call('applyQuickFilter')
             ->assertSet('isQuickFilterOpen', false);
 
@@ -102,7 +108,7 @@ class DjaQuickFilterTest extends TestCase
         $this->assertSame(1, WoLog::count());
         $this->assertDatabaseHas('dja_description_filters', [
             'kind' => 'wo',
-            'normalized_key' => $seatKey,
+            'normalized_key' => $seatCardKey,
             'is_active' => true,
         ]);
         $this->assertSame(0, DjaSyncReview::where('kind', 'wo')->count());
@@ -122,13 +128,13 @@ class DjaQuickFilterTest extends TestCase
         $this->assertSame(1, DmiLog::count());
         $this->assertSame(0, DjaSyncReview::where('kind', 'dmi')->count());
 
-        // Re-sync: unchanged ignored rows stay suppressed, filtered WO-CBM-03 goes STRAIGHT into DJA, updated WO-LINE-02 enters queue
+        // Re-sync: unchanged ignored rows stay suppressed, filtered WO-CBM-03 sharing Task Card goes STRAIGHT into DJA, updated WO-LINE-02 enters queue
         $this->fakeSheets([
             'DJA' => [
                 self::WO_HEADER,
-                ['1', 'CABIN', 'PK-GQA', 'WO-CBM-01', 'CBM', 'REPLACE SEAT COVER ROW 12', 'REPLACE SEAT COVER', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
-                ['2', 'LINE', 'PK-GQA', 'WO-LINE-02', 'HT', 'ENGINE OIL SERVICING CHECK UPDATED', 'ENGINE OIL CHECK', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
-                ['3', 'CABIN', 'PK-GQC', 'WO-CBM-03', 'CBM', 'REPLACE SEAT COVER ROW 12', 'REPLACE SEAT COVER', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['1', 'CABIN', 'PK-GQA', 'WO-CBM-01', 'CBM', 'TC-25-SEAT-01', 'REPLACE SEAT COVER ROW 12', 'REPLACE SEAT COVER', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['2', 'LINE', 'PK-GQA', 'WO-LINE-02', 'HT', 'TC-72-ENG-02', 'ENGINE OIL SERVICING CHECK UPDATED', 'ENGINE OIL CHECK UPDATED', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['3', 'CABIN', 'PK-GQC', 'WO-CBM-03', 'CBM', 'TC-25-SEAT-01', 'REPLACE SEAT COVER ROW 18', 'SEAT COVER 18A', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
             ],
             'DJA DMI' => [
                 self::DMI_HEADER,
@@ -139,7 +145,7 @@ class DjaQuickFilterTest extends TestCase
 
         $syncStats = app(GoogleSheetsSyncService::class)->syncDja(self::SHEET);
 
-        // WO-CBM-03 auto-accepted straight to DJA via saved Quick Filter whitelist!
+        // WO-CBM-03 auto-accepted straight to DJA via saved Task Card filter!
         $this->assertTrue(DailyJobAssignment::where('task_id', 'WO-CBM-03')->exists());
         // Unchanged DMI-LINE-02 stays ignored (not re-queued)
         $this->assertSame(0, DjaSyncReview::where('kind', 'dmi')->count());
@@ -148,7 +154,7 @@ class DjaQuickFilterTest extends TestCase
         $this->assertSame(1, DjaSyncReview::where('kind', 'wo')->where('task_id', 'WO-LINE-02')->count());
     }
 
-    public function test_quick_filter_modal_can_add_and_delete_filters_and_compare_daily_report(): void
+    public function test_quick_filter_modal_can_remove_saved_task_card_filters_and_compare_daily_report(): void
     {
         $admin = $this->admin();
 
@@ -167,35 +173,33 @@ class DjaQuickFilterTest extends TestCase
             'is_submitted' => true,
         ]);
 
-        // Add & remove a filter item via the Quick Filter modal
-        $page = Livewire::actingAs($admin)
+        $tempFilter = DjaDescriptionFilter::register('wo', 'TC-TEMP-000', $admin->id);
+        $this->assertNotNull($tempFilter);
+
+        Livewire::actingAs($admin)
             ->test(Index::class)
             ->call('openQuickFilterModal', 'wo')
-            ->set('quickFilterNewDescription', 'TEMP FILTER ITEM')
-            ->call('addQuickFilterItem');
-
-        $tempFilter = DjaDescriptionFilter::where('kind', 'wo')->firstOrFail();
-        $page->call('removeQuickFilterItem', $tempFilter->id);
+            ->call('removeQuickFilterItem', $tempFilter->id);
         $this->assertDatabaseMissing('dja_description_filters', ['id' => $tempFilter->id]);
 
-        // Sync sheet containing WO matching the unplanned daily report + a queued CBM item + non-CBM item
+        // Sync sheet containing WO matching the unplanned daily report + a queued CBM item + non-CBM item (with TASK CARD column)
         $this->fakeSheets([
             'DJA' => [
                 self::WO_HEADER,
-                ['1', 'CABIN', 'PK-WFT', 'WO-DR-777', 'CBM', 'LAVATORY MIRROR SEAL REPLACEMENT', 'LAV MIRROR', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
-                ['2', 'CABIN', 'PK-WFT', 'WO-Q-888', 'CBM', 'GALLEY LATCH REPAIR', 'GALLEY LATCH', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
-                ['3', 'LINE', 'PK-WFT', 'WO-DROP-999', 'HT', 'LANDING GEAR TORQUE CHECK', 'GEAR TORQUE', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['1', 'CABIN', 'PK-WFT', 'WO-DR-777', 'CBM', 'TC-25-LAV-01', 'LAVATORY MIRROR SEAL REPLACEMENT', 'LAV MIRROR', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['2', 'CABIN', 'PK-WFT', 'WO-Q-888', 'CBM', 'TC-25-GAL-02', 'GALLEY LATCH REPAIR', 'GALLEY LATCH', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['3', 'LINE', 'PK-WFT', 'WO-DROP-999', 'HT', 'TC-32-GEAR-03', 'LANDING GEAR TORQUE CHECK', 'GEAR TORQUE', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
             ],
         ]);
         app(GoogleSheetsSyncService::class)->syncDja(self::SHEET);
 
-        // Check CBM descriptions and apply WITH Daily Report compare (unchecked non-CBM item is deleted)
-        $mirrorKey = DjaDescriptionFilter::normalizeKey('LAVATORY MIRROR SEAL REPLACEMENT');
-        $latchKey = DjaDescriptionFilter::normalizeKey('GALLEY LATCH REPAIR');
+        // Check CBM Task Cards from sheet and apply WITH Daily Report compare (unchecked non-CBM item is deleted)
+        $mirrorCardKey = DjaDescriptionFilter::normalizeKey('TC-25-LAV-01');
+        $latchCardKey = DjaDescriptionFilter::normalizeKey('TC-25-GAL-02');
         Livewire::actingAs($admin)
             ->test(Index::class)
             ->call('openQuickFilterModal', 'wo')
-            ->set('quickFilterCheckedKeys', [$mirrorKey, $latchKey])
+            ->set('quickFilterCheckedKeys', [$mirrorCardKey, $latchCardKey])
             ->call('applyQuickFilter', true);
 
         $dailyWo->refresh();
@@ -205,17 +209,17 @@ class DjaQuickFilterTest extends TestCase
         $this->assertSame(0, DjaSyncReview::where('task_id', 'WO-DROP-999')->count());
     }
 
-    public function test_excel_import_auto_accepts_quick_filter_items_and_queues_new_ones(): void
+    public function test_excel_import_auto_accepts_quick_filter_task_card_items_and_queues_new_ones(): void
     {
-        DjaDescriptionFilter::register('wo', 'GALLEY DOOR GASKET');
+        DjaDescriptionFilter::register('wo', 'TC-25-GAL-10');
 
         $book = new Spreadsheet;
         $sheet = $book->getActiveSheet();
         $sheet->setTitle('DJA');
         $sheet->fromArray([
-            ['REFRESH DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'TASK CARD DESCRIPTION', 'WO DESCRIPTION', 'PLAN STA', 'PLAN DATE', 'STATUS'],
-            ['2026-10-14', 'CABIN', 'PK-BKF', 'WO-XL-1', 'CBM', 'GALLEY DOOR GASKET', 'GALLEY DOOR', 'CGK', '2026-10-14', 'OPEN'],
-            ['2026-10-14', 'CABIN', 'PK-BKF', 'WO-XL-2', 'CBM', 'UNSEEN CARPET TASK', 'CARPET TASK', 'CGK', '2026-10-14', 'OPEN'],
+            ['REFRESH DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'TASK CARD', 'TASK CARD DESCRIPTION', 'WO DESCRIPTION', 'PLAN STA', 'PLAN DATE', 'STATUS'],
+            ['2026-10-14', 'CABIN', 'PK-BKF', 'WO-XL-1', 'CBM', 'TC-25-GAL-10', 'GALLEY DOOR GASKET', 'GALLEY DOOR', 'CGK', '2026-10-14', 'OPEN'],
+            ['2026-10-14', 'CABIN', 'PK-BKF', 'WO-XL-2', 'CBM', 'TC-25-CRP-99', 'UNSEEN CARPET TASK', 'CARPET TASK', 'CGK', '2026-10-14', 'OPEN'],
         ], null, 'A1');
 
         $nsrd = $book->createSheet();

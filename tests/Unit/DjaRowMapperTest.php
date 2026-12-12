@@ -136,4 +136,31 @@ class DjaRowMapperTest extends TestCase
         $dja->description = 'EXPLICIT DJA DESCRIPTION';
         $this->assertSame('EXPLICIT DJA DESCRIPTION', $dja->description);
     }
+
+    public function test_mapper_preserves_task_card_and_taskcard_headers_without_overwriting(): void
+    {
+        $mapper = new DjaRowMapper;
+
+        $header = ['WG', 'AC REG', 'WO', 'WO CAT', 'WO DESCRIPTION', 'TASKCARD', 'TASKCARD DESC', 'PLAN STA', 'PLAN DATE', 'STATUS'];
+        $row = ['CABIN', 'PK-LGF', 'WO-555', 'CBM', 'REPLACE SEAT CUSHION', '25-21-00-01', 'SEAT CUSHION REPLACEMENT', 'CGK', '10/10/2026', 'OPEN'];
+
+        $mapped = $mapper->map('DJA', $row, array_flip($header));
+
+        $this->assertNotNull($mapped);
+        $this->assertSame('25-21-00-01', $mapped['task_card']);
+        $this->assertSame('25-21-00-01', $mapped['log']['task_card']);
+        $this->assertSame('SEAT CUSHION REPLACEMENT', $mapped['task_card_description']);
+        $this->assertSame('SEAT CUSHION REPLACEMENT', $mapped['log']['task_card_description']);
+
+        $headerWithSpace = ['WG', 'AC REG', 'WO', 'WO DESCRIPTION', 'TASK CARD', 'TASK CARD DESCRIPTION', 'PLAN STA', 'PLAN DATE', 'STATUS'];
+        $rowWithSpace = ['CABIN', 'PK-LGH', 'WO-556', 'CARPET FIX', '25-28-01-02', 'CABIN CARPET REPAIR', 'SUB', '10/10/2026', 'OPEN'];
+
+        $mappedSpace = $mapper->map('DJA', $rowWithSpace, array_flip($headerWithSpace));
+
+        $this->assertNotNull($mappedSpace);
+        $this->assertSame('25-28-01-02', $mappedSpace['task_card']);
+        $this->assertSame('25-28-01-02', $mappedSpace['log']['task_card']);
+        $this->assertSame('CABIN CARPET REPAIR', $mappedSpace['task_card_description']);
+        $this->assertSame('CABIN CARPET REPAIR', $mappedSpace['log']['task_card_description']);
+    }
 }

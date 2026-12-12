@@ -23,11 +23,11 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
 {
     /** @var array<int, string> */
     public const WO_HEADINGS = [
-        'DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'WO DESCRIPTION', 'PN PICKLIST', 'MAN HOUR',
-        'OPERATOR', 'TYPE', 'PLAN STA', 'REMARKS PPC TO LM', 'ACT STA', 'STATUS', 'CODE REASON',
-        'REASON OPEN', 'ATA', 'TASK CARD', 'TASK CARD DESCRIPTION', 'RII', 'ETOPS', 'ERU',
-        'IERA', 'SITE', 'DUE DATE WO', 'CLASS WO', 'MATERIALS', 'TOOLS', 'PLAN DATE',
-        'PLANNER', 'PPC ONDUTY', 'CLOSE DATE', 'HIGHLIGHT',
+        'REFRESH DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'WO DESCRIPTION', 'TASK CARD',
+        'TASK CARD DESCRIPTION', 'RII / ETOPS / ERU / IERA', 'MAN HOURS', 'SITE', 'DUE DATE WO',
+        'CLASS WO', 'MATERIALS', 'TOOLS', 'PN PICKLIST', 'OPERATOR', 'TYPE', 'PLAN STA',
+        'PLAN DATE', 'REMARKS PPC WG TO LM', 'PLANNER', 'PPC ONDUTY', 'STATUS WO', 'CLOSE DATE',
+        'ACT STA', 'REASON OPEN', 'CODE OPEN', 'HIGHLIGHT',
     ];
 
     /** @var array<int, string> */
@@ -365,41 +365,39 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
         return match ($this->tabFamily()) {
             'wo' => $records->map(function (WoLog $item): array {
                 $displayDate = $item->dailyJobAssignment?->date ?? $item->date;
+                $refreshDate = $item->refresh_date ?? $displayDate;
                 $status = (empty($item->dja_id) || ($item->status ?? '') === 'Closed') ? 'Closed' : 'Open';
+                $riiCombined = (string) ($item->rii ?: ($item->etops ?: ($item->eru ?: ($item->iera ?: ''))));
 
                 return [
-                    'date' => $this->formatDate($displayDate),
+                    'refresh_date' => $this->formatDate($refreshDate),
                     'wg' => (string) ($item->work_group ?? ''),
                     'ac_reg' => (string) ($item->aircraft_registration ?? ''),
                     'wo' => (string) ($item->wo_number ?? ''),
                     'wo_cat' => (string) ($item->wo_category ?? ''),
                     'wo_description' => (string) ($item->description ?? ''),
-                    'pn_picklist' => (string) ($item->pn_picklist ?? ''),
-                    'man_hour' => $item->man_hour !== null ? (string) $item->man_hour : '',
-                    'operator' => (string) ($item->operator ?? ''),
-                    'type' => (string) ($item->type ?? ''),
-                    'plan_sta' => (string) ($item->plan_station ?? ''),
-                    'remarks_ppc_to_lm' => (string) ($item->remarks_ppc_to_lm ?? ''),
-                    'act_sta' => (string) ($item->act_station ?? ''),
-                    'status' => $status,
-                    'code_reason' => empty($item->dja_id) ? '' : (string) ($item->hold_reason_category ?? ''),
-                    'reason_open' => empty($item->dja_id) ? '' : (string) ($item->hold_remarks ?? ''),
-                    'ata' => (string) ($item->ata ?? ''),
                     'task_card' => (string) ($item->task_card ?? ''),
                     'task_card_description' => (string) ($item->task_card_description ?? ''),
-                    'rii' => (string) ($item->rii ?? ''),
-                    'etops' => (string) ($item->etops ?? ''),
-                    'eru' => (string) ($item->eru ?? ''),
-                    'iera' => (string) ($item->iera ?? ''),
+                    'rii' => $riiCombined,
+                    'man_hours' => $item->man_hour !== null ? (string) $item->man_hour : '',
                     'site' => (string) ($item->site ?? ''),
                     'due_date_wo' => $this->formatDate($item->due_date_wo),
                     'class_wo' => (string) ($item->class_wo ?? ''),
                     'materials' => (string) ($item->materials ?? ''),
                     'tools' => (string) ($item->tools ?? ''),
+                    'pn_picklist' => (string) ($item->pn_picklist ?? ''),
+                    'operator' => (string) ($item->operator ?? ''),
+                    'type' => (string) ($item->type ?? ''),
+                    'plan_sta' => (string) ($item->plan_station ?? ''),
                     'plan_date' => $this->formatDate($item->plan_date),
+                    'remarks_ppc_wg_to_lm' => (string) ($item->remarks_ppc_to_lm ?? ''),
                     'planner' => (string) ($item->planner ?? ''),
                     'ppc_onduty' => (string) ($item->ppc_onduty ?? ''),
+                    'status_wo' => $status,
                     'close_date' => $this->formatDate($item->close_date),
+                    'act_sta' => (string) ($item->act_station ?? ''),
+                    'reason_open' => empty($item->dja_id) ? '' : (string) ($item->hold_remarks ?: ($item->reason_open ?? '')),
+                    'code_open' => empty($item->dja_id) ? '' : (string) ($item->hold_reason_category ?: ($item->code_open ?? '')),
                     'highlight' => (string) ($item->highlight ?? ''),
                 ];
             }),

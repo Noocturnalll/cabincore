@@ -38,11 +38,12 @@ class DjaFilterIgnore extends Model
      */
     public static function contentHashFor(array $mapped): string
     {
+        $taskCard = DjaDescriptionFilter::normalizeKey($mapped['task_card'] ?? ($mapped['log']['task_card'] ?? null));
         $tcDesc = DjaDescriptionFilter::normalizeKey($mapped['task_card_description'] ?? ($mapped['log']['task_card_description'] ?? null));
         $desc = DjaDescriptionFilter::normalizeKey($mapped['description'] ?? null);
         $cat = strtoupper(trim((string) ($mapped['category'] ?? '')));
         $sta = strtoupper(trim((string) ($mapped['station'] ?? '')));
 
-        return md5(implode('|', [$tcDesc, $desc, $cat, $sta]));
+        return md5(implode('|', [$taskCard, $tcDesc, $desc, $cat, $sta]));
     }
 }

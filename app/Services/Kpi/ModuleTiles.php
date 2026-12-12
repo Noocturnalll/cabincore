@@ -248,7 +248,7 @@ class ModuleTiles
             return ['title' => 'ICT Findings', 'value' => (string) $open, 'sub' => "{$open} open of ".DB::table('ict_findings')->count().' total', 'tone' => $open ? 'yellow' : 'green', 'route' => 'modules.inspection.ict-findings'];
         }, 'menu.ict');
         $add('flight', 'overdue', function () {
-            $open = DB::table('nsrdi_overdues')->whereNull('closed_at')->count();
+            $open = DB::table('nsrdi_overdues')->whereRaw("LOWER(COALESCE(status, 'open')) != ?", ['closed'])->count();
 
             return ['title' => 'NSRDI Overdue', 'value' => (string) $open, 'sub' => $open ? "{$open} unresolved" : 'All closed', 'tone' => $open ? 'red' : 'green', 'route' => 'modules.nsrdi-overdue'];
         }, 'menu.nsrdi');

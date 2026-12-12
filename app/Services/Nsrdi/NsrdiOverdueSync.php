@@ -2,9 +2,12 @@
 
 namespace App\Services\Nsrdi;
 
+use App\Models\CmlLog;
 use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
 use Carbon\Carbon;
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -33,7 +36,7 @@ class NsrdiOverdueSync
         return preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $value));
     }
 
-    /** Closed NSRDI of the data bank, by normalised number. The Daily Report copy (is_submitted) wins over a live one. */
+    /** Closed NSRDI of the data bank, by normalised number. The Daily Report copy (is_submitted) wins over a live one, and NSRDI logs win over CML logs. */
     public function bank(): array
     {
         if ($this->bank !== null) {
@@ -42,15 +45,16 @@ class NsrdiOverdueSync
 
         $this->bank = [];
         NsrdiLog::query()->whereNotNull('nsrdi_number')->whereRaw('LOWER(status) = ?', ['closed'])
-            ->orderBy('id')->get(['nsrdi_number', 'close_date', 'remarks', 'is_submitted', 'updated_at'])
+            ->orderBy('id')->get(['nsrdi_number', 'close_date', 'plan_date', 'report_date', 'remarks', 'is_submitted', 'updated_at'])
             ->each(function ($log) {
                 $key = self::normalize($log->nsrdi_number);
                 if ($key === '') {
                     return;
                 }
+                $dateSource = $log->close_date ?? $log->plan_date ?? $log->report_date ?? $log->updated_at;
                 $record = [
                     'number' => strtoupper(trim($log->nsrdi_number)),
-                    'date' => $log->close_date ? Carbon::parse($log->close_date)->toDateString() : ($log->updated_at?->toDateString()),
+                    'date' => $dateSource ? Carbon::parse($dateSource)->toDateString() : null,
                     'remarks' => $log->remarks,
                     'source' => $log->is_submitted ? 'daily_report' : 'bank',
                 ];
@@ -60,7 +64,97 @@ class NsrdiOverdueSync
                 }
             });
 
+        // Fallback: Daily Report CML / AUTO entries may carry a defect number (e.g. E0400817) that also sits in NSRDI Overdue
+        CmlLog::query()->whereNotNull('no_doc')
+            ->whereRaw("LOWER(COALESCE(status, 'closed')) = ?", ['closed'])
+            ->orderBy('id')->get(['no_doc', 'date', 'updated_at'])
+            ->each(function ($log) {
+                $key = self::normalize($log->no_doc);
+                if ($key === '' || isset($this->bank[$key])) {
+                    return;
+                }
+                $dateSource = $log->date ?? $log->updated_at;
+                $this->bank[$key] = [
+                    'number' => strtoupper(trim((string) $log->no_doc)),
+                    'date' => $dateSource ? Carbon::parse($dateSource)->toDateString() : null,
+                    'remarks' => null,
+                    'source' => 'daily_report',
+                ];
+            });
+
         return $this->bank;
+    }
+
+    /** Query scope for rows not yet marked Closed (safely including NULL status rows). */
+    public static function scopeOpen(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->whereNull('status')
+                ->orWhereRaw('LOWER(status) != ?', ['closed']);
+        });
+    }
+
+    /**
+     * Apply shared tab & column filters for both the NSRDI Overdue UI table and Excel export.
+     *
+     * @param  array{operator?: ?string, monthDue?: ?string, acStatus?: ?string, area?: ?string, statusFinal?: ?string, search?: ?string}  $filters
+     */
+    public static function applyTableFilters(Builder $query, string $tab, array $filters, array $standardAocs = []): Builder
+    {
+        if ($tab === 'open') {
+            self::scopeOpen($query);
+        } elseif ($tab === 'closed') {
+            $query->whereRaw('LOWER(status) = ?', ['closed']);
+        }
+
+        $operator = (string) ($filters['operator'] ?? '');
+        if ($operator === '__OTHER__') {
+            if ($standardAocs !== []) {
+                $placeholders = implode(', ', array_fill(0, count($standardAocs), '?'));
+                $query->whereRaw("UPPER(TRIM(COALESCE(operator, ''))) NOT IN ({$placeholders})", $standardAocs);
+            }
+        } elseif ($operator !== '') {
+            $query->whereRaw("UPPER(TRIM(COALESCE(operator, ''))) = ?", [strtoupper(trim($operator))]);
+        }
+
+        $monthDue = trim((string) ($filters['monthDue'] ?? ''));
+        if ($monthDue !== '') {
+            $query->whereRaw("UPPER(TRIM(COALESCE(month_due, ''))) = ?", [strtoupper($monthDue)]);
+        }
+
+        $acStatus = strtoupper(trim((string) ($filters['acStatus'] ?? '')));
+        if ($acStatus === 'MAINT') {
+            $query->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) LIKE ?", ['%MAINT%']);
+        } elseif ($acStatus !== '') {
+            $query->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) = ?", [$acStatus]);
+        }
+
+        $area = trim((string) ($filters['area'] ?? ''));
+        if ($area !== '') {
+            $query->whereRaw("UPPER(TRIM(COALESCE(area, ''))) = ?", [strtoupper($area)]);
+        }
+
+        $statusFinal = trim((string) ($filters['statusFinal'] ?? ''));
+        if ($statusFinal !== '') {
+            $query->whereRaw("UPPER(TRIM(COALESCE(status_final, ''))) = ?", [strtoupper($statusFinal)]);
+        }
+
+        $search = trim((string) ($filters['search'] ?? ''));
+        if ($search !== '') {
+            $query->where(function (Builder $q) use ($search): void {
+                $q->where('aircraft_registration', 'like', '%'.$search.'%')
+                    ->orWhere('nsrdi_number', 'like', '%'.$search.'%')
+                    ->orWhere('description', 'like', '%'.$search.'%')
+                    ->orWhere('operator', 'like', '%'.$search.'%')
+                    ->orWhere('mddr', 'like', '%'.$search.'%')
+                    ->orWhere('part_number', 'like', '%'.$search.'%')
+                    ->orWhere('ac_status', 'like', '%'.$search.'%')
+                    ->orWhere('area', 'like', '%'.$search.'%')
+                    ->orWhere('status_final', 'like', '%'.$search.'%');
+            });
+        }
+
+        return $query;
     }
 
     /** @return array{number: string, date: ?string, source: string}|null */
@@ -95,50 +189,61 @@ class NsrdiOverdueSync
 
         foreach ($book->getWorksheetIterator() as $sheet) {
             $data = $this->readSheetRows($sheet);
-            $header = array_map(fn ($h) => $this->slug((string) $h), array_shift($data) ?? []);
-            if (! $header) {
+            $located = $this->locateOverdueHeader($data);
+            if ($located === null) {
                 continue;
             }
-            $ix = array_flip($header);
+            $ix = $located['indexMap'];
+            $data = array_slice($data, $located['rowIndex'] + 1);
 
-            if (isset($ix['defect']) || isset($ix['mddr'])) {
+            $isPartsSheet = (isset($ix['doc_no']) || isset($ix['doc_number']) || isset($ix['defect']) || isset($ix['nsrdi']))
+                && (isset($ix['part_number']) || isset($ix['part_no']) || isset($ix['pn']) || isset($ix['p_n']));
+
+            if (! $isPartsSheet && (isset($ix['defect']) || isset($ix['mddr']) || isset($ix['nsrdi_number']) || isset($ix['nsrdi']) || isset($ix['no_nsrdi']))) {
                 foreach ($data as $r) {
                     $get = fn (string ...$names) => $this->clean(collect($names)->map(fn ($n) => isset($ix[$n]) ? ($r[$ix[$n]] ?? null) : null)->first(fn ($v) => $v !== null && trim((string) $v) !== ''));
-                    $defect = $get('defect', 'nsrdi_number', 'nsrdi', 'no_nsrdi', 'doc_no');
+                    $defect = $get('defect', 'nsrdi_number', 'nsrdi', 'no_nsrdi', 'doc_no', 'doc_number');
                     if (! $defect) {
                         continue;
                     }
+                    $reportCol = $ix['reported_date'] ?? $ix['report_date'] ?? null;
+                    $dueCol = $ix['due_date'] ?? null;
                     $rows[] = [
                         'operator' => $get('provider', 'operator', 'aoc'),
-                        'aircraft_registration' => $get('ac', 'a_c', 'ac_reg', 'aircraft_registration', 'reg'),
+                        'aircraft_registration' => $get('ac', 'a_c', 'ac_reg', 'a_c_reg', 'aircraft_registration', 'reg'),
                         'ac_status' => $get('status_ac', 'status_a_c', 'ac_status'),
                         'nsrdi_number' => strtoupper($defect),
                         'mddr' => ($m = $get('mddr')) ? strtoupper($m) : null,
                         'status_raw' => $get('status'),
                         'area' => $get('area'),
-                        'report_date' => $this->date($r[$ix['reported_date'] ?? $ix['report_date'] ?? -1] ?? null),
-                        'due_date' => $this->date($r[$ix['due_date'] ?? -1] ?? null),
+                        'report_date' => $reportCol !== null ? $this->date($r[$reportCol] ?? null) : null,
+                        'due_date' => $dueCol !== null ? $this->date($r[$dueCol] ?? null) : null,
                         'month_due' => $get('month_due'),
                         'description' => $get('defect_description', 'description', 'finding_description'),
                     ];
                 }
-            } elseif (isset($ix['doc_no']) && isset($ix['part_number'])) {
+            } elseif ($isPartsSheet) {
+                $docCol = $ix['doc_no'] ?? $ix['doc_number'] ?? $ix['defect'] ?? $ix['nsrdi'];
+                $pnCol = $ix['part_number'] ?? $ix['part_no'] ?? $ix['pn'] ?? $ix['p_n'];
+                $remarkCol = $ix['remark'] ?? $ix['remarks'] ?? $ix['keterangan'] ?? null;
+
                 foreach ($data as $r) {
-                    $doc = $this->clean($r[$ix['doc_no']] ?? null);
+                    $doc = $this->clean($r[$docCol] ?? null);
                     if (! $doc) {
                         continue;
                     }
                     $doc = strtoupper($doc);
                     $parts[$doc] ??= ['part_number' => null, 'status_final' => null, 'remarks' => null, 'count' => 0];
                     $parts[$doc]['count']++;
-                    foreach (['part_number' => 'part_number', 'status_final' => 'status_final', 'remarks' => 'remark'] as $to => $from) {
-                        $fallback = $to === 'status_final' ? ($ix['status_per_pn'] ?? null) : null;
-                        $value = $this->clean($r[$ix[$from] ?? -1] ?? ($fallback !== null ? ($r[$fallback] ?? null) : null));
-                        if (! $value && $to === 'status_final' && isset($ix['status_per_pn'])) {
-                            $value = $this->clean($r[$ix['status_per_pn']] ?? null);
-                        }
-                        $parts[$doc][$to] ??= $value;
-                    }
+
+                    $pnVal = $this->clean($r[$pnCol] ?? null);
+                    $statusFinalVal = $this->clean($r[$ix['status_final'] ?? -1] ?? null)
+                        ?? (isset($ix['status_per_pn']) ? $this->clean($r[$ix['status_per_pn']] ?? null) : null);
+                    $remarkVal = $remarkCol !== null ? $this->clean($r[$remarkCol] ?? null) : null;
+
+                    $parts[$doc]['part_number'] ??= $pnVal;
+                    $parts[$doc]['status_final'] ??= $statusFinalVal;
+                    $parts[$doc]['remarks'] ??= $remarkVal;
                 }
             }
         }
@@ -176,16 +281,7 @@ class NsrdiOverdueSync
                 $cell = $sheet->getCell($coord);
                 if ($cell->isFormula()) {
                     $cached = $cell->getOldCalculatedValue();
-                    if ($cached !== null && (! is_string($cached) || ! str_starts_with($cached, '#'))) {
-                        $row[] = $cached;
-                    } else {
-                        try {
-                            $calc = $cell->getCalculatedValue();
-                            $row[] = (! is_string($calc) || ! str_starts_with($calc, '#')) ? $calc : null;
-                        } catch (\Throwable) {
-                            $row[] = null;
-                        }
-                    }
+                    $row[] = ($cached !== null && (! is_string($cached) || ! str_starts_with($cached, '#'))) ? $cached : null;
                 } else {
                     $row[] = $cell->getValue();
                 }
@@ -227,7 +323,7 @@ class NsrdiOverdueSync
     public function closeFromBank(): array
     {
         $closed = [];
-        NsrdiOverdue::whereRaw('LOWER(status) != ?', ['closed'])->orderBy('id')->each(function (NsrdiOverdue $row) use (&$closed) {
+        self::scopeOpen(NsrdiOverdue::query())->orderBy('id')->each(function (NsrdiOverdue $row) use (&$closed) {
             $hit = $this->match($row->mddr, $row->nsrdi_number);
             if (! $hit) {
                 return;
@@ -249,33 +345,73 @@ class NsrdiOverdueSync
     }
 
     /**
-     * Immediately cross-check and close matching NSRDI Overdue records when an NSRDI is imported as Closed in Daily Report.
+     * Immediately cross-check and close matching NSRDI Overdue records when an NSRDI or CML doc is Closed.
      */
-    public static function closeMatchingNumber(string $nsrdiNumber, ?string $closeDate = null, ?string $remarks = null): int
-    {
-        $key = self::normalize($nsrdiNumber);
-        if ($key === '') {
+    public static function closeMatchingNumber(
+        string $nsrdiNumber,
+        string|DateTimeInterface|null $closeDate = null,
+        ?string $remarks = null,
+        string $closedVia = 'daily_report'
+    ): int {
+        return self::closeMatchingCandidates([$nsrdiNumber], $closeDate, $remarks, $closedVia);
+    }
+
+    /**
+     * Match any of the candidate document numbers (e.g. calibrated number, raw number, MDDR, DEFECT) against open NSRDI Overdue rows.
+     *
+     * @param  array<int, string|null>  $numbers
+     */
+    public static function closeMatchingCandidates(
+        array $numbers,
+        string|DateTimeInterface|null $closeDate = null,
+        ?string $remarks = null,
+        string $closedVia = 'daily_report'
+    ): int {
+        $candidates = [];
+        foreach ($numbers as $num) {
+            $key = self::normalize($num);
+            if ($key !== '' && ! isset($candidates[$key])) {
+                $candidates[$key] = strtoupper(trim((string) $num));
+            }
+        }
+
+        if ($candidates === []) {
             return 0;
         }
 
-        $closedCount = 0;
-        NsrdiOverdue::whereRaw('LOWER(status) != ?', ['closed'])->orderBy('id')->each(function (NsrdiOverdue $row) use ($key, $nsrdiNumber, $closeDate, $remarks, &$closedCount) {
-            if (self::normalize($row->nsrdi_number) !== $key && self::normalize($row->mddr) !== $key) {
-                return;
-            }
+        $keys = array_map('strval', array_keys($candidates));
+        $placeholders = implode(', ', array_fill(0, count($keys), '?'));
+        $sqlNorm = static fn (string $col): string => "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(UPPER(TRIM(COALESCE({$col}, ''))), ' ', ''), '-', ''), '/', ''), '_', ''), '.', ''), ':', '')";
+        $closedAt = self::resolveCloseDateTime($closeDate);
 
-            $updates = [
-                'status' => 'Closed',
-                'closed_at' => $closeDate ? Carbon::parse($closeDate)->startOfDay() : ($row->closed_at ?: now()),
-                'closed_via' => 'daily_report',
-                'bank_ref' => strtoupper(trim($nsrdiNumber)),
-            ];
-            if (! empty($remarks)) {
-                $updates['remarks'] = $remarks;
-            }
-            $row->update($updates);
-            $closedCount++;
-        });
+        $closedCount = 0;
+        self::scopeOpen(NsrdiOverdue::query())
+            ->where(function (Builder $q) use ($sqlNorm, $placeholders, $keys): void {
+                $q->whereRaw($sqlNorm('nsrdi_number')." IN ({$placeholders})", $keys)
+                    ->orWhereRaw($sqlNorm('mddr')." IN ({$placeholders})", $keys);
+            })
+            ->orderBy('id')
+            ->each(function (NsrdiOverdue $row) use ($candidates, $closedAt, $remarks, $closedVia, &$closedCount): void {
+                $matchedRef = $candidates[self::normalize($row->nsrdi_number)]
+                    ?? $candidates[self::normalize($row->mddr)]
+                    ?? null;
+
+                if ($matchedRef === null) {
+                    return;
+                }
+
+                $updates = [
+                    'status' => 'Closed',
+                    'closed_at' => $closedAt ?? ($row->closed_at ?: now()),
+                    'closed_via' => $closedVia,
+                    'bank_ref' => $matchedRef,
+                ];
+                if ($remarks !== null && trim($remarks) !== '') {
+                    $updates['remarks'] = trim($remarks);
+                }
+                $row->update($updates);
+                $closedCount++;
+            });
 
         return $closedCount;
     }
@@ -294,11 +430,15 @@ class NsrdiOverdueSync
             if (! $hit) {
                 return;
             }
-            $row->update([
+            $updates = [
                 'closed_via' => $hit['source'],
                 'bank_ref' => $hit['number'],
                 'closed_at' => $hit['date'] ? Carbon::parse($hit['date'])->startOfDay() : $row->closed_at,
-            ]);
+            ];
+            if (! empty($hit['remarks']) && empty($row->remarks)) {
+                $updates['remarks'] = $hit['remarks'];
+            }
+            $row->update($updates);
             $n++;
         });
 
@@ -310,7 +450,16 @@ class NsrdiOverdueSync
         $read = $this->read($path);
         $today = now()->toDateString();
 
+        $normalizedParts = [];
+        foreach ($read['parts'] as $partKey => $partVal) {
+            $normPartKey = self::normalize($partKey);
+            if ($normPartKey !== '' && ! isset($normalizedParts[$normPartKey])) {
+                $normalizedParts[$normPartKey] = $partVal;
+            }
+        }
+
         $seen = [];
+        $seenNorm = [];
         $report = [
             'rows' => count($read['rows']), 'unique' => 0, 'duplicates' => 0,
             'created' => 0, 'updated' => 0, 'closed_by_bank' => [], 'closed_by_file' => 0, 'still_open' => 0,
@@ -318,21 +467,44 @@ class NsrdiOverdueSync
             'parts_found' => count($read['parts']), 'applied' => $write,
         ];
 
-        $existing = NsrdiOverdue::query()->get()->keyBy(fn ($r) => strtoupper(trim((string) $r->nsrdi_number)));
+        $existingRows = NsrdiOverdue::query()->orderBy('id')->get();
+        $existingByNormDoc = [];
+        $existingByNormMddr = [];
+        foreach ($existingRows as $existingRow) {
+            $normDoc = self::normalize($existingRow->nsrdi_number);
+            if ($normDoc !== '' && ! isset($existingByNormDoc[$normDoc])) {
+                $existingByNormDoc[$normDoc] = $existingRow;
+            }
+            $normMddr = self::normalize($existingRow->mddr);
+            if ($normMddr !== '' && ! isset($existingByNormMddr[$normMddr])) {
+                $existingByNormMddr[$normMddr] = $existingRow;
+            }
+        }
 
-        $apply = function () use ($read, $write, $today, &$seen, &$report, $existing) {
+        $apply = function () use ($read, $normalizedParts, $write, $today, &$seen, &$seenNorm, &$report, &$existingByNormDoc, &$existingByNormMddr) {
             foreach ($read['rows'] as $row) {
                 $doc = $row['nsrdi_number'];
-                if (isset($seen[$doc])) {
+                $docNorm = self::normalize($doc);
+                $mddrNorm = self::normalize($row['mddr']);
+
+                if (isset($seen[$doc]) || ($docNorm !== '' && isset($seenNorm[$docNorm]))) {
                     $report['duplicates']++;
 
                     continue;
                 }
                 $seen[$doc] = true;
+                if ($docNorm !== '') {
+                    $seenNorm[$docNorm] = true;
+                }
                 $report['unique']++;
 
-                $part = $read['parts'][$doc] ?? null;
-                $record = $existing->get($doc);
+                $part = $read['parts'][$doc]
+                    ?? ($row['mddr'] ? ($read['parts'][$row['mddr']] ?? null) : null)
+                    ?? ($docNorm !== '' ? ($normalizedParts[$docNorm] ?? null) : null)
+                    ?? ($mddrNorm !== '' ? ($normalizedParts[$mddrNorm] ?? null) : null);
+
+                $record = ($docNorm !== '' ? ($existingByNormDoc[$docNorm] ?? null) : null)
+                    ?? ($mddrNorm !== '' ? ($existingByNormMddr[$mddrNorm] ?? null) : null);
                 $hit = $this->match($row['mddr'], $doc);
                 $fileClosed = $row['status_raw'] && str_contains(strtoupper($row['status_raw']), 'CLOSE');
                 $alreadyClosed = $record && strtolower((string) $record->status) === 'closed';
@@ -348,6 +520,9 @@ class NsrdiOverdueSync
                 $closedNow = false;
                 if (! $alreadyClosed && $hit) {
                     $attrs += ['status' => 'Closed', 'closed_at' => $hit['date'] ? Carbon::parse($hit['date'])->startOfDay() : now(), 'closed_via' => $hit['source'], 'bank_ref' => $hit['number']];
+                    if (! empty($hit['remarks'])) {
+                        $attrs['remarks'] = $hit['remarks'];
+                    }
                     $report['closed_by_bank'][] = ['doc' => $doc, 'mddr' => $row['mddr'], 'aircraft' => $row['aircraft_registration'], 'bank_ref' => $hit['number'], 'date' => $hit['date'], 'source' => $hit['source']];
                     $closedNow = true;
                 } elseif (! $alreadyClosed && $fileClosed) {
@@ -366,7 +541,13 @@ class NsrdiOverdueSync
                 } else {
                     $report['created']++;
                     if ($write) {
-                        NsrdiOverdue::create(['nsrdi_number' => $doc] + $attrs);
+                        $created = NsrdiOverdue::create(['nsrdi_number' => $doc] + $attrs);
+                        if ($docNorm !== '') {
+                            $existingByNormDoc[$docNorm] = $created;
+                        }
+                        if ($mddrNorm !== '') {
+                            $existingByNormMddr[$mddrNorm] = $created;
+                        }
                     }
                 }
 
@@ -389,7 +570,15 @@ class NsrdiOverdueSync
         $write ? DB::transaction($apply) : $apply();
 
         // open documents that this file no longer lists: probably closed by the planner; reported, never changed
-        $report['missing_from_file'] = $existing->filter(fn ($r) => strtolower((string) $r->status) !== 'closed' && ! isset($seen[strtoupper(trim((string) $r->nsrdi_number))]))->count();
+        $report['missing_from_file'] = $existingRows->filter(function ($r) use ($seen, $seenNorm) {
+            if (strtolower((string) ($r->status ?? 'open')) === 'closed') {
+                return false;
+            }
+            $rawDoc = strtoupper(trim((string) $r->nsrdi_number));
+            $normDoc = self::normalize($r->nsrdi_number);
+
+            return ! isset($seen[$rawDoc]) && ($normDoc === '' || ! isset($seenNorm[$normDoc]));
+        })->count();
         arsort($report['by_operator']);
         ksort($report['by_month']);
 
@@ -397,6 +586,102 @@ class NsrdiOverdueSync
     }
 
     // ── small helpers ────────────────────────────────────────────────────
+
+    /**
+     * Locate the header row within the top 15 rows of a worksheet (tolerates banner/title rows above headers).
+     *
+     * @param  array<int, array<int, mixed>>  $rows
+     * @return array{rowIndex: int, indexMap: array<string, int>}|null
+     */
+    private function locateOverdueHeader(array $rows): ?array
+    {
+        $limit = min(15, count($rows));
+        for ($r = 0; $r < $limit; $r++) {
+            $rawRow = $rows[$r] ?? [];
+            $ix = [];
+            foreach ($rawRow as $colIdx => $cellVal) {
+                $slug = $this->slug((string) $cellVal);
+                if ($slug !== '' && ! isset($ix[$slug])) {
+                    $ix[$slug] = (int) $colIdx;
+                }
+            }
+
+            if ($ix === []) {
+                continue;
+            }
+
+            $hasPartsShape = (isset($ix['doc_no']) || isset($ix['doc_number']) || isset($ix['defect']) || isset($ix['nsrdi']))
+                && (isset($ix['part_number']) || isset($ix['part_no']) || isset($ix['pn']) || isset($ix['p_n']));
+            $hasDefectShape = isset($ix['defect']) || isset($ix['mddr']) || isset($ix['nsrdi_number']) || isset($ix['nsrdi']) || isset($ix['no_nsrdi']);
+
+            if ($hasPartsShape || $hasDefectShape) {
+                return ['rowIndex' => $r, 'indexMap' => $ix];
+            }
+        }
+
+        return null;
+    }
+
+    private static function resolveCloseDateTime(string|DateTimeInterface|null $closeDate): ?Carbon
+    {
+        if ($closeDate === null || $closeDate === '') {
+            return null;
+        }
+
+        if ($closeDate instanceof DateTimeInterface) {
+            return Carbon::instance($closeDate)->startOfDay();
+        }
+
+        $parsed = self::parseFlexibleDate($closeDate);
+
+        return $parsed !== null ? Carbon::parse($parsed)->startOfDay() : null;
+    }
+
+    private static function parseFlexibleDate(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        try {
+            if (is_numeric($value)) {
+                return Date::excelToDateTimeObject((float) $value)->format('Y-m-d');
+            }
+
+            $str = trim((string) $value);
+            if ($str === '' || $str === '-') {
+                return null;
+            }
+
+            if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:\s+.*)?$/', $str, $m)) {
+                return Carbon::createFromFormat('j/n/Y', ((int) $m[1]).'/'.((int) $m[2]).'/'.$m[3])->format('Y-m-d');
+            }
+
+            $translated = (string) preg_replace(
+                [
+                    '/\bJanuari\b/i', '/\bFebruari\b/i', '/\bPebruari\b/i', '/\bMaret\b/i',
+                    '/\bMei\b/i', '/\bJuni\b/i', '/\bJuli\b/i', '/\bAgustus\b/i',
+                    '/\bAgu\b/i', '/\bAgst\b/i', '/\bOkt\b/i', '/\bOktober\b/i',
+                    '/\bNop\b/i', '/\bNopember\b/i', '/\bDes\b/i', '/\bDesember\b/i',
+                ],
+                [
+                    'January', 'February', 'February', 'March',
+                    'May', 'June', 'July', 'August',
+                    'Aug', 'Aug', 'Oct', 'October',
+                    'Nov', 'November', 'Dec', 'December',
+                ],
+                $str
+            );
+
+            return Carbon::parse($translated)->format('Y-m-d');
+        } catch (\Throwable) {
+            return null;
+        }
+    }
 
     private function slug(string $value): string
     {
@@ -415,18 +700,6 @@ class NsrdiOverdueSync
 
     private function date(mixed $value): ?string
     {
-        if ($value === null || $value === '') {
-            return null;
-        }
-
-        try {
-            if (is_numeric($value)) {
-                return Date::excelToDateTimeObject((float) $value)->format('Y-m-d');
-            }
-
-            return Carbon::parse((string) $value)->format('Y-m-d');
-        } catch (\Throwable) {
-            return null;
-        }
+        return self::parseFlexibleDate($value);
     }
 }

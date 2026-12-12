@@ -43,6 +43,10 @@ class DjaRowMapper
 
     private const REFRESH_DATE_ALIASES = ['REFRESH DATE', 'INPUT DATE', 'DATE REFRESH', 'REFRESH', 'TGL REFRESH', 'TANGGAL REFRESH'];
 
+    private const TASK_CARD_ALIASES = ['TASK CARD', 'TASKCARD', 'TASK CARD NO', 'TASK CARD NUMBER', 'TASKCARD NO', 'TASKCARD NUMBER', 'TC NO', 'TC'];
+
+    private const TASK_CARD_DESCRIPTION_ALIASES = ['TASK CARD DESCRIPTION', 'TASKCARD DESCRIPTION', 'TASK CARD DESC', 'TASKCARD DESC', 'TC DESCRIPTION', 'TC DESC'];
+
     /** @var array<string, array<string, array{0: array<int, string>, 1: int|null}>> */
     private const FIELDS = [
         'wo' => [
@@ -52,8 +56,8 @@ class DjaRowMapper
             'task_id' => [['WO', 'WO NUMBER', 'NO WO', 'TASK ID'], 3],
             'wo_category' => [['WO CAT', 'CATEGORY', 'TRADE', 'DIVISI'], 4],
             'description' => [self::DESCRIPTION[0], 5],
-            'task_card' => [['TASK CARD'], 6],
-            'task_card_description' => [['TASK CARD DESCRIPTION', 'TASK CARD DESC'], 7],
+            'task_card' => [self::TASK_CARD_ALIASES, 6],
+            'task_card_description' => [self::TASK_CARD_DESCRIPTION_ALIASES, 7],
             'rii' => [['RII / ETOPS / ERU / IERA', 'RII/ETOPS/ERU/IERA', 'RII', 'ETOPS', 'ERU', 'IERA'], 8],
             'man_hour' => [['MAN HOURS', 'MAN HOUR', 'MH'], 9],
             'site' => [['SITE'], 10],
@@ -132,8 +136,8 @@ class DjaRowMapper
     /** Columns used only for classification / dates, never copied to a log. */
     private const SHARED = [
         'ata' => [['ATA', 'ATA CHAPTER', 'CHAPTER'], null],
-        'task_card' => [['TASK CARD'], null],
-        'task_card_description' => [['TASK CARD DESCRIPTION'], null],
+        'task_card' => [self::TASK_CARD_ALIASES, null],
+        'task_card_description' => [self::TASK_CARD_DESCRIPTION_ALIASES, null],
         'plan_date' => [self::PLAN_DATE_ALIASES, null],
         'refresh_date' => [self::REFRESH_DATE_ALIASES, 20],
         'code_open' => [self::CODE_OPEN_ALIASES, null],
@@ -264,10 +268,11 @@ class DjaRowMapper
         foreach (self::FIELDS[$kind] as $name => $spec) {
             $f[$name] = $get($spec, $name);
         }
+        $taskCard = ($f['task_card'] ?? null) ?: $get(self::SHARED['task_card']);
+        $taskCardDescription = ($f['task_card_description'] ?? null) ?: $get(self::SHARED['task_card_description']);
         $ata = ($isLegacyPositional && $kind === 'wo' && isset($row[6]))
             ? $this->clean($row[6])
-            : ($get(self::SHARED['ata']) ?? DjaClassifier::ataFromTaskCard($get(self::SHARED['task_card'])));
-        $taskCardDescription = $get(self::SHARED['task_card_description']);
+            : ($get(self::SHARED['ata']) ?? DjaClassifier::ataFromTaskCard($taskCard));
 
         $planDateRaw = $f['plan_date'] ?? $get(self::SHARED['plan_date']);
         $refreshDateRaw = $f['refresh_date'] ?? $get(self::SHARED['refresh_date']);
@@ -281,7 +286,7 @@ class DjaRowMapper
         $f['code_open'] = $codeOpen;
         $f['reason_open'] = $reasonOpen;
         $f['ata'] = $ata;
-        $f['task_card'] = $get(self::SHARED['task_card']);
+        $f['task_card'] = $taskCard;
         $f['task_card_description'] = $taskCardDescription;
 
         $acReg = $f['ac_reg'];
@@ -307,7 +312,7 @@ class DjaRowMapper
             'task_id' => $f['task_id'],
             'description' => $description,
             'ata' => $ata,
-            'task_card' => $get(self::SHARED['task_card']),
+            'task_card' => $taskCard,
             'task_card_description' => $taskCardDescription,
             // what the classifier reads: the job text plus the task card text, which often names the part
             'classify_text' => trim((string) $description.' '.($taskCardDescription !== $description ? (string) $taskCardDescription : '')),

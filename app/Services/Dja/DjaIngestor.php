@@ -168,6 +168,8 @@ class DjaIngestor
 
         $candidates = [];
         if ($normKind === 'wo') {
+            $taskCard = $mapped['task_card'] ?? ($mapped['log']['task_card'] ?? null);
+            $candidates[] = DjaDescriptionFilter::normalizeKey($taskCard);
             $tcDesc = $mapped['task_card_description'] ?? ($mapped['log']['task_card_description'] ?? null);
             $candidates[] = DjaDescriptionFilter::normalizeKey($tcDesc);
         }

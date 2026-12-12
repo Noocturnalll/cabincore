@@ -6,8 +6,8 @@ use App\Models\DailyJobAssignment;
 use App\Models\DmiLog;
 use App\Models\FumigationWo;
 use App\Models\NsrdiLog;
-use App\Models\NsrdiOverdue;
 use App\Models\WoLog;
+use App\Services\Nsrdi\NsrdiOverdueSync;
 use Carbon\Carbon;
 
 class DjaReconciliationService
@@ -131,9 +131,8 @@ class DjaReconciliationService
 
             // 4. Overdue Auto-Close Trigger:
             // When an overdue NSRDI matches a closed document in Daily Report, auto-close it
-            if (($item['status'] ?? '') === 'Closed') {
-                NsrdiOverdue::where('nsrdi_number', $docNumber)
-                    ->update(['status' => 'Closed']);
+            if (($item['status'] ?? '') === 'Closed' && $docNumber !== '') {
+                NsrdiOverdueSync::closeMatchingNumber($docNumber, $dateStr, $item['remarks'] ?? null, 'daily_report');
             }
         } elseif ($docType === 'DMI') {
             $record = DmiLog::updateOrCreate(

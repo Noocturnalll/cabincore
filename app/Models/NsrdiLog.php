@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\NormalizesStations;
 use App\Services\Acsc\AcscInspectionService;
 use App\Services\Ict\IctFindingMatcher;
+use App\Services\Nsrdi\NsrdiOverdueSync;
 use App\Support\ManHours;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -109,17 +110,12 @@ class NsrdiLog extends Model
             if (strtolower((string) $log->status) === 'closed') {
                 $num = strtoupper(trim((string) $log->nsrdi_number));
                 if ($num !== '') {
-                    NsrdiOverdue::where(function ($q) use ($num) {
-                        $q->whereRaw('UPPER(TRIM(nsrdi_number)) = ?', [$num])
-                            ->orWhereRaw('UPPER(TRIM(mddr)) = ?', [$num]);
-                    })
-                        ->whereRaw('LOWER(status) != ?', ['closed'])
-                        ->update([
-                            'status' => 'Closed',
-                            'closed_at' => $log->close_date ? Carbon::parse($log->close_date)->startOfDay() : now(),
-                            'closed_via' => $log->is_submitted ? 'daily_report' : 'bank',
-                            'bank_ref' => $num,
-                        ]);
+                    NsrdiOverdueSync::closeMatchingNumber(
+                        $num,
+                        $log->close_date ?? $log->plan_date ?? $log->report_date,
+                        $log->remarks,
+                        $log->is_submitted ? 'daily_report' : 'bank'
+                    );
                 }
             }
 

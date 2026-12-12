@@ -17,12 +17,15 @@ use App\Services\Nsrdi\NsrdiOverdueSync;
 use App\Support\CmlKind;
 use App\Support\ManHours;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Concerns\OnEachRow;
 use Maatwebsite\Excel\Row;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Worksheet\Row as WorksheetRow;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class DailyReportSheetImport implements OnEachRow
 {
@@ -41,10 +44,37 @@ class DailyReportSheetImport implements OnEachRow
         'nsrdi', 'nsrdi_no', 'nsrdi_number', 'dbi_no', 'task_id', 'mddr', 'defect',
     ];
 
+    private const MAX_CONTINUOUS_GAP_DAYS = 7;
+
+    private const REG_COLUMNS = [
+        'ac_reg',
+        'reg_ac',
+        'reg_a_c',
+        'a_c_reg',
+        'reg',
+        'aircraft_registration',
+        'registration',
+        'ac_registration',
+        'a_c',
+        'ac',
+    ];
+
     private array $headers = [];
 
-    /** @var array{read: int, skipped: int, saved: int, open_held: int, duplicate: int, dates: array<int, string>} */
-    private array $stats = ['read' => 0, 'skipped' => 0, 'saved' => 0, 'open_held' => 0, 'duplicate' => 0, 'dates' => []];
+    /** @var array{read: int, skipped: int, saved: int, unchanged: int, open_held: int, duplicate: int, dates: array<int, string>} */
+    private array $stats = ['read' => 0, 'skipped' => 0, 'saved' => 0, 'unchanged' => 0, 'open_held' => 0, 'duplicate' => 0, 'dates' => []];
+
+    /** @var array<int, string> */
+    private array $batchDates = [];
+
+    /** @var array<string, true> */
+    private array $batchDateSet = [];
+
+    /** @var array<string, string> */
+    private array $seenDocsInBatch = [];
+
+    /** @var array<string, array<int, string>> */
+    private array $dbDatesCache = [];
 
     /** @var \Closure(array<string, mixed>): void|null */
     private ?\Closure $onComplete = null;
@@ -57,7 +87,99 @@ class DailyReportSheetImport implements OnEachRow
     }
 
     /**
-     * @return array{read: int, skipped: int, saved: int, open_held: int, duplicate: int, dates: array<int, string>, has_headers: bool}
+     * Supply all unique Y-m-d dates present in the current import workbook so cumulative
+     * re-imports (e.g. 1-5 then 1-10) can be distinguished from stray old-date duplicates.
+     *
+     * @param  array<int, string>  $dates
+     */
+    public function setImportContextDates(array $dates): void
+    {
+        $unique = [];
+        foreach ($dates as $d) {
+            $clean = trim((string) $d);
+            if ($clean !== '') {
+                $unique[$clean] = true;
+            }
+        }
+        $sorted = array_keys($unique);
+        sort($sorted);
+
+        $this->batchDates = $sorted;
+        $this->batchDateSet = $unique;
+    }
+
+    /**
+     * Lightweight pre-scan of a worksheet to collect all unique Y-m-d dates in valid data rows.
+     *
+     * @return array<int, string>
+     */
+    public static function scanWorksheetDates(Worksheet $ws): array
+    {
+        $headers = [];
+        $dateCols = [];
+        $regCols = [];
+        $dates = [];
+
+        foreach ($ws->getRowIterator() as $wsRow) {
+            if ($headers === []) {
+                $detected = self::detectHeaderMap($wsRow);
+                if ($detected !== null) {
+                    $headers = $detected;
+                    foreach ($headers as $col => $slug) {
+                        if (in_array($slug, self::DATE_COLUMNS, true)) {
+                            $dateCols[$col] = $slug;
+                        }
+                        if (in_array($slug, self::REG_COLUMNS, true)) {
+                            $regCols[] = $col;
+                        }
+                    }
+                }
+
+                continue;
+            }
+
+            if ($dateCols === [] || $regCols === []) {
+                continue;
+            }
+
+            $hasReg = false;
+            foreach ($regCols as $rCol) {
+                $regCell = $wsRow->getWorksheet()->getCell($rCol.$wsRow->getRowIndex());
+                $regVal = self::cellValueStatic($regCell);
+                if (is_string($regVal)) {
+                    $regVal = trim($regVal);
+                }
+                if ($regVal !== null && $regVal !== '' && $regVal !== '---' && (! is_string($regVal) || ! str_starts_with($regVal, '#'))) {
+                    $hasReg = true;
+                    break;
+                }
+            }
+
+            if (! $hasReg) {
+                continue;
+            }
+
+            foreach ($dateCols as $dCol => $slug) {
+                $cell = $wsRow->getWorksheet()->getCell($dCol.$wsRow->getRowIndex());
+                $raw = self::cellValueStatic($cell);
+                if ($raw === null || (is_string($raw) && (trim($raw) === '' || trim($raw) === '---' || str_starts_with(trim($raw), '#')))) {
+                    continue;
+                }
+                $parsed = self::parseDateStatic($raw, $slug);
+                if ($parsed !== null) {
+                    $dates[$parsed] = true;
+                }
+            }
+        }
+
+        $list = array_keys($dates);
+        sort($list);
+
+        return $list;
+    }
+
+    /**
+     * @return array{read: int, skipped: int, saved: int, unchanged: int, open_held: int, duplicate: int, dates: array<int, string>, has_headers: bool}
      */
     public function getStats(): array
     {
@@ -110,7 +232,25 @@ class DailyReportSheetImport implements OnEachRow
 
     private function readHeader(Row $row): void
     {
-        $it = $row->getDelegate()->getCellIterator();
+        $found = self::detectHeaderMap($row->getDelegate());
+
+        Log::info("Membaca baris ke-{$row->getIndex()} untuk header sheet {$this->type}", [
+            'found' => $found ?? [],
+            'hasDate' => $found !== null,
+            'hasReg' => $found !== null,
+        ]);
+
+        if ($found !== null) {
+            $this->headers = $found;
+        }
+    }
+
+    /**
+     * @return array<string, string>|null
+     */
+    private static function detectHeaderMap(WorksheetRow $row): ?array
+    {
+        $it = $row->getCellIterator();
         $it->setIterateOnlyExistingCells(true);
 
         $found = [];
@@ -127,17 +267,9 @@ class DailyReportSheetImport implements OnEachRow
 
         $values = array_values($found);
         $hasDate = array_intersect($values, ['date', 'refresh_date', 'plan_date', 'report_date', 'reported_date', 'deploy_date', 'input_date', 'close_date', 'tanggal']) !== [];
-        $hasReg = array_intersect($values, ['ac_reg', 'reg_ac', 'reg_a_c', 'a_c_reg', 'reg', 'aircraft_registration', 'registration', 'ac_registration', 'a_c', 'ac']) !== [];
+        $hasReg = array_intersect($values, self::REG_COLUMNS) !== [];
 
-        Log::info("Membaca baris ke-{$row->getIndex()} untuk header sheet {$this->type}", [
-            'found' => $found,
-            'hasDate' => $hasDate,
-            'hasReg' => $hasReg,
-        ]);
-
-        if ($hasDate && $hasReg) {
-            $this->headers = $found;
-        }
+        return ($hasDate && $hasReg) ? $found : null;
     }
 
     private function readRow(Row $row): array
@@ -158,6 +290,11 @@ class DailyReportSheetImport implements OnEachRow
     }
 
     private function cellValue(Cell $cell): mixed
+    {
+        return self::cellValueStatic($cell);
+    }
+
+    private static function cellValueStatic(Cell $cell): mixed
     {
         if ($cell->isFormula()) {
             $cached = $cell->getOldCalculatedValue();
@@ -246,6 +383,11 @@ class DailyReportSheetImport implements OnEachRow
 
     private function parseDate(mixed $value, string $key): ?string
     {
+        return self::parseDateStatic($value, $key);
+    }
+
+    private static function parseDateStatic(mixed $value, string $key): ?string
+    {
         try {
             if ($value instanceof \DateTimeInterface) {
                 return Carbon::instance($value)->toDateString();
@@ -265,7 +407,7 @@ class DailyReportSheetImport implements OnEachRow
                 return null;
             }
 
-            $text = $this->translateIndonesianMonths($text);
+            $text = self::translateIndonesianMonthsStatic($text);
 
             if (preg_match('/^\d{1,2}-[A-Za-z]{3}-(\d{2}|\d{4})$/', $text, $m)) {
                 $format = strlen($m[1]) === 2 ? 'j-M-y' : 'j-M-Y';
@@ -291,7 +433,7 @@ class DailyReportSheetImport implements OnEachRow
         }
     }
 
-    private function translateIndonesianMonths(string $text): string
+    private static function translateIndonesianMonthsStatic(string $text): string
     {
         $map = [
             '/\bJanuari\b/i' => 'January',
@@ -422,10 +564,11 @@ class DailyReportSheetImport implements OnEachRow
 
     private function storeNsrdi(array $d, string $source): void
     {
-        $nsrdiNumber = $d['nsrdi'] ?? $d['nsrdi_number'] ?? $d['nsrdi_no'] ?? $d['mddr'] ?? $d['no_doc'] ?? $d['doc_no'] ?? $d['doc_number'] ?? null;
-        if (! $nsrdiNumber) {
+        $rawNsrdiNumber = $d['nsrdi'] ?? $d['nsrdi_number'] ?? $d['nsrdi_no'] ?? $d['mddr'] ?? $d['defect'] ?? $d['no_doc'] ?? $d['doc_no'] ?? $d['doc_number'] ?? null;
+        if (! $rawNsrdiNumber) {
             return;
         }
+        $nsrdiNumber = trim((string) $rawNsrdiNumber);
 
         $isUnplannedSource = ($source === 'unplanned');
         $planDate = $d['plan_date'] ?? $d['date'] ?? $d['deploy_date'] ?? $d['report_date'] ?? $d['reported_date'] ?? $d['refresh_date'] ?? $d['tanggal'] ?? null;
@@ -439,17 +582,36 @@ class DailyReportSheetImport implements OnEachRow
         $reasonOpen = $d['reason_open'] ?? $d['remarks'] ?? null;
         $codeOpen = $d['code_open'] ?? $d['hold_code'] ?? null;
 
-        $dja = $this->findCalibratedDja((string) $nsrdiNumber, $acReg)
-            ?? app(DjaPersister::class)->promoteFromReviewIfClosed('nsrdi', (string) $nsrdiNumber, $status);
+        $dja = $this->findCalibratedDja($nsrdiNumber, $acReg)
+            ?? app(DjaPersister::class)->promoteFromReviewIfClosed('nsrdi', $nsrdiNumber, $status);
+        if (! $dja && ! empty($d['mddr']) && trim((string) $d['mddr']) !== $nsrdiNumber) {
+            $mddrVal = trim((string) $d['mddr']);
+            $dja = $this->findCalibratedDja($mddrVal, $acReg)
+                ?? app(DjaPersister::class)->promoteFromReviewIfClosed('nsrdi', $mddrVal, $status);
+        }
         if ($dja && ! $isUnplannedSource && trim((string) $dja->task_id) !== '') {
             $nsrdiNumber = trim((string) $dja->task_id);
         }
-        $existing = NsrdiLog::where('nsrdi_number', $nsrdiNumber)->first();
 
-        // Cross-check with NSRDI Overdue when status is Closed
+        $existing = NsrdiLog::where('nsrdi_number', $nsrdiNumber)->first();
+        if (! $existing) {
+            $compactTarget = DjaDailyReportMatcher::compactDoc($nsrdiNumber);
+            if ($compactTarget !== null) {
+                $existing = NsrdiLog::whereNotNull('nsrdi_number')
+                    ->get()
+                    ->first(fn (NsrdiLog $row): bool => DjaDailyReportMatcher::compactDoc($row->nsrdi_number) === $compactTarget);
+            }
+        }
+
+        // Cross-check with NSRDI Overdue when status is Closed (checking calibrated, raw, MDDR, and DEFECT numbers)
         if ($status === 'Closed') {
             $closeDate = $d['close_date'] ?? $planDate ?? now()->toDateString();
-            NsrdiOverdueSync::closeMatchingNumber($nsrdiNumber, $closeDate, $d['remarks'] ?? null);
+            NsrdiOverdueSync::closeMatchingCandidates(
+                [$nsrdiNumber, (string) $rawNsrdiNumber, $d['mddr'] ?? null, $d['defect'] ?? null],
+                $closeDate,
+                $d['remarks'] ?? null,
+                'daily_report'
+            );
         }
 
         // If not in DJA and not already in DB, verify cabin classification
@@ -463,6 +625,28 @@ class DailyReportSheetImport implements OnEachRow
 
         if ($dja && ! $isUnplannedSource) {
             if ($existing) {
+                if ($existing->is_submitted && strtolower((string) $existing->status) === 'closed') {
+                    $prevDate = $this->formatDisplayDate($existing->close_date ?? $existing->plan_date ?? $existing->report_date ?? $existing->created_at);
+                    $this->handleExistingClosedRecord(
+                        'nsrdi',
+                        $nsrdiNumber,
+                        [
+                            $this->formatDateString($existing->plan_date),
+                            $this->formatDateString($existing->report_date),
+                            $this->formatDateString($existing->close_date),
+                            $this->formatDateString($dja->date),
+                        ],
+                        $planDate,
+                        $actSta ?? $existing->act_station ?? $existing->plan_station,
+                        $d,
+                        $prevDate,
+                        $existing->act_station,
+                        'nsrdi_logs'
+                    );
+
+                    return;
+                }
+
                 $updateData = [
                     'status' => $status,
                     'is_submitted' => true,
@@ -524,8 +708,12 @@ class DailyReportSheetImport implements OnEachRow
                     'import_source' => 'dja',
                 ]);
             }
-            $this->syncCrew('nsrdi_log', $logRecord->id, $mhInfo, $planDate ?? $dja->date?->toDateString(), $logRecord->act_station);
-            $this->recordSaved($planDate ?? $dja->date?->toDateString());
+            $effectiveNsrdiDate = $planDate ?? $this->formatDateString($dja->date);
+            $this->syncCrew('nsrdi_log', $logRecord->id, $mhInfo, $effectiveNsrdiDate, $logRecord->act_station);
+            if ($status === 'Closed') {
+                $this->markSeenInBatch('nsrdi', $nsrdiNumber, $effectiveNsrdiDate);
+            }
+            $this->recordSaved($effectiveNsrdiDate);
 
             return;
         }
@@ -544,15 +732,30 @@ class DailyReportSheetImport implements OnEachRow
                 $this->resolveOpenHeld('nsrdi', $nsrdiNumber);
                 $this->syncCrew('nsrdi_log', $existing->id, $mhInfo, $planDate, $existing->act_station);
                 app(UnplannedSheetPusher::class)->push($existing);
-                $this->recordSaved($planDate ?? $existing->plan_date?->toDateString());
+                $savedNsrdiDate = $planDate ?? $this->formatDateString($existing->plan_date);
+                $this->markSeenInBatch('nsrdi', $nsrdiNumber, $savedNsrdiDate);
+                $this->recordSaved($savedNsrdiDate);
 
                 return;
             }
 
-            // Already Closed -> quarantine as duplicate anomaly
-            $prevDate = ($existing->close_date ?? $existing->plan_date ?? $existing->report_date ?? $existing->created_at)?->format('d M Y');
-            $this->recordDuplicateAnomaly('nsrdi', $nsrdiNumber, $prevDate, $existing->act_station, $d);
-            $this->stats['skipped']++;
+            // Already Closed -> distinguish cumulative overlap vs true duplicate
+            $prevDate = $this->formatDisplayDate($existing->close_date ?? $existing->plan_date ?? $existing->report_date ?? $existing->created_at);
+            $this->handleExistingClosedRecord(
+                'nsrdi',
+                $nsrdiNumber,
+                [
+                    $this->formatDateString($existing->plan_date),
+                    $this->formatDateString($existing->report_date),
+                    $this->formatDateString($existing->close_date),
+                ],
+                $planDate,
+                $actSta ?? $existing->act_station ?? $existing->plan_station,
+                $d,
+                $prevDate,
+                $existing->act_station,
+                'nsrdi_logs'
+            );
 
             return;
         }
@@ -603,6 +806,7 @@ class DailyReportSheetImport implements OnEachRow
         $this->syncCrew('nsrdi_log', $logRecord->id, $mhInfo, $planDate, $logRecord->act_station);
         // Only Unplanned NSRDI is synced to DJA R01 Unplaned NSRD tab
         app(UnplannedSheetPusher::class)->push($logRecord);
+        $this->markSeenInBatch('nsrdi', $nsrdiNumber, $planDate);
         $this->recordSaved($planDate);
     }
 
@@ -641,6 +845,27 @@ class DailyReportSheetImport implements OnEachRow
 
         if ($dja && ! $forceUnplanned) {
             if ($existing) {
+                if ($existing->is_submitted && strtolower((string) $existing->status) === 'closed') {
+                    $prevDate = $this->formatDisplayDate($existing->close_date ?? $existing->date ?? $existing->created_at);
+                    $this->handleExistingClosedRecord(
+                        'wo',
+                        $woNumber,
+                        [
+                            $this->formatDateString($existing->date),
+                            $this->formatDateString($existing->close_date),
+                            $this->formatDateString($dja->date),
+                        ],
+                        $date,
+                        $actSta ?? $existing->act_station ?? $existing->plan_station,
+                        $row,
+                        $prevDate,
+                        $existing->act_station,
+                        'wo_logs'
+                    );
+
+                    return;
+                }
+
                 $updateData = [
                     'status' => $status,
                     'is_submitted' => true,
@@ -694,8 +919,12 @@ class DailyReportSheetImport implements OnEachRow
                     'is_submitted' => true,
                 ]);
             }
-            $this->syncCrew('wo_log', $logRecord->id, $mhInfo, $date ?? $dja->date?->toDateString(), $logRecord->act_station);
-            $this->recordSaved($date ?? $dja->date?->toDateString());
+            $effectiveWoDate = $date ?? $this->formatDateString($dja->date);
+            $this->syncCrew('wo_log', $logRecord->id, $mhInfo, $effectiveWoDate, $logRecord->act_station);
+            if ($status === 'Closed') {
+                $this->markSeenInBatch('wo', $woNumber, $effectiveWoDate);
+            }
+            $this->recordSaved($effectiveWoDate);
 
             return;
         }
@@ -712,14 +941,28 @@ class DailyReportSheetImport implements OnEachRow
                 ]);
                 $this->resolveOpenHeld('wo', $woNumber);
                 $this->syncCrew('wo_log', $existing->id, $mhInfo, $date, $existing->act_station);
-                $this->recordSaved($date ?? $existing->date?->toDateString());
+                $savedWoDate = $date ?? $this->formatDateString($existing->date);
+                $this->markSeenInBatch('wo', $woNumber, $savedWoDate);
+                $this->recordSaved($savedWoDate);
 
                 return;
             }
 
-            $prevDate = ($existing->close_date ?? $existing->date ?? $existing->created_at)?->format('d M Y');
-            $this->recordDuplicateAnomaly('wo', $woNumber, $prevDate, $existing->act_station, $row);
-            $this->stats['skipped']++;
+            $prevDate = $this->formatDisplayDate($existing->close_date ?? $existing->date ?? $existing->created_at);
+            $this->handleExistingClosedRecord(
+                'wo',
+                $woNumber,
+                [
+                    $this->formatDateString($existing->date),
+                    $this->formatDateString($existing->close_date),
+                ],
+                $date,
+                $actSta ?? $existing->act_station ?? $existing->plan_station,
+                $row,
+                $prevDate,
+                $existing->act_station,
+                'wo_logs'
+            );
 
             return;
         }
@@ -763,6 +1006,7 @@ class DailyReportSheetImport implements OnEachRow
         ]);
         $this->resolveOpenHeld('wo', $woNumber);
         $this->syncCrew('wo_log', $logRecord->id, $mhInfo, $date, $logRecord->act_station);
+        $this->markSeenInBatch('wo', $woNumber, $date);
         $this->recordSaved($date);
     }
 
@@ -799,6 +1043,27 @@ class DailyReportSheetImport implements OnEachRow
 
         if ($dja && ! $forceUnplanned) {
             if ($existing) {
+                if ($existing->is_submitted && strtolower((string) $existing->status) === 'closed') {
+                    $prevDate = $this->formatDisplayDate($existing->close_date ?? $existing->date ?? $existing->created_at);
+                    $this->handleExistingClosedRecord(
+                        'dmi',
+                        $dmiNumber,
+                        [
+                            $this->formatDateString($existing->date),
+                            $this->formatDateString($existing->close_date),
+                            $this->formatDateString($dja->date),
+                        ],
+                        $date,
+                        $actSta ?? $existing->act_station ?? $existing->plan_station,
+                        $row,
+                        $prevDate,
+                        $existing->act_station,
+                        'dmi_logs'
+                    );
+
+                    return;
+                }
+
                 $updateData = [
                     'status' => $status,
                     'is_submitted' => true,
@@ -843,8 +1108,12 @@ class DailyReportSheetImport implements OnEachRow
                     'is_submitted' => true,
                 ]);
             }
-            $this->syncCrew('dmi_log', $logRecord->id, $mhInfo, $date ?? $dja->date?->toDateString(), $logRecord->act_station);
-            $this->recordSaved($date ?? $dja->date?->toDateString());
+            $effectiveDmiDate = $date ?? $this->formatDateString($dja->date);
+            $this->syncCrew('dmi_log', $logRecord->id, $mhInfo, $effectiveDmiDate, $logRecord->act_station);
+            if ($status === 'Closed') {
+                $this->markSeenInBatch('dmi', $dmiNumber, $effectiveDmiDate);
+            }
+            $this->recordSaved($effectiveDmiDate);
 
             return;
         }
@@ -861,14 +1130,28 @@ class DailyReportSheetImport implements OnEachRow
                 ]);
                 $this->resolveOpenHeld('dmi', $dmiNumber);
                 $this->syncCrew('dmi_log', $existing->id, $mhInfo, $date, $existing->act_station);
-                $this->recordSaved($date ?? $existing->date?->toDateString());
+                $savedDmiDate = $date ?? $this->formatDateString($existing->date);
+                $this->markSeenInBatch('dmi', $dmiNumber, $savedDmiDate);
+                $this->recordSaved($savedDmiDate);
 
                 return;
             }
 
-            $prevDate = ($existing->close_date ?? $existing->date ?? $existing->created_at)?->format('d M Y');
-            $this->recordDuplicateAnomaly('dmi', $dmiNumber, $prevDate, $existing->act_station, $row);
-            $this->stats['skipped']++;
+            $prevDate = $this->formatDisplayDate($existing->close_date ?? $existing->date ?? $existing->created_at);
+            $this->handleExistingClosedRecord(
+                'dmi',
+                $dmiNumber,
+                [
+                    $this->formatDateString($existing->date),
+                    $this->formatDateString($existing->close_date),
+                ],
+                $date,
+                $actSta ?? $existing->act_station ?? $existing->plan_station,
+                $row,
+                $prevDate,
+                $existing->act_station,
+                'dmi_logs'
+            );
 
             return;
         }
@@ -906,6 +1189,7 @@ class DailyReportSheetImport implements OnEachRow
         ]);
         $this->resolveOpenHeld('dmi', $dmiNumber);
         $this->syncCrew('dmi_log', $logRecord->id, $mhInfo, $date, $logRecord->act_station);
+        $this->markSeenInBatch('dmi', $dmiNumber, $date);
         $this->recordSaved($date);
     }
 
@@ -930,10 +1214,25 @@ class DailyReportSheetImport implements OnEachRow
 
         if ($existing) {
             if ($noDoc) {
-                $prevDate = ($existing->date ?? $existing->created_at)?->format('d M Y');
-                $this->recordDuplicateAnomaly('dbi', $noDoc, $prevDate, $existing->station, $row);
+                if ($status === 'Closed') {
+                    NsrdiOverdueSync::closeMatchingNumber((string) $noDoc, $date, $row['remarks'] ?? $row['remark'] ?? null, 'daily_report');
+                }
+                $prevDate = $this->formatDisplayDate($existing->date ?? $existing->created_at);
+                $this->handleExistingClosedRecord(
+                    'dbi',
+                    $noDoc,
+                    [$this->formatDateString($existing->date)],
+                    $date,
+                    $station ?? $existing->station,
+                    $row,
+                    $prevDate,
+                    $existing->station,
+                    'cml_logs'
+                );
+            } else {
+                $this->stats['unchanged']++;
+                $this->stats['skipped']++;
             }
-            $this->stats['skipped']++;
 
             return;
         }
@@ -973,6 +1272,7 @@ class DailyReportSheetImport implements OnEachRow
         ]);
         if ($noDoc) {
             $this->resolveOpenHeld('dbi', $noDoc);
+            $this->markSeenInBatch('dbi', $noDoc, $date);
         }
         $this->syncCrew('cml_log', $logRecord->id, $mhInfo, $date, $logRecord->station);
         $this->recordSaved($date);
@@ -998,10 +1298,25 @@ class DailyReportSheetImport implements OnEachRow
 
         if ($existing) {
             if ($noDoc) {
-                $prevDate = ($existing->date ?? $existing->created_at)?->format('d M Y');
-                $this->recordDuplicateAnomaly('cml', $noDoc, $prevDate, $existing->station, $row);
+                if ($status === 'Closed') {
+                    NsrdiOverdueSync::closeMatchingNumber((string) $noDoc, $date, $row['remarks'] ?? $row['remark'] ?? null, 'daily_report');
+                }
+                $prevDate = $this->formatDisplayDate($existing->date ?? $existing->created_at);
+                $this->handleExistingClosedRecord(
+                    'cml',
+                    $noDoc,
+                    [$this->formatDateString($existing->date)],
+                    $date,
+                    $station ?? $existing->station,
+                    $row,
+                    $prevDate,
+                    $existing->station,
+                    'cml_logs'
+                );
+            } else {
+                $this->stats['unchanged']++;
+                $this->stats['skipped']++;
             }
-            $this->stats['skipped']++;
 
             return;
         }
@@ -1042,6 +1357,7 @@ class DailyReportSheetImport implements OnEachRow
         ]);
         if ($noDoc) {
             $this->resolveOpenHeld('cml', $noDoc);
+            $this->markSeenInBatch('cml', $noDoc, $date);
         }
         $this->syncCrew('cml_log', $logRecord->id, $mhInfo, $date, $logRecord->station);
         $this->recordSaved($date);
@@ -1136,18 +1452,236 @@ class DailyReportSheetImport implements OnEachRow
         }
     }
 
+    private function formatDateString(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
+
+        $str = trim((string) $value);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}/', $str, $m) === 1) {
+            return $m[0];
+        }
+
+        try {
+            return Carbon::parse($str)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function formatDisplayDate(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('d M Y');
+        }
+
+        try {
+            return Carbon::parse((string) $value)->format('d M Y');
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function markSeenInBatch(string $kind, ?string $docNo, ?string $date): void
+    {
+        $clean = strtoupper(trim((string) $docNo));
+        if ($clean === '') {
+            return;
+        }
+
+        $this->seenDocsInBatch[strtolower($kind).'|'.$clean] = (string) ($date ?? '');
+    }
+
+    /**
+     * Evaluate an already-Closed document during import:
+     *  - Same-batch repeat -> true duplicate anomaly.
+     *  - Different date (e.g. Closed day 2, imported again day 15 or day 30) -> true duplicate anomaly.
+     *  - Same date inside a non-cumulative import (gap > 7 days or missing intermediate DB dates) -> true duplicate anomaly.
+     *  - Same date inside a cumulative range (e.g. 1-5 then 1-10) -> unchanged (silently skipped, not flagged as duplicate).
+     *
+     * @param  array<int, ?string>  $existingDates
+     * @param  array<string, mixed>  $row
+     */
+    private function handleExistingClosedRecord(
+        string $kind,
+        ?string $docNo,
+        array $existingDates,
+        ?string $importDate,
+        ?string $station,
+        array $row,
+        ?string $prevDisplayDate,
+        ?string $prevStation,
+        string $table
+    ): void {
+        $cleanDoc = strtoupper(trim((string) $docNo));
+        $docKey = $cleanDoc !== '' ? strtolower($kind).'|'.$cleanDoc : null;
+
+        if ($docKey !== null && isset($this->seenDocsInBatch[$docKey])) {
+            $this->recordDuplicateAnomaly(
+                $kind,
+                (string) $docNo,
+                $prevDisplayDate,
+                $prevStation,
+                $row,
+                'Dokumen muncul lebih dari satu kali dalam file import yang sama.'
+            );
+            $this->stats['skipped']++;
+
+            return;
+        }
+
+        $normalizedDates = array_values(array_unique(array_filter(array_map(
+            static fn (?string $d): string => trim((string) $d),
+            $existingDates
+        ))));
+
+        $isSameDate = $importDate !== null && $importDate !== '' && in_array($importDate, $normalizedDates, true);
+        if (! $isSameDate) {
+            $this->recordDuplicateAnomaly($kind, (string) $docNo, $prevDisplayDate, $prevStation, $row);
+            $this->stats['skipped']++;
+
+            return;
+        }
+
+        if ($this->isStrayOutOfRangeOverlap($importDate, $table, $station)) {
+            $this->recordDuplicateAnomaly(
+                $kind,
+                (string) $docNo,
+                $prevDisplayDate,
+                $prevStation,
+                $row,
+                "Data tanggal {$importDate} muncul di import non-kumulatif padahal data sebelumnya sudah masuk."
+            );
+            $this->stats['skipped']++;
+
+            return;
+        }
+
+        if ($docKey !== null) {
+            $this->seenDocsInBatch[$docKey] = $importDate;
+        }
+        $this->stats['unchanged']++;
+        $this->stats['skipped']++;
+    }
+
+    /**
+     * Detect when an existing same-date row is a stray old row inside an unrelated import
+     * (e.g. importing day 30 with a stray day 2 row) rather than a cumulative range (e.g. 1-5 then 1-10).
+     */
+    private function isStrayOutOfRangeOverlap(string $importDate, string $table, ?string $station): bool
+    {
+        if ($this->batchDates === []) {
+            return false;
+        }
+
+        $maxBatchDate = $this->batchDates[array_key_last($this->batchDates)];
+        if ($importDate >= $maxBatchDate) {
+            return false;
+        }
+
+        $nextBatchDate = null;
+        foreach ($this->batchDates as $candidateDate) {
+            if ($candidateDate > $importDate) {
+                $nextBatchDate = $candidateDate;
+                break;
+            }
+        }
+
+        if ($nextBatchDate !== null) {
+            $gapDays = Carbon::parse($importDate)->diffInDays(Carbon::parse($nextBatchDate));
+            if ($gapDays > self::MAX_CONTINUOUS_GAP_DAYS) {
+                return true;
+            }
+        }
+
+        foreach ($this->existingDbDates($table, $station) as $dbDate) {
+            if ($dbDate > $importDate && $dbDate < $maxBatchDate && ! isset($this->batchDateSet[$dbDate])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function existingDbDates(string $table, ?string $station): array
+    {
+        $sta = strtoupper(trim((string) $station));
+        $cacheKey = $table.'|'.$sta;
+        if (isset($this->dbDatesCache[$cacheKey])) {
+            return $this->dbDatesCache[$cacheKey];
+        }
+
+        $dates = [];
+        $collect = static function (iterable $values) use (&$dates): void {
+            foreach ($values as $val) {
+                if ($val === null || $val === '') {
+                    continue;
+                }
+                $d = substr((string) $val, 0, 10);
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) === 1) {
+                    $dates[$d] = true;
+                }
+            }
+        };
+
+        if ($table === 'cml_logs') {
+            $query = DB::table('cml_logs')->whereNotNull('date');
+            if ($sta !== '') {
+                $query->whereRaw('UPPER(TRIM(station)) = ?', [$sta]);
+            }
+            $collect($query->distinct()->pluck('date'));
+        } elseif ($table === 'nsrdi_logs') {
+            $base = DB::table('nsrdi_logs');
+            if ($sta !== '') {
+                $base->where(function ($q) use ($sta): void {
+                    $q->whereRaw('UPPER(TRIM(act_station)) = ?', [$sta])
+                        ->orWhereRaw('UPPER(TRIM(plan_station)) = ?', [$sta]);
+                });
+            }
+            $collect((clone $base)->whereNotNull('plan_date')->distinct()->pluck('plan_date'));
+            $collect((clone $base)->whereNotNull('report_date')->distinct()->pluck('report_date'));
+        } else {
+            $query = DB::table($table)->whereNotNull('date');
+            if ($sta !== '') {
+                $query->where(function ($q) use ($sta): void {
+                    $q->whereRaw('UPPER(TRIM(act_station)) = ?', [$sta])
+                        ->orWhereRaw('UPPER(TRIM(plan_station)) = ?', [$sta]);
+                });
+            }
+            $collect($query->distinct()->pluck('date'));
+        }
+
+        $sorted = array_keys($dates);
+        sort($sorted);
+
+        return $this->dbDatesCache[$cacheKey] = $sorted;
+    }
+
     /**
      * Records a duplicate NO DOC anomaly when a document that was already Closed is imported again.
      *
      * @param  array<string, mixed>  $row
      */
-    private function recordDuplicateAnomaly(string $kind, string $docNo, ?string $prevDate, ?string $prevStation, array $row): void
+    private function recordDuplicateAnomaly(string $kind, string $docNo, ?string $prevDate, ?string $prevStation, array $row, ?string $detail = null): void
     {
         $this->stats['duplicate']++;
 
         $dateNote = $prevDate ? "pada tanggal {$prevDate}" : 'sebelumnya';
         $staNote = $prevStation ? " di station {$prevStation}" : '';
-        $msg = "Data double terdeteksi: No. Doc {$docNo} sudah dimasukkan & Closed {$dateNote}{$staNote}. Import dilewati.";
+        $extra = $detail ? " ({$detail})" : '';
+        $msg = "Data double terdeteksi: No. Doc {$docNo} sudah dimasukkan & Closed {$dateNote}{$staNote}{$extra}. Import dilewati.";
 
         SheetSyncLog::note('import', 'duplicate', strtoupper($kind), $docNo, $msg, [
             'import_date' => $row['date'] ?? $row['plan_date'] ?? null,
@@ -1239,7 +1773,7 @@ class DailyReportSheetImport implements OnEachRow
     }
 
     /**
-     * @return array{read: int, skipped: int, saved: int, open_held: int, duplicate: int, dates: array<int, string>, has_headers: bool}
+     * @return array{read: int, skipped: int, saved: int, unchanged: int, open_held: int, duplicate: int, dates: array<int, string>, has_headers: bool}
      */
     public function finish(): array
     {

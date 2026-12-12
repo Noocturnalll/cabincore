@@ -7,14 +7,18 @@ use App\Exports\DailyReportDayExport;
 use App\Exports\DailyReportExport;
 use App\Exports\PaintingDailyReportDayExport;
 use App\Exports\PaintingDailyReportExport;
+use App\Helpers\RoleHelper;
+use App\Livewire\Modules\DailyReport\Index as DailyReportPage;
 use App\Models\AircraftCleaning;
 use App\Models\CmlLog;
 use App\Models\DailyJobAssignment;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
+use App\Models\User;
 use App\Models\WoLog;
 use App\Services\Painting\PaintingReportImporter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
@@ -22,6 +26,7 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class DailyReportMatureExportsTest extends TestCase
@@ -168,18 +173,34 @@ class DailyReportMatureExportsTest extends TestCase
         $this->assertSame('1E3A8A', $summarySheet->getStyle('A1')->getFill()->getStartColor()->getRGB());
         $this->assertSame('A2', $summarySheet->getFreezePane());
 
-        // 2. Active-date WO detail sheet has exact 33 UI headers + row data + styling
+        // 2. Active-date WO detail sheet has exact 29 DJA-ordered UI headers + row data + styling
         $woSheet = $spreadsheet->getSheetByName('DJA WO - Detail');
         $this->assertNotNull($woSheet);
+        $this->assertCount(29, DailyReportExport::WO_HEADINGS);
         $this->assertSame(DailyReportExport::WO_HEADINGS, $this->readHeaderRow($woSheet, count(DailyReportExport::WO_HEADINGS)));
         $this->assertSame('WO-9001', (string) $woSheet->getCell('D2')->getValue());
         $this->assertSame('REPLACE SEAT ACTUATOR', (string) $woSheet->getCell('F2')->getValue());
         $this->assertSame(Fill::FILL_SOLID, $woSheet->getStyle('A1')->getFill()->getFillType());
         $this->assertSame('1E3A8A', $woSheet->getStyle('A1')->getFill()->getStartColor()->getRGB());
         $this->assertSame(Border::BORDER_THIN, $woSheet->getStyle('A2')->getBorders()->getBottom()->getBorderStyle());
-        $this->assertSame('DCFCE7', $woSheet->getStyle('N2')->getFill()->getStartColor()->getRGB());
-        $this->assertSame('A1:AG2', $woSheet->getAutoFilter()->getRange());
+        $this->assertSame('DCFCE7', $woSheet->getStyle('X2')->getFill()->getStartColor()->getRGB());
+        $this->assertSame('A1:AC2', $woSheet->getAutoFilter()->getRange());
         $this->assertSame('A2', $woSheet->getFreezePane());
+
+        // 2b. Daily Report CBM Livewire WO tab renders the exact 29 DJA WO headers in order
+        Role::findOrCreate(RoleHelper::SUPER_ADMIN, 'web');
+        $admin = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
+        $admin->assignRole(RoleHelper::SUPER_ADMIN);
+        $woHtml = Livewire::actingAs($admin)
+            ->test(DailyReportPage::class)
+            ->call('setTab', 'wo')
+            ->html();
+        $expectedHeadingsHtml = implode('', array_map(
+            static fn (string $h): string => '<th>'.e($h).'</th>',
+            DailyReportExport::WO_HEADINGS
+        ));
+        $normalizedWoHtml = preg_replace('/\s+/', '', $woHtml);
+        $this->assertStringContainsString(preg_replace('/\s+/', '', $expectedHeadingsHtml), (string) $normalizedWoHtml);
 
         // 3. DMI Detail
         $dmiSheet = $spreadsheet->getSheetByName('DJA DMI - Detail');

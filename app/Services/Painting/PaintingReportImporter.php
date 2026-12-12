@@ -3,6 +3,7 @@
 namespace App\Services\Painting;
 
 use App\Models\Aircraft;
+use App\Services\Nsrdi\NsrdiOverdueSync;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -824,5 +825,17 @@ class PaintingReportImporter
                 }
             }
         });
+
+        // Bulk DB::table writes bypass NsrdiLog Eloquent events, so close matching NSRDI Overdue docs explicitly
+        foreach ($batch as $row) {
+            if (strtolower((string) ($row['status'] ?? '')) === 'closed' && ! empty($row['nsrdi_number'])) {
+                NsrdiOverdueSync::closeMatchingNumber(
+                    (string) $row['nsrdi_number'],
+                    $row['close_date'] ?? $row['plan_date'] ?? $row['report_date'] ?? null,
+                    $row['remarks'] ?? null,
+                    'daily_report'
+                );
+            }
+        }
     }
 }

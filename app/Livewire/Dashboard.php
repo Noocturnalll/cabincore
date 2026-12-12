@@ -859,37 +859,46 @@ class Dashboard extends Component
             ->groupBy('aoc')
             ->get();
 
+        $mapOverdueOperator = static function (?string $rawOperator): ?string {
+            $aocStr = strtolower(trim((string) $rawOperator));
+            if ($aocStr === '') {
+                return null;
+            }
+            if ($aocStr === 'id' || (str_contains($aocStr, 'batik') && ! str_contains($aocStr, 'malaysia'))) {
+                return 'Batik Air';
+            }
+            if ($aocStr === 'jt' || (str_contains($aocStr, 'lion') && ! str_contains($aocStr, 'thai'))) {
+                return 'Lion Air';
+            }
+            if ($aocStr === 'iu' || $aocStr === 'saj' || str_contains($aocStr, 'super')) {
+                return 'Super Air Jet';
+            }
+            if ($aocStr === 'iw' || str_contains($aocStr, 'wings')) {
+                return 'Wings Air';
+            }
+
+            return null;
+        };
+
         foreach ($nsrdiOverdueRaw as $row) {
-            $aocStr = strtolower(trim($row->aoc));
-            if (str_contains($aocStr, 'batik')) {
-                $nsrdiOverdueMap['Batik Air'] += $row->overdue_count;
-            } elseif (str_contains($aocStr, 'lion')) {
-                $nsrdiOverdueMap['Lion Air'] += $row->overdue_count;
-            } elseif (str_contains($aocStr, 'saj') || str_contains($aocStr, 'super')) {
-                $nsrdiOverdueMap['Super Air Jet'] += $row->overdue_count;
-            } elseif (str_contains($aocStr, 'wings')) {
-                $nsrdiOverdueMap['Wings Air'] += $row->overdue_count;
+            $mappedOp = $mapOverdueOperator($row->aoc);
+            if ($mappedOp !== null) {
+                $nsrdiOverdueMap[$mappedOp] += $row->overdue_count;
             }
         }
 
         if ($this->tableExists('nsrdi_overdues')) {
             // the overdue table keeps the airline in `operator` (it has no `aoc` column)
             $dedicatedOverdues = DB::table('nsrdi_overdues')
-                ->whereNull('closed_at')
+                ->whereRaw("LOWER(COALESCE(status, 'open')) != ?", ['closed'])
                 ->select('operator', DB::raw('COUNT(*) as overdue_count'))
                 ->whereNotNull('operator')
                 ->groupBy('operator')
                 ->get();
             foreach ($dedicatedOverdues as $row) {
-                $aocStr = strtolower(trim((string) $row->operator));
-                if (str_contains($aocStr, 'batik')) {
-                    $nsrdiOverdueMap['Batik Air'] += $row->overdue_count;
-                } elseif (str_contains($aocStr, 'lion')) {
-                    $nsrdiOverdueMap['Lion Air'] += $row->overdue_count;
-                } elseif (str_contains($aocStr, 'saj') || str_contains($aocStr, 'super')) {
-                    $nsrdiOverdueMap['Super Air Jet'] += $row->overdue_count;
-                } elseif (str_contains($aocStr, 'wings')) {
-                    $nsrdiOverdueMap['Wings Air'] += $row->overdue_count;
+                $mappedOp = $mapOverdueOperator($row->operator);
+                if ($mappedOp !== null) {
+                    $nsrdiOverdueMap[$mappedOp] += $row->overdue_count;
                 }
             }
         }
@@ -906,7 +915,7 @@ class Dashboard extends Component
                 'cml' => $this->applyStationFilter(DB::table('cml_logs'), 'cml_logs')->count(),
                 'dmi' => $this->applyStationFilter(DB::table('dmi_logs'), 'dmi_logs')->count(),
                 'nsrdi' => $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')->count(),
-                'nsrdi_overdues' => $this->tableExists('nsrdi_overdues') ? DB::table('nsrdi_overdues')->whereNull('closed_at')->count() : 0,
+                'nsrdi_overdues' => $this->tableExists('nsrdi_overdues') ? DB::table('nsrdi_overdues')->whereRaw("LOWER(COALESCE(status, 'open')) != ?", ['closed'])->count() : 0,
                 'stretcher' => $this->tableExists('stretchers') ? DB::table('stretchers')->count() : 0,
                 'stretcher_in_use' => $this->tableExists('stretchers') ? DB::table('stretchers')->where('status', 'IN_USE')->count() : 0,
                 'stretcher_requested' => $this->tableExists('stretcher_transactions') ? DB::table('stretcher_transactions')->where('status', 'REQUESTED')->count() : 0,

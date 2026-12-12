@@ -794,17 +794,31 @@ class Index extends Component
             app(DashboardSummarySyncService::class)->invalidateAll();
 
             if ($summary['saved'] === 0) {
+                $unchanged = (int) ($summary['unchanged'] ?? 0);
+                if ($unchanged > 0 && $summary['duplicate'] === 0 && $summary['open_held'] === 0) {
+                    $this->cbmImportFile = null;
+                    $this->cbmChunkToken = '';
+                    $this->cbmChunkFilename = '';
+                    $this->successMessage = "Semua {$unchanged} data dari file sudah tersimpan sebelumnya (tidak ada data baru, bukan duplikat).";
+                    $this->dispatch('notify', ['icon' => 'info', 'message' => $this->successMessage]);
+
+                    return;
+                }
+
                 $notes = [];
+                if ($unchanged > 0) {
+                    $notes[] = "{$unchanged} data sudah ada sebelumnya";
+                }
                 if ($summary['open_held'] > 0) {
                     $notes[] = "{$summary['open_held']} berstatus Open non-DJA ditahan";
                 }
                 if ($summary['duplicate'] > 0) {
-                    $notes[] = "{$summary['duplicate']} duplikat";
+                    $notes[] = "{$summary['duplicate']} data double";
                 }
                 $reason = $notes !== []
-                    ? 'Semua baris dilewati '.implode(', ', $notes).'.'
+                    ? 'Baris dilewati: '.implode(', ', $notes).'.'
                     : 'Header kolom wajib DATE / PLAN DATE dan AC REG tidak ditemukan atau tidak ada baris Closed yang valid.';
-                $this->errorMessage = 'Tidak ada data CBM yang masuk ke database. '.$reason;
+                $this->errorMessage = 'Tidak ada data CBM baru yang masuk ke database. '.$reason;
                 $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
 
                 return;
@@ -817,9 +831,12 @@ class Index extends Component
             $dateNote = $summary['dates'] !== []
                 ? ' Tanggal data: '.min($summary['dates']).(count($summary['dates']) > 1 ? ' s/d '.max($summary['dates']) : '').'.'
                 : '';
-            $this->successMessage = "{$summary['saved']} data CBM berhasil diimport"
+            $unchanged = (int) ($summary['unchanged'] ?? 0);
+            $unchangedNote = $unchanged > 0 ? " {$unchanged} data lama sudah ada (dilewati, bukan duplikat)." : '';
+            $dupNote = $summary['duplicate'] > 0 ? " {$summary['duplicate']} data double terdeteksi (cek Review Duplikasi)." : '';
+            $this->successMessage = "{$summary['saved']} data CBM baru berhasil diimport"
                 .($sheetList !== '' ? " dari sheet {$sheetList}" : '')
-                .'.'.$dateNote.' Indikator STA diperbarui otomatis.';
+                .'.'.$dateNote.$unchangedNote.$dupNote.' Indikator STA diperbarui otomatis.';
             $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
         } catch (\Illuminate\Validation\ValidationException $e) {
             throw $e;

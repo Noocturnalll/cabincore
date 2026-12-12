@@ -5,7 +5,9 @@ namespace App\Exports;
 use App\Exports\Helpers\PivotBuilder;
 use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
+use App\Models\Aoc;
 use App\Models\NsrdiOverdue;
+use App\Services\Nsrdi\NsrdiOverdueSync;
 use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
@@ -18,37 +20,47 @@ class NsrdiOverdueExport implements Export, WithMultipleSheets
 
     protected $operator;
 
-    public function __construct($search = '', $tab = 'all', $operator = '')
-    {
+    protected $monthDue;
+
+    protected $acStatus;
+
+    protected $area;
+
+    protected $statusFinal;
+
+    public function __construct(
+        $search = '',
+        $tab = 'all',
+        $operator = '',
+        $monthDue = '',
+        $acStatus = '',
+        $area = '',
+        $statusFinal = ''
+    ) {
         $this->search = $search;
         $this->tab = $tab;
         $this->operator = $operator;
+        $this->monthDue = $monthDue;
+        $this->acStatus = $acStatus;
+        $this->area = $area;
+        $this->statusFinal = $statusFinal;
     }
 
     public function sheets(): array
     {
-        $query = NsrdiOverdue::query();
-
-        if ($this->tab === 'open') {
-            $query->whereRaw('LOWER(status) != ?', ['closed']);
-        } elseif ($this->tab === 'closed') {
-            $query->whereRaw('LOWER(status) = ?', ['closed']);
-        }
-
-        if ($this->operator) {
-            $query->where('operator', $this->operator);
-        }
-
-        if ($this->search) {
-            $query->where(function ($q) {
-                $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                    ->orWhere('nsrdi_number', 'like', '%'.$this->search.'%')
-                    ->orWhere('description', 'like', '%'.$this->search.'%')
-                    ->orWhere('operator', 'like', '%'.$this->search.'%')
-                    ->orWhere('mddr', 'like', '%'.$this->search.'%')
-                    ->orWhere('part_number', 'like', '%'.$this->search.'%');
-            });
-        }
+        $query = NsrdiOverdueSync::applyTableFilters(
+            NsrdiOverdue::visibleInTable(),
+            (string) $this->tab,
+            [
+                'operator' => $this->operator,
+                'monthDue' => $this->monthDue,
+                'acStatus' => $this->acStatus,
+                'area' => $this->area,
+                'statusFinal' => $this->statusFinal,
+                'search' => $this->search,
+            ],
+            Aoc::activeCodes()
+        );
 
         $records = $query->latest()->get();
 

@@ -331,6 +331,9 @@
                                 @endif
                                 <th style="width:6rem;">NO. DOC</th>
                                 <th style="width:6rem;">AC REG</th>
+                                @if($sortirKind === 'wo')
+                                    <th style="width:10rem;">TASK CARD</th>
+                                @endif
                                 <th style="min-width:34rem;">{{ $sortirKind === 'wo' ? 'TASK CARD DESCRIPTION & WO DESCRIPTION' : 'DMI DESCRIPTION' }}</th>
                                 <th style="width:8rem;">ATA / CAT</th>
                                 <th style="width:10rem;">STATUS SORTIR</th>
@@ -350,6 +353,9 @@
                                     @endif
                                     <td style="vertical-align:top;font-weight:700;white-space:nowrap;">{{ $sRow->task_id ?: '-' }}</td>
                                     <td style="vertical-align:top;"><div class="mod-aircraft-name">{{ $sRow->aircraft_registration ?: '-' }}</div></td>
+                                    @if($sortirKind === 'wo')
+                                        <td style="vertical-align:top;font-family:monospace;font-weight:700;color:#0d9488;white-space:nowrap;">{{ $tcCode ?: '-' }}</td>
+                                    @endif
                                     <td style="white-space:normal;line-height:1.55;font-size:.875rem;padding:.75rem 1rem;">
                                         @if($tcDesc && $tcDesc !== $sRow->description)
                                             <div style="font-weight:700;color:var(--cbm-text);margin-bottom:.25rem;">
@@ -374,7 +380,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="{{ $canReview ? 6 : 5 }}">
+                                    <td colspan="{{ ($canReview ? 6 : 5) + ($sortirKind === 'wo' ? 1 : 0) }}">
                                         <div class="mod-empty">
                                             <div class="mod-empty-title">Tidak ada baris deskripsi pada filter ini</div>
                                             <div class="mod-empty-sub">Ubah filter status di kanan atas atau jalankan sinkronisasi DJA R01.</div>
@@ -924,9 +930,9 @@
             <div class="cbm-modal-panel" style="max-width:58rem;width:96%;" @click.stop role="dialog" aria-modal="true" aria-labelledby="qf-modal-title">
                 <div class="cbm-modal-header">
                     <div>
-                        <h3 id="qf-modal-title" class="cbm-modal-title" style="margin:0;">Quick Filter Pekerjaan CBM (WO &amp; DMI)</h3>
+                        <h3 id="qf-modal-title" class="cbm-modal-title" style="margin:0;">Quick Filter Pekerjaan CBM (WO Task Card &amp; DMI)</h3>
                         <div class="cbm-modal-subtitle">
-                            Centang deskripsi yang termasuk pekerjaan CBM. Item yang sudah masuk filter langsung sah masuk DJA; sisanya otomatis dihapus dari antrian.
+                            Daftar filter WO diambil langsung dari kolom <strong>TASK CARD</strong> di sheet DJA (dan <strong>DMI Description</strong> untuk DMI). Tinggal centang untuk sortir CBM; sisanya otomatis dihapus dari antrian.
                         </div>
                     </div>
                     <button type="button" class="cbm-modal-close" wire:click="closeQuickFilterModal" aria-label="Tutup">
@@ -939,7 +945,7 @@
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;">
                         <div class="cbm-seg">
                             <button type="button" wire:click="setQuickFilterKind('wo')" class="cbm-seg-btn {{ $quickFilterKind === 'wo' ? 'active' : '' }}">
-                                WO (Taskcard &amp; WO Desc)
+                                WO (Kolom Task Card)
                                 <span class="cbm-tab-count">{{ $newSortirCounts['wo'] ?? 0 }} antrian</span>
                             </button>
                             <button type="button" wire:click="setQuickFilterKind('dmi')" class="cbm-seg-btn {{ $quickFilterKind === 'dmi' ? 'active' : '' }}">
@@ -957,42 +963,22 @@
                         </div>
                     </div>
 
-                    {{-- Add Custom Filter Input + Search --}}
-                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:.65rem;">
-                        <div style="display:flex;gap:.45rem;align-items:flex-start;">
-                            <div style="flex:1;">
-                                <input
-                                    type="text"
-                                    wire:model="quickFilterNewDescription"
-                                    wire:keydown.enter.prevent="addQuickFilterItem"
-                                    class="mod-search-input mod-input-plain"
-                                    style="width:100%;padding-left:.75rem;"
-                                    placeholder="+ Tambah deskripsi filter {{ strtoupper($quickFilterKind) }} baru..."
-                                >
-                                @error('quickFilterNewDescription')
-                                    <div style="color:#ef4444;font-size:.72rem;margin-top:.2rem;">{{ $message }}</div>
-                                @enderror
-                            </div>
-                            <button type="button" wire:click="addQuickFilterItem" class="mod-btn-primary" style="padding:.5rem .9rem;white-space:nowrap;">
-                                + Tambah
-                            </button>
-                        </div>
-                        <div>
-                            <input
-                                type="search"
-                                wire:model.live.debounce.200ms="quickFilterSearch"
-                                class="mod-search-input mod-input-plain"
-                                style="width:100%;padding-left:.75rem;"
-                                placeholder="Cari teks deskripsi, task ID, atau registrasi..."
-                            >
-                        </div>
+                    {{-- Search from Sheet --}}
+                    <div>
+                        <input
+                            type="search"
+                            wire:model.live.debounce.200ms="quickFilterSearch"
+                            class="mod-search-input mod-input-plain"
+                            style="width:100%;padding-left:.75rem;"
+                            placeholder="{{ $quickFilterKind === 'wo' ? 'Cari Task Card, deskripsi, task ID, atau registrasi...' : 'Cari DMI description, DMI NO, atau registrasi...' }}"
+                        >
                     </div>
 
                     {{-- Section 1: Antrian Baru / Update dari Sync & Import --}}
                     <div style="border:1px solid var(--cbm-card-border);border-radius:.75rem;overflow:hidden;">
                         <div style="display:flex;align-items:center;justify-content:space-between;padding:.65rem .9rem;background:var(--cbm-bg-subtle);border-bottom:1px solid var(--cbm-divider);flex-wrap:wrap;gap:.4rem;">
                             <strong style="font-size:.82rem;">
-                                Antrian {{ strtoupper($quickFilterKind) }} ({{ $qfTotalRows }} baris / {{ count($qfQueue) }} deskripsi unik)
+                                Antrian {{ strtoupper($quickFilterKind) }} ({{ $qfTotalRows }} baris / {{ count($qfQueue) }} {{ $quickFilterKind === 'wo' ? 'Task Card' : 'deskripsi' }} unik dari sheet)
                             </strong>
                             <span style="font-size:.73rem;color:var(--cbm-text-muted);">
                                 Yang tidak dicentang akan otomatis terhapus saat Terapkan Filter
@@ -1018,9 +1004,15 @@
                                         >
                                         <div style="flex:1;min-width:0;">
                                             <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
-                                                <span style="font-weight:700;font-size:.84rem;color:var(--cbm-text);word-break:break-word;">
-                                                    {{ $group['primary_description'] }}
-                                                </span>
+                                                @if(!empty($group['is_task_card']))
+                                                    <span style="font-weight:800;font-size:.84rem;font-family:monospace;color:#38bdf8;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.3);border-radius:.35rem;padding:.08rem .45rem;word-break:break-word;">
+                                                        {{ $group['primary_description'] }}
+                                                    </span>
+                                                @else
+                                                    <span style="font-weight:700;font-size:.84rem;color:var(--cbm-text);word-break:break-word;">
+                                                        {{ $group['primary_description'] }}
+                                                    </span>
+                                                @endif
                                                 <span class="mod-badge-progress" style="font-size:.66rem;">
                                                     {{ $group['queue_count'] }} item
                                                 </span>
@@ -1030,7 +1022,7 @@
                                             </div>
                                             @if(!empty($group['secondary_descriptions']))
                                                 <div style="font-size:.74rem;color:var(--cbm-text-muted);margin-top:.18rem;">
-                                                    WO Desc: {{ implode(' | ', $group['secondary_descriptions']) }}
+                                                    Deskripsi: {{ implode(' | ', $group['secondary_descriptions']) }}
                                                 </div>
                                             @endif
                                             @if(!empty($group['sample_tasks']))
@@ -1049,7 +1041,7 @@
                     <div style="border:1px solid var(--cbm-card-border);border-radius:.75rem;overflow:hidden;">
                         <div style="display:flex;align-items:center;justify-content:space-between;padding:.65rem .9rem;background:var(--cbm-bg-subtle);border-bottom:1px solid var(--cbm-divider);flex-wrap:wrap;gap:.4rem;">
                             <strong style="font-size:.82rem;">
-                                Filter {{ strtoupper($quickFilterKind) }} Tersimpan ({{ $qfSaved->count() }} deskripsi aktif)
+                                Filter {{ strtoupper($quickFilterKind) }} Tersimpan ({{ $qfSaved->count() }} {{ $quickFilterKind === 'wo' ? 'Task Card' : 'deskripsi' }} aktif)
                             </strong>
                             <span style="font-size:.73rem;color:var(--cbm-text-muted);">
                                 Otomatis sah masuk DJA tanpa masuk antrian pada sync/import berikutnya
@@ -1058,7 +1050,7 @@
 
                         @if($qfSaved->isEmpty())
                             <div style="padding:1rem;text-align:center;color:var(--cbm-text-muted);font-size:.8rem;">
-                                Belum ada filter {{ strtoupper($quickFilterKind) }} tersimpan. Centang dari antrian di atas atau tambahkan deskripsi baru.
+                                Belum ada filter {{ strtoupper($quickFilterKind) }} tersimpan. Centang dari daftar antrian sheet di atas lalu klik Terapkan Filter.
                             </div>
                         @else
                             <div style="max-height:13rem;overflow-y:auto;">
@@ -1095,7 +1087,7 @@
 
                 <div class="cbm-modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
                     <div style="font-size:.76rem;color:var(--cbm-text-muted);">
-                        <strong>{{ count($quickFilterCheckedKeys) }}</strong> deskripsi dicentang sebagai pekerjaan CBM.
+                        <strong>{{ count($quickFilterCheckedKeys) }}</strong> {{ $quickFilterKind === 'wo' ? 'Task Card' : 'deskripsi' }} dicentang sebagai pekerjaan CBM.
                     </div>
                     <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
                         <button type="button" wire:click="closeQuickFilterModal" class="mod-btn-outline">Tutup</button>

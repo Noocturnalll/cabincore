@@ -124,7 +124,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach($standardAocs as $aoc)
+                        @foreach(array_merge($standardAocs, isset($monthMatrix['OTHER']) ? ['OTHER'] : []) as $aoc)
                             <tr class="nsrdi-pivot-tbody-row">
                                 <td style="padding: 0.35rem 0.5rem; text-align: left; font-weight: 700; color: var(--cbm-text);">
                                     <span style="cursor:pointer;" wire:click="filterByPivot('month', '{{ $aoc }}', 'Total')">{{ $aoc }}</span>
@@ -172,7 +172,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach($standardAocs as $aoc)
+                        @foreach(array_merge($standardAocs, isset($statusMatrix['OTHER']) ? ['OTHER'] : []) as $aoc)
                             <tr class="nsrdi-pivot-tbody-row">
                                 <td style="padding: 0.35rem 0.5rem; text-align: left; font-weight: 700; color: var(--cbm-text);">
                                     <span style="cursor:pointer;" wire:click="filterByPivot('status', '{{ $aoc }}', 'Total')">{{ $aoc }}</span>
@@ -631,7 +631,7 @@
                 <div style="display:flex; align-items:center; gap:0.5rem;">
                     
                     <div>
-                        <h3 style="margin:0; font-weight:700; font-size:1.05rem; color:var(--cbm-text);">IMS Stock Detail</h3>
+                        <h3 style="margin:0; font-weight:700; font-size:1.05rem; color:var(--cbm-text);">Detail Stok IMS</h3>
                         <div style="font-size:0.75rem; color:var(--cbm-text-muted);">P/N: <strong style="font-family:monospace; color:var(--cbm-text-main);">{{ $selectedImsItem->part_number }}</strong> &bull; {{ $selectedImsItem->name }}</div>
                     </div>
                 </div>

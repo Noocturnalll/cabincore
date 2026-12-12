@@ -10,6 +10,7 @@ use App\Models\Ims\Location;
 use App\Models\Ims\Stock;
 use App\Models\Ims\Unit;
 use App\Models\NsrdiOverdue;
+use App\Services\Auth\RbacTierService;
 use App\Services\Nsrdi\NsrdiOverdueSync;
 use App\Support\ChunkUploadResolver;
 use Livewire\Component;
@@ -99,12 +100,19 @@ class Index extends Component
 
     public function filterByPivot(string $type, string $aoc, string $value): void
     {
-        if ($aoc !== 'GRAND TOTAL' && $aoc !== 'TOTAL' && $aoc !== 'OTHER') {
+        if ($aoc === 'GRAND TOTAL' || $aoc === 'TOTAL') {
+            $this->filterOperator = '';
+        } elseif ($aoc === 'OTHER') {
+            $this->filterOperator = '__OTHER__';
+        } else {
             $this->filterOperator = $aoc;
         }
+
         if ($type === 'month') {
+            $this->filterStatusFinal = '';
             $this->filterMonthDue = $value !== 'Total' ? $value : '';
         } elseif ($type === 'status') {
+            $this->filterMonthDue = '';
             $this->filterStatusFinal = $value !== 'Total' ? $value : '';
         }
         $this->activeTab = 'open';
@@ -164,6 +172,8 @@ class Index extends Component
 
     public function updateOverdue()
     {
+        RbacTierService::authorizeWrite();
+
         if (! $this->selectedId) {
             return;
         }
@@ -176,10 +186,17 @@ class Index extends Component
             'remarks' => $this->editRemarks,
         ];
 
-        if ($this->editStatus === 'Closed' && ! $overdue->closed_at) {
-            $data['closed_at'] = now();
-        } elseif ($this->editStatus === 'Open') {
+        if (strtolower(trim((string) $this->editStatus)) === 'closed') {
+            if (! $overdue->closed_at) {
+                $data['closed_at'] = now();
+            }
+            if (! $overdue->closed_via) {
+                $data['closed_via'] = 'manual';
+            }
+        } else {
             $data['closed_at'] = null;
+            $data['closed_via'] = null;
+            $data['bank_ref'] = null;
         }
 
         $overdue->update($data);
@@ -192,12 +209,16 @@ class Index extends Component
     /** What importing the chosen file would do: counts and the documents the data bank would close. Nothing is written. */
     public function analyzeFile(NsrdiOverdueSync $sync): void
     {
+        RbacTierService::authorizeWrite();
+
         $source = $this->resolveImportSource();
         if ($source === null) {
             return;
         }
 
         try {
+            @ini_set('memory_limit', '1024M');
+            @set_time_limit(300);
             $this->importDone = false;
             $this->analysis = $sync->analyze($source['path']);
         } catch (\Throwable $e) {
@@ -222,12 +243,16 @@ class Index extends Component
 
     public function importData(NsrdiOverdueSync $sync): void
     {
+        RbacTierService::authorizeWrite();
+
         $source = $this->resolveImportSource();
         if ($source === null) {
             return;
         }
 
         try {
+            @ini_set('memory_limit', '1024M');
+            @set_time_limit(300);
             $report = $sync->apply($source['path']);
             // documents that were already in the list and have been closed in the bank since
             $later = $sync->closeFromBank();
@@ -286,9 +311,9 @@ class Index extends Component
             return ['path' => $resolved['path'], 'cleanup' => true];
         }
 
-        $this->validate(['file' => 'required|mimes:xlsx,xls,xlsm,csv|max:51200'], [
+        $this->validate(['file' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200'], [
             'file.required' => 'Pilih file Excel terlebih dahulu.',
-            'file.mimes' => 'Format file harus xlsx, xls, xlsm, atau csv.',
+            'file.extensions' => 'Format file harus xlsx, xls, xlsm, atau csv.',
             'file.max' => 'Ukuran file melebihi batas maksimal 50 MB.',
         ]);
 
@@ -298,6 +323,8 @@ class Index extends Component
     /** Close every open document that the data bank / Daily Report has closed. */
     public function syncData(NsrdiOverdueSync $sync): void
     {
+        RbacTierService::authorizeWrite();
+
         $closed = $sync->closeFromBank();
         $tagged = $sync->tagClosedFromBank();
 
@@ -307,7 +334,15 @@ class Index extends Component
     public function exportData()
     {
         return Excel::download(
-            new NsrdiOverdueExport($this->search, $this->activeTab, $this->filterOperator),
+            new NsrdiOverdueExport(
+                $this->search,
+                $this->activeTab,
+                $this->filterOperator,
+                $this->filterMonthDue,
+                $this->filterAcStatus,
+                $this->filterArea,
+                $this->filterStatusFinal
+            ),
             'NsrdiOverdue-'.$this->activeTab.'-'.date('Y-m-d').'.xlsx'
         );
     }
@@ -377,6 +412,8 @@ class Index extends Component
 
     public function saveQuickRegisterIms(): void
     {
+        RbacTierService::authorizeWrite();
+
         $this->validate([
             'newPartNumber' => 'required|string|max:100|unique:ims_items,part_number',
             'newName' => 'required|string|max:255',
@@ -424,12 +461,12 @@ class Index extends Component
 
     public function render()
     {
-        $openCount = NsrdiOverdue::whereRaw('LOWER(status) != ?', ['closed'])->count();
+        $openCount = NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())->count();
         $closedCount = NsrdiOverdue::visibleInTable()->whereRaw('LOWER(status) = ?', ['closed'])->count();
         $allCount = NsrdiOverdue::visibleInTable()->count();
 
         // Count yang lewat due date (overdue) dan masih status open
-        $overduePassCount = NsrdiOverdue::whereRaw('LOWER(status) != ?', ['closed'])
+        $overduePassCount = NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())
             ->whereNotNull('due_date')
             ->whereDate('due_date', '<', now()->toDateString())
             ->count();
@@ -505,7 +542,7 @@ class Index extends Component
         }
         $monthGrandTotal = 0;
 
-        $monthAggRows = NsrdiOverdue::whereRaw('LOWER(status) != ?', ['closed'])
+        $monthAggRows = NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())
             ->whereNotNull('month_due')
             ->where('month_due', '!=', '')
             ->selectRaw('operator, month_due, COUNT(*) as cnt')
@@ -540,7 +577,7 @@ class Index extends Component
         }
         $statusGrandTotal = 0;
 
-        $statusAggRows = NsrdiOverdue::whereRaw('LOWER(status) != ?', ['closed'])
+        $statusAggRows = NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())
             ->whereNotNull('status_final')
             ->where('status_final', '!=', '')
             ->selectRaw('operator, status_final, COUNT(*) as cnt')
@@ -566,52 +603,19 @@ class Index extends Component
             }
         }
 
-        $query = NsrdiOverdue::visibleInTable();
-
-        if ($this->activeTab === 'open') {
-            $query->whereRaw('LOWER(status) != ?', ['closed']);
-        } elseif ($this->activeTab === 'closed') {
-            $query->whereRaw('LOWER(status) = ?', ['closed']);
-        }
-
-        if ($this->filterOperator) {
-            $query->where('operator', $this->filterOperator);
-        }
-
-        if ($this->filterMonthDue) {
-            $query->where('month_due', $this->filterMonthDue);
-        }
-
-        if ($this->filterAcStatus) {
-            $acStatusFilter = strtoupper(trim((string) $this->filterAcStatus));
-            if ($acStatusFilter === 'MAINT') {
-                $query->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) LIKE ?", ['%MAINT%']);
-            } elseif ($acStatusFilter !== '') {
-                $query->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) = ?", [$acStatusFilter]);
-            }
-        }
-
-        if ($this->filterArea) {
-            $query->whereRaw("UPPER(TRIM(COALESCE(area, ''))) = ?", [strtoupper(trim((string) $this->filterArea))]);
-        }
-
-        if ($this->filterStatusFinal) {
-            $query->where('status_final', $this->filterStatusFinal);
-        }
-
-        if ($this->search) {
-            $query->where(function ($q) {
-                $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
-                    ->orWhere('nsrdi_number', 'like', '%'.$this->search.'%')
-                    ->orWhere('description', 'like', '%'.$this->search.'%')
-                    ->orWhere('operator', 'like', '%'.$this->search.'%')
-                    ->orWhere('mddr', 'like', '%'.$this->search.'%')
-                    ->orWhere('part_number', 'like', '%'.$this->search.'%')
-                    ->orWhere('ac_status', 'like', '%'.$this->search.'%')
-                    ->orWhere('area', 'like', '%'.$this->search.'%')
-                    ->orWhere('status_final', 'like', '%'.$this->search.'%');
-            });
-        }
+        $query = NsrdiOverdueSync::applyTableFilters(
+            NsrdiOverdue::visibleInTable(),
+            (string) $this->activeTab,
+            [
+                'operator' => $this->filterOperator,
+                'monthDue' => $this->filterMonthDue,
+                'acStatus' => $this->filterAcStatus,
+                'area' => $this->filterArea,
+                'statusFinal' => $this->filterStatusFinal,
+                'search' => $this->search,
+            ],
+            $standardAocs
+        );
 
         if ($this->sortBy === 'due_date_asc') {
             $query->orderByRaw('CASE WHEN due_date IS NULL THEN 1 ELSE 0 END, due_date ASC');

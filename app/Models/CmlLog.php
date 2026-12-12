@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Services\Acsc\AcscInspectionService;
 use App\Services\Ict\IctFindingMatcher;
+use App\Services\Nsrdi\NsrdiOverdueSync;
 use App\Support\CmlKind;
 use App\Support\ManHours;
 use App\Support\StationNormalizer;
@@ -56,6 +57,18 @@ class CmlLog extends Model
         });
 
         static::saved(function (self $log) {
+            if (strtolower((string) ($log->status ?? 'closed')) === 'closed') {
+                $noDoc = trim((string) $log->no_doc);
+                if ($noDoc !== '') {
+                    NsrdiOverdueSync::closeMatchingNumber(
+                        $noDoc,
+                        $log->date,
+                        null,
+                        'daily_report'
+                    );
+                }
+            }
+
             if ($log->aircraft_registration) {
                 $regNorm = IctFindingMatcher::normalizeRegistration($log->aircraft_registration);
                 if ($regNorm !== '') {

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
+use App\Imports\DailyReportImport;
 use App\Imports\Sheets\AircraftCleaningSheetImport;
 use App\Imports\Sheets\DailyReportSheetImport;
 use App\Livewire\Modules\CmlLog\Index;
@@ -26,6 +27,7 @@ use Livewire\Livewire;
 use Maatwebsite\Excel\Row;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Worksheet\Row as SheetRow;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class DailyReportSmartTrackingTest extends TestCase
@@ -492,5 +494,177 @@ class DailyReportSmartTrackingTest extends TestCase
 
         $import->onRow($row1);
         $import->onRow($row2);
+    }
+
+    public function test_cumulative_import_1_to_5_then_1_to_10_appends_new_dates_without_duplicate_anomalies(): void
+    {
+        $rows1to5 = [
+            ['DATE', 'AC REG', 'STA', 'DOC TYPE', 'NO. DOC', 'ACTION TAKEN / REASON', 'STATUS'],
+            ['2026-10-01', 'PK-LKA', 'CGK', 'WO', 'WO-CUM-01', 'TASK DAY 1', 'Closed'],
+            ['2026-10-02', 'PK-LKB', 'CGK', 'WO', 'WO-CUM-02', 'TASK DAY 2', 'Closed'],
+            ['2026-10-03', 'PK-LKC', 'CGK', 'WO', 'WO-CUM-03', 'TASK DAY 3', 'Closed'],
+            ['2026-10-04', 'PK-LKD', 'CGK', 'WO', 'WO-CUM-04', 'TASK DAY 4', 'Closed'],
+            ['2026-10-05', 'PK-LKE', 'CGK', 'WO', 'WO-CUM-05', 'TASK DAY 5', 'Closed'],
+        ];
+
+        $file1 = $this->writeDailyReportWorkbook(['DAILY REPORT' => $rows1to5]);
+        try {
+            $summary1 = DailyReportImport::importFile($file1, 'xlsx');
+        } finally {
+            @unlink($file1);
+        }
+
+        $this->assertSame(5, $summary1['saved']);
+        $this->assertSame(0, $summary1['duplicate']);
+        $this->assertSame(5, WoLog::count());
+
+        $rows1to10 = array_merge($rows1to5, [
+            ['2026-10-06', 'PK-LKF', 'CGK', 'WO', 'WO-CUM-06', 'TASK DAY 6', 'Closed'],
+            ['2026-10-07', 'PK-LKG', 'CGK', 'WO', 'WO-CUM-07', 'TASK DAY 7', 'Closed'],
+            ['2026-10-08', 'PK-LKH', 'CGK', 'WO', 'WO-CUM-08', 'TASK DAY 8', 'Closed'],
+            ['2026-10-09', 'PK-LKI', 'CGK', 'WO', 'WO-CUM-09', 'TASK DAY 9', 'Closed'],
+            ['2026-10-10', 'PK-LKJ', 'CGK', 'WO', 'WO-CUM-10', 'TASK DAY 10', 'Closed'],
+        ]);
+
+        $file2 = $this->writeDailyReportWorkbook(['DAILY REPORT' => $rows1to10]);
+        try {
+            $summary2 = DailyReportImport::importFile($file2, 'xlsx');
+        } finally {
+            @unlink($file2);
+        }
+
+        $this->assertSame(5, $summary2['saved']);
+        $this->assertSame(5, $summary2['unchanged']);
+        $this->assertSame(0, $summary2['duplicate']);
+        $this->assertSame(10, WoLog::count());
+        $this->assertSame(0, SheetSyncLog::where('direction', 'import')->where('event', 'duplicate')->count());
+    }
+
+    public function test_same_doc_reimported_on_different_date_is_flagged_as_double_for_unplanned_and_dja(): void
+    {
+        $dja = DailyJobAssignment::create([
+            'task_id' => 'WO-DJA-DBL-02',
+            'date' => '2026-10-02',
+            'aircraft_registration' => 'PK-LKA',
+            'job_type' => 'R01/WO',
+            'station' => 'CGK',
+            'description' => 'SEAT REPAIR',
+        ]);
+
+        $fileDay2 = $this->writeDailyReportWorkbook([
+            'DAILY REPORT' => [
+                ['DATE', 'AC REG', 'STA', 'DOC TYPE', 'NO. DOC', 'ACTION TAKEN / REASON', 'STATUS'],
+                ['2026-10-02', 'PK-LKA', 'CGK', 'WO', 'WO-UNP-DBL-02', 'UNPLANNED WORK', 'Closed'],
+                ['2026-10-02', 'PK-LKA', 'CGK', 'WO', 'WO-DJA-DBL-02', 'DJA WORK', 'Closed'],
+            ],
+        ]);
+        try {
+            $s1 = DailyReportImport::importFile($fileDay2, 'xlsx');
+        } finally {
+            @unlink($fileDay2);
+        }
+        $this->assertSame(2, $s1['saved']);
+        $this->assertSame($dja->id, WoLog::where('wo_number', 'WO-DJA-DBL-02')->value('dja_id'));
+
+        // Day 15 / Day 30 re-imports same docs with a new date -> MUST flag as double
+        $fileDay30 = $this->writeDailyReportWorkbook([
+            'DAILY REPORT' => [
+                ['DATE', 'AC REG', 'STA', 'DOC TYPE', 'NO. DOC', 'ACTION TAKEN / REASON', 'STATUS'],
+                ['2026-10-15', 'PK-LKA', 'CGK', 'WO', 'WO-UNP-DBL-02', 'UNPLANNED WORK', 'Closed'],
+                ['2026-10-30', 'PK-LKA', 'CGK', 'WO', 'WO-DJA-DBL-02', 'DJA WORK', 'Closed'],
+            ],
+        ]);
+        try {
+            $s2 = DailyReportImport::importFile($fileDay30, 'xlsx');
+        } finally {
+            @unlink($fileDay30);
+        }
+
+        $this->assertSame(0, $s2['saved']);
+        $this->assertSame(2, $s2['duplicate']);
+        $this->assertSame(1, WoLog::where('wo_number', 'WO-UNP-DBL-02')->count());
+        $this->assertSame(1, WoLog::where('wo_number', 'WO-DJA-DBL-02')->count());
+        $this->assertSame(2, SheetSyncLog::where('direction', 'import')->where('event', 'duplicate')->count());
+    }
+
+    public function test_non_cumulative_import_for_day_30_with_stray_day_2_row_flags_day_2_row_as_double(): void
+    {
+        $file1to5 = $this->writeDailyReportWorkbook([
+            'DAILY REPORT' => [
+                ['DATE', 'AC REG', 'STA', 'DOC TYPE', 'NO. DOC', 'ACTION TAKEN / REASON', 'STATUS'],
+                ['2026-10-01', 'PK-LKA', 'CGK', 'WO', 'WO-HIST-01', 'DAY 1', 'Closed'],
+                ['2026-10-02', 'PK-LKA', 'CGK', 'WO', 'WO-HIST-02', 'DAY 2', 'Closed'],
+                ['2026-10-03', 'PK-LKA', 'CGK', 'WO', 'WO-HIST-03', 'DAY 3', 'Closed'],
+                ['2026-10-04', 'PK-LKA', 'CGK', 'WO', 'WO-HIST-04', 'DAY 4', 'Closed'],
+                ['2026-10-05', 'PK-LKA', 'CGK', 'WO', 'WO-HIST-05', 'DAY 5', 'Closed'],
+            ],
+        ]);
+        try {
+            DailyReportImport::importFile($file1to5, 'xlsx');
+        } finally {
+            @unlink($file1to5);
+        }
+        $this->assertSame(5, WoLog::count());
+
+        // Import ONLY day 30, but a stray row from Oct 2 is inside the file
+        $fileDay30WithStray = $this->writeDailyReportWorkbook([
+            'DAILY REPORT' => [
+                ['DATE', 'AC REG', 'STA', 'DOC TYPE', 'NO. DOC', 'ACTION TAKEN / REASON', 'STATUS'],
+                ['2026-10-02', 'PK-LKA', 'CGK', 'WO', 'WO-HIST-02', 'STRAY DAY 2', 'Closed'],
+                ['2026-10-30', 'PK-LKB', 'CGK', 'WO', 'WO-DAY30-NEW', 'DAY 30 WORK', 'Closed'],
+            ],
+        ]);
+        try {
+            $summary = DailyReportImport::importFile($fileDay30WithStray, 'xlsx');
+        } finally {
+            @unlink($fileDay30WithStray);
+        }
+
+        $this->assertSame(1, $summary['saved']);
+        $this->assertSame(1, $summary['duplicate']);
+        $this->assertSame(0, $summary['unchanged']);
+        $this->assertSame(6, WoLog::count());
+        $this->assertSame(1, SheetSyncLog::where('direction', 'import')->where('event', 'duplicate')->where('doc_no', 'WO-HIST-02')->count());
+    }
+
+    public function test_same_doc_appearing_twice_inside_same_import_file_flags_second_as_double(): void
+    {
+        $file = $this->writeDailyReportWorkbook([
+            'DAILY REPORT' => [
+                ['DATE', 'AC REG', 'STA', 'DOC TYPE', 'NO. DOC', 'ACTION TAKEN / REASON', 'STATUS'],
+                ['2026-10-10', 'PK-LKA', 'CGK', 'WO', 'WO-SAME-FILE-1', 'FIRST ENTRY', 'Closed'],
+                ['2026-10-10', 'PK-LKA', 'CGK', 'WO', 'WO-SAME-FILE-1', 'DUPLICATE ENTRY', 'Closed'],
+            ],
+        ]);
+        try {
+            $summary = DailyReportImport::importFile($file, 'xlsx');
+        } finally {
+            @unlink($file);
+        }
+
+        $this->assertSame(1, $summary['saved']);
+        $this->assertSame(1, $summary['duplicate']);
+        $this->assertSame(1, WoLog::where('wo_number', 'WO-SAME-FILE-1')->count());
+        $this->assertSame(1, SheetSyncLog::where('direction', 'import')->where('event', 'duplicate')->where('doc_no', 'WO-SAME-FILE-1')->count());
+    }
+
+    /**
+     * @param  array<string, array<int, array<int, mixed>>>  $sheets
+     */
+    private function writeDailyReportWorkbook(array $sheets): string
+    {
+        $book = new Spreadsheet;
+        $first = true;
+        foreach ($sheets as $title => $rows) {
+            $ws = $first ? $book->getActiveSheet() : $book->createSheet();
+            $first = false;
+            $ws->setTitle($title);
+            $ws->fromArray($rows, null, 'A1');
+        }
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'dr_imp_').'.xlsx';
+        (new Xlsx($book))->save($tmpFile);
+
+        return $tmpFile;
     }
 }

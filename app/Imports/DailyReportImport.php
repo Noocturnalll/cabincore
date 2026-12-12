@@ -68,7 +68,7 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
     /**
      * Import a CBM Excel/CSV workbook sheet by sheet with low memory overhead and full stats.
      *
-     * @return array{saved: int, skipped: int, open_held: int, duplicate: int, sheets: array<string, int>, dates: array<int, string>}
+     * @return array{saved: int, skipped: int, unchanged: int, open_held: int, duplicate: int, sheets: array<string, int>, dates: array<int, string>}
      */
     public static function importFile(string $filePath, ?string $extensionHint = null): array
     {
@@ -76,6 +76,7 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
         $summary = [
             'saved' => 0,
             'skipped' => 0,
+            'unchanged' => 0,
             'open_held' => 0,
             'duplicate' => 0,
             'sheets' => [],
@@ -87,7 +88,9 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
             $reader->setReadDataOnly(true);
             $book = $reader->load($filePath);
             $ws = $book->getActiveSheet();
+            $batchDates = DailyReportSheetImport::scanWorksheetDates($ws);
             $importer = new DailyReportSheetImport('AUTO');
+            $importer->setImportContextDates($batchDates);
             foreach ($ws->getRowIterator() as $wsRow) {
                 $importer->onRow(new Row($wsRow));
             }
@@ -119,6 +122,25 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
             }
         }
 
+        // Pre-scan workbook-wide dates across mapped sheets so cumulative vs stray-date overlap checks have full context
+        $workbookDates = [];
+        foreach ($mappedTargets as [$sheetName, $type]) {
+            $scanReader = IOFactory::createReaderForFile($filePath);
+            $scanReader->setReadDataOnly(true);
+            if (method_exists($scanReader, 'setLoadSheetsOnly')) {
+                $scanReader->setLoadSheetsOnly([$sheetName]);
+            }
+            $scanBook = $scanReader->load($filePath);
+            $scanWs = $scanBook->getSheetByName($sheetName) ?? $scanBook->getActiveSheet();
+            foreach (DailyReportSheetImport::scanWorksheetDates($scanWs) as $d) {
+                $workbookDates[$d] = true;
+            }
+            $scanBook->disconnectWorksheets();
+            unset($scanBook, $scanReader);
+        }
+        $batchDates = array_keys($workbookDates);
+        sort($batchDates);
+
         foreach ($mappedTargets as [$sheetName, $type]) {
             $sheetReader = IOFactory::createReaderForFile($filePath);
             $sheetReader->setReadDataOnly(true);
@@ -129,6 +151,7 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
             $book = $sheetReader->load($filePath);
             $ws = $book->getSheetByName($sheetName) ?? $book->getActiveSheet();
             $importer = new DailyReportSheetImport($type);
+            $importer->setImportContextDates($batchDates);
 
             foreach ($ws->getRowIterator() as $wsRow) {
                 $importer->onRow(new Row($wsRow));
@@ -209,13 +232,14 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
     }
 
     /**
-     * @param  array{saved: int, skipped: int, open_held: int, duplicate: int, sheets: array<string, int>, dates: array<int, string>}  $summary
-     * @param  array{read: int, skipped: int, saved: int, open_held: int, duplicate: int, dates: array<int, string>, has_headers: bool}  $sheetStats
+     * @param  array{saved: int, skipped: int, unchanged: int, open_held: int, duplicate: int, sheets: array<string, int>, dates: array<int, string>}  $summary
+     * @param  array{read: int, skipped: int, saved: int, unchanged: int, open_held: int, duplicate: int, dates: array<int, string>, has_headers: bool}  $sheetStats
      */
     private static function mergeSummary(array &$summary, string $sheetName, array $sheetStats): void
     {
         $summary['saved'] += $sheetStats['saved'];
         $summary['skipped'] += $sheetStats['skipped'];
+        $summary['unchanged'] += $sheetStats['unchanged'] ?? 0;
         $summary['open_held'] += $sheetStats['open_held'];
         $summary['duplicate'] += $sheetStats['duplicate'];
 

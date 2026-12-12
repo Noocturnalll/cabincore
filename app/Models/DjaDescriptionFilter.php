@@ -67,16 +67,23 @@ class DjaDescriptionFilter extends Model
     }
 
     /**
-     * Resolve the primary description label used by Quick Filter for a mapped/review row.
+     * Resolve the primary filter label used by Quick Filter for a mapped/review row.
+     * For WO rows, prefer the sheet's TASK CARD value first, then TASK CARD DESCRIPTION, then description.
      */
-    public static function primaryDescription(string $kind, ?string $taskCardDescription, ?string $description): string
+    public static function primaryDescription(string $kind, ?string $taskCardDescription, ?string $description, ?string $taskCard = null): string
     {
         $normKind = strtolower(trim($kind));
+        $card = trim((string) $taskCard);
         $tc = trim((string) $taskCardDescription);
         $desc = trim((string) $description);
 
-        if ($normKind === 'wo' && $tc !== '' && $tc !== '-') {
-            return $tc;
+        if ($normKind === 'wo') {
+            if ($card !== '' && $card !== '-') {
+                return $card;
+            }
+            if ($tc !== '' && $tc !== '-') {
+                return $tc;
+            }
         }
 
         return $desc !== '-' ? $desc : '';

@@ -402,16 +402,16 @@
                                                 $avail = max(0, $onHand - $reserved);
                                             @endphp
                                             @if($avail > 0)
-                                                <button type="button" wire:click="showImsDetail('{{ $normPn }}')" class="ims-stock-badge ready" title="Klik untuk cek detail stok & lokasi di IMS">
+                                                <button type="button" wire:click="showImsDetail({{ \Illuminate\Support\Js::from($normPn) }})" class="ims-stock-badge ready" title="Klik untuk cek detail stok & lokasi di IMS">
                                                     IMS: {{ $avail }} Ready
                                                 </button>
                                             @else
-                                                <button type="button" wire:click="showImsDetail('{{ $normPn }}')" class="ims-stock-badge empty" title="Stok habis di IMS. Klik untuk detail / permintaan">
+                                                <button type="button" wire:click="showImsDetail({{ \Illuminate\Support\Js::from($normPn) }})" class="ims-stock-badge empty" title="Stok habis di IMS. Klik untuk detail / permintaan">
                                                     IMS: Stok 0
                                                 </button>
                                             @endif
                                         @else
-                                            <button type="button" wire:click="openQuickRegisterIms('{{ $rawPn }}', {{ $log->id }})" class="ims-stock-badge not-found" title="Part belum terdaftar di IMS. Klik untuk daftarkan">
+                                            <button type="button" wire:click="openQuickRegisterIms({{ \Illuminate\Support\Js::from($rawPn) }}, {{ $log->id }})" class="ims-stock-badge not-found" title="Part belum terdaftar di IMS. Klik untuk daftarkan">
                                                 + Daftarkan ke IMS
                                             </button>
                                         @endif
@@ -515,6 +515,7 @@
         <div class="cbm-modal-content"
             @click.stop
             x-data="cbmChunkUploader({ uploadUrl: @js(route('uploads.chunk')), csrfToken: @js(csrf_token()), tokenProp: 'chunkToken', nameProp: 'chunkFilename' })"
+            x-on:nsrdi-chunk-reset.window="resetState()"
             style="background:var(--cbm-card-bg); width:100%; max-width:46rem; max-height:92vh; display:flex; flex-direction:column; border-radius:0.75rem; overflow:hidden; box-shadow:0 0.625rem 0.9375rem -3px rgba(0,0,0,0.1);">
             <div style="padding:1.1rem 1.5rem; border-bottom:1px solid var(--cbm-card-border); display:flex; justify-content:space-between; align-items:center;">
                 <h3 style="margin:0; font-weight:600; font-size:1.1rem; color:var(--cbm-text);">Import NSRDI Overdue</h3>

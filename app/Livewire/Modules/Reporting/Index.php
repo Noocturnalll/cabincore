@@ -186,6 +186,17 @@ class Index extends Component
 
     public function setDivision(string $division): void
     {
+        $userId = (int) auth()->id();
+        foreach ([$this->cbmChunkToken, $this->paintingChunkToken, $this->aiecChunkToken] as $token) {
+            $trimmedToken = trim((string) $token);
+            if ($trimmedToken !== '') {
+                $resolved = ChunkUploadResolver::resolveForUser($trimmedToken, $userId);
+                if ($resolved !== null && is_file($resolved['path'])) {
+                    @unlink($resolved['path']);
+                }
+            }
+        }
+
         $this->activeDivision = in_array($division, ReportingStationStatusService::DIVISIONS, true)
             ? $division
             : ReportingStationStatusService::DIVISION_CBM;

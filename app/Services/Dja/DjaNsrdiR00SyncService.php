@@ -164,12 +164,34 @@ class DjaNsrdiR00SyncService
             $extractedDate = GoogleSheetsReader::extractDateFromText($sheetTitle);
             $fallbackPlanDate = $targetDate ?: ($extractedDate ?: now()->toDateString());
 
-            // Preload Closed NSRDI from Daily Report for mix & match
-            $closedDailyReportLogs = NsrdiLog::query()
+            // Preload Closed NSRDI from Daily Report & CML for mix & match
+            $closedDailyReportLogs = collect();
+
+            NsrdiLog::query()
                 ->whereNotNull('nsrdi_number')
                 ->whereRaw('LOWER(status) = ?', ['closed'])
-                ->get(['nsrdi_number', 'close_date', 'date', 'updated_at'])
-                ->keyBy(fn ($log) => strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) $log->nsrdi_number)));
+                ->get(['nsrdi_number', 'close_date', 'plan_date', 'report_date', 'updated_at'])
+                ->each(function (NsrdiLog $log) use ($closedDailyReportLogs) {
+                    $key = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) $log->nsrdi_number));
+                    if ($key !== '' && ! $closedDailyReportLogs->has($key)) {
+                        $closedDailyReportLogs->put($key, (object) [
+                            'closed_date' => $log->close_date ?? ($log->plan_date ?? ($log->report_date ?? $log->updated_at?->toDateString())),
+                        ]);
+                    }
+                });
+
+            \App\Models\CmlLog::query()
+                ->whereNotNull('no_doc')
+                ->whereRaw('LOWER(status) = ?', ['closed'])
+                ->get(['no_doc', 'date', 'updated_at'])
+                ->each(function (\App\Models\CmlLog $log) use ($closedDailyReportLogs) {
+                    $key = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) $log->no_doc));
+                    if ($key !== '' && ! $closedDailyReportLogs->has($key)) {
+                        $closedDailyReportLogs->put($key, (object) [
+                            'closed_date' => $log->date ?? $log->updated_at?->toDateString(),
+                        ]);
+                    }
+                });
 
             $totalRead = 0;
             $created = 0;
@@ -225,7 +247,7 @@ class DjaNsrdiR00SyncService
                 $closedDate = null;
                 if ($isMatched) {
                     $matchedLog = $closedDailyReportLogs->get($normalizedKey);
-                    $closedDate = $matchedLog->close_date ?? ($matchedLog->date ?? ($matchedLog->updated_at?->toDateString()));
+                    $closedDate = $matchedLog->closed_date ?? null;
                     $matchedCount++;
                 }
 
@@ -237,6 +259,13 @@ class DjaNsrdiR00SyncService
                     ->where('nsrdi_number', $nsrdiNo)
                     ->where('aircraft_registration', $reg)
                     ->first();
+
+                if (! $existing && $normalizedKey !== '') {
+                    $existing = DjaNsrdiR00::whereDate('plan_date', $cleanPlanDate)
+                        ->where('aircraft_registration', $reg)
+                        ->get()
+                        ->first(fn (DjaNsrdiR00 $candidate) => strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) $candidate->nsrdi_number)) === $normalizedKey);
+                }
 
                 if ($existing) {
                     $updatePayload = [

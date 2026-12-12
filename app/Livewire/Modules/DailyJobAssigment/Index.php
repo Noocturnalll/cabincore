@@ -1244,6 +1244,31 @@ class Index extends Component
             }
 
             // 2. Process pending queue rows: checked -> enter DJA directly; unchecked -> delete from queue & record ignore hash
+            $activeSearchNeedle = mb_strtolower(trim((string) $this->quickFilterSearch));
+            $matchesActiveSearch = static function (DjaSyncReview $review) use ($activeSearchNeedle): bool {
+                if ($activeSearchNeedle === '') {
+                    return true;
+                }
+
+                $payloadLog = is_array($review->payload['log'] ?? null) ? $review->payload['log'] : [];
+                $haystacks = [
+                    $payloadLog['task_card'] ?? ($review->payload['task_card'] ?? ''),
+                    $payloadLog['task_card_description'] ?? ($review->payload['task_card_description'] ?? ''),
+                    $review->description ?? '',
+                    $review->task_id ?? '',
+                    $review->aircraft_registration ?? ($payloadLog['aircraft_registration'] ?? ''),
+                ];
+
+                foreach ($haystacks as $value) {
+                    $text = mb_strtolower(trim((string) $value));
+                    if ($text !== '' && str_contains($text, $activeSearchNeedle)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            };
+
             foreach ($pendingRows as $review) {
                 $taskCard = $review->payload['log']['task_card'] ?? ($review->payload['task_card'] ?? null);
                 $tcDesc = $review->payload['log']['task_card_description'] ?? ($review->payload['task_card_description'] ?? null);
@@ -1268,6 +1293,8 @@ class Index extends Component
                     DjaFilterIgnore::where('row_key', $review->row_key)->delete();
                     $review->delete();
                     $acceptedCount++;
+                } elseif (! $matchesActiveSearch($review)) {
+                    continue;
                 } else {
                     $payload = is_array($review->payload) ? $review->payload : [
                         'task_card' => $taskCard,

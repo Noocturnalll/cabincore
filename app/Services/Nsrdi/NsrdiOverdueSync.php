@@ -503,8 +503,16 @@ class NsrdiOverdueSync
                     ?? ($docNorm !== '' ? ($normalizedParts[$docNorm] ?? null) : null)
                     ?? ($mddrNorm !== '' ? ($normalizedParts[$mddrNorm] ?? null) : null);
 
-                $record = ($docNorm !== '' ? ($existingByNormDoc[$docNorm] ?? null) : null)
-                    ?? ($mddrNorm !== '' ? ($existingByNormMddr[$mddrNorm] ?? null) : null);
+                $record = $docNorm !== '' ? ($existingByNormDoc[$docNorm] ?? null) : null;
+                if (! $record && $mddrNorm !== '') {
+                    $mddrCandidate = $existingByNormMddr[$mddrNorm] ?? null;
+                    if ($mddrCandidate) {
+                        $candidateDocNorm = self::normalize($mddrCandidate->nsrdi_number);
+                        if ($candidateDocNorm === '' || $docNorm === '' || $candidateDocNorm === $docNorm) {
+                            $record = $mddrCandidate;
+                        }
+                    }
+                }
                 $hit = $this->match($row['mddr'], $doc);
                 $fileClosed = $row['status_raw'] && str_contains(strtoupper($row['status_raw']), 'CLOSE');
                 $alreadyClosed = $record && strtolower((string) $record->status) === 'closed';

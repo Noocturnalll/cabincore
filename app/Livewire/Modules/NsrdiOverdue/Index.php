@@ -303,6 +303,7 @@ class Index extends Component
             if ($resolved === null) {
                 $this->chunkToken = '';
                 $this->chunkFilename = '';
+                $this->dispatch('nsrdi-chunk-reset');
                 $this->addError('file', 'File unggahan sementara tidak ditemukan di server. Silakan pilih file ulang.');
 
                 return null;
@@ -471,14 +472,16 @@ class Index extends Component
             ->whereDate('due_date', '<', now()->toDateString())
             ->count();
 
-        $operators = NsrdiOverdue::whereNotNull('operator')
+        $operators = NsrdiOverdue::visibleInTable()
+            ->whereNotNull('operator')
             ->where('operator', '!=', '')
             ->distinct()
             ->pluck('operator')
             ->sort()
             ->values();
 
-        $availableMonthDues = NsrdiOverdue::whereNotNull('month_due')
+        $availableMonthDues = NsrdiOverdue::visibleInTable()
+            ->whereNotNull('month_due')
             ->where('month_due', '!=', '')
             ->distinct()
             ->orderBy('month_due')
@@ -494,7 +497,8 @@ class Index extends Component
 
         $availableAcStatuses = collect(['OPERATE', 'MAINT'])
             ->merge(
-                NsrdiOverdue::whereNotNull('ac_status')
+                NsrdiOverdue::visibleInTable()
+                    ->whereNotNull('ac_status')
                     ->where('ac_status', '!=', '')
                     ->distinct()
                     ->orderBy('ac_status')
@@ -505,7 +509,8 @@ class Index extends Component
             ->unique()
             ->values();
 
-        $availableAreas = NsrdiOverdue::whereNotNull('area')
+        $availableAreas = NsrdiOverdue::visibleInTable()
+            ->whereNotNull('area')
             ->where('area', '!=', '')
             ->distinct()
             ->orderBy('area')

@@ -470,4 +470,21 @@ class NsrdiOverdueAnalysisTest extends TestCase
         $this->assertSame('AVAILABLE', $row->status_final);
         $this->assertSame('Ready in store', $row->remarks);
     }
+
+    public function test_distinct_defects_sharing_same_mddr_do_not_overwrite_each_other(): void
+    {
+        $path = $this->workbook([
+            ['defect' => 'E1', 'mddr' => 'NLA087999', 'ac' => 'PK-LJQ', 'due' => '2026-10-20'],
+            ['defect' => 'E2', 'mddr' => 'NLA087999', 'ac' => 'PK-LJQ', 'due' => '2026-10-25'],
+        ]);
+
+        $firstReport = app(NsrdiOverdueSync::class)->apply($path);
+        $secondReport = app(NsrdiOverdueSync::class)->apply($path);
+
+        $this->assertSame(2, $firstReport['created']);
+        $this->assertSame(0, $secondReport['created']);
+        $this->assertSame(2, NsrdiOverdue::count());
+        $this->assertSame('2026-10-20', NsrdiOverdue::where('nsrdi_number', 'E1')->firstOrFail()->due_date->toDateString());
+        $this->assertSame('2026-10-25', NsrdiOverdue::where('nsrdi_number', 'E2')->firstOrFail()->due_date->toDateString());
+    }
 }

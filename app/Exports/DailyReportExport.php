@@ -212,7 +212,9 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                             ->orWhere('plan_station', 'like', $term)
                             ->orWhere('act_station', 'like', $term)
                             ->orWhere('operator', 'like', $term)
-                            ->orWhere('work_group', 'like', $term);
+                            ->orWhere('work_group', 'like', $term)
+                            ->orWhere('task_card', 'like', $term)
+                            ->orWhere('task_card_description', 'like', $term);
                     });
                 }
 

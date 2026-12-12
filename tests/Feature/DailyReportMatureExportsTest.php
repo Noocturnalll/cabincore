@@ -348,5 +348,62 @@ class DailyReportMatureExportsTest extends TestCase
             @unlink($tmpPath);
         }
     }
+
+    public function test_wo_daily_report_export_filters_by_task_card_and_task_card_description(): void
+    {
+        $date = '2026-11-24';
+
+        \App\Models\WoLog::create([
+            'date' => $date,
+            'plan_date' => $date,
+            'aircraft_registration' => 'PK-BKF',
+            'wo_number' => 'WO-TC-1',
+            'task_card' => '32-11-00-01',
+            'task_card_description' => 'NOSE WHEEL STEERING CHECK',
+            'description' => 'STEERING',
+            'plan_station' => 'CGK',
+            'act_station' => 'CGK',
+            'operator' => 'BATIK AIR',
+            'work_group' => 'CABIN',
+            'status' => 'Open',
+            'is_submitted' => true,
+        ]);
+
+        \App\Models\WoLog::create([
+            'date' => $date,
+            'plan_date' => $date,
+            'aircraft_registration' => 'PK-BKG',
+            'wo_number' => 'WO-TC-2',
+            'task_card' => '25-20-00-02',
+            'task_card_description' => 'OVERHEAD BIN LATCH REPLACE',
+            'description' => 'BIN LATCH',
+            'plan_station' => 'SUB',
+            'act_station' => 'SUB',
+            'operator' => 'BATIK AIR',
+            'work_group' => 'CABIN',
+            'status' => 'Open',
+            'is_submitted' => true,
+        ]);
+
+        $tcSpreadsheet = $this->loadWorkbookFromExport(new DailyReportExport(
+            search: '32-11-00',
+            dateFilter: $date,
+            activeTab: 'wo',
+        ));
+        $tcDetail = collect($tcSpreadsheet->getAllSheets())->first(fn ($sheet) => str_contains($sheet->getTitle(), 'Detail'));
+        $this->assertNotNull($tcDetail);
+        $this->assertSame('WO-TC-1', (string) $tcDetail->getCell('D2')->getValue());
+        $this->assertSame(2, $tcDetail->getHighestRow());
+
+        $descSpreadsheet = $this->loadWorkbookFromExport(new DailyReportExport(
+            search: 'OVERHEAD BIN',
+            dateFilter: $date,
+            activeTab: 'wo',
+        ));
+        $descDetail = collect($descSpreadsheet->getAllSheets())->first(fn ($sheet) => str_contains($sheet->getTitle(), 'Detail'));
+        $this->assertNotNull($descDetail);
+        $this->assertSame('WO-TC-2', (string) $descDetail->getCell('D2')->getValue());
+        $this->assertSame(2, $descDetail->getHighestRow());
+    }
 }
 

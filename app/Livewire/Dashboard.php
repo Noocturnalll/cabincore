@@ -853,7 +853,7 @@ class Dashboard extends Component
 
         $nsrdiOverdueRaw = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
             ->select('aoc', DB::raw('COUNT(*) as overdue_count'))
-            ->where('status', 'Open')
+            ->whereRaw("LOWER(COALESCE(status, 'open')) != ?", ['closed'])
             ->whereDate('due_date', '<', now()->format('Y-m-d'))
             ->whereNotNull('aoc')
             ->groupBy('aoc')

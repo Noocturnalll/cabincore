@@ -251,4 +251,34 @@ class DjaQuickFilterTest extends TestCase
         $this->assertFalse(DailyJobAssignment::where('task_id', 'WO-XL-2')->exists());
         $this->assertSame(1, DjaSyncReview::where('task_id', 'WO-XL-2')->where('bucket', 'review')->count());
     }
+
+    public function test_apply_quick_filter_with_active_search_does_not_delete_hidden_pending_items(): void
+    {
+        $admin = $this->admin();
+
+        $this->fakeSheets([
+            'DJA' => [
+                self::WO_HEADER,
+                ['1', 'CABIN', 'PK-GQA', 'WO-SEARCH-HIT', 'CBM', 'TC-11-GALLEY', 'GALLEY LATCH REPAIR', 'GALLEY LATCH', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['2', 'LINE', 'PK-GQB', 'WO-SEARCH-HID', 'HT', 'TC-22-CARPET', 'CABIN CARPET REPLACE', 'CARPET REPLACE', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+            ],
+        ]);
+
+        app(GoogleSheetsSyncService::class)->syncDja(self::SHEET);
+        $this->assertSame(2, DjaSyncReview::where('kind', 'wo')->whereNull('decision')->count());
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('openQuickFilterModal', 'wo')
+            ->set('quickFilterSearch', 'GALLEY')
+            ->set('quickFilterCheckedKeys', [])
+            ->call('applyQuickFilter');
+
+        // Only the search-matching unchecked item (WO-SEARCH-HIT) should be ignored/deleted
+        $this->assertFalse(DjaSyncReview::where('task_id', 'WO-SEARCH-HIT')->exists());
+        $this->assertSame(1, DjaFilterIgnore::where('kind', 'wo')->count());
+
+        // The non-matching hidden item (WO-SEARCH-HID) must stay in the review queue intact
+        $this->assertTrue(DjaSyncReview::where('task_id', 'WO-SEARCH-HID')->whereNull('decision')->exists());
+    }
 }

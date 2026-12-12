@@ -189,4 +189,72 @@ class DjaNsrdiR00Test extends TestCase
         $this->assertEquals(DjaNsrdiR00::STATUS_PENDING, $item2->readiness_status);
         $this->assertFalse($item2->is_manual_edited);
     }
+
+    public function test_sync_from_gss_matches_closed_nsrdi_without_close_date_closed_cml_and_spaced_r00(): void
+    {
+        NsrdiLog::create([
+            'plan_date' => '2026-10-30',
+            'aircraft_registration' => 'PK-LAQ',
+            'nsrdi_number' => 'NSRDI-2001',
+            'status' => 'Closed',
+            'close_date' => null,
+            'is_submitted' => true,
+        ]);
+
+        \App\Models\CmlLog::create([
+            'date' => '2026-10-29',
+            'aircraft_registration' => 'PK-LAR',
+            'no_doc' => 'CML-3002',
+            'status' => 'Closed',
+        ]);
+
+        $existingR00 = DjaNsrdiR00::create([
+            'plan_date' => '2026-10-31',
+            'nsrdi_number' => 'NSRDI-2001',
+            'aircraft_registration' => 'PK-LAQ',
+            'aoc' => 'ID',
+            'readiness_status' => DjaNsrdiR00::STATUS_OK,
+            'is_manual_edited' => true,
+        ]);
+
+        $mockReader = Mockery::mock(GoogleSheetsReader::class);
+        $mockReader->shouldReceive('isReady')->andReturn(true);
+        $mockReader->shouldReceive('tabTitles')->with('fake-sheet-id')->andReturn(['DJA NSRDI']);
+        $mockReader->shouldReceive('spreadsheetTitle')->with('fake-sheet-id')->andReturn('DJA 31 OKTOBER 2026');
+        $mockReader->shouldReceive('values')->with('fake-sheet-id', 'DJA NSRDI')->andReturn([
+            ['NO', 'PLAN STA', 'AOC', 'REG', 'NSRDI', 'FINDING DESCRIPTION', 'PART NUMBER', 'PART DESC', 'DUE DATE'],
+            ['1', 'CGK', 'ID', 'PK-LAQ', 'NSRDI 2001', 'Seat trim', '111', 'Trim', '2026-11-05'],
+            ['2', 'SUB', 'JT', 'PK-LAR', 'CML-3002', 'Panel latch', '222', 'Latch', '2026-11-06'],
+        ]);
+        $mockReader->shouldReceive('locateHeader')->andReturn([
+            'index' => 0,
+            'map' => [
+                'PLAN STA' => 1,
+                'AOC' => 2,
+                'REG' => 3,
+                'NSRDI' => 4,
+                'FINDING DESCRIPTION' => 5,
+                'PART NUMBER' => 6,
+                'PART DESC' => 7,
+                'DUE DATE' => 8,
+            ],
+        ]);
+
+        $result = (new DjaNsrdiR00SyncService($mockReader))->syncFromGss('fake-sheet-id', '2026-10-31');
+
+        $this->assertTrue($result['success'], $result['message'] ?? 'no message');
+        $this->assertSame(2, $result['matched_daily_report']);
+        $this->assertSame(1, $result['updated']);
+        $this->assertSame(1, $result['created']);
+        $this->assertSame(2, DjaNsrdiR00::count());
+
+        $existingR00->refresh();
+        $this->assertTrue((bool) $existingR00->is_matched_daily_report);
+        $this->assertSame('2026-10-30', optional($existingR00->daily_report_closed_date)->toDateString() ?? (string) $existingR00->daily_report_closed_date);
+        $this->assertSame(DjaNsrdiR00::STATUS_OK, $existingR00->readiness_status);
+
+        $cmlMatched = DjaNsrdiR00::where('nsrdi_number', 'CML-3002')->firstOrFail();
+        $this->assertTrue((bool) $cmlMatched->is_matched_daily_report);
+        $this->assertSame('2026-10-29', optional($cmlMatched->daily_report_closed_date)->toDateString() ?? (string) $cmlMatched->daily_report_closed_date);
+    }
 }

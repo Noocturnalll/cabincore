@@ -474,7 +474,8 @@ class Index extends Component
                     $query->where(function ($q) {
                         $q->whereHas('dailyJobAssignment', function ($d) {
                             $d->whereDate('date', $this->dateFilter);
-                        })->orWhereRaw('DATE(COALESCE(plan_date, report_date)) = ?', [$this->dateFilter]);
+                        })->orWhereRaw('DATE(COALESCE(plan_date, report_date)) = ?', [$this->dateFilter])
+                            ->orWhereDate('close_date', $this->dateFilter);
                     });
                 }
                 $logs = $query->orderByRaw('COALESCE(plan_date, report_date, created_at) DESC')->orderBy('id')->scrollPaginate($this->perPage);

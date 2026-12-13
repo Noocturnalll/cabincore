@@ -111,14 +111,14 @@ class DjaIngestor
         } elseif ($decision === 'accepted') {
             $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'manual.accepted', 'reason' => 'Diterima manual.'];
             $this->stats['manual_accepted']++;
-        } elseif ($matchesFilter) {
-            $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'filter.whitelist', 'reason' => 'Cocok dengan Quick Filter CBM.'];
-            $this->stats['filtered']++;
         } elseif ($decision === 'rejected') {
             $this->stats['manual_rejected']++;
             DjaSyncReview::where('row_key', $key)->update(['last_seen_at' => now()]);
 
             return null;
+        } elseif ($matchesFilter) {
+            $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'filter.whitelist', 'reason' => 'Cocok dengan Quick Filter CBM.'];
+            $this->stats['filtered']++;
         } else {
             if (in_array($mapped['kind'], ['wo', 'dmi'], true)
                 && isset($this->ignoredHashes[$key])

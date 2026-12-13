@@ -406,4 +406,42 @@ class DjaImportAllSheetsAndMatchTest extends TestCase
         $this->assertNotNull($saved);
         $this->assertSame('WO-CBM-2026-0099', $saved->wo_number);
     }
+
+    public function test_workbook_importer_skips_nsrdi_r00_and_overdue_tabs(): void
+    {
+        $book = new Spreadsheet;
+        $dja = $book->getActiveSheet()->setTitle('DJA NSRD');
+        $dja->fromArray([
+            ['NO', 'WG', 'AC REG', 'NSRDI', 'DESCRIPTION', 'CATEGORY', 'PLAN STA', 'STATUS'],
+            ['1', 'CABIN', 'PK-GQA', 'NSR-R01-ACTIVE', 'Seat cover torn', 'CBM', 'CGK', 'Open'],
+        ], null, 'A1');
+
+        $r00 = $book->createSheet()->setTitle('DJA NSRDI R00');
+        $r00->fromArray([
+            ['NO', 'WG', 'AC REG', 'NSRDI', 'DESCRIPTION', 'CATEGORY', 'PLAN STA', 'STATUS'],
+            ['1', 'CABIN', 'PK-GQB', 'NSR-R00-CANDIDATE', 'Pre-release item', 'CBM', 'CGK', 'Open'],
+        ], null, 'A1');
+
+        $ovd = $book->createSheet()->setTitle('NSRDI OVERDUE');
+        $ovd->fromArray([
+            ['NO', 'WG', 'AC REG', 'NSRDI', 'DESCRIPTION', 'CATEGORY', 'PLAN STA', 'STATUS'],
+            ['1', 'CABIN', 'PK-GQC', 'NSR-OVERDUE-HIST', 'Old overdue item', 'CBM', 'CGK', 'Open'],
+        ], null, 'A1');
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'dja_skip_r00_').'.xlsx';
+        (new Xlsx($book))->save($tmpFile);
+
+        try {
+            $stats = app(DjaWorkbookImporter::class)->import($tmpFile, 'DJA R01.xlsx', 'xlsx');
+        } finally {
+            @unlink($tmpFile);
+        }
+
+        $this->assertContains('DJA NSRD', $stats['sheets_imported']);
+        $this->assertContains('DJA NSRDI R00', $stats['sheets_skipped']);
+        $this->assertContains('NSRDI OVERDUE', $stats['sheets_skipped']);
+        $this->assertTrue(DailyJobAssignment::where('task_id', 'NSR-R01-ACTIVE')->exists());
+        $this->assertFalse(DailyJobAssignment::where('task_id', 'NSR-R00-CANDIDATE')->exists());
+        $this->assertFalse(DailyJobAssignment::where('task_id', 'NSR-OVERDUE-HIST')->exists());
+    }
 }

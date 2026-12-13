@@ -281,4 +281,51 @@ class DjaQuickFilterTest extends TestCase
         // The non-matching hidden item (WO-SEARCH-HID) must stay in the review queue intact
         $this->assertTrue(DjaSyncReview::where('task_id', 'WO-SEARCH-HID')->whereNull('decision')->exists());
     }
+
+    public function test_explicit_rejected_task_is_not_reaccepted_by_quick_filter_and_sort_only_expands_pending_rows(): void
+    {
+        $admin = $this->admin();
+
+        $this->fakeSheets([
+            'DJA' => [
+                self::WO_HEADER,
+                ['1', 'CABIN', 'PK-GQA', 'WO-KEPT-OUT', 'CBM', 'TC-25-SEAT-99', 'SEAT CUSHION CHECK', 'SEAT CUSHION CHECK', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['2', 'CABIN', 'PK-GQB', 'WO-NEW-CBM', 'CBM', 'TC-25-SEAT-99', 'SEAT CUSHION CHECK', 'SEAT CUSHION CHECK', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
+                ['3', 'CABIN', 'PK-GQC', 'WO-BLANK-DESC', 'CBM', '', '', '', '2', 'ID', 'B737', 'CGK', '', '', 'Open'],
+            ],
+        ]);
+
+        app(GoogleSheetsSyncService::class)->syncDja(self::SHEET);
+
+        // Manually reject WO-KEPT-OUT
+        $rejectedRow = DjaSyncReview::where('task_id', 'WO-KEPT-OUT')->firstOrFail();
+        Livewire::actingAs($admin)->test(Index::class)->call('rejectReview', $rejectedRow->id);
+        $this->assertSame('rejected', $rejectedRow->fresh()->decision);
+
+        // Accept WO-NEW-CBM via Sortir Checkbox: must NOT flip WO-KEPT-OUT back to accepted
+        $newRow = DjaSyncReview::where('task_id', 'WO-NEW-CBM')->firstOrFail();
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('selectedSortIds', [(string) $newRow->id])
+            ->call('acceptSelectedSort');
+
+        $this->assertSame('rejected', $rejectedRow->fresh()->decision);
+        $this->assertFalse(DailyJobAssignment::where('task_id', 'WO-KEPT-OUT')->exists());
+
+        // Re-sync with Quick Filter registered for TC-25-SEAT-99: WO-KEPT-OUT remains rejected
+        $result = app(GoogleSheetsSyncService::class)->syncDja(self::SHEET);
+        $this->assertSame(1, $result['stats']['manual_rejected']);
+        $this->assertFalse(DailyJobAssignment::where('task_id', 'WO-KEPT-OUT')->exists());
+
+        // Check fallback task_id item (WO-BLANK-DESC) in Quick Filter: promotes cleanly & does not register 'TANPA TASK CARD'
+        $blankKey = DjaDescriptionFilter::normalizeKey('WO-BLANK-DESC');
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('openQuickFilterModal', 'wo')
+            ->set('quickFilterCheckedKeys', [$blankKey])
+            ->call('applyQuickFilter');
+
+        $this->assertTrue(DailyJobAssignment::where('task_id', 'WO-BLANK-DESC')->exists());
+        $this->assertFalse(DjaDescriptionFilter::where('normalized_key', 'TANPA TASK CARD')->exists());
+    }
 }

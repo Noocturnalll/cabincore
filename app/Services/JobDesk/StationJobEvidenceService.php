@@ -1,0 +1,324 @@
+<?php
+
+namespace App\Services\JobDesk;
+
+use App\Helpers\RoleHelper;
+use App\Models\Aircraft;
+use App\Models\CbmStation;
+use App\Models\DailyJobAssignment;
+use App\Models\DjaNsrdiR00;
+use App\Models\DmiLog;
+use App\Models\NsrdiLog;
+use App\Models\SheetSyncLog;
+use App\Models\User;
+use App\Models\WoLog;
+use App\Services\Audit\AocResolver;
+use App\Services\Auth\RbacTierService;
+use App\Services\Dja\DailyReportArchiver;
+use App\Services\Dja\DjaPersister;
+use App\Services\Dja\UnplannedSheetPusher;
+use App\Services\GoogleSheetsSyncService;
+use App\Services\Leader\LeaderReportParser;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Handles closing WO, DMI, and NSRDI jobs with photo evidence from Modul Job.
+ *
+ * Write-back rules:
+ *  - WO & DMI: update CBM database only (never mutates DJA assignment or pushes to Google Sheet DJA R01).
+ *  - DJA NSRDI (dja_id set): updates CBM database and writes Closed status back to Google Sheet DJA R01 ('DJA NSRD').
+ *  - Unplanned NSRDI (dja_id null): updates/creates closed NSRDI in CBM database and pushes to Unplanned NSRDI sheet.
+ */
+class StationJobEvidenceService
+{
+    public const SUPPORTED_SOURCES = ['wo', 'dmi', 'nsrdi'];
+
+    public static function resolvePhotoUrl(?string $path): ?string
+    {
+        if (! $path) {
+            return null;
+        }
+
+        $trimmed = trim($path);
+        if ($trimmed === '' || in_array(strtoupper($trimmed), ['-', 'N/A', 'NONE', 'NULL', 'NIL'], true)) {
+            return null;
+        }
+
+        if (str_starts_with($trimmed, 'http://') || str_starts_with($trimmed, 'https://')) {
+            return $trimmed;
+        }
+
+        if (str_starts_with($trimmed, '/storage/') || str_starts_with($trimmed, 'storage/')) {
+            return asset(ltrim($trimmed, '/'));
+        }
+
+        return asset('storage/'.ltrim($trimmed, '/'));
+    }
+
+    public function findAuthorizedLog(User $user, string $sourceKey, int $logId): Model
+    {
+        $model = match (strtolower(trim($sourceKey))) {
+            'wo' => WoLog::class,
+            'dmi' => DmiLog::class,
+            'nsrdi' => NsrdiLog::class,
+            default => abort(404, 'Sumber job tidak mendukung penutupan dengan evidence.'),
+        };
+
+        $log = $model::findOrFail($logId);
+        $this->authorizeMutation($user, $log);
+
+        return $log;
+    }
+
+    public function closeWithEvidence(
+        User $user,
+        string $sourceKey,
+        int $logId,
+        UploadedFile $photo,
+        ?string $remarks = null,
+    ): array {
+        $source = strtolower(trim($sourceKey));
+        $log = $this->findAuthorizedLog($user, $source, $logId);
+        $closeDate = DjaPersister::activeDate();
+        $cleanRemarks = trim((string) $remarks);
+        $oldPath = $log->evidence_path ?: $log->photo_evidence_path;
+
+        $storedPath = $photo->store("evidence/jobs/{$source}", 'public');
+
+        $payload = [
+            'status' => 'Closed',
+            'close_date' => $log->close_date ?: $closeDate,
+            'hold_reason_category' => null,
+            'hold_remarks' => null,
+            'evidence_path' => $storedPath,
+            'photo_evidence_path' => $storedPath,
+        ];
+
+        if ($log instanceof WoLog) {
+            $payload['code_open'] = null;
+            $payload['reason_open'] = null;
+            if ($cleanRemarks !== '') {
+                $payload['remarks_ppc_to_lm'] = $cleanRemarks;
+            }
+        } elseif ($log instanceof DmiLog) {
+            if ($cleanRemarks !== '') {
+                $payload['remarks'] = $cleanRemarks;
+            }
+        } elseif ($log instanceof NsrdiLog) {
+            $payload['code_open'] = null;
+            $payload['reason_open'] = null;
+            $payload['close_date'] = $closeDate;
+            if ($cleanRemarks !== '') {
+                $payload['action_taken'] = $cleanRemarks;
+                $payload['remarks'] = $cleanRemarks;
+            }
+        }
+
+        $log->forceFill($payload)->save();
+        $this->deleteSupersededLocalPhoto($oldPath, $storedPath);
+
+        app(DailyReportArchiver::class)->run();
+
+        $syncTarget = 'local_only';
+        if ($log instanceof NsrdiLog) {
+            if (! empty($log->dja_id)) {
+                $syncTarget = 'dja_nsrdi';
+                $this->syncDjaNsrdi($log, $cleanRemarks ?: null, $closeDate);
+            } else {
+                $syncTarget = 'unplanned_nsrdi';
+                app(UnplannedSheetPusher::class)->push($log);
+            }
+        }
+
+        return [
+            'log' => $log->fresh(),
+            'evidence_path' => $storedPath,
+            'sync_target' => $syncTarget,
+        ];
+    }
+
+    /**
+     * Create or close an Unplanned NSRDI item with mandatory photo evidence directly from Modul Job.
+     *
+     * @param  array{
+     *     aircraft_registration: string,
+     *     nsrdi_number: string,
+     *     station: string,
+     *     category?: ?string,
+     *     description: string,
+     *     action_taken?: ?string
+     * }  $data
+     * @return array{log: NsrdiLog, evidence_path: string, sync_target: string}
+     */
+    public function createAndCloseUnplannedNsrdi(User $user, array $data, UploadedFile $photo): array
+    {
+        RbacTierService::authorizeWrite($user);
+        abort_unless($user->canAny(['menu.production', 'menu.painting']), 403, 'Anda tidak memiliki akses untuk membuat Unplanned NSRDI.');
+
+        $station = strtoupper(trim($data['station']));
+        $allowedStations = CbmStation::operationalStationsForUser($user);
+        if ($allowedStations !== null) {
+            abort_unless($station !== '' && in_array($station, $allowedStations, true), 403, 'Station berada di luar kewenangan station Anda.');
+        }
+
+        $reg = strtoupper(trim($data['aircraft_registration']));
+        $docNo = LeaderReportParser::normalizeDocNo($data['nsrdi_number']) ?: strtoupper(trim($data['nsrdi_number']));
+        $category = strtoupper(trim((string) ($data['category'] ?? 'CBM'))) === 'PAINTING' ? 'PAINTING' : 'CBM';
+        $description = trim($data['description']);
+        $actionTaken = trim((string) ($data['action_taken'] ?? ''));
+        $activeDate = DjaPersister::activeDate();
+
+        $storedPath = $photo->store('evidence/jobs/nsrdi', 'public');
+        $aircraft = Aircraft::where('registration', $reg)->first();
+        $aoc = app(AocResolver::class)->resolve($reg, null)?->code;
+
+        $existing = NsrdiLog::query()
+            ->whereNull('dja_id')
+            ->whereRaw('UPPER(TRIM(nsrdi_number)) = ?', [strtoupper(trim($docNo))])
+            ->latest('id')
+            ->first();
+
+        if ($existing) {
+            $oldPath = $existing->evidence_path ?: $existing->photo_evidence_path;
+            $existing->forceFill([
+                'aircraft_registration' => $reg,
+                'act_station' => $station,
+                'plan_station' => $existing->plan_station ?: $station,
+                'category' => $category,
+                'description' => $description !== '' ? $description : $existing->description,
+                'action_taken' => $actionTaken !== '' ? $actionTaken : $existing->action_taken,
+                'remarks' => $actionTaken !== '' ? $actionTaken : $existing->remarks,
+                'status' => 'Closed',
+                'close_date' => $activeDate,
+                'hold_reason_category' => null,
+                'hold_remarks' => null,
+                'code_open' => null,
+                'reason_open' => null,
+                'evidence_path' => $storedPath,
+                'photo_evidence_path' => $storedPath,
+                'is_submitted' => true,
+            ])->save();
+            $this->deleteSupersededLocalPhoto($oldPath, $storedPath);
+            $log = $existing->fresh();
+        } else {
+            $log = NsrdiLog::create([
+                'dja_id' => null,
+                'aircraft_registration' => $reg,
+                'nsrdi_number' => $docNo,
+                'description' => $description,
+                'action_taken' => $actionTaken !== '' ? $actionTaken : null,
+                'remarks' => $actionTaken !== '' ? $actionTaken : null,
+                'category' => $category,
+                'work_group' => $aircraft?->wg,
+                'type' => $aircraft?->fleet,
+                'aoc' => $aoc,
+                'operator_name' => $aoc,
+                'act_station' => $station,
+                'plan_station' => $station,
+                'plan_date' => $activeDate,
+                'report_date' => $activeDate,
+                'refresh_date' => $activeDate,
+                'close_date' => $activeDate,
+                'status' => 'Closed',
+                'evidence_path' => $storedPath,
+                'photo_evidence_path' => $storedPath,
+                'import_source' => 'job_desk',
+                'is_submitted' => true,
+            ]);
+        }
+
+        app(DailyReportArchiver::class)->run();
+        app(UnplannedSheetPusher::class)->push($log);
+
+        return [
+            'log' => $log,
+            'evidence_path' => $storedPath,
+            'sync_target' => 'unplanned_nsrdi',
+        ];
+    }
+
+    public function authorizeMutation(User $user, Model $log): void
+    {
+        RbacTierService::authorizeWrite($user);
+
+        $permOk = match (true) {
+            $log instanceof NsrdiLog => $user->canAny(['menu.production', 'menu.painting']),
+            $log instanceof WoLog, $log instanceof DmiLog => $user->can('menu.production'),
+            default => false,
+        };
+        abort_unless($permOk, 403, 'Anda tidak memiliki izin untuk mengubah item ini.');
+
+        $allowedStations = CbmStation::operationalStationsForUser($user);
+        if ($allowedStations !== null) {
+            $sta = strtoupper(trim((string) ($log->act_station ?: $log->plan_station ?: '')));
+            if ($sta === '' && $log->dja_id) {
+                $sta = strtoupper(trim((string) DailyJobAssignment::whereKey($log->dja_id)->value('station')));
+            }
+            abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403, 'Anda tidak memiliki akses untuk mengubah log station lain.');
+        }
+
+        if ((bool) ($log->is_submitted ?? false) && ! $user->hasAnyRole([
+            RoleHelper::SUPER_ADMIN,
+            RoleHelper::MANAGER,
+            RoleHelper::DEPUTY,
+            RoleHelper::PEMBINA,
+            RoleHelper::PIC_CBM_PRODUCTION,
+            ...RoleHelper::COD_DESK,
+        ])) {
+            abort(403, 'Log ini sudah terkunci pada Daily Report yang telah disubmit.');
+        }
+    }
+
+    private function syncDjaNsrdi(NsrdiLog $log, ?string $remarks, string $closeDate): void
+    {
+        $dja = DailyJobAssignment::find($log->dja_id);
+        if ($dja && $dja->source_spreadsheet_id) {
+            $ok = app(GoogleSheetsSyncService::class)->pushSync(
+                $dja->source_spreadsheet_id,
+                'DJA NSRD',
+                $dja->task_id,
+                'Closed',
+                $remarks,
+                null
+            );
+
+            if (! $ok) {
+                SheetSyncLog::note(
+                    'push',
+                    'failed',
+                    null,
+                    (string) ($log->nsrdi_number ?: $log->id),
+                    'Status Closed NSRDI tidak tertulis ke GSS DJA (akses tutup / koneksi).',
+                    ['status' => 'Closed', 'remarks' => $remarks]
+                );
+            }
+        }
+
+        $norm = strtoupper((string) preg_replace('/[^A-Z0-9]/', '', (string) $log->nsrdi_number));
+        if ($norm !== '') {
+            DjaNsrdiR00::query()
+                ->where('is_matched_daily_report', false)
+                ->get()
+                ->filter(fn (DjaNsrdiR00 $r00): bool => strtoupper((string) preg_replace('/[^A-Z0-9]/', '', (string) $r00->nsrdi_number)) === $norm)
+                ->each(function (DjaNsrdiR00 $r00) use ($closeDate): void {
+                    $r00->update([
+                        'is_matched_daily_report' => true,
+                        'daily_report_closed_date' => $closeDate,
+                    ]);
+                });
+        }
+    }
+
+    private function deleteSupersededLocalPhoto(?string $oldPath, string $newPath): void
+    {
+        if (! $oldPath || $oldPath === $newPath) {
+            return;
+        }
+
+        if (str_starts_with($oldPath, 'evidence/jobs/') && Storage::disk('public')->exists($oldPath)) {
+            Storage::disk('public')->delete($oldPath);
+        }
+    }
+}

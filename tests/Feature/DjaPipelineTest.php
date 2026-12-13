@@ -354,55 +354,73 @@ class DjaPipelineTest extends TestCase
         $this->assertNull($log->fresh()->hold_reason_category, 'Nothing is saved while validation fails.');
     }
 
-    public function test_open_is_saved_and_pushed_to_the_sheet_with_code_and_remarks(): void
+    private function nsrdi(array $attrs = []): NsrdiLog
     {
-        $log = $this->wo(['status' => 'Closed']);
+        $dja = DailyJobAssignment::create(['task_id' => 'N-1', 'date' => now()->toDateString(), 'aircraft_registration' => 'PK-GQA', 'job_type' => 'AOC/NSRDI', 'station' => 'CGK', 'source_spreadsheet_id' => self::SHEET]);
+
+        return NsrdiLog::create(array_merge([
+            'dja_id' => $dja->id,
+            'plan_date' => now()->toDateString(),
+            'report_date' => now()->toDateString(),
+            'aircraft_registration' => 'PK-GQA',
+            'nsrdi_number' => 'N-1',
+            'category' => 'CBM',
+            'status' => 'Open',
+        ], $attrs));
+    }
+
+    public function test_wo_open_and_closed_save_locally_without_pushing_to_dja_sheet_while_dja_nsrdi_pushes(): void
+    {
+        $woLog = $this->wo(['status' => 'Closed']);
 
         $sync = Mockery::mock(GoogleSheetsSyncService::class);
-        $sync->shouldReceive('pushSync')->once()->with(self::SHEET, 'DJA', 'WO-1', 'Open', 'waiting part from CGK', 'LT')->andReturn(true);
+        $sync->shouldNotReceive('pushSync');
         $this->app->instance(GoogleSheetsSyncService::class, $sync);
 
         Livewire::actingAs($this->admin())->test(WoPage::class)
-            ->call('openStatusModal', $log->id)
+            ->call('openStatusModal', $woLog->id)
             ->set('hold_reason_category', 'LT')->set('hold_remarks', 'waiting part from CGK')
             ->call('updateStatus')->assertHasNoErrors()->assertSet('isModalOpen', false);
 
-        $log->refresh();
-        $this->assertSame('Open', $log->status);
-        $this->assertSame('LT', $log->hold_reason_category);
-        $this->assertSame('waiting part from CGK', $log->hold_remarks);
+        $woLog->refresh();
+        $this->assertSame('Open', $woLog->status);
+        $this->assertSame('LT', $woLog->hold_reason_category);
+        $this->assertSame('waiting part from CGK', $woLog->hold_remarks);
+
+        Livewire::actingAs($this->admin())->test(WoPage::class)->call('markClosed', $woLog->id);
+        $woLog->refresh();
+        $this->assertSame('Closed', $woLog->status);
+        $this->assertNull($woLog->hold_reason_category);
+        $this->assertNull($woLog->hold_remarks);
+
+        $nsrdiLog = $this->nsrdi(['status' => 'Open']);
+        $nsrdiSync = Mockery::mock(GoogleSheetsSyncService::class);
+        $nsrdiSync->shouldReceive('pushSync')->once()->with(self::SHEET, 'DJA NSRD', 'N-1', 'Open', 'no spare available', 'NS')->andReturn(true);
+        $nsrdiSync->shouldReceive('pushSync')->once()->with(self::SHEET, 'DJA NSRD', 'N-1', 'Closed', null, null)->andReturn(true);
+        $this->app->instance(GoogleSheetsSyncService::class, $nsrdiSync);
+
+        Livewire::actingAs($this->admin())->test(NsrdiPage::class)
+            ->call('openStatusModal', $nsrdiLog->id)
+            ->set('hold_reason_category', 'NS')->set('hold_remarks', 'no spare available')
+            ->call('updateStatus')->assertHasNoErrors();
+
+        Livewire::actingAs($this->admin())->test(NsrdiPage::class)->call('markClosed', $nsrdiLog->id);
+        $this->assertSame('Closed', $nsrdiLog->fresh()->status);
     }
 
-    public function test_closed_is_one_click_clears_the_reason_and_pushes_to_the_sheet(): void
+    public function test_a_failed_sheet_write_back_for_dja_nsrdi_is_logged_silently(): void
     {
-        $log = $this->wo(['hold_reason_category' => 'LT', 'hold_remarks' => 'waiting part']);
+        $log = $this->nsrdi();
 
         $sync = Mockery::mock(GoogleSheetsSyncService::class);
-        $sync->shouldReceive('pushSync')->once()->with(self::SHEET, 'DJA', 'WO-1', 'Closed', null, null)->andReturn(true);
+        $sync->shouldReceive('pushSync')->once()->andReturn(false);
         $this->app->instance(GoogleSheetsSyncService::class, $sync);
 
-        Livewire::actingAs($this->admin())->test(WoPage::class)->call('markClosed', $log->id);
-
-        $log->refresh();
-        $this->assertSame('Closed', $log->status);
-        $this->assertNull($log->hold_reason_category);
-        $this->assertNull($log->hold_remarks);
-    }
-
-    public function test_a_failed_sheet_write_back_is_logged_silently(): void
-    {
-        $log = $this->wo();
-
-        $sync = Mockery::mock(GoogleSheetsSyncService::class);
-        $sync->shouldReceive('pushSync')->andReturn(false);
-        $this->app->instance(GoogleSheetsSyncService::class, $sync);
-
-        Livewire::actingAs($this->admin())->test(WoPage::class)
+        Livewire::actingAs($this->admin())->test(NsrdiPage::class)
             ->call('markClosed', $log->id)
             ->assertDispatched('notify', fn (string $event, array $params) => ($params['icon'] ?? $params[0]['icon'] ?? null) === 'success');
 
         $this->assertSame(1, SheetSyncLog::where('event', 'failed')->count(), 'Failure goes to the sync log, not the UI.');
-
         $this->assertSame('Closed', $log->fresh()->status, 'The CBM status is still saved.');
     }
 
@@ -420,7 +438,7 @@ class DjaPipelineTest extends TestCase
 
     // ── Write-back targets the right cells ─────────────────────────────
 
-    public function test_push_writes_status_code_and_reason_into_their_own_columns(): void
+    public function test_push_writes_status_remarks_and_close_date_into_dja_nsrdi_columns(): void
     {
         $values = Mockery::mock();
         $captured = null;
@@ -432,17 +450,19 @@ class DjaPipelineTest extends TestCase
         $sheets = Mockery::mock(Sheets::class);
         $sheets->spreadsheets_values = $values;
 
+        $nsrdiRow = fn (string $task) => ['1', 'CABIN', 'PK-GQA', $task, 'desc', 'CBM', '2026-10-10', '', '', '', '', 'ID', 'AOC', 'CGK', '', '', ''];
+
         $reader = Mockery::mock(GoogleSheetsReader::class)->makePartial();
         $reader->shouldReceive('isReady')->andReturn(true);
         $reader->shouldReceive('service')->andReturn($sheets);
-        $reader->shouldReceive('tabTitles')->andReturn(['DJA']);
-        $reader->shouldReceive('values')->andReturn([self::WO_HEADER, $this->woRow('WO-1', 'x'), $this->woRow('WO-2', 'y')]);
+        $reader->shouldReceive('tabTitles')->andReturn(['DJA NSRDI']);
+        $reader->shouldReceive('values')->andReturn([self::NSRDI_HEADER, $nsrdiRow('N-1'), $nsrdiRow('N-2')]);
         $this->app->instance(GoogleSheetsReader::class, $reader);
 
-        $this->assertTrue(app(GoogleSheetsSyncService::class)->pushSync(self::SHEET, 'DJA', 'WO-2', 'Open', 'waiting part', 'LT'));
+        $this->assertTrue(app(GoogleSheetsSyncService::class)->pushSync(self::SHEET, 'DJA NSRD', 'N-2', 'Open', 'waiting part', 'NS'));
 
-        $written = collect($captured->getData())->mapWithKeys(fn ($vr) => [$vr->getRange() => $vr->getValues()[0][0]])->all();
-        // header is row 1, WO-1 row 2, WO-2 row 3; STATUS=N, CODE REASON=O, REASON OPEN=P
-        $this->assertSame(['N3' => 'Open', 'O3' => 'LT', 'P3' => 'waiting part'], collect($written)->mapWithKeys(fn ($v, $k) => [str_replace("'DJA'!", '', $k) => $v])->all());
+        $written = collect($captured->getData())->mapWithKeys(fn ($vr) => [str_replace("'DJA NSRDI'!", '', $vr->getRange()) => $vr->getValues()[0][0]])->all();
+        // header is row 1, N-1 row 2, N-2 row 3; REMARKS=O (col 15), STATUS=P (col 16), CLOSE DATE=Q (col 17)
+        $this->assertSame(['P3' => 'Open', 'O3' => '[NS] waiting part', 'Q3' => ''], $written);
     }
 }

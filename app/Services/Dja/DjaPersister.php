@@ -137,6 +137,7 @@ class DjaPersister
                 }
             }
 
+            $attrs = $mapped['log'] ?? [];
             $description = $mapped['description'] ?: ($dja->description ?: ($attrs['description'] ?? null));
 
             $dja->fill([
@@ -151,7 +152,6 @@ class DjaPersister
             $dja->save();
 
             $logClass = self::LOG_MODEL[$kind];
-            $attrs = $mapped['log'];
             $dateKey = $kind === 'nsrdi' ? 'plan_date' : 'date';
             $attrs[$dateKey] = $attrs[$dateKey] ?? $date;
             if ($kind === 'nsrdi') {

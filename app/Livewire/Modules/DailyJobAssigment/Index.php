@@ -6,6 +6,7 @@ use App\Exports\DjaExport;
 use App\Helpers\RoleHelper;
 use App\Imports\DjaImport;
 use App\Livewire\Traits\WithLogTable;
+use App\Models\CbmStation;
 use App\Models\ClassificationMemoryEntry;
 use App\Models\DailyJobAssignment;
 use App\Models\DjaDescriptionFilter;
@@ -484,6 +485,7 @@ class Index extends Component
 
     public function matchDailyReport(DjaDailyReportMatcher $matcher): void
     {
+        RbacTierService::authorizeWrite();
         $stats = $matcher->reconcile();
 
         $message = $stats['matched_total'] > 0
@@ -607,6 +609,7 @@ class Index extends Component
 
     private function authorizeReview(): void
     {
+        RbacTierService::authorizeWrite();
         abort_unless($this->canReview(), 403, 'Hanya Super Admin, Manager, atau Admin yang dapat memutuskan review DJA.');
     }
 
@@ -821,8 +824,10 @@ class Index extends Component
     /** DJA rows the user may see (same station rule as the dashboard), with the current filters. */
     private function dataQuery()
     {
-        return DailyJobAssignment::query()
-            ->when(DashboardScope::for(auth()->user())->stations, fn ($q, $stations) => $q->whereIn('station', $stations))
+        $query = DailyJobAssignment::query();
+        CbmStation::applyOperationalStationScope($query, auth()->user(), 'station');
+
+        return $query
             ->when($this->search !== '', function ($q) {
                 $term = '%'.$this->search.'%';
                 $q->where(fn ($w) => $w->where('aircraft_registration', 'like', $term)
@@ -996,7 +1001,7 @@ class Index extends Component
             }
 
             if ($taskCardKeys !== []) {
-                $candidates = DjaSyncReview::where('kind', $kind)->get();
+                $candidates = DjaSyncReview::where('kind', $kind)->whereNull('decision')->get();
                 foreach ($candidates as $cand) {
                     $candTc = trim((string) ($cand->payload['log']['task_card'] ?? ($cand->payload['task_card'] ?? '')));
                     $candKey = DjaDescriptionFilter::normalizeKey($candTc);
@@ -1008,7 +1013,7 @@ class Index extends Component
 
             $fallbackDescriptions = array_values(array_unique(array_filter($fallbackDescriptions)));
             if ($fallbackDescriptions !== []) {
-                $matching = DjaSyncReview::where('kind', $kind)->whereIn('description', $fallbackDescriptions)->get();
+                $matching = DjaSyncReview::where('kind', $kind)->whereNull('decision')->whereIn('description', $fallbackDescriptions)->get();
                 $allReviews = $allReviews->merge($matching);
             }
         }
@@ -1021,17 +1026,23 @@ class Index extends Component
      */
     public function collectSelectedUnplanned(): void
     {
+        RbacTierService::authorizeWrite();
         if (empty($this->selectedUnplannedCollect)) {
             return;
         }
 
+        $user = auth()->user();
         $collected = 0;
         foreach ($this->selectedUnplannedCollect as $token) {
             [$type, $id] = array_pad(explode(':', (string) $token, 2), 2, null);
             if ($type === 'wo' && $id) {
-                $collected += WoLog::where('id', (int) $id)->whereNull('dja_id')->update(['is_submitted' => true]);
+                $q = WoLog::where('id', (int) $id)->whereNull('dja_id');
+                CbmStation::applyOperationalStationScope($q, $user, ['act_station', 'plan_station'], false);
+                $collected += $q->update(['is_submitted' => true]);
             } elseif ($type === 'dmi' && $id) {
-                $collected += DmiLog::where('id', (int) $id)->whereNull('dja_id')->update(['is_submitted' => true]);
+                $q = DmiLog::where('id', (int) $id)->whereNull('dja_id');
+                CbmStation::applyOperationalStationScope($q, $user, ['act_station', 'plan_station'], false);
+                $collected += $q->update(['is_submitted' => true]);
             }
         }
 
@@ -1050,25 +1061,34 @@ class Index extends Component
      */
     public function collectAndPushR01(GoogleSheetsSyncService $syncService, UnplannedSheetPusher $pusher): void
     {
+        RbacTierService::authorizeWrite();
+        $user = auth()->user();
         $pushedUnplannedNsrdi = 0;
         $pushedDjaNsrdi = 0;
         $collectedLogs = 0;
 
         // 1. Push Unplanned NSRDI (Closed, dja_id IS NULL) to R01 Unplaned NSRD
-        $unplannedNsrdiLogs = NsrdiLog::whereNull('dja_id')->where('status', 'Closed')->orderByDesc('id')->limit(100)->get();
+        $unplannedQuery = NsrdiLog::whereNull('dja_id')->whereRaw("LOWER(COALESCE(status, '')) = ?", ['closed']);
+        CbmStation::applyOperationalStationScope($unplannedQuery, $user, ['act_station', 'plan_station'], false);
+        $unplannedNsrdiLogs = $unplannedQuery->orderByDesc('id')->limit(100)->get();
         foreach ($unplannedNsrdiLogs as $uLog) {
             if ($pusher->push($uLog) === true) {
                 $pushedUnplannedNsrdi++;
             }
-            if (! $uLog->is_submitted) {
-                $uLog->update(['is_submitted' => true]);
+            if (! $uLog->is_submitted || empty($uLog->close_date)) {
+                $uLog->update([
+                    'is_submitted' => true,
+                    'close_date' => $uLog->close_date ?: DjaPersister::activeDate(),
+                ]);
                 $collectedLogs++;
             }
         }
         $pusher->retryFailed();
 
         // 2. Push DJA NSRDI status updates (Closed/Open) to R01 DJA NSRDI tab
-        $djaNsrdiLogs = NsrdiLog::whereNotNull('dja_id')->with('dailyJobAssignment')->orderByDesc('id')->limit(100)->get();
+        $djaQuery = NsrdiLog::whereNotNull('dja_id')->with('dailyJobAssignment');
+        CbmStation::applyOperationalStationScope($djaQuery, $user, ['act_station', 'plan_station'], true);
+        $djaNsrdiLogs = $djaQuery->orderByDesc('id')->limit(100)->get();
         foreach ($djaNsrdiLogs as $dLog) {
             $dja = $dLog->dailyJobAssignment;
             if ($dja && $dja->source_spreadsheet_id) {
@@ -1084,15 +1104,23 @@ class Index extends Component
                     $pushedDjaNsrdi++;
                 }
             }
-            if ($dLog->status === 'Closed' && ! $dLog->is_submitted) {
-                $dLog->update(['is_submitted' => true]);
+            if (strcasecmp(trim((string) $dLog->status), 'closed') === 0 && (! $dLog->is_submitted || empty($dLog->close_date))) {
+                $dLog->update([
+                    'is_submitted' => true,
+                    'close_date' => $dLog->close_date ?: DjaPersister::activeDate(),
+                ]);
                 $collectedLogs++;
             }
         }
 
         // 3. Collect Closed WO & DMI logs locally for Daily Report & Insights (never pushed to R01)
-        $collectedLogs += WoLog::where('status', 'Closed')->where('is_submitted', false)->update(['is_submitted' => true]);
-        $collectedLogs += DmiLog::where('status', 'Closed')->where('is_submitted', false)->update(['is_submitted' => true]);
+        $woCollect = WoLog::whereRaw("LOWER(COALESCE(status, '')) = ?", ['closed'])->where('is_submitted', false);
+        CbmStation::applyOperationalStationScope($woCollect, $user, ['act_station', 'plan_station'], true);
+        $collectedLogs += $woCollect->update(['is_submitted' => true]);
+
+        $dmiCollect = DmiLog::whereRaw("LOWER(COALESCE(status, '')) = ?", ['closed'])->where('is_submitted', false);
+        CbmStation::applyOperationalStationScope($dmiCollect, $user, ['act_station', 'plan_station'], true);
+        $collectedLogs += $dmiCollect->update(['is_submitted' => true]);
 
         $msg = "Collect & Push R01 selesai: {$pushedDjaNsrdi} DJA NSRDI tersinkron, {$pushedUnplannedNsrdi} Unplanned NSRDI dikirim ke R01, {$collectedLogs} data dikoleksi ke Laporan Harian.";
         $this->notifyUser('success', $msg);
@@ -1239,6 +1267,9 @@ class Index extends Component
             }
 
             foreach ($checkedKeys as $normKey) {
+                if ($normKey === 'TANPA TASK CARD') {
+                    continue;
+                }
                 $display = $displayByKey[$normKey] ?? $normKey;
                 DjaDescriptionFilter::register($kind, $display, auth()->id());
             }
@@ -1272,10 +1303,15 @@ class Index extends Component
             foreach ($pendingRows as $review) {
                 $taskCard = $review->payload['log']['task_card'] ?? ($review->payload['task_card'] ?? null);
                 $tcDesc = $review->payload['log']['task_card_description'] ?? ($review->payload['task_card_description'] ?? null);
+                $primary = DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $review->description, $taskCard);
+                $fallbackKey = $primary === ''
+                    ? DjaDescriptionFilter::normalizeKey($review->task_id ?: 'TANPA TASK CARD')
+                    : '';
                 $candidates = array_filter([
                     $kind === 'wo' ? DjaDescriptionFilter::normalizeKey($taskCard) : '',
                     $kind === 'wo' ? DjaDescriptionFilter::normalizeKey($tcDesc) : '',
                     DjaDescriptionFilter::normalizeKey($review->description),
+                    $fallbackKey,
                 ]);
 
                 $isMatched = false;

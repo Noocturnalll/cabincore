@@ -22,7 +22,7 @@ use ZipArchive;
  */
 class DjaWorkbookImporter
 {
-    private const SKIP_SHEET_PATTERN = '/^(BANK\b|DASHBOARD\b|PIVOT\b|SUMMARY\b|REPORT\s+DJA|CW\+?MHP|QUERY\s+CLOSED|DMI\s+QUERY|UNPLANN?ED\b)/i';
+    private const SKIP_SHEET_PATTERN = '/^(BANK\b|DASHBOARD\b|PIVOT\b|SUMMARY\b|REPORT\s+DJA|CW\+?MHP|QUERY\s+CLOSED|DMI\s+QUERY|UNPLANN?ED\b|REKAP\b|HISTORY\b|ARCHIVE\b)|\b(R00|OVERDUE)\b/i';
 
     private const RON_SHEET_PATTERN = '/^LIST[\s_-]*AC$/i';
 

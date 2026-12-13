@@ -10,6 +10,7 @@
         );
 
         // 2. Production
+        $canJobDesk = (bool) $u?->canAny(['menu.production', 'menu.painting', 'menu.cleaning', 'lgt.view', 'menu.ict', 'kpi.view']);
         $canDja = (bool) $u?->can('menu.production');
         $canDjaNsrdiR00 = (bool) $u?->can('menu.production');
         $canCml = (bool) $u?->can('menu.production');
@@ -36,7 +37,7 @@
         $canNsrdiOverdue = (bool) $u?->canAny(['menu.nsrdi.overdue', 'menu.nsrdi', 'menu.production']);
         $canNsrdiNoSpare = (bool) $u?->can('menu.nsrdi');
         $canNsrdiPivot = (bool) $u?->can('kpi.view');
-        $canProductionGroup = $canDja || $canDjaNsrdiR00 || $canCml || $canNsrdi || $canWo
+        $canProductionGroup = $canJobDesk || $canDja || $canDjaNsrdiR00 || $canCml || $canNsrdi || $canWo
             || $canPpo || $canFumigation || $canDmi || $canStretcher || $canDbi
             || $canLgt || $canCleaning || $canAcHealthy || $canTransitCheck || $canSpecialist
             || $canAcMovement || $canAircraftRotation || $canReporting || $canDailyReportGroup
@@ -217,8 +218,8 @@
 
             {{-- 2. PRODUCTION --}}
             @if($canProductionGroup)
-            <div x-data="{ open: {{ request()->routeIs(['modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'true' : 'false' }} }">
-                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
+            <div x-data="{ open: {{ request()->routeIs(['modules.jobs', 'modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'true' : 'false' }} }">
+                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['modules.jobs', 'modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
                     <div style="display: flex; align-items: center; gap: .75rem; min-width: 0;">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M17 18h1"/><path d="M12 18h1"/><path d="M7 18h1"/></svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Production</span>
@@ -228,6 +229,12 @@
                     </svg>
                 </button>
                 <div x-show="open" x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 -translate-y-1" x-transition:leave="transition ease-in duration-150" style="margin-left: 1rem; padding-left: .75rem; border-left: 1.5px solid var(--cbm-card-border, rgba(255,255,255,.08)); margin-top: 0.25rem; display: flex; flex-direction: column; gap: 0.2rem;">
+                    @if($canJobDesk)
+                    <a href="{{ route('modules.jobs') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.jobs') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7.5 5.25a3 3 0 013-3h3a3 3 0 013 3v.205c.933.085 1.857.197 2.774.334 1.454.218 2.476 1.483 2.476 2.917v3.033c0 1.211-.734 2.352-1.936 2.752A24.726 24.726 0 0112 15.75c-2.73 0-5.36-.442-7.814-1.259-1.202-.4-1.936-1.541-1.936-2.752V8.706c0-1.434 1.022-2.7 2.476-2.917A48.814 48.814 0 017.5 5.455V5.25zm7.5 0v.09a49.488 49.488 0 00-6 0v-.09a1.5 1.5 0 011.5-1.5h3a1.5 1.5 0 011.5 1.5zm-3 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd" /><path d="M3 18.4v-2.796a4.3 4.3 0 00.713.31A26.226 26.226 0 0012 17.25c2.892 0 5.68-.468 8.287-1.335.252-.084.49-.189.713-.311V18.4c0 1.452-1.047 2.728-2.523 2.923-2.12.282-4.282.427-6.477.427a49.19 49.19 0 01-6.477-.427C4.047 21.128 3 19.852 3 18.4z" /></svg>
+                        Modul Job
+                    </a>
+                    @endif
                     @if($canDja)
                     <a href="{{ route('modules.dja') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.dja') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7.502 6h7.128A3.375 3.375 0 0117.75 9.124v10.126A3.375 3.375 0 0114.375 22.5H7.5A3.375 3.375 0 014.125 19.25V9.124A3.375 3.375 0 017.502 6zm.373 5.25a.75.75 0 000 1.5h6.75a.75.75 0 000-1.5H7.875zm0 3.75a.75.75 0 000 1.5h6.75a.75.75 0 000-1.5H7.875zm0 3.75a.75.75 0 000 1.5h4.5a.75.75 0 000-1.5h-4.5z" clip-rule="evenodd" /><path d="M14.25 5.25a5.23 5.23 0 00-1.279-3.434 9.768 9.768 0 016.963 6.963A5.23 5.23 0 0016.5 7.5h-1.875a.375.375 0 01-.375-.375V5.25z" /></svg>

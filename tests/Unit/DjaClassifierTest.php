@@ -22,7 +22,7 @@ class DjaClassifierTest extends TestCase
         $this->assertArrayNotHasKey('ata_accept', $config);
     }
 
-    public function test_wo_and_dmi_rows_are_accepted_directly_without_keyword_filtering(): void
+    public function test_wo_and_dmi_rows_require_quick_filter_or_review_instead_of_keyword_filtering(): void
     {
         $classifier = new DjaClassifier(config('dja'));
 
@@ -36,8 +36,8 @@ class DjaClassifierTest extends TestCase
         ] as [$kind, $ata, $description, $workGroup]) {
             $verdict = $classifier->classify($kind, $ata, null, $description, $workGroup);
 
-            $this->assertSame(DjaClassifier::ACCEPT, $verdict['action']);
-            $this->assertSame('dja.direct', $verdict['rule']);
+            $this->assertSame(DjaClassifier::REVIEW, $verdict['action']);
+            $this->assertSame('dja.unfiltered', $verdict['rule']);
         }
     }
 

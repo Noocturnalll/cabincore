@@ -903,10 +903,10 @@
                     @if($canReview)
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;">
                             <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(53,91,245,.45);color:var(--cbm-blue,#355BF5);">
-                                Quick Filter WO ({{ $newSortirCounts['wo'] ?? 0 }})
+                                Quick Filter WO ({{ $newSortirCounts['wo'] ?? 0 }} antrian · {{ $importedDjaCounts['wo'] ?? 0 }} DJA)
                             </button>
                             <button type="button" wire:click="openQuickFilterModal('dmi')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(245,158,11,.45);color:#f59e0b;">
-                                Quick Filter DMI ({{ $newSortirCounts['dmi'] ?? 0 }})
+                                Quick Filter DMI ({{ $newSortirCounts['dmi'] ?? 0 }} antrian · {{ $importedDjaCounts['dmi'] ?? 0 }} DJA)
                             </button>
                         </div>
                     @endif
@@ -925,6 +925,8 @@
             $qfSaved = $quickFilterData['saved_filters'];
             $qfQueue = $quickFilterData['queue_groups'];
             $qfTotalRows = (int) ($quickFilterData['total_queue_rows'] ?? 0);
+            $qfTotalImported = (int) ($quickFilterData['total_imported_rows'] ?? 0);
+            $qfTotalProtected = (int) ($quickFilterData['total_protected_rows'] ?? 0);
         @endphp
         <div class="cbm-modal-overlay" x-on:keydown.escape.window="$wire.closeQuickFilterModal()" wire:click.self="closeQuickFilterModal" style="display:flex;">
             <div class="cbm-modal-panel" style="max-width:58rem;width:96%;" @click.stop role="dialog" aria-modal="true" aria-labelledby="qf-modal-title">
@@ -932,7 +934,7 @@
                     <div>
                         <h3 id="qf-modal-title" class="cbm-modal-title" style="margin:0;">Quick Filter Pekerjaan CBM (WO Task Card &amp; DMI)</h3>
                         <div class="cbm-modal-subtitle">
-                            Daftar filter WO diambil langsung dari kolom <strong>TASK CARD</strong> di sheet DJA (dan <strong>DMI Description</strong> untuk DMI). Tinggal centang untuk sortir CBM; sisanya otomatis dihapus dari antrian.
+                            Menyaring <strong>antrian baru</strong> sekaligus <strong>data DJA {{ strtoupper($quickFilterKind) }} yang sudah terimport</strong>. Centang yang dibutuhkan sebagai CBM; item yang tidak dicentang otomatis terbuang (data yang sudah disubmit ke Daily Report tetap dilindungi).
                         </div>
                     </div>
                     <button type="button" class="cbm-modal-close" wire:click="closeQuickFilterModal" aria-label="Tutup">
@@ -946,11 +948,11 @@
                         <div class="cbm-seg">
                             <button type="button" wire:click="setQuickFilterKind('wo')" class="cbm-seg-btn {{ $quickFilterKind === 'wo' ? 'active' : '' }}">
                                 WO (Kolom Task Card)
-                                <span class="cbm-tab-count">{{ $newSortirCounts['wo'] ?? 0 }} antrian</span>
+                                <span class="cbm-tab-count">{{ $newSortirCounts['wo'] ?? 0 }} antrian · {{ $importedDjaCounts['wo'] ?? 0 }} DJA</span>
                             </button>
                             <button type="button" wire:click="setQuickFilterKind('dmi')" class="cbm-seg-btn {{ $quickFilterKind === 'dmi' ? 'active' : '' }}">
                                 DMI (DMI Description)
-                                <span class="cbm-tab-count">{{ $newSortirCounts['dmi'] ?? 0 }} antrian</span>
+                                <span class="cbm-tab-count">{{ $newSortirCounts['dmi'] ?? 0 }} antrian · {{ $importedDjaCounts['dmi'] ?? 0 }} DJA</span>
                             </button>
                         </div>
                         <div style="display:flex;gap:.45rem;flex-wrap:wrap;">
@@ -974,20 +976,20 @@
                         >
                     </div>
 
-                    {{-- Section 1: Antrian Baru / Update dari Sync & Import --}}
+                    {{-- Section 1: Antrian & Data Terimport dari Sync / Import --}}
                     <div style="border:1px solid var(--cbm-card-border);border-radius:.75rem;overflow:hidden;">
                         <div style="display:flex;align-items:center;justify-content:space-between;padding:.65rem .9rem;background:var(--cbm-bg-subtle);border-bottom:1px solid var(--cbm-divider);flex-wrap:wrap;gap:.4rem;">
                             <strong style="font-size:.82rem;">
-                                Antrian {{ strtoupper($quickFilterKind) }} ({{ $qfTotalRows }} baris / {{ count($qfQueue) }} {{ $quickFilterKind === 'wo' ? 'Task Card' : 'deskripsi' }} unik dari sheet)
+                                Daftar {{ strtoupper($quickFilterKind) }} ({{ $qfTotalRows }} antrian + {{ $qfTotalImported }} DJA terimport{{ $qfTotalProtected > 0 ? ' + '.$qfTotalProtected.' terkunci DR' : '' }} / {{ count($qfQueue) }} {{ $quickFilterKind === 'wo' ? 'Task Card' : 'deskripsi' }} unik)
                             </strong>
                             <span style="font-size:.73rem;color:var(--cbm-text-muted);">
-                                Yang tidak dicentang akan otomatis terhapus saat Terapkan Filter
+                                Yang tidak dicentang otomatis terbuang dari antrian &amp; DJA/WO/DMI saat Terapkan Filter
                             </span>
                         </div>
 
                         @if(empty($qfQueue))
                             <div style="padding:1.25rem;text-align:center;color:var(--cbm-text-muted);font-size:.82rem;">
-                                Tidak ada item antrian {{ strtoupper($quickFilterKind) }} yang menunggu sortir.
+                                Tidak ada item antrian maupun data DJA {{ strtoupper($quickFilterKind) }} terimport untuk disortir.
                             </div>
                         @else
                             <div style="max-height:17rem;overflow-y:auto;divide-y:1px solid var(--cbm-divider);">
@@ -1013,11 +1015,23 @@
                                                         {{ $group['primary_description'] }}
                                                     </span>
                                                 @endif
-                                                <span class="mod-badge-progress" style="font-size:.66rem;">
-                                                    {{ $group['queue_count'] }} item
-                                                </span>
+                                                @if(($group['queue_count'] ?? 0) > 0)
+                                                    <span class="mod-badge-progress" style="font-size:.66rem;">
+                                                        {{ $group['queue_count'] }} antrian
+                                                    </span>
+                                                @endif
+                                                @if(($group['imported_count'] ?? 0) > 0)
+                                                    <span class="mod-badge-progress" style="font-size:.66rem;background:rgba(59,130,246,.14);color:#60a5fa;">
+                                                        {{ $group['imported_count'] }} di DJA
+                                                    </span>
+                                                @endif
+                                                @if(($group['protected_count'] ?? 0) > 0)
+                                                    <span class="mod-badge-closed" style="font-size:.65rem;">
+                                                        {{ $group['protected_count'] }} terkunci DR
+                                                    </span>
+                                                @endif
                                                 @if($group['is_saved'])
-                                                    <span class="mod-badge-closed" style="font-size:.65rem;">Sudah di Filter</span>
+                                                    <span class="mod-badge-closed" style="font-size:.65rem;">Filter Aktif</span>
                                                 @endif
                                             </div>
                                             @if(!empty($group['secondary_descriptions']))
@@ -1087,7 +1101,7 @@
 
                 <div class="cbm-modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
                     <div style="font-size:.76rem;color:var(--cbm-text-muted);">
-                        <strong>{{ count($quickFilterCheckedKeys) }}</strong> {{ $quickFilterKind === 'wo' ? 'Task Card' : 'deskripsi' }} dicentang sebagai pekerjaan CBM.
+                        <strong>{{ count($quickFilterCheckedKeys) }}</strong> {{ $quickFilterKind === 'wo' ? 'Task Card' : 'deskripsi' }} dipertahankan. Sisanya (antrian &amp; DJA belum submit) otomatis terbuang; log Daily Report tetap aman.
                     </div>
                     <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
                         <button type="button" wire:click="closeQuickFilterModal" class="mod-btn-outline">Tutup</button>

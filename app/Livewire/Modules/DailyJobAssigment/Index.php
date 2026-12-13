@@ -1189,13 +1189,7 @@ class Index extends Component
             static fn (string $k): bool => $k !== $normKey
         ));
 
-        [$sig] = ClassificationMemory::signature(null, $desc);
-        if ($sig !== null) {
-            ClassificationMemoryEntry::where('kind', $kind)
-                ->where('category', ClassificationMemory::CBM)
-                ->where('signature', $sig)
-                ->delete();
-        }
+        $this->forgetCbmMemory($kind, $kind === 'wo' ? $desc : null, $desc);
 
         $filter->delete();
         $this->dispatch('notify', [
@@ -1210,6 +1204,7 @@ class Index extends Component
         $persister = app(DjaPersister::class);
         $matcher = app(DjaDailyReportMatcher::class);
         $kind = in_array($this->quickFilterKind, ['wo', 'dmi'], true) ? $this->quickFilterKind : 'wo';
+        $canonicalTab = $kind === 'dmi' ? 'DJA DMI' : 'DJA';
 
         $checkedKeys = array_values(array_unique(array_filter(array_map(
             static fn (mixed $k): string => DjaDescriptionFilter::normalizeKey((string) $k),
@@ -1222,7 +1217,11 @@ class Index extends Component
             ->whereNull('decision')
             ->get();
 
-        // Collect representative display text for every normalized key in pending queue
+        $importedDjas = $this->importedDjaQueryForKind($kind)
+            ->with(['woLogs', 'dmiLogs', 'nsrdiLogs', 'cmlLogs'])
+            ->get();
+
+        // Collect representative display text for every normalized key in pending queue and already-imported DJA
         $displayByKey = [];
         foreach ($pendingRows as $row) {
             $taskCard = $row->payload['log']['task_card'] ?? ($row->payload['task_card'] ?? null);
@@ -1238,30 +1237,42 @@ class Index extends Component
             }
         }
 
+        foreach ($importedDjas as $dja) {
+            $meta = $this->extractImportedDjaMeta($dja, $kind);
+            $primaryKey = DjaDescriptionFilter::normalizeKey($meta['primary']);
+            if ($primaryKey !== '' && ! isset($displayByKey[$primaryKey])) {
+                $displayByKey[$primaryKey] = $meta['primary'];
+            }
+            $descKey = DjaDescriptionFilter::normalizeKey($meta['description']);
+            if ($descKey !== '' && ! isset($displayByKey[$descKey])) {
+                $displayByKey[$descKey] = (string) $meta['description'];
+            }
+        }
+
         $acceptedCount = 0;
         $deletedCount = 0;
+        $purgedDjaCount = 0;
+        $protectedCount = 0;
 
         DB::transaction(function () use (
             $kind,
+            $canonicalTab,
             $checkedKeys,
             $checkedSet,
             $pendingRows,
+            $importedDjas,
             $displayByKey,
             $persister,
             &$acceptedCount,
-            &$deletedCount
+            &$deletedCount,
+            &$purgedDjaCount,
+            &$protectedCount
         ): void {
             // 1. Sync saved active filters: deactivate/remove unchecked saved filters, register checked ones
             $existingFilters = DjaDescriptionFilter::where('kind', $kind)->get();
             foreach ($existingFilters as $ef) {
                 if (! isset($checkedSet[$ef->normalized_key])) {
-                    [$sig] = ClassificationMemory::signature(null, $ef->description);
-                    if ($sig !== null) {
-                        ClassificationMemoryEntry::where('kind', $kind)
-                            ->where('category', ClassificationMemory::CBM)
-                            ->where('signature', $sig)
-                            ->delete();
-                    }
+                    $this->forgetCbmMemory($kind, $kind === 'wo' ? $ef->description : null, $ef->description);
                     $ef->delete();
                 }
             }
@@ -1274,21 +1285,11 @@ class Index extends Component
                 DjaDescriptionFilter::register($kind, $display, auth()->id());
             }
 
-            // 2. Process pending queue rows: checked -> enter DJA directly; unchecked -> delete from queue & record ignore hash
             $activeSearchNeedle = mb_strtolower(trim((string) $this->quickFilterSearch));
-            $matchesActiveSearch = static function (DjaSyncReview $review) use ($activeSearchNeedle): bool {
+            $matchesHaystacks = static function (array $haystacks) use ($activeSearchNeedle): bool {
                 if ($activeSearchNeedle === '') {
                     return true;
                 }
-
-                $payloadLog = is_array($review->payload['log'] ?? null) ? $review->payload['log'] : [];
-                $haystacks = [
-                    $payloadLog['task_card'] ?? ($review->payload['task_card'] ?? ''),
-                    $payloadLog['task_card_description'] ?? ($review->payload['task_card_description'] ?? ''),
-                    $review->description ?? '',
-                    $review->task_id ?? '',
-                    $review->aircraft_registration ?? ($payloadLog['aircraft_registration'] ?? ''),
-                ];
 
                 foreach ($haystacks as $value) {
                     $text = mb_strtolower(trim((string) $value));
@@ -1300,6 +1301,7 @@ class Index extends Component
                 return false;
             };
 
+            // 2. Process pending queue rows: checked -> enter DJA directly; unchecked -> delete from queue & record ignore hash
             foreach ($pendingRows as $review) {
                 $taskCard = $review->payload['log']['task_card'] ?? ($review->payload['task_card'] ?? null);
                 $tcDesc = $review->payload['log']['task_card_description'] ?? ($review->payload['task_card_description'] ?? null);
@@ -1322,14 +1324,24 @@ class Index extends Component
                     }
                 }
 
+                $payloadLog = is_array($review->payload['log'] ?? null) ? $review->payload['log'] : [];
+                $matchesActiveSearch = $matchesHaystacks([
+                    $payloadLog['task_card'] ?? ($review->payload['task_card'] ?? ''),
+                    $payloadLog['task_card_description'] ?? ($review->payload['task_card_description'] ?? ''),
+                    $review->description ?? '',
+                    $review->task_id ?? '',
+                    $review->aircraft_registration ?? ($payloadLog['aircraft_registration'] ?? ''),
+                ]);
+
                 if ($isMatched) {
                     if (! empty($review->payload) && is_array($review->payload)) {
                         $persister->store($review->payload, $review->spreadsheet_id);
                     }
-                    DjaFilterIgnore::where('row_key', $review->row_key)->delete();
+                    $canonicalRowKey = DjaSyncReview::keyFor($canonicalTab, $review->task_id, $review->aircraft_registration, $review->description);
+                    DjaFilterIgnore::whereIn('row_key', array_values(array_unique([$review->row_key, $canonicalRowKey])))->delete();
                     $review->delete();
                     $acceptedCount++;
-                } elseif (! $matchesActiveSearch($review)) {
+                } elseif (! $matchesActiveSearch) {
                     continue;
                 } else {
                     $payload = is_array($review->payload) ? $review->payload : [
@@ -1354,6 +1366,102 @@ class Index extends Component
                     $deletedCount++;
                 }
             }
+
+            // 3. Process already-imported DJA rows: checked -> keep; unchecked & unsubmitted -> purge DJA + child logs + record ignore hash
+            foreach ($importedDjas as $dja) {
+                $meta = $this->extractImportedDjaMeta($dja, $kind);
+                $fallbackKey = $meta['primary'] === ''
+                    ? DjaDescriptionFilter::normalizeKey($dja->task_id ?: 'TANPA TASK CARD')
+                    : '';
+                $candidates = array_filter([
+                    $kind === 'wo' ? DjaDescriptionFilter::normalizeKey($meta['task_card']) : '',
+                    $kind === 'wo' ? DjaDescriptionFilter::normalizeKey($meta['task_card_description']) : '',
+                    DjaDescriptionFilter::normalizeKey($meta['description']),
+                    DjaDescriptionFilter::normalizeKey($dja->description),
+                    $fallbackKey,
+                ]);
+
+                $isMatched = false;
+                foreach ($candidates as $cand) {
+                    if (isset($checkedSet[$cand])) {
+                        $isMatched = true;
+                        break;
+                    }
+                }
+
+                $canonicalRowKey = DjaSyncReview::keyFor($canonicalTab, $dja->task_id, $dja->aircraft_registration, $meta['description']);
+
+                if ($isMatched) {
+                    DjaFilterIgnore::where('row_key', $canonicalRowKey)->delete();
+
+                    continue;
+                }
+
+                $matchesActiveSearch = $matchesHaystacks([
+                    $meta['task_card'] ?? '',
+                    $meta['task_card_description'] ?? '',
+                    $meta['description'] ?? '',
+                    $dja->description ?? '',
+                    $dja->task_id ?? '',
+                    $dja->aircraft_registration ?? '',
+                ]);
+
+                if (! $matchesActiveSearch) {
+                    continue;
+                }
+
+                if ($meta['is_protected']) {
+                    $protectedCount++;
+
+                    continue;
+                }
+
+                foreach (['woLogs', 'dmiLogs', 'nsrdiLogs', 'cmlLogs'] as $relation) {
+                    foreach ($dja->$relation as $child) {
+                        $child->delete();
+                    }
+                }
+
+                $reviewRowKeys = [];
+                $normalizedTaskId = strtoupper(trim((string) $dja->task_id));
+                if ($normalizedTaskId !== '') {
+                    $matchingReviews = DjaSyncReview::query()
+                        ->where('kind', $kind)
+                        ->whereRaw('UPPER(TRIM(task_id)) = ?', [$normalizedTaskId])
+                        ->get(['id', 'row_key']);
+
+                    if ($matchingReviews->isNotEmpty()) {
+                        $reviewRowKeys = $matchingReviews->pluck('row_key')->filter()->all();
+                        DjaSyncReview::whereIn('id', $matchingReviews->pluck('id'))->delete();
+                    }
+                }
+
+                $contentHash = DjaFilterIgnore::contentHashFor([
+                    'task_card' => $meta['task_card'],
+                    'task_card_description' => $meta['task_card_description'],
+                    'description' => $meta['description'],
+                    'category' => $meta['category'],
+                    'station' => $meta['station'],
+                ]);
+                $ignoreDesc = $meta['primary'] !== '' ? $meta['primary'] : $meta['description'];
+
+                foreach (array_values(array_unique(array_filter([$canonicalRowKey, ...$reviewRowKeys]))) as $ignoreKey) {
+                    DjaFilterIgnore::updateOrCreate(
+                        ['row_key' => $ignoreKey],
+                        [
+                            'kind' => $kind,
+                            'content_hash' => $contentHash,
+                            'description' => $ignoreDesc,
+                            'ignored_by' => auth()->id(),
+                            'ignored_at' => now(),
+                        ]
+                    );
+                }
+
+                $this->forgetCbmMemory($kind, $meta['task_card'], $meta['description']);
+                $dja->delete();
+                $purgedDjaCount++;
+            }
         });
 
         $matchedDaily = 0;
@@ -1366,7 +1474,10 @@ class Index extends Component
         $this->resetSelection();
         $this->resetPage();
 
-        $msg = 'Filter '.strtoupper($kind)." diterapkan: {$acceptedCount} item sah masuk DJA CBM, {$deletedCount} item non-CBM otomatis terhapus dari antrian.";
+        $msg = 'Filter '.strtoupper($kind)." diterapkan: {$acceptedCount} antrian masuk DJA CBM, {$deletedCount} antrian non-CBM terhapus, {$purgedDjaCount} data ".strtoupper($kind).' terimport yang tidak dipilih otomatis terbuang.';
+        if ($protectedCount > 0) {
+            $msg .= " ({$protectedCount} data sudah disubmit ke Daily Report tetap dilindungi).";
+        }
         if ($compareDailyReport) {
             $msg .= " Compare Daily Report: {$matchedDaily} dokumen cocok menjadi Planned.";
         }
@@ -1383,11 +1494,87 @@ class Index extends Component
             ->all();
     }
 
+    private function importedDjaQueryForKind(string $kind): \Illuminate\Database\Eloquent\Builder
+    {
+        $jobType = $kind === 'dmi' ? 'DMI' : 'R01/WO';
+        $query = DailyJobAssignment::query()->where('job_type', $jobType);
+        CbmStation::applyOperationalStationScope($query, auth()->user(), 'station');
+
+        return $query;
+    }
+
+    /**
+     * @return array{
+     *     task_card: ?string,
+     *     task_card_description: ?string,
+     *     description: ?string,
+     *     category: ?string,
+     *     station: ?string,
+     *     primary: string,
+     *     is_protected: bool
+     * }
+     */
+    private function extractImportedDjaMeta(DailyJobAssignment $dja, string $kind): array
+    {
+        if ($kind === 'wo') {
+            $primaryLog = $dja->woLogs->first();
+            $taskCard = $primaryLog?->task_card;
+            $tcDesc = $primaryLog?->task_card_description;
+            $desc = $primaryLog?->description ?: $dja->description;
+            $category = $primaryLog?->wo_category;
+            $station = $primaryLog?->plan_station ?: $dja->station;
+        } else {
+            $primaryLog = $dja->dmiLogs->first();
+            $taskCard = null;
+            $tcDesc = null;
+            $desc = $primaryLog?->description ?: $dja->description;
+            $category = $primaryLog?->dmi_category ?: $primaryLog?->category;
+            $station = $primaryLog?->plan_station ?: $dja->station;
+        }
+
+        $primary = DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $desc, $taskCard);
+        $isProtected = $dja->woLogs->contains(static fn ($l): bool => (bool) $l->is_submitted)
+            || $dja->dmiLogs->contains(static fn ($l): bool => (bool) $l->is_submitted)
+            || $dja->nsrdiLogs->contains(static fn ($l): bool => (bool) $l->is_submitted)
+            || $dja->cmlLogs->contains(static fn ($l): bool => (bool) $l->is_submitted);
+
+        return [
+            'task_card' => $taskCard,
+            'task_card_description' => $tcDesc,
+            'description' => $desc,
+            'category' => $category,
+            'station' => $station,
+            'primary' => $primary,
+            'is_protected' => $isProtected,
+        ];
+    }
+
+    private function forgetCbmMemory(string $kind, ?string $taskCard, ?string $description): void
+    {
+        $signatures = [];
+        foreach ([[$taskCard, null], [null, $description], [$description, null]] as [$tc, $desc]) {
+            [$sig] = ClassificationMemory::signature($tc, $desc);
+            if ($sig !== null) {
+                $signatures[] = $sig;
+            }
+        }
+
+        $signatures = array_values(array_unique($signatures));
+        if ($signatures !== []) {
+            ClassificationMemoryEntry::where('kind', $kind)
+                ->where('category', ClassificationMemory::CBM)
+                ->whereIn('signature', $signatures)
+                ->delete();
+        }
+    }
+
     /**
      * @return array{
      *     saved_filters: \Illuminate\Support\Collection<int, DjaDescriptionFilter>,
-     *     queue_groups: array<int, array{normalized_key: string, primary_description: string, is_task_card: bool, secondary_descriptions: array<int, string>, sample_tasks: array<int, string>, queue_count: int, is_saved: bool}>,
-     *     total_queue_rows: int
+     *     queue_groups: array<int, array{normalized_key: string, primary_description: string, is_task_card: bool, secondary_descriptions: array<int, string>, sample_tasks: array<int, string>, queue_count: int, imported_count: int, protected_count: int, total_count: int, is_saved: bool}>,
+     *     total_queue_rows: int,
+     *     total_imported_rows: int,
+     *     total_protected_rows: int
      * }
      */
     private function buildQuickFilterData(): array
@@ -1410,7 +1597,52 @@ class Index extends Component
             ->orderBy('id')
             ->get();
 
+        $importedDjas = $this->importedDjaQueryForKind($kind)
+            ->with(['woLogs', 'dmiLogs', 'nsrdiLogs', 'cmlLogs'])
+            ->orderByDesc('date')
+            ->orderBy('id')
+            ->get();
+
         $groups = [];
+        $ensureGroup = static function (string $normKey, string $primary, bool $isTaskCard) use (&$groups, $savedKeySet): void {
+            if (! isset($groups[$normKey])) {
+                $groups[$normKey] = [
+                    'normalized_key' => $normKey,
+                    'primary_description' => $primary,
+                    'is_task_card' => $isTaskCard,
+                    'secondary_descriptions' => [],
+                    'sample_tasks' => [],
+                    'queue_count' => 0,
+                    'imported_count' => 0,
+                    'protected_count' => 0,
+                    'total_count' => 0,
+                    'is_saved' => isset($savedKeySet[$normKey]),
+                ];
+            }
+        };
+
+        $appendDetails = static function (string $normKey, string $primary, array $descCandidates, ?string $taskId, ?string $acReg) use (&$groups): void {
+            foreach ($descCandidates as $rawCandidate) {
+                $descCandidate = trim((string) $rawCandidate);
+                if (
+                    $descCandidate !== ''
+                    && $descCandidate !== '-'
+                    && strtoupper($descCandidate) !== strtoupper($primary)
+                    && count($groups[$normKey]['secondary_descriptions']) < 3
+                    && ! in_array($descCandidate, $groups[$normKey]['secondary_descriptions'], true)
+                ) {
+                    $groups[$normKey]['secondary_descriptions'][] = $descCandidate;
+                }
+            }
+
+            $sampleLabel = trim(($taskId ?: '-').($acReg ? ' · '.$acReg : ''));
+            if ($sampleLabel !== '' && count($groups[$normKey]['sample_tasks']) < 3) {
+                if (! in_array($sampleLabel, $groups[$normKey]['sample_tasks'], true)) {
+                    $groups[$normKey]['sample_tasks'][] = $sampleLabel;
+                }
+            }
+        };
+
         foreach ($pendingRows as $row) {
             $taskCard = $row->payload['log']['task_card'] ?? ($row->payload['task_card'] ?? null);
             $tcDesc = $row->payload['log']['task_card_description'] ?? ($row->payload['task_card_description'] ?? null);
@@ -1424,39 +1656,34 @@ class Index extends Component
             }
 
             $isTaskCard = $kind === 'wo' && trim((string) $taskCard) !== '' && trim((string) $taskCard) !== '-';
-
-            if (! isset($groups[$normKey])) {
-                $groups[$normKey] = [
-                    'normalized_key' => $normKey,
-                    'primary_description' => $primary,
-                    'is_task_card' => $isTaskCard,
-                    'secondary_descriptions' => [],
-                    'sample_tasks' => [],
-                    'queue_count' => 0,
-                    'is_saved' => isset($savedKeySet[$normKey]),
-                ];
-            }
-
+            $ensureGroup($normKey, $primary, $isTaskCard);
             $groups[$normKey]['queue_count']++;
+            $groups[$normKey]['total_count']++;
+            $appendDetails($normKey, $primary, [$tcDesc, $row->description], $row->task_id, $row->aircraft_registration);
+        }
 
-            foreach ([trim((string) $tcDesc), trim((string) ($row->description ?? ''))] as $descCandidate) {
-                if (
-                    $descCandidate !== ''
-                    && $descCandidate !== '-'
-                    && strtoupper($descCandidate) !== strtoupper($primary)
-                    && count($groups[$normKey]['secondary_descriptions']) < 3
-                    && ! in_array($descCandidate, $groups[$normKey]['secondary_descriptions'], true)
-                ) {
-                    $groups[$normKey]['secondary_descriptions'][] = $descCandidate;
-                }
+        $totalImportedRows = 0;
+        $totalProtectedRows = 0;
+
+        foreach ($importedDjas as $dja) {
+            $meta = $this->extractImportedDjaMeta($dja, $kind);
+            $primary = $meta['primary'] !== '' ? $meta['primary'] : trim((string) ($dja->task_id ?: 'TANPA TASK CARD'));
+            $normKey = DjaDescriptionFilter::normalizeKey($primary);
+            if ($normKey === '') {
+                continue;
             }
 
-            $sampleLabel = trim(($row->task_id ?: '-').($row->aircraft_registration ? ' · '.$row->aircraft_registration : ''));
-            if ($sampleLabel !== '' && count($groups[$normKey]['sample_tasks']) < 3) {
-                if (! in_array($sampleLabel, $groups[$normKey]['sample_tasks'], true)) {
-                    $groups[$normKey]['sample_tasks'][] = $sampleLabel;
-                }
+            $isTaskCard = $kind === 'wo' && trim((string) $meta['task_card']) !== '' && trim((string) $meta['task_card']) !== '-';
+            $ensureGroup($normKey, $primary, $isTaskCard);
+            if ($meta['is_protected']) {
+                $groups[$normKey]['protected_count']++;
+                $totalProtectedRows++;
+            } else {
+                $groups[$normKey]['imported_count']++;
+                $totalImportedRows++;
             }
+            $groups[$normKey]['total_count']++;
+            $appendDetails($normKey, $primary, [$meta['task_card_description'], $meta['description'], $dja->description], $dja->task_id, $dja->aircraft_registration);
         }
 
         $queueGroups = array_values($groups);
@@ -1487,6 +1714,8 @@ class Index extends Component
             'saved_filters' => $savedFilters,
             'queue_groups' => $queueGroups,
             'total_queue_rows' => $pendingRows->count(),
+            'total_imported_rows' => $totalImportedRows,
+            'total_protected_rows' => $totalProtectedRows,
         ];
     }
 
@@ -1594,6 +1823,10 @@ class Index extends Component
             'savedFilterCounts' => [
                 'wo' => DjaDescriptionFilter::where('kind', 'wo')->where('is_active', true)->count(),
                 'dmi' => DjaDescriptionFilter::where('kind', 'dmi')->where('is_active', true)->count(),
+            ],
+            'importedDjaCounts' => [
+                'wo' => $this->importedDjaQueryForKind('wo')->count(),
+                'dmi' => $this->importedDjaQueryForKind('dmi')->count(),
             ],
             'canReview' => $this->canReview(),
         ])->layout('components.layouts.app', ['title' => 'Daily Job Assignment']);

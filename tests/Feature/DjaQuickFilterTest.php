@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\DailyJobAssigment\Index;
+use App\Models\ClassificationMemoryEntry;
 use App\Models\DailyJobAssignment;
 use App\Models\DjaDescriptionFilter;
 use App\Models\DjaFilterIgnore;
@@ -12,6 +13,7 @@ use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\User;
 use App\Models\WoLog;
+use App\Services\Dja\ClassificationMemory;
 use App\Services\Dja\DjaWorkbookImporter;
 use App\Services\GoogleSheetsReader;
 use App\Services\GoogleSheetsSyncService;
@@ -327,5 +329,250 @@ class DjaQuickFilterTest extends TestCase
 
         $this->assertTrue(DailyJobAssignment::where('task_id', 'WO-BLANK-DESC')->exists());
         $this->assertFalse(DjaDescriptionFilter::where('normalized_key', 'TANPA TASK CARD')->exists());
+    }
+
+    public function test_quick_filter_lists_already_imported_wo_and_dmi_purges_unchecked_and_keeps_purged_ignored_on_reimport(): void
+    {
+        $admin = $this->admin();
+
+        // Register old filters & CBM memory so all rows enter DJA/WO/DMI directly on import
+        $keepCardKey = DjaDescriptionFilter::normalizeKey('TC-25-KEEP-01');
+        $dropCardKey = DjaDescriptionFilter::normalizeKey('TC-72-DROP-02');
+        $keepDmiKey = DjaDescriptionFilter::normalizeKey('CABIN SEAT POCKET TORN');
+        $dropDmiKey = DjaDescriptionFilter::normalizeKey('ENGINE COWL LATCH CHECK');
+
+        DjaDescriptionFilter::register('wo', 'TC-25-KEEP-01', $admin->id);
+        DjaDescriptionFilter::register('wo', 'TC-72-DROP-02', $admin->id);
+        DjaDescriptionFilter::register('dmi', 'CABIN SEAT POCKET TORN', $admin->id);
+        DjaDescriptionFilter::register('dmi', 'ENGINE COWL LATCH CHECK', $admin->id);
+
+        app(ClassificationMemory::class)->remember('wo', 'TC-72-DROP-02', 'ENGINE CHECK UNNEEDED', ClassificationMemory::CBM, $admin->id);
+        app(ClassificationMemory::class)->remember('dmi', null, 'ENGINE COWL LATCH CHECK', ClassificationMemory::CBM, $admin->id);
+
+        $book = new Spreadsheet;
+        $woSheet = $book->getActiveSheet()->setTitle('DJA WO');
+        $woSheet->fromArray([
+            ['REFRESH DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'TASK CARD', 'TASK CARD DESCRIPTION', 'WO DESCRIPTION', 'PLAN STA', 'PLAN DATE', 'STATUS'],
+            ['2026-10-14', 'CABIN', 'PK-GQA', 'WO-IMP-KEEP', 'CBM', 'TC-25-KEEP-01', 'REPAIR SEAT BACK', 'REPAIR SEAT BACK', 'CGK', '2026-10-14', 'OPEN'],
+            ['2026-10-14', 'LINE', 'PK-GQA', 'WO-IMP-DROP', 'HT', 'TC-72-DROP-02', 'ENGINE CHECK UNNEEDED', 'ENGINE CHECK UNNEEDED', 'CGK', '2026-10-14', 'OPEN'],
+        ], null, 'A1');
+
+        $dmiSheet = $book->createSheet()->setTitle('DJA DMI');
+        $dmiSheet->fromArray([
+            ['INPUT DATE', 'WG', 'AC REG', 'DMI NO', 'DMI CAT', 'DMI DESCRIPTION', 'ATA', 'PLAN STA', 'PLAN DATE', 'STATUS'],
+            ['2026-10-14', 'CABIN', 'PK-GQB', 'DMI-IMP-KEEP', 'B', 'CABIN SEAT POCKET TORN', '25-20', 'CGK', '2026-10-14', 'OPEN'],
+            ['2026-10-14', 'LINE', 'PK-GQB', 'DMI-IMP-DROP', 'C', 'ENGINE COWL LATCH CHECK', '71-10', 'CGK', '2026-10-14', 'OPEN'],
+        ], null, 'A1');
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'dja_purge_').'.xlsx';
+        (new Xlsx($book))->save($tmpFile);
+
+        try {
+            app(DjaWorkbookImporter::class)->import($tmpFile, 'DJA_PURGE.xlsx', 'xlsx');
+
+            $this->assertSame(2, DailyJobAssignment::where('job_type', 'R01/WO')->count());
+            $this->assertSame(2, DailyJobAssignment::where('job_type', 'DMI')->count());
+            $this->assertSame(2, WoLog::count());
+            $this->assertSame(2, DmiLog::count());
+
+            // Pre-existing accepted review entry for WO-IMP-DROP should also be cleared when purged
+            DjaSyncReview::create([
+                'row_key' => DjaSyncReview::keyFor('DJA WO', 'WO-IMP-DROP', 'PK-GQA', 'ENGINE CHECK UNNEEDED'),
+                'tab' => 'DJA WO',
+                'kind' => 'wo',
+                'task_id' => 'WO-IMP-DROP',
+                'aircraft_registration' => 'PK-GQA',
+                'description' => 'ENGINE CHECK UNNEEDED',
+                'bucket' => 'review',
+                'decision' => 'accepted',
+                'rule' => 'manual.accepted',
+                'reason' => 'Accepted earlier',
+                'payload' => ['kind' => 'wo', 'task_id' => 'WO-IMP-DROP'],
+                'last_seen_at' => now(),
+            ]);
+
+            // Open Quick Filter WO: verify both imported Task Cards appear, keep only TC-25-KEEP-01
+            $woModal = Livewire::actingAs($admin)
+                ->test(Index::class)
+                ->call('openQuickFilterModal', 'wo');
+
+            $woHtml = $woModal->html();
+            $this->assertStringContainsString('TC-25-KEEP-01', $woHtml);
+            $this->assertStringContainsString('TC-72-DROP-02', $woHtml);
+            $this->assertStringContainsString('di DJA', $woHtml);
+
+            $woModal->set('quickFilterCheckedKeys', [$keepCardKey])
+                ->call('applyQuickFilter');
+
+            $this->assertTrue(DailyJobAssignment::where('task_id', 'WO-IMP-KEEP')->exists());
+            $this->assertFalse(DailyJobAssignment::where('task_id', 'WO-IMP-DROP')->exists());
+            $this->assertSame(['WO-IMP-KEEP'], WoLog::pluck('wo_number')->all());
+            $this->assertDatabaseMissing('dja_description_filters', ['kind' => 'wo', 'normalized_key' => $dropCardKey]);
+            $this->assertSame(0, DjaSyncReview::where('task_id', 'WO-IMP-DROP')->count());
+            $this->assertSame(0, ClassificationMemoryEntry::where('kind', 'wo')->where('category', ClassificationMemory::CBM)->where('signature', 'TC-72-DROP-02')->count());
+            $this->assertGreaterThanOrEqual(1, DjaFilterIgnore::where('kind', 'wo')->count());
+
+            // Open Quick Filter DMI: verify both imported DMIs appear, keep only CABIN SEAT POCKET TORN
+            $dmiModal = Livewire::actingAs($admin)
+                ->test(Index::class)
+                ->call('openQuickFilterModal', 'dmi');
+
+            $dmiHtml = $dmiModal->html();
+            $this->assertStringContainsString('CABIN SEAT POCKET TORN', $dmiHtml);
+            $this->assertStringContainsString('ENGINE COWL LATCH CHECK', $dmiHtml);
+
+            $dmiModal->set('quickFilterCheckedKeys', [$keepDmiKey])
+                ->call('applyQuickFilter');
+
+            $this->assertTrue(DailyJobAssignment::where('task_id', 'DMI-IMP-KEEP')->exists());
+            $this->assertFalse(DailyJobAssignment::where('task_id', 'DMI-IMP-DROP')->exists());
+            $this->assertSame(['DMI-IMP-KEEP'], DmiLog::pluck('dmi_number')->all());
+            $this->assertDatabaseMissing('dja_description_filters', ['kind' => 'dmi', 'normalized_key' => $dropDmiKey]);
+            $this->assertSame(0, ClassificationMemoryEntry::where('kind', 'dmi')->where('category', ClassificationMemory::CBM)->count());
+            $this->assertGreaterThanOrEqual(1, DjaFilterIgnore::where('kind', 'dmi')->count());
+
+            // Re-import the exact same workbook (including 'DJA WO' tab name): purged items stay ignored and out of DJA & queue
+            app(DjaWorkbookImporter::class)->import($tmpFile, 'DJA_PURGE.xlsx', 'xlsx');
+
+            $this->assertFalse(DailyJobAssignment::where('task_id', 'WO-IMP-DROP')->exists());
+            $this->assertFalse(DailyJobAssignment::where('task_id', 'DMI-IMP-DROP')->exists());
+            $this->assertSame(0, DjaSyncReview::whereNull('decision')->count());
+        } finally {
+            @unlink($tmpFile);
+        }
+    }
+
+    public function test_quick_filter_protects_submitted_daily_report_wo_and_dmi_from_purge(): void
+    {
+        $admin = $this->admin();
+
+        $djaWo = DailyJobAssignment::create([
+            'task_id' => 'WO-SUB-01',
+            'job_type' => 'R01/WO',
+            'aircraft_registration' => 'PK-SUB',
+            'station' => 'CGK',
+            'date' => '2026-10-14',
+            'description' => 'SEAT BELT REPLACEMENT',
+        ]);
+        $submittedWo = WoLog::create([
+            'dja_id' => $djaWo->id,
+            'wo_number' => 'WO-SUB-01',
+            'aircraft_registration' => 'PK-SUB',
+            'task_card' => 'TC-25-SUB-01',
+            'description' => 'SEAT BELT REPLACEMENT',
+            'plan_station' => 'CGK',
+            'act_station' => 'CGK',
+            'status' => 'Open',
+            'hold_reason_category' => 'LT',
+            'hold_remarks' => 'Waiting material',
+            'man_hour' => 2.5,
+            'date' => '2026-10-14',
+            'is_submitted' => true,
+        ]);
+
+        $djaDmi = DailyJobAssignment::create([
+            'task_id' => 'DMI-SUB-01',
+            'job_type' => 'DMI',
+            'aircraft_registration' => 'PK-SUB',
+            'station' => 'CGK',
+            'date' => '2026-10-14',
+            'description' => 'OVERHEAD BIN LATCH',
+        ]);
+        $submittedDmi = DmiLog::create([
+            'dja_id' => $djaDmi->id,
+            'dmi_number' => 'DMI-SUB-01',
+            'aircraft_registration' => 'PK-SUB',
+            'description' => 'OVERHEAD BIN LATCH',
+            'plan_station' => 'CGK',
+            'act_station' => 'CGK',
+            'status' => 'Closed',
+            'man_hour' => 1.5,
+            'date' => '2026-10-14',
+            'is_submitted' => true,
+        ]);
+
+        // Uncheck all in Quick Filter WO & DMI
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('openQuickFilterModal', 'wo')
+            ->set('quickFilterCheckedKeys', [])
+            ->call('applyQuickFilter');
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('openQuickFilterModal', 'dmi')
+            ->set('quickFilterCheckedKeys', [])
+            ->call('applyQuickFilter');
+
+        // Both submitted logs and their parent DJA records must remain completely intact (not deleted, not unlinked)
+        $submittedWo->refresh();
+        $submittedDmi->refresh();
+        $this->assertTrue(DailyJobAssignment::where('id', $djaWo->id)->exists());
+        $this->assertTrue(DailyJobAssignment::where('id', $djaDmi->id)->exists());
+        $this->assertSame($djaWo->id, $submittedWo->dja_id);
+        $this->assertSame('Open', $submittedWo->status);
+        $this->assertSame('LT', $submittedWo->hold_reason_category);
+        $this->assertEquals(2.5, (float) $submittedWo->man_hour);
+        $this->assertSame($djaDmi->id, $submittedDmi->dja_id);
+        $this->assertSame('Closed', $submittedDmi->status);
+        $this->assertEquals(1.5, (float) $submittedDmi->man_hour);
+    }
+
+    public function test_apply_quick_filter_with_active_search_does_not_purge_hidden_imported_dja_items(): void
+    {
+        $admin = $this->admin();
+
+        $djaHit = DailyJobAssignment::create([
+            'task_id' => 'WO-IMP-HIT',
+            'job_type' => 'R01/WO',
+            'aircraft_registration' => 'PK-GQA',
+            'station' => 'CGK',
+            'date' => '2026-10-14',
+            'description' => 'GALLEY LATCH REPAIR',
+        ]);
+        WoLog::create([
+            'dja_id' => $djaHit->id,
+            'wo_number' => 'WO-IMP-HIT',
+            'aircraft_registration' => 'PK-GQA',
+            'task_card' => 'TC-11-GALLEY-IMP',
+            'description' => 'GALLEY LATCH REPAIR',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+            'date' => '2026-10-14',
+            'is_submitted' => false,
+        ]);
+
+        $djaHidden = DailyJobAssignment::create([
+            'task_id' => 'WO-IMP-HID',
+            'job_type' => 'R01/WO',
+            'aircraft_registration' => 'PK-GQB',
+            'station' => 'CGK',
+            'date' => '2026-10-14',
+            'description' => 'CABIN CARPET REPLACE',
+        ]);
+        WoLog::create([
+            'dja_id' => $djaHidden->id,
+            'wo_number' => 'WO-IMP-HID',
+            'aircraft_registration' => 'PK-GQB',
+            'task_card' => 'TC-22-CARPET-IMP',
+            'description' => 'CABIN CARPET REPLACE',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+            'date' => '2026-10-14',
+            'is_submitted' => false,
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->call('openQuickFilterModal', 'wo')
+            ->set('quickFilterSearch', 'GALLEY')
+            ->set('quickFilterCheckedKeys', [])
+            ->call('applyQuickFilter');
+
+        $this->assertFalse(DailyJobAssignment::where('task_id', 'WO-IMP-HIT')->exists());
+        $this->assertFalse(WoLog::where('wo_number', 'WO-IMP-HIT')->exists());
+
+        $this->assertTrue(DailyJobAssignment::where('task_id', 'WO-IMP-HID')->exists());
+        $this->assertTrue(WoLog::where('wo_number', 'WO-IMP-HID')->exists());
     }
 }

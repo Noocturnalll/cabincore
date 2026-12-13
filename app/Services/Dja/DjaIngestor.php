@@ -103,8 +103,14 @@ class DjaIngestor
         }
 
         $key = DjaSyncReview::keyFor($tab, $mapped['task_id'], $mapped['ac_reg'], $mapped['description']);
+        $kind = strtolower(trim((string) ($mapped['kind'] ?? '')));
+        $canonicalKey = null;
+        if (in_array($kind, ['wo', 'dmi'], true)) {
+            $canonicalTab = $kind === 'dmi' ? 'DJA DMI' : 'DJA';
+            $canonicalKey = DjaSyncReview::keyFor($canonicalTab, $mapped['task_id'], $mapped['ac_reg'], $mapped['description']);
+        }
         $decision = $this->decisions[$key] ?? null;
-        $matchesFilter = $this->matchesQuickFilter((string) ($mapped['kind'] ?? ''), $mapped);
+        $matchesFilter = $this->matchesQuickFilter($kind, $mapped);
 
         if ($forceAccept) {
             $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'matched.daily_report', 'reason' => 'Cocok dengan dokumen Daily Report.'];
@@ -120,13 +126,16 @@ class DjaIngestor
             $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'filter.whitelist', 'reason' => 'Cocok dengan Quick Filter CBM.'];
             $this->stats['filtered']++;
         } else {
-            if (in_array($mapped['kind'], ['wo', 'dmi'], true)
-                && isset($this->ignoredHashes[$key])
-                && $this->ignoredHashes[$key] === DjaFilterIgnore::contentHashFor($mapped)
-            ) {
-                $this->stats['ignored']++;
+            if (in_array($kind, ['wo', 'dmi'], true)) {
+                $contentHash = DjaFilterIgnore::contentHashFor($mapped);
+                $isIgnored = (isset($this->ignoredHashes[$key]) && $this->ignoredHashes[$key] === $contentHash)
+                    || ($canonicalKey !== null && isset($this->ignoredHashes[$canonicalKey]) && $this->ignoredHashes[$canonicalKey] === $contentHash);
 
-                return null;
+                if ($isIgnored) {
+                    $this->stats['ignored']++;
+
+                    return null;
+                }
             }
 
             $verdict = $this->remembered($mapped) ?? $this->classifier->classify($mapped['kind'], $mapped['ata'], $mapped['category'], $mapped['classify_text'] ?? $mapped['description'], $mapped['log']['work_group'] ?? null);
@@ -139,9 +148,17 @@ class DjaIngestor
             // Drop any pending/ignored queue entries once accepted into DJA
             if ($decision === null || $forceAccept || $matchesFilter) {
                 DjaSyncReview::where('row_key', $key)->whereNull('decision')->delete();
-                if (isset($this->ignoredHashes[$key]) && Schema::hasTable('dja_filter_ignores')) {
-                    DjaFilterIgnore::where('row_key', $key)->delete();
+                $keysToDelete = [];
+                if (isset($this->ignoredHashes[$key])) {
+                    $keysToDelete[] = $key;
                     unset($this->ignoredHashes[$key]);
+                }
+                if ($canonicalKey !== null && $canonicalKey !== $key && isset($this->ignoredHashes[$canonicalKey])) {
+                    $keysToDelete[] = $canonicalKey;
+                    unset($this->ignoredHashes[$canonicalKey]);
+                }
+                if ($keysToDelete !== [] && Schema::hasTable('dja_filter_ignores')) {
+                    DjaFilterIgnore::whereIn('row_key', $keysToDelete)->delete();
                 }
             }
 

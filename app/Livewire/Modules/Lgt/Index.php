@@ -11,6 +11,7 @@ use App\Models\RosterEntry;
 use App\Models\Rotation;
 use App\Services\Audit\AocResolver;
 use App\Services\Auth\RbacTierService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Ims\ImsNotifier;
 use App\Services\Kpi\KpiExcelImporter;
 use App\Services\Rotation\RotationLgtSyncService;
@@ -216,6 +217,7 @@ class Index extends Component
         }
 
         $res = $syncService->syncFromRotation($rotation, $u->id, $this->allowedStations());
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->date = $res['work_date'];
 
         $this->dispatch('notify', ['icon' => 'success', 'message' => $syncService->formatSyncSummary($res)]);
@@ -292,6 +294,7 @@ class Index extends Component
             }
 
             $stats = $importer->importLgt($source['path'], false, null, $this->allowedStations());
+            app(DashboardSummarySyncService::class)->invalidateAll();
             $this->importResult = $stats;
             $this->importFile = null;
             $this->chunkToken = '';

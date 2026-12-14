@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Rotation;
 use App\Notifications\SystemNotification;
 use App\Services\Auth\RbacTierService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\ExcelHtmlRenderer;
 use App\Services\Rotation\RotationLgtSyncService;
 use App\Services\RotationPdfConverter;
@@ -99,6 +100,7 @@ class ImportController extends Controller
                 ? 'File Rotasi berhasil diunggah, dirender identik Excel, dan dikonversi ke PDF.'
                 : 'File Rotasi berhasil diunggah dan dirender identik Excel.';
             $msg .= $lgtSummary;
+            app(DashboardSummarySyncService::class)->invalidateAll();
             auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => $msg]));
 
             return back()->with('message', $msg);

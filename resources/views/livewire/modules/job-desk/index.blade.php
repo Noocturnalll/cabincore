@@ -4,7 +4,7 @@
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-blue">Station Jobdesk</div>
             <div class="mod-title" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
-                <span>Modul Job</span>
+                <span>Job</span>
                 @if($stationFilter !== '')
                     <span class="badge badge-info" style="font-size:.78rem;padding:.25rem .7rem;">STA {{ $stationFilter }}</span>
                 @else

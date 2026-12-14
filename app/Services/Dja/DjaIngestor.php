@@ -105,8 +105,12 @@ class DjaIngestor
         $key = DjaSyncReview::keyFor($tab, $mapped['task_id'], $mapped['ac_reg'], $mapped['description']);
         $kind = strtolower(trim((string) ($mapped['kind'] ?? '')));
         $canonicalKey = null;
-        if (in_array($kind, ['wo', 'dmi'], true)) {
-            $canonicalTab = $kind === 'dmi' ? 'DJA DMI' : 'DJA';
+        if (in_array($kind, ['wo', 'dmi', 'nsrdi'], true)) {
+            $canonicalTab = match ($kind) {
+                'dmi' => 'DJA DMI',
+                'nsrdi' => 'DJA NSRD',
+                default => 'DJA',
+            };
             $canonicalKey = DjaSyncReview::keyFor($canonicalTab, $mapped['task_id'], $mapped['ac_reg'], $mapped['description']);
         }
         $decision = $this->decisions[$key] ?? null;
@@ -126,7 +130,7 @@ class DjaIngestor
             $verdict = ['action' => DjaClassifier::ACCEPT, 'rule' => 'filter.whitelist', 'reason' => 'Cocok dengan Quick Filter CBM.'];
             $this->stats['filtered']++;
         } else {
-            if (in_array($kind, ['wo', 'dmi'], true)) {
+            if (in_array($kind, ['wo', 'dmi', 'nsrdi'], true)) {
                 $contentHash = DjaFilterIgnore::contentHashFor($mapped);
                 $isIgnored = (isset($this->ignoredHashes[$key]) && $this->ignoredHashes[$key] === $contentHash)
                     || ($canonicalKey !== null && isset($this->ignoredHashes[$canonicalKey]) && $this->ignoredHashes[$canonicalKey] === $contentHash);

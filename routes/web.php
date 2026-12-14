@@ -57,6 +57,7 @@ use App\Livewire\Modules\Documents\Index as DocumentsIndex;
 use App\Livewire\Modules\Hr\Employees;
 use App\Livewire\Modules\Hr\Training;
 use App\Livewire\Modules\Inspection\AcSurveillance;
+use App\Livewire\Modules\Inspection\AircraftCondition;
 use App\Livewire\Modules\Inspection\IctFindings;
 use App\Livewire\Modules\Inspection\PnInvestigate;
 use App\Livewire\Modules\Inspection\PnMaster;
@@ -188,6 +189,7 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
 
     // Inspection
     Route::get('/modules/inspection/ac-surveillance', AcSurveillance::class)->middleware('permission:menu.production|menu.ict|kpi.view')->name('modules.inspection.ac-surveillance');
+    Route::get('/modules/inspection/aircraft-condition', AircraftCondition::class)->middleware('permission:menu.production|menu.ict|kpi.view')->name('modules.inspection.aircraft-condition');
     Route::get('/modules/inspection/acsc/pdf/{id}', AcscPdfReportController::class)->middleware(['permission:menu.production|menu.ict|kpi.view', 'throttle:exports'])->name('modules.inspection.acsc.pdf');
     Route::get('/modules/inspection/acsc/photo/{photoId}', AcscDefectPhotoController::class)->whereUuid('photoId')->middleware(['permission:menu.production|menu.ict|kpi.view', 'throttle:60,1'])->name('modules.inspection.acsc.photo');
     Route::get('/modules/inspection/self-audit', SelfAudit::class)->middleware('permission:menu.production|menu.cleaning|menu.painting|kpi.view')->name('modules.inspection.self-audit');

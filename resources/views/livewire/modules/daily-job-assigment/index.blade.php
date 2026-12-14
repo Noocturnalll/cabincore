@@ -398,18 +398,46 @@
         </div>
     @elseif($activeTab === 'review')
         <div class="mod-hint" style="background:var(--cbm-nav-hover);color:var(--cbm-text-muted);border-color:var(--cbm-card-border);">
-            Baris dari sheet planner yang <strong>tidak diterima otomatis</strong> ditampung di sini, tidak dibuang diam-diam.
-            <strong>Terima</strong> memasukkannya ke DJA dan modul WO / DMI / NSRDI; <strong>Tolak</strong> menyembunyikannya.
-            Keputusan Anda diingat pada sync berikutnya.
+            Baris dari sheet planner yang belum masuk DJA (termasuk <strong>WO &amp; DMI</strong> yang belum disaring dan <strong>NSRDI</strong> tanpa/non-CBM category) ditampung sementara di sini.
+            Untuk menyaring WO &amp; DMI sekaligus membuang sisanya secara otomatis, gunakan <strong>Quick Filter WO &amp; DMI</strong>. Atau gunakan <strong>Bersihkan Tab Ini</strong> untuk membuang seluruh item pada tab ini.
         </div>
 
         <div class="mod-card mod-card-accent-blue">
-            <div class="cbm-tabs">
-                @foreach(['review' => 'Perlu review', 'reject' => 'Ditolak aturan', 'decided' => 'Sudah diputuskan'] as $value => $label)
-                    <button type="button" wire:click="$set('reviewFilter', '{{ $value }}')" class="cbm-tab {{ $reviewFilter === $value ? 'active' : '' }}">
-                        {{ $label }} <span class="cbm-tab-count">{{ number_format($reviewCounts[$value]) }}</span>
-                    </button>
-                @endforeach
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:.75rem;">
+                <div class="cbm-tabs" style="margin-bottom:0;">
+                    @foreach(['review' => 'Perlu review', 'reject' => 'Ditolak aturan', 'decided' => 'Sudah diputuskan'] as $value => $label)
+                        <button type="button" wire:click="$set('reviewFilter', '{{ $value }}')" class="cbm-tab {{ $reviewFilter === $value ? 'active' : '' }}">
+                            {{ $label }} <span class="cbm-tab-count">{{ number_format($reviewCounts[$value]) }}</span>
+                        </button>
+                    @endforeach
+                </div>
+
+                @if($canReview)
+                    <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+                        @if(($newSortirCounts['wo'] ?? 0) > 0)
+                            <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-outline" style="padding:.35rem .75rem;font-size:.78rem;border-color:rgba(53,91,245,.45);color:var(--cbm-blue,#355BF5);">
+                                Quick Filter WO ({{ $newSortirCounts['wo'] }})
+                            </button>
+                        @endif
+                        @if(($newSortirCounts['dmi'] ?? 0) > 0)
+                            <button type="button" wire:click="openQuickFilterModal('dmi')" class="mod-btn-outline" style="padding:.35rem .75rem;font-size:.78rem;border-color:rgba(245,158,11,.45);color:#f59e0b;">
+                                Quick Filter DMI ({{ $newSortirCounts['dmi'] }})
+                            </button>
+                        @endif
+                        @if($reviews && $reviews->total() > 0)
+                            <button
+                                type="button"
+                                wire:click="clearCurrentReviewBucket"
+                                wire:confirm="Yakin ingin membuang/membersihkan semua item pada tab Review Sync ini? Item pending tidak akan muncul lagi kecuali datanya berubah."
+                                wire:loading.attr="disabled"
+                                class="mod-btn-outline"
+                                style="padding:.35rem .75rem;font-size:.78rem;color:#ef4444;border-color:rgba(239,68,68,.4);"
+                            >
+                                {{ $search !== '' ? 'Bersihkan Hasil Ini' : 'Bersihkan Tab Ini' }} ({{ number_format($reviews->total()) }})
+                            </button>
+                        @endif
+                    </div>
+                @endif
             </div>
 
             @if(count($selectedReviews) > 0 && $canReview)

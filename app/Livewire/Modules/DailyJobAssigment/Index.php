@@ -18,6 +18,7 @@ use App\Models\SyncSetting;
 use App\Models\WoLog;
 use App\Notifications\SystemNotification;
 use App\Services\Auth\RbacTierService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Dja\ClassificationMemory;
 use App\Services\Dja\DjaDailyReportMatcher;
 use App\Services\Dja\DjaIngestor;
@@ -281,6 +282,7 @@ class Index extends Component
             }
 
             $this->notifyUser('success', $message.'.');
+            app(DashboardSummarySyncService::class)->invalidateAll();
             $this->reset(['file', 'djaChunkToken', 'djaChunkFilename', 'djaChunkItems']);
             $this->activeTab = 'data';
             $this->resetPage();
@@ -382,6 +384,7 @@ class Index extends Component
         }
 
         $this->notifyUser('success', $message.'.');
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->reset(['file', 'djaChunkToken', 'djaChunkFilename', 'djaChunkItems']);
         $this->resetPage();
         if ($failedFiles === 0) {
@@ -492,6 +495,7 @@ class Index extends Component
             ? "Matching selesai: {$stats['matched_total']} dokumen Daily Report berhasil ditarik menjadi Planned, WO {$stats['matched_wo']}, DMI {$stats['matched_dmi']}, NSRDI {$stats['matched_nsrdi']}, CML {$stats['matched_cml']}, dan {$stats['remaining_unplanned']} dokumen tetap Unplanned."
             : "Tidak ada dokumen baru yang cocok dengan DJA. Sisa dokumen berstatus Unplanned: {$stats['remaining_unplanned']}.";
 
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->notifyUser('success', $message);
         $this->resetPage();
     }
@@ -600,7 +604,8 @@ class Index extends Component
         $this->notifyUser($result['success'] ? 'success' : 'error', $result['message']);
 
         if ($result['success']) {
-            $this->activeTab = ($result['stats']['review'] ?? 0) > 0 ? 'review' : 'data';
+            app(DashboardSummarySyncService::class)->invalidateAll();
+            $this->activeTab = 'data';
             $this->resetPage();
         }
     }
@@ -630,6 +635,7 @@ class Index extends Component
             auth()->id()
         );
 
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->dispatch('notify', ['icon' => 'success', 'message' => ($review->task_id ?: 'Baris').' diterima dan masuk ke '.strtoupper($review->kind).'.']);
     }
 
@@ -687,6 +693,7 @@ class Index extends Component
             }
         });
 
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->resetSelection();
         $this->dispatch('notify', [
             'icon' => 'success',
@@ -726,6 +733,79 @@ class Index extends Component
         $this->dispatch('notify', [
             'icon' => 'success',
             'message' => "{$count} baris berhasil ditolak.",
+        ]);
+    }
+
+    public function clearCurrentReviewBucket(): void
+    {
+        $this->authorizeReview();
+
+        $rows = $this->reviewQuery()->get();
+        if ($rows->isEmpty()) {
+            $this->dispatch('notify', [
+                'icon' => 'info',
+                'message' => 'Tidak ada item di tab Review Sync ini untuk dibersihkan.',
+            ]);
+
+            return;
+        }
+
+        $cleared = 0;
+
+        DB::transaction(function () use ($rows, &$cleared): void {
+            foreach ($rows as $review) {
+                if ($review->decision === null) {
+                    $kind = strtolower(trim((string) $review->kind));
+                    $canonicalTab = match ($kind) {
+                        'dmi' => 'DJA DMI',
+                        'nsrdi' => 'DJA NSRD',
+                        default => 'DJA',
+                    };
+                    $canonicalKey = DjaSyncReview::keyFor(
+                        $canonicalTab,
+                        $review->task_id,
+                        $review->aircraft_registration,
+                        $review->description
+                    );
+
+                    $payload = is_array($review->payload) ? $review->payload : [
+                        'task_card' => null,
+                        'task_card_description' => null,
+                        'description' => $review->description,
+                        'category' => $review->category,
+                        'station' => null,
+                    ];
+
+                    $contentHash = DjaFilterIgnore::contentHashFor($payload);
+                    $taskCard = $payload['log']['task_card'] ?? ($payload['task_card'] ?? null);
+                    $tcDesc = $payload['log']['task_card_description'] ?? ($payload['task_card_description'] ?? null);
+                    $ignoreDesc = DjaDescriptionFilter::primaryDescription($kind, $tcDesc, $review->description, $taskCard) ?: $review->description;
+
+                    foreach (array_values(array_unique(array_filter([$review->row_key, $canonicalKey]))) as $ignoreKey) {
+                        DjaFilterIgnore::updateOrCreate(
+                            ['row_key' => $ignoreKey],
+                            [
+                                'kind' => $kind,
+                                'content_hash' => $contentHash,
+                                'description' => $ignoreDesc,
+                                'ignored_by' => auth()->id(),
+                                'ignored_at' => now(),
+                            ]
+                        );
+                    }
+                }
+
+                $review->delete();
+                $cleared++;
+            }
+        });
+
+        $this->resetSelection();
+        $this->resetPage();
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "{$cleared} item pada tab Review Sync ini berhasil dibersihkan.",
         ]);
     }
 
@@ -803,6 +883,7 @@ class Index extends Component
             }
         });
 
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->resetSelection();
         $this->dispatch('notify', [
             'icon' => 'success',
@@ -921,6 +1002,7 @@ class Index extends Component
             }
         });
 
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->resetSelection();
         $this->dispatch('notify', [
             'icon' => 'success',
@@ -1122,6 +1204,7 @@ class Index extends Component
         CbmStation::applyOperationalStationScope($dmiCollect, $user, ['act_station', 'plan_station'], true);
         $collectedLogs += $dmiCollect->update(['is_submitted' => true]);
 
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $msg = "Collect & Push R01 selesai: {$pushedDjaNsrdi} DJA NSRDI tersinkron, {$pushedUnplannedNsrdi} Unplanned NSRDI dikirim ke R01, {$collectedLogs} data dikoleksi ke Laporan Harian.";
         $this->notifyUser('success', $msg);
     }
@@ -1470,6 +1553,7 @@ class Index extends Component
             $matchedDaily = (int) ($matchStats['matched_total'] ?? 0);
         }
 
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->closeQuickFilterModal();
         $this->resetSelection();
         $this->resetPage();
@@ -1477,6 +1561,11 @@ class Index extends Component
         $msg = 'Filter '.strtoupper($kind)." diterapkan: {$acceptedCount} antrian masuk DJA CBM, {$deletedCount} antrian non-CBM terhapus, {$purgedDjaCount} data ".strtoupper($kind).' terimport yang tidak dipilih otomatis terbuang.';
         if ($protectedCount > 0) {
             $msg .= " ({$protectedCount} data sudah disubmit ke Daily Report tetap dilindungi).";
+        }
+        $otherKind = $kind === 'wo' ? 'dmi' : 'wo';
+        $otherPending = DjaSyncReview::where('kind', $otherKind)->whereNull('decision')->count();
+        if ($otherPending > 0) {
+            $msg .= ' Sisa antrian '.strtoupper($otherKind).": {$otherPending} item — buka Quick Filter ".strtoupper($otherKind).' untuk menyaringnya.';
         }
         if ($compareDailyReport) {
             $msg .= " Compare Daily Report: {$matchedDaily} dokumen cocok menjadi Planned.";

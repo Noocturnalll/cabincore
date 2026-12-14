@@ -32,6 +32,10 @@ class TaskCards extends Component
 
     public string $ataFilter = '';
 
+    public string $scopeFilter = '';
+
+    public string $skillFilter = '';
+
     public string $docFilter = 'all'; // 'all' | 'with_file' | 'without_file'
 
     public bool $isModalOpen = false;
@@ -45,6 +49,8 @@ class TaskCards extends Component
 
     public string $taskCardDescription = '';
 
+    public string $scope = '';
+
     public string $woDescription = '';
 
     public string $woCategory = '';
@@ -54,6 +60,8 @@ class TaskCards extends Component
     public string $operator = '';
 
     public string $manHour = '';
+
+    public string $skill = '';
 
     public string $rii = '';
 
@@ -111,6 +119,16 @@ class TaskCards extends Component
         $this->resetPage();
     }
 
+    public function updatingScopeFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingSkillFilter(): void
+    {
+        $this->resetPage();
+    }
+
     public function updatingDocFilter(): void
     {
         $this->resetPage();
@@ -123,6 +141,8 @@ class TaskCards extends Component
         $this->operatorFilter = '';
         $this->woCategoryFilter = '';
         $this->ataFilter = '';
+        $this->scopeFilter = '';
+        $this->skillFilter = '';
         $this->docFilter = 'all';
         $this->resetPage();
     }
@@ -155,11 +175,13 @@ class TaskCards extends Component
         $this->taskCard = (string) $card->task_card;
         $this->aircraftType = (string) ($card->aircraft_type ?? '');
         $this->taskCardDescription = (string) ($card->task_card_description ?? '');
+        $this->scope = (string) ($card->scope ?? '');
         $this->woDescription = (string) ($card->wo_description ?? '');
         $this->woCategory = (string) ($card->wo_category ?? '');
         $this->ata = (string) ($card->ata ?? '');
         $this->operator = (string) ($card->operator ?? '');
         $this->manHour = $card->man_hour !== null ? (string) $card->man_hour : '';
+        $this->skill = (string) ($card->skill ?? '');
         $this->rii = (string) ($card->rii ?? '');
         $this->etops = (string) ($card->etops ?? '');
         $this->eru = (string) ($card->eru ?? '');
@@ -190,11 +212,13 @@ class TaskCards extends Component
             'taskCard' => ['required', 'string', 'max:120'],
             'aircraftType' => ['nullable', 'string', 'max:64'],
             'taskCardDescription' => ['nullable', 'string', 'max:5000'],
+            'scope' => ['nullable', 'string', 'max:100'],
             'woDescription' => ['nullable', 'string', 'max:5000'],
             'woCategory' => ['nullable', 'string', 'max:32'],
             'ata' => ['nullable', 'string', 'max:32'],
             'operator' => ['nullable', 'string', 'max:32'],
             'manHour' => ['nullable', 'numeric', 'min:0', 'max:9999.99'],
+            'skill' => ['nullable', 'string', 'max:64'],
             'rii' => ['nullable', 'string', 'max:32'],
             'etops' => ['nullable', 'string', 'max:32'],
             'eru' => ['nullable', 'string', 'max:32'],
@@ -219,8 +243,10 @@ class TaskCards extends Component
     {
         return [
             'taskCard' => 'Task Card',
-            'aircraftType' => 'Tipe Pesawat',
-            'manHour' => 'Man Hours',
+            'aircraftType' => 'A/C Type',
+            'scope' => 'Scope',
+            'manHour' => 'Est Man Hours',
+            'skill' => 'Skill',
             'file' => 'File Dokumen',
         ];
     }
@@ -258,11 +284,13 @@ class TaskCards extends Component
         $card->task_card = trim($this->taskCard);
         $card->aircraft_type = $typeKey !== '' ? $typeKey : null;
         $card->task_card_description = TaskCard::cleanString($this->taskCardDescription);
+        $card->scope = TaskCard::cleanString($this->scope);
         $card->wo_description = TaskCard::cleanString($this->woDescription);
         $card->wo_category = trim($this->woCategory) !== '' ? strtoupper(trim($this->woCategory)) : null;
         $card->ata = trim($this->ata) !== '' ? trim($this->ata) : null;
         $card->operator = trim($this->operator) !== '' ? strtoupper(trim($this->operator)) : null;
         $card->man_hour = trim((string) $this->manHour) !== '' ? round((float) $this->manHour, 2) : null;
+        $card->skill = TaskCard::normalizeSkill($this->skill);
         $card->rii = trim($this->rii) !== '' ? trim($this->rii) : null;
         $card->etops = trim($this->etops) !== '' ? trim($this->etops) : null;
         $card->eru = trim($this->eru) !== '' ? trim($this->eru) : null;
@@ -340,11 +368,13 @@ class TaskCards extends Component
         $this->taskCard = '';
         $this->aircraftType = '';
         $this->taskCardDescription = '';
+        $this->scope = '';
         $this->woDescription = '';
         $this->woCategory = '';
         $this->ata = '';
         $this->operator = '';
         $this->manHour = '';
+        $this->skill = '';
         $this->rii = '';
         $this->etops = '';
         $this->eru = '';
@@ -360,9 +390,6 @@ class TaskCards extends Component
 
     public function render()
     {
-        $service = app(TaskCardSyncService::class);
-        $woCounts = $service->woCountsByKey();
-
         $searchOnlyQuery = $this->filteredQuery(false);
         $typeCountsRaw = (clone $searchOnlyQuery)
             ->selectRaw('aircraft_type_key, COUNT(*) as total')
@@ -373,31 +400,25 @@ class TaskCards extends Component
         ksort($typeCountsRaw);
         $totalAcrossTypes = array_sum($typeCountsRaw);
 
-        $cards = $this->filteredQuery(true)->paginate(max(1, $this->perPage ?: 25));
+        $cards = $this->filteredQuery(true)->scrollPaginate(max(1, $this->perPage ?: 25));
 
-        $operators = TaskCard::query()
-            ->whereNotNull('operator')
-            ->where('operator', '!=', '')
+        $scopes = TaskCard::query()
+            ->whereNotNull('scope')
+            ->where('scope', '!=', '')
             ->distinct()
-            ->orderBy('operator')
-            ->pluck('operator')
+            ->orderBy('scope')
+            ->pluck('scope')
             ->all();
 
-        $woCategories = TaskCard::query()
-            ->whereNotNull('wo_category')
-            ->where('wo_category', '!=', '')
+        $existingSkills = TaskCard::query()
+            ->whereNotNull('skill')
+            ->where('skill', '!=', '')
             ->distinct()
-            ->orderBy('wo_category')
-            ->pluck('wo_category')
+            ->orderBy('skill')
+            ->pluck('skill')
             ->all();
 
-        $atas = TaskCard::query()
-            ->whereNotNull('ata')
-            ->where('ata', '!=', '')
-            ->distinct()
-            ->orderBy('ata')
-            ->pluck('ata')
-            ->all();
+        $skills = array_values(array_unique(array_merge(TaskCard::SKILL_OPTIONS, $existingSkills)));
 
         $detailCard = null;
         $detailWos = collect();
@@ -435,12 +456,11 @@ class TaskCards extends Component
 
         return view('livewire.documents.task-cards', [
             'cards' => $cards,
-            'woCounts' => $woCounts,
             'typeCounts' => $typeCountsRaw,
             'totalAcrossTypes' => $totalAcrossTypes,
-            'operators' => $operators,
-            'woCategories' => $woCategories,
-            'atas' => $atas,
+            'scopes' => $scopes,
+            'skills' => $skills,
+            'skillOptions' => TaskCard::SKILL_OPTIONS,
             'detailCard' => $detailCard,
             'detailWos' => $detailWos,
             'allowed' => strtoupper(implode(', ', Document::ALLOWED_EXTENSIONS)),
@@ -459,6 +479,8 @@ class TaskCards extends Component
                     ->orWhere('task_card_description', 'like', $term)
                     ->orWhere('wo_description', 'like', $term)
                     ->orWhere('aircraft_type', 'like', $term)
+                    ->orWhere('scope', 'like', $term)
+                    ->orWhere('skill', 'like', $term)
                     ->orWhere('ata', 'like', $term)
                     ->orWhere('wo_category', 'like', $term)
                     ->orWhere('operator', 'like', $term)
@@ -478,6 +500,22 @@ class TaskCards extends Component
 
         if ($this->ataFilter !== '') {
             $query->where('ata', $this->ataFilter);
+        }
+
+        if ($this->scopeFilter === '__EMPTY__') {
+            $query->where(function (Builder $q): void {
+                $q->whereNull('scope')->orWhere('scope', '');
+            });
+        } elseif ($this->scopeFilter !== '') {
+            $query->where('scope', $this->scopeFilter);
+        }
+
+        if ($this->skillFilter === '__EMPTY__') {
+            $query->where(function (Builder $q): void {
+                $q->whereNull('skill')->orWhere('skill', '');
+            });
+        } elseif ($this->skillFilter !== '') {
+            $query->where('skill', $this->skillFilter);
         }
 
         if ($this->docFilter === 'with_file') {

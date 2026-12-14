@@ -11,6 +11,7 @@ use App\Models\Ims\Stock;
 use App\Models\Ims\Unit;
 use App\Models\NsrdiOverdue;
 use App\Services\Auth\RbacTierService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Nsrdi\NsrdiOverdueSync;
 use App\Support\ChunkUploadResolver;
 use Livewire\Component;
@@ -258,6 +259,7 @@ class Index extends Component
             $later = $sync->closeFromBank();
             $report['closed_by_bank'] = array_merge($report['closed_by_bank'], $later);
             $sync->tagClosedFromBank();
+            app(DashboardSummarySyncService::class)->invalidateAll();
 
             $this->analysis = $report;
             $this->importDone = true;

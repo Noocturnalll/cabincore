@@ -12,6 +12,7 @@ use App\Models\CbmStation;
 use App\Models\NsrdiLog;
 use App\Notifications\SystemNotification;
 use App\Services\Auth\RbacTierService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Dja\DjaPersister;
 use App\Services\Nsrdi\NsrdiExcelImporter;
 use App\Services\Painting\PaintingReportImporter;
@@ -96,6 +97,7 @@ class Index extends Component
                 );
                 $message = "Data NSRDI berhasil diimport: {$stats['total']} total ({$stats['dja_count']} planned, {$stats['unplanned_count']} unplanned).";
             }
+            app(DashboardSummarySyncService::class)->invalidateAll();
             $this->isImportModalOpen = false;
             $this->file = null;
             $this->dispatch('notify', ['icon' => 'success', 'message' => $message]);

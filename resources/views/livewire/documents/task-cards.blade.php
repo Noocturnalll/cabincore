@@ -1,4 +1,40 @@
 <div>
+    <style>
+        .tc-card { width:100%; max-width:100%; overflow:visible !important; }
+        .tc-top-scroll {
+            width:100%;
+            overflow-x:auto;
+            overflow-y:hidden;
+            border-bottom:1px solid var(--cbm-divider);
+            scrollbar-width:thin;
+            scrollbar-color:var(--cbm-border) transparent;
+        }
+        .tc-top-scroll::-webkit-scrollbar { height:8px; display:block !important; }
+        .tc-top-scroll::-webkit-scrollbar-track { background:transparent; }
+        .tc-top-scroll::-webkit-scrollbar-thumb { background:var(--cbm-border, #34333C); border-radius:999px; }
+        .tc-top-scroll::-webkit-scrollbar-thumb:hover { background:var(--cbm-blue, #355BF5); }
+        .tc-top-scroll-inner { height:1px; }
+        .tc-table-wrap {
+            width:100%;
+            max-width:100%;
+            max-height:none !important;
+            overflow-x:auto !important;
+            overflow-y:visible !important;
+            scrollbar-width:thin !important;
+            -webkit-overflow-scrolling:touch;
+        }
+        .tc-table-wrap::-webkit-scrollbar { height:8px !important; width:8px !important; display:block !important; }
+        .tc-table { width:max-content !important; min-width:100% !important; }
+        .tc-table thead th:last-child,
+        .tc-table tbody td:last-child {
+            position:static !important;
+            right:auto !important;
+            border-left:none;
+            box-shadow:none;
+        }
+        @media (max-width:767px) { .tc-top-scroll { display:none; } }
+    </style>
+
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
@@ -52,134 +88,130 @@
         @endforeach
     </div>
 
-    <div class="mod-card mod-card-accent-blue">
+    <div
+        class="mod-card mod-card-accent-blue tc-card"
+        x-data="{
+            trackW: 0,
+            syncing: false,
+            syncWidth() {
+                this.trackW = this.$refs.table ? this.$refs.table.scrollWidth : 0;
+            },
+            init() {
+                this.$nextTick(() => this.syncWidth());
+                if (typeof ResizeObserver !== 'undefined' && this.$refs.wrap) {
+                    const ro = new ResizeObserver(() => this.syncWidth());
+                    ro.observe(this.$refs.wrap);
+                }
+                if (typeof MutationObserver !== 'undefined' && this.$refs.wrap) {
+                    const mo = new MutationObserver(() => this.$nextTick(() => this.syncWidth()));
+                    mo.observe(this.$refs.wrap, { childList: true, subtree: true });
+                }
+            },
+            fromTop() {
+                if (this.syncing || !this.$refs.wrap || !this.$refs.top) return;
+                this.syncing = true;
+                this.$refs.wrap.scrollLeft = this.$refs.top.scrollLeft;
+                requestAnimationFrame(() => { this.syncing = false; });
+            },
+            fromWrap() {
+                if (this.syncing || !this.$refs.wrap || !this.$refs.top) return;
+                this.syncing = true;
+                this.$refs.top.scrollLeft = this.$refs.wrap.scrollLeft;
+                requestAnimationFrame(() => { this.syncing = false; });
+            }
+        }"
+    >
         <div class="mod-toolbar" style="flex-wrap:wrap;gap:.75rem;">
             <div class="mod-filters" style="flex-wrap:wrap;gap:.5rem;">
                 <div class="mod-field mod-field-search" style="min-width:16rem;">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
-                    <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Cari Task Card, deskripsi, ATA, material..." aria-label="Cari Task Card">
+                    <input wire:model.live.debounce.300ms="search" class="mod-search-input" type="search" placeholder="Cari Task Card, A/C Type, deskripsi, scope, skill..." aria-label="Cari Task Card">
                     <button type="button" wire:click="$set('search', '')" class="mod-clear-btn" aria-label="Hapus pencarian" x-data x-show="$wire.search" x-cloak>&times;</button>
                 </div>
 
-                <label class="mod-field mod-field-labelled"><span>Operator</span>
-                    <select wire:model.live="operatorFilter" class="mod-search-input mod-input-plain">
+                <label class="mod-field mod-field-labelled"><span>Scope</span>
+                    <select wire:model.live="scopeFilter" class="mod-search-input mod-input-plain">
                         <option value="">Semua</option>
-                        @foreach($operators as $op)<option value="{{ $op }}">{{ $op }}</option>@endforeach
+                        <option value="__EMPTY__">Kosong</option>
+                        @foreach($scopes as $sc)<option value="{{ $sc }}">{{ $sc }}</option>@endforeach
                     </select>
                 </label>
 
-                <label class="mod-field mod-field-labelled"><span>WO Cat</span>
-                    <select wire:model.live="woCategoryFilter" class="mod-search-input mod-input-plain">
+                <label class="mod-field mod-field-labelled"><span>Skill</span>
+                    <select wire:model.live="skillFilter" class="mod-search-input mod-input-plain">
                         <option value="">Semua</option>
-                        @foreach($woCategories as $cat)<option value="{{ $cat }}">{{ $cat }}</option>@endforeach
+                        <option value="__EMPTY__">Kosong</option>
+                        @foreach($skills as $sk)<option value="{{ $sk }}">{{ $sk }}</option>@endforeach
                     </select>
                 </label>
 
-                <label class="mod-field mod-field-labelled"><span>ATA</span>
-                    <select wire:model.live="ataFilter" class="mod-search-input mod-input-plain">
-                        <option value="">Semua</option>
-                        @foreach($atas as $a)<option value="{{ $a }}">{{ $a }}</option>@endforeach
-                    </select>
-                </label>
-
-                <label class="mod-field mod-field-labelled"><span>Dokumen</span>
-                    <select wire:model.live="docFilter" class="mod-search-input mod-input-plain">
-                        <option value="all">Semua</option>
-                        <option value="with_file">Ada File</option>
-                        <option value="without_file">Belum Ada File</option>
-                    </select>
-                </label>
-
-                @if($search || $aircraftTypeFilter !== 'all' || $operatorFilter || $woCategoryFilter || $ataFilter || $docFilter !== 'all')
+                @if($search || $aircraftTypeFilter !== 'all' || $scopeFilter || $skillFilter || $operatorFilter || $woCategoryFilter || $ataFilter || $docFilter !== 'all')
                     <button type="button" wire:click="resetTaskCardFilters" class="mod-btn-outline mod-btn-sm">Reset Filter</button>
                 @endif
             </div>
             <div class="mod-meta" style="display:flex;align-items:center;gap:.65rem;">
-                <span wire:loading wire:target="search, aircraftTypeFilter, operatorFilter, woCategoryFilter, ataFilter, docFilter, setAircraftTypeFilter" class="cbm-spinner" aria-label="Memuat"></span>
+                <span wire:loading wire:target="search, aircraftTypeFilter, scopeFilter, skillFilter, operatorFilter, woCategoryFilter, ataFilter, docFilter, setAircraftTypeFilter" class="cbm-spinner" aria-label="Memuat"></span>
                 <span class="mod-record-count">{{ number_format($cards->total()) }} Task Card</span>
             </div>
         </div>
 
-        <div class="mod-table-wrap">
-            <table class="mod-table">
+        @if($cards->isNotEmpty())
+            <div class="tc-top-scroll" x-ref="top" x-on:scroll="fromTop()" aria-hidden="true">
+                <div class="tc-top-scroll-inner" :style="'width:' + trackW + 'px'"></div>
+            </div>
+        @endif
+
+        <div class="mod-table-wrap tc-table-wrap" x-ref="wrap" x-on:scroll="fromWrap()">
+            <table class="mod-table tc-table" x-ref="table">
                 <thead>
                     <tr>
                         <th>TASK CARD</th>
                         <th>A/C TYPE</th>
                         <th>TASK CARD DESCRIPTION</th>
-                        <th>ATA</th>
-                        <th>WO CAT</th>
-                        <th>OPERATOR</th>
-                        <th>MH</th>
-                        <th>MATERIALS / TOOLS</th>
-                        <th style="text-align:center;">WO</th>
-                        <th>DOKUMEN</th>
+                        <th>SCOPE</th>
+                        <th>EST MAN HOURS</th>
+                        <th>SKILL</th>
                         <th style="text-align:right;">AKSI</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($cards as $card)
                         @php
-                            $compositeKey = $card->task_card_key.'|'.$card->aircraft_type_key;
-                            $woCount = $woCounts[$compositeKey] ?? 0;
+                            $desc = trim((string) ($card->task_card_description ?: ($card->wo_description ?: '')));
                         @endphp
                         <tr wire:key="tc-{{ $card->id }}">
                             <td style="white-space:nowrap;">
                                 <div style="font-weight:700;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--cbm-text);">
                                     {{ $card->task_card }}
                                 </div>
-                                <div style="font-size:.7rem;color:var(--cbm-text-muted);margin-top:.15rem;">
-                                    @if($card->source === 'manual')
-                                        <span class="mod-badge-inactive">Manual</span>
-                                    @else
-                                        <span>WO {{ $card->first_wo_number ? '#'.$card->first_wo_number : '' }}</span>
-                                    @endif
-                                </div>
                             </td>
                             <td style="white-space:nowrap;">
-                                <span class="mod-badge-open" style="background:rgba(59,130,246,.14);color:#3b82f6;border-color:rgba(59,130,246,.3);">
-                                    {{ $card->aircraftTypeLabel() }}
-                                </span>
-                            </td>
-                            <td style="min-width:16rem;max-width:26rem;">
-                                <x-text-popup :text="$card->task_card_description ?: ($card->wo_description ?: '-')" />
-                            </td>
-                            <td style="white-space:nowrap;">{{ $card->ata ?: '-' }}</td>
-                            <td style="white-space:nowrap;">
-                                @if($card->wo_category)
-                                    <span class="mod-badge-inactive">{{ $card->wo_category }}</span>
-                                @else
-                                    -
+                                @if($card->aircraft_type)
+                                    <span class="mod-badge-open" style="background:rgba(59,130,246,.14);color:#3b82f6;border-color:rgba(59,130,246,.3);">
+                                        {{ $card->aircraft_type }}
+                                    </span>
                                 @endif
                             </td>
-                            <td style="white-space:nowrap;">{{ $card->operator ?: '-' }}</td>
-                            <td style="white-space:nowrap;">{{ $card->man_hour !== null ? number_format((float) $card->man_hour, 2) : '-' }}</td>
-                            <td style="min-width:11rem;max-width:18rem;">
-                                @php
-                                    $matTool = trim(collect([
-                                        $card->materials ? 'MAT: '.$card->materials : null,
-                                        $card->tools ? 'TOOL: '.$card->tools : null,
-                                    ])->filter()->implode(' | '));
-                                @endphp
-                                <x-text-popup :text="$matTool !== '' ? $matTool : '-'" />
+                            <td style="min-width:18rem;max-width:30rem;">
+                                @if($desc !== '')
+                                    <x-text-popup :text="$desc" />
+                                @endif
                             </td>
-                            <td style="text-align:center;white-space:nowrap;">
-                                <button type="button" wire:click="openDetail({{ $card->id }})" class="mod-action-btn" title="Lihat detail & riwayat WO">
-                                    {{ number_format($woCount) }} WO
-                                </button>
-                            </td>
+                            <td style="white-space:nowrap;">{{ $card->scope ?? '' }}</td>
+                            <td style="white-space:nowrap;">{{ $card->man_hour !== null ? number_format((float) $card->man_hour, 2) : '' }}</td>
                             <td style="white-space:nowrap;">
-                                @if($card->fileExists())
-                                    <a href="{{ route('documents.task-cards.download', $card) }}" class="mod-action-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:.3rem;">
-                                        <span>{{ strtoupper($card->file_extension ?: 'FILE') }}</span>
-                                    </a>
-                                @else
-                                    <span style="color:var(--cbm-text-muted);font-size:.78rem;">-</span>
+                                @if($card->skill)
+                                    <span class="mod-badge-inactive" style="font-weight:700;">{{ $card->skill }}</span>
                                 @endif
                             </td>
                             <td style="text-align:right;white-space:nowrap;">
                                 <div style="display:inline-flex;gap:.35rem;justify-content:flex-end;">
                                     <button type="button" wire:click="openDetail({{ $card->id }})" class="mod-action-btn">Detail</button>
+                                    @if($card->fileExists())
+                                        <a href="{{ route('documents.task-cards.download', $card) }}" class="mod-action-btn" style="text-decoration:none;display:inline-flex;align-items:center;gap:.3rem;">
+                                            <span>{{ strtoupper($card->file_extension ?: 'FILE') }}</span>
+                                        </a>
+                                    @endif
                                     @if(! \App\Services\Auth\RbacTierService::isViewOnly(auth()->user()))
                                         <button type="button" wire:click="edit({{ $card->id }})" class="mod-action-btn">Edit</button>
                                         <button type="button" wire:click="delete({{ $card->id }})" wire:confirm="Hapus Task Card {{ $card->task_card }} ({{ $card->aircraftTypeLabel() }})?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
@@ -189,7 +221,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="11">
+                            <td colspan="7">
                                 <div class="mod-empty">
                                     <div class="mod-empty-title">Belum ada Task Card</div>
                                     <div class="mod-empty-sub">Klik &ldquo;Tarik dari WO&rdquo; untuk mengambil kolom Task Card dari data WO, atau tambahkan secara manual.</div>
@@ -210,15 +242,49 @@
     <x-master.modal :show="$isModalOpen" :title="$editingId ? 'Edit Task Card' : 'Tambah Task Card Baru'" submit="save" close="closeModal" max-width="44rem" submit-label="Simpan Task Card">
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.85rem;">
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="tc-code">Kode Task Card *</label>
+                <label class="cbm-form-label" for="tc-code">Task Card *</label>
                 <input id="tc-code" type="text" wire:model="taskCard" class="cbm-form-input" maxlength="120" placeholder="mis. GEN-INT-12-001-IDN">
                 @error('taskCard') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="tc-type">Tipe Pesawat</label>
+                <label class="cbm-form-label" for="tc-type">A/C Type</label>
                 <input id="tc-type" type="text" wire:model="aircraftType" class="cbm-form-input" maxlength="64" placeholder="mis. A320, B737, ATR72">
                 @error('aircraftType') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.85rem;">
+            <div class="cbm-form-group">
+                <label class="cbm-form-label" for="tc-scope">Scope</label>
+                <input id="tc-scope" type="text" wire:model="scope" class="cbm-form-input" maxlength="100" placeholder="mis. CABIN, INTERIOR">
+                @error('scope') <span class="mod-field-error">{{ $message }}</span> @enderror
+            </div>
+            <div class="cbm-form-group">
+                <label class="cbm-form-label" for="tc-mh">Est Man Hours</label>
+                <input id="tc-mh" type="number" step="0.01" wire:model="manHour" class="cbm-form-input" placeholder="0.00">
+                @error('manHour') <span class="mod-field-error">{{ $message }}</span> @enderror
+            </div>
+            <div class="cbm-form-group">
+                <label class="cbm-form-label" for="tc-skill">Skill</label>
+                <input id="tc-skill" type="text" wire:model="skill" list="tc-skill-presets" class="cbm-form-input" maxlength="64" placeholder="CA, A/P, MECH, atau kosongkan">
+                <datalist id="tc-skill-presets">
+                    @foreach($skillOptions as $opt)
+                        <option value="{{ $opt }}"></option>
+                    @endforeach
+                </datalist>
+                <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-top:.35rem;">
+                    @foreach($skillOptions as $opt)
+                        <button type="button" wire:click="$set('skill', '{{ $opt }}')" class="mod-action-btn" style="font-size:.7rem;padding:.12rem .45rem;">{{ $opt }}</button>
+                    @endforeach
+                    <button type="button" wire:click="$set('skill', '')" class="mod-action-btn" style="font-size:.7rem;padding:.12rem .45rem;color:var(--cbm-text-muted);">Kosongkan</button>
+                </div>
+                @error('skill') <span class="mod-field-error">{{ $message }}</span> @enderror
+            </div>
+        </div>
+
+        <div class="cbm-form-group">
+            <label class="cbm-form-label" for="tc-desc">Task Card Description</label>
+            <textarea id="tc-desc" wire:model="taskCardDescription" rows="3" class="cbm-form-input" placeholder="Deskripsi resmi Task Card..."></textarea>
         </div>
 
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.85rem;">
@@ -234,15 +300,6 @@
                 <label class="cbm-form-label" for="tc-op">Operator</label>
                 <input id="tc-op" type="text" wire:model="operator" class="cbm-form-input" maxlength="32" placeholder="mis. JT, ID, IU">
             </div>
-            <div class="cbm-form-group">
-                <label class="cbm-form-label" for="tc-mh">Man Hours</label>
-                <input id="tc-mh" type="number" step="0.01" wire:model="manHour" class="cbm-form-input" placeholder="0.00">
-            </div>
-        </div>
-
-        <div class="cbm-form-group">
-            <label class="cbm-form-label" for="tc-desc">Task Card Description</label>
-            <textarea id="tc-desc" wire:model="taskCardDescription" rows="3" class="cbm-form-input" placeholder="Deskripsi resmi Task Card..."></textarea>
         </div>
 
         <div class="cbm-form-group">
@@ -300,9 +357,27 @@
                     </button>
                 </div>
                 <div class="cbm-modal-body" style="display:flex;flex-direction:column;gap:1rem;">
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.75rem;">
+                        <div>
+                            <div class="cbm-form-label">A/C Type</div>
+                            <div style="font-size:.85rem;color:var(--cbm-text);">{{ $detailCard->aircraft_type ?? '' }}</div>
+                        </div>
+                        <div>
+                            <div class="cbm-form-label">Scope</div>
+                            <div style="font-size:.85rem;color:var(--cbm-text);">{{ $detailCard->scope ?? '' }}</div>
+                        </div>
+                        <div>
+                            <div class="cbm-form-label">Est Man Hours</div>
+                            <div style="font-size:.85rem;color:var(--cbm-text);">{{ $detailCard->man_hour !== null ? number_format((float) $detailCard->man_hour, 2) : '' }}</div>
+                        </div>
+                        <div>
+                            <div class="cbm-form-label">Skill</div>
+                            <div style="font-size:.85rem;color:var(--cbm-text);">{{ $detailCard->skill ?? '' }}</div>
+                        </div>
+                    </div>
                     <div>
                         <div class="cbm-form-label">Task Card Description</div>
-                        <div style="font-size:.85rem;white-space:pre-line;color:var(--cbm-text);">{{ $detailCard->task_card_description ?: '-' }}</div>
+                        <div style="font-size:.85rem;white-space:pre-line;color:var(--cbm-text);">{{ $detailCard->task_card_description ?? '' }}</div>
                     </div>
                     @if($detailCard->wo_description && $detailCard->wo_description !== $detailCard->task_card_description)
                         <div>

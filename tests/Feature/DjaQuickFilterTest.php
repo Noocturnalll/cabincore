@@ -575,4 +575,85 @@ class DjaQuickFilterTest extends TestCase
         $this->assertTrue(DailyJobAssignment::where('task_id', 'WO-IMP-HID')->exists());
         $this->assertTrue(WoLog::where('wo_number', 'WO-IMP-HID')->exists());
     }
+
+    public function test_clear_current_review_bucket_clears_stuck_review_reject_and_decided_rows_and_ignores_on_resync(): void
+    {
+        $admin = $this->admin();
+
+        $this->fakeSheets([
+            'DJA' => [
+                self::WO_HEADER,
+                ['1', 'LINE', 'PK-GQA', 'WO-STUCK-01', 'HT', 'TC-72-STUCK', 'ENGINE OIL SERVICING', 'ENGINE OIL', '1', 'ID', 'B737', 'CGK', '', '', 'Open'],
+            ],
+            'DJA DMI' => [
+                self::DMI_HEADER,
+                ['1', 'LINE', 'PK-GQB', 'DMI-STUCK-02', 'C', 'HYDRAULIC TRANSDUCER', '29-10', 'CGK', '2026-10-14', 'Open'],
+            ],
+            'DJA NSRD' => [
+                self::NSRDI_HEADER,
+                ['1', 'LINE', 'PK-GQC', 'NSR-NOCAT-03', 'UNSPECIFIED FINDING', '', '2026-10-14', 'CGK', 'Open'],
+                ['2', 'AVIONICS', 'PK-GQC', 'NSR-REJ-04', 'RADAR CALIBRATION', 'AVIONICS', '2026-10-14', 'CGK', 'Open'],
+            ],
+        ]);
+
+        app(GoogleSheetsSyncService::class)->syncDja(self::SHEET);
+
+        $this->assertSame(3, DjaSyncReview::whereNull('decision')->where('bucket', 'review')->count());
+        $this->assertSame(1, DjaSyncReview::whereNull('decision')->where('bucket', 'reject')->count());
+
+        // Add a decided row to verify decided tab can also be cleared cleanly
+        DjaSyncReview::create([
+            'row_key' => DjaSyncReview::keyFor('DJA', 'WO-DECIDED-05', 'PK-GQA', 'OLD DECIDED ITEM'),
+            'tab' => 'DJA',
+            'kind' => 'wo',
+            'task_id' => 'WO-DECIDED-05',
+            'aircraft_registration' => 'PK-GQA',
+            'description' => 'OLD DECIDED ITEM',
+            'bucket' => 'review',
+            'decision' => 'rejected',
+            'rule' => 'manual.rejected',
+            'reason' => 'Rejected earlier',
+            'payload' => ['kind' => 'wo', 'task_id' => 'WO-DECIDED-05'],
+            'last_seen_at' => now(),
+        ]);
+
+        // Clear 'review' bucket
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('activeTab', 'review')
+            ->set('reviewFilter', 'review')
+            ->call('clearCurrentReviewBucket')
+            ->assertDispatched('notify');
+
+        $this->assertSame(0, DjaSyncReview::whereNull('decision')->where('bucket', 'review')->count());
+        $this->assertSame(1, DjaSyncReview::whereNull('decision')->where('bucket', 'reject')->count());
+
+        // Clear 'reject' bucket
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('activeTab', 'review')
+            ->set('reviewFilter', 'reject')
+            ->call('clearCurrentReviewBucket')
+            ->assertDispatched('notify');
+
+        $this->assertSame(0, DjaSyncReview::whereNull('decision')->where('bucket', 'reject')->count());
+
+        // Clear 'decided' bucket
+        Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->set('activeTab', 'review')
+            ->set('reviewFilter', 'decided')
+            ->call('clearCurrentReviewBucket')
+            ->assertDispatched('notify');
+
+        $this->assertSame(0, DjaSyncReview::count());
+        $this->assertSame(1, DjaFilterIgnore::where('kind', 'wo')->count());
+        $this->assertSame(1, DjaFilterIgnore::where('kind', 'dmi')->count());
+        $this->assertSame(2, DjaFilterIgnore::where('kind', 'nsrdi')->count());
+
+        // Re-sync the exact same sheets: cleared pending rows (WO, DMI, and both NSRDI rows) stay ignored
+        $resync = app(GoogleSheetsSyncService::class)->syncDja(self::SHEET);
+        $this->assertSame(0, DjaSyncReview::count());
+        $this->assertSame(4, $resync['stats']['ignored']);
+    }
 }

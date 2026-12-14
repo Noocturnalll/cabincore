@@ -11,6 +11,7 @@ use App\Livewire\Traits\WithLogTable;
 use App\Models\CbmStation;
 use App\Models\DmiLog;
 use App\Notifications\SystemNotification;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -38,6 +39,7 @@ class Index extends Component
 
         try {
             Excel::import(new DmiImport, $this->file);
+            app(DashboardSummarySyncService::class)->invalidateAll();
             $this->isImportModalOpen = false;
             $this->file = null;
             $this->dispatch('notify', ['icon' => 'success', 'message' => 'Data DMI berhasil diimport.']);

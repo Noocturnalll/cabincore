@@ -59,7 +59,7 @@ class JobDeskModuleTest extends TestCase
         $this->actingAs($admin)
             ->get(route('modules.jobs', ['sta' => 'CGK']))
             ->assertOk()
-            ->assertSee('Modul Job')
+            ->assertSee('Job')
             ->assertSee('STA CGK');
     }
 

@@ -45,12 +45,13 @@
 
         // 3. Inspection
         $canInspAcSurveillance = (bool) $u?->canAny(['menu.production', 'menu.ict', 'kpi.view']);
+        $canInspAircraftCondition = (bool) $u?->canAny(['menu.production', 'menu.ict', 'kpi.view']);
         $canInspSelfAudit = (bool) $u?->canAny(['menu.production', 'menu.cleaning', 'menu.painting', 'kpi.view']);
         $canInspIctFindings = (bool) $u?->canAny(['menu.ict', 'menu.production', 'kpi.view']);
         $canInspProdSurveillance = (bool) $u?->canAny(['menu.production', 'menu.cleaning', 'menu.painting', 'kpi.view']);
         $canInspPnMaster = (bool) $u?->canAny(['menu.production', 'kpi.view']);
         $canInspPnInvestigate = (bool) $u?->canAny(['menu.production', 'kpi.view']);
-        $canInspectionGroup = $canInspAcSurveillance || $canInspSelfAudit || $canInspIctFindings
+        $canInspectionGroup = $canInspAcSurveillance || $canInspAircraftCondition || $canInspSelfAudit || $canInspIctFindings
             || $canInspProdSurveillance || $canInspPnMaster || $canInspPnInvestigate;
 
         // 4. Development
@@ -232,7 +233,7 @@
                     @if($canJobDesk)
                     <a href="{{ route('modules.jobs') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.jobs') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7.5 5.25a3 3 0 013-3h3a3 3 0 013 3v.205c.933.085 1.857.197 2.774.334 1.454.218 2.476 1.483 2.476 2.917v3.033c0 1.211-.734 2.352-1.936 2.752A24.726 24.726 0 0112 15.75c-2.73 0-5.36-.442-7.814-1.259-1.202-.4-1.936-1.541-1.936-2.752V8.706c0-1.434 1.022-2.7 2.476-2.917A48.814 48.814 0 017.5 5.455V5.25zm7.5 0v.09a49.488 49.488 0 00-6 0v-.09a1.5 1.5 0 011.5-1.5h3a1.5 1.5 0 011.5 1.5zm-3 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd" /><path d="M3 18.4v-2.796a4.3 4.3 0 00.713.31A26.226 26.226 0 0012 17.25c2.892 0 5.68-.468 8.287-1.335.252-.084.49-.189.713-.311V18.4c0 1.452-1.047 2.728-2.523 2.923-2.12.282-4.282.427-6.477.427a49.19 49.19 0 01-6.477-.427C4.047 21.128 3 19.852 3 18.4z" /></svg>
-                        Modul Job
+                        Job
                     </a>
                     @endif
                     @if($canDja)
@@ -432,6 +433,12 @@
                     <a href="{{ route('modules.inspection.ac-surveillance') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.inspection.ac-surveillance') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M10.5 3.75a6.75 6.75 0 100 13.5 6.75 6.75 0 000-13.5zM2.25 10.5a8.25 8.25 0 1114.59 5.28l4.69 4.69a.75.75 0 11-1.06 1.06l-4.69-4.69A8.25 8.25 0 012.25 10.5z" clip-rule="evenodd" /></svg>
                         AC Surveillance
+                    </a>
+                    @endif
+                    @if($canInspAircraftCondition)
+                    <a href="{{ route('modules.inspection.aircraft-condition') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.inspection.aircraft-condition') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M5.166 2.621v.858c-1.035.148-2.059.33-3.071.543a.75.75 0 00-.584.859 6.753 6.753 0 006.138 5.6 6.73 6.73 0 002.743 1.346A6.707 6.707 0 019.279 15H8.54c-1.036 0-1.875.84-1.875 1.875V19.5h-.75a2.25 2.25 0 00-2.25 2.25c0 .414.336.75.75.75h15a.75.75 0 00.75-.75 2.25 2.25 0 00-2.25-2.25h-.75v-2.625c0-1.036-.84-1.875-1.875-1.875h-.739a6.706 6.706 0 01-1.112-3.173 6.73 6.73 0 002.743-1.347 6.753 6.753 0 006.139-5.6.75.75 0 00-.585-.858 47.077 47.077 0 00-3.07-.543V2.62a.75.75 0 00-.658-.744 49.22 49.22 0 00-6.093-.377c-2.063 0-4.096.128-6.093.377a.75.75 0 00-.657.744z" clip-rule="evenodd" /></svg>
+                        AC Condition &amp; VIP
                     </a>
                     @endif
                     @if($canInspSelfAudit)

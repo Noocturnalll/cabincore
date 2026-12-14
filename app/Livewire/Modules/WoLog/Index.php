@@ -13,6 +13,7 @@ use App\Models\JobCategory;
 use App\Models\WoLog;
 use App\Notifications\SystemNotification;
 use App\Services\Auth\RbacTierService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -118,6 +119,7 @@ class Index extends Component
 
         try {
             Excel::import(new WoImport, $this->file);
+            app(DashboardSummarySyncService::class)->invalidateAll();
             $this->isImportModalOpen = false;
             $this->file = null;
             $this->dispatch('notify', ['icon' => 'success', 'message' => 'Data WO berhasil diimport.']);

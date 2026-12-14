@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exports\TaskCardsExport;
 use App\Helpers\RoleHelper;
 use App\Livewire\Documents\TaskCards;
 use App\Models\Aircraft;
@@ -283,5 +284,139 @@ class TaskCardsDocumentTest extends TestCase
             ->call('closeDetail')
             ->call('exportExcel')
             ->assertFileDownloaded();
+    }
+
+    public function test_task_card_library_table_filters_skill_normalization_and_export_match_requested_columns(): void
+    {
+        $user = $this->manager();
+
+        // Auto-captured WO Task Card has null scope and null skill (kept blank when missing)
+        WoLog::create([
+            'wo_number' => 'WO-4001',
+            'aircraft_registration' => 'PK-SGA',
+            'date' => '2026-12-01',
+            'type' => 'A320',
+            'task_card' => 'A320-250000-01-IDN',
+            'task_card_description' => 'SEAT COVER REPLACEMENT',
+            'description' => 'SEAT COVER',
+            'man_hour' => null,
+        ]);
+
+        $autoCard = TaskCard::where('task_card_key', 'A320-250000-01-IDN')->firstOrFail();
+        $this->assertNull($autoCard->scope);
+        $this->assertNull($autoCard->skill);
+
+        // Verify TaskCard::normalizeSkill covers CA, A/P, MECH, MECH, A/P, and placeholders/blanks
+        $this->assertSame('CA', TaskCard::normalizeSkill('ca'));
+        $this->assertSame('A/P', TaskCard::normalizeSkill('a/p'));
+        $this->assertSame('MECH', TaskCard::normalizeSkill('mech'));
+        $this->assertSame('MECH, A/P', TaskCard::normalizeSkill('mech, a/p'));
+        $this->assertSame('CA, A/P', TaskCard::normalizeSkill('ca, a/p, ca'));
+        $this->assertNull(TaskCard::normalizeSkill('-'));
+        $this->assertNull(TaskCard::normalizeSkill(''));
+
+        $component = Livewire::actingAs($user)->test(TaskCards::class);
+
+        // Table renders exact 6 column headers
+        $component->assertSeeInOrder([
+            'TASK CARD',
+            'A/C TYPE',
+            'TASK CARD DESCRIPTION',
+            'SCOPE',
+            'EST MAN HOURS',
+            'SKILL',
+        ]);
+
+        // Create manual cards with scope, est man hours, and skills (plus one blank)
+        $component->call('create')
+            ->set('taskCard', 'B737-251000-02')
+            ->set('aircraftType', 'B737')
+            ->set('taskCardDescription', 'GALLEY LATCH REPAIR')
+            ->set('scope', 'CABIN')
+            ->set('manHour', '1.75')
+            ->set('skill', 'mech, a/p')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $component->call('create')
+            ->set('taskCard', 'ATR72-252000-03')
+            ->set('aircraftType', 'ATR72')
+            ->set('taskCardDescription', 'CARPET CHECK')
+            ->set('scope', 'INTERIOR')
+            ->set('manHour', '0.50')
+            ->set('skill', 'ca')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $b737Card = TaskCard::where('task_card_key', 'B737-251000-02')->firstOrFail();
+        $this->assertSame('CABIN', $b737Card->scope);
+        $this->assertSame('MECH, A/P', $b737Card->skill);
+
+        // Edit auto-captured card with '-' skill -> remains null (blank)
+        $component->call('edit', $autoCard->id)
+            ->set('scope', '-')
+            ->set('skill', '-')
+            ->call('save')
+            ->assertHasNoErrors();
+        $autoCard->refresh();
+        $this->assertNull($autoCard->scope);
+        $this->assertNull($autoCard->skill);
+
+        // Filter by scopeFilter and skillFilter (including __EMPTY__)
+        $component->set('scopeFilter', 'CABIN')
+            ->assertSee('B737-251000-02')
+            ->assertDontSee('ATR72-252000-03')
+            ->assertDontSee('A320-250000-01-IDN');
+
+        $component->call('resetTaskCardFilters')
+            ->set('skillFilter', 'CA')
+            ->assertSee('ATR72-252000-03')
+            ->assertDontSee('B737-251000-02');
+
+        $component->call('resetTaskCardFilters')
+            ->set('skillFilter', '__EMPTY__')
+            ->assertSee('A320-250000-01-IDN')
+            ->assertDontSee('B737-251000-02')
+            ->assertDontSee('ATR72-252000-03');
+
+        // Verify Excel export headings and empty string for missing values
+        $export = new TaskCardsExport(collect([$b737Card, $autoCard]));
+        $sheet = $export->sheets()[0];
+        $this->assertSame(
+            ['TASK CARD', 'A/C TYPE', 'TASK CARD DESCRIPTION', 'SCOPE', 'EST MAN HOURS', 'SKILL'],
+            $sheet->headings()
+        );
+        $rows = $sheet->collection()->all();
+        $this->assertSame(['B737-251000-02', 'B737', 'GALLEY LATCH REPAIR', 'CABIN', 1.75, 'MECH, A/P'], $rows[0]);
+        $this->assertSame(['A320-250000-01-IDN', 'A320', 'SEAT COVER REPLACEMENT', '', '', ''], $rows[1]);
+    }
+
+    public function test_task_card_library_supports_full_scroll_and_cumulative_loading(): void
+    {
+        $user = $this->manager();
+
+        for ($i = 1; $i <= 35; $i++) {
+            TaskCard::create([
+                'task_card' => sprintf('TC-SCROLL-%02d', $i),
+                'aircraft_type' => 'A320',
+                'task_card_description' => sprintf('DESCRIPTION %02d', $i),
+                'source' => 'manual',
+            ]);
+        }
+
+        $component = Livewire::actingAs($user)
+            ->test(TaskCards::class)
+            ->assertSeeHtml('tc-table-wrap')
+            ->assertSeeHtml('max-height:none !important;')
+            ->assertSeeHtml('overflow-y:visible !important;')
+            ->assertSeeHtml('tc-top-scroll')
+            ->assertSeeHtml('data-cbm-scroll-sentinel');
+
+        $component
+            ->assertSee('TC-SCROLL-01')
+            ->assertDontSee('TC-SCROLL-35')
+            ->call('nextPage')
+            ->assertSee('TC-SCROLL-01')
+            ->assertSee('TC-SCROLL-35');
     }
 }

@@ -9,6 +9,7 @@ use App\Livewire\Traits\WithLogTable;
 use App\Models\CbmStation;
 use App\Models\CmlLog;
 use App\Notifications\SystemNotification;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Support\CmlKind;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -114,6 +115,7 @@ class Index extends Component
 
         try {
             Excel::import(new CmlImport, $this->file);
+            app(DashboardSummarySyncService::class)->invalidateAll();
             $this->isImportModalOpen = false;
             $this->file = null;
             $this->dispatch('notify', ['icon' => 'success', 'message' => 'Data CML berhasil diimport.']);

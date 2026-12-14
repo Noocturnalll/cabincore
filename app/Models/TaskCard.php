@@ -9,6 +9,9 @@ use Illuminate\Support\Str;
 class TaskCard extends Model
 {
     /** @var array<int, string> */
+    public const SKILL_OPTIONS = ['CA', 'A/P', 'MECH', 'MECH, A/P', 'CA, A/P'];
+
+    /** @var array<int, string> */
     private const PLACEHOLDERS = [
         '-', '--', '---', 'N/A', 'NA', 'NONE', 'NULL', 'NIL', '.',
     ];
@@ -19,11 +22,13 @@ class TaskCard extends Model
         'aircraft_type',
         'aircraft_type_key',
         'task_card_description',
+        'scope',
         'wo_description',
         'wo_category',
         'ata',
         'operator',
         'man_hour',
+        'skill',
         'rii',
         'etops',
         'eru',
@@ -51,6 +56,11 @@ class TaskCard extends Model
             $cleanType = self::normalizeAircraftType($card->aircraft_type);
             $card->aircraft_type = $cleanType !== '' ? $cleanType : null;
             $card->aircraft_type_key = $cleanType;
+
+            $scope = self::cleanString($card->scope);
+            $card->scope = ($scope !== null && ! self::isPlaceholder($scope)) ? $scope : null;
+
+            $card->skill = self::normalizeSkill($card->skill);
 
             if ($card->wo_category !== null) {
                 $cat = strtoupper(trim((string) $card->wo_category));
@@ -93,6 +103,25 @@ class TaskCard extends Model
         }
 
         return strtoupper($clean);
+    }
+
+    public static function normalizeSkill(?string $value): ?string
+    {
+        $clean = self::cleanString($value);
+        if ($clean === null || self::isPlaceholder($clean)) {
+            return null;
+        }
+
+        $parts = [];
+        foreach (explode(',', $clean) as $part) {
+            $token = strtoupper((string) (self::cleanString($part) ?? ''));
+            if ($token === '' || self::isPlaceholder($token) || in_array($token, $parts, true)) {
+                continue;
+            }
+            $parts[] = $token;
+        }
+
+        return $parts !== [] ? implode(', ', $parts) : null;
     }
 
     public static function cleanString(?string $value): ?string

@@ -7,10 +7,10 @@ use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\WoLog;
 use App\Services\Auth\RbacTierService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\JobDesk\StationJobAggregator;
 use App\Services\JobDesk\StationJobEvidenceService;
-use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Pagination\Paginator;
+use App\Support\ScrollPaginator;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -233,6 +233,7 @@ class Index extends Component
         };
 
         $label = $this->evidenceItemLabel ?: 'Job';
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->closeEvidenceModal();
         $this->dispatch('notify', [
             'icon' => 'success',
@@ -301,6 +302,7 @@ class Index extends Component
         $docNo = $result['log']->nsrdi_number;
         $sta = $result['log']->act_station;
 
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->closeUnplannedNsrdiModal();
         $this->dispatch('notify', [
             'icon' => 'success',
@@ -322,17 +324,7 @@ class Index extends Component
         ]);
 
         $items = $result['items'];
-        $currentPage = max(1, (int) Paginator::resolveCurrentPage('page'));
-        $paginated = new LengthAwarePaginator(
-            $items->forPage($currentPage, $this->perPage)->values(),
-            $items->count(),
-            $this->perPage,
-            $currentPage,
-            [
-                'path' => Paginator::resolveCurrentPath(),
-                'pageName' => 'page',
-            ]
-        );
+        $paginated = ScrollPaginator::fromCollection($items, $this->perPage);
 
         $allowedStations = $result['allowed_stations'];
         $stationOptions = CbmStation::masterStationOptions($this->stationFilter ?: null)
@@ -351,6 +343,6 @@ class Index extends Component
             'sources' => StationJobAggregator::SOURCES,
             'canWrite' => $canWrite,
             'canUnplannedNsrdi' => $canUnplannedNsrdi,
-        ])->layout('components.layouts.app', ['title' => 'Modul Job — Jobdesk STA']);
+        ])->layout('components.layouts.app', ['title' => 'Job — Jobdesk STA']);
     }
 }

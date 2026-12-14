@@ -1379,6 +1379,7 @@
                             <th style="width: 11rem;">AIRCRAFT TYPE</th>
                             <th>OPERATOR</th>
                             <th style="width: 18rem;">OPEN (NSRDI / CML) &amp; MH</th>
+                            <th style="width: 13.5rem;">AC CONDITION</th>
                             <th style="text-align: right; width: 9rem;">AKSI</th>
                         </tr>
                     </thead>
@@ -1390,6 +1391,13 @@
                                 $type = $ac->canonical_type ?: ($ac->tipe ?: ($ac->type_raw ?: '-'));
                                 $operator = $ac->maskapai ?: 'LION GROUP';
                                 $acStat = $fleetOpenStats[$regKey] ?? ['nsrdi_open' => 0, 'cml_open' => 0, 'total_mh' => 0.0];
+                                $cond = $fleetConditionMap[\App\Services\Ict\IctFindingMatcher::normalizeRegistration($reg)] ?? null;
+                                $condColor = $cond ? match ($cond['grade']) {
+                                    'A' => '#10b981',
+                                    'B' => '#0284c7',
+                                    'C' => '#d97706',
+                                    default => '#ef4444',
+                                } : '#64748b';
                             @endphp
                             <tr wire:key="ac-{{ $reg }}" wire:click="inspectAircraft('{{ $reg }}')" class="ach-fleet-row">
                                 <td>
@@ -1422,6 +1430,30 @@
                                         @endif
                                     </div>
                                 </td>
+                                <td>
+                                    @if($cond)
+                                        <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
+                                            <span style="font-weight: 800; font-size: 0.86rem; color: {{ $condColor }};">
+                                                {{ number_format((float) $cond['final_score'], 1) }}%
+                                            </span>
+                                            <span class="ach-sta-chip" style="font-size: 0.68rem; font-weight: 800; background: {{ $condColor }}1f; color: {{ $condColor }}; border-color: {{ $condColor }}44;">
+                                                Grade {{ $cond['grade'] }}
+                                            </span>
+                                            @if($cond['rank'] !== null)
+                                                <span style="font-size: 0.68rem; font-weight: 700; color: var(--cbm-text-muted);">
+                                                    #{{ $cond['rank'] }}
+                                                </span>
+                                            @endif
+                                            @if($cond['vip_ready'])
+                                                <span class="ach-status-pill ach-status-closed" style="font-size: 0.64rem;">VIP</span>
+                                            @elseif($cond['is_grounded'])
+                                                <span class="ach-status-pill ach-status-open" style="font-size: 0.64rem;">AOG/MX</span>
+                                            @endif
+                                        </div>
+                                    @else
+                                        <span style="font-size: 0.75rem; color: var(--cbm-text-muted);">-</span>
+                                    @endif
+                                </td>
                                 <td style="text-align: right;">
                                     <button
                                         type="button"
@@ -1438,7 +1470,7 @@
                             </tr>
                         @empty
                             <tr wire:key="ac-empty">
-                                <td colspan="5">
+                                <td colspan="6">
                                     <div class="mod-empty">
                                         <div class="mod-empty-title">Pesawat tidak ditemukan</div>
                                         <div class="mod-empty-sub">Coba ubah kata kunci pencarian atau reset filter.</div>
@@ -1459,6 +1491,13 @@
                         $type = $ac->canonical_type ?: ($ac->tipe ?: ($ac->type_raw ?: '-'));
                         $operator = $ac->maskapai ?: 'LION GROUP';
                         $acStat = $fleetOpenStats[$regKey] ?? ['nsrdi_open' => 0, 'cml_open' => 0, 'total_mh' => 0.0];
+                        $cond = $fleetConditionMap[\App\Services\Ict\IctFindingMatcher::normalizeRegistration($reg)] ?? null;
+                        $condColor = $cond ? match ($cond['grade']) {
+                            'A' => '#10b981',
+                            'B' => '#0284c7',
+                            'C' => '#d97706',
+                            default => '#ef4444',
+                        } : '#64748b';
                     @endphp
                     <div wire:key="ac-card-{{ $reg }}" wire:click="inspectAircraft('{{ $reg }}')" class="ach-fleet-card">
                         <div style="min-width: 0; flex: 1;">
@@ -1470,6 +1509,14 @@
                                 <span style="font-size: 0.78rem; font-weight: 600; color: var(--cbm-text-muted);">{{ $operator }}</span>
                             </div>
                             <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.35rem;">
+                                @if($cond)
+                                    <span class="ach-sta-chip" style="font-size: 0.66rem; font-weight: 800; background: {{ $condColor }}1f; color: {{ $condColor }}; border-color: {{ $condColor }}44;">
+                                        AC Condition: {{ number_format((float) $cond['final_score'], 1) }}% (Grade {{ $cond['grade'] }})
+                                    </span>
+                                    @if($cond['vip_ready'])
+                                        <span class="ach-status-pill ach-status-closed" style="font-size: 0.64rem;">VIP</span>
+                                    @endif
+                                @endif
                                 <span class="ach-status-pill {{ $acStat['nsrdi_open'] > 0 ? 'ach-status-open' : 'ach-status-closed' }}" style="font-size: 0.66rem;">
                                     NSRDI Open: {{ $acStat['nsrdi_open'] }}
                                 </span>
@@ -1726,6 +1773,26 @@
                             ACSC Grade {{ $healthData['grade_letter'] }} &bull; {{ $surveillanceScoreText }}
                         </span>
                     @endif
+                    @if(! empty($acCondition['aircraft']))
+                        @php
+                            $acCondPill = $acCondition['aircraft'];
+                            $acCondPillColor = match ($acCondPill['grade']) {
+                                'A' => '#10b981',
+                                'B' => '#0284c7',
+                                'C' => '#d97706',
+                                default => '#ef4444',
+                            };
+                        @endphp
+                        <span
+                            class="ach-status-pill"
+                            style="background: {{ $acCondPillColor }}1f; color: {{ $acCondPillColor }}; border: 1px solid {{ $acCondPillColor }}55;"
+                        >
+                            AC Condition {{ number_format((float) $acCondPill['final_score'], 1) }}% &bull; Grade {{ $acCondPill['grade'] }}
+                        </span>
+                        @if($acCondPill['vip_ready'])
+                            <span class="ach-status-pill ach-status-closed">VIP READY</span>
+                        @endif
+                    @endif
                 </div>
 
                 <div style="display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap;">
@@ -1866,6 +1933,132 @@
                 </div>
             @endif
         </div>
+
+        {{-- AC Condition (0-100%) Weekly Evaluation & 6-Pillar Breakdown --}}
+        @if(! empty($acCondition['aircraft']))
+            @php
+                $acCondRow = $acCondition['aircraft'];
+                $acCondPeriod = $acCondition['period'];
+                $acCondItems = $acCondition['active_items'] ?? [];
+                $acCondColor = match ($acCondRow['grade']) {
+                    'A' => '#10b981',
+                    'B' => '#0284c7',
+                    'C' => '#d97706',
+                    default => '#ef4444',
+                };
+                $acCondDash = 213.6;
+                $acCondOffset = $acCondDash - ($acCondDash * min(100, max(0, (float) $acCondRow['final_score'])) / 100);
+            @endphp
+            <div class="mod-panel" style="padding: 1rem 1.15rem; margin-bottom: 1.25rem; border-left: 4px solid {{ $acCondColor }};">
+                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+                    {{-- Left: 0-100% Gauge + Grade + Rank + VIP --}}
+                    <div style="display: flex; align-items: center; gap: 1rem;">
+                        <div style="position: relative; width: 76px; height: 76px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;">
+                            <svg viewBox="0 0 80 80" style="width: 76px; height: 76px; transform: rotate(-90deg);">
+                                <circle cx="40" cy="40" r="34" stroke="var(--cbm-card-border)" stroke-width="7" fill="none" opacity="0.4" />
+                                <circle cx="40" cy="40" r="34" stroke="{{ $acCondColor }}" stroke-width="7" fill="none"
+                                    stroke-dasharray="{{ $acCondDash }}"
+                                    stroke-dashoffset="{{ $acCondOffset }}"
+                                    stroke-linecap="round"
+                                />
+                            </svg>
+                            <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+                                <span style="font-size: 0.95rem; font-weight: 900; line-height: 1; color: var(--cbm-text);">
+                                    {{ number_format((float) $acCondRow['final_score'], 1) }}%
+                                </span>
+                                <span style="font-size: 0.56rem; font-weight: 800; color: {{ $acCondColor }}; margin-top: 0.15rem;">
+                                    GRADE {{ $acCondRow['grade'] }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+                                <span style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-text-muted);">
+                                    AC Condition (0&ndash;100%)
+                                </span>
+                                <span class="ach-status-pill {{ $acCondRow['vip_ready'] ? 'ach-status-closed' : 'ach-status-open' }}" style="font-size: 0.66rem;">
+                                    {{ $acCondRow['vip_label'] }}
+                                </span>
+                                @if($acCondRow['rank'] !== null)
+                                    <span class="ach-sta-chip" style="font-size: 0.68rem; font-weight: 800;">
+                                        Rank #{{ $acCondRow['rank'] }}
+                                        @if($acCondRow['rank_delta'] !== null && $acCondRow['rank_delta'] !== 0)
+                                            ({{ $acCondRow['rank_delta'] > 0 ? '▲'.$acCondRow['rank_delta'] : '▼'.abs($acCondRow['rank_delta']) }})
+                                        @endif
+                                    </span>
+                                @endif
+                            </div>
+                            <div style="font-size: 0.86rem; font-weight: 800; margin-top: 0.2rem; color: var(--cbm-text);">
+                                Base {{ number_format((float) $acCondRow['base_score'], 1) }}%
+                                &minus; Penalti {{ number_format((float) $acCondRow['total_penalty'], 1) }}%
+                                = <span style="color: {{ $acCondColor }};">{{ number_format((float) $acCondRow['final_score'], 1) }}%</span>
+                            </div>
+                            <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.2rem;">
+                                Periode: {{ $acCondPeriod['label'] }}
+                                @if(Route::has('modules.inspection.aircraft-condition'))
+                                    &bull;
+                                    <a href="{{ route('modules.inspection.aircraft-condition') }}" wire:navigate style="color: var(--cbm-blue); font-weight: 700; text-decoration: none;">
+                                        Buka Peringkat AC Condition &rarr;
+                                    </a>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- Right: 6-Pillar Percentage Breakdown --}}
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 0.45rem; flex: 1; min-width: 280px;">
+                        <div style="padding: 0.45rem 0.6rem; border-radius: 0.55rem; border: 1px solid var(--cbm-card-border);">
+                            <div style="font-size: 0.65rem; font-weight: 700; color: var(--cbm-text-muted);">AC Surveillance</div>
+                            <div style="font-size: 0.88rem; font-weight: 800;">
+                                {{ $acCondRow['acsc_score'] !== null ? number_format((float) $acCondRow['acsc_score'], 1).'%' : '-' }}
+                            </div>
+                        </div>
+                        <div style="padding: 0.45rem 0.6rem; border-radius: 0.55rem; border: 1px solid var(--cbm-card-border);">
+                            <div style="font-size: 0.65rem; font-weight: 700; color: var(--cbm-text-muted);">Self Audit</div>
+                            <div style="font-size: 0.88rem; font-weight: 800;">
+                                {{ $acCondRow['self_audit_score'] !== null ? number_format((float) $acCondRow['self_audit_score'], 1).'%' : '-' }}
+                            </div>
+                        </div>
+                        <div style="padding: 0.45rem 0.6rem; border-radius: 0.55rem; border: 1px solid var(--cbm-card-border);">
+                            <div style="font-size: 0.65rem; font-weight: 700; color: var(--cbm-text-muted);">NSRDI</div>
+                            <div style="font-size: 0.88rem; font-weight: 800;">{{ number_format((float) $acCondRow['nsrdi_score'], 1) }}%</div>
+                            <div style="font-size: 0.64rem; color: var(--cbm-text-muted);">
+                                {{ $acCondRow['nsrdi']['closed'] }}C / {{ $acCondRow['nsrdi']['open'] }}O / {{ $acCondRow['nsrdi']['overdue'] }}D
+                            </div>
+                        </div>
+                        <div style="padding: 0.45rem 0.6rem; border-radius: 0.55rem; border: 1px solid var(--cbm-card-border);">
+                            <div style="font-size: 0.65rem; font-weight: 700; color: var(--cbm-text-muted);">DMI</div>
+                            <div style="font-size: 0.88rem; font-weight: 800;">{{ number_format((float) $acCondRow['dmi_score'], 1) }}%</div>
+                            <div style="font-size: 0.64rem; color: var(--cbm-text-muted);">
+                                {{ $acCondRow['dmi']['closed'] }}C / {{ $acCondRow['dmi']['open'] }}O / {{ $acCondRow['dmi']['overdue'] }}D
+                            </div>
+                        </div>
+                        <div style="padding: 0.45rem 0.6rem; border-radius: 0.55rem; border: 1px solid var(--cbm-card-border);">
+                            <div style="font-size: 0.65rem; font-weight: 700; color: var(--cbm-text-muted);">CML Defect</div>
+                            <div style="font-size: 0.88rem; font-weight: 800;">{{ number_format((float) $acCondRow['cml_score'], 1) }}%</div>
+                            <div style="font-size: 0.64rem; color: var(--cbm-text-muted);">
+                                {{ $acCondRow['cml']['closed'] }}C / {{ $acCondRow['cml']['open'] }}O
+                            </div>
+                        </div>
+                        <div style="padding: 0.45rem 0.6rem; border-radius: 0.55rem; border: 1px solid var(--cbm-card-border);">
+                            <div style="font-size: 0.65rem; font-weight: 700; color: var(--cbm-text-muted);">Inspection Finding</div>
+                            <div style="font-size: 0.88rem; font-weight: 800;">{{ number_format((float) $acCondRow['ict_score'], 1) }}%</div>
+                            <div style="font-size: 0.64rem; color: var(--cbm-text-muted);">
+                                {{ $acCondRow['ict']['closed'] }}C / {{ $acCondRow['ict']['open'] }}O / {{ $acCondRow['ict']['overdue'] }}D
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                @if(count($acCondItems) > 0)
+                    <div style="margin-top: 0.7rem; padding-top: 0.55rem; border-top: 1px solid var(--cbm-card-border); font-size: 0.73rem; color: #f59e0b; font-weight: 700;">
+                        Terdapat {{ count($acCondItems) }} item Open/Overdue aktif yang mengurangi nilai sebesar -{{ number_format((float) $acCondRow['total_penalty'], 1) }}%
+                        (Overdue: {{ $acCondRow['overdue_total'] }} item).
+                    </div>
+                @endif
+            </div>
+        @endif
 
         {{-- 3 Summary Monitoring Cards --}}
         <div class="cbm-grid-3" style="margin-bottom: 1.25rem;">

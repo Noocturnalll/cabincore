@@ -877,7 +877,7 @@
         </div>
         <div class="mod-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             <a href="{{ route('modules.inspection.aircraft-condition') }}" wire:navigate class="mod-btn-outline" style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                AC Condition &amp; VIP
+                AC Condition
             </a>
             <button type="button" wire:click="openNewInspection" class="mod-btn-primary" style="background: #0284c7; border-color: #0369a1; display: inline-flex; align-items: center; gap: 0.4rem;">
                 + New Inspection

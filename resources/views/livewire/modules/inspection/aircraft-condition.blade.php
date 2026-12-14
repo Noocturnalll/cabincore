@@ -148,9 +148,9 @@
     <div class="mod-header" style="margin-bottom: 1rem;">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">
-                Inspection &bull; Weekly Aircraft Condition &amp; VIP Readiness
+                Inspection &bull; Weekly Aircraft Condition
             </span>
-            <h1 class="mod-title" style="margin-top: 0.25rem;">AC Condition &amp; VIP Readiness</h1>
+            <h1 class="mod-title" style="margin-top: 0.25rem;">AC Condition</h1>
             <p style="font-size: 0.8rem; color: var(--cbm-text-muted, #94a3b8); margin-top: 0.2rem;">
                 Kompetisi kondisi pesawat mingguan lintas AC Surveillance, Self Audit, Inspection Findings, DMI, NSRDI/Overdue, &amp; CML.
                 Syarat VIP: <strong>Grade A (&ge; {{ (int) $formula['grades']['A'] }})</strong> pada armada aktif.

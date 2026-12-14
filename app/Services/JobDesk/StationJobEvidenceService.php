@@ -35,6 +35,9 @@ class StationJobEvidenceService
 {
     public const SUPPORTED_SOURCES = ['wo', 'dmi', 'nsrdi'];
 
+    /** @var array<int, string> */
+    public const REASON_CODES = ['AUTHOR', 'DEFFECT', 'GSE', 'IRR', 'LT', 'MP', 'NS', 'NT', 'OCT', 'TC', 'WT'];
+
     public static function resolvePhotoUrl(?string $path): ?string
     {
         if (! $path) {
@@ -96,6 +99,10 @@ class StationJobEvidenceService
             'photo_evidence_path' => $storedPath,
         ];
 
+        if (empty($log->act_station) && ! empty($log->plan_station)) {
+            $payload['act_station'] = strtoupper(trim((string) $log->plan_station));
+        }
+
         if ($log instanceof WoLog) {
             $payload['code_open'] = null;
             $payload['reason_open'] = null;
@@ -135,6 +142,78 @@ class StationJobEvidenceService
         return [
             'log' => $log->fresh(),
             'evidence_path' => $storedPath,
+            'sync_target' => $syncTarget,
+        ];
+    }
+
+    /**
+     * Mark a WO, DMI, or NSRDI item as Open with mandatory reason code and remarks.
+     *
+     * @return array{log: Model, sync_target: string}
+     */
+    public function markOpenWithReason(
+        User $user,
+        string $sourceKey,
+        int $logId,
+        string $reasonCode,
+        string $reasonRemarks,
+    ): array {
+        $source = strtolower(trim($sourceKey));
+        $log = $this->findAuthorizedLog($user, $source, $logId);
+        $cleanCode = strtoupper(trim($reasonCode));
+        $cleanRemarks = trim($reasonRemarks);
+
+        $payload = [
+            'status' => 'Open',
+            'hold_reason_category' => $cleanCode,
+            'hold_remarks' => $cleanRemarks,
+        ];
+
+        if ($log instanceof WoLog) {
+            $payload['code_open'] = $cleanCode;
+            $payload['reason_open'] = $cleanRemarks;
+        } elseif ($log instanceof NsrdiLog) {
+            $payload['code_open'] = $cleanCode;
+            $payload['reason_open'] = $cleanRemarks;
+            $payload['close_date'] = null;
+        }
+
+        $log->forceFill($payload)->save();
+        app(DailyReportArchiver::class)->run();
+
+        $syncTarget = 'local_only';
+        if ($log instanceof NsrdiLog) {
+            if (! empty($log->dja_id)) {
+                $syncTarget = 'dja_nsrdi';
+                $dja = DailyJobAssignment::find($log->dja_id);
+                if ($dja && $dja->source_spreadsheet_id) {
+                    $ok = app(GoogleSheetsSyncService::class)->pushSync(
+                        $dja->source_spreadsheet_id,
+                        'DJA NSRD',
+                        $dja->task_id,
+                        'Open',
+                        $cleanRemarks,
+                        $cleanCode
+                    );
+
+                    if (! $ok) {
+                        SheetSyncLog::note(
+                            'push',
+                            'failed',
+                            null,
+                            (string) ($log->nsrdi_number ?: $log->id),
+                            'Status Open NSRDI tidak tertulis ke GSS DJA (akses tutup / koneksi).',
+                            ['status' => 'Open', 'code' => $cleanCode, 'remarks' => $cleanRemarks]
+                        );
+                    }
+                }
+            } else {
+                $syncTarget = 'unplanned_nsrdi';
+            }
+        }
+
+        return [
+            'log' => $log->fresh(),
             'sync_target' => $syncTarget,
         ];
     }
@@ -252,9 +331,16 @@ class StationJobEvidenceService
 
         $allowedStations = CbmStation::operationalStationsForUser($user);
         if ($allowedStations !== null) {
-            $sta = strtoupper(trim((string) ($log->act_station ?: $log->plan_station ?: '')));
-            if ($sta === '' && $log->dja_id) {
-                $sta = strtoupper(trim((string) DailyJobAssignment::whereKey($log->dja_id)->value('station')));
+            $djaSta = $log->dja_id
+                ? (string) DailyJobAssignment::whereKey($log->dja_id)->value('station')
+                : '';
+            $sta = '';
+            foreach ([$log->plan_station ?? null, $djaSta, $log->act_station ?? null] as $candidate) {
+                $clean = strtoupper(trim((string) $candidate));
+                if ($clean !== '') {
+                    $sta = $clean;
+                    break;
+                }
             }
             abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403, 'Anda tidak memiliki akses untuk mengubah log station lain.');
         }

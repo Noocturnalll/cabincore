@@ -89,7 +89,7 @@ class AircraftConditionExport implements Export, WithMultipleSheets
         }
 
         $sheets = [
-            new DetailDataSheet('Aircraft Condition & VIP', $headings, $dataRows),
+            new DetailDataSheet('AC Condition', $headings, $dataRows),
         ];
 
         if ($this->weeklyChampions !== []) {

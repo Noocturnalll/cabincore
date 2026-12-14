@@ -10,7 +10,9 @@ use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\JobDesk\StationJobAggregator;
 use App\Services\JobDesk\StationJobEvidenceService;
+use App\Services\Master\MasterSettings;
 use App\Support\ScrollPaginator;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -24,6 +26,9 @@ class Index extends Component
     #[Url(as: 'sta')]
     public string $stationFilter = '';
 
+    #[Url(as: 'div')]
+    public string $divisionFilter = '';
+
     #[Url(as: 'src')]
     public string $sourceFilter = '';
 
@@ -36,7 +41,26 @@ class Index extends Component
     #[Url(as: 'q')]
     public string $search = '';
 
+    public bool $onlyEmptyStatus = false;
+
     public int $perPage = 25;
+
+    // Open with Mandatory Reason Modal (WO, DMI, NSRDI)
+    public bool $isOpenReasonModalOpen = false;
+
+    #[Locked]
+    public string $openReasonSourceKey = '';
+
+    #[Locked]
+    public ?int $openReasonLogId = null;
+
+    public string $openReasonItemLabel = '';
+
+    public string $openReasonItemStation = '';
+
+    public string $holdReasonCategory = '';
+
+    public string $holdRemarks = '';
 
     // Upload Evidence & Auto-Close Modal (WO, DMI, DJA NSRDI, Unplanned NSRDI)
     public bool $isEvidenceModalOpen = false;
@@ -90,6 +114,13 @@ class Index extends Component
         ]), 403);
 
         $this->stationFilter = strtoupper(trim($this->stationFilter));
+        $this->divisionFilter = strtolower(trim($this->divisionFilter));
+        if ($this->divisionFilter !== '' && ! array_key_exists($this->divisionFilter, StationJobAggregator::DIVISIONS)) {
+            $this->divisionFilter = '';
+        }
+        if ($this->divisionFilter === '') {
+            $this->divisionFilter = $this->defaultDivisionForUser($user);
+        }
 
         $allowedStations = CbmStation::operationalStationsForUser($user);
         if ($allowedStations !== null) {
@@ -99,6 +130,36 @@ class Index extends Component
                 $this->stationFilter = $allowedStations[0];
             }
         }
+
+        $initial = app(StationJobAggregator::class)->collect($user, [
+            'station' => $this->stationFilter,
+            'division' => $this->divisionFilter,
+            'source' => $this->sourceFilter,
+            'tab' => $this->activeTab,
+            'date' => $this->dateFilter,
+        ]);
+        $pendingCount = (int) ($initial['summary']['pending_status'] ?? 0);
+        if ($pendingCount > 0) {
+            $this->dispatch('notify', [
+                'icon' => 'warning',
+                'message' => "Terdapat {$pendingCount} job WO/DMI/NSRDI yang statusnya masih kosong. Harap pilih Closed atau Open beserta reason.",
+                'timer' => 6000,
+            ]);
+        }
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function openReasonCodes(): array
+    {
+        return app(MasterSettings::class)->codes('hold_reason', StationJobEvidenceService::REASON_CODES);
+    }
+
+    public function toggleOnlyEmptyStatus(): void
+    {
+        $this->onlyEmptyStatus = ! $this->onlyEmptyStatus;
+        $this->resetPage();
     }
 
     public function updatingStationFilter(): void
@@ -109,6 +170,12 @@ class Index extends Component
 
     public function updatingSourceFilter(): void
     {
+        $this->resetPage();
+    }
+
+    public function updatingDivisionFilter(): void
+    {
+        $this->divisionFilter = strtolower(trim($this->divisionFilter));
         $this->resetPage();
     }
 
@@ -139,6 +206,17 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function setDivision(string $division): void
+    {
+        $clean = strtolower(trim($division));
+        if ($clean === '' || ! array_key_exists($clean, StationJobAggregator::DIVISIONS)) {
+            $this->divisionFilter = '';
+        } else {
+            $this->divisionFilter = $this->divisionFilter === $clean ? '' : $clean;
+        }
+        $this->resetPage();
+    }
+
     public function setTab(string $tab): void
     {
         if (in_array($tab, ['active', 'planned', 'other', 'all'], true)) {
@@ -153,7 +231,9 @@ class Index extends Component
         $allowed = CbmStation::operationalStationsForUser($user);
 
         $this->stationFilter = ($allowed !== null && count($allowed) === 1) ? $allowed[0] : '';
+        $this->divisionFilter = $this->defaultDivisionForUser($user);
         $this->sourceFilter = '';
+        $this->onlyEmptyStatus = false;
         $this->dateFilter = '';
         $this->search = '';
         $this->activeTab = 'active';
@@ -174,17 +254,17 @@ class Index extends Component
         if ($log instanceof WoLog) {
             $this->evidenceSyncTarget = 'local_only';
             $this->evidenceItemLabel = trim(($log->wo_number ?: 'WO-'.$log->id).' — '.($log->aircraft_registration ?: '-'));
-            $this->evidenceItemStation = strtoupper(trim((string) ($log->act_station ?: $log->plan_station ?: $log->dailyJobAssignment?->station)));
+            $this->evidenceItemStation = strtoupper(trim((string) ($log->plan_station ?: $log->dailyJobAssignment?->station ?: $log->act_station)));
             $this->evidenceRemarks = (string) ($log->remarks_ppc_to_lm ?? '');
         } elseif ($log instanceof DmiLog) {
             $this->evidenceSyncTarget = 'local_only';
             $this->evidenceItemLabel = trim(($log->dmi_number ?: 'DMI-'.$log->id).' — '.($log->aircraft_registration ?: '-'));
-            $this->evidenceItemStation = strtoupper(trim((string) ($log->act_station ?: $log->plan_station ?: $log->dailyJobAssignment?->station)));
+            $this->evidenceItemStation = strtoupper(trim((string) ($log->plan_station ?: $log->dailyJobAssignment?->station ?: $log->act_station)));
             $this->evidenceRemarks = (string) ($log->remarks ?? '');
         } elseif ($log instanceof NsrdiLog) {
             $this->evidenceSyncTarget = ! empty($log->dja_id) ? 'dja_nsrdi' : 'unplanned_nsrdi';
             $this->evidenceItemLabel = trim(($log->nsrdi_number ?: 'NSRDI-'.$log->id).' — '.($log->aircraft_registration ?: '-'));
-            $this->evidenceItemStation = strtoupper(trim((string) ($log->act_station ?: $log->plan_station ?: $log->dailyJobAssignment?->station)));
+            $this->evidenceItemStation = strtoupper(trim((string) ($log->plan_station ?: $log->dailyJobAssignment?->station ?: $log->act_station)));
             $this->evidenceRemarks = (string) ($log->action_taken ?: $log->remarks ?: '');
         }
 
@@ -310,6 +390,77 @@ class Index extends Component
         ]);
     }
 
+    public function openStatusOpenModal(string $sourceKey, int $logId): void
+    {
+        $user = auth()->user();
+        $log = app(StationJobEvidenceService::class)->findAuthorizedLog($user, $sourceKey, $logId);
+
+        $this->openReasonSourceKey = strtolower(trim($sourceKey));
+        $this->openReasonLogId = $log->id;
+        $this->holdReasonCategory = trim((string) ($log->hold_reason_category ?: ($log->code_open ?? '')));
+        $this->holdRemarks = trim((string) ($log->hold_remarks ?: ($log->reason_open ?? '')));
+
+        if ($log instanceof WoLog) {
+            $this->openReasonItemLabel = trim(($log->wo_number ?: 'WO-'.$log->id).' — '.($log->aircraft_registration ?: '-'));
+            $this->openReasonItemStation = strtoupper(trim((string) ($log->plan_station ?: $log->dailyJobAssignment?->station ?: $log->act_station)));
+        } elseif ($log instanceof DmiLog) {
+            $this->openReasonItemLabel = trim(($log->dmi_number ?: 'DMI-'.$log->id).' — '.($log->aircraft_registration ?: '-'));
+            $this->openReasonItemStation = strtoupper(trim((string) ($log->plan_station ?: $log->dailyJobAssignment?->station ?: $log->act_station)));
+        } elseif ($log instanceof NsrdiLog) {
+            $this->openReasonItemLabel = trim(($log->nsrdi_number ?: 'NSRDI-'.$log->id).' — '.($log->aircraft_registration ?: '-'));
+            $this->openReasonItemStation = strtoupper(trim((string) ($log->plan_station ?: $log->dailyJobAssignment?->station ?: $log->act_station)));
+        }
+
+        $this->resetValidation();
+        $this->isOpenReasonModalOpen = true;
+    }
+
+    public function closeStatusOpenModal(): void
+    {
+        $this->isOpenReasonModalOpen = false;
+        $this->openReasonSourceKey = '';
+        $this->openReasonLogId = null;
+        $this->openReasonItemLabel = '';
+        $this->openReasonItemStation = '';
+        $this->holdReasonCategory = '';
+        $this->holdRemarks = '';
+        $this->resetValidation();
+    }
+
+    public function submitOpenReason(): void
+    {
+        $this->holdRemarks = trim($this->holdRemarks);
+
+        $this->validate([
+            'holdReasonCategory' => ['required', Rule::in($this->openReasonCodes())],
+            'holdRemarks' => ['required', 'string', 'min:3', 'max:1000'],
+        ], [
+            'holdReasonCategory.required' => 'Code reason wajib dipilih jika status Open.',
+            'holdReasonCategory.in' => 'Code reason tidak valid.',
+            'holdRemarks.required' => 'Reason / keterangan Open wajib diisi.',
+            'holdRemarks.min' => 'Reason / keterangan Open minimal 3 karakter.',
+        ]);
+
+        $user = auth()->user();
+        app(StationJobEvidenceService::class)->markOpenWithReason(
+            $user,
+            $this->openReasonSourceKey,
+            (int) $this->openReasonLogId,
+            $this->holdReasonCategory,
+            $this->holdRemarks
+        );
+
+        $label = $this->openReasonItemLabel ?: 'Job';
+        $code = $this->holdReasonCategory;
+        app(DashboardSummarySyncService::class)->invalidateAll();
+        $this->closeStatusOpenModal();
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "{$label} ditandai Open (Reason: {$code}).",
+        ]);
+    }
+
     public function render()
     {
         $user = auth()->user();
@@ -317,10 +468,12 @@ class Index extends Component
 
         $result = $aggregator->collect($user, [
             'station' => $this->stationFilter,
+            'division' => $this->divisionFilter,
             'source' => $this->sourceFilter,
             'tab' => $this->activeTab,
             'date' => $this->dateFilter,
             'search' => $this->search,
+            'only_empty_status' => $this->onlyEmptyStatus,
         ]);
 
         $items = $result['items'];
@@ -336,13 +489,36 @@ class Index extends Component
         return view('livewire.modules.job-desk.index', [
             'jobs' => $paginated,
             'stationCounts' => $result['station_counts'],
+            'divisionCounts' => $result['division_counts'],
+            'divisions' => StationJobAggregator::DIVISIONS,
             'sourceCounts' => $result['source_counts'],
             'summary' => $result['summary'],
             'allowedStations' => $allowedStations,
             'stationOptions' => $stationOptions,
             'sources' => StationJobAggregator::SOURCES,
+            'openReasonCodes' => $this->openReasonCodes(),
             'canWrite' => $canWrite,
             'canUnplannedNsrdi' => $canUnplannedNsrdi,
         ])->layout('components.layouts.app', ['title' => 'Job — Jobdesk STA']);
+    }
+
+    private function defaultDivisionForUser(?\App\Models\User $user): string
+    {
+        if (! $user) {
+            return '';
+        }
+
+        $canProd = $user->can('menu.production');
+        $canCleaning = $user->can('menu.cleaning');
+        $canPainting = $user->can('menu.painting');
+
+        if (! $canProd && ! $canPainting && $canCleaning) {
+            return 'aiec';
+        }
+        if (! $canProd && ! $canCleaning && $canPainting) {
+            return 'painting';
+        }
+
+        return '';
     }
 }

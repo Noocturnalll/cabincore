@@ -22,6 +22,8 @@ use App\Services\Acsc\AcscInspectionService;
 use App\Services\Acsc\AcscScoreCalculator;
 use App\Services\Audit\AircraftTypeNormalizer;
 use App\Services\Crew\CrewWriter;
+use App\Services\Ict\IctFindingMatcher;
+use App\Services\Inspection\AircraftConditionScoringService;
 use App\Services\Master\MasterSettings;
 use App\Support\AircraftExteriorSchema;
 use App\Support\AircraftLiverySchema;
@@ -2223,6 +2225,7 @@ class History extends Component
 
         $pagedFleet = new LengthAwarePaginator([], 0, 1, 1);
         $fleetOpenStats = [];
+        $fleetConditionMap = [];
 
         if ($this->viewMode === 'list' && Schema::hasTable('aircrafts')) {
             $masterQuery = Aircraft::query();
@@ -2262,11 +2265,13 @@ class History extends Component
 
             if ($allFleet->isNotEmpty()) {
                 $fleetOpenStats = $this->buildFleetOpenStats();
+                $fleetConditionMap = app(AircraftConditionScoringService::class)->getCurrentWeekConditionMap();
             }
         }
 
         $selectedAircraft = null;
         $acscSummary = null;
+        $acCondition = null;
         $detailTimeline = collect();
         $windowLabel = 'Semua Riwayat';
         $detailStats = $this->emptyDetailStats();
@@ -2296,6 +2301,7 @@ class History extends Component
 
             // 1. Executive Cabin Health Index & Airworthiness Gauge (aligned with AC Surveillance)
             $healthData = $this->resolveSurveillanceAssessment($reg, $acscSummary);
+            $acCondition = app(AircraftConditionScoringService::class)->getAircraftBreakdown($reg);
 
             // 2. Cabin Blueprint Seatmap, Component Map & Functional Zone Defect Map
             $cabinSeatMap = [];
@@ -2626,11 +2632,13 @@ class History extends Component
         return view('livewire.aircraft.history', [
             'fleetList' => $pagedFleet,
             'fleetOpenStats' => $fleetOpenStats,
+            'fleetConditionMap' => $fleetConditionMap,
             'availableAocs' => $availableAocs,
             'availableTypes' => $availableTypes,
             'windowLabel' => $windowLabel,
             'selectedAircraft' => $selectedAircraft,
             'acscSummary' => $acscSummary,
+            'acCondition' => $acCondition,
             'detailTimeline' => $detailTimeline,
             'detailStats' => $detailStats,
             'detailModules' => $detailModules,

@@ -392,4 +392,59 @@ class AircraftConditionScoringTest extends TestCase
             ->call('exportExcel')
             ->assertFileDownloaded();
     }
+
+    public function test_aircraft_history_displays_ac_condition_percentage_in_list_and_detail_views(): void
+    {
+        $today = now()->toDateString();
+        $this->user->givePermissionTo(Permission::firstOrCreate(['name' => 'menu.aircraft_history']));
+
+        Aircraft::create([
+            'registration' => 'PK-HIST1',
+            'tipe' => 'A320',
+            'maskapai' => 'BATIK AIR',
+            'status' => 'Aktif',
+        ]);
+
+        AcscInspection::create([
+            'ac_reg' => 'PK-HIST1',
+            'operator' => 'BATIK AIR',
+            'date' => $today,
+            'score_total' => 94.0,
+            'grade' => 'A',
+        ]);
+
+        SelfAudit::create([
+            'no_rec' => 'SA-HIST1',
+            'audit_type' => SelfAudit::TYPE_AIRCRAFT,
+            'plan_date' => $today,
+            'ac_reg' => 'PK-HIST1',
+            'score' => 96.0,
+            'status' => 'Passed',
+        ]);
+
+        app(\App\Services\Dashboard\DashboardSummarySyncService::class)->invalidateAll();
+
+        // Expected Base Score = 94*0.25 + 100*0.20 + 96*0.15 + 100*0.15 + 100*0.15 + 100*0.10 = 97.9%
+        $this->actingAs($this->user)
+            ->get(route('aircraft.history'))
+            ->assertOk()
+            ->assertSee('AC CONDITION')
+            ->assertSee('PK-HIST1')
+            ->assertSee('97.9%')
+            ->assertSee('Grade A');
+
+        $this->actingAs($this->user)
+            ->get(route('aircraft.history', ['view' => 'detail', 'reg' => 'PK-HIST1']))
+            ->assertOk()
+            ->assertSee('AC Condition (0&ndash;100%)', false)
+            ->assertSee('97.9%')
+            ->assertSee('GRADE A')
+            ->assertSee('VIP READY')
+            ->assertSee('AC Surveillance')
+            ->assertSee('Self Audit')
+            ->assertSee('NSRDI')
+            ->assertSee('DMI')
+            ->assertSee('CML Defect')
+            ->assertSee('Inspection Finding');
+    }
 }

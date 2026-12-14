@@ -55,6 +55,25 @@ class AiecMaterialStockTest extends TestCase
         $this->assertSame(9, AiecMaterial::where('criteria', 'CHEMICAL')->count());
         $this->assertSame(20, AiecMaterial::where('criteria', 'EQUIPMENT & TOOLS')->count());
         $this->assertSame(51, AiecStationStock::where('station', 'MDC')->count());
+
+        $disposal = AiecMaterial::where('part_number', 'DISPSL-60X100CM-KG')->firstOrFail();
+        $this->assertSame('EA', $disposal->unit);
+    }
+
+    public function test_disposal_unit_migration_updates_existing_kg_row_to_ea(): void
+    {
+        AiecMaterial::ensureDefaultCatalogSeeded();
+        $disposal = AiecMaterial::where('part_number', 'DISPSL-60X100CM-KG')->firstOrFail();
+        $disposal->update(['unit' => 'KG']);
+
+        $migration = require database_path('migrations/2026_12_14_230010_update_disposal_unit_to_ea_in_aiec_materials_table.php');
+        $migration->up();
+
+        $this->assertSame('EA', $disposal->fresh()->unit);
+
+        $migration->down();
+
+        $this->assertSame('KG', $disposal->fresh()->unit);
     }
 
     public function test_bulk_inline_update_handles_decimals_nil_and_whatsapp_report_format(): void

@@ -29,6 +29,13 @@ use Illuminate\Support\Collection;
 class StationJobAggregator
 {
     /** @var array<string, string> */
+    public const DIVISIONS = [
+        'cbm' => 'CBM',
+        'aiec' => 'AIEC',
+        'painting' => 'Painting',
+    ];
+
+    /** @var array<string, string> */
     public const SOURCES = [
         'wo' => 'WO',
         'dmi' => 'DMI',
@@ -49,12 +56,13 @@ class StationJobAggregator
     /**
      * Collect, filter, and summarize station jobs for the given user.
      *
-     * @param  array{station?: string, source?: string, tab?: string, date?: string, search?: string}  $filters
+     * @param  array{station?: string, division?: string, source?: string, tab?: string, date?: string, search?: string, only_empty_status?: bool}  $filters
      * @return array{
      *     items: Collection<int, array<string, mixed>>,
      *     station_counts: array<string, int>,
+     *     division_counts: array<string, int>,
      *     source_counts: array<string, int>,
-     *     summary: array{total: int, planned: int, non_dja: int, open: int, closed: int},
+     *     summary: array{total: int, planned: int, non_dja: int, open: int, closed: int, pending_status: int},
      *     allowed_stations: array<int, string>|null,
      * }
      */
@@ -62,7 +70,9 @@ class StationJobAggregator
     {
         $allowedStations = CbmStation::operationalStationsForUser($user);
         $stationFilter = strtoupper(trim((string) ($filters['station'] ?? '')));
+        $divisionFilter = strtolower(trim((string) ($filters['division'] ?? '')));
         $sourceFilter = strtolower(trim((string) ($filters['source'] ?? '')));
+        $onlyEmptyStatus = (bool) ($filters['only_empty_status'] ?? false);
         $tab = strtolower(trim((string) ($filters['tab'] ?? 'active')));
         $dateFilter = trim((string) ($filters['date'] ?? ''));
         $search = mb_strtolower(trim((string) ($filters['search'] ?? '')));
@@ -128,15 +138,35 @@ class StationJobAggregator
             ? $contextItems->filter(fn (array $item): bool => in_array($stationFilter, $item['stations_all'], true))->values()
             : $contextItems;
 
-        $sourceCounts = [];
+        $divisionCounts = [
+            'cbm' => 0,
+            'aiec' => 0,
+            'painting' => 0,
+        ];
         foreach ($stationScoped as $item) {
+            $divKey = $item['division'];
+            $divisionCounts[$divKey] = ($divisionCounts[$divKey] ?? 0) + 1;
+        }
+
+        $divisionScoped = $divisionFilter !== '' && array_key_exists($divisionFilter, self::DIVISIONS)
+            ? $stationScoped->filter(fn (array $item): bool => $item['division'] === $divisionFilter)->values()
+            : $stationScoped;
+
+        $sourceCounts = [];
+        foreach ($divisionScoped as $item) {
             $key = $item['source_key'];
             $sourceCounts[$key] = ($sourceCounts[$key] ?? 0) + 1;
         }
 
         $finalItems = $sourceFilter !== '' && array_key_exists($sourceFilter, self::SOURCES)
-            ? $stationScoped->filter(fn (array $item): bool => $item['source_key'] === $sourceFilter)->values()
-            : $stationScoped;
+            ? $divisionScoped->filter(fn (array $item): bool => $item['source_key'] === $sourceFilter)->values()
+            : $divisionScoped;
+
+        if ($onlyEmptyStatus) {
+            $finalItems = $finalItems
+                ->filter(fn (array $item): bool => (bool) ($item['is_status_empty'] ?? false))
+                ->values();
+        }
 
         $sorted = $finalItems->sortBy([
             fn (array $a, array $b): int => ($a['is_closed'] ? 1 : 0) <=> ($b['is_closed'] ? 1 : 0),
@@ -145,20 +175,23 @@ class StationJobAggregator
             fn (array $a, array $b): int => $b['sort_id'] <=> $a['sort_id'],
         ])->values();
 
-        $openCount = $stationScoped->where('is_closed', false)->count();
-        $closedCount = $stationScoped->count() - $openCount;
-        $plannedCount = $stationScoped->where('is_planned', true)->count();
+        $openCount = $divisionScoped->where('is_closed', false)->count();
+        $closedCount = $divisionScoped->count() - $openCount;
+        $plannedCount = $divisionScoped->where('is_planned', true)->count();
+        $pendingStatusCount = $divisionScoped->where('is_status_empty', true)->count();
 
         return [
             'items' => $sorted,
             'station_counts' => $stationCounts,
+            'division_counts' => $divisionCounts,
             'source_counts' => $sourceCounts,
             'summary' => [
-                'total' => $stationScoped->count(),
+                'total' => $divisionScoped->count(),
                 'planned' => $plannedCount,
-                'non_dja' => $stationScoped->count() - $plannedCount,
+                'non_dja' => $divisionScoped->count() - $plannedCount,
                 'open' => $openCount,
                 'closed' => $closedCount,
+                'pending_status' => $pendingStatusCount,
             ],
             'allowed_stations' => $allowedStations,
         ];
@@ -247,7 +280,7 @@ class StationJobAggregator
         }
 
         return $query->orderByDesc('id')->limit(600)->get()->map(function (WoLog $log) use ($allowedStations, $activeDate, $today): ?array {
-            $station = TaskStation::of($log);
+            $station = $this->resolveJobStation($log);
             if (! $this->stationAllowed($station, $allowedStations)) {
                 return null;
             }
@@ -262,6 +295,8 @@ class StationJobAggregator
                 'source_label' => 'WO',
                 'is_planned' => ! empty($log->dja_id),
                 'station' => $station,
+                'plan_station' => $log->plan_station,
+                'act_station' => $log->act_station,
                 'date' => $date,
                 'due_date' => $this->formatDate($log->due_date_wo),
                 'aircraft_registration' => $log->aircraft_registration,
@@ -270,9 +305,16 @@ class StationJobAggregator
                 'title' => $log->task_card_description ?: ($log->description ?: 'Work Order'),
                 'description' => $log->description ?: $log->task_card_description,
                 'category' => $log->wo_category,
+                'wo_category' => $log->wo_category,
+                'task_card_description' => $log->task_card_description ?: $log->description,
+                'pn_picklist' => $log->pn_picklist,
+                'remarks_ppc_to_lm' => $log->remarks_ppc_to_lm,
                 'operator' => $log->operator,
                 'work_group' => $log->work_group,
                 'status' => $status,
+                'reason_code' => $log->hold_reason_category ?: $log->code_open,
+                'reason_text' => $log->hold_remarks ?: $log->reason_open,
+                'supports_status_option' => true,
                 'evidence_url' => StationJobEvidenceService::resolvePhotoUrl($log->evidence_path ?: $log->photo_evidence_path),
                 'can_upload_evidence' => true,
                 'sync_target' => 'local_only',
@@ -304,7 +346,7 @@ class StationJobAggregator
         }
 
         return $query->orderByDesc('id')->limit(600)->get()->map(function (DmiLog $log) use ($allowedStations): ?array {
-            $station = TaskStation::of($log);
+            $station = $this->resolveJobStation($log);
             if (! $this->stationAllowed($station, $allowedStations)) {
                 return null;
             }
@@ -319,6 +361,8 @@ class StationJobAggregator
                 'source_label' => 'DMI',
                 'is_planned' => ! empty($log->dja_id),
                 'station' => $station,
+                'plan_station' => $log->plan_station,
+                'act_station' => $log->act_station,
                 'date' => $date,
                 'due_date' => $this->formatDate($log->due_date_dmi),
                 'aircraft_registration' => $log->aircraft_registration,
@@ -327,9 +371,17 @@ class StationJobAggregator
                 'title' => $log->description ?: 'Deferred Maintenance Item',
                 'description' => $log->remarks ?: $log->description,
                 'category' => $log->dmi_category ?: $log->category,
+                'dmi_category' => $log->dmi_category ?: $log->category,
+                'defer_type' => $log->defer_type,
+                'dmi_description' => $log->description,
+                'pn_required' => $log->pn_required,
+                'remarks_text' => $log->remarks,
                 'operator' => $log->operator ?: $log->aoc,
                 'work_group' => $log->work_group,
                 'status' => $status,
+                'reason_code' => $log->hold_reason_category,
+                'reason_text' => $log->hold_remarks,
+                'supports_status_option' => true,
                 'evidence_url' => StationJobEvidenceService::resolvePhotoUrl($log->evidence_path ?: $log->photo_evidence_path),
                 'can_upload_evidence' => true,
                 'sync_target' => 'local_only',
@@ -365,7 +417,7 @@ class StationJobAggregator
         }
 
         return $query->orderByDesc('id')->limit(600)->get()->map(function (NsrdiLog $log) use ($allowedStations): ?array {
-            $station = TaskStation::of($log);
+            $station = $this->resolveJobStation($log);
             if (! $this->stationAllowed($station, $allowedStations)) {
                 return null;
             }
@@ -379,8 +431,11 @@ class StationJobAggregator
                 'sort_id' => $log->id,
                 'source_key' => 'nsrdi',
                 'source_label' => $isPainting ? 'NSRDI Painting' : 'NSRDI',
+                'division' => $isPainting ? 'painting' : 'cbm',
                 'is_planned' => ! empty($log->dja_id),
                 'station' => $station,
+                'plan_station' => $log->plan_station,
+                'act_station' => $log->act_station,
                 'date' => $date,
                 'due_date' => $this->formatDate($log->due_date),
                 'aircraft_registration' => $log->aircraft_registration,
@@ -389,9 +444,16 @@ class StationJobAggregator
                 'title' => $log->description ?: 'NSRDI Defect',
                 'description' => $log->action_taken ?: $log->remarks ?: $log->description,
                 'category' => $log->category,
+                'findings_description' => $log->description,
+                'part_number' => $log->part_number,
+                'part_description' => $log->part_description,
+                'remarks_text' => $log->remarks ?: $log->action_taken,
                 'operator' => $log->aoc ?: $log->operator_name,
                 'work_group' => $log->work_group,
                 'status' => $status,
+                'reason_code' => $log->hold_reason_category ?: $log->code_open,
+                'reason_text' => $log->hold_remarks ?: $log->reason_open,
+                'supports_status_option' => true,
                 'evidence_url' => StationJobEvidenceService::resolvePhotoUrl($log->evidence_path ?: $log->photo_evidence_path),
                 'can_upload_evidence' => true,
                 'sync_target' => ! empty($log->dja_id) ? 'dja_nsrdi' : 'unplanned_nsrdi',
@@ -479,6 +541,7 @@ class StationJobAggregator
                 'sort_id' => $r00->id,
                 'source_key' => 'dja_r00',
                 'source_label' => 'DJA R00',
+                'division' => strtoupper(trim((string) $r00->category)) === 'PAINTING' ? 'painting' : 'cbm',
                 'is_planned' => true,
                 'station' => $station,
                 'date' => $date,
@@ -585,6 +648,7 @@ class StationJobAggregator
                     'sort_id' => $lgt->id,
                     'source_key' => 'lgt',
                     'source_label' => 'LGT CBM',
+                    'division' => 'cbm',
                     'is_planned' => false,
                     'station' => $station,
                     'date' => $date,
@@ -611,6 +675,7 @@ class StationJobAggregator
                     'sort_id' => $lgt->id,
                     'source_key' => 'lgt',
                     'source_label' => 'LGT AIEC',
+                    'division' => 'aiec',
                     'is_planned' => false,
                     'station' => $station,
                     'date' => $date,
@@ -636,6 +701,7 @@ class StationJobAggregator
                     'sort_id' => $lgt->id,
                     'source_key' => 'lgt',
                     'source_label' => 'LGT Draft',
+                    'division' => 'cbm',
                     'is_planned' => false,
                     'station' => $station,
                     'date' => $date,
@@ -688,6 +754,7 @@ class StationJobAggregator
                 'sort_id' => $ppo->id,
                 'source_key' => 'ppo',
                 'source_label' => 'PPO Painting',
+                'division' => 'painting',
                 'is_planned' => false,
                 'station' => $station,
                 'date' => $this->formatDate($ppo->plan_date),
@@ -735,6 +802,7 @@ class StationJobAggregator
                 'sort_id' => $fum->id,
                 'source_key' => 'fumigation',
                 'source_label' => 'Fumigation',
+                'division' => 'aiec',
                 'is_planned' => false,
                 'station' => $station,
                 'date' => $this->formatDate($fum->date),
@@ -781,6 +849,7 @@ class StationJobAggregator
                 'sort_id' => $ac->id,
                 'source_key' => 'cleaning',
                 'source_label' => 'AIEC Cleaning',
+                'division' => 'aiec',
                 'is_planned' => false,
                 'station' => $station,
                 'date' => $this->formatDate($ac->date),
@@ -995,25 +1064,87 @@ class StationJobAggregator
     }
 
     /**
+     * Direct jobdesk station routing from Plan Station first, then DJA assignment station, then actual station.
+     */
+    private function resolveJobStation(object $log): string
+    {
+        $isPlanned = ! empty($log->dja_id);
+        $djaStation = $isPlanned && method_exists($log, 'relationLoaded') && $log->relationLoaded('dailyJobAssignment')
+            ? $log->dailyJobAssignment?->station
+            : null;
+
+        foreach ([$log->plan_station ?? null, $djaStation, $log->act_station ?? null] as $candidate) {
+            $clean = strtoupper(trim((string) $candidate));
+            if ($clean !== '') {
+                return $clean;
+            }
+        }
+
+        return TaskStation::of($log);
+    }
+
+    /**
+     * Classify a job item into one of the three operational divisions: cbm, aiec, or painting.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function resolveDivision(array $data): string
+    {
+        $explicit = strtolower(trim((string) ($data['division'] ?? '')));
+        if ($explicit !== '' && array_key_exists($explicit, self::DIVISIONS)) {
+            return $explicit;
+        }
+
+        $sourceKey = strtolower(trim((string) ($data['source_key'] ?? '')));
+        $uid = strtolower(trim((string) ($data['uid'] ?? '')));
+        $cat = strtoupper(trim((string) ($data['category'] ?? '')));
+        $wg = strtoupper(trim((string) ($data['work_group'] ?? '')));
+
+        if ($sourceKey === 'ppo' || str_contains($cat, 'PAINTING') || str_contains($wg, 'PAINTING') || str_contains($cat, 'PPO') || str_contains($wg, 'PPO')) {
+            return 'painting';
+        }
+
+        if ($sourceKey === 'cleaning' || $sourceKey === 'fumigation' || str_starts_with($uid, 'lgt-aiec-') || str_contains($cat, 'AIEC') || str_contains($wg, 'AIEC') || str_contains($cat, 'CLEAN') || str_contains($wg, 'CLEAN')) {
+            return 'aiec';
+        }
+
+        return 'cbm';
+    }
+
+    /**
      * @param  array<string, mixed>  $data
      * @return array<string, mixed>
      */
     private function makeItem(array $data): array
     {
         $station = strtoupper(trim((string) ($data['station'] ?? '')));
+        $planStation = strtoupper(trim((string) ($data['plan_station'] ?? $station)));
+        $actStation = strtoupper(trim((string) ($data['act_station'] ?? '')));
         $stationsAll = $data['stations_all'] ?? ($station !== '' ? [$station] : []);
         $status = trim((string) ($data['status'] ?? 'Open'));
         $isClosed = array_key_exists('is_closed', $data)
             ? (bool) $data['is_closed']
             : in_array(strtolower($status), ['closed', 'completed', 'done', 'selesai', 'cancel', 'cancelled'], true);
+        $division = $this->resolveDivision($data);
+        $supportsStatusOption = (bool) ($data['supports_status_option'] ?? false);
+        $reasonCode = trim((string) ($data['reason_code'] ?? ''));
+        $reasonText = trim((string) ($data['reason_text'] ?? ''));
+        $leaderStatus = $supportsStatusOption
+            ? ($isClosed ? 'closed' : (($reasonCode !== '' || $reasonText !== '') ? 'open' : ''))
+            : '';
+        $isStatusEmpty = $supportsStatusOption && $leaderStatus === '';
 
         return [
             'uid' => (string) $data['uid'],
             'sort_id' => (int) ($data['sort_id'] ?? 0),
             'source_key' => (string) $data['source_key'],
             'source_label' => (string) $data['source_label'],
+            'division' => $division,
+            'division_label' => self::DIVISIONS[$division],
             'is_planned' => (bool) ($data['is_planned'] ?? false),
             'station' => $station,
+            'plan_station' => $planStation,
+            'act_station' => $actStation,
             'stations_all' => $stationsAll,
             'date' => (string) ($data['date'] ?? ''),
             'due_date' => (string) ($data['due_date'] ?? ''),
@@ -1023,10 +1154,27 @@ class StationJobAggregator
             'title' => trim((string) ($data['title'] ?? '')),
             'description' => trim((string) ($data['description'] ?? '')),
             'category' => trim((string) ($data['category'] ?? '')),
+            'wo_category' => trim((string) ($data['wo_category'] ?? '')),
+            'task_card_description' => trim((string) ($data['task_card_description'] ?? '')),
+            'pn_picklist' => trim((string) ($data['pn_picklist'] ?? '')),
+            'remarks_ppc_to_lm' => trim((string) ($data['remarks_ppc_to_lm'] ?? '')),
+            'dmi_category' => trim((string) ($data['dmi_category'] ?? '')),
+            'defer_type' => trim((string) ($data['defer_type'] ?? '')),
+            'dmi_description' => trim((string) ($data['dmi_description'] ?? '')),
+            'pn_required' => trim((string) ($data['pn_required'] ?? '')),
+            'findings_description' => trim((string) ($data['findings_description'] ?? '')),
+            'part_number' => trim((string) ($data['part_number'] ?? '')),
+            'part_description' => trim((string) ($data['part_description'] ?? '')),
+            'remarks_text' => trim((string) ($data['remarks_text'] ?? '')),
             'operator' => trim((string) ($data['operator'] ?? '')),
             'work_group' => trim((string) ($data['work_group'] ?? '')),
             'status' => $status,
             'is_closed' => $isClosed,
+            'reason_code' => $reasonCode,
+            'reason_text' => $reasonText,
+            'supports_status_option' => $supportsStatusOption,
+            'leader_status' => $leaderStatus,
+            'is_status_empty' => $isStatusEmpty,
             'evidence_url' => $data['evidence_url'] ?? null,
             'can_upload_evidence' => (bool) ($data['can_upload_evidence'] ?? false),
             'sync_target' => (string) ($data['sync_target'] ?? 'local_only'),
@@ -1055,6 +1203,9 @@ class StationJobAggregator
     {
         $fields = [
             $item['station'],
+            $item['plan_station'],
+            $item['act_station'],
+            $item['division_label'],
             $item['source_label'],
             $item['aircraft_registration'],
             $item['doc_no'],
@@ -1062,6 +1213,20 @@ class StationJobAggregator
             $item['title'],
             $item['description'],
             $item['category'],
+            $item['wo_category'],
+            $item['task_card_description'],
+            $item['pn_picklist'],
+            $item['remarks_ppc_to_lm'],
+            $item['dmi_category'],
+            $item['defer_type'],
+            $item['dmi_description'],
+            $item['pn_required'],
+            $item['findings_description'],
+            $item['part_number'],
+            $item['part_description'],
+            $item['remarks_text'],
+            $item['reason_code'],
+            $item['reason_text'],
             $item['operator'],
             $item['work_group'],
             $item['status'],

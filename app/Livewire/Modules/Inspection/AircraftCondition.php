@@ -200,7 +200,7 @@ class AircraftCondition extends Component
             $this->typeFilter
         );
 
-        $filename = 'AircraftCondition_VIP_'.$eval['period']['as_of'].'.xlsx';
+        $filename = 'AircraftCondition_'.$eval['period']['as_of'].'.xlsx';
 
         return Excel::download(
             new AircraftConditionExport($filtered, $eval['period']['label'], $weeklyChampions),
@@ -256,7 +256,7 @@ class AircraftCondition extends Component
             'detailBreakdown' => $detailBreakdown,
             'years' => $years,
             'months' => $months,
-        ])->layout('components.layouts.app', ['title' => 'AC Condition & VIP Readiness']);
+        ])->layout('components.layouts.app', ['title' => 'AC Condition']);
     }
 
     /**

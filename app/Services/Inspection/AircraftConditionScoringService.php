@@ -384,6 +384,38 @@ class AircraftConditionScoringService
     }
 
     /**
+     * Cached current-week condition map keyed by normalized aircraft registration.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function getCurrentWeekConditionMap(): array
+    {
+        $slot = $this->currentWeekInMonth();
+        $opsVersion = app(DashboardSummarySyncService::class)->opsCacheVersion();
+        $cacheKey = "cbm_ac_cond_map_v{$opsVersion}_{$slot['year']}_{$slot['month']}_{$slot['week_no']}";
+
+        return Cache::remember($cacheKey, 300, function () use ($slot): array {
+            $eval = $this->evaluateFleet(
+                self::PERIOD_WEEKLY,
+                $slot['year'],
+                $slot['month'],
+                $slot['week_no']
+            );
+
+            $periodLabel = (string) ($eval['period']['label'] ?? '');
+            $map = [];
+            foreach ($eval['rows'] as $row) {
+                $map[$row['reg_norm']] = [
+                    ...$row,
+                    'period_label' => $periodLabel,
+                ];
+            }
+
+            return $map;
+        });
+    }
+
+    /**
      * Monthly Weekly Champions strip showing #1, #2, #3 podium and VIP Grade A counts per week.
      *
      * @return array<int, array{

@@ -113,7 +113,7 @@ class AiecMaterial extends Model
             ['EQUIPMENT & TOOLS', 'GLASSES-SAFETY', 'GOGGLE1', 'EA', null],
             ['EQUIPMENT & TOOLS', 'SAFETY HARNES', 'KW100436', 'EA', null],
             ['EQUIPMENT & TOOLS', 'MAJUN', null, 'KG', null],
-            ['EQUIPMENT & TOOLS', 'DISPOSAL 60x100 cm', 'DISPSL-60X100CM-KG', 'KG', null],
+            ['EQUIPMENT & TOOLS', 'DISPOSAL 60x100 cm', 'DISPSL-60X100CM-KG', 'EA', null],
             ['EQUIPMENT & TOOLS', 'EMBER', 'EMBER-5L', 'EA', null],
             ['EQUIPMENT & TOOLS', 'BOTOL SPRAY', 'STD-120-OTH', 'EA', null],
             ['EQUIPMENT & TOOLS', 'SIKAT KAYU ETERNA', 'SIKAT-ETERNA', 'EA', null],

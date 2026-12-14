@@ -631,4 +631,323 @@ class JobDeskModuleTest extends TestCase
             ->call('openEvidenceModal', 'wo', $cgkWo->id)
             ->assertForbidden();
     }
+
+    public function test_jobdesk_separates_cbm_aiec_and_painting_divisions_directs_by_plan_station_and_renders_mobile_cards(): void
+    {
+        Storage::fake('public');
+        $admin = $this->admin();
+        $today = now()->toDateString();
+
+        $prodPerm = Permission::findOrCreate('menu.production', 'web');
+        $leaderRole = Role::findOrCreate(RoleHelper::LEADER_CBM, 'web');
+        $leaderRole->givePermissionTo($prodPerm);
+
+        $subLeader = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+            'station' => 'SUB',
+        ]);
+        $subLeader->assignRole($leaderRole);
+
+        $cgkLeader = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+            'station' => 'CGK',
+        ]);
+        $cgkLeader->assignRole($leaderRole);
+
+        // Unplanned-style / planned WO with plan_station = SUB and act_station = CGK must route to Plan STA SUB
+        $djaSub = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-PLAN1',
+            'task_id' => 'WO-PLAN-SUB',
+            'job_type' => 'R01/WO',
+            'description' => 'Routed by plan_station SUB',
+            'station' => 'SUB',
+        ]);
+        $woPlanSub = WoLog::create([
+            'dja_id' => $djaSub->id,
+            'date' => $today,
+            'plan_date' => $today,
+            'aircraft_registration' => 'PK-PLAN1',
+            'wo_number' => 'WO-PLAN-SUB',
+            'plan_station' => 'SUB',
+            'act_station' => 'CGK',
+            'status' => 'Open',
+            'is_submitted' => false,
+        ]);
+
+        // CBM: CML & LGT CBM at SUB
+        CmlLog::create([
+            'date' => $today,
+            'station' => 'SUB',
+            'aircraft_registration' => 'PK-CBM1',
+            'no_doc' => 'CML-SUB-1',
+            'description' => 'CBM CML Job',
+            'status' => 'Open',
+        ]);
+
+        // AIEC: Cleaning + Fumigation + LGT AIEC at SUB
+        AircraftCleaning::create([
+            'date' => $today,
+            'station' => 'SUB',
+            'aircraft_registration' => 'PK-AIEC1',
+            'type' => 'DCI',
+            'shift' => 'Night',
+            'ref_no' => 'CLN-SUB-1',
+            'status' => 'Open',
+        ]);
+        LgtRecord::create([
+            'work_date' => $today,
+            'station' => 'SUB',
+            'aircraft_registration' => 'PK-LGT-SUB',
+            'cbm_action' => 'LGT CBM Task',
+            'cbm_status' => 'OPEN',
+            'aiec_action' => 'LGT AIEC Task',
+            'aiec_status' => 'OPEN',
+        ]);
+
+        // Painting: PPO + NSRDI Painting at SUB
+        PpoSchedule::create([
+            'ac_reg' => 'PK-PNT1',
+            'operator' => 'ID',
+            'station' => 'SUB',
+            'plan_date' => $today,
+            'year' => (int) now()->year,
+            'quarter' => (int) now()->quarter,
+            'week_number' => (int) now()->weekOfYear,
+            'status' => PpoSchedule::STATUS_PLANNED,
+            'work_scope' => 'Repaint fuselage logo',
+        ]);
+        NsrdiLog::create([
+            'plan_date' => $today,
+            'report_date' => $today,
+            'aircraft_registration' => 'PK-PNT2',
+            'nsrdi_number' => 'NSR-PNT-SUB',
+            'description' => 'Touch up livery paint',
+            'category' => 'PAINTING',
+            'import_source' => 'painting_report',
+            'plan_station' => 'SUB',
+            'act_station' => 'CGK',
+            'status' => 'Open',
+        ]);
+
+        $page = Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'SUB'])
+            ->assertOk()
+            ->assertSee('PLAN STA')
+            ->assertSee('mcard-desktop-table')
+            ->assertSee('mcard-mobile-list')
+            ->assertSee('WO-PLAN-SUB')
+            ->assertSee('CLN-SUB-1')
+            ->assertSee('NSR-PNT-SUB');
+
+        $divisionCounts = $page->viewData('divisionCounts');
+        // CBM: WO-PLAN-SUB, CML-SUB-1, LGT CBM Task = 3
+        // AIEC: CLN-SUB-1, LGT AIEC Task = 2
+        // Painting: PPO, NSR-PNT-SUB = 2
+        $this->assertSame(['cbm' => 3, 'aiec' => 2, 'painting' => 2], $divisionCounts);
+
+        // Division filter: AIEC only
+        $page->call('setDivision', 'aiec')
+            ->assertSee('CLN-SUB-1')
+            ->assertSee('LGT AIEC Task')
+            ->assertDontSee('WO-PLAN-SUB')
+            ->assertDontSee('NSR-PNT-SUB');
+
+        // Division filter: Painting only
+        $page->call('setDivision', 'painting')
+            ->assertSee('NSR-PNT-SUB')
+            ->assertSee('Repaint fuselage logo')
+            ->assertDontSee('CLN-SUB-1')
+            ->assertDontSee('WO-PLAN-SUB');
+
+        // Division filter: CBM only
+        $page->call('setDivision', 'cbm')
+            ->assertSee('WO-PLAN-SUB')
+            ->assertSee('CML-SUB-1')
+            ->assertDontSee('CLN-SUB-1')
+            ->assertDontSee('NSR-PNT-SUB');
+
+        // Verify Plan STA authorization: SUB leader can close WO-PLAN-SUB, CGK leader cannot
+        Livewire::actingAs($cgkLeader)
+            ->test(Index::class)
+            ->call('openEvidenceModal', 'wo', $woPlanSub->id)
+            ->assertForbidden();
+
+        Livewire::actingAs($subLeader)
+            ->test(Index::class)
+            ->call('openEvidenceModal', 'wo', $woPlanSub->id)
+            ->assertSet('evidenceItemStation', 'SUB')
+            ->set('evidencePhoto', UploadedFile::fake()->image('sub-plan.jpg'))
+            ->call('submitEvidenceClose')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Closed', $woPlanSub->fresh()->status);
+    }
+
+    public function test_wo_dmi_nsrdi_show_exact_fields_default_empty_status_notif_and_require_open_reason(): void
+    {
+        Storage::fake('public');
+        $admin = $this->admin();
+        $today = now()->toDateString();
+
+        $djaWo = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-WO9',
+            'task_id' => 'WO-9001',
+            'job_type' => 'R01/WO',
+            'station' => 'CGK',
+        ]);
+        $wo = WoLog::create([
+            'dja_id' => $djaWo->id,
+            'date' => $today,
+            'plan_date' => $today,
+            'aircraft_registration' => 'PK-WO9',
+            'wo_number' => 'WO-9001',
+            'wo_category' => 'CABIN-MOD',
+            'task_card_description' => 'Replace seat belt buckle row 7',
+            'pn_picklist' => 'PN-SB-77',
+            'remarks_ppc_to_lm' => 'Check harness locking pin',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+            'is_submitted' => false,
+        ]);
+
+        $djaDmi = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-DM9',
+            'task_id' => 'DMI-9002',
+            'job_type' => 'DMI',
+            'station' => 'CGK',
+        ]);
+        $dmi = DmiLog::create([
+            'dja_id' => $djaDmi->id,
+            'date' => $today,
+            'plan_date' => $today,
+            'aircraft_registration' => 'PK-DM9',
+            'dmi_number' => 'DMI-9002',
+            'dmi_category' => 'CABIN-DEF',
+            'defer_type' => 'MEL CAT C',
+            'description' => 'Overhead bin latch sticky row 11',
+            'pn_required' => 'PN-BIN-11',
+            'remarks' => 'Need replacement hinge',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+            'is_submitted' => false,
+        ]);
+
+        $djaNsr = DailyJobAssignment::create([
+            'source_spreadsheet_id' => 'sheet-nsr-open',
+            'date' => $today,
+            'aircraft_registration' => 'PK-NS9',
+            'task_id' => 'NSR-9003',
+            'job_type' => 'AOC/NSRDI',
+            'station' => 'CGK',
+        ]);
+        $nsrdi = NsrdiLog::create([
+            'dja_id' => $djaNsr->id,
+            'plan_date' => $today,
+            'report_date' => $today,
+            'aircraft_registration' => 'PK-NS9',
+            'nsrdi_number' => 'NSR-9003',
+            'description' => 'Torn seat cushion 14A',
+            'part_number' => 'PN-CUSH-14',
+            'part_description' => 'Seat Bottom Cushion Economy',
+            'plan_station' => 'CGK',
+            'remarks' => 'Bring blue fabric cover',
+            'status' => 'Open',
+            'is_submitted' => false,
+        ]);
+
+        $page = Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->assertDispatched('notify')
+            ->assertSee('Perhatian Status Kosong:')
+            ->assertSee('Belum Diisi');
+
+        $summary = $page->viewData('summary');
+        $this->assertSame(3, $summary['pending_status']);
+
+        // WO table columns & fields
+        $page->set('sourceFilter', 'wo')
+            ->assertSee('TASK CARD DESCRIPTION')
+            ->assertSee('PN PICKLIST')
+            ->assertSee('REMARKS PPC WG TO LM')
+            ->assertSee('PK-WO9')
+            ->assertSee('WO-9001')
+            ->assertSee('CABIN-MOD')
+            ->assertSee('Replace seat belt buckle row 7')
+            ->assertSee('PN-SB-77')
+            ->assertSee('Check harness locking pin');
+
+        // DMI table columns & fields
+        $page->set('sourceFilter', 'dmi')
+            ->assertSee('DMI CAT')
+            ->assertSee('DEFER TYPE')
+            ->assertSee('DMI DESCRIPTION')
+            ->assertSee('PN REQUIRED')
+            ->assertSee('PK-DM9')
+            ->assertSee('DMI-9002')
+            ->assertSee('CABIN-DEF')
+            ->assertSee('MEL CAT C')
+            ->assertSee('Overhead bin latch sticky row 11')
+            ->assertSee('PN-BIN-11')
+            ->assertSee('Need replacement hinge');
+
+        // NSRDI table columns & fields
+        $page->set('sourceFilter', 'nsrdi')
+            ->assertSee('FINDINGS DESCRIPTION')
+            ->assertSee('PART NUMBER')
+            ->assertSee('PART DESCRIPTION')
+            ->assertSee('PK-NS9')
+            ->assertSee('NSR-9003')
+            ->assertSee('Torn seat cushion 14A')
+            ->assertSee('PN-CUSH-14')
+            ->assertSee('Seat Bottom Cushion Economy')
+            ->assertSee('Bring blue fabric cover');
+
+        // Open option MUST require both reason code and reason remarks
+        $page->set('sourceFilter', '')
+            ->call('openStatusOpenModal', 'wo', $wo->id)
+            ->call('submitOpenReason')
+            ->assertHasErrors(['holdReasonCategory', 'holdRemarks']);
+
+        // Mock DJA NSRDI sheet push for Open with reason
+        $mockGss = Mockery::mock(GoogleSheetsSyncService::class);
+        $mockGss->shouldReceive('pushSync')
+            ->once()
+            ->with('sheet-nsr-open', 'DJA NSRD', 'NSR-9003', 'Open', 'Waiting cushion part at CGK', 'NS')
+            ->andReturn(true);
+        $this->app->instance(GoogleSheetsSyncService::class, $mockGss);
+
+        $page->call('openStatusOpenModal', 'nsrdi', $nsrdi->id)
+            ->set('holdReasonCategory', 'NS')
+            ->set('holdRemarks', 'Waiting cushion part at CGK')
+            ->call('submitOpenReason')
+            ->assertHasNoErrors();
+
+        $nsrdi->refresh();
+        $this->assertSame('Open', $nsrdi->status);
+        $this->assertSame('NS', $nsrdi->hold_reason_category);
+        $this->assertSame('Waiting cushion part at CGK', $nsrdi->hold_remarks);
+
+        // Now only 2 items remain empty-status (WO & DMI)
+        $this->assertSame(2, $page->viewData('summary')['pending_status']);
+
+        // Close WO via Closed option + evidence -> remaining pending drops to 1
+        $page->call('openEvidenceModal', 'wo', $wo->id)
+            ->set('evidencePhoto', UploadedFile::fake()->image('wo-closed.jpg'))
+            ->call('submitEvidenceClose')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Closed', $wo->fresh()->status);
+        $this->assertSame(1, $page->viewData('summary')['pending_status']);
+
+        // Toggle filter to show only remaining empty-status job (DMI)
+        $page->call('toggleOnlyEmptyStatus')
+            ->assertSee('DMI-9002')
+            ->assertDontSee('NSR-9003')
+            ->assertDontSee('WO-9001');
+    }
 }

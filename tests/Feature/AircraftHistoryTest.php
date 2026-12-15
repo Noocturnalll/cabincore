@@ -873,9 +873,11 @@ class AircraftHistoryTest extends TestCase
         ]);
         $this->assertEquals(3.0, (float) $cmlOpen->man_hour);
 
-        // Fleet list shows open counters & total MH
+        // Fleet list shows English H1, open counters & total MH
         Livewire::actingAs($user)
             ->test(History::class)
+            ->assertSeeHtml('<h1 class="mod-title" style="margin-top: 0.25rem;">Aircraft History</h1>')
+            ->assertDontSee('Direktori Pesawat')
             ->assertSee('NSRDI Open: 1')
             ->assertSee('CML Open: 1')
             ->assertSee('7 MH');

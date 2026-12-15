@@ -53,22 +53,22 @@
     @if($tab === 'dashboard')
         {{-- Own Module KPIs --}}
         <div class="wf-kpis">
-            <div class="wf-kpi" style="--tone:#06b6d4;">
+            <div class="wf-kpi">
                 <div class="wf-kpi-t">Active SPD Today</div>
                 <div class="wf-kpi-v">{{ number_format($spdStats['active_today'] ?? 0) }}</div>
                 <div class="wf-kpi-s">{{ $date }}</div>
             </div>
-            <div class="wf-kpi" style="--tone:#f59e0b;">
+            <div class="wf-kpi">
                 <div class="wf-kpi-t">Pending Approval</div>
                 <div class="wf-kpi-v">{{ number_format($spdStats['pending'] ?? 0) }}</div>
                 <div class="wf-kpi-s">Roster unchanged until approved</div>
             </div>
-            <div class="wf-kpi" style="--tone:#10b981;">
+            <div class="wf-kpi">
                 <div class="wf-kpi-t">Approved SPD Requests</div>
                 <div class="wf-kpi-v">{{ number_format($spdStats['approved'] ?? 0) }}</div>
                 <div class="wf-kpi-s">Synced as SPD on Roster</div>
             </div>
-            <div class="wf-kpi" style="--tone:#ef4444;">
+            <div class="wf-kpi">
                 <div class="wf-kpi-t">Rejected SPD Requests</div>
                 <div class="wf-kpi-v">{{ number_format($spdStats['rejected'] ?? 0) }}</div>
                 <div class="wf-kpi-s">Retained scheduled shift</div>

@@ -2,7 +2,7 @@
     <div class="mod-header">
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-blue">Master Data</div>
-            <div class="mod-title">Tema &amp; Background PPT Perusahaan</div>
+            <h1 class="mod-title">Company PPT Themes &amp; Backgrounds</h1>
             <div class="mod-subtitle">Unggah background slide atau template .pptx wajib perusahaan untuk rapat. Export PowerPoint dari Dashboard otomatis mengikuti tema aktif tanpa ubah backend.</div>
         </div>
         <div class="mod-actions">

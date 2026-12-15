@@ -143,6 +143,7 @@ class StretcherTest extends TestCase
             ->set('unit_code', 'STR-NEW')
             ->set('unit_name', 'Stretcher Baru')
             ->set('unit_aircraft_type', 'A320')
+            ->set('unit_manufacture', '2021')
             ->set('unit_current_station', 'DPS')
             ->set('unit_status', 'AVAILABLE')
             ->set('unit_condition', 'GOOD')
@@ -151,6 +152,7 @@ class StretcherTest extends TestCase
 
         $this->assertDatabaseHas('stretchers', [
             'code' => 'STR-NEW',
+            'manufacture' => '2021',
             'current_station' => 'DPS',
         ]);
 
@@ -232,5 +234,53 @@ class StretcherTest extends TestCase
             'passenger_name' => 'Patient Medevac',
             'pob_unit' => 2,
         ]);
+    }
+
+    public function test_stretcher_seeder_loads_all_eight_official_units(): void
+    {
+        $seeder = new \Database\Seeders\StretcherSeeder;
+        $seeder->run();
+        $seeder->run();
+
+        $units = Stretcher::orderBy('code')->get();
+        $this->assertCount(8, $units);
+        $this->assertSame(5, $units->where('status', 'AVAILABLE')->count());
+        $this->assertSame(3, $units->where('status', 'MAINTENANCE')->count());
+        $this->assertSame(5, $units->where('condition', 'GOOD')->count());
+        $this->assertSame(3, $units->where('condition', 'DAMAGED')->count());
+        $this->assertTrue($units->every(fn (Stretcher $s): bool => $s->part_number === 'AM2003'));
+
+        $byCode = $units->keyBy('code');
+        $this->assertSame('1511', $byCode['STR-01']->serial_number);
+        $this->assertSame('2021', $byCode['STR-01']->manufacture);
+        $this->assertSame('CGK', $byCode['STR-01']->current_station);
+        $this->assertSame('Operated', $byCode['STR-01']->notes);
+
+        $this->assertSame('1510', $byCode['STR-02']->serial_number);
+        $this->assertSame('BPN', $byCode['STR-02']->current_station);
+        $this->assertSame('Operated move SUB', $byCode['STR-02']->notes);
+
+        $this->assertSame('2653', $byCode['STR-03']->serial_number);
+        $this->assertSame('UPG', $byCode['STR-03']->current_station);
+        $this->assertSame('Estimate 2007', $byCode['STR-03']->manufacture);
+
+        $this->assertSame('2655', $byCode['STR-04']->serial_number);
+        $this->assertSame('SUB', $byCode['STR-04']->current_station);
+
+        $this->assertSame('2656', $byCode['STR-05']->serial_number);
+        $this->assertSame('KNO', $byCode['STR-05']->current_station);
+
+        $this->assertSame('2654', $byCode['STR-06']->serial_number);
+        $this->assertSame('CGK', $byCode['STR-06']->current_station);
+        $this->assertSame('MAINTENANCE', $byCode['STR-06']->status);
+        $this->assertSame('UPG MOVE CGK — AOG/ Completion part', $byCode['STR-06']->notes);
+
+        $this->assertSame('1076', $byCode['STR-07']->serial_number);
+        $this->assertSame('CGK', $byCode['STR-07']->current_station);
+        $this->assertSame('AOG/ Completion part', $byCode['STR-07']->notes);
+
+        $this->assertSame('1075', $byCode['STR-08']->serial_number);
+        $this->assertSame('CGK', $byCode['STR-08']->current_station);
+        $this->assertSame('AOG/ Completion part', $byCode['STR-08']->notes);
     }
 }

@@ -22,7 +22,7 @@ return [
         // --- OPERASIONAL & PRODUKSI ---
         'hold_reason' => [
             'group' => 'operasional',
-            'label' => 'Kode Alasan Open (DJA / NSRDI / CML / DMI / WO)',
+            'label' => 'Open Reason Codes (DJA / NSRDI / CML / DMI / WO)',
             'subtitle' => 'Daftar kode alasan wajib saat pekerjaan berstatus Open pada log DJA, NSRDI, CML, DMI, dan WO.',
             'fields' => [
                 'description' => ['Keterangan singkat', 'text', false],
@@ -44,7 +44,7 @@ return [
 
         'team' => [
             'group' => 'operasional',
-            'label' => 'Tim Kerja',
+            'label' => 'Work Teams',
             'subtitle' => 'Tim yang tampil di roster dan dashboard. "Hitung kapasitas" menentukan apakah tim masuk perhitungan man hours.',
             'fields' => [
                 'capacity' => ['Hitung kapasitas', 'select', true, ['Ya', 'Tidak']],
@@ -63,7 +63,7 @@ return [
 
         'shift' => [
             'group' => 'operasional',
-            'label' => 'Shift & Jam Efektif',
+            'label' => 'Shifts & Effective Hours',
             'subtitle' => 'Daftar shift kerja dan jam efektif per teknisi per shift. Dipakai di Cleaning, Compliance, dan kapasitas man hours.',
             'fields' => [
                 'effective_hours' => ['Jam efektif', 'number', true],
@@ -77,7 +77,7 @@ return [
 
         'fumigation_chemical' => [
             'group' => 'operasional',
-            'label' => 'Bahan Kimia & Vendor Fumigasi',
+            'label' => 'Fumigation Chemicals & Vendors',
             'subtitle' => 'Pilihan bahan kimia / insektisida yang muncul di form input Fumigasi Pesawat.',
             'fields' => [
                 'vendor' => ['Vendor / Supplier Default', 'text', false],
@@ -92,7 +92,7 @@ return [
 
         'aircraft_type' => [
             'group' => 'operasional',
-            'label' => 'Tipe Pesawat (Fleet Types)',
+            'label' => 'Aircraft Types (Fleet Types)',
             'subtitle' => 'Daftar tipe armada pesawat untuk dropdown Manual Reference (AMM/IPC/CMM) dan filter armada.',
             'fields' => [],
             'defaults' => [
@@ -118,7 +118,7 @@ return [
 
         'cleaning_type' => [
             'group' => 'operasional',
-            'label' => 'Jenis Cleaning Pesawat (AIEC)',
+            'label' => 'Aircraft Cleaning Types (AIEC)',
             'subtitle' => 'Pilihan jenis pekerjaan cleaning pada AC Healthy dan Daily Reporting AIEC.',
             'fields' => [],
             'defaults' => [
@@ -133,7 +133,7 @@ return [
 
         'maintenance_doc_type' => [
             'group' => 'operasional',
-            'label' => 'Jenis Dokumen Maintenance (Log & Painting)',
+            'label' => 'Maintenance Document Types (Log & Painting)',
             'subtitle' => 'Pilihan tipe dokumen referensi pada Painting Daily Report dan form Daily Reporting.',
             'fields' => [],
             'defaults' => [
@@ -149,7 +149,7 @@ return [
 
         'aircraft_ops_status' => [
             'group' => 'operasional',
-            'label' => 'Status Operasional Pesawat (RON / AOG / Transit)',
+            'label' => 'Aircraft Operational Status (RON / AOG / Transit)',
             'subtitle' => 'Pilihan status pesawat saat pekerjaan di Daily Reporting Painting dan AIEC.',
             'fields' => [],
             'defaults' => [
@@ -163,7 +163,7 @@ return [
 
         'ppo_slot' => [
             'group' => 'operasional',
-            'label' => 'Slot Jadwal PPO (Painting)',
+            'label' => 'PPO Schedule Slots (Painting)',
             'subtitle' => 'Pilihan slot waktu pengerjaan jadwal Paint Peel Off (PPO).',
             'fields' => [],
             'defaults' => [
@@ -175,7 +175,7 @@ return [
 
         'kpi_target' => [
             'group' => 'operasional',
-            'label' => 'Target Closed per Hari',
+            'label' => 'Daily Closed Targets',
             'subtitle' => 'Target NSRDI/WO closed per hari per station dan AOC. Kode: STATION-AOC, contoh CGK-JT.',
             'fields' => [
                 'station' => ['Station', 'text', true],
@@ -188,7 +188,7 @@ return [
         // --- INSPEKSI, PAINTING & ANALITIK ---
         'surveyor' => [
             'group' => 'inspeksi',
-            'label' => 'Daftar Surveyor Inspeksi (ACSC)',
+            'label' => 'Inspection Surveyors (ACSC)',
             'subtitle' => 'Daftar nama surveyor yang muncul pada form Aircraft Cabin Surveillance (ACSC). Tambah atau nonaktifkan langsung di sini.',
             'fields' => [
                 'station' => ['Base Station', 'text', false],
@@ -207,7 +207,7 @@ return [
 
         'painting_area' => [
             'group' => 'inspeksi',
-            'label' => 'Area Painting (PPO)',
+            'label' => 'Painting Areas (PPO)',
             'subtitle' => 'Pilihan area eksterior pesawat pada modul jadwal Paint Peel Off (PPO).',
             'fields' => [],
             'defaults' => [
@@ -225,7 +225,7 @@ return [
 
         'painting_category' => [
             'group' => 'inspeksi',
-            'label' => 'Kategori Pekerjaan Painting',
+            'label' => 'Painting Work Categories',
             'subtitle' => 'Kategori jenis pekerjaan painting yang muncul di form Daily Reporting.',
             'fields' => [],
             'defaults' => [
@@ -240,7 +240,7 @@ return [
 
         'pn_issue_category' => [
             'group' => 'inspeksi',
-            'label' => 'Kategori Masalah P/N (P/N Investigate)',
+            'label' => 'P/N Issue Categories (P/N Investigate)',
             'subtitle' => 'Pilihan jenis kendala Part Number pada modul Investigasi P/N.',
             'fields' => [],
             'defaults' => [
@@ -254,7 +254,7 @@ return [
 
         'defect_alias' => [
             'group' => 'inspeksi',
-            'label' => 'Aturan Pengelompokan Top Defect & Area',
+            'label' => 'Top Defect & Area Grouping Rules',
             'subtitle' => 'Kata kunci tambahan untuk mengelompokkan nama defect & bagian pesawat di grafik Top 10-15 Defects by AOC. Pisahkan kata kunci dengan koma.',
             'fields' => [
                 'area' => ['Bagian / Area Pesawat', 'select', true, ['Seat', 'Window & Blind', 'Lavatory', 'Galley', 'Ceiling & Bin', 'Sidewall & Floor', 'Door & Slide', 'Lighting & PSU', 'Placard & Safety', 'IFE & Cabin Sys', 'Cockpit', 'Exterior & Paint', 'Lainnya']],
@@ -265,7 +265,7 @@ return [
 
         'inspection_area_dept' => [
             'group' => 'inspeksi',
-            'label' => 'Area / Dept Inspeksi (Production Surveillance)',
+            'label' => 'Inspection Areas / Departments (Production Surveillance)',
             'subtitle' => 'Pilihan area / departemen temuan pada modul Production Surveillance.',
             'fields' => [],
             'defaults' => [
@@ -281,7 +281,7 @@ return [
 
         'self_audit_objectivity' => [
             'group' => 'inspeksi',
-            'label' => 'Objektivitas Inspeksi (Self Audit)',
+            'label' => 'Inspection Objectivity (Self Audit)',
             'subtitle' => 'Pilihan tujuan / objektivitas pada form input Self Audit.',
             'fields' => [],
             'defaults' => [
@@ -295,7 +295,7 @@ return [
         // --- HR, ROSTER & WORKFORCE ---
         'attendance_status' => [
             'group' => 'hr',
-            'label' => 'Status Presensi',
+            'label' => 'Attendance Statuses',
             'subtitle' => 'Kode status yang dikenali impor presensi dan roster, beserta kelompoknya untuk perhitungan disiplin.',
             'fields' => [
                 'group' => ['Kelompok', 'select', true, ['hadir', 'sakit', 'cuti', 'izin', 'alpa', 'libur', 'training']],
@@ -314,7 +314,7 @@ return [
 
         'attendance_rule' => [
             'group' => 'hr',
-            'label' => 'Aturan Disiplin',
+            'label' => 'Discipline Rules',
             'subtitle' => 'Ambang batas penilaian presensi. Ubah nilai di sini tanpa mengubah program.',
             'fields' => [
                 'value' => ['Nilai', 'number', true],
@@ -332,7 +332,7 @@ return [
 
         'hr_entity' => [
             'group' => 'hr',
-            'label' => 'Perusahaan / Entity Pegawai',
+            'label' => 'Employee Companies / Entities',
             'subtitle' => 'Pilihan entity perusahaan pada Data Pegawai dan Dokumen PAS.',
             'fields' => [],
             'defaults' => [
@@ -343,7 +343,7 @@ return [
 
         'employment_type' => [
             'group' => 'hr',
-            'label' => 'Status Kontrak Pegawai',
+            'label' => 'Employee Contract Types',
             'subtitle' => 'Pilihan jenis ikatan kerja pada Data Pegawai.',
             'fields' => [],
             'defaults' => [
@@ -354,7 +354,7 @@ return [
 
         'pas_area_code' => [
             'group' => 'hr',
-            'label' => 'Kode Area PAS Bandara',
+            'label' => 'Airport Pass Area Codes',
             'subtitle' => 'Daftar kode area PAS Bandara untuk validasi dan pembacaan impor HR.',
             'fields' => [],
             'defaults' => [
@@ -369,7 +369,7 @@ return [
 
         'workforce_category' => [
             'group' => 'hr',
-            'label' => 'Kategori Pengajuan (SPD, Assessment & Training)',
+            'label' => 'Request Categories (SPD, Assessment & Training)',
             'subtitle' => 'Pilihan kategori saat membuat pengajuan SPD, Assessment, atau Training.',
             'fields' => [
                 'module' => ['Modul', 'select', true, ['spd', 'assessment', 'training']],
@@ -398,7 +398,7 @@ return [
 
         'spd_transport_mode' => [
             'group' => 'hr',
-            'label' => 'Moda Transportasi SPD',
+            'label' => 'SPD Transport Modes',
             'subtitle' => 'Pilihan transportasi saat mengajukan Surat Perjalanan Dinas (SPD).',
             'fields' => [],
             'defaults' => [
@@ -413,7 +413,7 @@ return [
 
         'resign_reason' => [
             'group' => 'hr',
-            'label' => 'Alasan Resign Pegawai',
+            'label' => 'Employee Resignation Reasons',
             'subtitle' => 'Pilihan alasan pengunduran diri pada pencatatan HR & Attendance.',
             'fields' => [],
             'defaults' => [
@@ -429,7 +429,7 @@ return [
 
         'training_category' => [
             'group' => 'hr',
-            'label' => 'Kategori Sertifikat Training',
+            'label' => 'Training Certificate Categories',
             'subtitle' => 'Pilihan kategori sertifikat pelatihan pada Employee Database dan modul Training.',
             'fields' => [],
             'defaults' => [
@@ -441,7 +441,7 @@ return [
 
         'assessment_grade' => [
             'group' => 'hr',
-            'label' => 'Grade Penilaian Assessment',
+            'label' => 'Assessment Grades',
             'subtitle' => 'Daftar pilihan grade penilaian pada modul Assessment dan Employee Database.',
             'fields' => [],
             'defaults' => [
@@ -456,7 +456,7 @@ return [
         // --- DOKUMEN, ASET, TOOLS & SISTEM ---
         'manual_doc_type' => [
             'group' => 'sistem',
-            'label' => 'Jenis Dokumen Manual (AMM / IPC / CMM)',
+            'label' => 'Manual Document Types (AMM / IPC / CMM)',
             'subtitle' => 'Pilihan jenis dokumen teknis PDF pada halaman Manual Reference.',
             'fields' => [],
             'defaults' => [
@@ -471,7 +471,7 @@ return [
 
         'document_category' => [
             'group' => 'sistem',
-            'label' => 'Kategori Pusat Dokumen (CMPM & SOP)',
+            'label' => 'Document Center Categories (CMPM & SOP)',
             'subtitle' => 'Kategori dokumen pada menu CMPM & SOP Documents.',
             'fields' => [],
             'defaults' => [
@@ -485,7 +485,7 @@ return [
 
         'tool_category' => [
             'group' => 'sistem',
-            'label' => 'Kategori Tools & Equipment',
+            'label' => 'Tools & Equipment Categories',
             'subtitle' => 'Kategori peralatan kerja pada modul Tools & Equipment.',
             'fields' => [],
             'defaults' => [
@@ -501,7 +501,7 @@ return [
 
         'asset_category' => [
             'group' => 'sistem',
-            'label' => 'Kategori Asset',
+            'label' => 'Asset Categories',
             'subtitle' => 'Pengelompokan asset (Stretcher, GSE, Tools, APD, IT, ...).',
             'fields' => [],
             'defaults' => [
@@ -517,7 +517,7 @@ return [
 
         'asset_condition' => [
             'group' => 'sistem',
-            'label' => 'Kondisi Asset',
+            'label' => 'Asset Conditions',
             'subtitle' => 'Kondisi yang dipilih saat mendata asset. "Bisa dipinjamkan" menentukan apakah asset ikut dihitung tersedia.',
             'fields' => [
                 'available' => ['Bisa dipinjamkan', 'select', true, ['Ya', 'Tidak']],
@@ -532,7 +532,7 @@ return [
 
         'asset_maintenance_type' => [
             'group' => 'sistem',
-            'label' => 'Jenis Maintenance Asset',
+            'label' => 'Asset Maintenance Types',
             'subtitle' => 'Pilihan jenis pekerjaan pemeliharaan pada modul Asset Data & Asset Tracking.',
             'fields' => [],
             'defaults' => [
@@ -545,7 +545,7 @@ return [
 
         'ims_location_type' => [
             'group' => 'sistem',
-            'label' => 'Tipe Lokasi Penyimpanan IMS',
+            'label' => 'IMS Storage Location Types',
             'subtitle' => 'Pilihan tipe lokasi gudang / rak pada Master Lokasi IMS.',
             'fields' => [],
             'defaults' => [
@@ -559,7 +559,7 @@ return [
 
         'operational_rule' => [
             'group' => 'sistem',
-            'label' => 'Aturan Nilai & Batas Operasional',
+            'label' => 'Operational Scoring & Threshold Rules',
             'subtitle' => 'Parameter angka sistem (penalti defect ACSC, batas grade A/B/C, threshold pencocokan ICT, dan peringatan masa berlaku HR).',
             'fields' => [
                 'value' => ['Nilai', 'number', true],
@@ -582,7 +582,7 @@ return [
 
         'integration' => [
             'group' => 'sistem',
-            'label' => 'Pengaturan Integrasi',
+            'label' => 'Integration Settings',
             'subtitle' => 'Saklar sinkronisasi otomatis. "Ya" = hasil sheet langsung diterapkan; "Tidak" = menunggu konfirmasi di Laporan Leader.',
             'fields' => [
                 'value' => ['Nilai', 'select', true, ['Ya', 'Tidak']],

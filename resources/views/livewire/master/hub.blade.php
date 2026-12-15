@@ -1,6 +1,6 @@
 <div>
     <x-master.page-header
-        title="Pusat Master Data"
+        title="Master Data Hub"
         subtitle="Kelola seluruh daftar maskapai, station, checklist, target, dan pilihan dropdown operasional dari satu tempat."
         accent="blue"
         eyebrow="Master Data"

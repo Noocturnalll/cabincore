@@ -43,10 +43,10 @@
         }
         .emp-kpi-card:hover { transform:translateY(-2px); border-color:var(--cbm-blue, #365CF5); }
         .emp-kpi-card.active {
-            background:linear-gradient(135deg, #355BF5 0%, #4C73FF 100%);
-            border-color:rgba(114, 144, 255, .38);
+            background:linear-gradient(135deg, var(--cbm-blue-strong, #3F5FE0) 0%, var(--cbm-blue, #5B7FFF) 100%);
+            border-color:transparent;
             color:#FFFFFF;
-            box-shadow:0 10px 26px -6px rgba(53, 91, 245, .36);
+            box-shadow:0 10px 26px -6px rgba(63, 95, 224, .36);
         }
         .emp-kpi-card.active::before {
             content:'';
@@ -157,7 +157,7 @@
     </style>
 
     <x-master.page-header
-        title="ID & Pas"
+        title="Airport Pass &amp; ID Cards"
         subtitle="Airport Pass, ID Card, and Passport registry for active personnel · {{ number_format($summary['active_staff']) }} active staff"
         accent="blue"
         eyebrow="Development & GA"

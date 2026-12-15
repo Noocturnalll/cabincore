@@ -4,32 +4,38 @@
         .kd-flag { display:inline-block; margin:.1rem .2rem .1rem 0; padding:.12rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; white-space:nowrap; }
         .kd-tabs { display:flex; gap:.4rem; overflow-x:auto; padding-bottom:.25rem; margin-bottom:1rem; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
         .kd-tabs::-webkit-scrollbar { display:none; }
-        .kd-tab { flex:0 0 auto; border:1px solid var(--cbm-input-border); background:var(--cbm-input-bg); color:var(--cbm-text-muted); border-radius:999px; padding:.4rem .85rem; font-size:.82rem; font-weight:600; cursor:pointer; transition:background .15s,color .15s; }
-        .kd-tab.on { background:var(--cbm-nav-active); color:var(--cbm-nav-active-t); border-color:transparent; }
-        .kd-main-tabs { display:flex; gap:.5rem; overflow-x:auto; padding-bottom:.4rem; margin-bottom:1.1rem; border-bottom:1px solid var(--cbm-divider); -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+        .kd-tab { flex:0 0 auto; border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg); color:var(--cbm-text-muted); border-radius:999px; padding:.4rem .85rem; font-size:.82rem; font-weight:700; cursor:pointer; transition:all .15s; }
+        .kd-tab:hover { color:var(--cbm-text); border-color:var(--cbm-blue); }
+        .kd-tab.on { background:var(--cbm-primary, #D2FC59); color:var(--cbm-primary-text, #17161B); border-color:transparent; font-weight:800; }
+        .cbm-light .kd-tab.on { background:#17161B; color:#FFFFFF; border-color:#17161B; }
+        .kd-main-tabs { display:flex; gap:.5rem; overflow-x:auto; padding-bottom:.55rem; margin-bottom:1.1rem; border-bottom:1px solid var(--cbm-divider); -webkit-overflow-scrolling:touch; scrollbar-width:none; }
         .kd-main-tabs::-webkit-scrollbar { display:none; }
-        .kd-main-tab { flex:0 0 auto; border:0; background:transparent; color:var(--cbm-text-muted); padding:.5rem .95rem; border-radius:.75rem; font-size:.88rem; font-weight:700; cursor:pointer; transition:all .15s; display:inline-flex; align-items:center; gap:.45rem; }
-        .kd-main-tab:hover { background:var(--cbm-nav-hover); color:var(--cbm-text); }
-        .kd-main-tab.on { background:var(--cbm-nav-active); color:var(--cbm-nav-active-t); }
-        .kd-badge { display:inline-block; font-size:.72rem; padding:.1rem .45rem; border-radius:999px; font-weight:800; background:rgba(0,0,0,.15); }
-        .kd-main-tab.on .kd-badge { background:rgba(255,255,255,.2); color:inherit; }
+        .kd-main-tab { flex:0 0 auto; border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg); color:var(--cbm-text-muted); padding:.48rem .95rem; border-radius:999px; font-size:.84rem; font-weight:700; cursor:pointer; transition:all .15s; display:inline-flex; align-items:center; gap:.45rem; }
+        .kd-main-tab:hover { background:var(--cbm-nav-hover); color:var(--cbm-text); border-color:var(--cbm-blue); }
+        .kd-main-tab.on { background:var(--cbm-primary, #D2FC59); color:var(--cbm-primary-text, #17161B); border-color:transparent; font-weight:800; box-shadow:0 2px 10px rgba(210,252,89,.22); }
+        .cbm-light .kd-main-tab.on { background:#17161B; color:#FFFFFF; border-color:#17161B; box-shadow:0 2px 8px rgba(23,22,27,.15); }
+        .kd-badge { display:inline-block; font-size:.72rem; padding:.1rem .45rem; border-radius:999px; font-weight:800; background:var(--cbm-bg-subtle); color:var(--cbm-text); }
+        .kd-main-tab.on .kd-badge { background:#17161B; color:var(--cbm-lime, #D2FC59); }
+        .cbm-light .kd-main-tab.on .kd-badge { background:var(--cbm-lime, #CCF952); color:#17161B; }
         .kd-table tbody tr.kd-click { cursor:pointer; }
         .kd-days { display:grid; grid-template-columns:repeat(auto-fill,minmax(5.4rem,1fr)); gap:.4rem; padding:1rem; }
         .kd-day { border-radius:.65rem; padding:.4rem .5rem; font-size:.75rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); }
         .kd-day b { display:block; font-size:.8rem; }
         .kd-upload { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; padding:.85rem 1rem; }
         .kd-date-tag { display:inline-block; font-size:.72rem; padding:.12rem .4rem; border-radius:.4rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text); margin:.1rem .15rem .1rem 0; }
-        .kd-act-btn { display:inline-flex; align-items:center; gap:.35rem; border:1px solid var(--cbm-input-border); background:var(--cbm-input-bg); color:var(--cbm-text); padding:.45rem .85rem; border-radius:.65rem; font-size:.82rem; font-weight:600; cursor:pointer; transition:all .15s; text-decoration:none; }
+        .kd-act-btn { display:inline-flex; align-items:center; gap:.35rem; border:1px solid var(--cbm-card-border); background:var(--cbm-input-bg); color:var(--cbm-text); padding:.45rem .85rem; border-radius:999px; font-size:.82rem; font-weight:600; cursor:pointer; transition:all .15s; text-decoration:none; }
         .kd-act-btn:hover { background:var(--cbm-nav-hover); border-color:var(--cbm-blue); color:var(--cbm-text); }
-        .kd-act-btn-primary { background:var(--cbm-blue); color:#fff; border-color:var(--cbm-blue); }
-        .kd-act-btn-primary:hover { opacity:.92; }
-        .kd-cell-alert { color:#ef4444; font-weight:700; }
+        .kd-act-btn-primary { background:var(--cbm-primary, #D2FC59); color:var(--cbm-primary-text, #17161B); border-color:transparent; font-weight:800; }
+        .kd-act-btn-primary:hover { filter:brightness(0.95); background:var(--cbm-primary, #D2FC59); color:var(--cbm-primary-text, #17161B); border-color:transparent; }
+        .cbm-light .kd-act-btn-primary { background:#17161B; color:#FFFFFF; border-color:#17161B; }
+        .cbm-light .kd-act-btn-primary:hover { background:#2C2B33; color:#FFFFFF; border-color:#2C2B33; filter:none; }
+        .kd-cell-alert { color:var(--cbm-status-danger-text); font-weight:700; }
         .kd-pager { padding:.75rem 1rem; border-top:1px solid var(--cbm-border-subtle); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.5rem; }
     </style>
 
     @php
-        $tones = ['green' => '#34d399', 'yellow' => '#f59e0b', 'red' => '#ef4444', 'none' => '#94a3b8', 'blue' => '#60a5fa'];
-        $bgs = ['green' => 'rgba(52,211,153,.15)', 'yellow' => 'rgba(245,158,11,.17)', 'red' => 'rgba(239,68,68,.16)', 'none' => 'rgba(148,163,184,.13)', 'blue' => 'rgba(96,165,250,.16)'];
+        $tones = ['green' => 'var(--cbm-status-success-text)', 'yellow' => 'var(--cbm-status-warning-text)', 'red' => 'var(--cbm-status-danger-text)', 'none' => 'var(--cbm-status-neutral-text)', 'blue' => 'var(--cbm-status-info-text)'];
+        $bgs = ['green' => 'var(--cbm-status-success-bg)', 'yellow' => 'var(--cbm-status-warning-bg)', 'red' => 'var(--cbm-status-danger-bg)', 'none' => 'var(--cbm-status-neutral-bg)', 'blue' => 'var(--cbm-status-info-bg)'];
         $flagTone = ['rajin' => 'green', 'sering_terlambat' => 'yellow', 'banyak_sakit' => 'red', 'banyak_cuti' => 'yellow', 'alpa' => 'red'];
         $st = fn ($v) => \App\Services\Kpi\AchievementStatus::for($v, 100);
         $chip = fn ($v) => '<span class="kd-chip" style="color:'.$tones[$st($v)].';background:'.$bgs[$st($v)].';">'.($v !== null ? rtrim(rtrim(number_format($v, 1), '0'), '.').'%' : '–').'</span>';
@@ -842,7 +848,7 @@
                                 <td style="text-align:center;">{!! $chip($b['on_time'] ?? null) !!}</td>
                                 <td style="text-align:center;">
                                     @if($station === $b['station'])
-                                        <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#ef4444;color:#fff;border-color:#ef4444;">
+                                        <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:var(--cbm-status-danger-bg);color:var(--cbm-status-danger-text);border-color:var(--cbm-status-danger);">
                                             ✕ Reset
                                         </button>
                                     @else
@@ -893,7 +899,7 @@
                         </div>
                         <x-slot:actions>
                             @if($station === $b['station'])
-                                <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="background:#ef4444;color:#fff;border-color:#ef4444;">✕ Reset Filter</button>
+                                <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="background:var(--cbm-status-danger-bg);color:var(--cbm-status-danger-text);border-color:var(--cbm-status-danger);">✕ Reset Filter</button>
                             @else
                                 <button type="button" wire:click="$set('station', '{{ $b['station'] }}')" class="kd-act-btn">Filter STA {{ $b['station'] }}</button>
                             @endif

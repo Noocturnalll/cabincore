@@ -1,6 +1,6 @@
 <div>
     <x-master.page-header
-        title="Master Workshop (Katalog & Rak)"
+        title="Workshop Master (Catalog &amp; Racks)"
         subtitle="Kelola katalog komponen perbaikan dan daftar lokasi rak penyimpanan untuk modul Specialist Project."
         accent="blue"
         eyebrow="Master Data"

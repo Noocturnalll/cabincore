@@ -36,10 +36,10 @@
         }
         .ros-kpi:hover { transform:translateY(-2px); border-color:var(--cbm-blue, #365CF5); }
         .ros-kpi-hero {
-            background:linear-gradient(135deg, #355BF5 0%, #4C73FF 100%) !important;
-            border-color:rgba(114, 144, 255, .38) !important;
+            background:linear-gradient(135deg, var(--cbm-blue-strong, #3F5FE0) 0%, var(--cbm-blue, #5B7FFF) 100%) !important;
+            border-color:transparent !important;
             color:#FFFFFF !important;
-            box-shadow:0 10px 26px -6px rgba(53, 91, 245, .34);
+            box-shadow:0 10px 26px -6px rgba(63, 95, 224, .34);
         }
         .ros-kpi-hero::before {
             content:'';
@@ -92,13 +92,13 @@
             color: #1E293B;
             border: 1px solid #CBD5E1;
         }
-        .ros-cat-TRAINING { background:rgba(99,102,241,.15); color:#818cf8; border:1px solid rgba(99,102,241,.3); }
-        .ros-cat-SPD { background:rgba(6,182,212,.15); color:#22d3ee; border:1px solid rgba(6,182,212,.3); }
-        .ros-cat-ASSESSMENT { background:rgba(139,92,246,.15); color:#a78bfa; border:1px solid rgba(139,92,246,.3); }
+        .ros-cat-TRAINING { background:var(--cbm-status-info-bg); color:var(--cbm-status-info-text); border:1px solid rgba(91,127,255,.32); }
+        .ros-cat-SPD { background:var(--cbm-status-success-bg); color:var(--cbm-status-success-text); border:1px solid rgba(61,220,151,.32); }
+        .ros-cat-ASSESSMENT { background:var(--cbm-lavender-surface); color:var(--cbm-lavender-text); border:1px solid var(--cbm-lavender-border); }
         .ros-cat-OFF { background:transparent; color:var(--cbm-text-muted); border:1px solid transparent; }
-        .ros-cat-CUTI { background:rgba(245,158,11,.15); color:#fbbf24; border:1px solid rgba(245,158,11,.3); }
-        .ros-cat-SAKIT { background:rgba(239,68,68,.15); color:#f87171; border:1px solid rgba(239,68,68,.3); }
-        .ros-cat-MISMATCH { background:rgba(239,68,68,.2); color:#f87171; border:1px solid rgba(239,68,68,.5); }
+        .ros-cat-CUTI { background:var(--cbm-status-warning-bg); color:var(--cbm-status-warning-text); border:1px solid rgba(255,184,77,.32); }
+        .ros-cat-SAKIT { background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text); border:1px solid rgba(255,107,107,.32); }
+        .ros-cat-MISMATCH { background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text); border:1px solid var(--cbm-status-danger); }
 
         /* Monthly Matrix Scroll & Dual Kehadiran Styling */
         .ros-monthly-scroll {
@@ -155,7 +155,7 @@
             left: 0;
             top: 0;
             z-index: 40 !important;
-            background: #1e293b;
+            background: var(--cbm-card-bg-elevated, #2C2B33);
         }
         .cbm-light .ros-monthly-scroll thead th.ros-sticky-col,
         .cbm-light .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-sticky-col {
@@ -167,8 +167,8 @@
             left: 6.5rem;
             top: 0;
             z-index: 40 !important;
-            background: #1e293b;
-            box-shadow: 4px 0 10px -4px rgba(15, 23, 42, .45);
+            background: var(--cbm-card-bg-elevated, #2C2B33);
+            box-shadow: 4px 0 10px -4px rgba(23, 22, 27, .45);
         }
         .cbm-light .ros-monthly-scroll thead th.ros-sticky-col-2,
         .cbm-light .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-sticky-col-2 {

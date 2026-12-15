@@ -2,7 +2,7 @@
     <div class="mod-header">
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-purple">Master Data RBAC</div>
-            <div class="mod-title">Tingkatan Akses View-Only &amp; Scope STA</div>
+            <h1 class="mod-title">View-Only Access Tiers &amp; STA Scope</h1>
             <div class="mod-subtitle">Kelola tingkatan role view-only, menu yang boleh dilihat per role, dan pembatasan data berdasarkan Station (STA).</div>
         </div>
     </div>

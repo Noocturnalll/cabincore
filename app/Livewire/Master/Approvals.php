@@ -289,7 +289,7 @@ class Approvals extends Component
             $summaryCounts[$capKey] = count($matrix[$capKey] ?? []);
         }
 
-        $pageTitle = $this->mode === 'stock' ? 'Master Pengatur Stok IMS' : 'Master Approval';
+        $pageTitle = $this->mode === 'stock' ? 'IMS Stock Controller Master' : 'Approval Master';
 
         return view('livewire.master.approvals', [
             'mode' => $this->mode,

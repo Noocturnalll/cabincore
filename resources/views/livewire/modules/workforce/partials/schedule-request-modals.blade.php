@@ -128,13 +128,13 @@
 
                 {{-- Live Anti-Overlap & Quorum Alert Banner --}}
                 @error('training_conflict')
-                    <div style="padding:.65rem .8rem;border-radius:.65rem;border:1px solid #dc2626;background:rgba(220,38,38,.09);color:#991b1b;font-size:.82rem;">
+                    <div class="wf-alert-danger">
                         <strong>Conflict Detected:</strong> {{ $message }}
                     </div>
                 @enderror
 
                 @if(!$conflictPreview['ok'] || !empty($conflictPreview['cohort_warnings']))
-                    <div style="padding:.65rem .8rem;border-radius:.65rem;border:1px solid {{ $conflictPreview['has_hard_block'] ? '#dc2626' : '#d97706' }};background:{{ $conflictPreview['has_hard_block'] ? 'rgba(220,38,38,.08)' : 'rgba(217,119,6,.08)' }};font-size:.8rem;">
+                    <div class="{{ $conflictPreview['has_hard_block'] ? 'wf-alert-danger' : 'wf-alert-warn' }}" style="font-size:.8rem;">
                         <div style="font-weight:700;margin-bottom:.25rem;">
                             {{ $conflictPreview['has_hard_block'] ? 'Personal Schedule Conflict' : ($conflictPreview['has_station_block'] ? 'Station Quorum Alert' : 'Cohort Notice') }}
                         </div>
@@ -238,13 +238,13 @@
             </div>
             <form wire:submit="confirmDecision" style="display:flex;flex-direction:column;gap:.75rem;">
                 @error('training_conflict')
-                    <div style="padding:.6rem .75rem;border-radius:.6rem;border:1px solid #dc2626;background:rgba(220,38,38,.09);color:#991b1b;font-size:.82rem;">
+                    <div class="wf-alert-danger">
                         <strong>Conflict Alert:</strong> {{ $message }}
                     </div>
                 @enderror
 
                 @if($decisionAction === 'approve' && $decConflict && !$decConflict['ok'])
-                    <div style="padding:.6rem .75rem;border-radius:.6rem;border:1px solid {{ $decConflict['has_hard_block'] ? '#dc2626' : '#d97706' }};background:{{ $decConflict['has_hard_block'] ? 'rgba(220,38,38,.08)' : 'rgba(217,119,6,.08)' }};font-size:.8rem;">
+                    <div class="{{ $decConflict['has_hard_block'] ? 'wf-alert-danger' : 'wf-alert-warn' }}" style="font-size:.8rem;">
                         <strong>{{ $decConflict['has_hard_block'] ? 'Hard Schedule Collision' : 'Station Quorum Exceeded' }}</strong>
                         <div style="margin-top:.2rem;">{{ $decConflict['summary_message'] }}</div>
                     </div>

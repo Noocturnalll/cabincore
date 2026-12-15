@@ -1,6 +1,6 @@
 <div>
     <x-master.page-header
-        title="Master Checklist Inspeksi"
+        title="Inspection Checklist Master"
         subtitle="Kelola poin pemeriksaan ACSC (beserta bobot area) dan Self Audit tanpa perlu mengubah kode."
         accent="blue"
         eyebrow="Master Data"

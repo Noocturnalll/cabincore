@@ -198,7 +198,7 @@
                     </div>
                     <div style="min-width:0;">
                         <div class="pub-qr-kicker">Batam Aero Technic &middot; Cabin Maintenance</div>
-                        <h1 class="pub-qr-heading">Verifikasi QR Aset</h1>
+                        <h1 class="pub-qr-heading">Asset QR Verification</h1>
                     </div>
                 </div>
 

@@ -46,13 +46,13 @@ class DynamicMasterDataTest extends TestCase
     {
         $admin = $this->createSuperAdmin();
 
-        $this->actingAs($admin)->get(route('master.hub'))->assertOk()->assertSee('Pusat Master Data');
-        $this->actingAs($admin)->get(route('master.aocs'))->assertOk()->assertSee('Master Maskapai (AOC)');
-        $this->actingAs($admin)->get(route('master.checklists'))->assertOk()->assertSee('Master Checklist Inspeksi');
+        $this->actingAs($admin)->get(route('master.hub'))->assertOk()->assertSee('Master Data Hub');
+        $this->actingAs($admin)->get(route('master.aocs'))->assertOk()->assertSee('Airline Master (AOC)');
+        $this->actingAs($admin)->get(route('master.checklists'))->assertOk()->assertSee('Inspection Checklist Master');
         $this->actingAs($admin)->get(route('master.compliance-kpi'))->assertOk()->assertSee('Compliance');
         $this->actingAs($admin)->get(route('master.codes'))->assertOk()->assertSee('Standard Defect Codes');
-        $this->actingAs($admin)->get(route('master.workshop'))->assertOk()->assertSee('Master Workshop');
-        $this->actingAs($admin)->get(route('master.data', 'hold_reason'))->assertOk()->assertSee('Kode Alasan Open');
+        $this->actingAs($admin)->get(route('master.workshop'))->assertOk()->assertSee('Workshop Master');
+        $this->actingAs($admin)->get(route('master.data', 'hold_reason'))->assertOk()->assertSee('Open Reason Codes');
 
         Livewire::actingAs($admin)->test(Hub::class)->assertStatus(200);
     }

@@ -3,12 +3,12 @@
     <div class="mod-header">
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-blue">Station Jobdesk</div>
-            <div class="mod-title" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
-                <span>Job</span>
+            <h1 class="mod-title" style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:0;">
+                <span>Job Desk</span>
                 @if($stationFilter !== '')
                     <span class="badge badge-info" style="font-size:.78rem;padding:.25rem .7rem;">STA {{ $stationFilter }}</span>
                 @else
-                    <span class="badge" style="font-size:.75rem;padding:.22rem .65rem;background:var(--cbm-bg-subtle);color:var(--cbm-text-muted);border:1px solid var(--cbm-card-border);">Semua Station</span>
+                    <span class="badge" style="font-size:.75rem;padding:.22rem .65rem;background:var(--cbm-bg-subtle);color:var(--cbm-text-muted);border:1px solid var(--cbm-card-border);">All Stations</span>
                 @endif
                 @if($divisionFilter !== '' && isset($divisions[$divisionFilter]))
                     @php
@@ -22,7 +22,7 @@
                         {{ $divisions[$divisionFilter] }}
                     </span>
                 @endif
-            </div>
+            </h1>
             <div class="mod-subtitle">
                 Pusat seluruh jobdesk per Plan STA dengan pemisahan divisi <strong>CBM</strong>, <strong>AIEC</strong>, dan <strong>Painting</strong>. Upload foto evidence langsung menutup job; sinkron DJA hanya berlaku untuk DJA NSRDI.
             </div>

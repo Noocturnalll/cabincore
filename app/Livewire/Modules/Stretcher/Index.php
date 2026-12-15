@@ -86,6 +86,8 @@ class Index extends Component
 
     public string $unit_serial_number = '';
 
+    public string $unit_manufacture = '';
+
     public string $unit_current_station = 'CGK';
 
     public string $unit_status = 'AVAILABLE';
@@ -384,6 +386,7 @@ class Index extends Component
         $this->unit_aircraft_type = (string) ($u->aircraft_type ?? 'B737');
         $this->unit_part_number = (string) $u->part_number;
         $this->unit_serial_number = (string) $u->serial_number;
+        $this->unit_manufacture = (string) ($u->manufacture ?? '');
         $this->unit_current_station = $u->current_station;
         $this->unit_status = $u->status;
         $this->unit_condition = $u->condition;
@@ -406,6 +409,7 @@ class Index extends Component
         $this->unit_aircraft_type = 'B737';
         $this->unit_part_number = '';
         $this->unit_serial_number = '';
+        $this->unit_manufacture = '';
         $this->unit_current_station = 'CGK';
         $this->unit_status = 'AVAILABLE';
         $this->unit_condition = 'GOOD';
@@ -423,6 +427,7 @@ class Index extends Component
                     Rule::unique('stretchers', 'code')->ignore($this->editingUnitId)->whereNull('deleted_at'),
                 ],
                 'unit_name' => 'required|string|max:255',
+                'unit_manufacture' => 'nullable|string|max:50',
                 'unit_current_station' => 'required|string|max:10',
                 'unit_status' => 'required|in:AVAILABLE,IN_USE,MAINTENANCE',
                 'unit_condition' => 'required|in:GOOD,FAIR,DAMAGED',
@@ -446,6 +451,7 @@ class Index extends Component
             'aircraft_type' => trim($this->unit_aircraft_type) ?: null,
             'part_number' => trim($this->unit_part_number) ?: null,
             'serial_number' => trim($this->unit_serial_number) ?: null,
+            'manufacture' => trim($this->unit_manufacture) ?: null,
             'current_station' => strtoupper(trim($this->unit_current_station)),
             'status' => $this->unit_status,
             'condition' => $this->unit_condition,

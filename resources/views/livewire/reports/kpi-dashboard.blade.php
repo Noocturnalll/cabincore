@@ -14,7 +14,7 @@
 
     <div class="kd-skel" aria-hidden="true"></div>
 
-    <x-master.page-header title="Dashboard KPI" :subtitle="'Man hours, document accuracy, LGT, dan compliance per station · '.$teamLabel" accent="blue" eyebrow="Reporting" />
+    <x-master.page-header title="KPI Dashboard" :subtitle="'Man hours, document accuracy, LGT, dan compliance per station · '.$teamLabel" accent="blue" eyebrow="Reporting" />
 
     <div class="kd-bar">
         <div class="kd-group">

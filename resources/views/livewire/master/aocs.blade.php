@@ -1,6 +1,6 @@
 <div>
     <x-master.page-header
-        title="Master Maskapai (AOC)"
+        title="Airline Master (AOC)"
         subtitle="Daftar kode maskapai yang otomatis dipakai di seluruh form, filter, dan laporan (DJA, NSRDI, ACSC, Self Audit, PPO, dll.)."
         accent="blue"
         eyebrow="Master Data"

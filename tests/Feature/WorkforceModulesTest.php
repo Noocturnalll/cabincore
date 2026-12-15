@@ -318,7 +318,9 @@ class WorkforceModulesTest extends TestCase
             ->assertSee('Development &amp; Workforce Suite', false)
             ->assertSee('Unrecorded Scheduled Staff Notifications')
             ->assertSee('Leave (C)')
-            ->assertSee('Sick Leave (S)');
+            ->assertSee('Sick Leave (S)')
+            ->assertDontSee('background:#ef4444', false)
+            ->assertDontSee('background:#355BF5', false);
 
         $this->actingAs($fx['manager'])->get('/modules/spd')
             ->assertOk()

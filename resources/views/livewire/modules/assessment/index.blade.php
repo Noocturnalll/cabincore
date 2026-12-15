@@ -51,27 +51,27 @@
 
     @if($tab === 'dashboard')
         <div class="wf-kpis">
-            <div class="wf-kpi" style="--tone:#f59e0b;">
+            <div class="wf-kpi">
                 <div class="wf-kpi-t">Active Assessment Today</div>
                 <div class="wf-kpi-v">{{ number_format($asmStats['active_today'] ?? 0) }}</div>
                 <div class="wf-kpi-s">{{ $date }}</div>
             </div>
-            <div class="wf-kpi" style="--tone:#fbbf24;">
+            <div class="wf-kpi">
                 <div class="wf-kpi-t">Pending ASM Approval</div>
                 <div class="wf-kpi-v">{{ number_format($asmStats['pending'] ?? 0) }}</div>
                 <div class="wf-kpi-s">Roster unchanged until approved</div>
             </div>
-            <div class="wf-kpi" style="--tone:#10b981;">
+            <div class="wf-kpi">
                 <div class="wf-kpi-t">Approved ASM Schedules</div>
                 <div class="wf-kpi-v">{{ number_format($asmStats['approved'] ?? 0) }}</div>
                 <div class="wf-kpi-s">Synced as ASM on Roster</div>
             </div>
-            <div class="wf-kpi" style="--tone:#3b82f6;">
+            <div class="wf-kpi">
                 <div class="wf-kpi-t">Internal Assessment Records</div>
                 <div class="wf-kpi-v">{{ number_format($internalCount) }}</div>
                 <div class="wf-kpi-s">Evaluations logged</div>
             </div>
-            <div class="wf-kpi" style="--tone:#6366f1;">
+            <div class="wf-kpi">
                 <div class="wf-kpi-t">HC Assessment Records</div>
                 <div class="wf-kpi-v">{{ number_format($hcCount) }}</div>
                 <div class="wf-kpi-s">Human Capital scores</div>

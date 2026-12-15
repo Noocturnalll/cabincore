@@ -1,7 +1,7 @@
 <div>
     @php
         $isStockMode = ($mode ?? 'approval') === 'stock';
-        $headerTitle = $isStockMode ? 'Master Pengatur Stok IMS' : 'Master Approval';
+        $headerTitle = $isStockMode ? 'IMS Stock Controller Master' : 'Approval Master';
         $headerSubtitle = $isStockMode
             ? 'Pilih pengguna lalu centang kewenangan Pengatur Stok untuk IMS Station dan IMS Specialist Project beserta cakupan bandara.'
             : 'Pilih pengguna lalu centang kewenangan persetujuan (Approval) untuk SPD, Training, Assessment, IMS, dan Tools & Equipment.';

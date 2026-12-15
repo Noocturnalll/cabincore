@@ -194,8 +194,8 @@
                             role="tab"
                             aria-selected="{{ $topCategory === 'sakit' ? 'true' : 'false' }}"
                             wire:click="setTopCategory('sakit')"
-                            class="wf-btn wf-btn-xs"
-                            style="border-radius:999px;{{ $topCategory === 'sakit' ? 'background:#ef4444;color:#fff;border-color:#ef4444;' : 'background:transparent;border-color:transparent;' }}"
+                            class="wf-btn wf-btn-xs {{ $topCategory === 'sakit' ? 'wf-pill-danger' : '' }}"
+                            style="border-radius:999px;{{ $topCategory === 'sakit' ? '' : 'background:transparent;border-color:transparent;' }}"
                         >
                             Sakit
                         </button>
@@ -204,8 +204,8 @@
                             role="tab"
                             aria-selected="{{ $topCategory === 'cuti' ? 'true' : 'false' }}"
                             wire:click="setTopCategory('cuti')"
-                            class="wf-btn wf-btn-xs"
-                            style="border-radius:999px;{{ $topCategory === 'cuti' ? 'background:#355BF5;color:#fff;border-color:#355BF5;' : 'background:transparent;border-color:transparent;' }}"
+                            class="wf-btn wf-btn-xs {{ $topCategory === 'cuti' ? 'wf-pill-info' : '' }}"
+                            style="border-radius:999px;{{ $topCategory === 'cuti' ? '' : 'background:transparent;border-color:transparent;' }}"
                         >
                             Cuti
                         </button>
@@ -216,7 +216,7 @@
                 </div>
                 <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
                     <button type="button" wire:click="prevTopMonth" class="wf-btn wf-btn-xs" title="Bulan Sebelumnya">&lsaquo; Prev Month</button>
-                    <input type="month" wire:model.live="topMonth" class="cbm-form-control" style="width:auto;padding:.2rem .5rem;font-size:.8rem;height:28px;" aria-label="Pilih Bulan Top 10">
+                    <input type="month" wire:model.live="topMonth" class="cbm-form-input" style="width:auto;padding:.2rem .5rem;font-size:.8rem;height:28px;" aria-label="Pilih Bulan Top 10">
                     <button type="button" wire:click="nextTopMonth" class="wf-btn wf-btn-xs" title="Bulan Berikutnya">Next Month &rsaquo;</button>
                     <a href="{{ route('attendance.index') }}" wire:navigate class="wf-btn wf-btn-xs">Lihat Detail &rarr;</a>
                 </div>
@@ -237,10 +237,10 @@
                             <th scope="col" style="text-align:right;">SCHEDULED</th>
                             <th scope="col" style="text-align:right;">PRESENT DR</th>
                             @if($topCategory === 'sakit')
-                                <th scope="col" style="text-align:right;background:rgba(239,68,68,0.1);color:#ef4444;font-weight:800;">SAKIT (HARI)</th>
+                                <th scope="col" class="wf-col-danger" style="text-align:right;">SAKIT (HARI)</th>
                                 <th scope="col" style="text-align:right;">CUTI BULAN INI</th>
                             @else
-                                <th scope="col" style="text-align:right;background:rgba(53,91,245,0.1);color:#355BF5;font-weight:800;">CUTI BULAN INI</th>
+                                <th scope="col" class="wf-col-info" style="text-align:right;">CUTI BULAN INI</th>
                                 <th scope="col" style="text-align:right;">SAKIT</th>
                             @endif
                             <th scope="col" style="text-align:right;">JATAH / THN</th>
@@ -262,14 +262,14 @@
                                 <td class="mod-subtitle">{{ $tp['division'] }}</td>
                                 <td><strong>{{ $tp['station'] }}</strong></td>
                                 <td style="text-align:right;">{{ $tp['scheduled_days'] }}</td>
-                                <td style="text-align:right;color:#34d399;font-weight:700;">{{ $tp['present_dr_days'] }}</td>
+                                <td class="wf-text-success" style="text-align:right;">{{ $tp['present_dr_days'] }}</td>
                                 @if($topCategory === 'sakit')
-                                    <td style="text-align:right;background:rgba(239,68,68,0.06);color:#ef4444;font-weight:800;">
+                                    <td class="wf-col-danger" style="text-align:right;">
                                         {{ $tp['sick_days'] }}
                                     </td>
                                     <td style="text-align:right;">{{ $tp['cuti_days'] ?? $tp['leave_days'] }}</td>
                                 @else
-                                    <td style="text-align:right;background:rgba(53,91,245,0.06);color:#355BF5;font-weight:800;">
+                                    <td class="wf-col-info" style="text-align:right;">
                                         {{ $tp['cuti_days'] ?? $tp['leave_days'] }}
                                     </td>
                                     <td style="text-align:right;">{{ $tp['sick_days'] }}</td>
@@ -282,7 +282,7 @@
                                         0
                                     @endif
                                 </td>
-                                <td style="text-align:right;color:{{ ($leaveInfo['carried_over_expired'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};font-weight:{{ ($leaveInfo['carried_over_expired'] ?? 0) > 0 ? '700' : '400' }};">
+                                <td class="{{ ($leaveInfo['carried_over_expired'] ?? 0) > 0 ? 'wf-text-danger' : '' }}" style="text-align:right;">
                                     {{ $leaveInfo['carried_over_expired'] ?? 0 }}
                                 </td>
                                 <td style="text-align:right;">{{ $leaveInfo['total_used'] ?? 0 }}</td>
@@ -326,15 +326,15 @@
                         <x-slot:summary>
                             <div class="mcard-stat">
                                 <span class="mcard-stat-k">Sakit</span>
-                                <span class="mcard-stat-v" style="{{ $topCategory === 'sakit' ? 'color:#ef4444;' : '' }}">{{ $tp['sick_days'] }} hari</span>
+                                <span class="mcard-stat-v {{ $topCategory === 'sakit' ? 'wf-text-danger' : '' }}">{{ $tp['sick_days'] }} hari</span>
                             </div>
                             <div class="mcard-stat">
                                 <span class="mcard-stat-k">Cuti Bln Ini</span>
-                                <span class="mcard-stat-v" style="{{ $topCategory === 'cuti' ? 'color:#5B7FFF;' : '' }}">{{ $cutiVal }} hari</span>
+                                <span class="mcard-stat-v {{ $topCategory === 'cuti' ? 'wf-text-info' : '' }}">{{ $cutiVal }} hari</span>
                             </div>
                             <div class="mcard-stat">
                                 <span class="mcard-stat-k">Hadir DR</span>
-                                <span class="mcard-stat-v" style="color:#34d399;">{{ $tp['present_dr_days'] }}/{{ $tp['scheduled_days'] }}</span>
+                                <span class="mcard-stat-v wf-text-success">{{ $tp['present_dr_days'] }}/{{ $tp['scheduled_days'] }}</span>
                             </div>
                         </x-slot:summary>
                         <div class="mcard-dl">
@@ -352,7 +352,7 @@
                             </div>
                             <div class="mcard-kv">
                                 <span class="mcard-k">Hangus (&gt;31 Mar)</span>
-                                <span class="mcard-v" style="color:{{ ($leaveInfo['carried_over_expired'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};">{{ $leaveInfo['carried_over_expired'] ?? 0 }}</span>
+                                <span class="mcard-v {{ ($leaveInfo['carried_over_expired'] ?? 0) > 0 ? 'wf-text-danger' : '' }}">{{ $leaveInfo['carried_over_expired'] ?? 0 }}</span>
                             </div>
                         </div>
                     </x-mobile.card>

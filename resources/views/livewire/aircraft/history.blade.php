@@ -1326,9 +1326,9 @@
         <div class="mod-header" style="margin-bottom: 1.25rem;">
             <div class="mod-title-block">
                 <span class="mod-title-accent mod-title-accent-lavender">
-                    FLEET &bull; AIRCRAFT HISTORY
+                    FLEET &bull; MONITORING
                 </span>
-                <h1 class="mod-title" style="margin-top: 0.25rem;">Direktori Pesawat</h1>
+                <h1 class="mod-title" style="margin-top: 0.25rem;">Aircraft History</h1>
                 <p class="mod-subtitle">Pilih pesawat untuk melihat monitoring defect open, denah kabin, riwayat pekerjaan, findings, dan log teknisi.</p>
             </div>
         </div>

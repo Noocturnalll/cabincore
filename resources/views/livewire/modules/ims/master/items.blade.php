@@ -2,7 +2,7 @@
     <div class="cbm-page-header mod-header">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-blue">Master Data IMS</span>
-            <h1 class="mod-title">Master Barang (IMS Station &amp; Specialist Project)</h1>
+            <h1 class="mod-title">Item Master (IMS Station &amp; Specialist Project)</h1>
             <p class="mod-subtitle">Input dan kelola master spare part, material, dan barang untuk IMS Station, IMS Specialist Project, dan Gudang Pusat.</p>
         </div>
 

@@ -40,13 +40,13 @@ class ApprovalMatrixAndImsScopeTest extends TestCase
         $this->actingAs($admin)
             ->get('/master/approvals')
             ->assertOk()
-            ->assertSee('Master Approval')
+            ->assertSee('Approval Master')
             ->assertSee('Approval SPD');
 
         $this->actingAs($admin)
             ->get('/master/ims-stock')
             ->assertOk()
-            ->assertSee('Master Pengatur Stok IMS')
+            ->assertSee('IMS Stock Controller Master')
             ->assertSee('Pengatur Stok IMS Station')
             ->assertSee('Pengatur Stok IMS Specialist Project');
 

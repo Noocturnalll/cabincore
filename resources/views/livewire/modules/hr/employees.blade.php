@@ -52,10 +52,10 @@
         .emp-kpi-card.active {
             position:relative;
             overflow:hidden;
-            background:linear-gradient(135deg, #355BF5 0%, #4C73FF 100%);
-            border-color:rgba(114, 144, 255, .38);
+            background:linear-gradient(135deg, var(--cbm-blue-strong, #3F5FE0) 0%, var(--cbm-blue, #5B7FFF) 100%);
+            border-color:transparent;
             color:#FFFFFF;
-            box-shadow:0 10px 26px -6px rgba(53, 91, 245, .36);
+            box-shadow:0 10px 26px -6px rgba(63, 95, 224, .36);
         }
         .emp-kpi-card.active::before {
             content:'';

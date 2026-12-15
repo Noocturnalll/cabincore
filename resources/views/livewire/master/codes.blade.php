@@ -1,6 +1,6 @@
 <div>
     <x-master.page-header
-        title="Kode Defect Standar & Shift Roster"
+        title="Standard Defect Codes &amp; Roster Shifts"
         subtitle="Kelola daftar kode defect standar (Quick Entry) dan pemetaan kode shift roster pegawai."
         accent="blue"
         eyebrow="Master Data"

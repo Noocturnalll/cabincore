@@ -3,7 +3,7 @@
     <div class="mod-header">
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-blue">Cabin Equipment</div>
-            <div class="mod-title">Stretcher Management</div>
+            <h1 class="mod-title">Stretcher Management</h1>
             <div class="mod-subtitle">Monitoring status dan pergerakan unit stretcher.</div>
         </div>
         <div class="mod-actions" style="display:flex;gap:.5rem;flex-wrap:wrap;">
@@ -58,8 +58,13 @@
         </div>
         <div class="mod-stat">
             <div class="mod-stat-label">In Use</div>
-            <div class="mod-stat-value" style="color:var(--cbm-blue,#3b82f6);">{{ $stats['in_use'] }}</div>
+            <div class="mod-stat-value" style="color:var(--cbm-blue);">{{ $stats['in_use'] }}</div>
             <div class="mod-stat-sub">Terpasang / on flight</div>
+        </div>
+        <div class="mod-stat">
+            <div class="mod-stat-label">Maintenance / AOG</div>
+            <div class="mod-stat-value" style="color:var(--cbm-status-danger-text);">{{ $stats['maintenance'] }}</div>
+            <div class="mod-stat-sub">AOG / Completion part</div>
         </div>
         <div class="mod-stat">
             <div class="mod-stat-label">Active Station</div>
@@ -81,10 +86,16 @@
                 @php
                     $latest = $s->latestTransaction;
                     $statusColor = match($s->status) {
-                        'AVAILABLE' => '#10b981',
-                        'IN_USE' => '#3b82f6',
-                        'MAINTENANCE' => '#ef4444',
-                        default => '#6b7280',
+                        'AVAILABLE' => 'var(--cbm-status-success)',
+                        'IN_USE' => 'var(--cbm-blue)',
+                        'MAINTENANCE' => 'var(--cbm-status-danger)',
+                        default => 'var(--cbm-text-muted)',
+                    };
+                    $statusBadgeStyle = match($s->status) {
+                        'AVAILABLE' => 'background:var(--cbm-status-success-bg);color:var(--cbm-status-success-text);',
+                        'IN_USE' => 'background:var(--cbm-status-info-bg);color:var(--cbm-status-info-text);',
+                        'MAINTENANCE' => 'background:var(--cbm-status-danger-bg);color:var(--cbm-status-danger-text);',
+                        default => 'background:var(--cbm-status-neutral-bg);color:var(--cbm-status-neutral-text);',
                     };
                 @endphp
                 <div class="mod-card" style="padding:1.25rem;border-top:3px solid {{ $statusColor }};display:flex;flex-direction:column;justify-content:space-between;gap:1rem;">
@@ -98,10 +109,23 @@
                                     {{ $s->name }}
                                 </h3>
                             </div>
-                            <span style="font-size:.72rem;font-weight:800;padding:.2rem .55rem;border-radius:999px;background:{{ $statusColor }}20;color:{{ $statusColor }};">
+                            <span style="font-size:.72rem;font-weight:800;padding:.2rem .55rem;border-radius:999px;{{ $statusBadgeStyle }}">
                                 {{ $s->status }}
                             </span>
                         </div>
+
+                        <div style="display:flex;flex-wrap:wrap;gap:.35rem .65rem;font-size:.75rem;font-family:monospace;color:var(--cbm-text-muted);margin:.45rem 0 .25rem;">
+                            <span>PN: <strong style="color:var(--cbm-text);">{{ $s->part_number ?: '-' }}</strong></span>
+                            <span>&bull;</span>
+                            <span>SN: <strong style="color:var(--cbm-text);">{{ $s->serial_number ?: '-' }}</strong></span>
+                            <span>&bull;</span>
+                            <span>Mfg: <strong style="color:var(--cbm-text);">{{ $s->manufacture ?: '-' }}</strong></span>
+                        </div>
+                        @if($s->notes)
+                            <div style="font-size:.76rem;font-weight:600;color:{{ $s->status === 'MAINTENANCE' ? 'var(--cbm-status-danger-text)' : 'var(--cbm-text-muted)' }};margin-bottom:.35rem;">
+                                Remarks: {{ $s->notes }}
+                            </div>
+                        @endif
 
                         {{-- Current Location Badge --}}
                         <div style="background:rgba(59,130,246,0.08);border:1px dashed rgba(59,130,246,0.3);border-radius:.6rem;padding:.75rem .95rem;margin:.75rem 0;display:flex;align-items:center;justify-content:space-between;">
@@ -316,6 +340,7 @@
                             <th>NAMA UNIT</th>
                             <th>TIPE ARMADA</th>
                             <th>PART &amp; SERIAL NUMBER</th>
+                            <th>MANUFACTURE</th>
                             <th>LOKASI SAAT INI</th>
                             <th>KONDISI</th>
                             <th>STATUS</th>
@@ -338,6 +363,9 @@
                                 <td style="font-size:.8rem;font-family:monospace;">
                                     <div>PN: {{ $st->part_number ?: '-' }}</div>
                                     <div>SN: {{ $st->serial_number ?: '-' }}</div>
+                                </td>
+                                <td style="font-size:.82rem;font-weight:600;color:var(--cbm-text);">
+                                    {{ $st->manufacture ?: '-' }}
                                 </td>
                                 <td>
                                     <span style="background:rgba(59,130,246,0.12);color:var(--cbm-blue);font-weight:800;padding:.2rem .6rem;border-radius:.4rem;display:inline-flex;align-items:center;gap:.25rem;">
@@ -375,7 +403,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8">
+                                <td colspan="9">
                                     <div class="mod-empty"><div class="mod-empty-title">Belum ada data unit</div></div>
                                 </td>
                             </tr>
@@ -543,7 +571,7 @@
                         @error('unit_name') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>
 
-                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.85rem;">
+                    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.75rem;">
                         <div>
                             <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Part Number:</label>
                             <input type="text" wire:model="unit_part_number" placeholder="PN..." class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;">
@@ -551,6 +579,11 @@
                         <div>
                             <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Serial Number:</label>
                             <input type="text" wire:model="unit_serial_number" placeholder="SN..." class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;">
+                        </div>
+                        <div>
+                            <label style="font-size:.78rem;font-weight:700;color:var(--cbm-text);">Manufacture:</label>
+                            <input type="text" wire:model="unit_manufacture" placeholder="2021 / Estimate 2007" class="mod-search-input mod-input-plain" style="width:100%;text-align:left;margin-top:.3rem;">
+                            @error('unit_manufacture') <span class="mod-field-error">{{ $message }}</span> @enderror
                         </div>
                     </div>
 

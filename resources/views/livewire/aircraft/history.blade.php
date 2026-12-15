@@ -1999,7 +1999,7 @@
                                 @if(Route::has('modules.inspection.aircraft-condition'))
                                     &bull;
                                     <a href="{{ route('modules.inspection.aircraft-condition') }}" wire:navigate style="color: var(--cbm-blue); font-weight: 700; text-decoration: none;">
-                                        Buka Peringkat AC Condition &rarr;
+                                        Lihat AC Condition &rarr;
                                     </a>
                                 @endif
                             </div>
@@ -2053,8 +2053,7 @@
 
                 @if(count($acCondItems) > 0)
                     <div style="margin-top: 0.7rem; padding-top: 0.55rem; border-top: 1px solid var(--cbm-card-border); font-size: 0.73rem; color: #f59e0b; font-weight: 700;">
-                        Terdapat {{ count($acCondItems) }} item Open/Overdue aktif yang mengurangi nilai sebesar -{{ number_format((float) $acCondRow['total_penalty'], 1) }}%
-                        (Overdue: {{ $acCondRow['overdue_total'] }} item).
+                        {{ count($acCondItems) }} item Open/Overdue (-{{ number_format((float) $acCondRow['total_penalty'], 1) }}% &middot; {{ $acCondRow['overdue_total'] }} overdue)
                     </div>
                 @endif
             </div>

@@ -917,7 +917,10 @@ class Index extends Component
                     ->orWhere('description', 'like', $term)
                     ->orWhere('station', 'like', $term));
             })
-            ->when($this->dateFilter, fn ($q) => $q->whereDate('date', $this->dateFilter));
+            ->when($this->dateFilter, fn ($q) => $q->where(function ($d) {
+                $d->whereDate('date', $this->dateFilter)
+                    ->orWhereDate('last_dja_date', $this->dateFilter);
+            }));
     }
 
     private function reviewQuery()

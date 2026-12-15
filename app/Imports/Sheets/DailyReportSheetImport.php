@@ -4,8 +4,10 @@ namespace App\Imports\Sheets;
 
 use App\Models\CmlLog;
 use App\Models\DailyJobAssignment;
+use App\Models\DjaSyncReview;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
+use App\Models\NsrdiOverdue;
 use App\Models\SheetSyncLog;
 use App\Models\WoLog;
 use App\Services\Crew\CrewWriter;
@@ -78,6 +80,17 @@ class DailyReportSheetImport implements OnEachRow
 
     /** @var \Closure(array<string, mixed>): void|null */
     private ?\Closure $onComplete = null;
+
+    /** @var array<string, int>|null */
+    private ?array $nsrdiCompactCache = null;
+
+    /** @var array<string, true>|null */
+    private ?array $openOverdueKeys = null;
+
+    /** @var array<string, true>|null */
+    private ?array $reviewTaskKeys = null;
+
+    private ?CrewWriter $crewWriter = null;
 
     public function __construct(
         private string $type,
@@ -233,12 +246,6 @@ class DailyReportSheetImport implements OnEachRow
     private function readHeader(Row $row): void
     {
         $found = self::detectHeaderMap($row->getDelegate());
-
-        Log::info("Membaca baris ke-{$row->getIndex()} untuk header sheet {$this->type}", [
-            'found' => $found ?? [],
-            'hasDate' => $found !== null,
-            'hasReg' => $found !== null,
-        ]);
 
         if ($found !== null) {
             $this->headers = $found;
@@ -583,35 +590,35 @@ class DailyReportSheetImport implements OnEachRow
         $codeOpen = $d['code_open'] ?? $d['hold_code'] ?? null;
 
         $dja = $this->findCalibratedDja($nsrdiNumber, $acReg)
-            ?? app(DjaPersister::class)->promoteFromReviewIfClosed('nsrdi', $nsrdiNumber, $status);
+            ?? $this->maybePromoteFromReviewIfClosed('nsrdi', $nsrdiNumber, $status);
         if (! $dja && ! empty($d['mddr']) && trim((string) $d['mddr']) !== $nsrdiNumber) {
             $mddrVal = trim((string) $d['mddr']);
             $dja = $this->findCalibratedDja($mddrVal, $acReg)
-                ?? app(DjaPersister::class)->promoteFromReviewIfClosed('nsrdi', $mddrVal, $status);
+                ?? $this->maybePromoteFromReviewIfClosed('nsrdi', $mddrVal, $status);
         }
         if ($dja && ! $isUnplannedSource && trim((string) $dja->task_id) !== '') {
             $nsrdiNumber = trim((string) $dja->task_id);
         }
 
-        $existing = NsrdiLog::where('nsrdi_number', $nsrdiNumber)->first();
-        if (! $existing) {
-            $compactTarget = DjaDailyReportMatcher::compactDoc($nsrdiNumber);
-            if ($compactTarget !== null) {
-                $existing = NsrdiLog::whereNotNull('nsrdi_number')
-                    ->get()
-                    ->first(fn (NsrdiLog $row): bool => DjaDailyReportMatcher::compactDoc($row->nsrdi_number) === $compactTarget);
-            }
-        }
+        $existing = NsrdiLog::where('nsrdi_number', $nsrdiNumber)->first()
+            ?? $this->findNsrdiByCompact($nsrdiNumber);
 
         // Cross-check with NSRDI Overdue when status is Closed (checking calibrated, raw, MDDR, and DEFECT numbers)
-        if ($status === 'Closed') {
+        $overdueCandidates = [$nsrdiNumber, (string) $rawNsrdiNumber, $d['mddr'] ?? null, $d['defect'] ?? null];
+        if ($status === 'Closed' && $this->hasOpenOverdueCandidate($overdueCandidates)) {
             $closeDate = $d['close_date'] ?? $planDate ?? now()->toDateString();
             NsrdiOverdueSync::closeMatchingCandidates(
-                [$nsrdiNumber, (string) $rawNsrdiNumber, $d['mddr'] ?? null, $d['defect'] ?? null],
+                $overdueCandidates,
                 $closeDate,
                 $d['remarks'] ?? null,
                 'daily_report'
             );
+            foreach ($overdueCandidates as $cand) {
+                $norm = NsrdiOverdueSync::normalize($cand);
+                if ($norm !== '') {
+                    unset($this->openOverdueKeys[$norm]);
+                }
+            }
         }
 
         // If not in DJA and not already in DB, verify cabin classification
@@ -707,6 +714,7 @@ class DailyReportSheetImport implements OnEachRow
                     'is_submitted' => true,
                     'import_source' => 'dja',
                 ]);
+                $this->registerNsrdiCompactCache($logRecord);
             }
             $effectiveNsrdiDate = $planDate ?? $this->formatDateString($dja->date);
             $this->syncCrew('nsrdi_log', $logRecord->id, $mhInfo, $effectiveNsrdiDate, $logRecord->act_station);
@@ -802,6 +810,7 @@ class DailyReportSheetImport implements OnEachRow
             'is_submitted' => true,
             'import_source' => 'unplanned',
         ]);
+        $this->registerNsrdiCompactCache($logRecord);
         $this->resolveOpenHeld('nsrdi', $nsrdiNumber);
         $this->syncCrew('nsrdi_log', $logRecord->id, $mhInfo, $planDate, $logRecord->act_station);
         // Only Unplanned NSRDI is synced to DJA R01 Unplaned NSRD tab
@@ -829,7 +838,7 @@ class DailyReportSheetImport implements OnEachRow
         $reasonOpen = $row['reason_open'] ?? $row['remarks'] ?? $row['action_taken_reason'] ?? null;
 
         $dja = $this->findCalibratedDja((string) $woNumber, $acReg)
-            ?? app(DjaPersister::class)->promoteFromReviewIfClosed('wo', (string) $woNumber, $status);
+            ?? $this->maybePromoteFromReviewIfClosed('wo', (string) $woNumber, $status);
         if ($dja && ! $forceUnplanned && trim((string) $dja->task_id) !== '') {
             $woNumber = trim((string) $dja->task_id);
         }
@@ -1027,7 +1036,7 @@ class DailyReportSheetImport implements OnEachRow
         $dmiCat = $row['dmi_cat'] ?? $row['category'] ?? null;
 
         $dja = $this->findCalibratedDja((string) $dmiNumber, $acReg)
-            ?? app(DjaPersister::class)->promoteFromReviewIfClosed('dmi', (string) $dmiNumber, $status);
+            ?? $this->maybePromoteFromReviewIfClosed('dmi', (string) $dmiNumber, $status);
         if ($dja && ! $forceUnplanned && trim((string) $dja->task_id) !== '') {
             $dmiNumber = trim((string) $dja->task_id);
         }
@@ -1430,7 +1439,7 @@ class DailyReportSheetImport implements OnEachRow
         }
 
         try {
-            app(CrewWriter::class)->replace(
+            $this->crewWriter()->replace(
                 $jobableType,
                 $jobableId,
                 $mhInfo['refs'],
@@ -1777,6 +1786,8 @@ class DailyReportSheetImport implements OnEachRow
      */
     public function finish(): array
     {
+        $this->crewWriter?->flushAttendanceBatch();
+
         $stats = $this->getStats();
         if ($this->onComplete !== null) {
             ($this->onComplete)($stats);
@@ -1784,6 +1795,126 @@ class DailyReportSheetImport implements OnEachRow
         }
 
         return $stats;
+    }
+
+    private function crewWriter(): CrewWriter
+    {
+        if ($this->crewWriter === null) {
+            $this->crewWriter = app(CrewWriter::class);
+            $this->crewWriter->beginAttendanceBatch();
+        }
+
+        return $this->crewWriter;
+    }
+
+    private function findNsrdiByCompact(?string $nsrdiNumber): ?NsrdiLog
+    {
+        $compactTarget = DjaDailyReportMatcher::compactDoc($nsrdiNumber);
+        if ($compactTarget === null) {
+            return null;
+        }
+
+        if ($this->nsrdiCompactCache === null) {
+            $this->nsrdiCompactCache = [];
+            NsrdiLog::query()
+                ->select(['id', 'nsrdi_number'])
+                ->whereNotNull('nsrdi_number')
+                ->where('nsrdi_number', '!=', '')
+                ->get()
+                ->each(function (NsrdiLog $row): void {
+                    $compact = DjaDailyReportMatcher::compactDoc($row->nsrdi_number);
+                    if ($compact !== null && ! isset($this->nsrdiCompactCache[$compact])) {
+                        $this->nsrdiCompactCache[$compact] = (int) $row->id;
+                    }
+                });
+        }
+
+        $id = $this->nsrdiCompactCache[$compactTarget] ?? null;
+
+        return $id !== null ? NsrdiLog::find($id) : null;
+    }
+
+    private function registerNsrdiCompactCache(?NsrdiLog $log): void
+    {
+        if (! $log || $this->nsrdiCompactCache === null) {
+            return;
+        }
+
+        $compact = DjaDailyReportMatcher::compactDoc($log->nsrdi_number);
+        if ($compact !== null && ! isset($this->nsrdiCompactCache[$compact])) {
+            $this->nsrdiCompactCache[$compact] = (int) $log->id;
+        }
+    }
+
+    /**
+     * @param  array<int, string|null>  $candidates
+     */
+    private function hasOpenOverdueCandidate(array $candidates): bool
+    {
+        if ($this->openOverdueKeys === null) {
+            $this->openOverdueKeys = [];
+            NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())
+                ->select(['id', 'nsrdi_number', 'mddr'])
+                ->get()
+                ->each(function (NsrdiOverdue $row): void {
+                    foreach ([$row->nsrdi_number, $row->mddr] as $val) {
+                        $norm = NsrdiOverdueSync::normalize($val);
+                        if ($norm !== '') {
+                            $this->openOverdueKeys[$norm] = true;
+                        }
+                    }
+                });
+        }
+
+        if ($this->openOverdueKeys === []) {
+            return false;
+        }
+
+        foreach ($candidates as $candidate) {
+            $norm = NsrdiOverdueSync::normalize($candidate);
+            if ($norm !== '' && isset($this->openOverdueKeys[$norm])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function maybePromoteFromReviewIfClosed(string $kind, string $docNo, string $status): ?DailyJobAssignment
+    {
+        if (strcasecmp(trim($status), 'Closed') !== 0) {
+            return null;
+        }
+
+        $cleanDoc = trim($docNo);
+        if ($cleanDoc === '') {
+            return null;
+        }
+
+        if ($this->reviewTaskKeys === null) {
+            $this->reviewTaskKeys = [];
+            DjaSyncReview::query()
+                ->select(['kind', 'task_id'])
+                ->whereNotNull('task_id')
+                ->where('task_id', '!=', '')
+                ->get()
+                ->each(function (DjaSyncReview $row): void {
+                    $key = strtolower(trim((string) $row->kind)).'|'.strtoupper(trim((string) $row->task_id));
+                    $this->reviewTaskKeys[$key] = true;
+                });
+        }
+
+        $lookupKey = strtolower(trim($kind)).'|'.strtoupper($cleanDoc);
+        if (! isset($this->reviewTaskKeys[$lookupKey])) {
+            return null;
+        }
+
+        $promoted = app(DjaPersister::class)->promoteFromReviewIfClosed($kind, $cleanDoc, $status);
+        if ($promoted !== null) {
+            unset($this->reviewTaskKeys[$lookupKey]);
+        }
+
+        return $promoted;
     }
 
     public function __destruct()

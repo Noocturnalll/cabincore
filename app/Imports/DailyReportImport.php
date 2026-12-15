@@ -3,6 +3,7 @@
 namespace App\Imports;
 
 use App\Imports\Sheets\DailyReportSheetImport;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Concerns\Import;
 use Maatwebsite\Excel\Concerns\SkipsUnknownSheets;
@@ -91,20 +92,183 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
             $batchDates = DailyReportSheetImport::scanWorksheetDates($ws);
             $importer = new DailyReportSheetImport('AUTO');
             $importer->setImportContextDates($batchDates);
-            foreach ($ws->getRowIterator() as $wsRow) {
-                $importer->onRow(new Row($wsRow));
-            }
-            $sheetStats = $importer->finish();
+            $sheetStats = DB::transaction(static function () use ($ws, $importer): array {
+                foreach ($ws->getRowIterator() as $wsRow) {
+                    $importer->onRow(new Row($wsRow));
+                }
+
+                return $importer->finish();
+            });
             self::mergeSummary($summary, $ws->getTitle(), $sheetStats);
             $book->disconnectWorksheets();
 
             return $summary;
         }
 
-        $reader = IOFactory::createReaderForFile($filePath);
-        $reader->setReadDataOnly(true);
-        $sheetNames = $reader->listWorksheetNames($filePath);
+        $sheetReader = IOFactory::createReaderForFile($filePath);
+        $sheetReader->setReadDataOnly(true);
+        $sheetNames = $sheetReader->listWorksheetNames($filePath);
+        $mappedTargets = self::resolveMappedTargets($sheetNames);
 
+        if ($mappedTargets === []) {
+            return $summary;
+        }
+
+        if (method_exists($sheetReader, 'setLoadSheetsOnly')) {
+            $sheetReader->setLoadSheetsOnly(array_column($mappedTargets, 0));
+        }
+
+        $book = $sheetReader->load($filePath);
+
+        // Pre-scan workbook-wide dates across mapped sheets so cumulative vs stray-date overlap checks have full context
+        $workbookDates = [];
+        foreach ($mappedTargets as [$sheetName, $type]) {
+            $scanWs = $book->getSheetByName($sheetName) ?? $book->getActiveSheet();
+            foreach (DailyReportSheetImport::scanWorksheetDates($scanWs) as $d) {
+                $workbookDates[$d] = true;
+            }
+        }
+        $batchDates = array_keys($workbookDates);
+        sort($batchDates);
+
+        foreach ($mappedTargets as [$sheetName, $type]) {
+            $ws = $book->getSheetByName($sheetName) ?? $book->getActiveSheet();
+            $importer = new DailyReportSheetImport($type);
+            $importer->setImportContextDates($batchDates);
+
+            $sheetStats = DB::transaction(static function () use ($ws, $importer): array {
+                foreach ($ws->getRowIterator() as $wsRow) {
+                    $importer->onRow(new Row($wsRow));
+                }
+
+                return $importer->finish();
+            });
+
+            self::mergeSummary($summary, $sheetName, $sheetStats);
+        }
+
+        $book->disconnectWorksheets();
+        unset($book, $sheetReader);
+
+        sort($summary['dates']);
+
+        return $summary;
+    }
+
+    /**
+     * Inspect a CBM workbook once to determine which sheets will be imported and the workbook-wide date context.
+     *
+     * @return array{targets: array<int, array{0: string, 1: string}>, batch_dates: array<int, string>}
+     */
+    public static function inspectWorkbook(string $filePath, ?string $extensionHint = null): array
+    {
+        $ext = strtolower(trim((string) ($extensionHint ?: pathinfo($filePath, PATHINFO_EXTENSION))));
+
+        if ($ext === 'csv' || $ext === 'txt') {
+            $reader = new Csv;
+            $reader->setReadDataOnly(true);
+            $book = $reader->load($filePath);
+            $ws = $book->getActiveSheet();
+            $title = $ws->getTitle() ?: 'CSV';
+            $batchDates = DailyReportSheetImport::scanWorksheetDates($ws);
+            $book->disconnectWorksheets();
+            unset($book, $reader);
+
+            return [
+                'targets' => [[$title, 'AUTO']],
+                'batch_dates' => $batchDates,
+            ];
+        }
+
+        $scanReader = IOFactory::createReaderForFile($filePath);
+        $scanReader->setReadDataOnly(true);
+        $sheetNames = $scanReader->listWorksheetNames($filePath);
+        $mappedTargets = self::resolveMappedTargets($sheetNames);
+
+        if ($mappedTargets === []) {
+            return [
+                'targets' => [],
+                'batch_dates' => [],
+            ];
+        }
+
+        if (method_exists($scanReader, 'setLoadSheetsOnly')) {
+            $scanReader->setLoadSheetsOnly(array_column($mappedTargets, 0));
+        }
+
+        $scanBook = $scanReader->load($filePath);
+        $workbookDates = [];
+        foreach ($mappedTargets as [$sheetName, $type]) {
+            $scanWs = $scanBook->getSheetByName($sheetName) ?? $scanBook->getActiveSheet();
+            foreach (DailyReportSheetImport::scanWorksheetDates($scanWs) as $d) {
+                $workbookDates[$d] = true;
+            }
+        }
+        $scanBook->disconnectWorksheets();
+        unset($scanBook, $scanReader);
+
+        $batchDates = array_keys($workbookDates);
+        sort($batchDates);
+
+        return [
+            'targets' => $mappedTargets,
+            'batch_dates' => $batchDates,
+        ];
+    }
+
+    /**
+     * Import one specific worksheet of a CBM workbook inside its own transaction.
+     *
+     * @param  array<int, string>  $batchDates
+     * @return array{read: int, skipped: int, saved: int, unchanged: int, open_held: int, duplicate: int, dates: array<int, string>, has_headers: bool}
+     */
+    public static function importSingleSheet(
+        string $filePath,
+        string $sheetName,
+        string $type,
+        array $batchDates = [],
+        ?string $extensionHint = null,
+    ): array {
+        $ext = strtolower(trim((string) ($extensionHint ?: pathinfo($filePath, PATHINFO_EXTENSION))));
+
+        if ($ext === 'csv' || $ext === 'txt') {
+            $reader = new Csv;
+            $reader->setReadDataOnly(true);
+            $book = $reader->load($filePath);
+            $ws = $book->getActiveSheet();
+        } else {
+            $reader = IOFactory::createReaderForFile($filePath);
+            $reader->setReadDataOnly(true);
+            if (method_exists($reader, 'setLoadSheetsOnly')) {
+                $reader->setLoadSheetsOnly([$sheetName]);
+            }
+            $book = $reader->load($filePath);
+            $ws = $book->getSheetByName($sheetName) ?? $book->getActiveSheet();
+        }
+
+        $importer = new DailyReportSheetImport($type);
+        $importer->setImportContextDates($batchDates);
+
+        $sheetStats = DB::transaction(static function () use ($ws, $importer): array {
+            foreach ($ws->getRowIterator() as $wsRow) {
+                $importer->onRow(new Row($wsRow));
+            }
+
+            return $importer->finish();
+        });
+
+        $book->disconnectWorksheets();
+        unset($book, $reader);
+
+        return $sheetStats;
+    }
+
+    /**
+     * @param  array<int, string>  $sheetNames
+     * @return array<int, array{0: string, 1: string}>
+     */
+    public static function resolveMappedTargets(array $sheetNames): array
+    {
         $mappedTargets = [];
         foreach ($sheetNames as $sheetName) {
             $upper = strtoupper(trim($sheetName));
@@ -122,51 +286,7 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
             }
         }
 
-        // Pre-scan workbook-wide dates across mapped sheets so cumulative vs stray-date overlap checks have full context
-        $workbookDates = [];
-        foreach ($mappedTargets as [$sheetName, $type]) {
-            $scanReader = IOFactory::createReaderForFile($filePath);
-            $scanReader->setReadDataOnly(true);
-            if (method_exists($scanReader, 'setLoadSheetsOnly')) {
-                $scanReader->setLoadSheetsOnly([$sheetName]);
-            }
-            $scanBook = $scanReader->load($filePath);
-            $scanWs = $scanBook->getSheetByName($sheetName) ?? $scanBook->getActiveSheet();
-            foreach (DailyReportSheetImport::scanWorksheetDates($scanWs) as $d) {
-                $workbookDates[$d] = true;
-            }
-            $scanBook->disconnectWorksheets();
-            unset($scanBook, $scanReader);
-        }
-        $batchDates = array_keys($workbookDates);
-        sort($batchDates);
-
-        foreach ($mappedTargets as [$sheetName, $type]) {
-            $sheetReader = IOFactory::createReaderForFile($filePath);
-            $sheetReader->setReadDataOnly(true);
-            if (method_exists($sheetReader, 'setLoadSheetsOnly')) {
-                $sheetReader->setLoadSheetsOnly([$sheetName]);
-            }
-
-            $book = $sheetReader->load($filePath);
-            $ws = $book->getSheetByName($sheetName) ?? $book->getActiveSheet();
-            $importer = new DailyReportSheetImport($type);
-            $importer->setImportContextDates($batchDates);
-
-            foreach ($ws->getRowIterator() as $wsRow) {
-                $importer->onRow(new Row($wsRow));
-            }
-
-            $sheetStats = $importer->finish();
-            self::mergeSummary($summary, $sheetName, $sheetStats);
-
-            $book->disconnectWorksheets();
-            unset($book, $sheetReader);
-        }
-
-        sort($summary['dates']);
-
-        return $summary;
+        return $mappedTargets;
     }
 
     public function sheets(): array
@@ -235,7 +355,7 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
      * @param  array{saved: int, skipped: int, unchanged: int, open_held: int, duplicate: int, sheets: array<string, int>, dates: array<int, string>}  $summary
      * @param  array{read: int, skipped: int, saved: int, unchanged: int, open_held: int, duplicate: int, dates: array<int, string>, has_headers: bool}  $sheetStats
      */
-    private static function mergeSummary(array &$summary, string $sheetName, array $sheetStats): void
+    public static function mergeSummary(array &$summary, string $sheetName, array $sheetStats): void
     {
         $summary['saved'] += $sheetStats['saved'];
         $summary['skipped'] += $sheetStats['skipped'];

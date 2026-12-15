@@ -143,11 +143,36 @@ trait ManagesLogStatus
 
     private function applyStatus(Model $log, string $status, ?string $code, ?string $remarks, GoogleSheetsSyncService $syncService): void
     {
+        $opDate = $this->operationalDate();
+        $extra = $this->statusSideEffects($log, $status);
+        $dja = ! empty($log->dja_id) ? DailyJobAssignment::find($log->dja_id) : null;
+        $hadReappearedNote = $dja && ! empty($dja->reappeared_note);
+
+        if ($status === 'Open' && $hadReappearedNote) {
+            if ($log instanceof NsrdiLog) {
+                $extra['plan_date'] = $opDate;
+            } else {
+                $extra['date'] = $opDate;
+            }
+        }
+
         $log->forceFill([
             'status' => $status,
             'hold_reason_category' => $code,
             'hold_remarks' => $remarks,
-        ] + $this->statusSideEffects($log, $status))->save();
+        ] + $extra)->save();
+
+        if ($dja) {
+            if ($status === 'Closed' || $hadReappearedNote) {
+                $dja->update([
+                    'date' => $opDate,
+                    'last_dja_date' => $opDate,
+                    'reappeared_note' => null,
+                ]);
+            } elseif ($dja->reappeared_note !== null) {
+                $dja->update(['reappeared_note' => null]);
+            }
+        }
 
         app(DailyReportArchiver::class)->run();
 

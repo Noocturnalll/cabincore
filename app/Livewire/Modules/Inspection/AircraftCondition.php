@@ -79,6 +79,21 @@ class AircraftCondition extends Component
         $this->resetPage();
     }
 
+    public function setPeriodMode(string $mode): void
+    {
+        if (! in_array($mode, [
+            AircraftConditionScoringService::PERIOD_WEEKLY,
+            AircraftConditionScoringService::PERIOD_MONTHLY,
+            AircraftConditionScoringService::PERIOD_QUARTERLY,
+            AircraftConditionScoringService::PERIOD_ALL_TIME,
+        ], true)) {
+            return;
+        }
+
+        $this->periodMode = $mode;
+        $this->resetPage();
+    }
+
     public function updatedYear(): void
     {
         $this->clampWeekToMonth(app(AircraftConditionScoringService::class));
@@ -93,6 +108,7 @@ class AircraftCondition extends Component
 
     public function updatedAocFilter(): void
     {
+        $this->typeFilter = '';
         $this->resetPage();
     }
 
@@ -192,6 +208,10 @@ class AircraftCondition extends Component
             $this->typeFilter
         );
 
+        if ($this->typeFilter !== '' && ! in_array(strtoupper(trim($this->typeFilter)), array_map('strtoupper', $eval['types']), true)) {
+            $this->typeFilter = '';
+        }
+
         $filtered = $this->applyTableFilters($eval['rows']);
         $weeklyChampions = $scoringService->getMonthlyWeeklyChampions(
             $this->year,
@@ -218,6 +238,10 @@ class AircraftCondition extends Component
             $this->aocFilter,
             $this->typeFilter
         );
+
+        if ($this->typeFilter !== '' && ! in_array(strtoupper(trim($this->typeFilter)), array_map('strtoupper', $eval['types']), true)) {
+            $this->typeFilter = '';
+        }
 
         $weeks = $scoringService->weeksInMonth($this->year, $this->month);
         $weeklyChampions = $scoringService->getMonthlyWeeklyChampions(

@@ -299,9 +299,9 @@ class DjaRowMapper
             return null; // blank row
         }
 
-        // Operational date rule: use plan_date as the current operational date for the record.
+        // Operational date rule: prefer explicit DJA shift/target date when provided, otherwise plan_date.
         // Never use refresh_date as the operational date (refresh_date is only recorded as metadata).
-        $date = $planDate ?? $targetDate;
+        $date = $targetDate ?? $planDate;
         $planStation = $f['plan_station'] ? strtoupper($f['plan_station']) : null;
 
         return [
@@ -437,7 +437,7 @@ class DjaRowMapper
                 'refresh_date' => $refreshDate,
             ],
             'nsrdi' => [
-                'plan_date' => $planDate ?? $date,
+                'plan_date' => $date,
                 'refresh_date' => $refreshDate,
                 'work_group' => $text($f['work_group']),
                 'aircraft_registration' => $text($f['ac_reg']),

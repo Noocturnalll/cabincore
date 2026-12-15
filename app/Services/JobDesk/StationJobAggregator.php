@@ -267,15 +267,17 @@ class StationJobAggregator
         $query = WoLog::query()->with('dailyJobAssignment');
         if ($dateFilter !== '') {
             $query->where(function ($q) use ($dateFilter): void {
-                $q->whereDate('date', $dateFilter)
+                $q->whereDate('close_date', $dateFilter)
+                    ->orWhereDate('date', $dateFilter)
                     ->orWhereDate('plan_date', $dateFilter)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter));
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter)->orWhere(fn ($r) => $r->whereDate('last_dja_date', $dateFilter)->whereNotNull('reappeared_note')));
             });
         } else {
             $query->where(function ($q) use ($recentFloor): void {
                 $q->whereRaw("LOWER(COALESCE(status, 'open')) != 'closed'")
+                    ->orWhereDate('close_date', '>=', $recentFloor)
                     ->orWhereDate('date', '>=', $recentFloor)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor));
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor)->orWhere(fn ($r) => $r->whereDate('last_dja_date', '>=', $recentFloor)->whereNotNull('reappeared_note')));
             });
         }
 
@@ -285,8 +287,15 @@ class StationJobAggregator
                 return null;
             }
 
-            $date = $this->formatDate($log->dailyJobAssignment?->date ?? $log->plan_date ?? $log->date ?? $log->refresh_date) ?: $activeDate ?: $today;
             $status = trim((string) ($log->status ?: 'Open'));
+            $isClosed = strcasecmp($status, 'closed') === 0;
+            $date = $this->formatDate(
+                ($isClosed ? $log->close_date : null)
+                ?? $log->date
+                ?? $log->dailyJobAssignment?->date
+                ?? $log->plan_date
+                ?? $log->refresh_date
+            ) ?: $activeDate ?: $today;
 
             return $this->makeItem([
                 'uid' => 'wo-'.$log->id,
@@ -294,6 +303,7 @@ class StationJobAggregator
                 'source_key' => 'wo',
                 'source_label' => 'WO',
                 'is_planned' => ! empty($log->dja_id),
+                'reappeared_note' => $log->dailyJobAssignment?->reappeared_note,
                 'station' => $station,
                 'plan_station' => $log->plan_station,
                 'act_station' => $log->act_station,
@@ -333,15 +343,17 @@ class StationJobAggregator
         $query = DmiLog::query()->with('dailyJobAssignment');
         if ($dateFilter !== '') {
             $query->where(function ($q) use ($dateFilter): void {
-                $q->whereDate('date', $dateFilter)
+                $q->whereDate('close_date', $dateFilter)
+                    ->orWhereDate('date', $dateFilter)
                     ->orWhereDate('plan_date', $dateFilter)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter));
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter)->orWhere(fn ($r) => $r->whereDate('last_dja_date', $dateFilter)->whereNotNull('reappeared_note')));
             });
         } else {
             $query->where(function ($q) use ($recentFloor): void {
                 $q->whereRaw("LOWER(COALESCE(status, 'open')) != 'closed'")
+                    ->orWhereDate('close_date', '>=', $recentFloor)
                     ->orWhereDate('date', '>=', $recentFloor)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor));
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor)->orWhere(fn ($r) => $r->whereDate('last_dja_date', '>=', $recentFloor)->whereNotNull('reappeared_note')));
             });
         }
 
@@ -351,8 +363,15 @@ class StationJobAggregator
                 return null;
             }
 
-            $date = $this->formatDate($log->dailyJobAssignment?->date ?? $log->plan_date ?? $log->date ?? $log->refresh_date);
             $status = trim((string) ($log->status ?: 'Open'));
+            $isClosed = strcasecmp($status, 'closed') === 0;
+            $date = $this->formatDate(
+                ($isClosed ? $log->close_date : null)
+                ?? $log->date
+                ?? $log->dailyJobAssignment?->date
+                ?? $log->plan_date
+                ?? $log->refresh_date
+            );
 
             return $this->makeItem([
                 'uid' => 'dmi-'.$log->id,
@@ -360,6 +379,7 @@ class StationJobAggregator
                 'source_key' => 'dmi',
                 'source_label' => 'DMI',
                 'is_planned' => ! empty($log->dja_id),
+                'reappeared_note' => $log->dailyJobAssignment?->reappeared_note,
                 'station' => $station,
                 'plan_station' => $log->plan_station,
                 'act_station' => $log->act_station,
@@ -403,16 +423,18 @@ class StationJobAggregator
         }
         if ($dateFilter !== '') {
             $query->where(function ($q) use ($dateFilter): void {
-                $q->whereDate('plan_date', $dateFilter)
+                $q->whereDate('close_date', $dateFilter)
+                    ->orWhereDate('plan_date', $dateFilter)
                     ->orWhereDate('report_date', $dateFilter)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter));
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter)->orWhere(fn ($r) => $r->whereDate('last_dja_date', $dateFilter)->whereNotNull('reappeared_note')));
             });
         } else {
             $query->where(function ($q) use ($recentFloor): void {
                 $q->whereRaw("LOWER(COALESCE(status, 'open')) != 'closed'")
+                    ->orWhereDate('close_date', '>=', $recentFloor)
                     ->orWhereDate('plan_date', '>=', $recentFloor)
                     ->orWhereDate('report_date', '>=', $recentFloor)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor));
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor)->orWhere(fn ($r) => $r->whereDate('last_dja_date', '>=', $recentFloor)->whereNotNull('reappeared_note')));
             });
         }
 
@@ -422,8 +444,15 @@ class StationJobAggregator
                 return null;
             }
 
-            $date = $this->formatDate($log->dailyJobAssignment?->date ?? $log->plan_date ?? $log->report_date ?? $log->refresh_date);
             $status = trim((string) ($log->status ?: 'Open'));
+            $isClosed = strcasecmp($status, 'closed') === 0;
+            $date = $this->formatDate(
+                ($isClosed ? $log->close_date : null)
+                ?? $log->plan_date
+                ?? $log->dailyJobAssignment?->date
+                ?? $log->report_date
+                ?? $log->refresh_date
+            );
             $isPainting = strtoupper(trim((string) $log->category)) === 'PAINTING';
 
             return $this->makeItem([
@@ -433,6 +462,7 @@ class StationJobAggregator
                 'source_label' => $isPainting ? 'NSRDI Painting' : 'NSRDI',
                 'division' => $isPainting ? 'painting' : 'cbm',
                 'is_planned' => ! empty($log->dja_id),
+                'reappeared_note' => $log->dailyJobAssignment?->reappeared_note,
                 'station' => $station,
                 'plan_station' => $log->plan_station,
                 'act_station' => $log->act_station,
@@ -1133,6 +1163,17 @@ class StationJobAggregator
             ? ($isClosed ? 'closed' : (($reasonCode !== '' || $reasonText !== '') ? 'open' : ''))
             : '';
         $isStatusEmpty = $supportsStatusOption && $leaderStatus === '';
+        $reappearedNote = trim((string) ($data['reappeared_note'] ?? ''));
+        $remarksPpcToLm = trim((string) ($data['remarks_ppc_to_lm'] ?? ''));
+        $remarksText = trim((string) ($data['remarks_text'] ?? ''));
+
+        if ($reappearedNote !== '') {
+            if (($data['source_key'] ?? '') === 'wo') {
+                $remarksPpcToLm = $remarksPpcToLm !== '' ? "[{$reappearedNote}] {$remarksPpcToLm}" : "[{$reappearedNote}]";
+            } else {
+                $remarksText = $remarksText !== '' ? "[{$reappearedNote}] {$remarksText}" : "[{$reappearedNote}]";
+            }
+        }
 
         return [
             'uid' => (string) $data['uid'],
@@ -1142,6 +1183,7 @@ class StationJobAggregator
             'division' => $division,
             'division_label' => self::DIVISIONS[$division],
             'is_planned' => (bool) ($data['is_planned'] ?? false),
+            'reappeared_note' => $reappearedNote !== '' ? $reappearedNote : null,
             'station' => $station,
             'plan_station' => $planStation,
             'act_station' => $actStation,
@@ -1157,7 +1199,7 @@ class StationJobAggregator
             'wo_category' => trim((string) ($data['wo_category'] ?? '')),
             'task_card_description' => trim((string) ($data['task_card_description'] ?? '')),
             'pn_picklist' => trim((string) ($data['pn_picklist'] ?? '')),
-            'remarks_ppc_to_lm' => trim((string) ($data['remarks_ppc_to_lm'] ?? '')),
+            'remarks_ppc_to_lm' => $remarksPpcToLm,
             'dmi_category' => trim((string) ($data['dmi_category'] ?? '')),
             'defer_type' => trim((string) ($data['defer_type'] ?? '')),
             'dmi_description' => trim((string) ($data['dmi_description'] ?? '')),
@@ -1165,7 +1207,7 @@ class StationJobAggregator
             'findings_description' => trim((string) ($data['findings_description'] ?? '')),
             'part_number' => trim((string) ($data['part_number'] ?? '')),
             'part_description' => trim((string) ($data['part_description'] ?? '')),
-            'remarks_text' => trim((string) ($data['remarks_text'] ?? '')),
+            'remarks_text' => $remarksText,
             'operator' => trim((string) ($data['operator'] ?? '')),
             'work_group' => trim((string) ($data['work_group'] ?? '')),
             'status' => $status,

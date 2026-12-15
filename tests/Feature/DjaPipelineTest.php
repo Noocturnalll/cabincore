@@ -465,4 +465,113 @@ class DjaPipelineTest extends TestCase
         // header is row 1, N-1 row 2, N-2 row 3; REMARKS=O (col 15), STATUS=P (col 16), CLOSE DATE=Q (col 17)
         $this->assertSame(['P3' => 'Open', 'O3' => '[NS] waiting part', 'Q3' => ''], $written);
     }
+
+    public function test_closing_old_wo_updates_operational_and_close_date_to_active_shift_and_ignores_stale_refresh_date(): void
+    {
+        \Carbon\Carbon::setTestNow('2026-12-15 10:00:00');
+
+        try {
+            $dja = DailyJobAssignment::create([
+                'task_id' => 'WO-OLD-1',
+                'date' => '2026-11-20',
+                'aircraft_registration' => 'PK-GQA',
+                'job_type' => 'R01/WO',
+                'description' => 'Fix seat recline 12C',
+                'station' => 'CGK',
+            ]);
+
+            $log = WoLog::create([
+                'dja_id' => $dja->id,
+                'wo_number' => 'WO-OLD-1',
+                'aircraft_registration' => 'PK-GQA',
+                'description' => 'Fix seat recline 12C',
+                'plan_station' => 'CGK',
+                'plan_date' => '2026-11-20',
+                'refresh_date' => '2026-11-15',
+                'date' => '2026-11-20',
+                'status' => 'Open',
+            ]);
+
+            $page = Livewire::actingAs($this->admin())
+                ->test(WoPage::class)
+                ->call('markClosed', $log->id);
+
+            $log->refresh();
+            $dja->refresh();
+
+            $this->assertSame('Closed', $log->status);
+            $this->assertSame('2026-12-14', substr((string) $log->close_date, 0, 10));
+            $this->assertSame('2026-12-14', substr((string) $log->date, 0, 10));
+            $this->assertSame('2026-12-14', substr((string) $dja->date, 0, 10));
+
+            $page->set('dateFilter', '2026-12-14')
+                ->assertSee('WO-OLD-1')
+                ->assertSee('14 Dec 2026')
+                ->assertDontSee('15 Nov 2026');
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
+    }
+
+    public function test_closed_wo_reappearing_unremarked_on_newer_dja_stays_single_record_and_shows_notice_on_new_date(): void
+    {
+        DjaDescriptionFilter::register('wo', 'Replace seat cover');
+
+        $mockSheetsWithTitle = function (string $title, array $tabs): void {
+            $reader = Mockery::mock(GoogleSheetsReader::class)->makePartial();
+            $reader->shouldReceive('isReady')->andReturn(true);
+            $reader->shouldReceive('service')->andReturn(Mockery::mock(Sheets::class));
+            $reader->shouldReceive('spreadsheetTitle')->andReturn($title);
+            $reader->shouldReceive('tabTitles')->andReturn(array_keys($tabs));
+            $reader->shouldReceive('values')->andReturnUsing(fn (string $id, string $tab) => $tabs[$tab] ?? []);
+            $this->app->instance(GoogleSheetsReader::class, $reader);
+        };
+
+        $openRow = $this->woRow('WO-REAP-1', 'Replace seat cover', '25-21', 'CGK', 'PK-GQA');
+
+        // 1. Sync on 10 Dec 2026 and mark Closed on 10 Dec 2026
+        $mockSheetsWithTitle('DJA 10 DEC 2026', ['DJA' => [self::WO_HEADER, $openRow]]);
+        $this->sync();
+
+        $dja = DailyJobAssignment::where('task_id', 'WO-REAP-1')->firstOrFail();
+        $log = WoLog::where('wo_number', 'WO-REAP-1')->firstOrFail();
+        $log->update(['status' => 'Closed', 'close_date' => '2026-12-10', 'date' => '2026-12-10']);
+        $dja->update(['date' => '2026-12-10', 'last_dja_date' => '2026-12-10']);
+
+        // 2. Sync again on 15 Dec 2026 where WO-REAP-1 reappears Open/unremarked in DJA sheet
+        $mockSheetsWithTitle('DJA 15 DEC 2026', ['DJA' => [self::WO_HEADER, $openRow]]);
+        $this->sync();
+
+        $this->assertSame(1, DailyJobAssignment::where('task_id', 'WO-REAP-1')->count());
+        $this->assertSame(1, WoLog::where('wo_number', 'WO-REAP-1')->count());
+
+        $dja->refresh();
+        $log->refresh();
+
+        $this->assertSame('Closed', $log->status);
+        $this->assertSame('2026-12-10', substr((string) $log->close_date, 0, 10));
+        $this->assertSame('2026-12-10', substr((string) $dja->date, 0, 10));
+        $this->assertSame('2026-12-15', substr((string) $dja->last_dja_date, 0, 10));
+        $this->assertSame('Sudah Closed 10 Dec 2026 — belum di-remark di DJA', $dja->reappeared_note);
+
+        Livewire::actingAs($this->admin())
+            ->test(WoPage::class)
+            ->set('dateFilter', '2026-12-15')
+            ->assertSee('WO-REAP-1')
+            ->assertSee('Sudah Closed 10 Dec 2026 — belum di-remark di DJA');
+
+        Livewire::actingAs($this->admin())
+            ->test(DjaPage::class)
+            ->set('dateFilter', '2026-12-15')
+            ->assertSee('WO-REAP-1')
+            ->assertSee('Sudah Closed 10 Dec 2026 — belum di-remark di DJA');
+
+        // 3. Once planner remarks it as Closed on 15 Dec 2026, warning clears
+        $closedRow = $openRow;
+        $closedRow[13] = 'Closed';
+        $mockSheetsWithTitle('DJA 15 DEC 2026', ['DJA' => [self::WO_HEADER, $closedRow]]);
+        $this->sync();
+
+        $this->assertNull($dja->fresh()->reappeared_note);
+    }
 }

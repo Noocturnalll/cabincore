@@ -163,4 +163,21 @@ class DjaRowMapperTest extends TestCase
         $this->assertSame('CABIN CARPET REPAIR', $mappedSpace['task_card_description']);
         $this->assertSame('CABIN CARPET REPAIR', $mappedSpace['log']['task_card_description']);
     }
+
+    public function test_mapper_uses_target_date_over_stale_plan_and_refresh_dates_when_pulling_dja(): void
+    {
+        $mapper = new DjaRowMapper;
+        $header = ['WG', 'AC REG', 'WO', 'WO CAT', 'DESCRIPTION', 'PLAN STA', 'STATUS', 'PLAN DATE', 'REFRESH DATE'];
+        $row = ['CABIN', 'PK-LGF', 'WO-991', 'CBM', 'REPLACE SEAT COVER', 'CGK', 'OPEN', '20/11/2026', '15/11/2026'];
+
+        $mapped = $mapper->map('DJA R01', $row, array_flip($header), '2026-12-14');
+
+        $this->assertNotNull($mapped);
+        $this->assertSame('2026-12-14', $mapped['date'], 'DJA target/shift date must override stale sheet dates.');
+        $this->assertSame('2026-11-20', $mapped['plan_date']);
+        $this->assertSame('2026-11-15', $mapped['refresh_date']);
+        $this->assertSame('2026-12-14', $mapped['log']['date']);
+        $this->assertSame('2026-11-20', $mapped['log']['plan_date']);
+        $this->assertSame('2026-11-15', $mapped['log']['refresh_date']);
+    }
 }

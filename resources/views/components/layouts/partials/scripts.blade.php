@@ -740,6 +740,7 @@
             importMethod: (el && el.dataset && el.dataset.method) ? el.dataset.method : '',
             uploading: false,
             importing: false,
+            importStatus: '',
             progress: 0,
             ready: false,
             readyName: '',
@@ -855,8 +856,27 @@
                 }
                 this.uploadError = '';
                 this.importing = true;
+                this.importStatus = 'Memulai import...';
                 try {
-                    await wire[this.importMethod](this.chunkToken, this.readyName);
+                    if (this.importMethod === 'importCbmExcel' && typeof wire.prepareCbmImport === 'function') {
+                        this.importStatus = 'Membaca daftar sheet...';
+                        var prep = await wire.prepareCbmImport(this.chunkToken, this.readyName);
+                        if (!prep || prep.ok === false) {
+                            throw new Error((prep && prep.error) ? prep.error : 'Gagal membaca file Excel CBM.');
+                        }
+                        var sheets = Array.isArray(prep.sheets) ? prep.sheets : [];
+                        for (var i = 0; i < sheets.length; i++) {
+                            this.importStatus = 'Sheet ' + (i + 1) + '/' + sheets.length + ': ' + sheets[i] + '...';
+                            var step = await wire.processCbmImportSheet(this.chunkToken, i);
+                            if (!step || step.ok === false) {
+                                throw new Error((step && step.error) ? step.error : 'Gagal memproses sheet ' + sheets[i] + '.');
+                            }
+                        }
+                        this.importStatus = 'Menyelesaikan import...';
+                        await wire.finishCbmImport(this.chunkToken);
+                    } else {
+                        await wire[this.importMethod](this.chunkToken, this.readyName);
+                    }
                     this.chunkToken = '';
                     this.ready = false;
                     this.readyName = '';
@@ -866,6 +886,7 @@
                     this.uploadError = (err && err.message) ? err.message : 'Gagal memproses import file ke database.';
                 } finally {
                     this.importing = false;
+                    this.importStatus = '';
                 }
             },
         };

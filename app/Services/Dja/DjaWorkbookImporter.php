@@ -62,7 +62,7 @@ class DjaWorkbookImporter
         @ini_set('memory_limit', '1024M');
 
         $ext = strtolower(trim((string) ($extensionHint ?: pathinfo($originalFilename ?: $filePath, PATHINFO_EXTENSION))));
-        $fileDate = GoogleSheetsReader::extractDateFromText($originalFilename ?: basename($filePath));
+        $fileDate = GoogleSheetsReader::extractDateFromText($originalFilename ?: basename($filePath)) ?: DjaPersister::activeDate();
         $spreadsheetTag = 'excel:'.basename($originalFilename ?: $filePath);
 
         $this->ingestor->begin();

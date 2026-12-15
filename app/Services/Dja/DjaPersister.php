@@ -7,6 +7,7 @@ use App\Models\DjaSyncReview;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\WoLog;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -127,12 +128,15 @@ class DjaPersister
             $dja = DailyJobAssignment::whereRaw('UPPER(TRIM(task_id)) = ?', [$normalizedTaskId])->latest()->first()
                 ?? DailyJobAssignment::where('task_id', $taskId)->where('date', $date)->first();
 
+            $logClass = self::LOG_MODEL[$kind];
+            $dateKey = $kind === 'nsrdi' ? 'plan_date' : 'date';
             $wasNew = false;
             if (! $dja) {
-                $dja = new DailyJobAssignment(['task_id' => $taskId, 'date' => $date]);
+                $dja = new DailyJobAssignment(['task_id' => $taskId, 'date' => $date, 'last_dja_date' => $date]);
                 $wasNew = true;
             } else {
-                if (! empty($date)) {
+                $existingClosed = strtolower((string) ($logClass::where('dja_id', $dja->id)->value('status') ?? '')) === 'closed';
+                if (! empty($date) && ! $existingClosed) {
                     $dja->date = $date;
                 }
             }
@@ -151,8 +155,6 @@ class DjaPersister
             }
             $dja->save();
 
-            $logClass = self::LOG_MODEL[$kind];
-            $dateKey = $kind === 'nsrdi' ? 'plan_date' : 'date';
             $attrs[$dateKey] = $attrs[$dateKey] ?? $date;
             if ($kind === 'nsrdi') {
                 $attrs['report_date'] = $attrs['report_date'] ?? $date;
@@ -183,11 +185,19 @@ class DjaPersister
             }
 
             $wasUnplanned = $log->wasChanged('dja_id') || $log->isDirty('dja_id');
+            $isAlreadyClosed = strtolower((string) $log->status) === 'closed';
+            $preservedDate = $isAlreadyClosed ? $log->{$dateKey} : null;
+            $preservedCloseDate = $isAlreadyClosed && Schema::hasColumn($log->getTable(), 'close_date') ? $log->close_date : null;
 
             if (! $log->is_submitted) {
                 $log->fill(array_intersect_key($attrs, array_flip(self::PLANNER_OWNED[$kind])));
-                if (! empty($date)) {
+                if ($isAlreadyClosed && $preservedDate !== null) {
+                    $log->{$dateKey} = $preservedDate;
+                } elseif (! empty($date) && ! $isAlreadyClosed) {
                     $log->{$dateKey} = $date;
+                }
+                if ($isAlreadyClosed && $preservedCloseDate !== null && empty($log->close_date)) {
+                    $log->close_date = $preservedCloseDate;
                 }
             } else {
                 // Preserve user-submitted Daily Report actuals while filling missing planner context
@@ -211,11 +221,18 @@ class DjaPersister
             if (! empty($attrs['status'])) {
                 if ($attrs['status'] === 'Closed' && strtolower((string) $log->status) !== 'closed') {
                     $log->status = 'Closed';
-                    if ($kind === 'nsrdi') {
-                        if (! empty($attrs['close_date'])) {
-                            $log->close_date = $attrs['close_date'];
-                        } elseif (empty($log->close_date)) {
-                            $log->close_date = $date;
+                    $resolvedCloseDate = ! empty($attrs['close_date'])
+                        ? $attrs['close_date']
+                        : ($log->close_date ?: $date);
+
+                    if (Schema::hasColumn($log->getTable(), 'close_date') && empty($log->close_date)) {
+                        $log->close_date = $resolvedCloseDate;
+                    }
+                    if ($kind !== 'nsrdi' && ! empty($resolvedCloseDate)) {
+                        $log->date = $resolvedCloseDate;
+                        if ($dja->date !== $resolvedCloseDate) {
+                            $dja->date = $resolvedCloseDate;
+                            $dja->save();
                         }
                     }
                 } elseif (! $log->is_submitted && strtolower((string) $log->status) !== 'closed') {
@@ -243,7 +260,41 @@ class DjaPersister
             $changed = $log->isDirty();
             $log->save();
 
-            return ['task_id' => $taskId, 'result' => ($changed || $wasNew || $wasUnplanned) ? 'updated' : 'unchanged'];
+            $finalLogIsClosed = strtolower((string) $log->status) === 'closed';
+            $incomingIsClosed = strcasecmp((string) ($attrs['status'] ?? ''), 'Closed') === 0;
+            $closedDateRef = $log->close_date
+                ? Carbon::parse($log->close_date)->toDateString()
+                : ($dja->date ? Carbon::parse($dja->date)->toDateString() : null);
+
+            $djaChanged = false;
+            if (! empty($date)) {
+                $existingLast = $dja->last_dja_date ? Carbon::parse($dja->last_dja_date)->toDateString() : null;
+                $nextLast = $existingLast ? max($existingLast, $date) : $date;
+                if ($existingLast !== $nextLast) {
+                    $dja->last_dja_date = $nextLast;
+                    $djaChanged = true;
+                }
+            }
+
+            if ($finalLogIsClosed && ! $incomingIsClosed && ! empty($date) && $closedDateRef !== null && $date > $closedDateRef) {
+                $closedLabel = Carbon::parse($closedDateRef)->format('d M Y');
+                $note = "Sudah Closed {$closedLabel} — belum di-remark di DJA";
+                if ($dja->reappeared_note !== $note) {
+                    $dja->reappeared_note = $note;
+                    $djaChanged = true;
+                }
+            } elseif ($incomingIsClosed || ! $finalLogIsClosed) {
+                if ($dja->reappeared_note !== null) {
+                    $dja->reappeared_note = null;
+                    $djaChanged = true;
+                }
+            }
+
+            if ($djaChanged) {
+                $dja->save();
+            }
+
+            return ['task_id' => $taskId, 'result' => ($changed || $wasNew || $wasUnplanned || $djaChanged) ? 'updated' : 'unchanged'];
         });
     }
 }

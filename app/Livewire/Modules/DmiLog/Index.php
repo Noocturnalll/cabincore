@@ -12,6 +12,7 @@ use App\Models\CbmStation;
 use App\Models\DmiLog;
 use App\Notifications\SystemNotification;
 use App\Services\Dashboard\DashboardSummarySyncService;
+use Illuminate\Database\Eloquent\Model;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -61,6 +62,20 @@ class Index extends Component
         return 'DJA DMI';
     }
 
+    protected function statusSideEffects(Model $log, string $status): array
+    {
+        if ($status === 'Closed') {
+            $opDate = $this->operationalDate();
+
+            return [
+                'close_date' => $opDate,
+                'date' => $opDate,
+            ];
+        }
+
+        return ['close_date' => null];
+    }
+
     public function exportExcel()
     {
         $search = property_exists($this, 'search') ? $this->search : '';
@@ -79,18 +94,24 @@ class Index extends Component
             ?: (now()->hour >= 18 ? now()->format('Y-m-d') : now()->subDays(1)->format('Y-m-d'));
 
         $query->where(function ($q) use ($activeDate) {
-            $q->whereHas('dailyJobAssignment', function ($q2) use ($activeDate) {
-                $q2->whereDate('date', $activeDate);
-            })->orWhere(function ($q2) use ($activeDate) {
-                $q2->whereNull('dja_id')->where(function ($q3) use ($activeDate) {
-                    $q3->whereDate('refresh_date', $activeDate)
-                        ->orWhereDate('date', $activeDate);
+            $q->whereDate('close_date', $activeDate)
+                ->orWhere(function ($q2) use ($activeDate) {
+                    $q2->whereNull('close_date')->where(function ($q3) use ($activeDate) {
+                        $q3->whereDate('date', $activeDate)
+                            ->orWhereHas('dailyJobAssignment', fn ($q4) => $q4->whereDate('date', $activeDate));
+                    });
+                })
+                ->orWhereHas('dailyJobAssignment', fn ($q2) => $q2->whereDate('last_dja_date', $activeDate)->whereNotNull('reappeared_note'))
+                ->orWhere(function ($q2) use ($activeDate) {
+                    $q2->whereNull('dja_id')
+                        ->whereNull('close_date')
+                        ->whereNull('date')
+                        ->whereDate('refresh_date', $activeDate);
                 });
-            });
 
             // unfinished logs of earlier days stay visible until they are closed / completed
             if (! $this->dateFilter) {
-                $this->addCarryOver($q, $activeDate, 'DATE(date)');
+                $this->addCarryOver($q, $activeDate, 'DATE(COALESCE(close_date, date))');
             }
         });
 
@@ -109,7 +130,7 @@ class Index extends Component
             });
         }
 
-        $query->orderBy('date', 'asc');
+        $query->orderByRaw('COALESCE(close_date, date, plan_date) DESC')->orderByDesc('id');
 
         if ($this->activeTab === 'planned') {
             $query->whereNotNull('dja_id');
@@ -118,7 +139,7 @@ class Index extends Component
         }
 
         return view('livewire.modules.dmi-log.index', [
-            'carryOver' => $this->dateFilter ? 0 : $this->carryOverCount(DmiLog::class, 'DATE(date)'),
+            'carryOver' => $this->dateFilter ? 0 : $this->carryOverCount(DmiLog::class, 'DATE(COALESCE(close_date, date))'),
             'logs' => $query->with('dailyJobAssignment')->scrollPaginate($this->perPage),
         ])->layout('components.layouts.app', ['title' => 'DMI Logs']);
     }

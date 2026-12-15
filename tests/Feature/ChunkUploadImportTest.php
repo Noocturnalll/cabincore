@@ -7,7 +7,9 @@ use App\Livewire\Modules\DailyJobAssigment\Index as DjaIndex;
 use App\Livewire\Modules\Reporting\Index as ReportingIndex;
 use App\Models\AircraftCleaning;
 use App\Models\DailyJobAssignment;
+use App\Models\DmiLog;
 use App\Models\User;
+use App\Models\WoLog;
 use App\Support\ChunkUploadResolver;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -347,5 +349,59 @@ class ChunkUploadImportTest extends TestCase
             ->assertOk()
             ->assertSee('handleLivewireHttpError', false)
             ->assertSee('cbmDirectChunkUploader', false);
+    }
+
+    public function test_cbm_chunked_import_supports_step_by_step_sheet_processing(): void
+    {
+        $book = new Spreadsheet;
+        $woSheet = $book->getActiveSheet();
+        $woSheet->setTitle('WO');
+        $woSheet->fromArray([
+            ['DATE', 'REG A/C', 'STA', 'DOC TYPE', 'STATUS', 'NO. DOC', 'ACTION TAKEN / REASON'],
+            ['2026-10-19', 'PK-BKF', 'CGK', 'WO', 'CLOSED', 'WO-STEP-001', 'CHECKED GEAR'],
+        ], null, 'A1');
+
+        $dmiSheet = $book->createSheet();
+        $dmiSheet->setTitle('DMI');
+        $dmiSheet->fromArray([
+            ['DATE', 'REG A/C', 'STA', 'DOC TYPE', 'STATUS', 'NO. DOC', 'ACTION TAKEN / REASON'],
+            ['2026-10-19', 'PK-LUV', 'CGK', 'DMI', 'CLOSED', 'DMI-STEP-001', 'RECTIFIED READING'],
+        ], null, 'A1');
+
+        $tmp = tempnam(sys_get_temp_dir(), 'cbm_multi_').'.xlsx';
+        (new Xlsx($book))->save($tmp);
+        $rawBytes = (string) file_get_contents($tmp);
+        @unlink($tmp);
+
+        $token = 'testchunk-cbm-step-0001';
+        $partTmp = tempnam(sys_get_temp_dir(), 'partstep_');
+        file_put_contents($partTmp, $rawBytes);
+        $uploadedPart = new UploadedFile($partTmp, 'CBM_MULTI.xlsx', null, null, true);
+
+        $this->actingAs($this->admin)->postJson(route('uploads.chunk'), [
+            'upload_id' => $token,
+            'chunk_index' => 0,
+            'total_chunks' => 1,
+            'filename' => 'CBM_MULTI.xlsx',
+            'chunk' => $uploadedPart,
+        ])->assertOk();
+        @unlink($partTmp);
+
+        Livewire::actingAs($this->admin)
+            ->test(ReportingIndex::class)
+            ->call('prepareCbmImport', $token, 'CBM_MULTI.xlsx')
+            ->assertReturned(['ok' => true, 'sheets' => ['WO', 'DMI'], 'total' => 2])
+            ->call('processCbmImportSheet', $token, 0)
+            ->assertReturned(['ok' => true, 'sheet' => 'WO', 'saved' => 1])
+            ->call('processCbmImportSheet', $token, 1)
+            ->assertReturned(['ok' => true, 'sheet' => 'DMI', 'saved' => 1])
+            ->call('finishCbmImport', $token)
+            ->assertHasNoErrors()
+            ->assertSet('errorMessage', '')
+            ->assertDispatched('notify');
+
+        $this->assertTrue(WoLog::where('wo_number', 'WO-STEP-001')->exists());
+        $this->assertTrue(DmiLog::where('dmi_number', 'DMI-STEP-001')->exists());
+        $this->assertNull(ChunkUploadResolver::resolveForUser($token, (int) $this->admin->id));
     }
 }

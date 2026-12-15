@@ -119,7 +119,7 @@ class AircraftConditionScoringService
                 'from' => null,
                 'to' => $today,
                 'as_of' => $today,
-                'label' => 'Keseluruhan (All-Time)',
+                'label' => 'Semua Periode',
                 'week_no' => $weekNo,
                 'prev' => null,
             ];
@@ -136,7 +136,7 @@ class AircraftConditionScoringService
                 'from' => $fromCarbon->toDateString(),
                 'to' => $toCarbon->toDateString(),
                 'as_of' => $toCarbon->toDateString(),
-                'label' => 'Kuartal (90 Hari Terakhir)',
+                'label' => '90 Hari Terakhir',
                 'week_no' => $weekNo,
                 'prev' => [
                     'from' => $prevFromCarbon->toDateString(),
@@ -285,10 +285,29 @@ class AircraftConditionScoringService
 
         $current = $this->scoreDataset($period['from'], $period['as_of'], $formula);
 
+        $aocRows = $this->filterRawRows($current['rows'], $aocFilter, '');
+        $typeSet = [];
+        foreach ($aocRows as $r) {
+            $t = trim((string) ($r['type'] ?? ''));
+            if ($t !== '') {
+                $typeSet[$t] = true;
+            }
+        }
+        $availableTypes = array_keys($typeSet);
+        sort($availableTypes);
+
+        $effectiveTypeFilter = trim($typeFilter);
+        if ($effectiveTypeFilter !== '') {
+            $upperAvailable = array_map('strtoupper', $availableTypes);
+            if (! in_array(strtoupper($effectiveTypeFilter), $upperAvailable, true)) {
+                $effectiveTypeFilter = '';
+            }
+        }
+
         $prevByReg = [];
         if ($period['prev'] !== null) {
             $prevData = $this->scoreDataset($period['prev']['from'], $period['prev']['as_of'], $formula);
-            $prevRanked = $this->rankRows($this->filterRawRows($prevData['rows'], $aocFilter, $typeFilter));
+            $prevRanked = $this->rankRows($this->filterRawRows($prevData['rows'], $aocFilter, $effectiveTypeFilter));
             foreach ($prevRanked as $pRow) {
                 $prevByReg[$pRow['reg_norm']] = [
                     'rank' => $pRow['rank'],
@@ -297,7 +316,7 @@ class AircraftConditionScoringService
             }
         }
 
-        $filteredRows = $this->filterRawRows($current['rows'], $aocFilter, $typeFilter);
+        $filteredRows = $this->filterRawRows($aocRows, '', $effectiveTypeFilter);
         $ranked = $this->rankRows($filteredRows);
         $rankedMap = [];
         foreach ($ranked as $idx => $r) {
@@ -379,7 +398,7 @@ class AircraftConditionScoringService
                 'leader' => $top10[0] ?? null,
             ],
             'aocs' => $current['aocs'],
-            'types' => $current['types'],
+            'types' => $availableTypes,
         ];
     }
 
@@ -502,7 +521,10 @@ class AircraftConditionScoringService
      *     aircraft: array<string, mixed>,
      *     period: array<string, mixed>,
      *     formula: array<string, mixed>,
-     *     active_items: array<int, array{source: string, doc_no: string, description: string, due_date: ?string, is_overdue: bool, penalty: float}>
+     *     active_items: array<int, array<string, mixed>>,
+     *     dmi_open_items: array<int, array<string, mixed>>,
+     *     nsrdi_open_items: array<int, array<string, mixed>>,
+     *     other_open_items: array<int, array<string, mixed>>
      * }
      */
     public function getAircraftBreakdown(
@@ -539,6 +561,9 @@ class AircraftConditionScoringService
             'period' => $eval['period'],
             'formula' => $eval['formula'],
             'active_items' => $activeItems,
+            'dmi_open_items' => array_values(array_filter($activeItems, static fn (array $it): bool => ($it['group'] ?? '') === 'dmi')),
+            'nsrdi_open_items' => array_values(array_filter($activeItems, static fn (array $it): bool => ($it['group'] ?? '') === 'nsrdi')),
+            'other_open_items' => array_values(array_filter($activeItems, static fn (array $it): bool => ($it['group'] ?? '') === 'other')),
         ];
     }
 
@@ -1077,106 +1102,187 @@ class AircraftConditionScoringService
      * Collect detailed active open & overdue penalty rows for one normalized aircraft registration.
      *
      * @param  array<string, float>  $penalties
-     * @return array<int, array{source: string, doc_no: string, description: string, due_date: ?string, is_overdue: bool, penalty: float}>
+     * @return array<int, array{
+     *     group: string,
+     *     source: string,
+     *     doc_no: string,
+     *     category: ?string,
+     *     defer_type: ?string,
+     *     description: string,
+     *     part_number: ?string,
+     *     part_description: ?string,
+     *     station: ?string,
+     *     remarks: ?string,
+     *     due_date: ?string,
+     *     is_overdue: bool,
+     *     penalty: float
+     * }>
      */
     private function collectActivePenaltyItemsForReg(string $regNorm, string $asOf, array $penalties): array
     {
         $items = [];
         $knownDocs = [];
+        $seenNsrdiKeys = [];
+        $closedNsrdiKeys = [];
 
-        if (Schema::hasTable('nsrdi_logs')) {
-            $seenNsrdiKeys = [];
-            $rows = DB::table('nsrdi_logs')->get([
-                'id', 'aircraft_registration', 'nsrdi_number', 'description', 'status', 'plan_date', 'report_date', 'due_date', 'close_date', 'created_at',
-            ]);
-            foreach ($rows as $row) {
-                if (IctFindingMatcher::normalizeRegistration($row->aircraft_registration) !== $regNorm) {
-                    continue;
-                }
-                $effDate = $this->normalizeDate($row->plan_date)
-                    ?? $this->normalizeDate($row->report_date)
-                    ?? $this->normalizeDate($row->created_at);
-                if ($effDate !== null && $effDate > $asOf) {
-                    continue;
-                }
-                $docKey = AcscDefectStatusResolver::canonicalDocNo($row->nsrdi_number);
-                if ($docKey !== '') {
-                    $knownDocs[$docKey] = true;
-                }
-                $entryKey = $docKey !== '' ? 'doc:'.$docKey : 'log:'.$row->id;
-                $closeDate = $this->normalizeDate($row->close_date);
-                $isClosed = strtolower(trim((string) $row->status)) === 'closed'
-                    && ($closeDate === null || $closeDate <= $asOf);
-                if ($isClosed || isset($seenNsrdiKeys[$entryKey])) {
-                    continue;
-                }
-                $seenNsrdiKeys[$entryKey] = true;
-                $dueDate = $this->normalizeDate($row->due_date);
-                $isOverdue = $dueDate !== null && $dueDate < $asOf;
+        $nsrdiLogRows = Schema::hasTable('nsrdi_logs')
+            ? DB::table('nsrdi_logs')->get([
+                'id', 'aircraft_registration', 'nsrdi_number', 'description', 'status',
+                'plan_date', 'report_date', 'due_date', 'close_date', 'created_at',
+                'part_number', 'part_description', 'plan_station', 'act_station',
+                'remarks', 'hold_remarks', 'category',
+            ])
+            : collect();
 
-                $items[] = [
-                    'source' => 'NSRDI',
-                    'doc_no' => trim((string) ($row->nsrdi_number ?: '-')),
-                    'description' => trim((string) ($row->description ?: '-')),
-                    'due_date' => $dueDate,
-                    'is_overdue' => $isOverdue,
-                    'penalty' => $isOverdue ? $penalties['nsrdi_overdue'] : $penalties['nsrdi_open'],
-                ];
+        $nsrdiOvdRows = Schema::hasTable('nsrdi_overdues')
+            ? DB::table('nsrdi_overdues')->get([
+                'id', 'aircraft_registration', 'nsrdi_number', 'mddr', 'description', 'status',
+                'report_date', 'due_date', 'closed_at', 'created_at',
+                'part_number', 'area', 'remarks',
+            ])
+            : collect();
+
+        foreach ($nsrdiLogRows as $row) {
+            if (IctFindingMatcher::normalizeRegistration($row->aircraft_registration) !== $regNorm) {
+                continue;
+            }
+            $effDate = $this->normalizeDate($row->plan_date)
+                ?? $this->normalizeDate($row->report_date)
+                ?? $this->normalizeDate($row->created_at);
+            if ($effDate !== null && $effDate > $asOf) {
+                continue;
+            }
+            $docKey = AcscDefectStatusResolver::canonicalDocNo($row->nsrdi_number);
+            if ($docKey !== '') {
+                $knownDocs[$docKey] = true;
+            }
+            $entryKey = $docKey !== '' ? 'doc:'.$docKey : 'log:'.$row->id;
+            $closeDate = $this->normalizeDate($row->close_date);
+            if (strtolower(trim((string) $row->status)) === 'closed' && ($closeDate === null || $closeDate <= $asOf)) {
+                $closedNsrdiKeys[$entryKey] = true;
+            }
+        }
+
+        foreach ($nsrdiOvdRows as $row) {
+            if (IctFindingMatcher::normalizeRegistration($row->aircraft_registration) !== $regNorm) {
+                continue;
+            }
+            $effDate = $this->normalizeDate($row->report_date) ?? $this->normalizeDate($row->created_at);
+            if ($effDate !== null && $effDate > $asOf) {
+                continue;
+            }
+            $docKey = AcscDefectStatusResolver::canonicalDocNo($row->nsrdi_number ?: $row->mddr);
+            if ($docKey !== '') {
+                $knownDocs[$docKey] = true;
+            }
+            $entryKey = $docKey !== '' ? 'doc:'.$docKey : 'ovd:'.$row->id;
+            $closedAt = $this->normalizeDate($row->closed_at);
+            if (strtolower(trim((string) $row->status)) === 'closed' && ($closedAt === null || $closedAt <= $asOf)) {
+                $closedNsrdiKeys[$entryKey] = true;
+            }
+        }
+
+        foreach ($nsrdiLogRows as $row) {
+            if (IctFindingMatcher::normalizeRegistration($row->aircraft_registration) !== $regNorm) {
+                continue;
+            }
+            $effDate = $this->normalizeDate($row->plan_date)
+                ?? $this->normalizeDate($row->report_date)
+                ?? $this->normalizeDate($row->created_at);
+            if ($effDate !== null && $effDate > $asOf) {
+                continue;
+            }
+            $docKey = AcscDefectStatusResolver::canonicalDocNo($row->nsrdi_number);
+            $entryKey = $docKey !== '' ? 'doc:'.$docKey : 'log:'.$row->id;
+            if (isset($closedNsrdiKeys[$entryKey]) || isset($seenNsrdiKeys[$entryKey])) {
+                continue;
+            }
+            $seenNsrdiKeys[$entryKey] = true;
+            $dueDate = $this->normalizeDate($row->due_date);
+            $isOverdue = $dueDate !== null && $dueDate < $asOf;
+
+            $items[] = [
+                'group' => 'nsrdi',
+                'source' => 'NSRDI',
+                'doc_no' => trim((string) ($row->nsrdi_number ?: '-')),
+                'category' => trim((string) ($row->category ?? '')) ?: null,
+                'defer_type' => null,
+                'description' => trim((string) ($row->description ?: '-')),
+                'part_number' => trim((string) ($row->part_number ?? '')) ?: null,
+                'part_description' => trim((string) ($row->part_description ?? '')) ?: null,
+                'station' => trim((string) ($row->plan_station ?: $row->act_station ?: '')) ?: null,
+                'remarks' => trim((string) ($row->remarks ?: $row->hold_remarks ?: '')) ?: null,
+                'due_date' => $dueDate,
+                'is_overdue' => $isOverdue,
+                'penalty' => $isOverdue ? $penalties['nsrdi_overdue'] : $penalties['nsrdi_open'],
+            ];
+        }
+
+        foreach ($nsrdiOvdRows as $row) {
+            if (IctFindingMatcher::normalizeRegistration($row->aircraft_registration) !== $regNorm) {
+                continue;
+            }
+            $effDate = $this->normalizeDate($row->report_date) ?? $this->normalizeDate($row->created_at);
+            if ($effDate !== null && $effDate > $asOf) {
+                continue;
+            }
+            $docKey = AcscDefectStatusResolver::canonicalDocNo($row->nsrdi_number ?: $row->mddr);
+            $entryKey = $docKey !== '' ? 'doc:'.$docKey : 'ovd:'.$row->id;
+            if (isset($closedNsrdiKeys[$entryKey])) {
+                continue;
             }
 
-            if (Schema::hasTable('nsrdi_overdues')) {
-                $ovdRows = DB::table('nsrdi_overdues')->get([
-                    'id', 'aircraft_registration', 'nsrdi_number', 'mddr', 'description', 'status', 'report_date', 'due_date', 'closed_at', 'created_at',
-                ]);
-                foreach ($ovdRows as $row) {
-                    if (IctFindingMatcher::normalizeRegistration($row->aircraft_registration) !== $regNorm) {
-                        continue;
-                    }
-                    $effDate = $this->normalizeDate($row->report_date) ?? $this->normalizeDate($row->created_at);
-                    if ($effDate !== null && $effDate > $asOf) {
-                        continue;
-                    }
-                    $docKey = AcscDefectStatusResolver::canonicalDocNo($row->nsrdi_number ?: $row->mddr);
-                    if ($docKey !== '') {
-                        $knownDocs[$docKey] = true;
-                    }
-                    $entryKey = $docKey !== '' ? 'doc:'.$docKey : 'ovd:'.$row->id;
-                    $closedAt = $this->normalizeDate($row->closed_at);
-                    $isClosed = strtolower(trim((string) $row->status)) === 'closed'
-                        && ($closedAt === null || $closedAt <= $asOf);
-                    if ($isClosed || isset($seenNsrdiKeys[$entryKey])) {
-                        // Escalate existing NSRDI item if listed as overdue
-                        if (! $isClosed && isset($seenNsrdiKeys[$entryKey])) {
-                            $docNoTarget = trim((string) ($row->nsrdi_number ?: $row->mddr));
-                            foreach ($items as $idx => $existing) {
-                                if ($existing['source'] === 'NSRDI' && AcscDefectStatusResolver::canonicalDocNo($existing['doc_no']) === $docKey) {
-                                    $items[$idx]['is_overdue'] = true;
-                                    $items[$idx]['penalty'] = $penalties['nsrdi_overdue'];
-                                    if ($docNoTarget !== '' && $items[$idx]['doc_no'] === '-') {
-                                        $items[$idx]['doc_no'] = $docNoTarget;
-                                    }
-                                }
-                            }
+            if (isset($seenNsrdiKeys[$entryKey])) {
+                $docNoTarget = trim((string) ($row->nsrdi_number ?: $row->mddr));
+                $ovdPartNo = trim((string) ($row->part_number ?? '')) ?: null;
+                $ovdRemarks = trim((string) ($row->remarks ?? '')) ?: null;
+                $ovdDueDate = $this->normalizeDate($row->due_date);
+
+                foreach ($items as $idx => $existing) {
+                    if ($existing['group'] === 'nsrdi' && AcscDefectStatusResolver::canonicalDocNo($existing['doc_no']) === $docKey) {
+                        $items[$idx]['is_overdue'] = true;
+                        $items[$idx]['penalty'] = $penalties['nsrdi_overdue'];
+                        if ($docNoTarget !== '' && $items[$idx]['doc_no'] === '-') {
+                            $items[$idx]['doc_no'] = $docNoTarget;
                         }
-
-                        continue;
+                        if ($items[$idx]['part_number'] === null && $ovdPartNo !== null) {
+                            $items[$idx]['part_number'] = $ovdPartNo;
+                        }
+                        if ($items[$idx]['remarks'] === null && $ovdRemarks !== null) {
+                            $items[$idx]['remarks'] = $ovdRemarks;
+                        }
+                        if ($items[$idx]['due_date'] === null && $ovdDueDate !== null) {
+                            $items[$idx]['due_date'] = $ovdDueDate;
+                        }
                     }
-                    $seenNsrdiKeys[$entryKey] = true;
-                    $items[] = [
-                        'source' => 'NSRDI Overdue',
-                        'doc_no' => trim((string) ($row->nsrdi_number ?: $row->mddr ?: '-')),
-                        'description' => trim((string) ($row->description ?: '-')),
-                        'due_date' => $this->normalizeDate($row->due_date),
-                        'is_overdue' => true,
-                        'penalty' => $penalties['nsrdi_overdue'],
-                    ];
                 }
+
+                continue;
             }
+
+            $seenNsrdiKeys[$entryKey] = true;
+            $items[] = [
+                'group' => 'nsrdi',
+                'source' => 'NSRDI Overdue',
+                'doc_no' => trim((string) ($row->nsrdi_number ?: $row->mddr ?: '-')),
+                'category' => trim((string) ($row->area ?? '')) ?: null,
+                'defer_type' => null,
+                'description' => trim((string) ($row->description ?: '-')),
+                'part_number' => trim((string) ($row->part_number ?? '')) ?: null,
+                'part_description' => null,
+                'station' => null,
+                'remarks' => trim((string) ($row->remarks ?? '')) ?: null,
+                'due_date' => $this->normalizeDate($row->due_date),
+                'is_overdue' => true,
+                'penalty' => $penalties['nsrdi_overdue'],
+            ];
         }
 
         if (Schema::hasTable('dmi_logs')) {
             $dmiRows = DB::table('dmi_logs')->get([
-                'aircraft_registration', 'dmi_number', 'description', 'status', 'date', 'plan_date', 'close_date', 'due_date_dmi', 'created_at',
+                'aircraft_registration', 'dmi_number', 'dmi_category', 'defer_type', 'description',
+                'pn_required', 'plan_station', 'remarks', 'hold_remarks', 'ata',
+                'status', 'date', 'plan_date', 'close_date', 'due_date_dmi', 'created_at',
             ]);
             foreach ($dmiRows as $row) {
                 if (IctFindingMatcher::normalizeRegistration($row->aircraft_registration) !== $regNorm) {
@@ -1198,9 +1304,16 @@ class AircraftConditionScoringService
                 $isOverdue = $dueDate !== null && $dueDate < $asOf;
 
                 $items[] = [
+                    'group' => 'dmi',
                     'source' => 'DMI',
                     'doc_no' => trim((string) ($row->dmi_number ?: '-')),
+                    'category' => trim((string) ($row->dmi_category ?? '')) ?: null,
+                    'defer_type' => trim((string) ($row->defer_type ?? '')) ?: null,
                     'description' => trim((string) ($row->description ?: '-')),
+                    'part_number' => trim((string) ($row->pn_required ?? '')) ?: null,
+                    'part_description' => null,
+                    'station' => trim((string) ($row->plan_station ?? '')) ?: null,
+                    'remarks' => trim((string) ($row->remarks ?: $row->hold_remarks ?: '')) ?: null,
                     'due_date' => $dueDate,
                     'is_overdue' => $isOverdue,
                     'penalty' => $isOverdue ? $penalties['dmi_overdue'] : $penalties['dmi_open'],
@@ -1229,9 +1342,16 @@ class AircraftConditionScoringService
                 }
 
                 $items[] = [
+                    'group' => 'other',
                     'source' => 'CML',
                     'doc_no' => trim((string) ($row->no_doc ?: '-')),
+                    'category' => null,
+                    'defer_type' => null,
                     'description' => trim((string) ($row->description ?: '-')),
+                    'part_number' => null,
+                    'part_description' => null,
+                    'station' => null,
+                    'remarks' => null,
                     'due_date' => null,
                     'is_overdue' => false,
                     'penalty' => $penalties['cml_open'],
@@ -1276,9 +1396,16 @@ class AircraftConditionScoringService
                 $isOverdue = $dueDate !== null && $dueDate < $asOf;
 
                 $items[] = [
+                    'group' => 'other',
                     'source' => 'Inspection '.($row->category ?: 'ICT'),
                     'doc_no' => trim((string) ($row->no_finding ?: $row->no_doc ?: '-')),
+                    'category' => null,
+                    'defer_type' => null,
                     'description' => trim((string) ($row->defect_description ?: '-')),
+                    'part_number' => null,
+                    'part_description' => null,
+                    'station' => null,
+                    'remarks' => null,
                     'due_date' => $dueDate,
                     'is_overdue' => $isOverdue,
                     'penalty' => $isOverdue ? $penalties['ict_overdue'] : $penalties['ict_open'],
@@ -1308,9 +1435,16 @@ class AircraftConditionScoringService
                 }
 
                 $items[] = [
+                    'group' => 'other',
                     'source' => 'Self Audit Defect',
                     'doc_no' => trim((string) ($row->no_finding ?: '-')),
+                    'category' => null,
+                    'defer_type' => null,
                     'description' => trim((string) ($row->defect_description ?: '-')),
+                    'part_number' => null,
+                    'part_description' => null,
+                    'station' => null,
+                    'remarks' => null,
                     'due_date' => null,
                     'is_overdue' => false,
                     'penalty' => $penalties['ict_open'],

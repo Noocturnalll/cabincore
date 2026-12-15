@@ -169,12 +169,28 @@
                                         <input type="checkbox" wire:model.live="selectedDjas" value="{{ $row->id }}" style="width:1.05rem;height:1.05rem;accent-color:var(--cbm-blue,#3b82f6);cursor:pointer;border-radius:.25rem;">
                                     </td>
                                 @endif
-                                <td style="white-space:nowrap;">{{ \Carbon\Carbon::parse($row->date)->format('d M Y') }}</td>
+                                <td style="white-space:nowrap;">
+                                    {{ \Carbon\Carbon::parse($row->date)->format('d M Y') }}
+                                    @if(! empty($row->last_dja_date) && substr((string) $row->last_dja_date, 0, 10) !== substr((string) $row->date, 0, 10))
+                                        <div style="font-size:0.68rem;color:var(--cbm-text-muted);margin-top:2px;">
+                                            DJA: {{ \Carbon\Carbon::parse($row->last_dja_date)->format('d M Y') }}
+                                        </div>
+                                    @endif
+                                </td>
                                 <td><div class="mod-aircraft-name">{{ $row->aircraft_registration }}</div></td>
                                 <td>{{ $row->task_id }}</td>
                                 <td>{{ $row->job_type }}</td>
                                 <td>{{ $row->station ?: '-' }}</td>
-                                <td><x-text-popup :text="$row->description ?: '-'" title="Deskripsi Tugas" /></td>
+                                <td>
+                                    <x-text-popup :text="$row->description ?: '-'" title="Deskripsi Tugas" />
+                                    @if(! empty($row->reappeared_note))
+                                        <div style="margin-top:4px;">
+                                            <span style="display:inline-flex;align-items:center;gap:4px;font-size:0.69rem;font-weight:700;padding:0.15rem 0.48rem;border-radius:999px;background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);">
+                                                {{ $row->reappeared_note }}
+                                            </span>
+                                        </div>
+                                    @endif
+                                </td>
                                 <td>
                                     @if(array_sum($linked) === 0)
                                         <span class="mod-badge-inactive">Belum ada</span>

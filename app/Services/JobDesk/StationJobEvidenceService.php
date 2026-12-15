@@ -92,7 +92,7 @@ class StationJobEvidenceService
 
         $payload = [
             'status' => 'Closed',
-            'close_date' => $log->close_date ?: $closeDate,
+            'close_date' => $closeDate,
             'hold_reason_category' => null,
             'hold_remarks' => null,
             'evidence_path' => $storedPath,
@@ -104,18 +104,21 @@ class StationJobEvidenceService
         }
 
         if ($log instanceof WoLog) {
+            $payload['date'] = $closeDate;
             $payload['code_open'] = null;
             $payload['reason_open'] = null;
             if ($cleanRemarks !== '') {
                 $payload['remarks_ppc_to_lm'] = $cleanRemarks;
             }
         } elseif ($log instanceof DmiLog) {
+            $payload['date'] = $closeDate;
             if ($cleanRemarks !== '') {
                 $payload['remarks'] = $cleanRemarks;
             }
         } elseif ($log instanceof NsrdiLog) {
             $payload['code_open'] = null;
             $payload['reason_open'] = null;
+            $payload['plan_date'] = $closeDate;
             $payload['close_date'] = $closeDate;
             if ($cleanRemarks !== '') {
                 $payload['action_taken'] = $cleanRemarks;
@@ -124,6 +127,13 @@ class StationJobEvidenceService
         }
 
         $log->forceFill($payload)->save();
+        if (! empty($log->dja_id)) {
+            DailyJobAssignment::whereKey($log->dja_id)->update([
+                'date' => $closeDate,
+                'last_dja_date' => $closeDate,
+                'reappeared_note' => null,
+            ]);
+        }
         $this->deleteSupersededLocalPhoto($oldPath, $storedPath);
 
         app(DailyReportArchiver::class)->run();
@@ -169,16 +179,41 @@ class StationJobEvidenceService
             'hold_remarks' => $cleanRemarks,
         ];
 
+        $opDate = DjaPersister::activeDate();
+        $dja = ! empty($log->dja_id) ? DailyJobAssignment::find($log->dja_id) : null;
+        $hadReappearedNote = $dja && ! empty($dja->reappeared_note);
+
         if ($log instanceof WoLog) {
             $payload['code_open'] = $cleanCode;
             $payload['reason_open'] = $cleanRemarks;
+            if ($hadReappearedNote) {
+                $payload['date'] = $opDate;
+            }
+        } elseif ($log instanceof DmiLog) {
+            if ($hadReappearedNote) {
+                $payload['date'] = $opDate;
+            }
         } elseif ($log instanceof NsrdiLog) {
             $payload['code_open'] = $cleanCode;
             $payload['reason_open'] = $cleanRemarks;
             $payload['close_date'] = null;
+            if ($hadReappearedNote) {
+                $payload['plan_date'] = $opDate;
+            }
         }
 
         $log->forceFill($payload)->save();
+        if ($dja) {
+            if ($hadReappearedNote) {
+                $dja->update([
+                    'date' => $opDate,
+                    'last_dja_date' => $opDate,
+                    'reappeared_note' => null,
+                ]);
+            } elseif ($dja->reappeared_note !== null) {
+                $dja->update(['reappeared_note' => null]);
+            }
+        }
         app(DailyReportArchiver::class)->run();
 
         $syncTarget = 'local_only';

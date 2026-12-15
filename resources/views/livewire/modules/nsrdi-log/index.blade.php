@@ -168,7 +168,7 @@
             <table class="mod-table" style="white-space: nowrap;">
                 <thead>
                     <tr>
-                        <th>REFRESH DATE</th>
+                        <th>DATE</th>
                         <th>WG</th>
                         <th>AC REG</th>
                         <th>NSRDI</th>
@@ -194,8 +194,13 @@
                 </thead>
                 <tbody>
                     @forelse($logs as $log)
+                        @php
+                            $displayDate = (strtolower((string) $log->status) === 'closed' && $log->close_date)
+                                ? $log->close_date
+                                : ($log->plan_date ?: ($log->dailyJobAssignment?->date ?: ($log->report_date ?: $log->refresh_date)));
+                        @endphp
                         <tr>
-                            <td>{{ $log->refresh_date ? \Carbon\Carbon::parse($log->refresh_date)->format('d M Y') : ($log->dailyJobAssignment ? \Carbon\Carbon::parse($log->dailyJobAssignment->date)->format('d M Y') : '') }}</td>
+                            <td>{{ $displayDate ? \Carbon\Carbon::parse($displayDate)->format('d M Y') : '' }}</td>
                             <td>{{ $log->work_group ?? '' }}</td>
                             <td>
                                 <div class="mod-aircraft-name">{{ $log->aircraft_registration ?? '' }}</div>
@@ -206,6 +211,13 @@
                                         <span class="mod-type-unplanned">Unplanned</span>
                                     @endif
                                 </div>
+                                @if(! empty($log->dailyJobAssignment?->reappeared_note))
+                                    <div style="margin-top:4px;white-space:normal;max-width:210px;">
+                                        <span style="display:inline-block;font-size:0.68rem;font-weight:700;padding:0.15rem 0.45rem;border-radius:6px;background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);line-height:1.25;">
+                                            {{ $log->dailyJobAssignment->reappeared_note }}
+                                        </span>
+                                    </div>
+                                @endif
                             </td>
                             <td>{{ $log->nsrdi_number ?? '' }}</td>
                             <td><x-text-popup :text="$log->description ?? ''" title="Finding Description" /></td>

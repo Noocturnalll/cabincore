@@ -379,8 +379,14 @@ class AircraftConditionScoringTest extends TestCase
         Livewire::actingAs($this->user)
             ->test(AircraftCondition::class)
             ->assertOk()
+            ->call('setPeriodMode', AircraftConditionScoringService::PERIOD_MONTHLY)
+            ->assertSet('periodMode', AircraftConditionScoringService::PERIOD_MONTHLY)
+            ->call('setPeriodMode', AircraftConditionScoringService::PERIOD_ALL_TIME)
+            ->assertSet('periodMode', AircraftConditionScoringService::PERIOD_ALL_TIME)
+            ->assertSee('Semua Periode')
             ->set('vipOnly', true)
-            ->assertSee('Peringkat Kondisi Seluruh Pesawat (1)')
+            ->assertSee('Daftar Pesawat')
+            ->assertSee('1 pesawat')
             ->assertViewHas('fleetRows', fn ($paginator): bool => $paginator->total() === 1 && ($paginator->items()[0]['reg'] ?? '') === 'PK-PAGE1')
             ->set('vipOnly', false)
             ->set('aocFilter', 'LION AIR')
@@ -446,5 +452,149 @@ class AircraftConditionScoringTest extends TestCase
             ->assertSee('DMI')
             ->assertSee('CML Defect')
             ->assertSee('Inspection Finding');
+    }
+
+    public function test_type_filter_options_depend_on_selected_aoc_and_reset_on_aoc_change(): void
+    {
+        $today = now()->toDateString();
+
+        Aircraft::create(['registration' => 'PK-BTK1', 'tipe' => 'A320', 'maskapai' => 'BATIK AIR', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'PK-BTK2', 'tipe' => 'A330', 'maskapai' => 'BATIK AIR', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'PK-WNG1', 'tipe' => 'ATR72', 'maskapai' => 'WINGS AIR', 'status' => 'Aktif']);
+
+        foreach (['PK-BTK1' => 'BATIK AIR', 'PK-BTK2' => 'BATIK AIR', 'PK-WNG1' => 'WINGS AIR'] as $reg => $op) {
+            AcscInspection::create([
+                'ac_reg' => $reg,
+                'operator' => $op,
+                'date' => $today,
+                'score_total' => 92.0,
+                'grade' => 'A',
+            ]);
+        }
+
+        $service = app(AircraftConditionScoringService::class);
+
+        $batikEval = $service->evaluateFleet(AircraftConditionScoringService::PERIOD_ALL_TIME, null, null, null, 'BATIK AIR');
+        $this->assertSame(['A320', 'A330'], $batikEval['types']);
+
+        $wingsEval = $service->evaluateFleet(AircraftConditionScoringService::PERIOD_ALL_TIME, null, null, null, 'WINGS AIR');
+        $this->assertSame(['ATR72'], $wingsEval['types']);
+
+        $mismatchedEval = $service->evaluateFleet(AircraftConditionScoringService::PERIOD_ALL_TIME, null, null, null, 'BATIK AIR', 'ATR72');
+        $this->assertCount(2, $mismatchedEval['rows']);
+
+        Livewire::actingAs($this->user)
+            ->test(AircraftCondition::class)
+            ->assertOk()
+            ->set('aocFilter', 'WINGS AIR')
+            ->set('typeFilter', 'ATR72')
+            ->assertSet('typeFilter', 'ATR72')
+            ->set('aocFilter', 'BATIK AIR')
+            ->assertSet('typeFilter', '')
+            ->assertViewHas('eval', fn (array $eval): bool => $eval['types'] === ['A320', 'A330']);
+    }
+
+    public function test_detail_modal_displays_open_dmi_and_nsrdi_with_operational_fields(): void
+    {
+        $today = now()->toDateString();
+
+        Aircraft::create(['registration' => 'PK-DET1', 'tipe' => 'B738', 'maskapai' => 'LION AIR', 'status' => 'Aktif']);
+
+        $dja = DailyJobAssignment::create([
+            'aircraft_registration' => 'PK-DET1',
+            'date' => $today,
+            'task_id' => 'TASK-DET-1',
+            'job_type' => 'AOC/NSRDI',
+            'description' => 'Detail modal open DMI/NSRDI',
+            'station' => 'CGK',
+        ]);
+
+        DmiLog::create([
+            'dja_id' => $dja->id,
+            'dmi_number' => 'DMI-OPEN-77',
+            'dmi_category' => 'CABIN',
+            'defer_type' => 'CAT C',
+            'aircraft_registration' => 'PK-DET1',
+            'date' => $today,
+            'description' => 'Lavatory faucet leaking aft',
+            'pn_required' => 'PN-FAUCET-99',
+            'plan_station' => 'CGK',
+            'remarks' => 'Need seal kit on night stop',
+            'due_date_dmi' => now()->addDays(4)->toDateString(),
+            'status' => 'Open',
+        ]);
+
+        DmiLog::create([
+            'dja_id' => $dja->id,
+            'dmi_number' => 'DMI-CLOSED-88',
+            'aircraft_registration' => 'PK-DET1',
+            'date' => $today,
+            'close_date' => $today,
+            'description' => 'Already closed DMI',
+            'status' => 'Closed',
+            'is_submitted' => true,
+        ]);
+
+        NsrdiLog::create([
+            'dja_id' => $dja->id,
+            'nsrdi_number' => 'NSR-OPEN-55',
+            'aircraft_registration' => 'PK-DET1',
+            'plan_date' => $today,
+            'due_date' => now()->subDay()->toDateString(),
+            'description' => 'Passenger seat cover torn 14A',
+            'part_number' => 'PN-SEAT-14A',
+            'part_description' => 'Seat Dress Cover Blue',
+            'plan_station' => 'SUB',
+            'remarks' => 'Awaiting material from SUB store',
+            'status' => 'Open',
+            'category' => 'CBM',
+        ]);
+
+        NsrdiLog::create([
+            'dja_id' => $dja->id,
+            'nsrdi_number' => 'NSR-CLOSED-66',
+            'aircraft_registration' => 'PK-DET1',
+            'plan_date' => $today,
+            'close_date' => $today,
+            'description' => 'Already closed NSRDI',
+            'status' => 'Closed',
+            'category' => 'CBM',
+            'is_submitted' => true,
+        ]);
+
+        $breakdown = app(AircraftConditionScoringService::class)
+            ->getAircraftBreakdown('PK-DET1', AircraftConditionScoringService::PERIOD_ALL_TIME);
+
+        $this->assertNotNull($breakdown);
+        $this->assertCount(1, $breakdown['dmi_open_items']);
+        $this->assertSame('DMI-OPEN-77', $breakdown['dmi_open_items'][0]['doc_no']);
+        $this->assertSame('CABIN', $breakdown['dmi_open_items'][0]['category']);
+        $this->assertSame('CAT C', $breakdown['dmi_open_items'][0]['defer_type']);
+        $this->assertSame('PN-FAUCET-99', $breakdown['dmi_open_items'][0]['part_number']);
+        $this->assertSame('CGK', $breakdown['dmi_open_items'][0]['station']);
+        $this->assertSame('Need seal kit on night stop', $breakdown['dmi_open_items'][0]['remarks']);
+
+        $this->assertCount(1, $breakdown['nsrdi_open_items']);
+        $this->assertSame('NSR-OPEN-55', $breakdown['nsrdi_open_items'][0]['doc_no']);
+        $this->assertSame('PN-SEAT-14A', $breakdown['nsrdi_open_items'][0]['part_number']);
+        $this->assertSame('Seat Dress Cover Blue', $breakdown['nsrdi_open_items'][0]['part_description']);
+        $this->assertSame('SUB', $breakdown['nsrdi_open_items'][0]['station']);
+        $this->assertSame('Awaiting material from SUB store', $breakdown['nsrdi_open_items'][0]['remarks']);
+        $this->assertTrue($breakdown['nsrdi_open_items'][0]['is_overdue']);
+
+        Livewire::actingAs($this->user)
+            ->test(AircraftCondition::class)
+            ->call('openDetail', 'PK-DET1')
+            ->assertSee('DMI Open')
+            ->assertSee('NSRDI Open')
+            ->assertSee('DMI-OPEN-77')
+            ->assertSee('CAT C')
+            ->assertSee('PN-FAUCET-99')
+            ->assertSee('Need seal kit on night stop')
+            ->assertSee('NSR-OPEN-55')
+            ->assertSee('PN-SEAT-14A')
+            ->assertSee('Awaiting material from SUB store')
+            ->assertDontSee('DMI-CLOSED-88')
+            ->assertDontSee('NSR-CLOSED-66');
     }
 }

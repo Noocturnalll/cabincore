@@ -308,13 +308,14 @@
                         <button type="submit" class="mod-btn-primary" x-bind:disabled="uploading || importing || !ready">
                             <span x-show="!uploading && !importing">Import Excel CBM</span>
                             <span x-show="uploading" style="display:none;">Mengupload <span x-text="progress + '%'"></span></span>
-                            <span x-show="importing && !uploading" style="display:none;">Mengimport...</span>
+                            <span x-show="importing && !uploading" x-text="importStatus || 'Mengimport...'" style="display:none;">Mengimport...</span>
                         </button>
                     </form>
                 </div>
                 <div x-show="uploading" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
                     Sedang mengupload file Excel CBM ke server: <span x-text="progress + '%'"></span>
                 </div>
+                <div x-show="importing && !uploading && importStatus" x-text="importStatus" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;"></div>
                 <div x-show="ready && !uploading && !importing" style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
                     File siap diimport: <span x-text="readyName"></span>
                 </div>

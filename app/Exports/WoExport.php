@@ -99,7 +99,7 @@ class WoExport implements Export, FromCollection, WithHeadings, WithMultipleShee
         }
 
         if ($this->dateFilter) {
-            $query->whereDate('date', $this->dateFilter);
+            $query->whereRaw('DATE(COALESCE(close_date, date)) = ?', [$this->dateFilter]);
         }
 
         if ($this->woCategory !== '') {
@@ -120,7 +120,7 @@ class WoExport implements Export, FromCollection, WithHeadings, WithMultipleShee
             }
         }
 
-        return $query->orderBy('id', 'desc')->get()->map(function ($item) {
+        return $query->orderByRaw('COALESCE(close_date, date, plan_date) DESC')->orderByDesc('id')->get()->map(function ($item) {
             return $item->makeHidden(['id', 'dja_id', 'created_at', 'updated_at']);
         });
     }

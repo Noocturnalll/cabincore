@@ -10,6 +10,7 @@ use App\Models\SyncSetting;
 use App\Models\WoLog;
 use App\Services\Dja\DailyReportArchiver;
 use App\Services\Dja\DjaIngestor;
+use App\Services\Dja\DjaPersister;
 use App\Services\Dja\DjaRonSyncService;
 use App\Services\Dja\DjaRowMapper;
 use App\Services\Dja\UnplannedSheetPuller;
@@ -59,7 +60,7 @@ class GoogleSheetsSyncService
     public function syncDja(string $spreadsheetId): array
     {
         $title = $this->reader->spreadsheetTitle($spreadsheetId);
-        $sheetDate = GoogleSheetsReader::extractDateFromText($title);
+        $sheetDate = GoogleSheetsReader::extractDateFromText($title) ?: DjaPersister::activeDate();
 
         $pulledTaskIds = $this->pullSync($spreadsheetId, $sheetDate);
 

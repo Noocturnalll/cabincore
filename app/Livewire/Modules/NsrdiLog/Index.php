@@ -120,7 +120,16 @@ class Index extends Component
     protected function statusSideEffects(Model $log, string $status): array
     {
         // Capacity Management counts NSRDI by close date, so closing must stamp it (and re-opening clears it)
-        return ['close_date' => $status === 'Closed' ? $this->operationalDate() : null];
+        if ($status === 'Closed') {
+            $opDate = $this->operationalDate();
+
+            return [
+                'close_date' => $opDate,
+                'plan_date' => $opDate,
+            ];
+        }
+
+        return ['close_date' => null];
     }
 
     public function exportExcel()
@@ -179,27 +188,40 @@ class Index extends Component
         }
 
         if ($this->dateFilter) {
-            $query->where(function ($q) {
-                $q->whereHas('dailyJobAssignment', function ($q2) {
-                    $q2->whereDate('date', $this->dateFilter);
-                })->orWhere(function ($q2) {
-                    $q2->whereNull('dja_id')->where(function ($q3) {
-                        $q3->whereDate('refresh_date', $this->dateFilter)
-                            ->orWhereDate('plan_date', $this->dateFilter);
+            $targetDate = $this->dateFilter;
+            $query->where(function ($q) use ($targetDate) {
+                $q->whereDate('close_date', $targetDate)
+                    ->orWhere(function ($q2) use ($targetDate) {
+                        $q2->whereNull('close_date')->where(function ($q3) use ($targetDate) {
+                            $q3->whereDate('plan_date', $targetDate)
+                                ->orWhereHas('dailyJobAssignment', fn ($q4) => $q4->whereDate('date', $targetDate));
+                        });
+                    })
+                    ->orWhereHas('dailyJobAssignment', fn ($q2) => $q2->whereDate('last_dja_date', $targetDate)->whereNotNull('reappeared_note'))
+                    ->orWhere(function ($q2) use ($targetDate) {
+                        $q2->whereNull('dja_id')
+                            ->whereNull('close_date')
+                            ->whereNull('plan_date')
+                            ->whereDate('refresh_date', $targetDate);
                     });
-                });
             });
         } else {
             $activeDate = now()->hour >= 18 ? now()->format('Y-m-d') : now()->subDays(1)->format('Y-m-d');
             $query->where(function ($q) use ($activeDate) {
-                $q->whereHas('dailyJobAssignment', function ($q2) use ($activeDate) {
-                    $q2->whereDate('date', $activeDate);
-                })->orWhere(function ($q2) use ($activeDate) {
-                    $q2->whereNull('dja_id')->where(function ($q3) use ($activeDate) {
-                        $q3->whereDate('refresh_date', $activeDate)
-                            ->orWhereDate('plan_date', $activeDate);
+                $q->whereDate('close_date', $activeDate)
+                    ->orWhere(function ($q2) use ($activeDate) {
+                        $q2->whereNull('close_date')->where(function ($q3) use ($activeDate) {
+                            $q3->whereDate('plan_date', $activeDate)
+                                ->orWhereHas('dailyJobAssignment', fn ($q4) => $q4->whereDate('date', $activeDate));
+                        });
+                    })
+                    ->orWhereHas('dailyJobAssignment', fn ($q2) => $q2->whereDate('last_dja_date', $activeDate)->whereNotNull('reappeared_note'))
+                    ->orWhere(function ($q2) use ($activeDate) {
+                        $q2->whereNull('dja_id')
+                            ->whereNull('close_date')
+                            ->whereNull('plan_date')
+                            ->whereDate('refresh_date', $activeDate);
                     });
-                });
 
                 // unfinished logs of earlier days stay visible until they are closed / completed
                 $this->addCarryOver($q, $activeDate, 'DATE(COALESCE(plan_date, report_date))');
@@ -222,7 +244,7 @@ class Index extends Component
             });
         }
 
-        $query->orderBy('report_date', 'asc');
+        $query->orderByRaw('COALESCE(close_date, plan_date, report_date) DESC')->orderByDesc('id');
 
         if ($this->activeTab === 'planned') {
             if ($this->category === 'PAINTING') {

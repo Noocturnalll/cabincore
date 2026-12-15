@@ -14,9 +14,11 @@ class DailyJobAssignment extends Model
         'source_spreadsheet_id',
         'aircraft_registration',
         'date',
+        'last_dja_date',
         'task_id',
         'job_type',
         'description',
+        'reappeared_note',
         'station',
     ];
 

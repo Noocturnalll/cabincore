@@ -22,6 +22,7 @@ use App\Services\Reporting\ReportingStationStatusService;
 use App\Support\ChunkUploadResolver;
 use App\Support\DocTypeNormalizer;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -790,7 +791,8 @@ class Index extends Component
 
         try {
             ini_set('memory_limit', '1024M');
-            set_time_limit(300);
+            ini_set('max_execution_time', '600');
+            @set_time_limit(600);
 
             $resolved = $this->resolveDivisionImportSource(
                 $this->cbmChunkToken,
@@ -803,52 +805,7 @@ class Index extends Component
                 $resolved['extension']
             );
             app(DashboardSummarySyncService::class)->invalidateAll();
-
-            if ($summary['saved'] === 0) {
-                $unchanged = (int) ($summary['unchanged'] ?? 0);
-                if ($unchanged > 0 && $summary['duplicate'] === 0 && $summary['open_held'] === 0) {
-                    $this->cbmImportFile = null;
-                    $this->cbmChunkToken = '';
-                    $this->cbmChunkFilename = '';
-                    $this->successMessage = "Semua {$unchanged} data dari file sudah tersimpan sebelumnya (tidak ada data baru, bukan duplikat).";
-                    $this->dispatch('notify', ['icon' => 'info', 'message' => $this->successMessage]);
-
-                    return;
-                }
-
-                $notes = [];
-                if ($unchanged > 0) {
-                    $notes[] = "{$unchanged} data sudah ada sebelumnya";
-                }
-                if ($summary['open_held'] > 0) {
-                    $notes[] = "{$summary['open_held']} berstatus Open non-DJA ditahan";
-                }
-                if ($summary['duplicate'] > 0) {
-                    $notes[] = "{$summary['duplicate']} data double";
-                }
-                $reason = $notes !== []
-                    ? 'Baris dilewati: '.implode(', ', $notes).'.'
-                    : 'Header kolom wajib DATE / PLAN DATE dan AC REG tidak ditemukan atau tidak ada baris Closed yang valid.';
-                $this->errorMessage = 'Tidak ada data CBM baru yang masuk ke database. '.$reason;
-                $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
-
-                return;
-            }
-
-            $this->cbmImportFile = null;
-            $this->cbmChunkToken = '';
-            $this->cbmChunkFilename = '';
-            $sheetList = implode(', ', array_keys($summary['sheets']));
-            $dateNote = $summary['dates'] !== []
-                ? ' Tanggal data: '.min($summary['dates']).(count($summary['dates']) > 1 ? ' s/d '.max($summary['dates']) : '').'.'
-                : '';
-            $unchanged = (int) ($summary['unchanged'] ?? 0);
-            $unchangedNote = $unchanged > 0 ? " {$unchanged} data lama sudah ada (dilewati, bukan duplikat)." : '';
-            $dupNote = $summary['duplicate'] > 0 ? " {$summary['duplicate']} data double terdeteksi (cek Review Duplikasi)." : '';
-            $this->successMessage = "{$summary['saved']} data CBM baru berhasil diimport"
-                .($sheetList !== '' ? " dari sheet {$sheetList}" : '')
-                .'.'.$dateNote.$unchangedNote.$dupNote.' Indikator STA diperbarui otomatis.';
-            $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
+            $this->applyCbmImportSummary($summary);
         } catch (\Illuminate\Validation\ValidationException $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -859,6 +816,228 @@ class Index extends Component
                 @unlink($resolved['path']);
             }
         }
+    }
+
+    /**
+     * Step 1 of sheet-by-sheet CBM chunked import: inspect workbook structure without hitting reverse-proxy timeouts.
+     *
+     * @return array{ok: bool, sheets?: array<int, string>, total?: int, error?: string}
+     */
+    public function prepareCbmImport(string $chunkToken, string $chunkFilename = ''): array
+    {
+        RbacTierService::authorizeWrite();
+        $this->errorMessage = '';
+        $this->successMessage = '';
+
+        $cleanToken = trim($chunkToken);
+        $this->cbmChunkToken = $cleanToken;
+        $this->cbmChunkFilename = trim($chunkFilename);
+
+        $resolved = null;
+
+        try {
+            ini_set('memory_limit', '1024M');
+            ini_set('max_execution_time', '600');
+            @set_time_limit(600);
+
+            $resolved = ChunkUploadResolver::resolveForUser($cleanToken, (int) Auth::id());
+            if ($resolved === null) {
+                throw new \RuntimeException('File unggahan sementara tidak ditemukan atau sudah kedaluwarsa. Silakan pilih ulang file Excel.');
+            }
+
+            $meta = DailyReportImport::inspectWorkbook($resolved['path'], $resolved['extension']);
+
+            Cache::put($this->cbmImportCacheKey($cleanToken), [
+                'path' => $resolved['path'],
+                'extension' => $resolved['extension'],
+                'cleanup' => ! empty($resolved['cleanup']),
+                'targets' => $meta['targets'],
+                'batch_dates' => $meta['batch_dates'],
+                'summary' => [
+                    'saved' => 0,
+                    'skipped' => 0,
+                    'unchanged' => 0,
+                    'open_held' => 0,
+                    'duplicate' => 0,
+                    'sheets' => [],
+                    'dates' => [],
+                ],
+            ], now()->addMinutes(30));
+
+            return [
+                'ok' => true,
+                'sheets' => array_values(array_map(static fn (array $target): string => (string) $target[0], $meta['targets'])),
+                'total' => count($meta['targets']),
+            ];
+        } catch (\Throwable $e) {
+            if (is_array($resolved) && ! empty($resolved['cleanup']) && is_string($resolved['path'] ?? null)) {
+                @unlink($resolved['path']);
+            }
+            if ($cleanToken !== '') {
+                Cache::forget($this->cbmImportCacheKey($cleanToken));
+            }
+            $this->errorMessage = 'Gagal mengimport file CBM: '.$e->getMessage();
+            $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+
+            return [
+                'ok' => false,
+                'error' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Step 2 of sheet-by-sheet CBM chunked import: process a single worksheet inside its own fast HTTP request.
+     *
+     * @return array{ok: bool, sheet?: string, saved?: int, error?: string}
+     */
+    public function processCbmImportSheet(string $chunkToken, int $sheetIndex): array
+    {
+        RbacTierService::authorizeWrite();
+        $cleanToken = trim($chunkToken);
+        $cacheKey = $this->cbmImportCacheKey($cleanToken);
+        $state = Cache::get($cacheKey);
+
+        try {
+            ini_set('memory_limit', '1024M');
+            ini_set('max_execution_time', '600');
+            @set_time_limit(600);
+
+            if (! is_array($state) || ! is_string($state['path'] ?? null) || ! is_file($state['path'])) {
+                throw new \RuntimeException('Sesi import CBM telah kedaluwarsa atau file sementara hilang. Silakan upload ulang.');
+            }
+
+            $target = $state['targets'][$sheetIndex] ?? null;
+            if (! is_array($target)) {
+                return [
+                    'ok' => true,
+                    'sheet' => '',
+                    'saved' => 0,
+                ];
+            }
+
+            $sheetName = (string) $target[0];
+            $sheetType = (string) $target[1];
+            $sheetStats = DailyReportImport::importSingleSheet(
+                $state['path'],
+                $sheetName,
+                $sheetType,
+                is_array($state['batch_dates'] ?? null) ? $state['batch_dates'] : [],
+                is_string($state['extension'] ?? null) ? $state['extension'] : null
+            );
+
+            $summary = $state['summary'];
+            DailyReportImport::mergeSummary($summary, $sheetName, $sheetStats);
+            $state['summary'] = $summary;
+
+            Cache::put($cacheKey, $state, now()->addMinutes(30));
+
+            return [
+                'ok' => true,
+                'sheet' => $sheetName,
+                'saved' => (int) ($sheetStats['saved'] ?? 0),
+            ];
+        } catch (\Throwable $e) {
+            if (is_array($state) && ! empty($state['cleanup']) && is_string($state['path'] ?? null)) {
+                @unlink($state['path']);
+            }
+            if ($cleanToken !== '') {
+                Cache::forget($cacheKey);
+            }
+            $this->errorMessage = 'Gagal mengimport file CBM: '.$e->getMessage();
+            $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+
+            return [
+                'ok' => false,
+                'error' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Step 3 of sheet-by-sheet CBM chunked import: invalidate dashboard caches, display final summary, and clean temp file.
+     */
+    public function finishCbmImport(string $chunkToken): void
+    {
+        RbacTierService::authorizeWrite();
+        $cleanToken = trim($chunkToken);
+        $cacheKey = $this->cbmImportCacheKey($cleanToken);
+        $state = Cache::pull($cacheKey);
+
+        try {
+            if (! is_array($state) || ! is_array($state['summary'] ?? null)) {
+                throw new \RuntimeException('Sesi import CBM telah kedaluwarsa. Silakan upload ulang file Excel.');
+            }
+
+            app(DashboardSummarySyncService::class)->invalidateAll();
+            $summary = $state['summary'];
+            sort($summary['dates']);
+            $this->applyCbmImportSummary($summary);
+        } catch (\Throwable $e) {
+            $this->errorMessage = 'Gagal mengimport file CBM: '.$e->getMessage();
+            $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+        } finally {
+            if (is_array($state) && ! empty($state['cleanup']) && is_string($state['path'] ?? null)) {
+                @unlink($state['path']);
+            }
+        }
+    }
+
+    private function cbmImportCacheKey(string $chunkToken): string
+    {
+        return 'cbm_import_session:'.(int) Auth::id().':'.$chunkToken;
+    }
+
+    /**
+     * @param  array{saved: int, skipped: int, unchanged: int, open_held: int, duplicate: int, sheets: array<string, int>, dates: array<int, string>}  $summary
+     */
+    private function applyCbmImportSummary(array $summary): void
+    {
+        if ($summary['saved'] === 0) {
+            $unchanged = (int) ($summary['unchanged'] ?? 0);
+            if ($unchanged > 0 && $summary['duplicate'] === 0 && $summary['open_held'] === 0) {
+                $this->cbmImportFile = null;
+                $this->cbmChunkToken = '';
+                $this->cbmChunkFilename = '';
+                $this->successMessage = "Semua {$unchanged} data dari file sudah tersimpan sebelumnya (tidak ada data baru, bukan duplikat).";
+                $this->dispatch('notify', ['icon' => 'info', 'message' => $this->successMessage]);
+
+                return;
+            }
+
+            $notes = [];
+            if ($unchanged > 0) {
+                $notes[] = "{$unchanged} data sudah ada sebelumnya";
+            }
+            if ($summary['open_held'] > 0) {
+                $notes[] = "{$summary['open_held']} berstatus Open non-DJA ditahan";
+            }
+            if ($summary['duplicate'] > 0) {
+                $notes[] = "{$summary['duplicate']} data double";
+            }
+            $reason = $notes !== []
+                ? 'Baris dilewati: '.implode(', ', $notes).'.'
+                : 'Header kolom wajib DATE / PLAN DATE dan AC REG tidak ditemukan atau tidak ada baris Closed yang valid.';
+            $this->errorMessage = 'Tidak ada data CBM baru yang masuk ke database. '.$reason;
+            $this->dispatch('notify', ['icon' => 'error', 'message' => $this->errorMessage]);
+
+            return;
+        }
+
+        $this->cbmImportFile = null;
+        $this->cbmChunkToken = '';
+        $this->cbmChunkFilename = '';
+        $sheetList = implode(', ', array_keys($summary['sheets']));
+        $dateNote = $summary['dates'] !== []
+            ? ' Tanggal data: '.min($summary['dates']).(count($summary['dates']) > 1 ? ' s/d '.max($summary['dates']) : '').'.'
+            : '';
+        $unchanged = (int) ($summary['unchanged'] ?? 0);
+        $unchangedNote = $unchanged > 0 ? " {$unchanged} data lama sudah ada (dilewati, bukan duplikat)." : '';
+        $dupNote = $summary['duplicate'] > 0 ? " {$summary['duplicate']} data double terdeteksi (cek Review Duplikasi)." : '';
+        $this->successMessage = "{$summary['saved']} data CBM baru berhasil diimport"
+            .($sheetList !== '' ? " dari sheet {$sheetList}" : '')
+            .'.'.$dateNote.$unchangedNote.$dupNote.' Indikator STA diperbarui otomatis.';
+        $this->dispatch('notify', ['icon' => 'success', 'message' => $this->successMessage]);
     }
 
     public function importPaintingExcel(?string $chunkToken = null, ?string $chunkFilename = null): void
@@ -877,7 +1056,8 @@ class Index extends Component
 
         try {
             ini_set('memory_limit', '1024M');
-            set_time_limit(300);
+            ini_set('max_execution_time', '600');
+            @set_time_limit(600);
 
             $resolved = $this->resolveDivisionImportSource(
                 $this->paintingChunkToken,
@@ -935,7 +1115,8 @@ class Index extends Component
 
         try {
             ini_set('memory_limit', '1536M');
-            set_time_limit(300);
+            ini_set('max_execution_time', '600');
+            @set_time_limit(600);
 
             $resolved = $this->resolveDivisionImportSource(
                 $this->aiecChunkToken,

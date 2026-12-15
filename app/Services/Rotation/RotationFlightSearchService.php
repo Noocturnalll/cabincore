@@ -526,8 +526,15 @@ class RotationFlightSearchService
 
                     $row = $rows[$r] ?? [];
                     $regInfo = $this->detectRegistrationCell($row);
-                    if ($regInfo === null && $r >= 1) {
-                        $regInfo = $this->detectMergedRegistrationFromPrevRow($rows[$r - 1] ?? [], $row);
+                    if ($r >= 1) {
+                        $mergedRegInfo = $this->detectMergedRegistrationFromPrevRow($rows[$r - 1] ?? [], $row);
+                        // A station row under a merged registration (reg in the row above, left cell empty) can look
+                        // like a registration itself: its first station sits 3 columns right of the real reg column
+                        // and is followed by another station. Trust the registration in the row above in that case,
+                        // otherwise the first station (e.g. UPG, CGK) is booked as "PK-UPG" / "PK-CGK".
+                        if ($mergedRegInfo !== null && ($regInfo === null || $regInfo[0] === $mergedRegInfo[0] + 3)) {
+                            $regInfo = $mergedRegInfo;
+                        }
                     }
                     if ($regInfo === null) {
                         continue;

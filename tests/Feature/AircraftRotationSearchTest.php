@@ -8,6 +8,7 @@ use App\Models\Aircraft;
 use App\Models\Aoc;
 use App\Models\Rotation;
 use App\Models\User;
+use App\Services\Rotation\RotationFlightSearchService;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -582,5 +583,37 @@ class AircraftRotationSearchTest extends TestCase
         $lgmLegs = $component->set('flightSearch', 'LGM')->viewData('searchResult')['legs'];
         $this->assertCount(1, $lgmLegs);
         $this->assertSame('MAINTENANCE', $lgmLegs[0]['ground_status']);
+    }
+
+    public function test_merged_registration_above_a_station_row_is_not_replaced_by_the_first_station(): void
+    {
+        Storage::fake('local');
+
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('WIDE BODY (JT)');
+        $sheet->fromArray([
+            [],
+            ['LET', null, null, null, null, '094', null, null, '111'],
+            [null, null, null, 'UPG', null, null, 'JED', null, null, 'CGK'],
+        ]);
+
+        $relPath = 'rotations/merged-reg-rotation.xlsx';
+        $absPath = Storage::path($relPath);
+        @mkdir(dirname($absPath), 0777, true);
+        (new Xlsx($spreadsheet))->save($absPath);
+        $spreadsheet->disconnectWorksheets();
+
+        $rotation = Rotation::create([
+            'title' => 'Merged Registration Workbook',
+            'file_path' => $relPath,
+            'html_path' => '',
+        ]);
+
+        $legs = app(RotationFlightSearchService::class)->extractLegs($rotation);
+
+        $registrations = array_values(array_unique(array_column($legs, 'registration')));
+        $this->assertNotEmpty($legs);
+        $this->assertSame(['PK-LET'], $registrations);
     }
 }

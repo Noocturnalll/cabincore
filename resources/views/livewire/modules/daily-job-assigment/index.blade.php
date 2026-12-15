@@ -7,6 +7,11 @@
             <div class="mod-subtitle">Monitoring dan sinkronisasi penugasan kerja harian.</div>
         </div>
         <div class="mod-actions" style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+            @if($canViewJobs)
+                <a href="{{ route('modules.jobs', array_filter(['tab' => 'planned', 'd' => $dateFilter ?: null])) }}" wire:navigate class="mod-btn-outline" style="border-color:rgba(13,148,136,.45);color:#0d9488;text-decoration:none;font-weight:700;">
+                    Buka Modul Job &rarr;
+                </a>
+            @endif
             @if($canReview)
                 <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-primary" style="background:#355BF5;border-color:#355BF5;display:inline-flex;align-items:center;gap:.4rem;">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clip-rule="evenodd"/></svg>
@@ -138,7 +143,7 @@
             <x-log-toolbar :logs="$rows" mode="date" :active="(bool) ($search || $dateFilter)" placeholder="Cari registrasi, task ID, station..." />
 
             <div class="mod-table-wrap">
-                <table class="mod-table">
+                <table class="mod-table mod-table-compact">
                     <thead>
                         <tr>
                             @if($canReview)
@@ -334,25 +339,27 @@
                     </div>
                 @endif
 
-                <x-log-toolbar :logs="$sortirRows" mode="none" :active="(bool) $search" placeholder="Filter teks deskripsi (Task Description / WO Description / DMI Description), No. Doc, ATA, atau Reg A/C..." />
+                <x-log-toolbar :logs="$sortirRows" mode="date" :active="(bool) ($search || $dateFilter)" placeholder="Filter teks deskripsi (Task Description / WO Description / DMI Description), No. Doc, ATA, atau Reg A/C..." />
 
                 <div class="mod-table-wrap">
-                    <table class="mod-table">
+                    <table class="mod-table mod-table-compact">
                         <thead>
                             <tr>
                                 @if($canReview)
-                                    <th style="width:2.75rem;text-align:center;">
-                                        <input type="checkbox" wire:model.live="selectAllSort" style="width:1.1rem;height:1.1rem;accent-color:#0d9488;cursor:pointer;border-radius:.25rem;" title="Pilih Semua">
+                                    <th style="width:2.5rem;text-align:center;">
+                                        <input type="checkbox" wire:model.live="selectAllSort" style="width:1.05rem;height:1.05rem;accent-color:#0d9488;cursor:pointer;border-radius:.25rem;" title="Pilih Semua">
                                     </th>
                                 @endif
-                                <th style="width:6rem;">NO. DOC</th>
-                                <th style="width:6rem;">AC REG</th>
+                                <th>NO. DOC</th>
+                                <th>AC REG</th>
+                                <th>PLAN STA</th>
+                                <th>PLAN DATE</th>
                                 @if($sortirKind === 'wo')
-                                    <th style="width:10rem;">TASK CARD</th>
+                                    <th>TASK CARD</th>
                                 @endif
-                                <th style="min-width:34rem;">{{ $sortirKind === 'wo' ? 'TASK CARD DESCRIPTION & WO DESCRIPTION' : 'DMI DESCRIPTION' }}</th>
-                                <th style="width:8rem;">ATA / CAT</th>
-                                <th style="width:10rem;">STATUS SORTIR</th>
+                                <th style="min-width:15rem;max-width:22rem;">{{ $sortirKind === 'wo' ? 'TASK CARD DESCRIPTION & WO DESCRIPTION' : 'DMI DESCRIPTION' }}</th>
+                                <th>ATA / CAT</th>
+                                <th>STATUS SORTIR</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -360,6 +367,8 @@
                                 @php
                                     $tcDesc = $sRow->payload['log']['task_card_description'] ?? null;
                                     $tcCode = $sRow->payload['log']['task_card'] ?? ($sRow->payload['task_card'] ?? null);
+                                    $planSta = $sRow->payload['log']['plan_station'] ?? ($sRow->payload['station'] ?? '-');
+                                    $planDateRaw = $sRow->payload['log']['plan_date'] ?? ($sRow->payload['date'] ?? null);
                                 @endphp
                                 <tr wire:key="sortir-{{ $sRow->id }}">
                                     @if($canReview)
@@ -369,6 +378,8 @@
                                     @endif
                                     <td style="vertical-align:top;font-weight:700;white-space:nowrap;">{{ $sRow->task_id ?: '-' }}</td>
                                     <td style="vertical-align:top;"><div class="mod-aircraft-name">{{ $sRow->aircraft_registration ?: '-' }}</div></td>
+                                    <td style="vertical-align:top;font-weight:700;white-space:nowrap;">{{ $planSta ?: '-' }}</td>
+                                    <td style="vertical-align:top;white-space:nowrap;font-size:.8rem;color:var(--cbm-text-muted);">{{ $planDateRaw ? \Carbon\Carbon::parse($planDateRaw)->format('d M Y') : '-' }}</td>
                                     @if($sortirKind === 'wo')
                                         <td style="vertical-align:top;font-family:monospace;font-weight:700;color:#0d9488;white-space:nowrap;">{{ $tcCode ?: '-' }}</td>
                                     @endif
@@ -396,7 +407,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="{{ ($canReview ? 6 : 5) + ($sortirKind === 'wo' ? 1 : 0) }}">
+                                    <td colspan="{{ ($canReview ? 8 : 7) + ($sortirKind === 'wo' ? 1 : 0) }}">
                                         <div class="mod-empty">
                                             <div class="mod-empty-title">Tidak ada baris deskripsi pada filter ini</div>
                                             <div class="mod-empty-sub">Ubah filter status di kanan atas atau jalankan sinkronisasi DJA R01.</div>
@@ -483,7 +494,7 @@
             <x-log-toolbar :logs="$reviews" mode="none" :active="(bool) $search" placeholder="Cari task, registrasi, deskripsi, alasan..." />
 
             <div class="mod-table-wrap">
-                <table class="mod-table">
+                <table class="mod-table mod-table-compact">
                     <thead>
                         <tr>
                             @if($canReview)

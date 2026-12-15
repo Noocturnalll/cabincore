@@ -3,6 +3,7 @@
 namespace App\Livewire\Users;
 
 use App\Helpers\RoleHelper;
+use App\Services\Auth\ModulePermissionService;
 use App\Models\AuditLog;
 use App\Models\CbmStation;
 use App\Models\Division;
@@ -88,19 +89,24 @@ class Index extends Component
      * The sidebar only shows this page to Super Admin, but every Livewire action is a
      * public endpoint: it has to be guarded on the server too.
      */
+    private function authorizeView(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'users');
+    }
+
     private function authorizeManage(): void
     {
-        abort_unless(auth()->user()?->hasRole(RoleHelper::SUPER_ADMIN), 403, 'Hanya Super Admin yang dapat mengelola pengguna.');
+        ModulePermissionService::authorizeManage(auth()->user(), 'users');
     }
 
     public function mount(): void
     {
-        $this->authorizeManage();
+        $this->authorizeView();
     }
 
     public function hydrate(): void
     {
-        $this->authorizeManage();
+        $this->authorizeView();
     }
 
     private function activeSuperAdmins(?int $exceptId = null): int

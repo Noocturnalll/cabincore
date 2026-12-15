@@ -24,6 +24,7 @@ use App\Models\ShiftCode;
 use App\Models\StandardDefectCode;
 use App\Models\WorkshopCatalogItem;
 use App\Models\WorkshopRack;
+use App\Services\Auth\ModulePermissionService;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Component;
 
@@ -35,14 +36,7 @@ class Hub extends Component
 
     public function mount(): void
     {
-        $user = auth()->user();
-        abort_unless(
-            $user && (
-                $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA])
-                || $user->canAny(['master.system.view', 'master.airports.view', 'master.aircraft.view', 'master.capacity.view', 'master.divisions.view', 'master.positions.view', 'master.categories.view'])
-            ),
-            403
-        );
+        ModulePermissionService::authorizeView(auth()->user(), 'master_hub');
     }
 
     public function render()

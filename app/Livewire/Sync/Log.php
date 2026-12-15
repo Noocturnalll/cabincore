@@ -5,6 +5,7 @@ namespace App\Livewire\Sync;
 use App\Helpers\RoleHelper;
 use App\Models\SheetSyncLog;
 use App\Models\SyncSetting;
+use App\Services\Auth\ModulePermissionService;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -27,9 +28,7 @@ class Log extends Component
 
     public static function allowed(): bool
     {
-        $u = auth()->user();
-
-        return (bool) ($u && ($u->hasRole(RoleHelper::SUPER_ADMIN) || $u->hasAnyRole(RoleHelper::COD_DESK)));
+        return ModulePermissionService::canView(auth()->user(), 'sync_log');
     }
 
     public function updatedFilter(): void
@@ -39,7 +38,7 @@ class Log extends Component
 
     public function resolve(int $id): void
     {
-        abort_unless(self::allowed(), 403);
+        ModulePermissionService::authorizeManage(auth()->user(), 'sync_log');
         SheetSyncLog::whereKey($id)->whereNull('resolved_at')->update(['resolved_at' => now()]);
     }
 

@@ -11,6 +11,7 @@ use App\Models\RegistryRecord;
 use App\Models\RosterEntry;
 use App\Models\RosterScheduleRequest;
 use App\Services\Roster\RosterManpowerService;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Roster\RosterScheduleRequestService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -97,27 +98,18 @@ class Index extends Component
 
     public function canView(): bool
     {
-        $user = auth()->user();
-
-        return $user !== null && $user->canAny([
-            'workforce.request',
-            'workforce.approve',
-            'hr.view',
-            'attendance.view',
-            'kpi.view',
-            'registry.assess_internal.view',
-            'registry.assess_hc.view',
-            'menu.production',
-            'menu.painting',
-            'menu.cleaning',
-        ]);
+        return ModulePermissionService::canView(auth()->user(), 'assessment');
     }
 
     public function canManageScore(string $moduleKey): bool
     {
         $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
 
-        return $user !== null && $user->can("registry.{$moduleKey}.manage");
+        return $user->can("registry.{$moduleKey}.manage")
+            || (ModulePermissionService::hasGranularMatrix($user) && ModulePermissionService::canManage($user, 'assessment'));
     }
 
     public function setTab(string $tab): void

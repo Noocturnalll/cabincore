@@ -47,6 +47,15 @@ class DjaRowMapper
 
     private const TASK_CARD_DESCRIPTION_ALIASES = ['TASK CARD DESCRIPTION', 'TASKCARD DESCRIPTION', 'TASK CARD DESC', 'TASKCARD DESC', 'TC DESCRIPTION', 'TC DESC'];
 
+    /** @var array<int, string> */
+    private const STATUS_ALIASES = [
+        'STATUS', 'STATUS ACTUAL', 'ACTUAL STATUS', 'STATUS CLOSING', 'CLOSING STATUS',
+        'STATUS EXECUTION', 'STATUS PROGRESS', 'STATUS UPDATE', 'STATUS REPORT',
+        'STATUS CLOSE', 'STATUS LM', 'STATUS CBM', 'STATUS R01', 'STATUS FINISH',
+        'STAT', 'STATUS DJA', 'STATUS JOB', 'STATE',
+        'CLOSED / OPEN', 'OPEN/CLOSED', 'OPEN / CLOSED', 'OPEN / CLOSE', 'CLOSE / OPEN', 'CLOSE/OPEN',
+    ];
+
     /** @var array<string, array<string, array{0: array<int, string>, 1: int|null}>> */
     private const FIELDS = [
         'wo' => [
@@ -73,7 +82,7 @@ class DjaRowMapper
             'remarks_ppc_to_lm' => [['REMARKS PPC WG TO LM', 'REMARKS PPC TO LM', 'REMARKS PPC'], 20],
             'planner' => [['PLANNER'], 21],
             'ppc_onduty' => [['PPC ONDUTY', 'PPC ON DUTY', 'PPC ON-DUTY'], 22],
-            'status' => [['STATUS WO', 'STATUS', 'STAT', 'STATUS DJA', 'STATUS JOB', 'STATE', 'CLOSED / OPEN', 'OPEN/CLOSED'], 23],
+            'status' => [['STATUS WO', ...self::STATUS_ALIASES], 23],
             'close_date' => [['CLOSE DATE', 'CLOSED DATE', 'DATE CLOSED'], 24],
             'act_station' => [['ACT STA', 'ACT STATION', 'ACT STN', 'ACTUAL STA', 'ACTUAL STATION'], 25],
             'reason_open' => [self::REASON_OPEN_ALIASES, 26],
@@ -87,7 +96,7 @@ class DjaRowMapper
             'task_id' => [['DMI NO', 'DMI NUMBER', 'TASK ID'], 3],
             'dmi_category' => [['DMI CAT', 'DMI CATEGORY'], 4],
             'defer_type' => [['DEFER TYPE'], 5],
-            'status' => [['STATUS DMI', 'STATUS', 'STAT', 'STATUS DJA', 'CLOSED / OPEN', 'OPEN/CLOSED'], 6],
+            'status' => [['STATUS DMI', ...self::STATUS_ALIASES], 6],
             'wo_number' => [['WO', 'WO NUMBER', 'NO WO'], 7],
             'description' => [['DMI DESCRIPTION', ...self::DESCRIPTION[0]], 8],
             'ata' => [['ATA CHAPTER', 'ATA', 'CHAPTER'], 9],
@@ -99,7 +108,7 @@ class DjaRowMapper
             'plan_station' => [['PLAN STA', 'PLAN STATION', 'PLAN STN', 'STATION', 'STA'], 15],
             'plan_date' => [self::PLAN_DATE_ALIASES, 16],
             'remarks' => [['REMARKS', 'REMARK'], 17],
-            'status_wo' => [['STATUS WO'], 18],
+            'status_wo' => [['STATUS WO', 'WO STATUS'], 18],
             'close_date' => [['CLOSE DATE', 'CLOSED DATE', 'DATE CLOSED'], 19],
             'act_station' => [['ACT STA', 'ACT STATION', 'ACT STN', 'ACTUAL STA', 'ACTUAL STATION'], 20],
             'reason_open' => [self::REASON_OPEN_ALIASES, 21],
@@ -125,7 +134,7 @@ class DjaRowMapper
             'plan_station' => [['PLAN STA', 'PLAN STATION', 'PLAN STN', 'STATION', 'STA'], 13],
             'plan_date' => [self::PLAN_DATE_ALIASES, 14],
             'remarks' => [['REMARKS', 'REMARK'], 15],
-            'status' => [['STATUS', 'STAT', 'STATUS NSRDI', 'STATUS NSRD', 'STATUS DJA', 'CLOSED / OPEN', 'OPEN/CLOSED'], 16],
+            'status' => [['STATUS NSRDI', 'STATUS NSRD', ...self::STATUS_ALIASES], 16],
             'close_date' => [['CLOSE DATE', 'CLOSED DATE', 'DATE CLOSED'], 17],
             'act_station' => [['ACT STA', 'ACT STATION', 'ACT STN', 'ACTUAL STA', 'ACTUAL STATION'], 18],
             'reason_open' => [self::REASON_OPEN_ALIASES, 19],
@@ -277,6 +286,9 @@ class DjaRowMapper
         $planDateRaw = $f['plan_date'] ?? $get(self::SHARED['plan_date']);
         $refreshDateRaw = $f['refresh_date'] ?? $get(self::SHARED['refresh_date']);
 
+        $statusCandidates = $this->collectStatusCandidates($kind, $row, $headerMap, $f['status'] ?? null, $f['status_wo'] ?? null);
+        $f['_resolved_status'] = $this->resolveRowStatus($statusCandidates, $f['close_date'] ?? null);
+
         $planDate = GoogleSheetsReader::parseDate($planDateRaw);
         $refreshDate = GoogleSheetsReader::parseDate($refreshDateRaw);
 
@@ -362,11 +374,70 @@ class DjaRowMapper
         return $labelHere === null || in_array($labelHere, $aliases, true) ? $fallback : null;
     }
 
+    /**
+     * Collect status values from every matching status header (including duplicate columns like STATUS__2)
+     * plus DMI's status_wo column so closing statuses on the right-hand side of a sheet are never missed.
+     *
+     * @param  array<int, mixed>  $row
+     * @param  array<string, int>  $headerMap
+     * @return array<int, string|null>
+     */
+    private function collectStatusCandidates(string $kind, array $row, array $headerMap, ?string $primaryStatus, ?string $statusWo = null): array
+    {
+        $candidates = [$primaryStatus];
+        $aliases = self::FIELDS[$kind]['status'][0] ?? [];
+        if ($kind === 'dmi') {
+            $aliases = array_merge($aliases, self::FIELDS['dmi']['status_wo'][0] ?? []);
+            if ($statusWo !== null) {
+                $candidates[] = $statusWo;
+            }
+        }
+
+        foreach ($aliases as $alias) {
+            foreach ($headerMap as $headerName => $colIdx) {
+                $baseHeader = preg_replace('/__\d+$/', '', (string) $headerName);
+                if ($baseHeader === $alias && isset($row[$colIdx])) {
+                    $candidates[] = $this->clean($row[$colIdx]);
+                }
+            }
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * @param  array<int, string|null>  $statusValues
+     */
+    private function resolveRowStatus(array $statusValues, ?string $closeDate = null): string
+    {
+        foreach ($statusValues as $val) {
+            if ($val !== null && self::normalizeStatus($val, null) === 'Closed') {
+                return 'Closed';
+            }
+        }
+
+        if (! empty($closeDate) && GoogleSheetsReader::parseDate($closeDate) !== null) {
+            return 'Closed';
+        }
+
+        for ($i = count($statusValues) - 1; $i >= 0; $i--) {
+            $val = $statusValues[$i] ?? null;
+            if ($val !== null && self::normalizeStatus($val, null) === 'Pending') {
+                return 'Pending';
+            }
+        }
+
+        return 'Open';
+    }
+
     /** Attributes for wo_logs / dmi_logs / nsrdi_logs, in the same shape the Excel import always produced. */
     private function logAttributes(string $kind, array $f, ?string $date, ?string $planDate = null, ?string $refreshDate = null): array
     {
         $text = fn (?string $v, int $limit = 255) => ($v === null || str_starts_with(trim($v), '=')) ? null : mb_substr(trim($v), 0, $limit);
         $code = fn (?string $v) => ($v === null || str_starts_with(trim($v), '=')) ? null : mb_substr(strtoupper(trim($v)), 0, 255); // station codes are always upper-case
+        $resolvedStatus = $f['_resolved_status'] ?? $this->status($f['status'] ?? null, $f['close_date'] ?? null);
+        $isClosed = $resolvedStatus === 'Closed';
+        $resolvedCloseDate = GoogleSheetsReader::parseDate($f['close_date'] ?? null) ?? ($isClosed ? $date : null);
 
         return match ($kind) {
             'wo' => [
@@ -383,11 +454,11 @@ class DjaRowMapper
                 'plan_station' => $code($f['plan_station']),
                 'remarks_ppc_to_lm' => $f['remarks_ppc_to_lm'],
                 'act_station' => $code($f['act_station'] ?? null) ?: $code($f['plan_station']),
-                'status' => $this->status($f['status'] ?? null),
-                'code_open' => $text($f['code_open']),
-                'reason_open' => $text($f['reason_open']),
-                'hold_reason_category' => $text($f['code_open']),
-                'hold_remarks' => $text($f['reason_open']),
+                'status' => $resolvedStatus,
+                'code_open' => $isClosed ? null : $text($f['code_open']),
+                'reason_open' => $isClosed ? null : $text($f['reason_open']),
+                'hold_reason_category' => $isClosed ? null : $text($f['code_open']),
+                'hold_remarks' => $isClosed ? null : $text($f['reason_open']),
                 'ata' => $text($f['ata'] ?? null),
                 'task_card' => $text($f['task_card'] ?? null),
                 'task_card_description' => $f['task_card_description'] ?? null,
@@ -403,7 +474,7 @@ class DjaRowMapper
                 'plan_date' => $planDate,
                 'planner' => $text($f['planner'] ?? null),
                 'ppc_onduty' => $text($f['ppc_onduty'] ?? null),
-                'close_date' => GoogleSheetsReader::parseDate($f['close_date'] ?? null),
+                'close_date' => $resolvedCloseDate,
                 'highlight' => $text($f['highlight'] ?? null),
                 'refresh_date' => $refreshDate,
             ],
@@ -417,10 +488,10 @@ class DjaRowMapper
                 'plan_station' => $code($f['plan_station']),
                 'category' => $text($f['category']),
                 'act_station' => $code($f['act_station'] ?? null) ?: $code($f['plan_station']),
-                'status' => $this->status($f['status'] ?? null),
+                'status' => $resolvedStatus,
                 'remarks' => $f['remarks'],
-                'hold_reason_category' => $text($f['code_open'] ?? null),
-                'hold_remarks' => $text($f['reason_open'] ?? null) ?: $f['remarks'],
+                'hold_reason_category' => $isClosed ? null : $text($f['code_open'] ?? null),
+                'hold_remarks' => $isClosed ? null : ($text($f['reason_open'] ?? null) ?: $f['remarks']),
                 'work_group' => $text($f['work_group'] ?? null),
                 'defer_type' => $text($f['defer_type'] ?? null),
                 'status_wo' => $text($f['status_wo'] ?? null),
@@ -431,7 +502,7 @@ class DjaRowMapper
                 'aoc' => $text($f['aoc'] ?? null),
                 'type' => $text($f['type'] ?? null),
                 'plan_date' => $planDate,
-                'close_date' => GoogleSheetsReader::parseDate($f['close_date'] ?? null),
+                'close_date' => $resolvedCloseDate,
                 'highlight' => $text($f['highlight'] ?? null),
                 'operator' => $text($f['operator'] ?? null),
                 'refresh_date' => $refreshDate,
@@ -454,28 +525,33 @@ class DjaRowMapper
                 'plan_station' => $code($f['plan_station']),
                 'act_station' => $code($f['act_station'] ?? null) ?: $code($f['plan_station']),
                 'remarks' => $f['remarks'],
-                'status' => $this->status($f['status'] ?? null, $f['close_date'] ?? null),
-                'close_date' => GoogleSheetsReader::parseDate($f['close_date'] ?? null),
-                'code_open' => $text($f['code_open'] ?? null),
-                'reason_open' => $text($f['reason_open'] ?? null),
-                'hold_reason_category' => $text($f['code_open'] ?? null),
-                'hold_remarks' => $text($f['reason_open'] ?? null) ?: $f['remarks'],
+                'status' => $resolvedStatus,
+                'close_date' => $resolvedCloseDate,
+                'code_open' => $isClosed ? null : $text($f['code_open'] ?? null),
+                'reason_open' => $isClosed ? null : $text($f['reason_open'] ?? null),
+                'hold_reason_category' => $isClosed ? null : $text($f['code_open'] ?? null),
+                'hold_remarks' => $isClosed ? null : ($text($f['reason_open'] ?? null) ?: $f['remarks']),
             ],
         };
     }
 
     public static function normalizeStatus(?string $value, ?string $closeDate = null): string
     {
-        $v = strtoupper(trim((string) $value));
+        $v = strtoupper(trim((string) preg_replace('/\s+/', ' ', (string) $value)));
 
-        if (
+        $isNegatedClosed = preg_match('/\b(NOT|BELUM|UN|NON|NO)\s*(CLOSE[D]?|CLSD|DONE|COMPLETE[D]?|SELESAI)\b/i', $v) === 1;
+
+        if (! $isNegatedClosed && (
             str_starts_with($v, 'CLOSE') ||
             str_starts_with($v, 'CLS') ||
             $v === 'C' ||
+            $v === 'C/W' ||
+            $v === 'CW' ||
             str_starts_with($v, 'DONE') ||
             str_starts_with($v, 'COMPLETE') ||
-            str_starts_with($v, 'SELESAI')
-        ) {
+            str_starts_with($v, 'SELESAI') ||
+            preg_match('/\b(CLOSED?|CLSD|CLS|C\/W|CARRIED\s+OUT|RECTIFIED|COMPLETED?|DONE|SELESAI)\b/i', $v) === 1
+        )) {
             return 'Closed';
         }
 

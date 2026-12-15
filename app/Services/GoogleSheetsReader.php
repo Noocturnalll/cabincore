@@ -171,10 +171,18 @@ class GoogleSheetsReader
 
         foreach (array_slice($rows, 0, $scanRows, true) as $index => $row) {
             $map = [];
+            $counts = [];
             foreach ($row as $col => $cell) {
                 $name = self::normalizeName((string) $cell);
-                if ($name !== '' && ! isset($map[$name])) {
+                if ($name === '') {
+                    continue;
+                }
+                if (! isset($map[$name])) {
                     $map[$name] = $col;
+                    $counts[$name] = 1;
+                } else {
+                    $counts[$name] = ($counts[$name] ?? 1) + 1;
+                    $map[$name.'__'.$counts[$name]] = $col;
                 }
             }
 

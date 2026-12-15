@@ -5,6 +5,7 @@ namespace App\Livewire\Reports;
 use App\Helpers\RoleHelper;
 use App\Models\CbmStation;
 use App\Models\LgtRecord;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Kpi\ReportPeriod;
 use Carbon\Carbon;
@@ -22,7 +23,7 @@ class Lgt extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->can('kpi.view'), 403);
+        ModulePermissionService::authorizeView(auth()->user(), 'report_lgt');
         $this->date = now()->toDateString();
     }
 

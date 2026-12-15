@@ -6,6 +6,7 @@ use App\Models\Aoc;
 use App\Models\CbmStation;
 use App\Models\DjaNsrdiR00;
 use App\Models\SyncSetting;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dja\DjaNsrdiR00SyncService;
 use Livewire\Attributes\Locked;
@@ -53,7 +54,7 @@ class Index extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->canAny(['menu.production', 'menu.cabin.dja', 'menu.nsrdi', 'kpi.view']), 403);
+        ModulePermissionService::authorizeView(auth()->user(), 'dja_r00');
 
         if (empty($this->planDate)) {
             $latest = DjaNsrdiR00::max('plan_date');
@@ -107,7 +108,7 @@ class Index extends Component
     {
         $user = auth()->user();
         RbacTierService::authorizeWrite($user);
-        abort_unless($user !== null && $user->canAny(['menu.production', 'menu.cabin.dja', 'menu.nsrdi']), 403);
+        ModulePermissionService::authorizeManage($user, 'dja_r00');
 
         $allowedStations = CbmStation::operationalStationsForUser($user);
         if ($allowedStations !== null) {

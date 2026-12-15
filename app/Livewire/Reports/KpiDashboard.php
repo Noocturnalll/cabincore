@@ -4,6 +4,7 @@ namespace App\Livewire\Reports;
 
 use App\Helpers\RoleHelper;
 use App\Models\CbmStation;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Kpi\AttentionList;
 use App\Services\Kpi\CapacityOverview;
@@ -47,7 +48,7 @@ class KpiDashboard extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->can('kpi.view'), 403);
+        ModulePermissionService::authorizeView(auth()->user(), 'kpi_dashboard');
         $this->date = $this->date ?: now()->toDateString();
     }
 

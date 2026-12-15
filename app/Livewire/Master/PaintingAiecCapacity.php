@@ -7,6 +7,7 @@ use App\Models\AiecStationCapacity;
 use App\Models\Airport;
 use App\Models\Aoc;
 use App\Models\PaintingCapacityConfig;
+use App\Services\Auth\ModulePermissionService;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -79,20 +80,16 @@ class PaintingAiecCapacity extends Component
     {
         $user = auth()->user();
 
-        return (bool) $user && (
-            $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA, RoleHelper::PIC_PAINTING, RoleHelper::PIC_AIEC])
-            || $user->canAny(['master.capacity.view', 'master.system.view', 'menu.capacity'])
-        );
+        return ModulePermissionService::canView($user, 'master_capacity')
+            || (! ModulePermissionService::hasGranularMatrix($user) && (bool) $user?->canAny(['master.system.view', 'menu.capacity']));
     }
 
     private function canManage(): bool
     {
         $user = auth()->user();
 
-        return (bool) $user && (
-            $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PIC_PAINTING, RoleHelper::PIC_AIEC])
-            || $user->canAny(['master.capacity.manage', 'master.system.manage'])
-        );
+        return ModulePermissionService::canManage($user, 'master_capacity')
+            || (! ModulePermissionService::hasGranularMatrix($user) && (bool) $user?->can('master.system.manage'));
     }
 
     public function setTab(string $tab): void

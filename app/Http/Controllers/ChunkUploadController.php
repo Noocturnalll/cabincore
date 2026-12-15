@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Auth\ModulePermissionService;
 use App\Support\ChunkUploadResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,10 @@ class ChunkUploadController extends Controller
         $userId = (int) ($request->user()?->id ?? 0);
         if ($userId <= 0) {
             return response()->json(['message' => 'Sesi login tidak ditemukan.'], 401);
+        }
+
+        if (! ModulePermissionService::canUploadChunks($request->user())) {
+            return response()->json(['message' => 'Anda tidak memiliki izin mengunggah file (Read-Only atau tidak berwenang).'], 403);
         }
 
         $validated = $request->validate([

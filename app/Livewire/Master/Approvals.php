@@ -7,6 +7,7 @@ use App\Models\Airport;
 use App\Models\ApprovalAssignment;
 use App\Models\User;
 use App\Services\ApprovalMatrixService;
+use App\Services\Auth\ModulePermissionService;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -59,22 +60,12 @@ class Approvals extends Component
 
     private function canAccess(): bool
     {
-        $user = auth()->user();
-
-        return (bool) $user && (
-            $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA])
-            || $user->canAny(['security.roles.view', 'master.system.view'])
-        );
+        return ModulePermissionService::canView(auth()->user(), 'master_approvals');
     }
 
     private function canManage(): bool
     {
-        $user = auth()->user();
-
-        return (bool) $user && (
-            $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY])
-            || $user->canAny(['security.roles.view', 'master.system.manage'])
-        );
+        return ModulePermissionService::canManage(auth()->user(), 'master_approvals');
     }
 
     public function toggleCell(int $userId, string $capability, ApprovalMatrixService $service): void

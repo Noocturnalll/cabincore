@@ -6,6 +6,7 @@ use App\Models\CbmStation;
 use App\Models\CmlLog;
 use App\Models\DocumentAccuracy as Accuracy;
 use App\Models\NsrdiLog;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Kpi\ReportPeriod;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +39,7 @@ class DocumentAccuracy extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->can('kpi.view'), 403);
+        ModulePermissionService::authorizeView(auth()->user(), 'report_doc_accuracy');
         $this->date = now()->subDay()->toDateString();
         $this->checkerDate = now()->subDay()->toDateString();
 

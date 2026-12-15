@@ -18,7 +18,7 @@ trait ShowsCarryOver
     {
         $group->orWhere(function (Builder $c) use ($activeDate) {
             $c->where('is_submitted', false)
-                ->where('status', '!=', 'Closed')
+                ->whereRaw("LOWER(COALESCE(status, 'open')) != 'closed'")
                 ->whereHas('dailyJobAssignment', fn ($x) => $x->whereDate('date', '<', $activeDate));
         });
     }

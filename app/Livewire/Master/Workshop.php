@@ -8,6 +8,7 @@ use App\Models\ApprovalAssignment;
 use App\Models\WorkshopCatalogItem;
 use App\Models\WorkshopRack;
 use App\Services\ApprovalMatrixService;
+use App\Services\Auth\ModulePermissionService;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -64,24 +65,12 @@ class Workshop extends Component
 
     private function canAccess(): bool
     {
-        $user = auth()->user();
-
-        return (bool) $user && (
-            $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION])
-            || $user->can('master.system.view')
-            || app(ApprovalMatrixService::class)->can($user, ApprovalAssignment::CAP_IMS_STOCK_SPECIALIST)
-        );
+        return ModulePermissionService::canView(auth()->user(), 'master_workshop');
     }
 
     private function canManage(): bool
     {
-        $user = auth()->user();
-
-        return (bool) $user && (
-            $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY])
-            || $user->can('master.system.manage')
-            || app(ApprovalMatrixService::class)->can($user, ApprovalAssignment::CAP_IMS_STOCK_SPECIALIST)
-        );
+        return ModulePermissionService::canManage(auth()->user(), 'master_workshop');
     }
 
     public function setTab(string $tab): void

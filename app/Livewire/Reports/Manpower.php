@@ -3,6 +3,7 @@
 namespace App\Livewire\Reports;
 
 use App\Models\RosterEntry;
+use App\Services\Auth\ModulePermissionService;
 use Carbon\Carbon;
 use Livewire\Component;
 
@@ -13,7 +14,7 @@ class Manpower extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->can('kpi.view'), 403);
+        ModulePermissionService::authorizeView(auth()->user(), 'report_manpower');
         $this->date = now()->toDateString();
     }
 

@@ -13,6 +13,7 @@ use App\Models\RosterEntry;
 use App\Models\RosterScheduleRequest;
 use App\Models\TrainingCourse;
 use App\Models\TrainingSession;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Roster\RosterManpowerService;
 use App\Services\Roster\RosterScheduleRequestService;
 use App\Services\Training\AiecCbmMasterTrainingSync;
@@ -287,7 +288,7 @@ class Training extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->canAny(['hr.view', 'workforce.request', 'workforce.approve', 'registry.training.view']), 403);
+        ModulePermissionService::authorizeView(auth()->user(), 'hr_training');
 
         if (! app()->runningUnitTests() && EmployeeTraining::count() === 0) {
             try {
@@ -321,7 +322,7 @@ class Training extends Component
 
     public function syncInitialTrainings(): void
     {
-        abort_unless(auth()->user()?->can('hr.manage'), 403);
+        ModulePermissionService::authorizeManage(auth()->user(), 'hr_training');
 
         $beforeCourses = TrainingCourse::count();
         $beforeTrainings = EmployeeTraining::count();
@@ -723,7 +724,7 @@ class Training extends Component
 
     public function openEditCertModal(int $id): void
     {
-        abort_unless(auth()->user()?->canAny(['hr.manage', 'workforce.approve']), 403);
+        ModulePermissionService::authorizeManage(auth()->user(), 'hr_training');
 
         $scopedDivId = $this->scopedDivisionId();
         $q = EmployeeTraining::query()->where('id', $id);
@@ -835,7 +836,7 @@ class Training extends Component
 
     public function saveCertUpdate(): void
     {
-        abort_unless(auth()->user()?->canAny(['hr.manage', 'workforce.approve']), 403);
+        ModulePermissionService::authorizeManage(auth()->user(), 'hr_training');
 
         $this->validate([
             'certCourseDate' => ['nullable', 'date'],

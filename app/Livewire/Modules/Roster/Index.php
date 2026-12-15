@@ -11,6 +11,7 @@ use App\Livewire\Concerns\HasWorkforceDiscrepancies;
 use App\Models\CbmStation;
 use App\Models\RosterEntry;
 use App\Models\RosterScheduleRequest;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Roster\RosterImporter;
 use App\Services\Roster\RosterManpowerService;
 use App\Services\Roster\RosterScheduleRequestService;
@@ -142,32 +143,12 @@ class Index extends Component
 
     public function canView(): bool
     {
-        $user = auth()->user();
-
-        return $user !== null && $user->canAny([
-            'kpi.view',
-            'hr.view',
-            'attendance.view',
-            'workforce.request',
-            'workforce.approve',
-            'menu.production',
-            'menu.painting',
-            'menu.cleaning',
-        ]);
+        return ModulePermissionService::canView(auth()->user(), 'roster');
     }
 
     public function canManage(): bool
     {
-        $user = auth()->user();
-
-        return $user !== null && $user->canAny([
-            'hr.manage',
-            'attendance.manage',
-            'master.shift.manage',
-            'menu.production',
-            'menu.painting',
-            'menu.cleaning',
-        ]);
+        return ModulePermissionService::canManage(auth()->user(), 'roster');
     }
 
     /** @return array<int, string>|null */

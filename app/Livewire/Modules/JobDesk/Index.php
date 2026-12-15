@@ -6,6 +6,7 @@ use App\Models\CbmStation;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\WoLog;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\JobDesk\StationJobAggregator;
@@ -104,14 +105,7 @@ class Index extends Component
     public function mount(): void
     {
         $user = auth()->user();
-        abort_unless($user && $user->canAny([
-            'menu.production',
-            'menu.painting',
-            'menu.cleaning',
-            'lgt.view',
-            'menu.ict',
-            'kpi.view',
-        ]), 403);
+        ModulePermissionService::authorizeView($user, 'jobs');
 
         $this->stationFilter = strtoupper(trim($this->stationFilter));
         $this->divisionFilter = strtolower(trim($this->divisionFilter));
@@ -181,6 +175,18 @@ class Index extends Component
 
     public function updatingDateFilter(): void
     {
+        $this->resetPage();
+    }
+
+    public function setDateToday(): void
+    {
+        $this->dateFilter = now()->toDateString();
+        $this->resetPage();
+    }
+
+    public function clearDateFilter(): void
+    {
+        $this->dateFilter = '';
         $this->resetPage();
     }
 
@@ -325,7 +331,12 @@ class Index extends Component
     {
         $user = auth()->user();
         RbacTierService::authorizeWrite($user);
-        abort_unless($user && $user->canAny(['menu.production', 'menu.painting']), 403);
+        $canCreate = $user && (
+            ModulePermissionService::canManage($user, 'jobs')
+            || ModulePermissionService::canManage($user, 'nsrdi')
+            || ModulePermissionService::canManage($user, 'painting_nsrdi')
+        );
+        abort_unless($canCreate, 403);
 
         $allowedStations = CbmStation::operationalStationsForUser($user);
         $defaultStation = $this->stationFilter !== ''
@@ -483,8 +494,14 @@ class Index extends Component
         $stationOptions = CbmStation::masterStationOptions($this->stationFilter ?: null)
             ->when($allowedStations !== null, fn ($c) => $c->filter(fn ($s) => in_array($s->kode, $allowedStations, true))->values());
 
-        $canWrite = $user && ! RbacTierService::isViewOnly($user);
-        $canUnplannedNsrdi = $canWrite && $user->canAny(['menu.production', 'menu.painting']);
+        $canWrite = $user
+            && ! RbacTierService::isViewOnly($user)
+            && ModulePermissionService::canManage($user, 'jobs');
+        $canUnplannedNsrdi = $canWrite && (
+            ModulePermissionService::canManage($user, 'jobs')
+            || ModulePermissionService::canManage($user, 'nsrdi')
+            || ModulePermissionService::canManage($user, 'painting_nsrdi')
+        );
 
         return view('livewire.modules.job-desk.index', [
             'jobs' => $paginated,

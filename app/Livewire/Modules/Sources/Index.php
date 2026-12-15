@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\Sources;
 
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Sources\DataSources;
 use Livewire\Component;
 
@@ -18,12 +19,12 @@ class Index extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->can('sources.view'), 403);
+        ModulePermissionService::authorizeView(auth()->user(), 'sources');
     }
 
     public function save(string $key, DataSources $sources): void
     {
-        abort_unless(auth()->user()->can('sources.sync'), 403);
+        ModulePermissionService::authorizeManage(auth()->user(), 'sources');
 
         if (! $sources->setSpreadsheet($key, $this->links[$key] ?? '')) {
             $this->addError("links.$key", 'Bukan link atau ID Google Sheet yang valid.');
@@ -36,7 +37,7 @@ class Index extends Component
 
     public function sync(string $key, DataSources $sources): void
     {
-        abort_unless(auth()->user()->can('sources.sync'), 403);
+        ModulePermissionService::authorizeManage(auth()->user(), 'sources');
 
         $this->running = $key;
         $result = $sources->run($key);

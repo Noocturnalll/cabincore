@@ -4,6 +4,7 @@ namespace App\Livewire\Master;
 
 use App\Helpers\RoleHelper;
 use App\Models\MasterEntry;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Master\MasterSettings;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
@@ -58,23 +59,25 @@ class Entries extends Component
     private function canView(string $type): bool
     {
         $user = auth()->user();
+        if (ModulePermissionService::canView($user, 'master_dropdowns')) {
+            return true;
+        }
 
-        return (bool) $user && (
-            $user->can("master.$type.view")
-            || $user->can('master.system.view')
-            || $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY])
-        );
+        return (bool) $user
+            && ! ModulePermissionService::hasGranularMatrix($user)
+            && $user->can("master.$type.view");
     }
 
     private function canManage(): bool
     {
         $user = auth()->user();
+        if (ModulePermissionService::canManage($user, 'master_dropdowns')) {
+            return true;
+        }
 
-        return (bool) $user && (
-            $user->can("master.{$this->type}.manage")
-            || $user->can('master.system.manage')
-            || $user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY])
-        );
+        return (bool) $user
+            && ! ModulePermissionService::hasGranularMatrix($user)
+            && $user->can("master.{$this->type}.manage");
     }
 
     public function create(): void

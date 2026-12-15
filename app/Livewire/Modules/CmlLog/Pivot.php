@@ -7,6 +7,7 @@ use App\Helpers\RoleHelper;
 use App\Livewire\Modules\Painting\DailyReport;
 use App\Models\CbmStation;
 use App\Models\CmlLog;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Reports\ProductionExecutiveService;
 use Carbon\Carbon;
 use Livewire\Attributes\Url;
@@ -36,7 +37,7 @@ class Pivot extends Component
     public function mount(): void
     {
         $user = auth()->user();
-        abort_unless($user?->canAny(['menu.production', 'menu.cabin.cml', 'kpi.view']), 403);
+        abort_unless(ModulePermissionService::canView($user, 'cml') || (! ModulePermissionService::hasGranularMatrix($user) && (bool) $user?->can('kpi.view')), 403);
 
         if (empty($this->targetDate)) {
             $this->targetDate = CmlLog::max('date') ?: now()->toDateString();

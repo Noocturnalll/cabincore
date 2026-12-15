@@ -5,6 +5,7 @@ namespace App\Livewire\Documents;
 use App\Helpers\RoleHelper;
 use App\Livewire\Traits\WithLogTable;
 use App\Models\Document;
+use App\Services\Auth\ModulePermissionService;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
@@ -41,29 +42,36 @@ class Master extends Component
     }
 
     /** The sidebar hides this page from non Super Admin, the actions must be guarded on the server too. */
+    private function authorizeView(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'documents_master');
+    }
+
     private function authorizeManage(): void
     {
-        abort_unless(auth()->user()?->hasRole(RoleHelper::SUPER_ADMIN), 403, 'Hanya Super Admin yang dapat mengelola dokumen.');
+        ModulePermissionService::authorizeManage(auth()->user(), 'documents_master');
     }
 
     public function mount()
     {
-        $this->authorizeManage();
+        $this->authorizeView();
     }
 
     public function hydrate()
     {
-        $this->authorizeManage();
+        $this->authorizeView();
     }
 
     public function create()
     {
+        $this->authorizeManage();
         $this->resetForm();
         $this->isModalOpen = true;
     }
 
     public function edit($id)
     {
+        $this->authorizeManage();
         $this->resetForm();
         $document = Document::findOrFail($id);
         $this->documentId = $document->id;

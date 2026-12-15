@@ -14,6 +14,7 @@ use App\Models\Aircraft;
 use App\Models\CbmStation;
 use App\Models\RosterEntry;
 use App\Services\Aiec\AiecStockService;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -185,7 +186,7 @@ class MaterialStock extends Component
     public function mount(AiecStockService $service): void
     {
         $user = auth()->user();
-        abort_unless($user && $user->canAny(['menu.cleaning', 'menu.inventory']), 403, 'Anda tidak memiliki akses ke modul AIEC Stock Material.');
+        ModulePermissionService::authorizeView($user, 'cleaning_materials');
 
         $validTabs = $this->canCompareAllStations($this->allowedStations())
             ? ['stock', 'matrix', 'usage', 'compare', 'master']

@@ -9,7 +9,7 @@ use App\Livewire\Modules\Ims\Master\Suppliers;
 use App\Livewire\Modules\Ims\Master\Units;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['web', 'auth', 'permission:menu.inventory'])->prefix('ims')->name('ims.')->group(function () {
+Route::middleware(['web', 'auth', 'force.password.reset', 'module.access:ims'])->prefix('ims')->name('ims.')->group(function () {
     // Phase 1: Catalog & Loan
     Route::get('/catalog', Index::class)->name('catalog');
     Route::get('/requests', App\Livewire\Modules\Ims\Peminjaman\Index::class)->name('requests');

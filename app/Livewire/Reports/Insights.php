@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Reports;
 
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Kpi\OperationalInsights;
 use App\Services\Kpi\ReportPeriod;
 use App\Support\DashboardScope;
@@ -20,7 +21,7 @@ class Insights extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->can('kpi.view'), 403);
+        ModulePermissionService::authorizeView(auth()->user(), 'report_insights');
         $this->date = $this->date ?: now()->toDateString();
     }
 

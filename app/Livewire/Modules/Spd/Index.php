@@ -9,6 +9,7 @@ use App\Models\Division;
 use App\Models\Employee;
 use App\Models\RosterEntry;
 use App\Models\RosterScheduleRequest;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Roster\RosterManpowerService;
 use App\Services\Roster\RosterScheduleRequestService;
 use Carbon\Carbon;
@@ -66,18 +67,7 @@ class Index extends Component
 
     public function canView(): bool
     {
-        $user = auth()->user();
-
-        return $user !== null && $user->canAny([
-            'workforce.request',
-            'workforce.approve',
-            'hr.view',
-            'attendance.view',
-            'kpi.view',
-            'menu.production',
-            'menu.painting',
-            'menu.cleaning',
-        ]);
+        return ModulePermissionService::canView(auth()->user(), 'spd');
     }
 
     public function setTab(string $tab): void

@@ -8,6 +8,7 @@ use App\Models\Airport;
 use App\Models\CbmStation;
 use App\Models\Stretcher;
 use App\Models\StretcherTransaction;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -321,6 +322,11 @@ class Index extends Component
         if (Role::count() === 0) {
             return;
         }
+        if (ModulePermissionService::hasGranularMatrix($user)) {
+            ModulePermissionService::authorizeManage($user, 'stretcher');
+
+            return;
+        }
         abort_unless(
             $user !== null && $user->hasAnyRole([
                 RoleHelper::SUPER_ADMIN,
@@ -332,7 +338,7 @@ class Index extends Component
                 RoleHelper::PIC_CBM_PRODUCTION,
                 RoleHelper::PIC_SUPPORTING,
                 ...RoleHelper::COD_DESK,
-            ]),
+            ]) && ModulePermissionService::canManage($user, 'stretcher'),
             403,
             'Hanya Admin / PIC Pusat yang berwenang mengelola Master Unit Stretcher.'
         );

@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\MasterEntry;
 use App\Models\RegistryRecord;
 use App\Models\User;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Master\MasterSettings;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -94,6 +95,7 @@ class RegistryPermissionSeeder extends Seeder
         foreach (array_merge($modulePerms, $core, $ims, $sidebarPerms) as $perm) {
             Permission::firstOrCreate(['name' => $perm, 'guard_name' => 'web']);
         }
+        ModulePermissionService::ensurePermissionsRegistered(true);
 
         // what every working role does in its own scope (division / station): read the master lists, people, assets, presensi
         $own = array_values(array_diff($modulePerms, ['registry.view_all']));

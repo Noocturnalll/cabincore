@@ -6,6 +6,7 @@ use App\Helpers\RoleHelper;
 use App\Models\AuditLog;
 use App\Models\ManualDocument;
 use App\Models\ManualReference;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Manual\ManualPdfIndexerService;
 use Illuminate\Support\Facades\Storage;
@@ -70,27 +71,7 @@ class Index extends Component
 
     public function canManagePdfs(): bool
     {
-        $user = auth()->user();
-        if (! $user || RbacTierService::isViewOnly($user)) {
-            return false;
-        }
-
-        return $user->hasAnyRole(array_merge([
-            RoleHelper::SUPER_ADMIN,
-            RoleHelper::MANAGER,
-            RoleHelper::DEPUTY,
-            RoleHelper::PEMBINA,
-            RoleHelper::COD,
-            RoleHelper::ADMIN_CGK,
-            RoleHelper::PIC_CABIN,
-            RoleHelper::PIC_PAINTING,
-            RoleHelper::PIC_AIC,
-            RoleHelper::PIC_SUPPORTING,
-            RoleHelper::PIC_FINISHING,
-            RoleHelper::PIC_CBM_PRODUCTION,
-            RoleHelper::PIC_CBM_DEVELOPMENT,
-        ], RoleHelper::KORHUB_ROLES))
-            || $user->canAny(['documents.master.view', 'menu.production', 'sources.sync']);
+        return ModulePermissionService::canManage(auth()->user(), 'manual');
     }
 
     public function updatedSearch(): void

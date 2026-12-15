@@ -85,16 +85,24 @@ class DjaPersister
             'nsrdi' => 'AOC/NSRDI',
             default => 'R01/WO',
         };
-        $payload['log'] = ($payload['log'] ?? []) + [
+        $existingLog = is_array($payload['log'] ?? null) ? $payload['log'] : [];
+        $resolvedCloseDate = ! empty($existingLog['close_date']) ? $existingLog['close_date'] : self::activeDate();
+        $payload['log'] = array_merge($existingLog, [
             'aircraft_registration' => $payload['ac_reg'],
             'description' => $payload['description'],
+            'status' => 'Closed',
+            'close_date' => $resolvedCloseDate,
+            'code_open' => null,
+            'reason_open' => null,
+            'hold_reason_category' => null,
+            'hold_remarks' => null,
             match ($normKind) {
                 'wo' => 'wo_number',
                 'dmi' => 'dmi_number',
                 'nsrdi' => 'nsrdi_number',
                 default => 'wo_number',
             } => $review->task_id,
-        ];
+        ]);
 
         $this->store($payload, $review->spreadsheet_id);
 
@@ -121,7 +129,12 @@ class DjaPersister
         return DB::transaction(function () use ($mapped, $spreadsheetId, $targetDate) {
             $kind = $mapped['kind'];
             $taskId = self::taskIdFor($mapped);
-            $date = $mapped['date'] ?? $targetDate ?? self::activeDate();
+            $date = $mapped['date']
+                ?? $mapped['plan_date']
+                ?? ($mapped['log']['plan_date'] ?? null)
+                ?? ($mapped['log']['date'] ?? null)
+                ?? $targetDate
+                ?? self::activeDate();
 
             // Look up existing DJA by normalized task_id first to keep identity stable
             $normalizedTaskId = strtoupper(trim($taskId));
@@ -138,6 +151,7 @@ class DjaPersister
                 $existingClosed = strtolower((string) ($logClass::where('dja_id', $dja->id)->value('status') ?? '')) === 'closed';
                 if (! empty($date) && ! $existingClosed) {
                     $dja->date = $date;
+                    $dja->last_dja_date = $date;
                 }
             }
 
@@ -156,8 +170,30 @@ class DjaPersister
             $dja->save();
 
             $attrs[$dateKey] = $attrs[$dateKey] ?? $date;
+            if (in_array($kind, ['wo', 'dmi', 'nsrdi'], true)) {
+                $attrs['plan_date'] = $attrs['plan_date'] ?? $date;
+                $attrs['plan_station'] = $attrs['plan_station'] ?? ($mapped['station'] ?: $dja->station);
+            }
             if ($kind === 'nsrdi') {
                 $attrs['report_date'] = $attrs['report_date'] ?? $date;
+            }
+
+            // Normalize incoming status (and status_wo on DMI) so Closed rows are always persisted as Closed
+            $normalizedIncomingStatus = DjaRowMapper::normalizeStatus(
+                $attrs['status'] ?? null,
+                $attrs['close_date'] ?? null
+            );
+            if ($kind === 'dmi' && $normalizedIncomingStatus !== 'Closed'
+                && DjaRowMapper::normalizeStatus($attrs['status_wo'] ?? null) === 'Closed') {
+                $normalizedIncomingStatus = 'Closed';
+            }
+            $attrs['status'] = $normalizedIncomingStatus;
+            if ($normalizedIncomingStatus === 'Closed') {
+                $attrs['close_date'] = $attrs['close_date'] ?? $date;
+                $attrs['code_open'] = null;
+                $attrs['reason_open'] = null;
+                $attrs['hold_reason_category'] = null;
+                $attrs['hold_remarks'] = null;
             }
 
             $logNumberCol = match ($kind) {
@@ -179,6 +215,13 @@ class DjaPersister
                 if ($kind === 'nsrdi' && empty($createPayload['import_source'])) {
                     $createPayload['import_source'] = 'dja';
                 }
+                $modelTable = (new $logClass)->getTable();
+                if (! Schema::hasColumn($modelTable, 'code_open')) {
+                    unset($createPayload['code_open']);
+                }
+                if (! Schema::hasColumn($modelTable, 'reason_open')) {
+                    unset($createPayload['reason_open']);
+                }
                 $logClass::create($createPayload);
 
                 return ['task_id' => $taskId, 'result' => 'created'];
@@ -195,6 +238,12 @@ class DjaPersister
                     $log->{$dateKey} = $preservedDate;
                 } elseif (! empty($date) && ! $isAlreadyClosed) {
                     $log->{$dateKey} = $date;
+                }
+                if (! $isAlreadyClosed && Schema::hasColumn($log->getTable(), 'plan_date') && ! empty($attrs['plan_date'])) {
+                    $log->plan_date = $attrs['plan_date'];
+                }
+                if (! $isAlreadyClosed && Schema::hasColumn($log->getTable(), 'plan_station') && ! empty($attrs['plan_station'])) {
+                    $log->plan_station = $attrs['plan_station'];
                 }
                 if ($isAlreadyClosed && $preservedCloseDate !== null && empty($log->close_date)) {
                     $log->close_date = $preservedCloseDate;
@@ -219,7 +268,7 @@ class DjaPersister
 
             // Synchronize status from planner sheet only when sheet reports Closed or log wasn't submitted yet
             if (! empty($attrs['status'])) {
-                if ($attrs['status'] === 'Closed' && strtolower((string) $log->status) !== 'closed') {
+                if (strcasecmp((string) $attrs['status'], 'Closed') === 0 && strtolower((string) $log->status) !== 'closed') {
                     $log->status = 'Closed';
                     $resolvedCloseDate = ! empty($attrs['close_date'])
                         ? $attrs['close_date']
@@ -227,6 +276,14 @@ class DjaPersister
 
                     if (Schema::hasColumn($log->getTable(), 'close_date') && empty($log->close_date)) {
                         $log->close_date = $resolvedCloseDate;
+                    }
+                    $log->hold_reason_category = null;
+                    $log->hold_remarks = null;
+                    if (Schema::hasColumn($log->getTable(), 'code_open')) {
+                        $log->code_open = null;
+                    }
+                    if (Schema::hasColumn($log->getTable(), 'reason_open')) {
+                        $log->reason_open = null;
                     }
                     if ($kind !== 'nsrdi' && ! empty($resolvedCloseDate)) {
                         $log->date = $resolvedCloseDate;

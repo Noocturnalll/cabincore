@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureModuleAccess;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\VerifyWebhookSecret;
@@ -35,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'force.password.reset' => EnsurePasswordIsChanged::class,
+            'module.access' => EnsureModuleAccess::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,

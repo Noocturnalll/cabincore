@@ -7,6 +7,7 @@ use App\Livewire\Traits\WithLogTable;
 use App\Models\Document;
 use App\Models\TaskCard;
 use App\Models\WoLog;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\TaskCard\TaskCardSyncService;
 use Illuminate\Database\Eloquent\Builder;
@@ -90,6 +91,8 @@ class TaskCards extends Component
 
     public function mount(): void
     {
+        ModulePermissionService::authorizeView(auth()->user(), 'task_cards');
+
         if (Schema::hasTable('task_cards')
             && Schema::hasTable('wo_logs')
             && TaskCard::query()->doesntExist()
@@ -150,6 +153,7 @@ class TaskCards extends Component
     public function syncFromWo(): void
     {
         RbacTierService::authorizeWrite();
+        ModulePermissionService::authorizeManage(auth()->user(), 'task_cards');
 
         $stats = app(TaskCardSyncService::class)->syncAllFromWoLogs();
         $this->resetPage();
@@ -161,6 +165,7 @@ class TaskCards extends Component
     public function create(): void
     {
         RbacTierService::authorizeWrite();
+        ModulePermissionService::authorizeManage(auth()->user(), 'task_cards');
         $this->resetForm();
         $this->isModalOpen = true;
     }
@@ -168,6 +173,7 @@ class TaskCards extends Component
     public function edit(int $id): void
     {
         RbacTierService::authorizeWrite();
+        ModulePermissionService::authorizeManage(auth()->user(), 'task_cards');
         $this->resetForm();
 
         $card = TaskCard::findOrFail($id);
@@ -254,6 +260,7 @@ class TaskCards extends Component
     public function save(): void
     {
         RbacTierService::authorizeWrite();
+        ModulePermissionService::authorizeManage(auth()->user(), 'task_cards');
         $this->validate();
 
         $tcKey = TaskCard::normalizeTaskCard($this->taskCard);
@@ -332,6 +339,7 @@ class TaskCards extends Component
     public function delete(int $id): void
     {
         RbacTierService::authorizeWrite();
+        ModulePermissionService::authorizeManage(auth()->user(), 'task_cards');
 
         $card = TaskCard::findOrFail($id);
         if ($card->file_path) {

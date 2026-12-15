@@ -84,132 +84,184 @@
         @endif
 
         <div class="mod-table-wrap">
-            <table class="mod-table" style="white-space: nowrap;">
+            <table class="mod-table mod-table-compact">
                 <thead>
                     <tr>
                         <th>DATE</th>
-                        <th>WG</th>
-                        <th>AC REG</th>
-                        <th>WO</th>
+                        <th>AC REG / WG</th>
+                        <th>WO / TASK CARD</th>
                         <th>WO CAT</th>
-                        <th>WO DESCRIPTION</th>
-                        <th>TASK CARD</th>
-                        <th>TASK CARD DESCRIPTION</th>
-                        <th>RII / ETOPS / ERU / IERA</th>
-                        <th>MAN HOURS</th>
-                        <th>SITE</th>
-                        <th>DUE DATE WO</th>
-                        <th>CLASS WO</th>
-                        <th>MATERIALS</th>
-                        <th>TOOLS</th>
-                        <th>PN PICKLIST</th>
-                        <th>OPERATOR</th>
-                        <th>TYPE</th>
-                        <th>PLAN STA</th>
-                        <th>PLAN DATE</th>
-                        <th>REMARKS PPC WG TO LM</th>
-                        <th>PLANNER</th>
-                        <th>PPC ONDUTY</th>
+                        <th>DESCRIPTION</th>
+                        <th>DUE / MH</th>
+                        <th>STA</th>
+                        <th>PART / TOOLS</th>
+                        <th>REMARKS / PPC</th>
                         <th>STATUS WO</th>
-                        <th>CLOSE DATE</th>
-                        <th>ACT STA</th>
                         <th>REASON OPEN</th>
-                        <th>CODE OPEN</th>
-                        <th>HIGHLIGHT</th>
                         <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($logs as $log)
                         @php
-                            $displayDate = (strtolower((string) $log->status) === 'closed' && $log->close_date)
+                            $isClosed = strtolower(trim((string) ($log->status ?? ''))) === 'closed';
+                            $displayDate = ($isClosed && $log->close_date)
                                 ? $log->close_date
                                 : ($log->date ?: ($log->dailyJobAssignment?->date ?: ($log->plan_date ?: $log->refresh_date)));
+                            $displayDateStr = $displayDate ? \Carbon\Carbon::parse($displayDate)->format('d M Y') : '';
+                            $planDateStr = $log->plan_date?->format('d M Y') ?? '';
+                            $closeDateStr = $log->close_date?->format('d M Y') ?? '';
+                            $riiFlag = $log->rii ?: ($log->etops ?: ($log->eru ?: ($log->iera ?: '')));
+                            $partToolsSummary = collect([
+                                $log->pn_picklist ? 'PN: '.$log->pn_picklist : null,
+                                ($log->materials && $log->materials !== '---') ? 'Mat: '.$log->materials : null,
+                                ($log->tools && $log->tools !== '---') ? 'Tool: '.$log->tools : null,
+                            ])->filter()->implode(' | ');
+                            $ppcMeta = collect([$log->planner, $log->ppc_onduty, $log->highlight])->filter()->implode(' · ');
+                            $reasonCode = $log->hold_reason_category ?: ($log->code_open ?? '');
+                            $reasonText = $log->hold_remarks ?: ($log->reason_open ?? '');
                         @endphp
                         <tr>
-                            <td>{{ $displayDate ? \Carbon\Carbon::parse($displayDate)->format('d M Y') : '' }}</td>
-                            <td>{{ $log->work_group ?? '' }}</td>
                             <td>
-                                <div class="mod-aircraft-name">{{ $log->aircraft_registration ?? '' }}</div>
-                                <div class="mod-aircraft-sub">
-                                    @if($log->dja_id)
-                                        <span class="mod-type-planned">Planned</span>
-                                    @else
-                                        <span class="mod-type-unplanned">Unplanned</span>
+                                <div class="mod-cell-stack">
+                                    <span>{{ $displayDateStr ?: '-' }}</span>
+                                    @if($planDateStr !== '' && $planDateStr !== $displayDateStr)
+                                        <span class="mod-cell-meta">Plan: {{ $planDateStr }}</span>
+                                    @endif
+                                    @if($closeDateStr !== '' && $closeDateStr !== $displayDateStr)
+                                        <span class="mod-cell-meta">Close: {{ $closeDateStr }}</span>
                                     @endif
                                 </div>
-                                @if(! empty($log->dailyJobAssignment?->reappeared_note))
-                                    <div style="margin-top:4px;white-space:normal;max-width:210px;">
-                                        <span style="display:inline-block;font-size:0.68rem;font-weight:700;padding:0.15rem 0.45rem;border-radius:6px;background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);line-height:1.25;">
+                            </td>
+                            <td>
+                                <div class="mod-cell-stack">
+                                    <div style="display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;">
+                                        <span class="mod-aircraft-name">{{ $log->aircraft_registration ?? '-' }}</span>
+                                        @if($log->dja_id)
+                                            <span class="mod-type-planned">Planned</span>
+                                        @else
+                                            <span class="mod-type-unplanned">Unplanned</span>
+                                        @endif
+                                    </div>
+                                    <span class="mod-cell-meta">{{ collect([$log->type, $log->operator, $log->work_group])->filter()->implode(' · ') ?: '-' }}</span>
+                                    @if(! empty($log->dailyJobAssignment?->reappeared_note))
+                                        <span style="display:inline-block;font-size:0.64rem;font-weight:700;padding:0.12rem 0.38rem;border-radius:5px;background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);max-width:170px;white-space:normal;line-height:1.2;">
                                             {{ $log->dailyJobAssignment->reappeared_note }}
                                         </span>
-                                    </div>
-                                @endif
+                                    @endif
+                                </div>
                             </td>
-                            <td>{{ $log->wo_number ?? '' }}</td>
+                            <td>
+                                <div class="mod-cell-stack">
+                                    <span style="font-weight:700;font-family:monospace;">{{ $log->wo_number ?? '-' }}</span>
+                                    @if(! empty($log->task_card))
+                                        <span class="mod-cell-meta" style="font-family:monospace;">{{ $log->task_card }}</span>
+                                    @endif
+                                    @php $woSub = collect([$log->site, $log->class_wo, $riiFlag])->filter()->implode(' · '); @endphp
+                                    @if($woSub !== '')
+                                        <span class="mod-cell-meta">{{ $woSub }}</span>
+                                    @endif
+                                </div>
+                            </td>
                             <td>
                                 <button
                                     type="button"
                                     wire:click="openCategoryModal({{ $log->id }})"
                                     class="mod-btn-outline"
-                                    style="padding:.18rem .55rem;font-size:.74rem;font-weight:700;{{ $log->wo_category ? '' : 'color:var(--cbm-text-muted);border-style:dashed;' }}"
+                                    style="padding:.15rem .45rem;font-size:.7rem;font-weight:700;{{ $log->wo_category ? '' : 'color:var(--cbm-text-muted);border-style:dashed;' }}"
                                     title="Atur WO Category"
                                 >
-                                    {{ $log->wo_category ?: '+ Set Category' }}
+                                    {{ $log->wo_category ?: '+ Cat' }}
                                 </button>
                             </td>
-                            <td><x-text-popup :text="$log->description ?? ''" title="WO Description" /></td>
-                            <td>{{ $log->task_card ?? '' }}</td>
-                            <td><x-text-popup :text="$log->task_card_description ?? ''" title="Task Card Description" /></td>
-                            <td>{{ $log->rii ?: ($log->etops ?: ($log->eru ?: ($log->iera ?: ''))) }}</td>
-                            <td>{{ $log->man_hour ?? '' }}</td>
-                            <td>{{ $log->site ?? '' }}</td>
-                            <td>{{ $log->due_date_wo?->format('d M Y') }}</td>
-                            <td>{{ $log->class_wo ?? '' }}</td>
-                            <td><x-text-popup :text="$log->materials ?? ''" title="Materials" /></td>
-                            <td><x-text-popup :text="$log->tools ?? ''" title="Tools" /></td>
-                            <td>{{ $log->pn_picklist ?? '' }}</td>
-                            <td>{{ $log->operator ?? '' }}</td>
-                            <td>{{ $log->type ?? '' }}</td>
-                            <td>{{ $log->plan_station ?? '' }}</td>
-                            <td>{{ $log->plan_date?->format('d M Y') }}</td>
-                            <td><x-text-popup :text="$log->remarks_ppc_to_lm ?? ''" title="Remarks PPC to LM" /></td>
-                            <td>{{ $log->planner ?? '' }}</td>
-                            <td>{{ $log->ppc_onduty ?? '' }}</td>
                             <td>
-                                @if(empty($log->dja_id) || ($log->status ?? '') === 'Closed')
+                                <div class="mod-cell-stack">
+                                    <x-text-popup :text="$log->description ?? ''" title="WO Description" max-width="180px" />
+                                    @if(! empty($log->task_card_description) && $log->task_card_description !== $log->description)
+                                        <div class="mod-cell-meta">
+                                            <x-text-popup :text="$log->task_card_description" title="Task Card Description" max-width="180px" />
+                                        </div>
+                                    @endif
+                                </div>
+                            </td>
+                            <td>
+                                <div class="mod-cell-stack">
+                                    <span>{{ $log->due_date_wo?->format('d M y') ?? '-' }}</span>
+                                    @if($log->man_hour !== null)
+                                        <span class="mod-cell-meta">{{ rtrim(rtrim((string) $log->man_hour, '0'), '.') }} MH</span>
+                                    @endif
+                                </div>
+                            </td>
+                            <td>
+                                <div class="mod-cell-stack">
+                                    <span style="font-weight:700;">{{ $log->plan_station ?: ($log->act_station ?: '-') }}</span>
+                                    @if(! empty($log->act_station) && ! empty($log->plan_station) && $log->act_station !== $log->plan_station)
+                                        <span class="mod-cell-meta">Act: {{ $log->act_station }}</span>
+                                    @endif
+                                </div>
+                            </td>
+                            <td>
+                                @if($partToolsSummary !== '')
+                                    <x-text-popup :text="$partToolsSummary" title="PN Picklist / Materials / Tools" max-width="140px" />
+                                @else
+                                    <span class="mod-cell-meta">—</span>
+                                @endif
+                            </td>
+                            <td>
+                                <div class="mod-cell-stack">
+                                    @if(! empty($log->remarks_ppc_to_lm))
+                                        <x-text-popup :text="$log->remarks_ppc_to_lm" title="Remarks PPC to LM" max-width="150px" />
+                                    @endif
+                                    @if($ppcMeta !== '')
+                                        <span class="mod-cell-meta">{{ $ppcMeta }}</span>
+                                    @elseif(empty($log->remarks_ppc_to_lm))
+                                        <span class="mod-cell-meta">—</span>
+                                    @endif
+                                </div>
+                            </td>
+                            <td>
+                                @if(empty($log->dja_id) || $isClosed)
                                     <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>Closed</span>
                                 @else
                                     <span class="mod-badge-open"><span class="mod-badge-dot" style="background:#f87171;"></span>Open</span>
                                 @endif
-                                @if(!empty($log->dja_id))
-                                    <div style="margin-top: 4px;">
+                                @if(! empty($log->dja_id))
+                                    <div style="margin-top: 3px;">
                                         @if($log->is_submitted)
-                                            <span style="font-size: 0.7rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
-                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                                            <span style="font-size: 0.66rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.7rem;height:0.7rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
                                                 Sent to Daily Report
                                             </span>
-                                        @else
-                                            <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
-                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                        @elseif(! $isClosed)
+                                            <span style="font-size: 0.66rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.7rem;height:0.7rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                                                 Pending Reason
                                             </span>
                                         @endif
                                     </div>
                                 @endif
                             </td>
-                            <td>{{ $log->close_date?->format('d M Y') }}</td>
-                            <td>{{ $log->act_station ?? '' }}</td>
-                            <td>{{ empty($log->dja_id) ? '—' : ($log->hold_remarks ?: ($log->reason_open ?? '—')) }}</td>
-                            <td>{{ empty($log->dja_id) ? '—' : ($log->hold_reason_category ?: ($log->code_open ?? '—')) }}</td>
-                            <td>{{ $log->highlight ?? '' }}</td>
+                            <td>
+                                @if(empty($log->dja_id) || ($isClosed && $reasonCode === '' && $reasonText === ''))
+                                    <span class="mod-cell-meta">—</span>
+                                @else
+                                    <div class="mod-cell-stack">
+                                        @if($reasonCode !== '')
+                                            <span style="font-size:.68rem;font-weight:700;color:#f59e0b;">{{ $reasonCode }}</span>
+                                        @endif
+                                        @if($reasonText !== '')
+                                            <x-text-popup :text="$reasonText" title="Reason Open" max-width="150px" />
+                                        @endif
+                                    </div>
+                                @endif
+                            </td>
                             <td style="text-align:right;">
                                 <x-log-status-actions :log="$log" />
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="30">
+                            <td colspan="12">
                                 <div class="mod-empty">
                                     <div class="mod-empty-icon">
                                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25zM6.75 12h.008v.008H6.75V12zm0 3h.008v.008H6.75V15zm0 3h.008v.008H6.75V18z"/></svg>

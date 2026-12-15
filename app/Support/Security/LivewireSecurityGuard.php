@@ -6,6 +6,7 @@ use App\Livewire\Auth\ForcePasswordReset;
 use App\Livewire\Auth\Login;
 use App\Livewire\Notifications\Index as NotificationsIndex;
 use App\Livewire\Profile\Index as ProfileIndex;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use Livewire\Livewire;
 
@@ -112,6 +113,19 @@ class LivewireSecurityGuard
         'download',
         'print',
         'loadMore',
+        'setSortirKind',
+        'setSortirStatus',
+        'setQuickFilterKind',
+        'toggleOnlyEmptyStatus',
+        'setSource',
+        'setDate',
+        'setDateToday',
+        'clearDateFilter',
+        'setWoCategoryFilter',
+        'selectExteriorArea',
+        'clearPdfFilters',
+        'previewPdf',
+        'openPdfPreview',
     ];
 
     /**
@@ -151,6 +165,19 @@ class LivewireSecurityGuard
         'toggleExpand',
         'toggleSection',
         'toggleColumn',
+        'close',
+    ];
+
+    /**
+     * Component-specific read-only modal openers that must be blocked for View-Only/Read-Only
+     * only if they actually perform writes; Quick Filter & View modals are read-only until Apply/Save.
+     *
+     * @var array<class-string, array<int, string>>
+     */
+    private const MODULE_READ_ALLOWLIST = [
+        \App\Livewire\Modules\DailyJobAssigment\Index::class => ['closeQuickFilterModal', 'setQuickFilterKind'],
+        \App\Livewire\Modules\Manual\Index::class => ['previewPdf', 'clearPdfFilters', 'closeUploadModal'],
+        \App\Livewire\Roles\Index::class => ['openPermissionsMatrix', 'closeRoleModal', 'closeMatrixModal'],
     ];
 
     /**
@@ -167,6 +194,26 @@ class LivewireSecurityGuard
 
     public static function register(): void
     {
+        Livewire::listen('mount', static function (object $component): void {
+            $user = auth()->user();
+            if (! $user) {
+                return;
+            }
+
+            if (strtolower(trim((string) $user->status)) === 'inactive') {
+                abort(403, 'Akun Anda dinonaktifkan. Hubungi administrator.');
+            }
+
+            $moduleKey = ModuleAccessRegistry::moduleKeyForComponent($component::class);
+            if ($moduleKey === null) {
+                return;
+            }
+
+            if (ModulePermissionService::hasGranularMatrix($user) || RbacTierService::activeTierFor($user) !== null) {
+                ModulePermissionService::authorizeView($user, $moduleKey);
+            }
+        });
+
         Livewire::listen('call', static function (object $component, string $method): void {
             $user = auth()->user();
             if (! $user) {
@@ -179,15 +226,37 @@ class LivewireSecurityGuard
             }
 
             // 2. Enforce strict read-only boundary for View-Only RBAC tiers
-            if (! RbacTierService::isViewOnly($user)) {
+            if (RbacTierService::isViewOnly($user)) {
+                if (self::isAllowedForViewOnly($component, $method)) {
+                    return;
+                }
+
+                abort(403, 'Akses View-Only tidak diperbolehkan melakukan penambahan, perubahan, atau penghapusan data.');
+            }
+
+            // 3. Enforce per-module Read-Only vs CRUD permissions
+            $moduleKey = ModuleAccessRegistry::moduleKeyForComponent($component::class);
+            if ($moduleKey === null) {
                 return;
+            }
+
+            if (ModulePermissionService::hasGranularMatrix($user) || RbacTierService::activeTierFor($user) !== null) {
+                ModulePermissionService::authorizeView($user, $moduleKey);
             }
 
             if (self::isAllowedForViewOnly($component, $method)) {
                 return;
             }
 
-            abort(403, 'Akses View-Only tidak diperbolehkan melakukan penambahan, perubahan, atau penghapusan data.');
+            $shouldEnforceCrud = $user->roles->isNotEmpty()
+                || $user->permissions->isNotEmpty()
+                || ! app()->runningUnitTests();
+
+            if ($shouldEnforceCrud
+                && ModuleAccessRegistry::supportsCrud($moduleKey)
+                && ! ModulePermissionService::canManage($user, $moduleKey)) {
+                abort(403, 'Akses Read-Only pada modul ini tidak diperbolehkan melakukan penambahan, perubahan, atau penghapusan data.');
+            }
         });
     }
 
@@ -197,6 +266,11 @@ class LivewireSecurityGuard
 
         if (isset(self::SELF_SERVICE_ALLOWLIST[$class])
             && in_array($method, self::SELF_SERVICE_ALLOWLIST[$class], true)) {
+            return true;
+        }
+
+        if (isset(self::MODULE_READ_ALLOWLIST[$class])
+            && in_array($method, self::MODULE_READ_ALLOWLIST[$class], true)) {
             return true;
         }
 

@@ -33,10 +33,12 @@
                     + Unplanned NSRDI + Evidence
                 </button>
             @endif
-            @if(auth()->user()?->can('menu.production'))
+            @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'dja'))
                 <a href="{{ route('modules.dja') }}" wire:navigate class="mod-btn-outline" style="text-decoration:none;">
                     Buka DJA
                 </a>
+            @endif
+            @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'daily_report'))
                 <a href="{{ route('modules.reporting') }}" wire:navigate class="mod-btn-outline" style="text-decoration:none;">
                     Reporting
                 </a>
@@ -198,6 +200,19 @@
                     class="cbm-input"
                     style="font-size:.8rem;">
 
+                <button type="button"
+                    wire:click="setDateToday"
+                    class="mod-btn-outline"
+                    style="padding:.32rem .68rem;font-size:.74rem;{{ $dateFilter === now()->toDateString() ? 'background:rgba(13,148,136,.15);color:#0d9488;border-color:rgba(13,148,136,.45);font-weight:700;' : '' }}">
+                    Hari Ini ({{ now()->format('d M') }})
+                </button>
+                <button type="button"
+                    wire:click="clearDateFilter"
+                    class="mod-btn-outline"
+                    style="padding:.32rem .68rem;font-size:.74rem;{{ $dateFilter === '' ? 'background:rgba(59,130,246,.12);color:#3b82f6;border-color:rgba(59,130,246,.35);font-weight:700;' : '' }}">
+                    Semua Tanggal
+                </button>
+
                 @if($divisionFilter !== '' || $sourceFilter !== '' || $dateFilter !== '' || $search !== '' || $activeTab !== 'active' || $onlyEmptyStatus)
                     <button type="button" wire:click="resetFilters" class="mod-btn-outline" style="padding:.35rem .75rem;font-size:.76rem;">
                         Reset Filter
@@ -232,17 +247,17 @@
         {{-- Desktop Table View (>= 768px) --}}
         <div class="mod-table-wrap mcard-desktop-table">
             @if($sourceFilter === 'wo')
-                <table class="mod-table">
+                <table class="mod-table mod-table-compact">
                     <thead>
                         <tr>
                             <th>A/C REG</th>
                             <th>NO DOC</th>
                             <th>WO CAT</th>
-                            <th style="min-width:240px;">TASK CARD DESCRIPTION</th>
+                            <th style="min-width:165px;">TASK CARD DESCRIPTION</th>
                             <th>PN PICKLIST</th>
-                            <th style="min-width:190px;">REMARKS PPC WG TO LM</th>
+                            <th style="min-width:135px;">REMARKS PPC WG TO LM</th>
                             <th>PLAN STA</th>
-                            <th style="text-align:right;min-width:210px;">STATUS (CLOSED / OPEN)</th>
+                            <th style="text-align:right;min-width:175px;">STATUS (CLOSED / OPEN)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -271,17 +286,17 @@
                     </tbody>
                 </table>
             @elseif($sourceFilter === 'dmi')
-                <table class="mod-table">
+                <table class="mod-table mod-table-compact">
                     <thead>
                         <tr>
                             <th>REG</th>
                             <th>DMI NO</th>
                             <th>DMI CAT</th>
                             <th>DEFER TYPE</th>
-                            <th style="min-width:240px;">DMI DESCRIPTION</th>
+                            <th style="min-width:165px;">DMI DESCRIPTION</th>
                             <th>PN REQUIRED</th>
-                            <th style="min-width:190px;">REMARKS</th>
-                            <th style="text-align:right;min-width:210px;">STATUS (CLOSED / OPEN)</th>
+                            <th style="min-width:135px;">REMARKS</th>
+                            <th style="text-align:right;min-width:175px;">STATUS (CLOSED / OPEN)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -308,17 +323,17 @@
                     </tbody>
                 </table>
             @elseif($sourceFilter === 'nsrdi')
-                <table class="mod-table">
+                <table class="mod-table mod-table-compact">
                     <thead>
                         <tr>
                             <th>AC REG</th>
                             <th>NSRDI</th>
-                            <th style="min-width:240px;">FINDINGS DESCRIPTION</th>
+                            <th style="min-width:165px;">FINDINGS DESCRIPTION</th>
                             <th>PART NUMBER</th>
                             <th>PART DESCRIPTION</th>
                             <th>PLAN STA</th>
-                            <th style="min-width:180px;">REMARKS</th>
-                            <th style="text-align:right;min-width:210px;">STATUS (CLOSED / OPEN)</th>
+                            <th style="min-width:135px;">REMARKS</th>
+                            <th style="text-align:right;min-width:175px;">STATUS (CLOSED / OPEN)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -347,7 +362,7 @@
                     </tbody>
                 </table>
             @else
-                <table class="mod-table">
+                <table class="mod-table mod-table-compact">
                     <thead>
                         <tr>
                             <th>TANGGAL</th>
@@ -355,7 +370,7 @@
                             <th>DIVISI &amp; SUMBER</th>
                             <th>A/C REG</th>
                             <th>NO. DOKUMEN / TASK</th>
-                            <th style="min-width:260px;">JOBDESK / DESKRIPSI</th>
+                            <th style="min-width:175px;">JOBDESK / DESKRIPSI</th>
                             <th>STATUS &amp; EVIDENCE</th>
                             <th style="text-align:right;">AKSI</th>
                         </tr>

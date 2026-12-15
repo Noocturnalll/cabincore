@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Exports\Support\FormulaSafeValueBinder;
 use App\Helpers\RoleHelper;
+use App\Http\Middleware\EnsureModuleAccess;
 use App\Http\Middleware\EnsurePasswordIsChanged;
 use App\Models\AcscInspection;
 use App\Models\Aircraft;
@@ -141,6 +142,7 @@ class AppServiceProvider extends ServiceProvider
 
         Livewire::addPersistentMiddleware([
             EnsurePasswordIsChanged::class,
+            EnsureModuleAccess::class,
             RoleMiddleware::class,
             PermissionMiddleware::class,
             RoleOrPermissionMiddleware::class,

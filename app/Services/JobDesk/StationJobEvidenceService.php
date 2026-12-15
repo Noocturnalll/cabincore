@@ -13,6 +13,7 @@ use App\Models\SheetSyncLog;
 use App\Models\User;
 use App\Models\WoLog;
 use App\Services\Audit\AocResolver;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dja\DailyReportArchiver;
 use App\Services\Dja\DjaPersister;
@@ -269,7 +270,10 @@ class StationJobEvidenceService
     public function createAndCloseUnplannedNsrdi(User $user, array $data, UploadedFile $photo): array
     {
         RbacTierService::authorizeWrite($user);
-        abort_unless($user->canAny(['menu.production', 'menu.painting']), 403, 'Anda tidak memiliki akses untuk membuat Unplanned NSRDI.');
+        $canCreate = ModulePermissionService::canManage($user, 'jobs')
+            || ModulePermissionService::canManage($user, 'nsrdi')
+            || ModulePermissionService::canManage($user, 'painting_nsrdi');
+        abort_unless($canCreate, 403, 'Anda tidak memiliki akses untuk membuat Unplanned NSRDI.');
 
         $station = strtoupper(trim($data['station']));
         $allowedStations = CbmStation::operationalStationsForUser($user);
@@ -357,9 +361,11 @@ class StationJobEvidenceService
     {
         RbacTierService::authorizeWrite($user);
 
-        $permOk = match (true) {
-            $log instanceof NsrdiLog => $user->canAny(['menu.production', 'menu.painting']),
-            $log instanceof WoLog, $log instanceof DmiLog => $user->can('menu.production'),
+        $canManageJobDesk = ModulePermissionService::canManage($user, 'jobs');
+        $permOk = $canManageJobDesk || match (true) {
+            $log instanceof NsrdiLog => ModulePermissionService::canManage($user, 'nsrdi') || ModulePermissionService::canManage($user, 'painting_nsrdi'),
+            $log instanceof WoLog => ModulePermissionService::canManage($user, 'wo'),
+            $log instanceof DmiLog => ModulePermissionService::canManage($user, 'dmi'),
             default => false,
         };
         abort_unless($permOk, 403, 'Anda tidak memiliki izin untuk mengubah item ini.');
@@ -369,15 +375,19 @@ class StationJobEvidenceService
             $djaSta = $log->dja_id
                 ? (string) DailyJobAssignment::whereKey($log->dja_id)->value('station')
                 : '';
-            $sta = '';
+            $stationTokens = [];
             foreach ([$log->plan_station ?? null, $djaSta, $log->act_station ?? null] as $candidate) {
                 $clean = strtoupper(trim((string) $candidate));
-                if ($clean !== '') {
-                    $sta = $clean;
-                    break;
+                if ($clean === '') {
+                    continue;
                 }
+                $normalized = preg_replace('/\s*-\s*/', ' ', $clean) ?? '';
+                $parts = preg_split('/[\s\/,;|&+]+/', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                $stationTokens = array_merge($stationTokens, $parts);
+                break;
             }
-            abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403, 'Anda tidak memiliki akses untuk mengubah log station lain.');
+            $stationTokens = array_values(array_unique(array_filter(array_map('trim', $stationTokens))));
+            abort_unless($stationTokens !== [] && array_intersect($stationTokens, $allowedStations) !== [], 403, 'Anda tidak memiliki akses untuk mengubah log station lain.');
         }
 
         if ((bool) ($log->is_submitted ?? false) && ! $user->hasAnyRole([

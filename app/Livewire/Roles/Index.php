@@ -4,6 +4,8 @@ namespace App\Livewire\Roles;
 
 use App\Helpers\RoleHelper;
 use App\Models\AuditLog;
+use App\Services\Auth\ModulePermissionService;
+use App\Support\Security\ModuleAccessRegistry;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -40,6 +42,20 @@ class Index extends Component
     /** @var array<string, bool> */
     public array $selectedPermissions = [];
 
+    /** @var array<string, 'none'|'read'|'crud'> */
+    public array $moduleAccess = [];
+
+    /** @var array<string, 'none'|'read'|'crud'> */
+    public array $initialModuleAccess = [];
+
+    /** @var array<string, bool> */
+    public array $selectedSpecialPermissions = [];
+
+    /** @var array<string, bool> */
+    public array $initialSpecialPermissions = [];
+
+    public bool $granularMatrixTouched = false;
+
     protected function rules(): array
     {
         return [
@@ -52,19 +68,24 @@ class Index extends Component
         return ['roleName' => 'nama role'];
     }
 
-    private function authorizeSuperAdmin(): void
+    private function authorizeView(): void
     {
-        abort_unless(auth()->user()?->hasRole(RoleHelper::SUPER_ADMIN), 403, 'Hanya Super Admin yang dapat mengelola peran dan hak akses.');
+        ModulePermissionService::authorizeView(auth()->user(), 'roles');
+    }
+
+    private function authorizeManage(): void
+    {
+        ModulePermissionService::authorizeManage(auth()->user(), 'roles');
     }
 
     public function mount(): void
     {
-        $this->authorizeSuperAdmin();
+        $this->authorizeView();
     }
 
     public function hydrate(): void
     {
-        $this->authorizeSuperAdmin();
+        $this->authorizeView();
     }
 
     public function updatingSearch(): void
@@ -79,6 +100,7 @@ class Index extends Component
 
     public function createRole(): void
     {
+        $this->authorizeManage();
         $this->resetValidation();
         $this->editingRoleId = null;
         $this->roleName = '';
@@ -88,6 +110,7 @@ class Index extends Component
 
     public function editRole(int $id): void
     {
+        $this->authorizeManage();
         $this->resetValidation();
         $role = Role::findOrFail($id);
 
@@ -105,7 +128,7 @@ class Index extends Component
 
     public function saveRole(): void
     {
-        $this->authorizeSuperAdmin();
+        $this->authorizeManage();
         $this->validate();
 
         $trimmedName = trim($this->roleName);
@@ -159,12 +182,22 @@ class Index extends Component
     public function closeMatrixModal(): void
     {
         $this->isMatrixModalOpen = false;
-        $this->reset(['matrixRoleId', 'matrixRoleName', 'permissionSearch', 'selectedPermissions']);
+        $this->reset([
+            'matrixRoleId',
+            'matrixRoleName',
+            'permissionSearch',
+            'selectedPermissions',
+            'moduleAccess',
+            'initialModuleAccess',
+            'selectedSpecialPermissions',
+            'initialSpecialPermissions',
+            'granularMatrixTouched',
+        ]);
     }
 
     public function deleteRole(int $id): void
     {
-        $this->authorizeSuperAdmin();
+        $this->authorizeManage();
         $role = Role::withCount('users')->findOrFail($id);
 
         if ($role->name === RoleHelper::SUPER_ADMIN) {
@@ -197,12 +230,31 @@ class Index extends Component
 
     public function openPermissionsMatrix(int $roleId): void
     {
+        $this->authorizeManage();
+        ModulePermissionService::ensurePermissionsRegistered();
+
         $role = Role::with('permissions')->findOrFail($roleId);
         $this->matrixRoleId = $role->id;
         $this->matrixRoleName = $role->name;
         $this->permissionSearch = '';
 
-        // Populate array of active permissions with data_set
+        $access = [];
+        foreach (ModuleAccessRegistry::all() as $modKey => $meta) {
+            $access[$modKey] = ModulePermissionService::roleAccessLevel($role, $modKey);
+        }
+        $this->moduleAccess = $access;
+        $this->initialModuleAccess = $access;
+
+        $rolePermNames = $role->permissions->pluck('name')->flip();
+        $special = [];
+        foreach (array_keys(ModuleAccessRegistry::extraSpecialPermissions()) as $permName) {
+            $special[$permName] = $rolePermNames->has($permName);
+        }
+        $this->selectedSpecialPermissions = $special;
+        $this->initialSpecialPermissions = $special;
+        $this->granularMatrixTouched = ModulePermissionService::roleHasGranularMatrix($role);
+
+        // Populate legacy selectedPermissions structure for backward-compatible bindings/tests
         $selected = [];
         foreach ($role->permissions as $perm) {
             data_set($selected, $perm->name, true);
@@ -212,8 +264,54 @@ class Index extends Component
         $this->isMatrixModalOpen = true;
     }
 
+    public function setModuleAccess(string $moduleKey, string $level): void
+    {
+        $this->authorizeManage();
+        $meta = ModuleAccessRegistry::get($moduleKey);
+        if ($meta === null) {
+            return;
+        }
+
+        $normalized = in_array($level, ['none', 'read', 'crud'], true) ? $level : 'none';
+        if (! $meta['supports_crud'] && $normalized === 'crud') {
+            $normalized = 'read';
+        }
+
+        $this->moduleAccess[$moduleKey] = $normalized;
+        $this->granularMatrixTouched = true;
+    }
+
+    public function setCategoryAccess(string $categoryKey, string $level): void
+    {
+        $this->authorizeManage();
+        $groups = ModuleAccessRegistry::groups();
+        if (! isset($groups[$categoryKey])) {
+            return;
+        }
+
+        $normalized = in_array($level, ['none', 'read', 'crud'], true) ? $level : 'none';
+        foreach ($groups[$categoryKey]['modules'] as $mod) {
+            $applied = (! $mod['supports_crud'] && $normalized === 'crud') ? 'read' : $normalized;
+            $this->moduleAccess[$mod['key']] = $applied;
+        }
+
+        $this->granularMatrixTouched = true;
+    }
+
+    public function setAllModulesAccess(string $level): void
+    {
+        $this->authorizeManage();
+        $normalized = in_array($level, ['none', 'read', 'crud'], true) ? $level : 'none';
+        foreach (ModuleAccessRegistry::all() as $modKey => $meta) {
+            $this->moduleAccess[$modKey] = (! $meta['supports_crud'] && $normalized === 'crud') ? 'read' : $normalized;
+        }
+
+        $this->granularMatrixTouched = true;
+    }
+
     public function toggleAll(bool $enable): void
     {
+        $this->authorizeManage();
         foreach ($this->allPermissionGroups() as $group) {
             foreach (array_keys($group['items']) as $permName) {
                 data_set($this->selectedPermissions, $permName, $enable);
@@ -223,6 +321,7 @@ class Index extends Component
 
     public function toggleCategory(string $categoryKey, bool $enable): void
     {
+        $this->authorizeManage();
         $groups = $this->allPermissionGroups();
         if (! isset($groups[$categoryKey])) {
             return;
@@ -235,7 +334,9 @@ class Index extends Component
 
     public function savePermissions(): void
     {
-        $this->authorizeSuperAdmin();
+        $this->authorizeManage();
+        ModulePermissionService::ensurePermissionsRegistered();
+
         if (! $this->matrixRoleId) {
             return;
         }
@@ -247,10 +348,42 @@ class Index extends Component
             return;
         }
 
-        $requestedPerms = $this->flattenPermissions($this->selectedPermissions);
-        if (in_array('menu.aircraft_history', $requestedPerms, true)) {
-            Permission::firstOrCreate(['name' => 'menu.aircraft_history', 'guard_name' => 'web']);
+        $useGranular = $this->granularMatrixTouched
+            || $this->moduleAccess !== $this->initialModuleAccess
+            || $this->selectedSpecialPermissions !== $this->initialSpecialPermissions;
+
+        if ($useGranular) {
+            $requestedPerms = [ModuleAccessRegistry::GRANULAR_MARKER];
+
+            foreach (ModuleAccessRegistry::all() as $modKey => $meta) {
+                $level = $this->moduleAccess[$modKey] ?? 'none';
+                if (! $meta['supports_crud'] && $level === 'crud') {
+                    $level = 'read';
+                }
+
+                if ($level === 'read' || $level === 'crud') {
+                    $requestedPerms[] = $meta['view_permission'];
+                }
+                if ($level === 'crud' && ! empty($meta['manage_permission'])) {
+                    $requestedPerms[] = $meta['manage_permission'];
+                }
+            }
+
+            $validSpecial = ModuleAccessRegistry::extraSpecialPermissions();
+            foreach ($this->selectedSpecialPermissions as $permName => $enabled) {
+                if ($enabled && array_key_exists($permName, $validSpecial)) {
+                    $requestedPerms[] = $permName;
+                }
+            }
+
+            $requestedPerms = array_values(array_unique(array_filter($requestedPerms)));
+        } else {
+            $requestedPerms = $this->flattenPermissions($this->selectedPermissions);
+            if (in_array('menu.aircraft_history', $requestedPerms, true)) {
+                Permission::firstOrCreate(['name' => 'menu.aircraft_history', 'guard_name' => 'web']);
+            }
         }
+
         $validPerms = Permission::where('guard_name', 'web')->whereIn('name', $requestedPerms)->pluck('name')->all();
 
         // Sync only registered permissions
@@ -260,13 +393,12 @@ class Index extends Component
         AuditLog::create([
             'user_id' => auth()->id(),
             'action' => 'Ubah Hak Akses Role',
-            'description' => "Role '{$role->name}': ".count($validPerms).' hak akses disimpan',
+            'description' => "Role '{$role->name}': ".count($validPerms).' hak akses disimpan'.($useGranular ? ' (matriks per-modul)' : ''),
             'ip_address' => request()->ip(),
         ]);
 
         session()->flash('message', "Hak akses untuk role '{$role->name}' (".count($validPerms).' hak akses) berhasil diperbarui.');
-        $this->isMatrixModalOpen = false;
-        $this->reset(['matrixRoleId', 'matrixRoleName', 'selectedPermissions', 'permissionSearch']);
+        $this->closeMatrixModal();
     }
 
     private function flattenPermissions(array $array, string $prefix = ''): array
@@ -288,8 +420,58 @@ class Index extends Component
     {
         $this->isRoleModalOpen = false;
         $this->isMatrixModalOpen = false;
-        $this->reset(['roleName', 'editingRoleId', 'isEditRoleMode', 'matrixRoleId', 'matrixRoleName', 'selectedPermissions', 'permissionSearch']);
+        $this->reset([
+            'roleName',
+            'editingRoleId',
+            'isEditRoleMode',
+            'matrixRoleId',
+            'matrixRoleName',
+            'selectedPermissions',
+            'moduleAccess',
+            'initialModuleAccess',
+            'selectedSpecialPermissions',
+            'initialSpecialPermissions',
+            'granularMatrixTouched',
+            'permissionSearch',
+        ]);
         $this->resetValidation();
+    }
+
+    /**
+     * Module groups for the 3-state (No Access / Read-Only / CRUD) matrix modal, filtered by search.
+     *
+     * @return array<string, array{title: string, desc: string, modules: array<int, array<string, mixed>>}>
+     */
+    public function moduleGroups(): array
+    {
+        $all = ModuleAccessRegistry::groups();
+        $query = trim(strtolower($this->permissionSearch));
+
+        if ($query === '') {
+            return $all;
+        }
+
+        $filtered = [];
+        foreach ($all as $key => $group) {
+            $groupMatches = str_contains(strtolower($group['title']), $query);
+            $matchingModules = $groupMatches
+                ? $group['modules']
+                : array_values(array_filter(
+                    $group['modules'],
+                    static fn (array $mod): bool => str_contains(strtolower($mod['label']), $query)
+                        || str_contains(strtolower($mod['description']), $query)
+                        || str_contains(strtolower($mod['key']), $query)
+                        || str_contains(strtolower($mod['view_permission']), $query)
+                        || str_contains(strtolower((string) ($mod['manage_permission'] ?? '')), $query)
+                ));
+
+            if ($matchingModules !== []) {
+                $group['modules'] = $matchingModules;
+                $filtered[$key] = $group;
+            }
+        }
+
+        return $filtered;
     }
 
     public function permissionGroups(): array
@@ -503,6 +685,9 @@ class Index extends Component
         return view('livewire.roles.index', [
             'roles' => $roles,
             'groups' => $this->permissionGroups(),
+            'moduleGroups' => $this->moduleGroups(),
+            'specialPermissions' => ModuleAccessRegistry::extraSpecialPermissions(),
+            'canManageRoles' => ModulePermissionService::canManage(auth()->user(), 'roles'),
             'totalRoles' => Role::count(),
             'totalPermissions' => Permission::count(),
         ])->layout('components.layouts.app', ['title' => 'Peran & Hak Akses']);

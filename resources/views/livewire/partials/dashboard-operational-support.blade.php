@@ -28,9 +28,11 @@
                 <div class="cbm-progress-fill" style="width:{{ $supportSummary['r00']['readiness_rate'] ?? 0 }}%;background:{{ ($supportSummary['r00']['readiness_rate'] ?? 0) >= 80 ? 'linear-gradient(90deg,#10b981,#059669)' : (($supportSummary['r00']['readiness_rate'] ?? 0) >= 50 ? 'linear-gradient(90deg,#f59e0b,#d97706)' : 'linear-gradient(90deg,#ef4444,#dc2626)') }};"></div>
             </div>
         </div>
-        <div style="margin-top:.6rem;text-align:right;">
-            <a href="{{ route('modules.dja-nsrdi-r00') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Module &rarr;</a>
-        </div>
+        @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'dja_r00'))
+            <div style="margin-top:.6rem;text-align:right;">
+                <a href="{{ route('modules.dja-nsrdi-r00') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Module &rarr;</a>
+            </div>
+        @endif
     </div>
 
     {{-- Card 2: Transit Check --}}
@@ -56,9 +58,11 @@
                 <div class="cbm-progress-fill" style="width:100%;background:linear-gradient(90deg,#10b981,#059669);"></div>
             </div>
         </div>
-        <div style="margin-top:.6rem;text-align:right;">
-            <a href="{{ route('modules.transit-check') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Module &rarr;</a>
-        </div>
+        @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'transit_check'))
+            <div style="margin-top:.6rem;text-align:right;">
+                <a href="{{ route('modules.transit-check') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Module &rarr;</a>
+            </div>
+        @endif
     </div>
 
     {{-- Card 3: Specialist Projects --}}
@@ -83,9 +87,11 @@
                 <div class="cbm-progress-fill" style="width:{{ $supportSummary['specialist']['avg_progress'] ?? 0 }}%;background:linear-gradient(90deg,#38366B,#5B7FFF);"></div>
             </div>
         </div>
-        <div style="margin-top:.6rem;text-align:right;">
-            <a href="{{ route('modules.specialist') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-lavender-text);text-decoration:none;">Open Module &rarr;</a>
-        </div>
+        @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'specialist'))
+            <div style="margin-top:.6rem;text-align:right;">
+                <a href="{{ route('modules.specialist') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-lavender-text);text-decoration:none;">Open Module &rarr;</a>
+            </div>
+        @endif
     </div>
 
     {{-- Card 4: Tools & Equipment --}}
@@ -111,9 +117,11 @@
                 <div class="cbm-progress-fill" style="width:{{ ($supportSummary['tools']['total'] ?? 0) > 0 ? round((($supportSummary['tools']['available'] ?? 0) / $supportSummary['tools']['total']) * 100) : 0 }}%;background:linear-gradient(90deg,#f59e0b,#d97706);"></div>
             </div>
         </div>
-        <div style="margin-top:.6rem;text-align:right;">
-            <a href="{{ route('tools.equipment') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Module &rarr;</a>
-        </div>
+        @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'tools_equipment'))
+            <div style="margin-top:.6rem;text-align:right;">
+                <a href="{{ route('tools.equipment') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Module &rarr;</a>
+            </div>
+        @endif
     </div>
 
     {{-- Card 5: Quality & Surveillance --}}
@@ -139,9 +147,11 @@
                 <div class="cbm-progress-fill" style="width:100%;background:linear-gradient(90deg,#6366f1,#4f46e5);"></div>
             </div>
         </div>
-        <div style="margin-top:.6rem;text-align:right;">
-            <a href="{{ route('modules.inspection.ac-surveillance') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Surveillance &rarr;</a>
-        </div>
+        @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'ac_surveillance'))
+            <div style="margin-top:.6rem;text-align:right;">
+                <a href="{{ route('modules.inspection.ac-surveillance') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Surveillance &rarr;</a>
+            </div>
+        @endif
     </div>
 
     {{-- Card 6: Controlled Documents --}}
@@ -167,9 +177,11 @@
                 <div class="cbm-progress-fill" style="width:100%;background:linear-gradient(90deg,#10b981,#059669);"></div>
             </div>
         </div>
-        <div style="margin-top:.6rem;text-align:right;">
-            <a href="{{ route('documents.index') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Documents &rarr;</a>
-        </div>
+        @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'documents'))
+            <div style="margin-top:.6rem;text-align:right;">
+                <a href="{{ route('documents.index') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Documents &rarr;</a>
+            </div>
+        @endif
     </div>
 </div>
 

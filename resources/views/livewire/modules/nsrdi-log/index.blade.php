@@ -76,31 +76,18 @@
 
         <div class="mod-table-wrap">
             @if($isPainting)
-                <table class="mod-table" style="white-space: nowrap; font-size: 0.8rem;">
+                <table class="mod-table mod-table-compact">
                     <thead>
                         <tr>
                             <th>DATE</th>
-                            <th>OPERATOR</th>
-                            <th>AC TYPE</th>
-                            <th>AC REG</th>
-                            <th>AC STATUS</th>
-                            <th>STATION</th>
-                            <th>KORHUB</th>
-                            <th>SHIFT</th>
-                            <th>TASK TYPE</th>
-                            <th>DOC TYPE</th>
-                            <th>DOC NUMBER</th>
+                            <th>AC REG / OP</th>
+                            <th>STA / KORHUB</th>
+                            <th>DOC NO / TYPE</th>
                             <th>STATUS</th>
                             <th>DEFECT FINDING</th>
                             <th>ACTION TAKEN</th>
-                            <th>START</th>
-                            <th>FINISH</th>
-                            <th>MP 1</th>
-                            <th>MP 2</th>
-                            <th>MP 3</th>
-                            <th>MP 4</th>
-                            <th>MP 5</th>
-                            <th>MP 6</th>
+                            <th>WAKTU</th>
+                            <th>MANPOWER</th>
                             <th style="text-align:right;">ACTION</th>
                         </tr>
                     </thead>
@@ -109,52 +96,58 @@
                             @php
                                 $pSta = strtoupper(trim((string) ($log->act_station ?: ($log->plan_station ?: '-'))));
                                 $pKh = \App\Livewire\Modules\Painting\DailyReport::resolveOperationalKorhub($pSta, true);
-                                $pDate = $log->plan_date ? \Carbon\Carbon::parse($log->plan_date)->format('Y-m-d') : ($log->report_date ? \Carbon\Carbon::parse($log->report_date)->format('Y-m-d') : ($log->dailyJobAssignment ? \Carbon\Carbon::parse($log->dailyJobAssignment->date)->format('Y-m-d') : '-'));
+                                $pDate = $log->plan_date ? \Carbon\Carbon::parse($log->plan_date)->format('d M Y') : ($log->report_date ? \Carbon\Carbon::parse($log->report_date)->format('d M Y') : ($log->dailyJobAssignment ? \Carbon\Carbon::parse($log->dailyJobAssignment->date)->format('d M Y') : '-'));
+                                $pIsClosed = strtolower(trim((string) ($log->status ?? ''))) === 'closed';
+                                $mps = collect([$log->mp_1, $log->mp_2, $log->mp_3, $log->mp_4, $log->mp_5, $log->mp_6])->filter()->implode(', ');
                             @endphp
                             <tr wire:key="paint-nsrdi-{{ $log->id }}">
                                 <td style="font-weight:600;">{{ $pDate }}</td>
-                                <td>{{ $log->operator_name ?: ($log->aoc ?: '-') }}</td>
-                                <td>{{ $log->type ?: '-' }}</td>
                                 <td>
-                                    <div class="mod-aircraft-name">{{ $log->aircraft_registration ?? '-' }}</div>
+                                    <div class="mod-cell-stack">
+                                        <span class="mod-aircraft-name">{{ $log->aircraft_registration ?? '-' }}</span>
+                                        <span class="mod-cell-meta">{{ collect([$log->operator_name ?: $log->aoc, $log->type, $log->ac_status])->filter()->implode(' · ') ?: '-' }}</span>
+                                    </div>
                                 </td>
-                                <td>{{ $log->ac_status ?: '-' }}</td>
-                                <td style="font-weight:700;">{{ $pSta }}</td>
                                 <td>
-                                    @if($pKh !== 'Unassigned')
-                                        <span style="display:inline-block; padding:.12rem .42rem; border-radius:.3rem; font-size:.68rem; font-weight:700; background:rgba(168,85,247,0.14); color:#c084fc;">{{ $pKh }}</span>
-                                    @else
-                                        <span style="color:var(--cbm-text-muted);">-</span>
-                                    @endif
+                                    <div class="mod-cell-stack">
+                                        <span style="font-weight:700;">{{ $pSta }}{{ $log->shift ? ' · '.$log->shift : '' }}</span>
+                                        @if($pKh !== 'Unassigned')
+                                            <span style="display:inline-block;padding:.1rem .38rem;border-radius:.3rem;font-size:.64rem;font-weight:700;background:rgba(168,85,247,0.14);color:#c084fc;width:max-content;">{{ $pKh }}</span>
+                                        @endif
+                                    </div>
                                 </td>
-                                <td>{{ $log->shift ?: '-' }}</td>
-                                <td>{{ $log->task_type ?: ($log->dja_id ? 'SCHEDULE' : 'UNSCHEDULE') }}</td>
-                                <td>{{ $log->doc_type ?: 'NSRDIL' }}</td>
-                                <td style="font-family:monospace; font-weight:700;">{{ $log->nsrdi_number ?: '-' }}</td>
                                 <td>
-                                    @if(strtolower((string) ($log->status ?? '')) === 'closed')
+                                    <div class="mod-cell-stack">
+                                        <span style="font-family:monospace;font-weight:700;">{{ $log->nsrdi_number ?: '-' }}</span>
+                                        <span class="mod-cell-meta">{{ ($log->doc_type ?: 'NSRDIL').' · '.($log->task_type ?: ($log->dja_id ? 'SCHEDULE' : 'UNSCHEDULE')) }}</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    @if($pIsClosed)
                                         <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>CLOSED</span>
                                     @else
                                         <span class="mod-badge-open"><span class="mod-badge-dot" style="background:#f87171;"></span>OPEN</span>
                                     @endif
                                 </td>
-                                <td><x-text-popup :text="$log->description ?? ''" title="Defect Finding" /></td>
-                                <td><x-text-popup :text="$log->action_taken ?? $log->remarks ?? ''" title="Action Taken" /></td>
-                                <td style="font-family:monospace;">{{ $log->start_time ?: '-' }}</td>
-                                <td style="font-family:monospace;">{{ $log->finish_time ?: '-' }}</td>
-                                <td style="font-family:monospace;">{{ $log->mp_1 ?: '-' }}</td>
-                                <td style="font-family:monospace;">{{ $log->mp_2 ?: '-' }}</td>
-                                <td style="font-family:monospace;">{{ $log->mp_3 ?: '-' }}</td>
-                                <td style="font-family:monospace;">{{ $log->mp_4 ?: '-' }}</td>
-                                <td style="font-family:monospace;">{{ $log->mp_5 ?: '-' }}</td>
-                                <td style="font-family:monospace;">{{ $log->mp_6 ?: '-' }}</td>
+                                <td><x-text-popup :text="$log->description ?? ''" title="Defect Finding" max-width="180px" /></td>
+                                <td><x-text-popup :text="$log->action_taken ?? $log->remarks ?? ''" title="Action Taken" max-width="165px" /></td>
+                                <td style="font-family:monospace;font-size:.7rem;">
+                                    {{ ($log->start_time ?: '-') }}–{{ ($log->finish_time ?: '-') }}
+                                </td>
+                                <td>
+                                    @if($mps !== '')
+                                        <x-text-popup :text="$mps" title="Manpower (MP 1–6)" max-width="130px" />
+                                    @else
+                                        <span class="mod-cell-meta">—</span>
+                                    @endif
+                                </td>
                                 <td style="text-align:right;">
                                     <x-log-status-actions :log="$log" />
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="23">
+                                <td colspan="10">
                                     <div class="mod-empty">
                                         <div class="mod-empty-title">{{ ($search || $dateFilter) ? 'Tidak ada data yang cocok' : 'Belum ada data Aircraft Painting' }}</div>
                                         <div class="mod-empty-sub">{{ ($search || $dateFilter) ? 'Ubah kata kunci atau tanggal, atau reset filter.' : 'Klik "Import NSRDI" untuk mengunggah file Excel Painting.' }}</div>
@@ -165,104 +158,144 @@
                     </tbody>
                 </table>
             @else
-            <table class="mod-table" style="white-space: nowrap;">
+            <table class="mod-table mod-table-compact">
                 <thead>
                     <tr>
                         <th>DATE</th>
-                        <th>WG</th>
-                        <th>AC REG</th>
-                        <th>NSRDI</th>
+                        <th>AC REG / WG</th>
+                        <th>NSRDI / CAT</th>
                         <th>FINDING DESCRIPTION</th>
-                        <th>CATEGORY</th>
-                        <th>REPORT DATE</th>
                         <th>DUE DATE</th>
-                        <th>PART NUMBER</th>
-                        <th>PART DESCRIPTION</th>
-                        <th>DEFER</th>
-                        <th>AOC</th>
-                        <th>TYPE</th>
-                        <th>PLAN STA</th>
-                        <th>PLAN DATE</th>
+                        <th>PART / DESC</th>
+                        <th>STA</th>
                         <th>REMARKS</th>
                         <th>STATUS</th>
-                        <th>CLOSE DATE</th>
-                        <th>ACT STA</th>
                         <th>REASON OPEN</th>
-                        <th>CODE OPEN</th>
                         <th style="text-align:right;">ACTION</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($logs as $log)
                         @php
-                            $displayDate = (strtolower((string) $log->status) === 'closed' && $log->close_date)
+                            $isClosed = strtolower(trim((string) ($log->status ?? ''))) === 'closed';
+                            $displayDate = ($isClosed && $log->close_date)
                                 ? $log->close_date
                                 : ($log->plan_date ?: ($log->dailyJobAssignment?->date ?: ($log->report_date ?: $log->refresh_date)));
+                            $displayDateStr = $displayDate ? \Carbon\Carbon::parse($displayDate)->format('d M Y') : '';
+                            $repDateStr = $log->report_date ? \Carbon\Carbon::parse($log->report_date)->format('d M Y') : '';
+                            $closeDateStr = $log->close_date ? \Carbon\Carbon::parse($log->close_date)->format('d M Y') : '';
+                            $reasonCode = $log->code_open ?? $log->hold_reason_category ?? '';
+                            $reasonText = $log->reason_open ?? $log->hold_remarks ?? '';
                         @endphp
                         <tr>
-                            <td>{{ $displayDate ? \Carbon\Carbon::parse($displayDate)->format('d M Y') : '' }}</td>
-                            <td>{{ $log->work_group ?? '' }}</td>
                             <td>
-                                <div class="mod-aircraft-name">{{ $log->aircraft_registration ?? '' }}</div>
-                                <div class="mod-aircraft-sub">
-                                    @if($log->dja_id)
-                                        <span class="mod-type-planned">Planned</span>
-                                    @else
-                                        <span class="mod-type-unplanned">Unplanned</span>
+                                <div class="mod-cell-stack">
+                                    <span>{{ $displayDateStr ?: '-' }}</span>
+                                    @if($repDateStr !== '' && $repDateStr !== $displayDateStr)
+                                        <span class="mod-cell-meta">Rep: {{ $repDateStr }}</span>
+                                    @endif
+                                    @if($closeDateStr !== '' && $closeDateStr !== $displayDateStr)
+                                        <span class="mod-cell-meta">Close: {{ $closeDateStr }}</span>
                                     @endif
                                 </div>
-                                @if(! empty($log->dailyJobAssignment?->reappeared_note))
-                                    <div style="margin-top:4px;white-space:normal;max-width:210px;">
-                                        <span style="display:inline-block;font-size:0.68rem;font-weight:700;padding:0.15rem 0.45rem;border-radius:6px;background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);line-height:1.25;">
+                            </td>
+                            <td>
+                                <div class="mod-cell-stack">
+                                    <div style="display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;">
+                                        <span class="mod-aircraft-name">{{ $log->aircraft_registration ?? '-' }}</span>
+                                        @if($log->dja_id)
+                                            <span class="mod-type-planned">Planned</span>
+                                        @else
+                                            <span class="mod-type-unplanned">Unplanned</span>
+                                        @endif
+                                    </div>
+                                    <span class="mod-cell-meta">{{ collect([$log->type, $log->aoc, $log->work_group])->filter()->implode(' · ') ?: '-' }}</span>
+                                    @if(! empty($log->dailyJobAssignment?->reappeared_note))
+                                        <span style="display:inline-block;font-size:0.64rem;font-weight:700;padding:0.12rem 0.38rem;border-radius:5px;background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);max-width:170px;white-space:normal;line-height:1.2;">
                                             {{ $log->dailyJobAssignment->reappeared_note }}
                                         </span>
-                                    </div>
+                                    @endif
+                                </div>
+                            </td>
+                            <td>
+                                <div class="mod-cell-stack">
+                                    <span style="font-weight:700;font-family:monospace;">{{ $log->nsrdi_number ?? '-' }}</span>
+                                    @php $nsSub = collect([$log->category, $log->defer])->filter()->implode(' · '); @endphp
+                                    @if($nsSub !== '')
+                                        <span class="mod-cell-meta">{{ $nsSub }}</span>
+                                    @endif
+                                </div>
+                            </td>
+                            <td><x-text-popup :text="$log->description ?? ''" title="Finding Description" max-width="185px" /></td>
+                            <td>{{ $log->due_date ? \Carbon\Carbon::parse($log->due_date)->format('d M y') : '-' }}</td>
+                            <td>
+                                <div class="mod-cell-stack">
+                                    @if(! empty($log->part_number))
+                                        <span style="font-family:monospace;font-size:.7rem;">{{ $log->part_number }}</span>
+                                    @endif
+                                    @if(! empty($log->part_description))
+                                        <x-text-popup :text="$log->part_description" title="Part Description" max-width="145px" />
+                                    @elseif(empty($log->part_number))
+                                        <span class="mod-cell-meta">—</span>
+                                    @endif
+                                </div>
+                            </td>
+                            <td>
+                                <div class="mod-cell-stack">
+                                    <span style="font-weight:700;">{{ $log->plan_station ?: ($log->act_station ?: '-') }}</span>
+                                    @if(! empty($log->act_station) && ! empty($log->plan_station) && $log->act_station !== $log->plan_station)
+                                        <span class="mod-cell-meta">Act: {{ $log->act_station }}</span>
+                                    @endif
+                                </div>
+                            </td>
+                            <td>
+                                @if(! empty($log->remarks))
+                                    <x-text-popup :text="$log->remarks" title="Remarks" max-width="150px" />
+                                @else
+                                    <span class="mod-cell-meta">—</span>
                                 @endif
                             </td>
-                            <td>{{ $log->nsrdi_number ?? '' }}</td>
-                            <td><x-text-popup :text="$log->description ?? ''" title="Finding Description" /></td>
-                            <td>{{ $log->category ?? '' }}</td>
-                            <td>{{ $log->report_date ? \Carbon\Carbon::parse($log->report_date)->format('d M Y') : '' }}</td>
-                            <td>{{ $log->due_date ? \Carbon\Carbon::parse($log->due_date)->format('d M Y') : '' }}</td>
-                            <td>{{ $log->part_number ?? '' }}</td>
-                            <td><x-text-popup :text="$log->part_description ?? ''" title="Part Description" /></td>
-                            <td>{{ $log->defer ?? '' }}</td>
-                            <td>{{ $log->aoc ?? '' }}</td>
-                            <td>{{ $log->type ?? '' }}</td>
-                            <td>{{ $log->plan_station ?? '' }}</td>
-                            <td>{{ $log->plan_date ? \Carbon\Carbon::parse($log->plan_date)->format('d M Y') : '' }}</td>
-                            <td><x-text-popup :text="$log->remarks ?? ''" title="Remarks" /></td>
                             <td>
-                                @if(empty($log->dja_id) || ($log->status ?? '') === 'Closed')
+                                @if(empty($log->dja_id) || $isClosed)
                                     <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>Closed</span>
                                 @else
                                     <span class="mod-badge-open"><span class="mod-badge-dot" style="background:#f87171;"></span>Open</span>
                                 @endif
-                                @if(!empty($log->dja_id))
-                                    <div style="margin-top: 4px;">
+                                @if(! empty($log->dja_id))
+                                    <div style="margin-top: 3px;">
                                         @if($log->is_submitted)
-                                            <span style="font-size: 0.7rem; color: #10b981; font-weight: 600;">
+                                            <span style="font-size: 0.66rem; color: #10b981; font-weight: 600;">
                                                 Sent to Daily Report
                                             </span>
-                                        @else
-                                            <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600;">
+                                        @elseif(! $isClosed)
+                                            <span style="font-size: 0.66rem; color: #f59e0b; font-weight: 600;">
                                                 Pending Reason
                                             </span>
                                         @endif
                                     </div>
                                 @endif
                             </td>
-                            <td>{{ $log->close_date ? \Carbon\Carbon::parse($log->close_date)->format('d M Y') : '' }}</td>
-                            <td>{{ $log->act_station ?? '' }}</td>
-                            <td>@if(empty($log->dja_id)) — @else <x-text-popup :text="$log->reason_open ?? $log->hold_remarks ?? ''" title="Reason Open" /> @endif</td>
-                            <td>{{ empty($log->dja_id) ? '—' : ($log->code_open ?? $log->hold_reason_category ?? '—') }}</td>
+                            <td>
+                                @if(empty($log->dja_id) || ($isClosed && $reasonCode === '' && $reasonText === ''))
+                                    <span class="mod-cell-meta">—</span>
+                                @else
+                                    <div class="mod-cell-stack">
+                                        @if($reasonCode !== '')
+                                            <span style="font-size:.68rem;font-weight:700;color:#f59e0b;">{{ $reasonCode }}</span>
+                                        @endif
+                                        @if($reasonText !== '')
+                                            <x-text-popup :text="$reasonText" title="Reason Open" max-width="145px" />
+                                        @endif
+                                    </div>
+                                @endif
+                            </td>
                             <td style="text-align:right;">
                                 <x-log-status-actions :log="$log" />
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="22">
+                            <td colspan="11">
                                 <div class="mod-empty">
                                     <div class="mod-empty-title">{{ ($search || $dateFilter) ? 'Tidak ada data yang cocok' : 'Belum ada data NSRDI' }}</div>
                                     <div class="mod-empty-sub">{{ ($search || $dateFilter) ? 'Ubah kata kunci atau tanggal, atau reset filter.' : 'Klik "Import NSRDI" untuk mengunggah data.' }}</div>

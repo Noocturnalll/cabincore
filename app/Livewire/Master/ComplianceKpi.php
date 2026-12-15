@@ -6,6 +6,7 @@ use App\Helpers\RoleHelper;
 use App\Models\Airport;
 use App\Models\ComplianceStationConfig;
 use App\Models\KpiDefinition;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Master\MasterSettings;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
@@ -76,16 +77,12 @@ class ComplianceKpi extends Component
 
     private function canAccess(): bool
     {
-        $user = auth()->user();
-
-        return (bool) $user && ($user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA]) || $user->can('master.system.view'));
+        return ModulePermissionService::canView(auth()->user(), 'master_compliance_kpi');
     }
 
     private function canManage(): bool
     {
-        $user = auth()->user();
-
-        return (bool) $user && ($user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY]) || $user->can('master.system.manage'));
+        return ModulePermissionService::canManage(auth()->user(), 'master_compliance_kpi');
     }
 
     public function setTab(string $tab): void

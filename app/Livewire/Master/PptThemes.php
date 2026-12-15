@@ -4,6 +4,7 @@ namespace App\Livewire\Master;
 
 use App\Helpers\RoleHelper;
 use App\Models\PptTheme;
+use App\Services\Auth\ModulePermissionService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
@@ -33,23 +34,24 @@ class PptThemes extends Component
 
     public string $flashMessage = '';
 
+    private function authorizeView(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'ppt_themes');
+    }
+
     private function authorizeManage(): void
     {
-        abort_unless(
-            auth()->user()?->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY]),
-            403,
-            'Anda tidak memiliki izin untuk mengelola tema PPT.'
-        );
+        ModulePermissionService::authorizeManage(auth()->user(), 'ppt_themes');
     }
 
     public function mount(): void
     {
-        $this->authorizeManage();
+        $this->authorizeView();
     }
 
     public function hydrate(): void
     {
-        $this->authorizeManage();
+        $this->authorizeView();
     }
 
     public function saveTheme(): void

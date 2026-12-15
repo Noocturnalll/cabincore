@@ -17,6 +17,7 @@ use App\Models\PpoSchedule;
 use App\Models\StretcherTransaction;
 use App\Models\User;
 use App\Models\WoLog;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Dja\DjaPersister;
 use App\Support\TaskStation;
 use Carbon\CarbonInterface;
@@ -88,7 +89,7 @@ class StationJobAggregator
         $activeDate = DjaPersister::activeDate();
         $today = now()->toDateString();
 
-        $allItems = $this->gatherAuthorizedItems($user, $allowedStations, $dateFilter, $activeDate, $today);
+        $allItems = $this->gatherAuthorizedItems($user, $allowedStations, $stationFilter, $dateFilter, $activeDate, $today);
 
         // Apply tab + date + search BEFORE station counting so station chips reflect the active filter context.
         $contextItems = $allItems->filter(function (array $item) use ($tab, $dateFilter, $search, $activeDate, $today): bool {
@@ -103,7 +104,8 @@ class StationJobAggregator
             }
 
             if ($dateFilter !== '') {
-                if ($item['date'] !== $dateFilter) {
+                $datesAll = $item['dates_all'] ?? array_filter([$item['date']]);
+                if (! in_array($dateFilter, $datesAll, true)) {
                     return false;
                 }
             } elseif ($tab === 'all') {
@@ -206,6 +208,7 @@ class StationJobAggregator
     private function gatherAuthorizedItems(
         User $user,
         ?array $allowedStations,
+        string $stationFilter,
         string $dateFilter,
         string $activeDate,
         string $today
@@ -213,31 +216,64 @@ class StationJobAggregator
         $items = collect();
         $recentFloor = $dateFilter !== '' ? $dateFilter : now()->subDays(14)->toDateString();
 
-        $canProduction = $user->can('menu.production');
-        $canPainting = $user->can('menu.painting');
-        $canCleaning = $user->can('menu.cleaning');
-        $canLgt = $user->can('lgt.view');
-        $canInspection = $user->canAny(['menu.ict', 'menu.production', 'kpi.view']);
+        $hasJobDesk = ModulePermissionService::canView($user, 'jobs');
+        $hasSpecificOps = ModulePermissionService::canView($user, 'wo')
+            || ModulePermissionService::canView($user, 'dmi')
+            || ModulePermissionService::canView($user, 'nsrdi')
+            || ModulePermissionService::canView($user, 'painting_nsrdi')
+            || ModulePermissionService::canView($user, 'cml')
+            || ModulePermissionService::canView($user, 'cleaning')
+            || ModulePermissionService::canView($user, 'lgt');
+        $includeDefaultDjaCore = $hasJobDesk && ! $hasSpecificOps && ! ModulePermissionService::canView($user, 'dja') && ! ModulePermissionService::canView($user, 'dja_r00');
 
-        if ($canProduction) {
-            $items = $items
-                ->concat($this->collectWoItems($allowedStations, $dateFilter, $recentFloor, $activeDate, $today))
-                ->concat($this->collectDmiItems($allowedStations, $dateFilter, $recentFloor))
-                ->concat($this->collectStandaloneDjaItems($allowedStations, $dateFilter, $recentFloor))
-                ->concat($this->collectDjaR00Items($allowedStations, $dateFilter, $recentFloor))
-                ->concat($this->collectCmlItems($allowedStations, $dateFilter, $recentFloor))
-                ->concat($this->collectStretcherItems($allowedStations, $dateFilter, $recentFloor));
+        $canWo = $includeDefaultDjaCore || ModulePermissionService::canView($user, 'wo');
+        $canDmi = $includeDefaultDjaCore || ModulePermissionService::canView($user, 'dmi');
+        $canDja = $includeDefaultDjaCore || ModulePermissionService::canView($user, 'dja') || $canWo || $canDmi;
+        $canDjaR00 = ModulePermissionService::canView($user, 'dja_r00');
+        $canCml = ModulePermissionService::canView($user, 'cml') || ModulePermissionService::canView($user, 'dbi');
+        $canStretcher = ModulePermissionService::canView($user, 'stretcher');
+        $canNsrdiCbm = $includeDefaultDjaCore || ModulePermissionService::canView($user, 'nsrdi');
+        $canNsrdiPainting = ModulePermissionService::canView($user, 'painting_nsrdi');
+        $canPpo = ModulePermissionService::canView($user, 'ppo');
+        $canCleaning = ModulePermissionService::canView($user, 'cleaning');
+        $canFumigation = ModulePermissionService::canView($user, 'fumigation') || $canWo || $canCleaning;
+        $canLgt = ModulePermissionService::canView($user, 'lgt');
+        $canIct = ModulePermissionService::canView($user, 'ict_pi') || ModulePermissionService::canView($user, 'ict_qaa') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWo;
+        $canAcsc = ModulePermissionService::canView($user, 'ac_surveillance') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWo;
+
+        if ($canWo) {
+            $items = $items->concat($this->collectWoItems($allowedStations, $stationFilter, $dateFilter, $recentFloor, $activeDate, $today));
         }
 
-        if ($canProduction || $canPainting) {
-            $items = $items->concat($this->collectNsrdiItems($allowedStations, $dateFilter, $recentFloor, ! $canProduction && $canPainting));
+        if ($canDmi) {
+            $items = $items->concat($this->collectDmiItems($allowedStations, $stationFilter, $dateFilter, $recentFloor));
         }
 
-        if ($canPainting) {
+        if ($canDja) {
+            $items = $items->concat($this->collectStandaloneDjaItems($allowedStations, $stationFilter, $dateFilter, $recentFloor));
+        }
+
+        if ($canDjaR00) {
+            $items = $items->concat($this->collectDjaR00Items($allowedStations, $dateFilter, $recentFloor));
+        }
+
+        if ($canCml) {
+            $items = $items->concat($this->collectCmlItems($allowedStations, $dateFilter, $recentFloor));
+        }
+
+        if ($canStretcher) {
+            $items = $items->concat($this->collectStretcherItems($allowedStations, $dateFilter, $recentFloor));
+        }
+
+        if ($canNsrdiCbm || $canNsrdiPainting) {
+            $items = $items->concat($this->collectNsrdiItems($allowedStations, $stationFilter, $dateFilter, $recentFloor, ! $canNsrdiCbm && $canNsrdiPainting));
+        }
+
+        if ($canPpo) {
             $items = $items->concat($this->collectPpoItems($allowedStations, $dateFilter, $recentFloor));
         }
 
-        if ($canProduction || $canCleaning) {
+        if ($canFumigation) {
             $items = $items->concat($this->collectFumigationItems($allowedStations, $dateFilter, $recentFloor));
         }
 
@@ -249,10 +285,12 @@ class StationJobAggregator
             $items = $items->concat($this->collectLgtItems($allowedStations, $dateFilter, $recentFloor));
         }
 
-        if ($canInspection) {
-            $items = $items
-                ->concat($this->collectIctItems($allowedStations, $dateFilter, $recentFloor))
-                ->concat($this->collectAcscItems($allowedStations, $dateFilter, $recentFloor));
+        if ($canIct) {
+            $items = $items->concat($this->collectIctItems($allowedStations, $dateFilter, $recentFloor));
+        }
+
+        if ($canAcsc) {
+            $items = $items->concat($this->collectAcscItems($allowedStations, $dateFilter, $recentFloor));
         }
 
         return $items->values();
@@ -262,38 +300,49 @@ class StationJobAggregator
      * @param  array<int, string>|null  $allowedStations
      * @return Collection<int, array<string, mixed>>
      */
-    private function collectWoItems(?array $allowedStations, string $dateFilter, string $recentFloor, string $activeDate, string $today): Collection
+    private function collectWoItems(?array $allowedStations, string $stationFilter, string $dateFilter, string $recentFloor, string $activeDate, string $today): Collection
     {
         $query = WoLog::query()->with('dailyJobAssignment');
+        $this->applySqlStationPrefilter($query, $allowedStations, $stationFilter, ['plan_station', 'act_station'], true);
         if ($dateFilter !== '') {
             $query->where(function ($q) use ($dateFilter): void {
                 $q->whereDate('close_date', $dateFilter)
                     ->orWhereDate('date', $dateFilter)
                     ->orWhereDate('plan_date', $dateFilter)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter)->orWhere(fn ($r) => $r->whereDate('last_dja_date', $dateFilter)->whereNotNull('reappeared_note')));
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter)->orWhereDate('last_dja_date', $dateFilter));
             });
         } else {
             $query->where(function ($q) use ($recentFloor): void {
                 $q->whereRaw("LOWER(COALESCE(status, 'open')) != 'closed'")
                     ->orWhereDate('close_date', '>=', $recentFloor)
                     ->orWhereDate('date', '>=', $recentFloor)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor)->orWhere(fn ($r) => $r->whereDate('last_dja_date', '>=', $recentFloor)->whereNotNull('reappeared_note')));
+                    ->orWhereDate('plan_date', '>=', $recentFloor)
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor)->orWhereDate('last_dja_date', '>=', $recentFloor));
             });
         }
 
         return $query->orderByDesc('id')->limit(600)->get()->map(function (WoLog $log) use ($allowedStations, $activeDate, $today): ?array {
-            $station = $this->resolveJobStation($log);
-            if (! $this->stationAllowed($station, $allowedStations)) {
+            $stationsAll = $this->resolveJobStations($log);
+            if (! $this->stationTokensAllowed($stationsAll, $allowedStations)) {
                 return null;
             }
+            $station = $stationsAll[0] ?? '';
 
             $status = trim((string) ($log->status ?: 'Open'));
             $isClosed = strcasecmp($status, 'closed') === 0;
+            $datesAll = $this->collectDates([
+                $isClosed ? $log->close_date : null,
+                $log->plan_date,
+                $log->dailyJobAssignment?->date,
+                $log->dailyJobAssignment?->last_dja_date,
+                $log->date,
+                $log->refresh_date,
+            ]);
             $date = $this->formatDate(
                 ($isClosed ? $log->close_date : null)
-                ?? $log->date
-                ?? $log->dailyJobAssignment?->date
                 ?? $log->plan_date
+                ?? $log->dailyJobAssignment?->date
+                ?? $log->date
                 ?? $log->refresh_date
             ) ?: $activeDate ?: $today;
 
@@ -305,9 +354,11 @@ class StationJobAggregator
                 'is_planned' => ! empty($log->dja_id),
                 'reappeared_note' => $log->dailyJobAssignment?->reappeared_note,
                 'station' => $station,
+                'stations_all' => $stationsAll,
                 'plan_station' => $log->plan_station,
                 'act_station' => $log->act_station,
                 'date' => $date,
+                'dates_all' => $datesAll !== [] ? $datesAll : [$date],
                 'due_date' => $this->formatDate($log->due_date_wo),
                 'aircraft_registration' => $log->aircraft_registration,
                 'doc_no' => $log->wo_number,
@@ -338,38 +389,49 @@ class StationJobAggregator
      * @param  array<int, string>|null  $allowedStations
      * @return Collection<int, array<string, mixed>>
      */
-    private function collectDmiItems(?array $allowedStations, string $dateFilter, string $recentFloor): Collection
+    private function collectDmiItems(?array $allowedStations, string $stationFilter, string $dateFilter, string $recentFloor): Collection
     {
         $query = DmiLog::query()->with('dailyJobAssignment');
+        $this->applySqlStationPrefilter($query, $allowedStations, $stationFilter, ['plan_station', 'act_station'], true);
         if ($dateFilter !== '') {
             $query->where(function ($q) use ($dateFilter): void {
                 $q->whereDate('close_date', $dateFilter)
                     ->orWhereDate('date', $dateFilter)
                     ->orWhereDate('plan_date', $dateFilter)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter)->orWhere(fn ($r) => $r->whereDate('last_dja_date', $dateFilter)->whereNotNull('reappeared_note')));
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter)->orWhereDate('last_dja_date', $dateFilter));
             });
         } else {
             $query->where(function ($q) use ($recentFloor): void {
                 $q->whereRaw("LOWER(COALESCE(status, 'open')) != 'closed'")
                     ->orWhereDate('close_date', '>=', $recentFloor)
                     ->orWhereDate('date', '>=', $recentFloor)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor)->orWhere(fn ($r) => $r->whereDate('last_dja_date', '>=', $recentFloor)->whereNotNull('reappeared_note')));
+                    ->orWhereDate('plan_date', '>=', $recentFloor)
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor)->orWhereDate('last_dja_date', '>=', $recentFloor));
             });
         }
 
         return $query->orderByDesc('id')->limit(600)->get()->map(function (DmiLog $log) use ($allowedStations): ?array {
-            $station = $this->resolveJobStation($log);
-            if (! $this->stationAllowed($station, $allowedStations)) {
+            $stationsAll = $this->resolveJobStations($log);
+            if (! $this->stationTokensAllowed($stationsAll, $allowedStations)) {
                 return null;
             }
+            $station = $stationsAll[0] ?? '';
 
             $status = trim((string) ($log->status ?: 'Open'));
             $isClosed = strcasecmp($status, 'closed') === 0;
+            $datesAll = $this->collectDates([
+                $isClosed ? $log->close_date : null,
+                $log->plan_date,
+                $log->dailyJobAssignment?->date,
+                $log->dailyJobAssignment?->last_dja_date,
+                $log->date,
+                $log->refresh_date,
+            ]);
             $date = $this->formatDate(
                 ($isClosed ? $log->close_date : null)
-                ?? $log->date
-                ?? $log->dailyJobAssignment?->date
                 ?? $log->plan_date
+                ?? $log->dailyJobAssignment?->date
+                ?? $log->date
                 ?? $log->refresh_date
             );
 
@@ -381,9 +443,11 @@ class StationJobAggregator
                 'is_planned' => ! empty($log->dja_id),
                 'reappeared_note' => $log->dailyJobAssignment?->reappeared_note,
                 'station' => $station,
+                'stations_all' => $stationsAll,
                 'plan_station' => $log->plan_station,
                 'act_station' => $log->act_station,
                 'date' => $date,
+                'dates_all' => $datesAll,
                 'due_date' => $this->formatDate($log->due_date_dmi),
                 'aircraft_registration' => $log->aircraft_registration,
                 'doc_no' => $log->dmi_number,
@@ -415,9 +479,10 @@ class StationJobAggregator
      * @param  array<int, string>|null  $allowedStations
      * @return Collection<int, array<string, mixed>>
      */
-    private function collectNsrdiItems(?array $allowedStations, string $dateFilter, string $recentFloor, bool $paintingOnly): Collection
+    private function collectNsrdiItems(?array $allowedStations, string $stationFilter, string $dateFilter, string $recentFloor, bool $paintingOnly): Collection
     {
         $query = NsrdiLog::query()->with('dailyJobAssignment');
+        $this->applySqlStationPrefilter($query, $allowedStations, $stationFilter, ['plan_station', 'act_station'], true);
         if ($paintingOnly) {
             $query->where('category', 'PAINTING');
         }
@@ -426,7 +491,7 @@ class StationJobAggregator
                 $q->whereDate('close_date', $dateFilter)
                     ->orWhereDate('plan_date', $dateFilter)
                     ->orWhereDate('report_date', $dateFilter)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter)->orWhere(fn ($r) => $r->whereDate('last_dja_date', $dateFilter)->whereNotNull('reappeared_note')));
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $dateFilter)->orWhereDate('last_dja_date', $dateFilter));
             });
         } else {
             $query->where(function ($q) use ($recentFloor): void {
@@ -434,18 +499,27 @@ class StationJobAggregator
                     ->orWhereDate('close_date', '>=', $recentFloor)
                     ->orWhereDate('plan_date', '>=', $recentFloor)
                     ->orWhereDate('report_date', '>=', $recentFloor)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor)->orWhere(fn ($r) => $r->whereDate('last_dja_date', '>=', $recentFloor)->whereNotNull('reappeared_note')));
+                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $recentFloor)->orWhereDate('last_dja_date', '>=', $recentFloor));
             });
         }
 
         return $query->orderByDesc('id')->limit(600)->get()->map(function (NsrdiLog $log) use ($allowedStations): ?array {
-            $station = $this->resolveJobStation($log);
-            if (! $this->stationAllowed($station, $allowedStations)) {
+            $stationsAll = $this->resolveJobStations($log);
+            if (! $this->stationTokensAllowed($stationsAll, $allowedStations)) {
                 return null;
             }
+            $station = $stationsAll[0] ?? '';
 
             $status = trim((string) ($log->status ?: 'Open'));
             $isClosed = strcasecmp($status, 'closed') === 0;
+            $datesAll = $this->collectDates([
+                $isClosed ? $log->close_date : null,
+                $log->plan_date,
+                $log->dailyJobAssignment?->date,
+                $log->dailyJobAssignment?->last_dja_date,
+                $log->report_date,
+                $log->refresh_date,
+            ]);
             $date = $this->formatDate(
                 ($isClosed ? $log->close_date : null)
                 ?? $log->plan_date
@@ -464,9 +538,11 @@ class StationJobAggregator
                 'is_planned' => ! empty($log->dja_id),
                 'reappeared_note' => $log->dailyJobAssignment?->reappeared_note,
                 'station' => $station,
+                'stations_all' => $stationsAll,
                 'plan_station' => $log->plan_station,
                 'act_station' => $log->act_station,
                 'date' => $date,
+                'dates_all' => $datesAll,
                 'due_date' => $this->formatDate($log->due_date),
                 'aircraft_registration' => $log->aircraft_registration,
                 'doc_no' => $log->nsrdi_number,
@@ -499,7 +575,7 @@ class StationJobAggregator
      * @param  array<int, string>|null  $allowedStations
      * @return Collection<int, array<string, mixed>>
      */
-    private function collectStandaloneDjaItems(?array $allowedStations, string $dateFilter, string $recentFloor): Collection
+    private function collectStandaloneDjaItems(?array $allowedStations, string $stationFilter, string $dateFilter, string $recentFloor): Collection
     {
         $query = DailyJobAssignment::query()
             ->doesntHave('woLogs')
@@ -507,17 +583,27 @@ class StationJobAggregator
             ->doesntHave('nsrdiLogs')
             ->doesntHave('cmlLogs');
 
+        $this->applySqlStationPrefilter($query, $allowedStations, $stationFilter, ['station'], false);
+
         if ($dateFilter !== '') {
-            $query->whereDate('date', $dateFilter);
+            $query->where(function ($q) use ($dateFilter): void {
+                $q->whereDate('date', $dateFilter)
+                    ->orWhereDate('last_dja_date', $dateFilter);
+            });
         } else {
-            $query->whereDate('date', '>=', $recentFloor);
+            $query->where(function ($q) use ($recentFloor): void {
+                $q->whereDate('date', '>=', $recentFloor)
+                    ->orWhereDate('last_dja_date', '>=', $recentFloor);
+            });
         }
 
         return $query->orderByDesc('id')->limit(300)->get()->map(function (DailyJobAssignment $dja) use ($allowedStations): ?array {
-            $station = strtoupper(trim((string) $dja->station));
-            if (! $this->stationAllowed($station, $allowedStations)) {
+            $stationsAll = $this->splitStationTokens((string) $dja->station);
+            if (! $this->stationTokensAllowed($stationsAll, $allowedStations)) {
                 return null;
             }
+            $station = $stationsAll[0] ?? '';
+            $datesAll = $this->collectDates([$dja->date, $dja->last_dja_date]);
 
             return $this->makeItem([
                 'uid' => 'dja-'.$dja->id,
@@ -526,7 +612,9 @@ class StationJobAggregator
                 'source_label' => 'DJA Plan',
                 'is_planned' => true,
                 'station' => $station,
+                'stations_all' => $stationsAll,
                 'date' => $this->formatDate($dja->date),
+                'dates_all' => $datesAll,
                 'due_date' => '',
                 'aircraft_registration' => $dja->aircraft_registration,
                 'doc_no' => $dja->task_id,
@@ -1082,6 +1170,92 @@ class StationJobAggregator
     }
 
     /**
+     * Split raw station strings such as "CGK/SUB", "CGK, DPS", or "CGK - DPS" into uppercase station codes.
+     *
+     * @return array<int, string>
+     */
+    private function splitStationTokens(?string $raw): array
+    {
+        $clean = strtoupper(trim((string) $raw));
+        if ($clean === '' || in_array($clean, ['-', 'N/A', 'NONE', 'NULL'], true)) {
+            return [];
+        }
+
+        $normalized = preg_replace('/\s*-\s*/', ' ', $clean) ?? '';
+        $parts = preg_split('/[\s\/,;|&+]+/', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return array_values(array_unique(array_filter(array_map('trim', $parts))));
+    }
+
+    /**
+     * @param  array<int, string>  $stations
+     * @param  array<int, string>|null  $allowedStations
+     */
+    private function stationTokensAllowed(array $stations, ?array $allowedStations): bool
+    {
+        if ($stations === []) {
+            return false;
+        }
+
+        if ($allowedStations === null) {
+            return true;
+        }
+
+        return array_intersect($stations, $allowedStations) !== [];
+    }
+
+    /**
+     * Narrow SQL queries by station before hitting limit() so high-volume plans never truncate a station's jobs.
+     *
+     * @param  array<int, string>|null  $allowedStations
+     * @param  array<int, string>  $columns
+     */
+    private function applySqlStationPrefilter(
+        \Illuminate\Database\Eloquent\Builder $query,
+        ?array $allowedStations,
+        string $stationFilter,
+        array $columns,
+        bool $withDjaRelation
+    ): void {
+        $tokens = $stationFilter !== ''
+            ? [$stationFilter]
+            : ($allowedStations !== null ? array_values(array_filter($allowedStations)) : []);
+
+        if ($tokens === []) {
+            return;
+        }
+
+        $query->where(function ($w) use ($tokens, $columns, $withDjaRelation): void {
+            foreach ($tokens as $tok) {
+                $like = '%'.strtoupper(trim($tok)).'%';
+                foreach ($columns as $col) {
+                    $w->orWhere($col, 'like', $like);
+                }
+                if ($withDjaRelation) {
+                    $w->orWhereHas('dailyJobAssignment', fn ($d) => $d->where('station', 'like', $like));
+                }
+            }
+        });
+    }
+
+    /**
+     * @param  array<int, mixed>  $rawDates
+     * @return array<int, string>
+     */
+    private function collectDates(array $rawDates): array
+    {
+        $out = [];
+        foreach ($rawDates as $raw) {
+            $formatted = $this->formatDate($raw);
+            if ($formatted !== '' && ! in_array($formatted, $out, true)) {
+                $out[] = $formatted;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Extract canonical 3-letter station codes from sector strings like "CGK" or "CGK - DPS".
      *
      * @return array<int, string>
@@ -1094,23 +1268,42 @@ class StationJobAggregator
     }
 
     /**
-     * Direct jobdesk station routing from Plan Station first, then DJA assignment station, then actual station.
+     * Direct jobdesk station routing from Plan Station first, then DJA assignment station, then actual station,
+     * preserving compound Plan STA entries such as "CGK/SUB".
+     *
+     * @return array<int, string>
      */
-    private function resolveJobStation(object $log): string
+    private function resolveJobStations(object $log): array
     {
         $isPlanned = ! empty($log->dja_id);
         $djaStation = $isPlanned && method_exists($log, 'relationLoaded') && $log->relationLoaded('dailyJobAssignment')
             ? $log->dailyJobAssignment?->station
             : null;
 
+        $tokens = [];
         foreach ([$log->plan_station ?? null, $djaStation, $log->act_station ?? null] as $candidate) {
-            $clean = strtoupper(trim((string) $candidate));
-            if ($clean !== '') {
-                return $clean;
+            foreach ($this->splitStationTokens((string) $candidate) as $tok) {
+                $tokens[] = $tok;
+            }
+            if ($tokens !== []) {
+                // Prioritize plan_station tokens when explicitly present, while also keeping DJA/actual station if compound
+                break;
             }
         }
 
-        return TaskStation::of($log);
+        if ($tokens !== []) {
+            return array_values(array_unique($tokens));
+        }
+
+        return $this->splitStationTokens(TaskStation::of($log));
+    }
+
+    /**
+     * Direct jobdesk station routing from Plan Station first, then DJA assignment station, then actual station.
+     */
+    private function resolveJobStation(object $log): string
+    {
+        return $this->resolveJobStations($log)[0] ?? '';
     }
 
     /**
@@ -1189,6 +1382,7 @@ class StationJobAggregator
             'act_station' => $actStation,
             'stations_all' => $stationsAll,
             'date' => (string) ($data['date'] ?? ''),
+            'dates_all' => array_values(array_unique(array_filter($data['dates_all'] ?? [($data['date'] ?? '')]))),
             'due_date' => (string) ($data['due_date'] ?? ''),
             'aircraft_registration' => strtoupper(trim((string) ($data['aircraft_registration'] ?? ''))),
             'doc_no' => trim((string) ($data['doc_no'] ?? '')),

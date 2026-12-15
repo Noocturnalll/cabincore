@@ -3,6 +3,7 @@
 namespace App\Livewire\Reports;
 
 use App\Exports\WeeklyProductionExport;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Services\Kpi\WeeklyProduction as WeeklyProductionReport;
 use App\Support\DashboardScope;
@@ -28,7 +29,7 @@ class WeeklyProduction extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->can('kpi.view') || auth()->user()?->can('menu.production'), 403);
+        ModulePermissionService::authorizeView(auth()->user(), 'weekly_production');
         $this->date = $this->date ?: now()->toDateString();
     }
 

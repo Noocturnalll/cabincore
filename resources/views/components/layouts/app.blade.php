@@ -1655,11 +1655,11 @@
     .kd-wrap::-webkit-scrollbar-thumb:hover {
         background: var(--cbm-blue, #355BF5) !important;
     }
-    .mod-table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: max-content; font-size: .8125rem; }
+    .mod-table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: max-content; font-size: .75rem; }
     .mod-table thead tr { background: var(--cbm-nav-hover); }
     .mod-table thead th {
-        padding: .75rem .875rem; font-size: .65rem; font-weight: 800;
-        text-transform: uppercase; letter-spacing: .08em; color: var(--cbm-text-muted);
+        padding: .48rem .55rem; font-size: .62rem; font-weight: 800;
+        text-transform: uppercase; letter-spacing: .05em; color: var(--cbm-text-muted);
         text-align: left; white-space: nowrap;
         position: sticky; top: 0; z-index: 2; background: var(--cbm-card-bg);
         box-shadow: inset 0 -2px 0 var(--cbm-divider);
@@ -1668,7 +1668,7 @@
         position: sticky; right: 0; top: 0; z-index: 3;
         background: var(--cbm-card-bg);
         border-left: 1px solid var(--cbm-divider);
-        padding-left: 1rem;
+        padding-left: .65rem;
         box-shadow: inset 0 -2px 0 var(--cbm-divider), -6px 0 12px -6px rgba(0,0,0,0.18);
     }
     .cbm-light .mod-table thead th { background: #F4F5FB; color: #5E6484; }
@@ -1680,8 +1680,8 @@
     .mod-table tbody tr:last-child { border-bottom: none; }
     .mod-table tbody tr:hover { background: var(--cbm-row-hover); }
     .mod-table tbody td {
-        padding: .75rem .875rem; color: var(--cbm-text); font-weight: 500;
-        vertical-align: middle; white-space: nowrap;
+        padding: .42rem .55rem; color: var(--cbm-text); font-weight: 500;
+        vertical-align: middle; white-space: nowrap; line-height: 1.3; font-size: .75rem;
         border-bottom: 1px solid var(--cbm-divider);
         font-variant-numeric: tabular-nums;
     }
@@ -1689,9 +1689,14 @@
         position: sticky; right: 0; z-index: 1;
         background: var(--cbm-card-bg);
         border-left: 1px solid var(--cbm-divider);
-        padding-left: 1rem;
+        padding-left: .65rem;
         box-shadow: -6px 0 12px -6px rgba(0,0,0,0.18);
     }
+    .mod-table-compact { min-width: 100%; width: 100%; }
+    .mod-table-compact thead th { padding: .42rem .45rem; font-size: .6rem; }
+    .mod-table-compact tbody td { padding: .38rem .45rem; font-size: .73rem; vertical-align: top; }
+    .mod-cell-stack { display: flex; flex-direction: column; gap: .12rem; line-height: 1.25; }
+    .mod-cell-meta { font-size: .66rem; color: var(--cbm-text-muted); font-weight: 500; }
     .cbm-light .mod-table tbody td:last-child {
         background: #ffffff;
         box-shadow: -6px 0 12px -6px rgba(37,41,67,0.07);
@@ -4214,6 +4219,49 @@
         }
     }
 
+    /* 11. Per-module Read-Only UI Guard (paired with server-side LivewireSecurityGuard & EnsureModuleAccess) */
+    .cbm-readonly-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .75rem;
+        flex-wrap: wrap;
+        padding: .65rem 1rem;
+        margin-bottom: 1rem;
+        border-radius: .75rem;
+        border: 1px solid rgba(245, 158, 11, .35);
+        background: rgba(245, 158, 11, .1);
+        color: var(--cbm-text);
+        font-size: .8125rem;
+        font-weight: 600;
+    }
+    .cbm-readonly-mode [wire\:click*="create"],
+    .cbm-readonly-mode [wire\:click*="edit"],
+    .cbm-readonly-mode [wire\:click*="delete"],
+    .cbm-readonly-mode [wire\:click*="remove"],
+    .cbm-readonly-mode [wire\:click*="save"],
+    .cbm-readonly-mode [wire\:click*="store"],
+    .cbm-readonly-mode [wire\:click*="update"],
+    .cbm-readonly-mode [wire\:click*="import"],
+    .cbm-readonly-mode [wire\:click*="syncNow"],
+    .cbm-readonly-mode [wire\:click*="accept"],
+    .cbm-readonly-mode [wire\:click*="reject"],
+    .cbm-readonly-mode [wire\:click*="bulkRemove"],
+    .cbm-readonly-mode [wire\:click*="collectAndPush"],
+    .cbm-readonly-mode [wire\:click*="collectSelected"],
+    .cbm-readonly-mode [wire\:click*="applyQuickFilter"],
+    .cbm-readonly-mode [wire\:click*="submit"],
+    .cbm-readonly-mode [wire\:click*="openUpload"],
+    .cbm-readonly-mode [wire\:click*="openCreate"],
+    .cbm-readonly-mode [wire\:click*="openEdit"],
+    .cbm-readonly-mode [wire\:click*="openEvidence"],
+    .cbm-readonly-mode [wire\:click*="openStatusOpen"],
+    .cbm-readonly-mode [wire\:click*="openUnplanned"],
+    .cbm-readonly-mode form[wire\:submit] button[type="submit"],
+    .cbm-readonly-mode form[x-on\:submit\.prevent] button[type="submit"] {
+        display: none !important;
+    }
+
     </style>
     <!-- SweetAlert2 for popups -->
     <script src="{{ asset('vendor/sweetalert2/sweetalert2.all.min.js') }}"></script>
@@ -4329,7 +4377,23 @@
         </header>
 
         {{-- Page content --}}
-        <main class="cbm-content">
+        @php
+            $activeModuleKey = \App\Support\Security\ModuleAccessRegistry::moduleKeyForRoute(request()->route()?->getName());
+            $activeModuleMeta = $activeModuleKey ? \App\Support\Security\ModuleAccessRegistry::get($activeModuleKey) : null;
+            $isModuleReadOnly = auth()->check()
+                && $activeModuleKey !== null
+                && ! empty($activeModuleMeta['supports_crud'])
+                && ! \App\Services\Auth\ModulePermissionService::canManage(auth()->user(), $activeModuleKey);
+        @endphp
+        <main class="cbm-content {{ $isModuleReadOnly ? 'cbm-readonly-mode' : '' }}">
+            @if($isModuleReadOnly)
+                <div class="cbm-readonly-banner" role="status">
+                    <div style="display:flex;align-items:center;gap:.55rem;">
+                        <span style="display:inline-flex;align-items:center;padding:.18rem .55rem;border-radius:999px;background:#f59e0b;color:#17161B;font-size:.7rem;font-weight:800;letter-spacing:.03em;text-transform:uppercase;">Read-Only</span>
+                        <span>Mode Read-Only aktif untuk modul <strong>{{ $activeModuleMeta['label'] ?? $activeModuleKey }}</strong>. Anda dapat melihat, memfilter, dan mengunduh data tanpa melakukan perubahan.</span>
+                    </div>
+                </div>
+            @endif
             {{-- Global Skeleton Mask Overlay (Active on Livewire Navigation & Heavy Loads) --}}
             <div id="cbm-page-skeleton" class="cbm-skeleton-mask-overlay" aria-hidden="true">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">

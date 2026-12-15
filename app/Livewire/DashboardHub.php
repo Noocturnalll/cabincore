@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -34,7 +35,7 @@ class DashboardHub extends Component
 
     private function resolve(string $tab): string
     {
-        $canKpi = (bool) auth()->user()?->can('kpi.view');
+        $canKpi = ModulePermissionService::canView(auth()->user(), 'kpi_dashboard');
 
         if (! $canKpi) {
             return 'ops';
@@ -52,7 +53,7 @@ class DashboardHub extends Component
         $lastSynced = $syncService->lastSyncedAt();
 
         return view('livewire.dashboard-hub', [
-            'canKpi' => (bool) auth()->user()?->can('kpi.view'),
+            'canKpi' => ModulePermissionService::canView(auth()->user(), 'kpi_dashboard'),
             'lastSyncedLabel' => $lastSynced ? $lastSynced->format('d M Y H:i') : null,
         ])->layout('components.layouts.app', ['title' => 'Dashboard']);
     }

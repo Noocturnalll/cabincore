@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\RegistryRecord;
 use App\Models\RosterEntry;
 use App\Models\RosterScheduleRequest;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Hr\AnnualLeaveService;
 use App\Services\Roster\RosterManpowerService;
 use App\Services\Roster\RosterScheduleRequestService;
@@ -60,20 +61,7 @@ class Dashboard extends Component
 
     public function canView(): bool
     {
-        $user = auth()->user();
-
-        return $user !== null && $user->canAny([
-            'kpi.view',
-            'hr.view',
-            'attendance.view',
-            'workforce.request',
-            'workforce.approve',
-            'menu.production',
-            'menu.painting',
-            'menu.cleaning',
-            'registry.assess_internal.view',
-            'registry.assess_hc.view',
-        ]);
+        return ModulePermissionService::canView(auth()->user(), 'workforce_dashboard');
     }
 
     public function setTab(string $tab): void

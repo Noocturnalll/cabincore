@@ -6,6 +6,7 @@ use App\Helpers\RoleHelper;
 use App\Models\Airport;
 use App\Models\AuditLog;
 use App\Models\RoleTier;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
@@ -35,19 +36,24 @@ class RoleTiers extends Component
 
     public string $flashMessage = '';
 
+    private function authorizeView(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'roles');
+    }
+
     private function authorizeManage(): void
     {
-        abort_unless(auth()->user()?->hasRole(RoleHelper::SUPER_ADMIN), 403, 'Hanya Super Admin yang dapat mengelola RBAC Tier.');
+        ModulePermissionService::authorizeManage(auth()->user(), 'roles');
     }
 
     public function mount(): void
     {
-        $this->authorizeManage();
+        $this->authorizeView();
     }
 
     public function hydrate(): void
     {
-        $this->authorizeManage();
+        $this->authorizeView();
     }
 
     public function saveTier(RbacTierService $service): void

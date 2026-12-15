@@ -4,6 +4,7 @@ namespace App\Livewire\Modules\AircraftRotation;
 
 use App\Models\LgtRecord;
 use App\Models\Rotation;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Rotation\RotationFlightSearchService;
 use App\Services\Rotation\RotationLgtSyncService;
@@ -63,7 +64,7 @@ class Index extends Component
     public function syncBatikLgt(): void
     {
         RbacTierService::authorizeWrite();
-        abort_unless(auth()->user()?->canAny(['menu.capacity', 'menu.capacity.rotation', 'menu.production', 'lgt.plan', 'lgt.manage']), 403);
+        ModulePermissionService::authorizeManage(auth()->user(), 'aircraft_rotation');
 
         $rotation = $this->selectedRotationId
             ? Rotation::find($this->selectedRotationId)
@@ -87,7 +88,7 @@ class Index extends Component
     public function deleteRotation($id)
     {
         RbacTierService::authorizeWrite();
-        abort_unless(auth()->user()?->canAny(['menu.capacity', 'menu.capacity.rotation', 'menu.production']), 403);
+        ModulePermissionService::authorizeManage(auth()->user(), 'aircraft_rotation');
 
         $rotation = Rotation::findOrFail($id);
 

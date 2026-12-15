@@ -17,6 +17,7 @@ use App\Models\NsrdiLog;
 use App\Models\SyncSetting;
 use App\Models\WoLog;
 use App\Notifications\SystemNotification;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Dja\ClassificationMemory;
@@ -172,7 +173,16 @@ class Index extends Component
 
     public function canReview(): bool
     {
-        return (bool) auth()->user()?->hasAnyRole(self::REVIEW_ROLES);
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        if (ModulePermissionService::hasGranularMatrix($user)) {
+            return ModulePermissionService::canManage($user, 'dja');
+        }
+
+        return $user->hasAnyRole(self::REVIEW_ROLES) && ModulePermissionService::canManage($user, 'dja');
     }
 
     public function import(DjaWorkbookImporter $importer): void
@@ -622,9 +632,10 @@ class Index extends Component
     {
         $this->authorizeReview();
         $review = DjaSyncReview::findOrFail($id);
+        $targetDate = $this->dateFilter !== '' ? trim((string) $this->dateFilter) : null;
 
-        DB::transaction(function () use ($review, $persister) {
-            $persister->store($review->payload, $review->spreadsheet_id);
+        DB::transaction(function () use ($review, $persister, $targetDate) {
+            $persister->store($review->payload, $review->spreadsheet_id, $targetDate);
             $review->update(['decision' => 'accepted', 'decided_by' => auth()->id(), 'decided_at' => now()]);
         });
         app(ClassificationMemory::class)->remember($review->kind, $review->payload['task_card'] ?? null, $review->description, ClassificationMemory::CBM, auth()->id());
@@ -635,8 +646,11 @@ class Index extends Component
             auth()->id()
         );
 
+        $stations = $this->extractStationsFromPayload($review->payload);
+        $staNote = $stations !== [] ? ' (Plan STA: '.implode(', ', $stations).' -> Modul Job)' : '';
+
         app(DashboardSummarySyncService::class)->invalidateAll();
-        $this->dispatch('notify', ['icon' => 'success', 'message' => ($review->task_id ?: 'Baris').' diterima dan masuk ke '.strtoupper($review->kind).'.']);
+        $this->dispatch('notify', ['icon' => 'success', 'message' => ($review->task_id ?: 'Baris').' diterima dan masuk ke '.strtoupper($review->kind).$staNote.'.']);
     }
 
     public function rejectReview($id)
@@ -667,10 +681,15 @@ class Index extends Component
 
         $reviews = DjaSyncReview::whereIn('id', $this->selectedReviews)->get();
         $count = 0;
+        $stationCounts = [];
+        $targetDate = $this->dateFilter !== '' ? trim((string) $this->dateFilter) : null;
 
-        DB::transaction(function () use ($reviews, $persister, &$count) {
+        DB::transaction(function () use ($reviews, $persister, $targetDate, &$count, &$stationCounts) {
             foreach ($reviews as $review) {
-                $persister->store($review->payload, $review->spreadsheet_id);
+                $persister->store($review->payload, $review->spreadsheet_id, $targetDate);
+                foreach ($this->extractStationsFromPayload($review->payload) as $sta) {
+                    $stationCounts[$sta] = ($stationCounts[$sta] ?? 0) + 1;
+                }
                 $review->update([
                     'decision' => 'accepted',
                     'decided_by' => auth()->id(),
@@ -695,9 +714,10 @@ class Index extends Component
 
         app(DashboardSummarySyncService::class)->invalidateAll();
         $this->resetSelection();
+        $staSummary = $this->formatStationSummary($stationCounts);
         $this->dispatch('notify', [
             'icon' => 'success',
-            'message' => "{$count} baris berhasil diterima dan masuk ke modul terkait.",
+            'message' => "{$count} baris berhasil diterima dan masuk ke Modul Job".($staSummary !== '' ? " sesuai Plan STA: {$staSummary}." : '.'),
         ]);
     }
 
@@ -941,12 +961,14 @@ class Index extends Component
     private function sortirQuery()
     {
         $kind = in_array($this->sortirKind, ['wo', 'dmi'], true) ? $this->sortirKind : 'wo';
+        $date = trim((string) $this->dateFilter);
 
         return DjaSyncReview::query()
             ->where('kind', $kind)
             ->when($this->sortirStatus === 'pending', fn ($q) => $q->whereNull('decision'))
             ->when($this->sortirStatus === 'accepted', fn ($q) => $q->where('decision', 'accepted'))
             ->when($this->sortirStatus === 'rejected', fn ($q) => $q->where('decision', 'rejected'))
+            ->when($date !== '', fn ($q) => $this->applyReviewDateFilter($q, $date))
             ->when($this->search !== '', function ($q) {
                 $term = '%'.$this->search.'%';
                 $q->where(fn ($w) => $w->where('aircraft_registration', 'like', $term)
@@ -955,6 +977,56 @@ class Index extends Component
                     ->orWhere('ata', 'like', $term)
                     ->orWhere('payload', 'like', $term));
             });
+    }
+
+    /**
+     * Filter DjaSyncReview rows by operational plan/DJA date stored inside JSON payload.
+     */
+    private function applyReviewDateFilter(\Illuminate\Database\Eloquent\Builder $query, string $date): \Illuminate\Database\Eloquent\Builder
+    {
+        return $query->where(function (\Illuminate\Database\Eloquent\Builder $w) use ($date): void {
+            $w->where('payload', 'like', '%"date":"'.$date.'"%')
+                ->orWhere('payload', 'like', '%"plan_date":"'.$date.'"%')
+                ->orWhere('payload', 'like', '%"date": "'.$date.'"%')
+                ->orWhere('payload', 'like', '%"plan_date": "'.$date.'"%');
+        });
+    }
+
+    /**
+     * Extract canonical station tokens from a DjaSyncReview / DjaPersister payload.
+     *
+     * @param  array<string, mixed>|null  $payload
+     * @return array<int, string>
+     */
+    private function extractStationsFromPayload(?array $payload): array
+    {
+        if (! is_array($payload)) {
+            return [];
+        }
+
+        $raw = (string) ($payload['log']['plan_station'] ?? ($payload['station'] ?? ''));
+        $normalized = preg_replace('/\s*-\s*/', ' ', strtoupper(trim($raw))) ?? '';
+        $parts = preg_split('/[\s\/,;|&+]+/', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return array_values(array_unique(array_filter(array_map('trim', $parts))));
+    }
+
+    /**
+     * @param  array<string, int>  $stationCounts
+     */
+    private function formatStationSummary(array $stationCounts): string
+    {
+        if ($stationCounts === []) {
+            return '';
+        }
+
+        arsort($stationCounts);
+        $parts = [];
+        foreach ($stationCounts as $sta => $cnt) {
+            $parts[] = "{$sta} ({$cnt})";
+        }
+
+        return implode(', ', $parts);
     }
 
     /**
@@ -975,11 +1047,16 @@ class Index extends Component
 
         $allReviews = $this->expandSelectedSortReviews($selected);
         $count = 0;
+        $stationCounts = [];
+        $targetDate = $this->dateFilter !== '' ? trim((string) $this->dateFilter) : null;
 
-        DB::transaction(function () use ($allReviews, $persister, &$count) {
+        DB::transaction(function () use ($allReviews, $persister, $targetDate, &$count, &$stationCounts) {
             foreach ($allReviews as $review) {
                 if (! empty($review->payload) && is_array($review->payload)) {
-                    $persister->store($review->payload, $review->spreadsheet_id);
+                    $persister->store($review->payload, $review->spreadsheet_id, $targetDate);
+                    foreach ($this->extractStationsFromPayload($review->payload) as $sta) {
+                        $stationCounts[$sta] = ($stationCounts[$sta] ?? 0) + 1;
+                    }
                 }
                 $review->update([
                     'decision' => 'accepted',
@@ -1007,9 +1084,10 @@ class Index extends Component
 
         app(DashboardSummarySyncService::class)->invalidateAll();
         $this->resetSelection();
+        $staSummary = $this->formatStationSummary($stationCounts);
         $this->dispatch('notify', [
             'icon' => 'success',
-            'message' => "{$count} baris pekerjaan CBM berhasil disortir dan dimasukkan ke DJA ".strtoupper($this->sortirKind).'.',
+            'message' => "{$count} baris pekerjaan CBM berhasil disortir dan masuk ke DJA ".strtoupper($this->sortirKind).($staSummary !== '' ? " serta Modul Job (Plan STA: {$staSummary})." : '.'),
         ]);
     }
 
@@ -1086,7 +1164,10 @@ class Index extends Component
             }
 
             if ($taskCardKeys !== []) {
-                $candidates = DjaSyncReview::where('kind', $kind)->whereNull('decision')->get();
+                $candidates = DjaSyncReview::where('kind', $kind)
+                    ->whereNull('decision')
+                    ->when($this->dateFilter !== '', fn ($q) => $this->applyReviewDateFilter($q, trim((string) $this->dateFilter)))
+                    ->get();
                 foreach ($candidates as $cand) {
                     $candTc = trim((string) ($cand->payload['log']['task_card'] ?? ($cand->payload['task_card'] ?? '')));
                     $candKey = DjaDescriptionFilter::normalizeKey($candTc);
@@ -1098,7 +1179,11 @@ class Index extends Component
 
             $fallbackDescriptions = array_values(array_unique(array_filter($fallbackDescriptions)));
             if ($fallbackDescriptions !== []) {
-                $matching = DjaSyncReview::where('kind', $kind)->whereNull('decision')->whereIn('description', $fallbackDescriptions)->get();
+                $matching = DjaSyncReview::where('kind', $kind)
+                    ->whereNull('decision')
+                    ->when($this->dateFilter !== '', fn ($q) => $this->applyReviewDateFilter($q, trim((string) $this->dateFilter)))
+                    ->whereIn('description', $fallbackDescriptions)
+                    ->get();
                 $allReviews = $allReviews->merge($matching);
             }
         }
@@ -1298,9 +1383,12 @@ class Index extends Component
         ))));
         $checkedSet = array_flip($checkedKeys);
 
+        $targetDate = $this->dateFilter !== '' ? trim((string) $this->dateFilter) : null;
+
         $pendingRows = DjaSyncReview::query()
             ->where('kind', $kind)
             ->whereNull('decision')
+            ->when($targetDate !== null, fn ($q) => $this->applyReviewDateFilter($q, $targetDate))
             ->get();
 
         $importedDjas = $this->importedDjaQueryForKind($kind)
@@ -1339,6 +1427,7 @@ class Index extends Component
         $deletedCount = 0;
         $purgedDjaCount = 0;
         $protectedCount = 0;
+        $stationCounts = [];
 
         DB::transaction(function () use (
             $kind,
@@ -1349,10 +1438,12 @@ class Index extends Component
             $importedDjas,
             $displayByKey,
             $persister,
+            $targetDate,
             &$acceptedCount,
             &$deletedCount,
             &$purgedDjaCount,
-            &$protectedCount
+            &$protectedCount,
+            &$stationCounts
         ): void {
             // 1. Sync saved active filters: deactivate/remove unchecked saved filters, register checked ones
             $existingFilters = DjaDescriptionFilter::where('kind', $kind)->get();
@@ -1421,7 +1512,10 @@ class Index extends Component
 
                 if ($isMatched) {
                     if (! empty($review->payload) && is_array($review->payload)) {
-                        $persister->store($review->payload, $review->spreadsheet_id);
+                        $persister->store($review->payload, $review->spreadsheet_id, $targetDate);
+                        foreach ($this->extractStationsFromPayload($review->payload) as $sta) {
+                            $stationCounts[$sta] = ($stationCounts[$sta] ?? 0) + 1;
+                        }
                     }
                     $canonicalRowKey = DjaSyncReview::keyFor($canonicalTab, $review->task_id, $review->aircraft_registration, $review->description);
                     DjaFilterIgnore::whereIn('row_key', array_values(array_unique([$review->row_key, $canonicalRowKey])))->delete();
@@ -1561,7 +1655,8 @@ class Index extends Component
         $this->resetSelection();
         $this->resetPage();
 
-        $msg = 'Filter '.strtoupper($kind)." diterapkan: {$acceptedCount} antrian masuk DJA CBM, {$deletedCount} antrian non-CBM terhapus, {$purgedDjaCount} data ".strtoupper($kind).' terimport yang tidak dipilih otomatis terbuang.';
+        $staSummary = $this->formatStationSummary($stationCounts);
+        $msg = 'Filter '.strtoupper($kind)." diterapkan: {$acceptedCount} antrian masuk DJA CBM".($staSummary !== '' ? " (Modul Job Plan STA: {$staSummary})" : '').", {$deletedCount} antrian non-CBM terhapus, {$purgedDjaCount} data ".strtoupper($kind).' terimport yang tidak dipilih otomatis terbuang.';
         if ($protectedCount > 0) {
             $msg .= " ({$protectedCount} data sudah disubmit ke Daily Report tetap dilindungi).";
         }
@@ -1921,6 +2016,8 @@ class Index extends Component
                 'dmi' => $this->importedDjaQueryForKind('dmi')->count(),
             ],
             'canReview' => $this->canReview(),
+            'canManage' => ModulePermissionService::canManage(auth()->user(), 'dja'),
+            'canViewJobs' => ModulePermissionService::canView(auth()->user(), 'jobs'),
         ])->layout('components.layouts.app', ['title' => 'Daily Job Assignment']);
     }
 }

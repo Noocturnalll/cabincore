@@ -1,164 +1,132 @@
     @php
         $u = auth()->user();
-        $RH = \App\Helpers\RoleHelper::class;
+        $MPS = \App\Services\Auth\ModulePermissionService::class;
 
         // 1. Main
-        $canOverview = (bool) $u?->can('kpi.view');
-        $canAircraftHistory = Route::has('aircraft.history') && $u && (
-            $u->hasAnyRole(array_unique($RH::AIRCRAFT_HISTORY_ROLES))
-            || $u->can('menu.aircraft_history')
-        );
+        $canOverview = $MPS::canView($u, 'overview');
+        $canAircraftHistory = Route::has('aircraft.history') && $MPS::canView($u, 'aircraft_history');
 
         // 2. Production
-        $canJobDesk = (bool) $u?->canAny(['menu.production', 'menu.painting', 'menu.cleaning', 'lgt.view', 'menu.ict', 'kpi.view']);
-        $canDja = (bool) $u?->can('menu.production');
-        $canDjaNsrdiR00 = (bool) $u?->can('menu.production');
-        $canCml = (bool) $u?->can('menu.production');
-        $canNsrdi = (bool) $u?->canAny(['menu.production', 'menu.painting']);
-        $canWo = (bool) $u?->can('menu.production');
-        $canPpo = (bool) $u?->canAny(['menu.production', 'menu.painting']);
-        $canFumigation = (bool) $u?->canAny(['menu.production', 'menu.cleaning']);
-        $canDmi = (bool) $u?->can('menu.production');
-        $canStretcher = (bool) $u?->can('menu.production');
-        $canDbi = (bool) $u?->can('menu.production');
-        $canLgt = (bool) $u?->can('lgt.view');
-        $canCleaning = (bool) $u?->can('menu.cleaning');
-        $canAcHealthy = (bool) $u?->canAny(['menu.production', 'menu.cleaning']);
-        $canTransitCheck = (bool) $u?->canAny(['menu.production', 'menu.cleaning']);
-        $canSpecialist = (bool) $u?->can('menu.production');
-        $canAcMovement = (bool) $u?->canAny(['menu.capacity', 'menu.capacity.movement', 'menu.production']);
-        $canAircraftRotation = (bool) $u?->canAny(['menu.capacity', 'menu.capacity.rotation', 'menu.production']);
-        $canReporting = (bool) $u?->canAny(['menu.production', 'menu.painting', 'menu.cleaning']);
-        $canDailyReportCbm = (bool) $u?->canAny(['menu.production', 'menu.painting']);
-        $canDailyReportAiec = (bool) $u?->can('menu.cleaning');
-        $canDailyReportPainting = (bool) $u?->canAny(['menu.painting', 'menu.production']);
+        $canJobDesk = $MPS::canView($u, 'jobs');
+        $canDja = $MPS::canView($u, 'dja');
+        $canDjaNsrdiR00 = $MPS::canView($u, 'dja_r00');
+        $canCml = $MPS::canView($u, 'cml');
+        $canNsrdi = $MPS::canView($u, 'nsrdi');
+        $canWo = $MPS::canView($u, 'wo');
+        $canPpo = $MPS::canView($u, 'ppo');
+        $canFumigation = $MPS::canView($u, 'fumigation');
+        $canDmi = $MPS::canView($u, 'dmi');
+        $canStretcher = $MPS::canView($u, 'stretcher');
+        $canDbi = $MPS::canView($u, 'dbi');
+        $canLgt = $MPS::canView($u, 'lgt');
+        $canCleaning = $MPS::canView($u, 'cleaning');
+        $canCleaningMaterials = $MPS::canView($u, 'cleaning_materials');
+        $canAcHealthy = $MPS::canView($u, 'ac_healthy');
+        $canTransitCheck = $MPS::canView($u, 'transit_check');
+        $canSpecialist = $MPS::canView($u, 'specialist');
+        $canAcMovement = $MPS::canView($u, 'ac_movement');
+        $canAircraftRotation = $MPS::canView($u, 'aircraft_rotation');
+        $canReporting = $MPS::canView($u, 'reporting');
+        $canDailyReportCbm = $MPS::canView($u, 'daily_report_cbm');
+        $canDailyReportAiec = $MPS::canView($u, 'daily_report_aiec');
+        $canDailyReportPainting = $MPS::canView($u, 'daily_report_painting');
         $canDailyReportGroup = $canDailyReportCbm || $canDailyReportAiec || $canDailyReportPainting;
-        $canLeaderReport = (bool) $u?->can('leader.import');
-        $canNsrdiOverdue = (bool) $u?->canAny(['menu.nsrdi.overdue', 'menu.nsrdi', 'menu.production']);
-        $canNsrdiNoSpare = (bool) $u?->can('menu.nsrdi');
-        $canNsrdiPivot = (bool) $u?->can('kpi.view');
+        $canLeaderReport = $MPS::canView($u, 'leader_report');
+        $canNsrdiOverdue = $MPS::canView($u, 'nsrdi_overdue');
+        $canNsrdiNoSpare = $MPS::canView($u, 'nsrdi_no_spare');
+        $canNsrdiPivot = $MPS::canView($u, 'nsrdi_pivot');
         $canProductionGroup = $canJobDesk || $canDja || $canDjaNsrdiR00 || $canCml || $canNsrdi || $canWo
             || $canPpo || $canFumigation || $canDmi || $canStretcher || $canDbi
-            || $canLgt || $canCleaning || $canAcHealthy || $canTransitCheck || $canSpecialist
+            || $canLgt || $canCleaning || $canCleaningMaterials || $canAcHealthy || $canTransitCheck || $canSpecialist
             || $canAcMovement || $canAircraftRotation || $canReporting || $canDailyReportGroup
             || $canLeaderReport || $canNsrdiOverdue || $canNsrdiNoSpare || $canNsrdiPivot;
 
         // 3. Inspection
-        $canInspAcSurveillance = (bool) $u?->canAny(['menu.production', 'menu.ict', 'kpi.view']);
-        $canInspAircraftCondition = (bool) $u?->canAny(['menu.production', 'menu.ict', 'kpi.view']);
-        $canInspSelfAudit = (bool) $u?->canAny(['menu.production', 'menu.cleaning', 'menu.painting', 'kpi.view']);
-        $canInspIctFindings = (bool) $u?->canAny(['menu.ict', 'menu.production', 'kpi.view']);
-        $canInspProdSurveillance = (bool) $u?->canAny(['menu.production', 'menu.cleaning', 'menu.painting', 'kpi.view']);
-        $canInspPnMaster = (bool) $u?->canAny(['menu.production', 'kpi.view']);
-        $canInspPnInvestigate = (bool) $u?->canAny(['menu.production', 'kpi.view']);
+        $canInspAcSurveillance = $MPS::canView($u, 'ac_surveillance');
+        $canInspAircraftCondition = $MPS::canView($u, 'aircraft_condition');
+        $canInspSelfAudit = $MPS::canView($u, 'self_audit');
+        $canInspIctFindings = $MPS::canView($u, 'ict_findings');
+        $canInspProdSurveillance = $MPS::canView($u, 'production_surveillance');
+        $canInspPnMaster = $MPS::canView($u, 'pn_master');
+        $canInspPnInvestigate = $MPS::canView($u, 'pn_investigate');
         $canInspectionGroup = $canInspAcSurveillance || $canInspAircraftCondition || $canInspSelfAudit || $canInspIctFindings
             || $canInspProdSurveillance || $canInspPnMaster || $canInspPnInvestigate;
 
         // 4. Development
-        $canWorkforceDashboard = (bool) $u?->canAny(['kpi.view', 'hr.view', 'attendance.view', 'workforce.request', 'workforce.approve', 'menu.production', 'menu.painting', 'menu.cleaning', 'registry.assess_internal.view', 'registry.assess_hc.view']);
-        $canEmployees = (bool) $u?->can('hr.view');
-        $canAttendance = (bool) $u?->can('attendance.view');
-        $canTraining = (bool) $u?->canAny(['registry.training.view', 'hr.view', 'workforce.request', 'workforce.approve']);
-        $canSpd = (bool) $u?->canAny(['workforce.request', 'workforce.approve', 'hr.view', 'attendance.view', 'kpi.view', 'menu.production', 'menu.painting', 'menu.cleaning']);
-        $canHrDocuments = (bool) $u?->canAny(['registry.pas.view', 'hr.view', 'hr.view_all', 'hr.manage']);
+        $canWorkforceDashboard = $MPS::canView($u, 'workforce_dashboard');
+        $canEmployees = $MPS::canView($u, 'hr_employees');
+        $canAttendance = $MPS::canView($u, 'attendance');
+        $canTraining = $MPS::canView($u, 'hr_training');
+        $canSpd = $MPS::canView($u, 'spd');
+        $canHrDocuments = $MPS::canView($u, 'hr_documents');
         $canDevGaSub = $canWorkforceDashboard || $canEmployees || $canAttendance || $canTraining || $canSpd || $canHrDocuments;
 
-        $canAssessment = (bool) $u?->canAny(['workforce.request', 'workforce.approve', 'hr.view', 'attendance.view', 'kpi.view', 'registry.assess_internal.view', 'registry.assess_hc.view', 'menu.production', 'menu.painting', 'menu.cleaning']);
-        $canEmployeeForms = (bool) $u?->can('registry.form.view');
+        $canAssessment = $MPS::canView($u, 'assessment');
+        $canEmployeeForms = $MPS::canView($u, 'employee_forms');
         $canOrgAssessSub = $canAssessment || $canEmployeeForms;
 
-        $canRoster = (bool) $u?->canAny(['kpi.view', 'hr.view', 'attendance.view', 'workforce.request', 'workforce.approve', 'menu.production', 'menu.painting', 'menu.cleaning']);
-        $canCapacity = (bool) $u?->can('menu.capacity');
+        $canRoster = $MPS::canView($u, 'roster');
+        $canCapacity = $MPS::canView($u, 'capacity');
         $canCapPlanSub = $canRoster || $canCapacity;
         $canDevelopmentGroup = $canDevGaSub || $canOrgAssessSub || $canCapPlanSub;
 
         // 5. Supporting
-        $canIms = (bool) ($u && $u->can('menu.inventory') && $u->can('ims.catalog.view'));
-        $canAssets = (bool) $u?->can('asset.view');
-        $canToolsEquipment = (bool) $u?->hasAnyRole(array_merge([
-            $RH::SUPER_ADMIN, $RH::MANAGER, $RH::DEPUTY, $RH::ADMIN_CGK,
-            $RH::PIC_CBM, $RH::PIC_PAINTING, $RH::PIC_AIEC, $RH::PIC_SUPPORTING, $RH::PIC_FINISHING,
-            $RH::PEMBINA, $RH::PIC_CBM_PRODUCTION, $RH::PIC_CBM_DEVELOPMENT,
-        ], $RH::KORHUB_ROLES));
-        $canCompliance = (bool) $u?->can('compliance.view');
-        $canSupportingGroup = $canIms || $canAssets || $canToolsEquipment || $canCompliance;
+        $canIms = $MPS::canView($u, 'ims');
+        $canAssets = $MPS::canView($u, 'assets');
+        $canToolsEquipment = $MPS::canView($u, 'tools_equipment');
+        $canManual = $MPS::canView($u, 'manual');
+        $canCompliance = $MPS::canView($u, 'compliance');
+        $canSupportingGroup = $canIms || $canAssets || $canToolsEquipment || $canManual || $canCompliance;
 
         // 6. Analytics & Reporting
-        $canWeeklyProduction = (bool) $u?->canAny(['kpi.view', 'menu.production']);
-        $canExecutiveReport = (bool) $u?->hasAnyRole(array_merge([
-            $RH::SUPER_ADMIN, $RH::MANAGER, $RH::PIC_CBM, $RH::PIC_PAINTING,
-            $RH::PIC_AIEC, $RH::PIC_SUPPORTING, $RH::PIC_FINISHING, $RH::ADMIN_CGK, $RH::COD,
-            $RH::PEMBINA, $RH::PIC_CBM_PRODUCTION, $RH::PIC_CBM_DEVELOPMENT,
-        ], $RH::KORHUB_ROLES));
-        $canReportKpi = (bool) $u?->can('menu.analytics');
-        $canReportSummary = (bool) $u?->can('menu.analytics');
-        $canReportDocAccuracy = (bool) $u?->can('kpi.view');
-        $canReportLgt = (bool) $u?->can('kpi.view');
-        $canReportManpower = (bool) $u?->can('kpi.view');
-        $canReportInsights = (bool) $u?->can('kpi.view');
-        $canSyncLog = (bool) $u?->hasAnyRole([$RH::SUPER_ADMIN, ...$RH::COD_DESK]);
+        $canWeeklyProduction = $MPS::canView($u, 'weekly_production');
+        $canExecutiveReport = $MPS::canView($u, 'executive_report');
+        $canReportKpi = $MPS::canView($u, 'report_kpi');
+        $canReportSummary = $MPS::canView($u, 'report_summary');
+        $canReportDocAccuracy = $MPS::canView($u, 'report_doc_accuracy');
+        $canReportLgt = $MPS::canView($u, 'report_lgt');
+        $canReportManpower = $MPS::canView($u, 'report_manpower');
+        $canReportInsights = $MPS::canView($u, 'report_insights');
+        $canSyncLog = $MPS::canView($u, 'sync_log');
         $canAnalyticsGroup = $canWeeklyProduction || $canExecutiveReport || $canReportKpi
             || $canReportSummary || $canReportDocAccuracy || $canReportLgt
             || $canReportManpower || $canReportInsights || $canSyncLog;
 
         // 7. Master Data
-        $canMasterHub = (bool) ($u && (
-            $u->hasAnyRole([$RH::SUPER_ADMIN, $RH::MANAGER, $RH::DEPUTY, $RH::PEMBINA])
-            || $u->canAny(['master.system.view', 'master.airports.view', 'master.aircraft.view', 'master.capacity.view', 'master.divisions.view', 'master.positions.view', 'master.categories.view'])
-        ));
-        $canMasterApprovals = (bool) ($u && (
-            $u->hasAnyRole([$RH::SUPER_ADMIN, $RH::MANAGER, $RH::DEPUTY, $RH::PEMBINA])
-            || $u->canAny(['security.roles.view', 'master.system.view'])
-        ));
-        $canMasterAocs = (bool) ($u && (
-            $u->hasAnyRole([$RH::SUPER_ADMIN, $RH::MANAGER, $RH::DEPUTY])
-            || $u->canAny(['master.aircraft.view', 'master.system.view'])
-        ));
-        $canMasterAirports = (bool) $u?->hasAnyRole([$RH::SUPER_ADMIN, $RH::DEPUTY]);
-        $canMasterCbmStations = (bool) $u?->hasAnyRole([$RH::SUPER_ADMIN, $RH::MANAGER, $RH::DEPUTY, $RH::PEMBINA, $RH::PIC_CBM_PRODUCTION, $RH::PIC_CBM_DEVELOPMENT]);
-        $canMasterAircraft = (bool) $u?->hasAnyRole([$RH::SUPER_ADMIN, $RH::DEPUTY]);
-        $canMasterChecklists = (bool) ($u && (
-            $u->hasAnyRole([$RH::SUPER_ADMIN, $RH::MANAGER, $RH::DEPUTY, $RH::PEMBINA, $RH::PIC_CBM_PRODUCTION])
-            || $u->can('master.system.view')
-        ));
-        $canMasterComplianceCodes = (bool) ($u && (
-            $u->hasAnyRole([$RH::SUPER_ADMIN, $RH::MANAGER, $RH::DEPUTY, $RH::PEMBINA])
-            || $u->can('master.system.view')
-        ));
-        $canMasterWorkshop = (bool) ($u && (
-            $u->hasAnyRole([$RH::SUPER_ADMIN, $RH::MANAGER, $RH::DEPUTY, $RH::PEMBINA, $RH::PIC_CBM_PRODUCTION])
-            || $u->can('master.system.view')
-            || app(\App\Services\ApprovalMatrixService::class)->can($u, \App\Models\ApprovalAssignment::CAP_IMS_STOCK_SPECIALIST)
-        ));
-        $canMasterCategories = (bool) $u?->hasRole($RH::SUPER_ADMIN);
-        $canMasterDivisions = (bool) $u?->hasRole($RH::SUPER_ADMIN);
-        $canMasterPositions = (bool) $u?->hasRole($RH::SUPER_ADMIN);
-        $canMasterCapacityConfig = (bool) $u?->hasAnyRole([$RH::SUPER_ADMIN, $RH::MANAGER, $RH::DEPUTY, $RH::PEMBINA, $RH::PIC_PAINTING, $RH::PIC_AIEC]);
-        $canMasterRonConfig = (bool) $u?->hasAnyRole([$RH::SUPER_ADMIN, $RH::COD]);
-        $canSources = (bool) $u?->can('sources.view');
-        $canMasterDropdowns = (bool) ($u && (
-            $u->can('master.hold_reason.view')
-            || $u->can('master.system.view')
-            || $u->hasAnyRole([$RH::SUPER_ADMIN, $RH::MANAGER, $RH::DEPUTY])
-        ));
+        $canMasterHub = $MPS::canView($u, 'master_hub');
+        $canMasterApprovals = $MPS::canView($u, 'master_approvals');
+        $canMasterAocs = $MPS::canView($u, 'master_aocs');
+        $canMasterAirports = $MPS::canView($u, 'master_airports');
+        $canMasterCbmStations = $MPS::canView($u, 'master_cbm_stations');
+        $canMasterAircraft = $MPS::canView($u, 'master_aircraft');
+        $canMasterChecklists = $MPS::canView($u, 'master_checklists');
+        $canMasterComplianceCodes = $MPS::canView($u, 'master_compliance_kpi');
+        $canMasterWorkshop = $MPS::canView($u, 'master_workshop');
+        $canMasterCategories = $MPS::canView($u, 'master_categories');
+        $canMasterDivisions = $MPS::canView($u, 'master_divisions');
+        $canMasterPositions = $MPS::canView($u, 'master_positions');
+        $canMasterCapacityConfig = $MPS::canView($u, 'master_capacity');
+        $canMasterRonConfig = $MPS::canView($u, 'master_ron');
+        $canSources = $MPS::canView($u, 'sources');
+        $canMasterDropdowns = $MPS::canView($u, 'master_dropdowns');
         $canMasterGroup = $canMasterHub || $canMasterApprovals || $canMasterAocs || $canMasterAirports
             || $canMasterCbmStations || $canMasterAircraft || $canMasterChecklists || $canMasterComplianceCodes
             || $canMasterWorkshop || $canMasterCategories || $canMasterDivisions || $canMasterPositions
             || $canMasterCapacityConfig || $canMasterRonConfig || $canSources || $canMasterDropdowns;
 
         // 8. System & Security
-        $canUsers = (bool) $u?->hasRole($RH::SUPER_ADMIN);
-        $canRoles = (bool) $u?->hasRole($RH::SUPER_ADMIN);
-        $canRbacTiers = Route::has('master.rbac-tiers') && (bool) $u?->hasRole($RH::SUPER_ADMIN);
-        $canPptThemes = Route::has('master.ppt-themes') && (bool) $u?->hasAnyRole([$RH::SUPER_ADMIN, $RH::MANAGER, $RH::DEPUTY]);
-        $canAudit = (bool) $u?->hasAnyRole([$RH::SUPER_ADMIN, $RH::MANAGER, $RH::PEMBINA]);
+        $canUsers = $MPS::canView($u, 'users');
+        $canRoles = $MPS::canView($u, 'roles');
+        $canRbacTiers = Route::has('master.rbac-tiers') && $MPS::canView($u, 'roles');
+        $canPptThemes = Route::has('master.ppt-themes') && $MPS::canView($u, 'ppt_themes');
+        $canAudit = $MPS::canView($u, 'audit');
         $canSecurityGroup = $canUsers || $canRoles || $canRbacTiers || $canPptThemes || $canAudit;
 
         // 9. Documents & Profile
-        $canDocumentsCenter = (bool) $u?->can('documents.view');
-        $canTaskCards = (bool) ($u && ($u->can('documents.view') || $u->can('menu.production')));
-        $canDocumentsMaster = (bool) $u?->hasRole($RH::SUPER_ADMIN);
-        $canProfile = (bool) $u?->can('profile.view');
+        $canDocumentsCenter = $MPS::canView($u, 'documents');
+        $canTaskCards = $MPS::canView($u, 'task_cards');
+        $canDocumentsMaster = $MPS::canView($u, 'documents_master');
+        $canProfile = $MPS::canView($u, 'profile');
         $canDocsProfileGroup = $canDocumentsCenter || $canTaskCards || $canDocumentsMaster || $canProfile;
 
         $canOpsSection = $canProductionGroup || $canInspectionGroup || $canDevelopmentGroup || $canSupportingGroup || $canAnalyticsGroup;
@@ -316,7 +284,7 @@
                         Aircraft Cleaning
                     </a>
                     @endif
-                    @if($canCleaning || $canIms)
+                    @if($canCleaningMaterials)
                     <a href="{{ route('modules.cleaning.materials') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.cleaning.materials') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M3.375 3C2.339 3 1.5 3.84 1.5 4.875v.75c0 1.036.84 1.875 1.875 1.875h17.25c1.035 0 1.875-.84 1.875-1.875v-.75C22.5 3.839 21.66 3 20.625 3H3.375z" /><path fill-rule="evenodd" d="M3.087 9l.54 9.176A3 3 0 006.62 21h10.757a3 3 0 002.995-2.824L20.913 9H3.087zm6.163 3.75A.75.75 0 0110 12h4a.75.75 0 010 1.5h-4a.75.75 0 01-.75-.75z" clip-rule="evenodd" /></svg>
                         AIEC Stock Material
@@ -600,10 +568,12 @@
                         Tools &amp; Equipment
                     </a>
                     @endif
+                    @if($canManual)
                     <a href="{{ route('manual.index') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('manual.index') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M11.25 4.533A9.707 9.707 0 006 3a9.735 9.735 0 00-3.25.555.75.75 0 00-.5.707v14.25a.75.75 0 001 .707A8.237 8.237 0 016 18.75c1.995 0 3.823.707 5.25 1.886V4.533zM12.75 20.636A8.214 8.214 0 0118 18.75c.966 0 1.89.166 2.75.47a.75.75 0 001-.708V4.262a.75.75 0 00-.5-.707A9.735 9.735 0 0018 3a9.707 9.707 0 00-5.25 1.533v16.103z"/></svg>
                         Manual Reference
                     </a>
+                    @endif
                     @if($canCompliance)
                     <a href="{{ route('compliance.daily') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('compliance.daily') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg>

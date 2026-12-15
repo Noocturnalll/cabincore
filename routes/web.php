@@ -92,126 +92,124 @@ Route::redirect('/', '/login');
 
 Route::get('/assets/track/{code}', Track::class)->middleware('throttle:60,1')->name('assets.track');
 
-Route::get('/overview', Overview::class)->middleware(['auth', 'force.password.reset', 'permission:kpi.view'])->name('overview.index');
+Route::get('/overview', Overview::class)->middleware(['auth', 'force.password.reset', 'module.access:overview'])->name('overview.index');
 Route::get('/dashboard', DashboardHub::class)->middleware(['auth', 'force.password.reset'])->name('dashboard');
 
 Route::middleware(['auth', 'force.password.reset'])->group(function () {
-    Route::get('/dashboard/export/pdf', [DashboardExportController::class, 'pdf'])->middleware(['permission:kpi.view|menu.analytics', 'throttle:exports'])->name('dashboard.export.pdf');
-    Route::get('/dashboard/export/pptx', [DashboardExportController::class, 'pptx'])->middleware(['permission:kpi.view|menu.analytics', 'throttle:imports'])->name('dashboard.export.pptx');
-    Route::get('/reports/templates/{type}', [ReportTemplateController::class, 'download'])->middleware(['permission:menu.production|menu.painting|menu.cleaning|kpi.view', 'throttle:exports'])->name('reports.template.download');
-    Route::get('/master/ppt-themes', PptThemes::class)->middleware('role:'.RoleHelper::SUPER_ADMIN.'|'.RoleHelper::MANAGER.'|'.RoleHelper::DEPUTY)->name('master.ppt-themes');
-    Route::get('/master/rbac-tiers', RoleTiers::class)->middleware('role:'.RoleHelper::SUPER_ADMIN)->name('master.rbac-tiers');
-    Route::get('/profile', Index::class)->name('profile.index');
+    Route::get('/dashboard/export/pdf', [DashboardExportController::class, 'pdf'])->middleware(['permission:kpi.view|menu.analytics|reports.kpi.view|reports.summary.view|reports.executive.view|module.overview.view|module.weekly_production.view', 'throttle:exports'])->name('dashboard.export.pdf');
+    Route::get('/dashboard/export/pptx', [DashboardExportController::class, 'pptx'])->middleware(['permission:kpi.view|menu.analytics|reports.kpi.view|reports.summary.view|reports.executive.view|module.overview.view|module.weekly_production.view', 'throttle:imports'])->name('dashboard.export.pptx');
+    Route::get('/reports/templates/{type}', [ReportTemplateController::class, 'download'])->middleware(['permission:menu.production|menu.painting|menu.cleaning|kpi.view|module.reporting.view|module.reporting.manage', 'throttle:exports'])->name('reports.template.download');
+    Route::get('/master/ppt-themes', PptThemes::class)->middleware('module.access:ppt_themes')->name('master.ppt-themes');
+    Route::get('/master/rbac-tiers', RoleTiers::class)->middleware('module.access:roles')->name('master.rbac-tiers');
+    Route::get('/profile', Index::class)->middleware('module.access:profile')->name('profile.index');
 
     // Master Data
-    Route::get('/master/center', MasterHub::class)->name('master.hub');
-    Route::get('/master/approvals', Approvals::class)->name('master.approvals');
-    Route::get('/master/ims-stock', ImsStock::class)->name('master.ims-stock');
-    Route::get('/master/aocs', Aocs::class)->name('master.aocs');
-    Route::get('/master/checklists', Checklists::class)->name('master.checklists');
-    Route::get('/master/compliance-kpi', ComplianceKpi::class)->name('master.compliance-kpi');
-    Route::get('/master/codes', Codes::class)->name('master.codes');
-    Route::get('/master/workshop', Workshop::class)->name('master.workshop');
-    Route::get('/master/painting-aiec-capacity', PaintingAiecCapacity::class)->name('master.painting-aiec-capacity');
-    Route::get('/master/airports', Airports::class)->middleware('role:'.RoleHelper::SUPER_ADMIN.'|'.RoleHelper::DEPUTY)->name('master.airports');
-    Route::get('/master/aircraft', Aircraft::class)->middleware('role:'.RoleHelper::SUPER_ADMIN.'|'.RoleHelper::DEPUTY)->name('master.aircraft');
-    Route::get('/master/categories', Categories::class)->middleware('role:'.RoleHelper::SUPER_ADMIN)->name('master.categories');
+    Route::get('/master/center', MasterHub::class)->middleware('module.access:master_hub')->name('master.hub');
+    Route::get('/master/approvals', Approvals::class)->middleware('module.access:master_approvals')->name('master.approvals');
+    Route::get('/master/ims-stock', ImsStock::class)->middleware('module.access:master_approvals')->name('master.ims-stock');
+    Route::get('/master/aocs', Aocs::class)->middleware('module.access:master_aocs')->name('master.aocs');
+    Route::get('/master/checklists', Checklists::class)->middleware('module.access:master_checklists')->name('master.checklists');
+    Route::get('/master/compliance-kpi', ComplianceKpi::class)->middleware('module.access:master_compliance_kpi')->name('master.compliance-kpi');
+    Route::get('/master/codes', Codes::class)->middleware('module.access:master_compliance_kpi')->name('master.codes');
+    Route::get('/master/workshop', Workshop::class)->middleware('module.access:master_workshop')->name('master.workshop');
+    Route::get('/master/painting-aiec-capacity', PaintingAiecCapacity::class)->middleware('module.access:master_capacity')->name('master.painting-aiec-capacity');
+    Route::get('/master/airports', Airports::class)->middleware('module.access:master_airports')->name('master.airports');
+    Route::get('/master/aircraft', Aircraft::class)->middleware('module.access:master_aircraft')->name('master.aircraft');
+    Route::get('/master/categories', Categories::class)->middleware('module.access:master_categories')->name('master.categories');
 
-    Route::middleware(['role:'.RoleHelper::SUPER_ADMIN])->group(function () {
-        Route::get('/master/divisions', Divisions::class)->name('master.divisions');
-        Route::get('/master/positions', Positions::class)->name('master.positions');
-    });
+    Route::get('/master/divisions', Divisions::class)->middleware('module.access:master_divisions')->name('master.divisions');
+    Route::get('/master/positions', Positions::class)->middleware('module.access:master_positions')->name('master.positions');
 
-    Route::get('/master/capacity', CapacityConfig::class)->middleware('role:'.implode('|', [RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA, RoleHelper::PIC_PAINTING, RoleHelper::PIC_AIEC]))->name('master.capacity-config');
-    Route::get('/master/ron', RonConfig::class)->middleware('role:'.RoleHelper::SUPER_ADMIN.'|'.RoleHelper::COD)->name('master.ron-config');
-    Route::get('/master/cbm-stations', CbmStations::class)->middleware('role:'.implode('|', [RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT]))->name('master.cbm-stations');
+    Route::get('/master/capacity', CapacityConfig::class)->middleware('module.access:master_capacity')->name('master.capacity-config');
+    Route::get('/master/ron', RonConfig::class)->middleware('module.access:master_ron')->name('master.ron-config');
+    Route::get('/master/cbm-stations', CbmStations::class)->middleware('module.access:master_cbm_stations')->name('master.cbm-stations');
 
     // Operational
-    Route::get('/tools/equipment', Equipment::class)->middleware('role:'.implode('|', array_merge(['Super Admin', 'Manager', 'Deputy', 'Admin CGK', 'PIC CBM', 'PIC Painting', 'PIC AIEC', 'PIC Supporting', 'PIC Finishing', RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT], RoleHelper::KORHUB_ROLES)))->name('tools.equipment');
-    Route::get('/hr/employees', Employees::class)->middleware('permission:hr.view')->name('hr.employees');
-    Route::get('/hr/dokumen-pas', DocumentsIndex::class)->middleware('permission:registry.pas.view|hr.view|hr.view_all|hr.manage')->name('hr.documents');
-    Route::get('/hr/training', Training::class)->middleware('permission:hr.view|workforce.request|workforce.approve|registry.training.view')->name('hr.training');
+    Route::get('/tools/equipment', Equipment::class)->middleware('module.access:tools_equipment')->name('tools.equipment');
+    Route::get('/hr/employees', Employees::class)->middleware('module.access:hr_employees')->name('hr.employees');
+    Route::get('/hr/dokumen-pas', DocumentsIndex::class)->middleware('module.access:hr_documents')->name('hr.documents');
+    Route::get('/hr/training', Training::class)->middleware('module.access:hr_training')->name('hr.training');
     Route::redirect('/registry/training', '/hr/training');
-    Route::get('/modules/workforce', Dashboard::class)->middleware('permission:kpi.view|hr.view|attendance.view|workforce.request|workforce.approve|menu.production|menu.painting|menu.cleaning|registry.assess_internal.view|registry.assess_hc.view')->name('modules.workforce-dashboard');
-    Route::get('/modules/spd', App\Livewire\Modules\Spd\Index::class)->middleware('permission:workforce.request|workforce.approve|hr.view|attendance.view|kpi.view|menu.production|menu.painting|menu.cleaning')->name('modules.spd');
-    Route::get('/modules/spd/{scheduleRequest}/slip', SpdSlipController::class)->middleware(['permission:workforce.request|workforce.approve|hr.view|attendance.view|kpi.view|menu.production|menu.painting|menu.cleaning', 'throttle:downloads'])->name('modules.spd.slip');
-    Route::get('/modules/assessment', App\Livewire\Modules\Assessment\Index::class)->middleware('permission:workforce.request|workforce.approve|hr.view|attendance.view|kpi.view|registry.assess_internal.view|registry.assess_hc.view|menu.production|menu.painting|menu.cleaning')->name('modules.assessment');
+    Route::get('/modules/workforce', Dashboard::class)->middleware('module.access:workforce_dashboard')->name('modules.workforce-dashboard');
+    Route::get('/modules/spd', App\Livewire\Modules\Spd\Index::class)->middleware('module.access:spd')->name('modules.spd');
+    Route::get('/modules/spd/{scheduleRequest}/slip', SpdSlipController::class)->middleware(['module.access:spd', 'throttle:downloads'])->name('modules.spd.slip');
+    Route::get('/modules/assessment', App\Livewire\Modules\Assessment\Index::class)->middleware('module.access:assessment')->name('modules.assessment');
     Route::get('/registry/{module}', App\Livewire\Modules\Registry\Index::class)->name('registry.index');
     Route::redirect('/modules/aircraft-cleaning/dbi', '/modules/dbi');
-    Route::get('/modules/aircraft-cleaning/gci', GeneralInterior::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.gci');
-    Route::get('/modules/aircraft-cleaning/gce', GeneralExterior::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.gce');
-    Route::get('/modules/aircraft-cleaning/lgt', LongGroundTime::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.lgt');
+    Route::get('/modules/aircraft-cleaning/gci', GeneralInterior::class)->middleware('module.access:cleaning')->name('modules.cleaning.gci');
+    Route::get('/modules/aircraft-cleaning/gce', GeneralExterior::class)->middleware('module.access:cleaning')->name('modules.cleaning.gce');
+    Route::get('/modules/aircraft-cleaning/lgt', LongGroundTime::class)->middleware('module.access:cleaning')->name('modules.cleaning.lgt');
 
     // Modules
-    Route::get('/modules/jobs', App\Livewire\Modules\JobDesk\Index::class)->middleware('permission:menu.production|menu.painting|menu.cleaning|lgt.view|menu.ict|kpi.view')->name('modules.jobs');
-    Route::get('/modules/dja', App\Livewire\Modules\DailyJobAssigment\Index::class)->middleware('permission:menu.production')->name('modules.dja');
-    Route::get('/modules/dja-nsrdi-r00', App\Livewire\Modules\DjaNsrdiR00\Index::class)->middleware('permission:menu.production')->name('modules.dja-nsrdi-r00');
-    Route::get('/modules/reporting', App\Livewire\Modules\Reporting\Index::class)->middleware('permission:menu.production|menu.painting|menu.cleaning')->name('modules.reporting');
-    Route::get('/modules/daily-report', App\Livewire\Modules\DailyReport\Index::class)->middleware('permission:menu.production|menu.painting')->name('modules.daily-report');
-    Route::get('/reports/document-accuracy', DocumentAccuracy::class)->middleware('permission:kpi.view')->name('reports.document-accuracy');
-    Route::get('/reports/lgt', Lgt::class)->middleware('permission:kpi.view')->name('reports.lgt');
-    Route::get('/reports/manpower', Manpower::class)->middleware('permission:kpi.view')->name('reports.manpower');
-    Route::get('/modules/roster', App\Livewire\Modules\Roster\Index::class)->middleware('permission:kpi.view|hr.view|attendance.view|workforce.request|workforce.approve|menu.production|menu.painting|menu.cleaning')->name('modules.roster');
-    Route::get('/manual', App\Livewire\Modules\Manual\Index::class)->name('manual.index');
-    Route::get('/manual/pdfs/{manualDocument}/view', [ManualPdfController::class, 'view'])->middleware('throttle:60,1')->name('manual.pdfs.view');
-    Route::get('/manual/pdfs/{manualDocument}/download', [ManualPdfController::class, 'download'])->middleware('throttle:30,1')->name('manual.pdfs.download');
-    Route::get('/reports/insights', Insights::class)->middleware('permission:kpi.view')->name('reports.insights');
-    Route::get('/reports/weekly-production', WeeklyProduction::class)->middleware('permission:kpi.view|menu.production')->name('reports.weekly-production');
-    Route::get('/reports/kpi-scorecard', KpiScorecard::class)->middleware('permission:kpi.view')->name('reports.kpi-scorecard');
-    Route::get('/reports/monthly', MonthlyReport::class)->middleware('permission:kpi.view')->name('reports.monthly');
-    Route::get('/sync/log', Log::class)->name('sync.log');
-    Route::get('/master/data/{type}', Entries::class)->name('master.data');
-    Route::get('/attendance', App\Livewire\Modules\Attendance\Index::class)->middleware('permission:attendance.view')->name('attendance.index');
-    Route::get('/assets', App\Livewire\Modules\Assets\Index::class)->middleware('permission:asset.view')->name('assets.index');
-    Route::get('/sources', App\Livewire\Modules\Sources\Index::class)->middleware('permission:sources.view')->name('sources.index');
-    Route::get('/modules/aircraft-cleaning', Hub::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.hub');
-    Route::get('/modules/lgt', App\Livewire\Modules\Lgt\Index::class)->middleware('permission:lgt.view')->name('modules.lgt');
-    Route::get('/reports/nsrdi-pivot', NsrdiPivot::class)->middleware('permission:kpi.view')->name('reports.nsrdi-pivot');
-    Route::get('/kpi', KpiDashboard::class)->middleware('permission:kpi.view')->name('kpi.dashboard');
-    Route::get('/compliance/daily', App\Livewire\Modules\Compliance\Index::class)->middleware('permission:compliance.view')->name('compliance.daily');
-    Route::get('/modules/leader-report', App\Livewire\Modules\LeaderReport\Index::class)->middleware('permission:leader.import')->name('modules.leader-report');
-    Route::get('/modules/cml', App\Livewire\Modules\CmlLog\Index::class)->middleware('permission:menu.production')->name('modules.cml');
-    Route::get('/modules/cml/pivot', Pivot::class)->middleware('permission:menu.production')->name('modules.cml.pivot');
-    Route::get('/modules/nsrdi', App\Livewire\Modules\NsrdiLog\Index::class)->middleware('permission:menu.production|menu.painting')->name('modules.nsrdi');
-    Route::get('/modules/painting/nsrdi', App\Livewire\Modules\NsrdiLog\Index::class)->middleware('permission:menu.painting|menu.production')->name('modules.painting.nsrdi');
-    Route::get('/modules/painting/daily-report', App\Livewire\Modules\Painting\DailyReport::class)->middleware('permission:menu.painting|menu.production')->name('modules.painting.daily-report');
-    Route::get('/modules/nsrdi-overdue', App\Livewire\Modules\NsrdiOverdue\Index::class)->middleware('permission:menu.nsrdi.overdue|menu.nsrdi|menu.production')->name('modules.nsrdi-overdue');
-    Route::get('/modules/nsrdi-no-spare', App\Livewire\Modules\NsrdiNoSpare\Index::class)->middleware('permission:menu.nsrdi')->name('modules.nsrdi-no-spare');
-    Route::get('/modules/dmi', App\Livewire\Modules\DmiLog\Index::class)->middleware('permission:menu.production')->name('modules.dmi');
-    Route::get('/modules/wo', App\Livewire\Modules\WoLog\Index::class)->middleware('permission:menu.production')->name('modules.wo');
-    Route::get('/modules/stretcher', App\Livewire\Modules\Stretcher\Index::class)->middleware('permission:menu.production')->name('modules.stretcher.index');
-    Route::get('/modules/dbi', App\Livewire\Modules\DailyBeautification\Index::class)->middleware('permission:menu.production')->name('modules.dbi');
-    Route::get('/modules/ppo', App\Livewire\Modules\Ppo\Index::class)->middleware('permission:menu.production|menu.painting')->name('modules.ppo');
-    Route::get('/modules/transit-check', App\Livewire\Modules\TransitCheck\Index::class)->middleware('permission:menu.production|menu.cleaning')->name('modules.transit-check');
-    Route::get('/modules/ac-healthy', App\Livewire\Modules\AcHealthy\Index::class)->middleware('permission:menu.production|menu.cleaning')->name('modules.ac-healthy');
-    Route::get('/modules/specialist-project', App\Livewire\Modules\SpecialistProject\Index::class)->middleware('permission:menu.production')->name('modules.specialist');
-    Route::get('/modules/fumigation', App\Livewire\Modules\Fumigation\Index::class)->middleware('permission:menu.production|menu.cleaning')->name('modules.fumigation');
+    Route::get('/modules/jobs', App\Livewire\Modules\JobDesk\Index::class)->middleware('module.access:jobs')->name('modules.jobs');
+    Route::get('/modules/dja', App\Livewire\Modules\DailyJobAssigment\Index::class)->middleware('module.access:dja')->name('modules.dja');
+    Route::get('/modules/dja-nsrdi-r00', App\Livewire\Modules\DjaNsrdiR00\Index::class)->middleware('module.access:dja_r00')->name('modules.dja-nsrdi-r00');
+    Route::get('/modules/reporting', App\Livewire\Modules\Reporting\Index::class)->middleware('module.access:reporting')->name('modules.reporting');
+    Route::get('/modules/daily-report', App\Livewire\Modules\DailyReport\Index::class)->middleware('module.access:daily_report_cbm')->name('modules.daily-report');
+    Route::get('/reports/document-accuracy', DocumentAccuracy::class)->middleware('module.access:report_doc_accuracy')->name('reports.document-accuracy');
+    Route::get('/reports/lgt', Lgt::class)->middleware('module.access:report_lgt')->name('reports.lgt');
+    Route::get('/reports/manpower', Manpower::class)->middleware('module.access:report_manpower')->name('reports.manpower');
+    Route::get('/modules/roster', App\Livewire\Modules\Roster\Index::class)->middleware('module.access:roster')->name('modules.roster');
+    Route::get('/manual', App\Livewire\Modules\Manual\Index::class)->middleware('module.access:manual')->name('manual.index');
+    Route::get('/manual/pdfs/{manualDocument}/view', [ManualPdfController::class, 'view'])->middleware(['module.access:manual', 'throttle:60,1'])->name('manual.pdfs.view');
+    Route::get('/manual/pdfs/{manualDocument}/download', [ManualPdfController::class, 'download'])->middleware(['module.access:manual', 'throttle:30,1'])->name('manual.pdfs.download');
+    Route::get('/reports/insights', Insights::class)->middleware('module.access:report_insights')->name('reports.insights');
+    Route::get('/reports/weekly-production', WeeklyProduction::class)->middleware('module.access:weekly_production')->name('reports.weekly-production');
+    Route::get('/reports/kpi-scorecard', KpiScorecard::class)->middleware('module.access:kpi_dashboard')->name('reports.kpi-scorecard');
+    Route::get('/reports/monthly', MonthlyReport::class)->middleware('module.access:kpi_dashboard')->name('reports.monthly');
+    Route::get('/sync/log', Log::class)->middleware('module.access:sync_log')->name('sync.log');
+    Route::get('/master/data/{type}', Entries::class)->middleware('module.access:master_dropdowns')->name('master.data');
+    Route::get('/attendance', App\Livewire\Modules\Attendance\Index::class)->middleware('module.access:attendance')->name('attendance.index');
+    Route::get('/assets', App\Livewire\Modules\Assets\Index::class)->middleware('module.access:assets')->name('assets.index');
+    Route::get('/sources', App\Livewire\Modules\Sources\Index::class)->middleware('module.access:sources')->name('sources.index');
+    Route::get('/modules/aircraft-cleaning', Hub::class)->middleware('module.access:cleaning')->name('modules.cleaning.hub');
+    Route::get('/modules/lgt', App\Livewire\Modules\Lgt\Index::class)->middleware('module.access:lgt')->name('modules.lgt');
+    Route::get('/reports/nsrdi-pivot', NsrdiPivot::class)->middleware('module.access:nsrdi_pivot')->name('reports.nsrdi-pivot');
+    Route::get('/kpi', KpiDashboard::class)->middleware('module.access:kpi_dashboard')->name('kpi.dashboard');
+    Route::get('/compliance/daily', App\Livewire\Modules\Compliance\Index::class)->middleware('module.access:compliance')->name('compliance.daily');
+    Route::get('/modules/leader-report', App\Livewire\Modules\LeaderReport\Index::class)->middleware('module.access:leader_report')->name('modules.leader-report');
+    Route::get('/modules/cml', App\Livewire\Modules\CmlLog\Index::class)->middleware('module.access:cml')->name('modules.cml');
+    Route::get('/modules/cml/pivot', Pivot::class)->middleware('module.access:cml')->name('modules.cml.pivot');
+    Route::get('/modules/nsrdi', App\Livewire\Modules\NsrdiLog\Index::class)->middleware('module.access:nsrdi')->name('modules.nsrdi');
+    Route::get('/modules/painting/nsrdi', App\Livewire\Modules\NsrdiLog\Index::class)->middleware('module.access:nsrdi')->name('modules.painting.nsrdi');
+    Route::get('/modules/painting/daily-report', App\Livewire\Modules\Painting\DailyReport::class)->middleware('module.access:daily_report_painting')->name('modules.painting.daily-report');
+    Route::get('/modules/nsrdi-overdue', App\Livewire\Modules\NsrdiOverdue\Index::class)->middleware('module.access:nsrdi_overdue')->name('modules.nsrdi-overdue');
+    Route::get('/modules/nsrdi-no-spare', App\Livewire\Modules\NsrdiNoSpare\Index::class)->middleware('module.access:nsrdi_no_spare')->name('modules.nsrdi-no-spare');
+    Route::get('/modules/dmi', App\Livewire\Modules\DmiLog\Index::class)->middleware('module.access:dmi')->name('modules.dmi');
+    Route::get('/modules/wo', App\Livewire\Modules\WoLog\Index::class)->middleware('module.access:wo')->name('modules.wo');
+    Route::get('/modules/stretcher', App\Livewire\Modules\Stretcher\Index::class)->middleware('module.access:stretcher')->name('modules.stretcher.index');
+    Route::get('/modules/dbi', App\Livewire\Modules\DailyBeautification\Index::class)->middleware('module.access:dbi')->name('modules.dbi');
+    Route::get('/modules/ppo', App\Livewire\Modules\Ppo\Index::class)->middleware('module.access:ppo')->name('modules.ppo');
+    Route::get('/modules/transit-check', App\Livewire\Modules\TransitCheck\Index::class)->middleware('module.access:transit_check')->name('modules.transit-check');
+    Route::get('/modules/ac-healthy', App\Livewire\Modules\AcHealthy\Index::class)->middleware('module.access:ac_healthy')->name('modules.ac-healthy');
+    Route::get('/modules/specialist-project', App\Livewire\Modules\SpecialistProject\Index::class)->middleware('module.access:specialist')->name('modules.specialist');
+    Route::get('/modules/fumigation', App\Livewire\Modules\Fumigation\Index::class)->middleware('module.access:fumigation')->name('modules.fumigation');
 
     // Inspection
-    Route::get('/modules/inspection/ac-surveillance', AcSurveillance::class)->middleware('permission:menu.production|menu.ict|kpi.view')->name('modules.inspection.ac-surveillance');
-    Route::get('/modules/inspection/aircraft-condition', AircraftCondition::class)->middleware('permission:menu.production|menu.ict|kpi.view')->name('modules.inspection.aircraft-condition');
-    Route::get('/modules/inspection/acsc/pdf/{id}', AcscPdfReportController::class)->middleware(['permission:menu.production|menu.ict|kpi.view', 'throttle:exports'])->name('modules.inspection.acsc.pdf');
-    Route::get('/modules/inspection/acsc/photo/{photoId}', AcscDefectPhotoController::class)->whereUuid('photoId')->middleware(['permission:menu.production|menu.ict|kpi.view', 'throttle:60,1'])->name('modules.inspection.acsc.photo');
-    Route::get('/modules/inspection/self-audit', SelfAudit::class)->middleware('permission:menu.production|menu.cleaning|menu.painting|kpi.view')->name('modules.inspection.self-audit');
-    Route::get('/modules/inspection/self-audit/pdf/{id}', SelfAuditPdfReportController::class)->middleware(['permission:menu.production|menu.cleaning|menu.painting|kpi.view', 'throttle:exports'])->name('modules.inspection.self-audit.pdf');
-    Route::get('/modules/inspection/self-audit/defect-photo/{defect}/{type?}', SelfAuditDefectPhotoController::class)->whereIn('type', ['open', 'closed'])->middleware(['permission:menu.production|menu.cleaning|menu.painting|kpi.view', 'throttle:120,1'])->name('modules.inspection.self-audit.defect-photo');
-    Route::get('/modules/inspection/ict-findings', IctFindings::class)->middleware('permission:menu.ict|menu.production|kpi.view')->name('modules.inspection.ict-findings');
-    Route::get('/modules/inspection/production-surveillance', ProductionSurveillance::class)->middleware('permission:menu.production|menu.cleaning|menu.painting|kpi.view')->name('modules.inspection.production-surveillance');
-    Route::get('/modules/inspection/pn-master', PnMaster::class)->middleware('permission:menu.production|kpi.view')->name('modules.inspection.pn-master');
-    Route::get('/modules/inspection/pn-investigate', PnInvestigate::class)->middleware('permission:menu.production|kpi.view')->name('modules.inspection.pn-investigate');
+    Route::get('/modules/inspection/ac-surveillance', AcSurveillance::class)->middleware('module.access:ac_surveillance')->name('modules.inspection.ac-surveillance');
+    Route::get('/modules/inspection/aircraft-condition', AircraftCondition::class)->middleware('module.access:aircraft_condition')->name('modules.inspection.aircraft-condition');
+    Route::get('/modules/inspection/acsc/pdf/{id}', AcscPdfReportController::class)->middleware(['module.access:ac_surveillance', 'throttle:exports'])->name('modules.inspection.acsc.pdf');
+    Route::get('/modules/inspection/acsc/photo/{photoId}', AcscDefectPhotoController::class)->whereUuid('photoId')->middleware(['module.access:ac_surveillance', 'throttle:60,1'])->name('modules.inspection.acsc.photo');
+    Route::get('/modules/inspection/self-audit', SelfAudit::class)->middleware('module.access:self_audit')->name('modules.inspection.self-audit');
+    Route::get('/modules/inspection/self-audit/pdf/{id}', SelfAuditPdfReportController::class)->middleware(['module.access:self_audit', 'throttle:exports'])->name('modules.inspection.self-audit.pdf');
+    Route::get('/modules/inspection/self-audit/defect-photo/{defect}/{type?}', SelfAuditDefectPhotoController::class)->whereIn('type', ['open', 'closed'])->middleware(['module.access:self_audit', 'throttle:120,1'])->name('modules.inspection.self-audit.defect-photo');
+    Route::get('/modules/inspection/ict-findings', IctFindings::class)->middleware('module.access:ict_findings')->name('modules.inspection.ict-findings');
+    Route::get('/modules/inspection/production-surveillance', ProductionSurveillance::class)->middleware('module.access:production_surveillance')->name('modules.inspection.production-surveillance');
+    Route::get('/modules/inspection/pn-master', PnMaster::class)->middleware('module.access:pn_master')->name('modules.inspection.pn-master');
+    Route::get('/modules/inspection/pn-investigate', PnInvestigate::class)->middleware('module.access:pn_investigate')->name('modules.inspection.pn-investigate');
 
-    Route::get('/modules/capacity', App\Livewire\Modules\Capacity\Index::class)->middleware('permission:menu.capacity')->name('modules.capacity');
+    Route::get('/modules/capacity', App\Livewire\Modules\Capacity\Index::class)->middleware('module.access:capacity')->name('modules.capacity');
     Route::redirect('/modules/ict/pi', '/modules/inspection/ict-findings?cat=PI')->name('modules.ict-pi');
     Route::redirect('/modules/ict/qaa', '/modules/inspection/ict-findings?cat=QAA')->name('modules.ict-qaa');
     Route::redirect('/modules/ict/tbd', '/modules/inspection/ict-findings?cat=QAA', 301);
-    Route::get('/modules/aircraft-cleaning/deep', DeepCleaning::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.deep');
-    Route::get('/modules/aircraft-cleaning/general-cleaning', GeneralCleaning::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.general-cleaning');
-    Route::get('/modules/aircraft-cleaning/general', General::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.general');
-    Route::get('/modules/aircraft-cleaning/interior', Interior::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.interior');
-    Route::get('/modules/aircraft-cleaning/exterior', Exterior::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.exterior');
-    Route::get('/modules/aircraft-cleaning/daily-report', DailyReport::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.daily-report');
-    Route::get('/modules/aircraft-cleaning/materials', MaterialStock::class)->middleware('permission:menu.cleaning|menu.inventory')->name('modules.cleaning.materials');
-    Route::get('/modules/aircraft-cleaning/sync', Sync::class)->middleware('permission:menu.cleaning')->name('modules.cleaning.sync');
+    Route::get('/modules/aircraft-cleaning/deep', DeepCleaning::class)->middleware('module.access:cleaning')->name('modules.cleaning.deep');
+    Route::get('/modules/aircraft-cleaning/general-cleaning', GeneralCleaning::class)->middleware('module.access:cleaning')->name('modules.cleaning.general-cleaning');
+    Route::get('/modules/aircraft-cleaning/general', General::class)->middleware('module.access:cleaning')->name('modules.cleaning.general');
+    Route::get('/modules/aircraft-cleaning/interior', Interior::class)->middleware('module.access:cleaning')->name('modules.cleaning.interior');
+    Route::get('/modules/aircraft-cleaning/exterior', Exterior::class)->middleware('module.access:cleaning')->name('modules.cleaning.exterior');
+    Route::get('/modules/aircraft-cleaning/daily-report', DailyReport::class)->middleware('module.access:daily_report_aiec')->name('modules.cleaning.daily-report');
+    Route::get('/modules/aircraft-cleaning/materials', MaterialStock::class)->middleware('module.access:cleaning_materials')->name('modules.cleaning.materials');
+    Route::get('/modules/aircraft-cleaning/sync', Sync::class)->middleware('module.access:cleaning')->name('modules.cleaning.sync');
     // old addresses of the cleaning pages (each type used to have its own menu item) land on the hub, never on a 404
     Route::redirect('/modules/aircraft-cleaning/transit', '/modules/aircraft-cleaning?tipe=transit');
     Route::redirect('/modules/aircraft-cleaning/dci', '/modules/aircraft-cleaning?tipe=dci');
@@ -235,7 +233,7 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
             ->header('Content-Type', 'text/html; charset=UTF-8')
             ->header('X-Content-Type-Options', 'nosniff')
             ->header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-modals");
-    })->middleware(['permission:menu.capacity|menu.capacity.rotation|menu.production', 'throttle:downloads'])->name('rotations.view');
+    })->middleware(['module.access:aircraft_rotation', 'throttle:downloads'])->name('rotations.view');
     Route::get('/rotations/{rotation}/pdf', function (Rotation $rotation) {
         $pdfPath = (string) $rotation->pdf_path;
 
@@ -275,7 +273,7 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, max-age=3600',
         ]);
-    })->middleware(['permission:menu.capacity|menu.capacity.rotation|menu.production', 'throttle:20,1'])->name('rotations.pdf');
+    })->middleware(['module.access:aircraft_rotation', 'throttle:20,1'])->name('rotations.pdf');
     Route::get('/rotations/{rotation}/download', function (Rotation $rotation) {
         $filePath = (string) $rotation->file_path;
         abort_unless(
@@ -287,32 +285,31 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
         return Storage::download($filePath, basename($filePath), [
             'X-Content-Type-Options' => 'nosniff',
         ]);
-    })->middleware(['permission:menu.capacity|menu.capacity.rotation|menu.production', 'throttle:30,1'])->name('rotations.download');
+    })->middleware(['module.access:aircraft_rotation', 'throttle:30,1'])->name('rotations.download');
 
-    Route::get('/modules/aircraft-rotation', App\Livewire\Modules\AircraftRotation\Index::class)->middleware('permission:menu.capacity|menu.capacity.rotation|menu.production')->name('modules.aircraft-rotation');
-    Route::get('/modules/ac-movement', App\Livewire\Modules\AcMovement\Index::class)->middleware('permission:menu.capacity|menu.capacity.movement|menu.production')->name('modules.ac-movement');
+    Route::get('/modules/aircraft-rotation', App\Livewire\Modules\AircraftRotation\Index::class)->middleware('module.access:aircraft_rotation')->name('modules.aircraft-rotation');
+    Route::get('/modules/ac-movement', App\Livewire\Modules\AcMovement\Index::class)->middleware('module.access:ac_movement')->name('modules.ac-movement');
 
     // Inventory Management System (IMS)
     require __DIR__.'/ims.php';
 
     // Analitik
-    Route::get('/reports/summary', Summary::class)->middleware('permission:menu.analytics')->name('reports.summary');
-    Route::get('/reports/kpi', Kpi::class)->middleware('permission:menu.analytics')->name('reports.kpi');
-    Route::get('/reports/executive', Executive::class)->middleware('role:'.implode('|', array_merge(['Super Admin', 'Manager', 'PIC CBM', 'PIC Painting', 'PIC AIEC', 'PIC Supporting', 'PIC Finishing', 'Admin CGK', 'COD', RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT], RoleHelper::KORHUB_ROLES)))->name('reports.executive');
-    Route::get('/reports/executive/pdf', ExecutivePdfReportController::class)->middleware(['role:'.implode('|', array_merge(['Super Admin', 'Manager', 'PIC CBM', 'PIC Painting', 'PIC AIEC', 'PIC Supporting', 'PIC Finishing', 'Admin CGK', 'COD', RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT], RoleHelper::KORHUB_ROLES)), 'throttle:15,1'])->name('reports.executive.pdf');
-    $aircraftHistoryMiddleware = 'role_or_permission:'.implode('|', array_unique(array_merge(RoleHelper::AIRCRAFT_HISTORY_ROLES, ['menu.aircraft_history'])));
-    Route::get('/aircraft/history', History::class)->middleware($aircraftHistoryMiddleware)->name('aircraft.history');
-    Route::get('/aircraft/history/export/pdf', [AircraftHistoryExportController::class, 'pdf'])->middleware([$aircraftHistoryMiddleware, 'throttle:15,1'])->name('aircraft.history.export.pdf');
-    Route::get('/aircraft/history/export/excel', [AircraftHistoryExportController::class, 'excel'])->middleware([$aircraftHistoryMiddleware, 'throttle:15,1'])->name('aircraft.history.export.excel');
+    Route::get('/reports/summary', Summary::class)->middleware('module.access:report_summary')->name('reports.summary');
+    Route::get('/reports/kpi', Kpi::class)->middleware('module.access:report_kpi')->name('reports.kpi');
+    Route::get('/reports/executive', Executive::class)->middleware('module.access:executive_report')->name('reports.executive');
+    Route::get('/reports/executive/pdf', ExecutivePdfReportController::class)->middleware(['module.access:executive_report', 'throttle:15,1'])->name('reports.executive.pdf');
+    Route::get('/aircraft/history', History::class)->middleware('module.access:aircraft_history')->name('aircraft.history');
+    Route::get('/aircraft/history/export/pdf', [AircraftHistoryExportController::class, 'pdf'])->middleware(['module.access:aircraft_history', 'throttle:15,1'])->name('aircraft.history.export.pdf');
+    Route::get('/aircraft/history/export/excel', [AircraftHistoryExportController::class, 'excel'])->middleware(['module.access:aircraft_history', 'throttle:15,1'])->name('aircraft.history.export.excel');
 
     // Sistem & Keamanan
-    Route::get('/users', App\Livewire\Users\Index::class)->middleware('role:'.RoleHelper::SUPER_ADMIN)->name('users.index');
-    Route::get('/roles', App\Livewire\Roles\Index::class)->middleware('role:'.RoleHelper::SUPER_ADMIN)->name('roles.index');
-    Route::get('/audit', App\Livewire\AuditTrail\Index::class)->middleware('role:Super Admin|Manager|'.RoleHelper::PEMBINA)->name('audit.index');
+    Route::get('/users', App\Livewire\Users\Index::class)->middleware('module.access:users')->name('users.index');
+    Route::get('/roles', App\Livewire\Roles\Index::class)->middleware('module.access:roles')->name('roles.index');
+    Route::get('/audit', App\Livewire\AuditTrail\Index::class)->middleware('module.access:audit')->name('audit.index');
 
     // Lainnya
-    Route::get('/documents', Center::class)->name('documents.index');
-    Route::get('/documents/task-cards', TaskCards::class)->middleware('permission:documents.view|menu.production')->name('documents.task-cards');
+    Route::get('/documents', Center::class)->middleware('module.access:documents')->name('documents.index');
+    Route::get('/documents/task-cards', TaskCards::class)->middleware('module.access:task_cards')->name('documents.task-cards');
     Route::get('/documents/task-cards/{taskCard}/download', function (TaskCard $taskCard) {
         $filePath = (string) $taskCard->file_path;
         abort_unless(
@@ -324,8 +321,8 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
         return Storage::disk('public')->download($filePath, $taskCard->downloadFilename(), [
             'X-Content-Type-Options' => 'nosniff',
         ]);
-    })->middleware(['permission:documents.view|menu.production', 'throttle:30,1'])->name('documents.task-cards.download');
-    Route::get('/documents/master', Master::class)->middleware('role:'.RoleHelper::SUPER_ADMIN)->name('documents.master');
+    })->middleware(['module.access:task_cards', 'throttle:30,1'])->name('documents.task-cards.download');
+    Route::get('/documents/master', Master::class)->middleware('module.access:documents_master')->name('documents.master');
     Route::get('/documents/{document}/download', function (Document $document) {
         $filePath = (string) $document->file_path;
         abort_unless(
@@ -337,12 +334,12 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
         return Storage::disk('public')->download($filePath, $document->downloadFilename(), [
             'X-Content-Type-Options' => 'nosniff',
         ]);
-    })->middleware('throttle:30,1')->name('documents.download');
+    })->middleware(['module.access:documents', 'throttle:30,1'])->name('documents.download');
     Route::get('/notifications', App\Livewire\Notifications\Index::class)->name('notifications.index');
     Route::get('/force-password-reset', ForcePasswordReset::class)->name('force-password-reset');
 
     Route::post('/uploads/chunk', [ChunkUploadController::class, 'store'])->name('uploads.chunk');
-    Route::post('/import/aircraft-rotation', [ImportController::class, 'aircraftRotation'])->middleware(['permission:menu.capacity', 'throttle:imports'])->name('import.aircraft-rotation');
+    Route::post('/import/aircraft-rotation', [ImportController::class, 'aircraftRotation'])->middleware(['module.access:aircraft_rotation,manage', 'throttle:imports'])->name('import.aircraft-rotation');
 });
 
 require __DIR__.'/auth.php';

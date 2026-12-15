@@ -6,6 +6,7 @@ use App\Helpers\RoleHelper;
 use App\Models\Aircraft;
 use App\Models\Aoc;
 use App\Models\MasterEntry;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Master\MasterSettings;
 use Database\Seeders\AircraftMasterSeeder;
 use Database\Seeders\MasterDataSeeder;
@@ -42,16 +43,12 @@ class Aocs extends Component
 
     private function canAccess(): bool
     {
-        $user = auth()->user();
-
-        return (bool) $user && ($user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY]) || $user->can('master.aircraft.view') || $user->can('master.system.view'));
+        return ModulePermissionService::canView(auth()->user(), 'master_aocs');
     }
 
     private function canManage(): bool
     {
-        $user = auth()->user();
-
-        return (bool) $user && ($user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY]) || $user->can('master.aircraft.manage') || $user->can('master.system.manage'));
+        return ModulePermissionService::canManage(auth()->user(), 'master_aocs');
     }
 
     public function create(): void

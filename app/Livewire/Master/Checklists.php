@@ -4,6 +4,7 @@ namespace App\Livewire\Master;
 
 use App\Helpers\RoleHelper;
 use App\Models\InspectionChecklistItem;
+use App\Services\Auth\ModulePermissionService;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -48,16 +49,12 @@ class Checklists extends Component
 
     private function canAccess(): bool
     {
-        $user = auth()->user();
-
-        return (bool) $user && ($user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION]) || $user->can('master.system.view'));
+        return ModulePermissionService::canView(auth()->user(), 'master_checklists');
     }
 
     private function canManage(): bool
     {
-        $user = auth()->user();
-
-        return (bool) $user && ($user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY]) || $user->can('master.system.manage'));
+        return ModulePermissionService::canManage(auth()->user(), 'master_checklists');
     }
 
     public function setTab(string $tab): void

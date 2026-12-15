@@ -39,10 +39,18 @@ class DjaSheetImport implements ToModel
     private function buildHeaderMap(array $row): void
     {
         $map = [];
+        $counts = [];
         foreach ($row as $col => $cell) {
             $name = strtoupper(trim(preg_replace('/\s+/', ' ', (string) $cell)));
-            if ($name !== '' && ! isset($map[$name])) {
+            if ($name === '') {
+                continue;
+            }
+            if (! isset($map[$name])) {
                 $map[$name] = (int) $col;
+                $counts[$name] = 1;
+            } else {
+                $counts[$name] = ($counts[$name] ?? 1) + 1;
+                $map[$name.'__'.$counts[$name]] = (int) $col;
             }
         }
         if (count($map) >= 3) {

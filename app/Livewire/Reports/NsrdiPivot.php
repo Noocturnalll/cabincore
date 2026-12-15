@@ -8,6 +8,7 @@ use App\Models\Aoc;
 use App\Models\CapacityTarget;
 use App\Models\CbmStation;
 use App\Models\MasterEntry;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Services\Master\MasterSettings;
 use Carbon\Carbon;
@@ -34,7 +35,7 @@ class NsrdiPivot extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->can('kpi.view'), 403);
+        ModulePermissionService::authorizeView(auth()->user(), 'nsrdi_pivot');
         $this->date = $this->date ?: now()->toDateString();
         $this->loadMatrixTargets();
     }

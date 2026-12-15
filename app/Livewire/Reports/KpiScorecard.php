@@ -4,6 +4,7 @@ namespace App\Livewire\Reports;
 
 use App\Exports\KpiScorecardExport;
 use App\Models\KpiDefinition;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Kpi\KpiScorecard as Scorecard;
 use App\Support\DashboardScope;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +31,7 @@ class KpiScorecard extends Component
 
     public function mount(): void
     {
-        abort_unless(auth()->user()?->can('kpi.view'), 403);
+        ModulePermissionService::authorizeView(auth()->user(), 'kpi_dashboard');
         $this->year = $this->year ?: (int) now()->year;
         $this->month = ($this->month >= 1 && $this->month <= 12) ? $this->month : (int) now()->month;
     }

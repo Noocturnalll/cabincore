@@ -1662,21 +1662,29 @@ class Dashboard extends Component
 
         $rawDateKeys = array_column($dates, 'raw');
 
-        $query = $this->applyStationFilter(
-            DB::table('nsrdi_logs')
-                ->leftJoin('daily_job_assignments', 'nsrdi_logs.dja_id', '=', 'daily_job_assignments.id'),
-            'nsrdi_logs',
-            'daily_job_assignments'
-        )
-            ->whereNotNull('nsrdi_logs.dja_id')
-            ->whereBetween('nsrdi_logs.plan_date', $this->dateWindow($from->format('Y-m-d'), $to->format('Y-m-d')));
+        // Source of truth is the DJA itself (one row = one NSRDI deploy), dated and stationed exactly as the DJA
+        // module lists it. Counting nsrdi_logs instead inflated stations: logs carry the actual/plan station of the
+        // Daily Report row, and several logs can hang on one DJA item.
+        $allowedStations = NsrdiPivotService::masterStations($this->scope()->stations);
+        $stationExpr = "UPPER(COALESCE(NULLIF(TRIM(daily_job_assignments.station), ''), 'Other'))";
+        $dateExpr = 'DATE(daily_job_assignments.date)';
+
+        $query = DB::table('daily_job_assignments')
+            ->where('daily_job_assignments.job_type', 'AOC/NSRDI')
+            ->whereBetween('daily_job_assignments.date', $this->dateWindow($from->format('Y-m-d'), $to->format('Y-m-d')));
+
+        if ($allowedStations === []) {
+            $query->whereRaw('1 = 0');
+        } else {
+            $query->whereIn(DB::raw($stationExpr), $allowedStations);
+        }
 
         $records = $query->selectRaw("
-            COALESCE(NULLIF(TRIM(nsrdi_logs.act_station), ''), NULLIF(TRIM(nsrdi_logs.plan_station), ''), NULLIF(TRIM(daily_job_assignments.station), ''), 'Other') as station,
-            DATE(nsrdi_logs.plan_date) as the_date,
+            {$stationExpr} as heat_station,
+            {$dateExpr} as heat_date,
             COUNT(*) as cnt
         ")
-            ->groupBy('station', 'the_date')
+            ->groupByRaw("{$stationExpr}, {$dateExpr}")
             ->get();
 
         $matrix = [];
@@ -1685,11 +1693,11 @@ class Dashboard extends Component
         $maxDeploy = 0;
 
         foreach ($records as $r) {
-            $stn = strtoupper(trim((string) $r->station));
-            $d = substr((string) $r->the_date, 0, 10);
+            $stn = strtoupper(trim((string) $r->heat_station));
+            $d = substr((string) $r->heat_date, 0, 10);
             $c = (int) $r->cnt;
 
-            $matrix[$stn][$d] = $c;
+            $matrix[$stn][$d] = ($matrix[$stn][$d] ?? 0) + $c;
             $stationTotals[$stn] = ($stationTotals[$stn] ?? 0) + $c;
             if (isset($dateTotals[$d])) {
                 $dateTotals[$d] += $c;

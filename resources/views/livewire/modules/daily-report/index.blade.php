@@ -401,7 +401,7 @@
                                 </td>
                                 <td>{{ $log->close_date?->format('d M Y') }}</td>
                                 <td>{{ $log->act_station ?? '' }}</td>
-                                <td>{{ empty($log->dja_id) ? '—' : ($log->hold_remarks ?: ($log->reason_open ?? '—')) }}</td>
+                                <td>@if(empty($log->dja_id)) — @else <x-text-popup :text="$log->hold_remarks ?: ($log->reason_open ?? '')" title="Reason Open" /> @endif</td>
                                 <td>{{ empty($log->dja_id) ? '—' : ($log->hold_reason_category ?: ($log->code_open ?? '—')) }}</td>
                                 <td>{{ $log->highlight ?? '' }}</td>
                             </tr>
@@ -567,7 +567,7 @@
                                 <td>{{ $log->close_date ? \Carbon\Carbon::parse($log->close_date)->format('d M Y') : '' }}</td>
                                 <td>{{ $log->act_station ?? '' }}</td>
                                 <td>{{ empty($log->dja_id) ? '—' : ($log->hold_reason_category ?? '—') }}</td>
-                                <td>{{ empty($log->dja_id) ? '—' : ($log->hold_remarks ?? '—') }}</td>
+                                <td>@if(empty($log->dja_id)) — @else <x-text-popup :text="$log->hold_remarks ?: ($log->reason_open ?? '')" title="Reason Open" /> @endif</td>
                             </tr>
                         @empty
                             <tr>

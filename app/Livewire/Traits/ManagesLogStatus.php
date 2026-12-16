@@ -14,6 +14,7 @@ use App\Services\Dja\UnplannedSheetPusher;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\Master\MasterSettings;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 
@@ -89,8 +90,8 @@ trait ManagesLogStatus
 
         $this->selectedLogId = $log->id;
         $this->status = 'Open';
-        $this->hold_reason_category = (string) $log->hold_reason_category;
-        $this->hold_remarks = (string) $log->hold_remarks;
+        $this->hold_reason_category = (string) ($log->hold_reason_category ?: ($log->code_open ?? ''));
+        $this->hold_remarks = (string) ($log->hold_remarks ?: ($log->reason_open ?? ''));
         $this->resetValidation();
         $this->isModalOpen = true;
     }
@@ -156,11 +157,20 @@ trait ManagesLogStatus
             }
         }
 
-        $log->forceFill([
+        $table = $log->getTable();
+        $syncFields = [
             'status' => $status,
             'hold_reason_category' => $code,
             'hold_remarks' => $remarks,
-        ] + $extra)->save();
+        ];
+        if (Schema::hasColumn($table, 'code_open')) {
+            $syncFields['code_open'] = $code;
+        }
+        if (Schema::hasColumn($table, 'reason_open')) {
+            $syncFields['reason_open'] = $remarks;
+        }
+
+        $log->forceFill($syncFields + $extra)->save();
 
         if ($dja) {
             if ($status === 'Closed' || $hadReappearedNote) {

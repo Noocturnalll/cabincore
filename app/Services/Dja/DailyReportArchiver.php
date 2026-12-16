@@ -44,7 +44,7 @@ class DailyReportArchiver
         foreach (self::SOURCES as $kind => [$model, $dateSql, $codes, $remarks]) {
             $moved[$kind] = $this->pastCutoff($model, $dateSql)
                 ->where(fn (Builder $q) => $q
-                    ->where('status', 'Closed')
+                    ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = 'closed'")
                     ->orWhere(fn (Builder $open) => $this->hasAny($open, $codes)->where(fn (Builder $r) => $this->hasAny($r, $remarks))))
                 ->update(['is_submitted' => true]);
         }
@@ -62,7 +62,7 @@ class DailyReportArchiver
         $held = [];
         foreach (self::SOURCES as $kind => [$model, $dateSql, $codes, $remarks]) {
             $held[$kind] = $this->pastCutoff($model, $dateSql)
-                ->where('status', '!=', 'Closed')
+                ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'")
                 ->where(fn (Builder $q) => $q
                     ->where(fn (Builder $c) => $this->blankAll($c, $codes))
                     ->orWhere(fn (Builder $r) => $this->blankAll($r, $remarks)))
@@ -77,21 +77,21 @@ class DailyReportArchiver
         return $model::query()->where('is_submitted', false)->whereRaw("{$dateSql} < ?", [$this->cutoff()]);
     }
 
-    /** At least one of the columns holds a value. */
+    /** At least one of the columns holds a non-blank value. */
     private function hasAny(Builder $query, array $columns): Builder
     {
         return $query->where(function (Builder $q) use ($columns) {
             foreach ($columns as $column) {
-                $q->orWhere(fn (Builder $c) => $c->whereNotNull($column)->where($column, '!=', ''));
+                $q->orWhereRaw("TRIM(COALESCE({$column}, '')) NOT IN ('', '-', '--', '---')");
             }
         });
     }
 
-    /** All of the columns are empty. */
+    /** All of the columns are empty or placeholder dashes. */
     private function blankAll(Builder $query, array $columns): Builder
     {
         foreach ($columns as $column) {
-            $query->where(fn (Builder $c) => $c->whereNull($column)->orWhere($column, ''));
+            $query->whereRaw("TRIM(COALESCE({$column}, '')) IN ('', '-', '--', '---')");
         }
 
         return $query;

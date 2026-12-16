@@ -47,7 +47,7 @@
     --skel-b: #3A3945;
 
     min-height: 100vh;
-    min-height: 100dvh;
+    min-height: 100svh;
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -150,7 +150,7 @@
 .cl-stage {
     width: 100%;
     min-height: 100vh;
-    min-height: 100dvh;
+    min-height: 100svh;
     display: flex;
     flex-direction: column;
 }
@@ -158,7 +158,7 @@
 .cl-shell {
     width: 100%;
     min-height: 100vh;
-    min-height: 100dvh;
+    min-height: 100svh;
     display: flex;
     flex-direction: column;
     position: relative;
@@ -168,9 +168,9 @@
 .cl-visual {
     position: relative;
     width: 100%;
-    height: 39dvh;
-    min-height: 14.5rem;
-    max-height: 22rem;
+    height: clamp(12.5rem, 32svh, 19rem);
+    min-height: 12.5rem;
+    max-height: 19rem;
     background-color: #0D1628;
     background-size: cover;
     background-position: center 42%;
@@ -289,6 +289,7 @@
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
+    overflow: clip;
     animation: clRise .4s cubic-bezier(.16, 1, .3, 1) both;
 }
 .cl-sheet::before {
@@ -530,7 +531,7 @@
     color: var(--subtle);
     font-weight: 400;
 }
-@media (hover: none) and (pointer: coarse) {
+@media (hover: none) and (pointer: coarse), (max-width: 859px) {
     .cl-inp { font-size: 16px; }
 }
 
@@ -704,8 +705,8 @@
 ============================================================ */
 @media (max-width: 380px) {
     .cl-visual {
-        height: 30dvh;
-        min-height: 10.75rem;
+        height: clamp(10.5rem, 26svh, 13.5rem);
+        min-height: 10.5rem;
         padding: 1rem 1.05rem 2.65rem;
     }
     .cl-brand-logo {
@@ -757,23 +758,23 @@
 }
 
 /* ============================================================
-   MOBILE LANDSCAPE (Short Viewport Height <= 560px on Mobile/Phablet)
-   Switches to an ergonomic full-screen side-by-side layout
+   MOBILE LANDSCAPE (True landscape phones only — min-width 560px)
+   Avoids triggering on portrait phones when the virtual keyboard shrinks height
 ============================================================ */
-@media (max-height: 560px) and (max-width: 859px) {
+@media (min-width: 560px) and (max-width: 859px) and (max-height: 560px) and (orientation: landscape) {
     .cl-stage {
         padding: 0;
     }
     .cl-shell {
         flex-direction: row;
-        min-height: 100dvh;
+        min-height: 100svh;
         border-radius: 0;
         max-width: 100%;
     }
     .cl-visual {
         width: 38%;
         height: auto;
-        min-height: 100dvh;
+        min-height: 100svh;
         max-height: none;
         padding: 1rem 1.5rem 1rem 1.15rem;
     }
@@ -1354,6 +1355,17 @@
     var sv=localStorage.getItem('cbm-theme');
     if(sv){set(sv,false);}else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme:light)').matches){set('light',false);}else{set('dark',false);}
     window.clToggle=function(){var n=r.classList.contains('lt')?'dark':'light';try{localStorage.setItem('cbm-theme',n);}catch(e){}set(n,true);};
+    if(r){
+        r.addEventListener('focusin',function(ev){
+            if(window.innerWidth>=860)return;
+            var t=ev.target;
+            if(!t||!t.classList||!t.classList.contains('cl-inp'))return;
+            var fld=t.closest('.cl-fld')||t;
+            setTimeout(function(){
+                try{fld.scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'});}catch(e){}
+            },260);
+        });
+    }
 })();
 </script>
 @endpush

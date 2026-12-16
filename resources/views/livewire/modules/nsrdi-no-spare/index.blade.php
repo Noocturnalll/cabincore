@@ -99,7 +99,14 @@
                             <td>{{ $log->plan_station ?? '' }}</td>
                             <td><x-text-popup :text="$log->remarks ?? ''" /></td>
                             <td>
-                                @if(empty($log->dja_id) || ($log->status ?? '') === 'Closed')
+                                @php
+                                    $nsClosed = strtolower(trim((string) ($log->status ?? ''))) === 'closed';
+                                    $nsCode = trim((string) ($log->code_open ?: ($log->hold_reason_category ?? '')));
+                                    $nsReason = trim((string) ($log->reason_open ?: ($log->hold_remarks ?? '')));
+                                    $nsHasReason = $nsCode !== '' && ! in_array($nsCode, ['-', '--', '---'], true)
+                                        && $nsReason !== '' && ! in_array($nsReason, ['-', '--', '---'], true);
+                                @endphp
+                                @if(empty($log->dja_id) || $nsClosed)
                                     <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>Closed</span>
                                 @else
                                     <span class="mod-badge-open"><span class="mod-badge-dot" style="background:#f87171;"></span>Open</span>
@@ -111,7 +118,12 @@
                                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
                                                 Sent to Daily Report
                                             </span>
-                                        @else
+                                        @elseif(! $nsClosed && $nsHasReason)
+                                            <span style="font-size: 0.7rem; color: #38bdf8; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                                                Reason Filled
+                                            </span>
+                                        @elseif(! $nsClosed)
                                             <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
                                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                                                 Pending Reason
@@ -122,8 +134,8 @@
                             </td>
                             <td>{{ $log->close_date ? \Carbon\Carbon::parse($log->close_date)->format('d M Y') : '' }}</td>
                             <td>{{ $log->act_station ?? '' }}</td>
-                            <td>{{ empty($log->dja_id) ? '—' : ($log->hold_reason_category ?? '—') }}</td>
-                            <td>{{ empty($log->dja_id) ? '—' : ($log->hold_remarks ?? '—') }}</td>
+                            <td>{{ empty($log->dja_id) ? '—' : ($nsCode !== '' ? $nsCode : '—') }}</td>
+                            <td>{{ empty($log->dja_id) ? '—' : ($nsReason !== '' ? $nsReason : '—') }}</td>
                             <td style="text-align:right;">
                                 <x-log-status-actions :log="$log" />
                             </td>

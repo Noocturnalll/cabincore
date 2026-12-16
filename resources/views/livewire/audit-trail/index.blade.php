@@ -11,17 +11,21 @@
                 <p class="cbm-greeting-sub">Riwayat aktivitas dan perubahan data sistem (Append-Only HMAC-SHA256 Hash Chain)</p>
             </div>
         </div>
-        @if(!empty($chainStatus))
-            <div style="margin-top: 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: 0.75rem; border: 1px solid {{ $chainStatus['valid'] ? 'rgba(16,185,129,0.35)' : 'rgba(239,68,68,0.4)' }}; background: {{ $chainStatus['valid'] ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)' }};">
+        @if(! empty($ledgerStatus))
+            <div style="margin-top: 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: 0.75rem; border: 1px solid {{ $ledgerStatus['valid'] ? 'rgba(16,185,129,0.35)' : 'rgba(239,68,68,0.4)' }}; background: {{ $ledgerStatus['valid'] ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)' }};">
                 <div style="font-size: 0.8125rem; color: var(--cbm-text);">
-                    @if($chainStatus['valid'])
+                    @if($ledgerStatus['valid'])
                         <strong style="color: #10b981;">Integritas Ledger Terverifikasi:</strong>
-                        {{ number_format($chainStatus['checked']) }} blok rantai hash valid (Head: <code>{{ substr($chainStatus['head_hash'], 0, 16) }}</code>)
+                        @if(($ledgerStatus['checked'] ?? 0) > 0)
+                            {{ number_format($ledgerStatus['checked']) }} blok rantai hash valid
+                        @else
+                            Rantai hash aktif &amp; valid
+                        @endif
                     @else
                         <strong style="color: #ef4444;">Peringatan Integritas Ledger:</strong>
-                        {{ $chainStatus['reason'] ?? 'Anomali terdeteksi' }}
-                        @if(!empty($chainStatus['tampered_id']))
-                            (ID #{{ $chainStatus['tampered_id'] }})
+                        {{ $ledgerStatus['reason'] ?? 'Anomali terdeteksi' }}
+                        @if(! empty($ledgerStatus['tampered_id']))
+                            (ID #{{ $ledgerStatus['tampered_id'] }})
                         @endif
                     @endif
                 </div>
@@ -47,8 +51,8 @@
                     @forelse($logs as $log)
                     <tr style="border-bottom: 1px solid var(--cbm-card-border);">
                         <td style="padding: 1rem 1.5rem; font-size: 0.875rem; color: var(--cbm-text-muted);">
-                            <span style="font-weight: 600; color: var(--cbm-text);">{{ $log->created_at->format('d M Y') }}</span><br>
-                            {{ $log->created_at->format('H:i:s') }}
+                            <span style="font-weight: 600; color: var(--cbm-text);">{{ $log->created_at?->format('d M Y') ?? '-' }}</span><br>
+                            {{ $log->created_at?->format('H:i:s') ?? '' }}
                         </td>
                         <td style="padding: 1rem 1.5rem;">
                             <div style="display: flex; align-items: center; gap: 0.75rem;">
@@ -67,7 +71,7 @@
                             </span>
                         </td>
                         <td style="padding: 1rem 1.5rem; font-size: 0.875rem; color: var(--cbm-text-muted);">
-                            {{ $log->description ?: '-' }}
+                            {{ $log->formattedDescription() }}
                             @if($log->ip_address)
                             <div style="font-size: 0.6875rem; margin-top: 0.25rem; opacity: 0.7;">IP: {{ $log->ip_address }}</div>
                             @endif

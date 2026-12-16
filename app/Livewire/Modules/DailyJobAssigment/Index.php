@@ -21,6 +21,7 @@ use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Dja\ClassificationMemory;
+use App\Services\Dja\DailyReportArchiver;
 use App\Services\Dja\DjaDailyReportMatcher;
 use App\Services\Dja\DjaIngestor;
 use App\Services\Dja\DjaPersister;
@@ -649,6 +650,7 @@ class Index extends Component
         $stations = $this->extractStationsFromPayload($review->payload);
         $staNote = $stations !== [] ? ' (Plan STA: '.implode(', ', $stations).' -> Modul Job)' : '';
 
+        app(DailyReportArchiver::class)->run();
         app(DashboardSummarySyncService::class)->invalidateAll();
         $this->dispatch('notify', ['icon' => 'success', 'message' => ($review->task_id ?: 'Baris').' diterima dan masuk ke '.strtoupper($review->kind).$staNote.'.']);
     }
@@ -712,6 +714,7 @@ class Index extends Component
             }
         });
 
+        app(DailyReportArchiver::class)->run();
         app(DashboardSummarySyncService::class)->invalidateAll();
         $this->resetSelection();
         $staSummary = $this->formatStationSummary($stationCounts);
@@ -1082,6 +1085,7 @@ class Index extends Component
             }
         });
 
+        app(DailyReportArchiver::class)->run();
         app(DashboardSummarySyncService::class)->invalidateAll();
         $this->resetSelection();
         $staSummary = $this->formatStationSummary($stationCounts);

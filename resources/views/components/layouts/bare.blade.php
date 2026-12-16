@@ -2,7 +2,7 @@
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-visual">
     <meta name="description" content="Cluster Cabin Maintenance — Aviation Maintenance Management System">
     <title>{{ $title ?? 'Cluster Cabin Maintenance — Login' }}</title>
     <link rel="icon" type="image/png" href="{{ asset('images/lion-logo.png') }}">

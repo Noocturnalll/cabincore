@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use LogicException;
 
 class AuditLog extends Model
@@ -57,7 +58,74 @@ class AuditLog extends Model
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class)->withTrashed();
+    }
+
+    /**
+     * Format stored audit descriptions into human-readable text without mutating the immutable ledger row.
+     */
+    public function formattedDescription(): string
+    {
+        $raw = trim((string) ($this->description ?? ''));
+        if ($raw === '') {
+            return '-';
+        }
+
+        // Fix legacy boolean/empty values where (string) false rendered blank after "->"
+        $formatted = (string) preg_replace_callback(
+            '/\bis_default_password\s*:\s*([^;)]*?)\s*(?:->|→)\s*([^;)]*)/i',
+            static function (array $m): string {
+                $fromRaw = trim($m[1]);
+                $toRaw = trim($m[2]);
+                $toBoolLabel = static function (string $val): string {
+                    if ($val === '' || $val === '0' || strtolower($val) === 'false' || $val === '∅') {
+                        return 'Tidak';
+                    }
+                    if ($val === '1' || strtolower($val) === 'true') {
+                        return 'Ya';
+                    }
+
+                    return $val;
+                };
+
+                return 'Password Default: '.$toBoolLabel($fromRaw).' → '.$toBoolLabel($toRaw);
+            },
+            $raw
+        );
+
+        // Replace any remaining dangling "-> )" or "-> ;" caused by legacy empty/false values
+        $formatted = (string) preg_replace('/\s*(?:->|→)\s*(?=[;)]|$)/', ' → kosong', $formatted);
+        $formatted = str_replace([' -> ', '∅'], [' → ', 'kosong'], $formatted);
+
+        // Clean legacy raw JSON snippets inside change details (e.g. ["CGK","SUB"] or {"a":"b"})
+        $formatted = (string) preg_replace_callback(
+            '/\{[^;)]*?\}|\[(?:\s*"|\s*\{|\s*\d|\s*\])[^;)]*?\]/',
+            static function (array $m): string {
+                $decoded = json_decode($m[0], true);
+                if (! is_array($decoded)) {
+                    return trim(str_replace(['{', '}', '[', ']', '"'], ['', '', '', '', ''], $m[0]));
+                }
+                $items = [];
+                foreach ($decoded as $k => $v) {
+                    if (is_scalar($v) && (string) $v !== '') {
+                        $val = is_bool($v) ? ($v ? 'Ya' : 'Tidak') : (string) $v;
+                        $items[] = is_string($k) ? Str::headline($k).': '.$val : $val;
+                    }
+                }
+
+                return $items !== [] ? implode(', ', $items) : (count($decoded) > 0 ? count($decoded).' item' : 'kosong');
+            },
+            $formatted
+        );
+
+        // Humanize legacy snake_case field keys like "last_login_at:" or "station_code:"
+        $formatted = (string) preg_replace_callback(
+            '/\b([a-z]+(?:_[a-z0-9]+)+)\s*:/',
+            static fn (array $m): string => Str::headline($m[1]).':',
+            $formatted
+        );
+
+        return $formatted;
     }
 
     public static function supportsHashChain(): bool

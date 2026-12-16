@@ -297,18 +297,20 @@ class DjaPersister
                 }
             }
 
-            // Synchronize code_open and reason_open if present
-            if (! empty($attrs['code_open']) && ! $log->is_submitted) {
+            // Synchronize code_open and reason_open if present (only while still Open and unsubmitted)
+            $incomingCode = $attrs['code_open'] ?? $attrs['hold_reason_category'] ?? null;
+            $incomingReason = $attrs['reason_open'] ?? $attrs['hold_remarks'] ?? null;
+            if (! empty($incomingCode) && ! $log->is_submitted && strtolower((string) $log->status) !== 'closed') {
                 if (Schema::hasColumn($log->getTable(), 'code_open')) {
-                    $log->code_open = $attrs['code_open'];
+                    $log->code_open = $incomingCode;
                 }
-                $log->hold_reason_category = $attrs['code_open'];
+                $log->hold_reason_category = $incomingCode;
             }
-            if (! empty($attrs['reason_open']) && ! $log->is_submitted) {
+            if (! empty($incomingReason) && ! $log->is_submitted && strtolower((string) $log->status) !== 'closed') {
                 if (Schema::hasColumn($log->getTable(), 'reason_open')) {
-                    $log->reason_open = $attrs['reason_open'];
+                    $log->reason_open = $incomingReason;
                 }
-                $log->hold_remarks = $attrs['reason_open'];
+                $log->hold_remarks = $incomingReason;
             }
             if (! empty($attrs['act_station']) && empty($log->act_station)) {
                 $log->act_station = $attrs['act_station'];

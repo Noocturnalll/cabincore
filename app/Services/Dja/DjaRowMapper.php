@@ -35,9 +35,9 @@ class DjaRowMapper
 
     private const DESCRIPTION = [self::DESCRIPTION_ALIASES, null];
 
-    private const CODE_OPEN_ALIASES = ['CODE OPEN', 'CODE REASON', 'CODE', 'REASON CODE', 'HOLD REASON CATEGORY', 'KODE ALASAN', 'KD REASON', 'REASON CODE OPEN'];
+    private const CODE_OPEN_ALIASES = ['CODE OPEN', 'CODE REASON', 'CODE', 'REASON CODE', 'HOLD REASON CATEGORY', 'KODE ALASAN', 'KD REASON', 'REASON CODE OPEN', 'HOLD CODE', 'OPEN CODE', 'CODE HOLD', 'CODE_OPEN', 'CODE_REASON'];
 
-    private const REASON_OPEN_ALIASES = ['REASON OPEN', 'REASON', 'KETERANGAN OPEN', 'HOLD REMARKS', 'ALASAN', 'REASON CODE REMARKS', 'REASON KET'];
+    private const REASON_OPEN_ALIASES = ['REASON OPEN', 'REASON', 'KETERANGAN OPEN', 'HOLD REMARKS', 'ALASAN', 'ALASAN OPEN', 'REASON CODE REMARKS', 'REASON KET', 'REMARKS OPEN', 'REMARK OPEN', 'OPEN REASON', 'REASON_OPEN'];
 
     private const PLAN_DATE_ALIASES = ['PLAN DATE', 'DATE PLAN', 'PLANNING DATE', 'PLAN DATE DJA', 'TGL PLAN', 'TANGGAL PLAN'];
 
@@ -295,6 +295,10 @@ class DjaRowMapper
         // Code reason and reason open fallbacks from shared columns
         $codeOpen = $f['code_open'] ?? $get(self::SHARED['code_open']);
         $reasonOpen = $f['reason_open'] ?? $get(self::SHARED['reason_open']);
+        if (($codeOpen === null || $codeOpen === '') && $reasonOpen !== null && preg_match('/^(AUTHOR|DEFFECT|GSE|IRR|LT|MP|NS|NT|OCT|TC|WT)\s*[:\-\/]\s*(.+)$/i', $reasonOpen, $codeMatch) === 1) {
+            $codeOpen = strtoupper(trim($codeMatch[1]));
+            $reasonOpen = trim($codeMatch[2]);
+        }
         $f['code_open'] = $codeOpen;
         $f['reason_open'] = $reasonOpen;
         $f['ata'] = $ata;
@@ -528,7 +532,7 @@ class DjaRowMapper
                 'status' => $resolvedStatus,
                 'close_date' => $resolvedCloseDate,
                 'code_open' => $isClosed ? null : $text($f['code_open'] ?? null),
-                'reason_open' => $isClosed ? null : $text($f['reason_open'] ?? null),
+                'reason_open' => $isClosed ? null : ($text($f['reason_open'] ?? null) ?: ($text($f['code_open'] ?? null) !== null ? $text($f['remarks'] ?? null) : null)),
                 'hold_reason_category' => $isClosed ? null : $text($f['code_open'] ?? null),
                 'hold_remarks' => $isClosed ? null : ($text($f['reason_open'] ?? null) ?: $f['remarks']),
             ],

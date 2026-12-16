@@ -118,8 +118,10 @@
                                 ($log->tools && $log->tools !== '---') ? 'Tool: '.$log->tools : null,
                             ])->filter()->implode(' | ');
                             $ppcMeta = collect([$log->planner, $log->ppc_onduty, $log->highlight])->filter()->implode(' · ');
-                            $reasonCode = $log->hold_reason_category ?: ($log->code_open ?? '');
-                            $reasonText = $log->hold_remarks ?: ($log->reason_open ?? '');
+                            $reasonCode = trim((string) ($log->hold_reason_category ?: ($log->code_open ?? '')));
+                            $reasonText = trim((string) ($log->hold_remarks ?: ($log->reason_open ?? '')));
+                            $hasCompleteReason = $reasonCode !== '' && ! in_array($reasonCode, ['-', '--', '---'], true)
+                                && $reasonText !== '' && ! in_array($reasonText, ['-', '--', '---'], true);
                         @endphp
                         <tr>
                             <td>
@@ -231,6 +233,11 @@
                                             <span style="font-size: 0.66rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
                                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.7rem;height:0.7rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
                                                 Sent to Daily Report
+                                            </span>
+                                        @elseif(! $isClosed && $hasCompleteReason)
+                                            <span style="font-size: 0.66rem; color: #38bdf8; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.7rem;height:0.7rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                                                Reason Filled
                                             </span>
                                         @elseif(! $isClosed)
                                             <span style="font-size: 0.66rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">

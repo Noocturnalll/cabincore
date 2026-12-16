@@ -184,8 +184,10 @@
                             $displayDateStr = $displayDate ? \Carbon\Carbon::parse($displayDate)->format('d M Y') : '';
                             $repDateStr = $log->report_date ? \Carbon\Carbon::parse($log->report_date)->format('d M Y') : '';
                             $closeDateStr = $log->close_date ? \Carbon\Carbon::parse($log->close_date)->format('d M Y') : '';
-                            $reasonCode = $log->code_open ?? $log->hold_reason_category ?? '';
-                            $reasonText = $log->reason_open ?? $log->hold_remarks ?? '';
+                            $reasonCode = trim((string) ($log->code_open ?: ($log->hold_reason_category ?? '')));
+                            $reasonText = trim((string) ($log->reason_open ?: ($log->hold_remarks ?? '')));
+                            $hasCompleteReason = $reasonCode !== '' && ! in_array($reasonCode, ['-', '--', '---'], true)
+                                && $reasonText !== '' && ! in_array($reasonText, ['-', '--', '---'], true);
                         @endphp
                         <tr>
                             <td>
@@ -266,6 +268,10 @@
                                         @if($log->is_submitted)
                                             <span style="font-size: 0.66rem; color: #10b981; font-weight: 600;">
                                                 Sent to Daily Report
+                                            </span>
+                                        @elseif(! $isClosed && $hasCompleteReason)
+                                            <span style="font-size: 0.66rem; color: #38bdf8; font-weight: 600;">
+                                                Reason Filled
                                             </span>
                                         @elseif(! $isClosed)
                                             <span style="font-size: 0.66rem; color: #f59e0b; font-weight: 600;">

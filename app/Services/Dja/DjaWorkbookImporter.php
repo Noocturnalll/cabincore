@@ -102,6 +102,9 @@ class DjaWorkbookImporter
         $matchStats = $this->matcher->reconcile();
         $summary = array_merge($summary, $matchStats);
 
+        // Immediately archive any past-cutoff rows that arrived Closed or with a complete open reason
+        app(DailyReportArchiver::class)->run();
+
         return $summary;
     }
 

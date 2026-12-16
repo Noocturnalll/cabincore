@@ -497,9 +497,18 @@ class DailyReport extends Component
         }
 
         $heldCount = NsrdiLog::where('category', 'PAINTING')
-            ->where('status', '!=', 'Closed')
+            ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'")
             ->where('is_submitted', false)
             ->whereRaw('DATE(COALESCE(plan_date, report_date)) < ?', [$activeDate])
+            ->where(function ($missing) {
+                $missing->where(function ($noCode) {
+                    $noCode->whereRaw("TRIM(COALESCE(hold_reason_category, '')) IN ('', '-', '--', '---')")
+                        ->whereRaw("TRIM(COALESCE(code_open, '')) IN ('', '-', '--', '---')");
+                })->orWhere(function ($noRemark) {
+                    $noRemark->whereRaw("TRIM(COALESCE(hold_remarks, '')) IN ('', '-', '--', '---')")
+                        ->whereRaw("TRIM(COALESCE(reason_open, '')) IN ('', '-', '--', '---')");
+                });
+            })
             ->count();
 
         return view('livewire.modules.painting.daily-report', [

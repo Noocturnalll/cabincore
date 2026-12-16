@@ -3,7 +3,9 @@
 namespace App\Observers;
 
 use App\Models\AuditLog;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 /**
  * Who created, changed or deleted the data that decides who may do what and what the numbers are measured against:
@@ -16,6 +18,24 @@ class AuditObserver
     private const SKIP_FIELDS = ['updated_at', 'created_at', 'remember_token', 'deleted_at'];
 
     private const SECRET_FIELDS = ['password'];
+
+    /** @var array<string, string> */
+    private const FIELD_LABELS = [
+        'is_default_password' => 'Password Default',
+        'name' => 'Nama',
+        'nama' => 'Nama',
+        'email' => 'Email',
+        'nik' => 'ID Karyawan',
+        'role' => 'Role',
+        'status' => 'Status',
+        'station' => 'Station',
+        'station_code' => 'Station',
+        'allowed_stations' => 'Akses Station',
+        'division_id' => 'Divisi',
+        'position_id' => 'Jabatan',
+        'capabilities' => 'Hak Persetujuan',
+        'meta' => 'Pengaturan',
+    ];
 
     public function created(Model $model): void
     {
@@ -32,11 +52,17 @@ class AuditObserver
         $parts = [];
         foreach ($fields as $field) {
             if (in_array($field, self::SECRET_FIELDS, true)) {
-                $parts[] = "$field diubah";
+                $parts[] = 'Password diubah';
 
                 continue;
             }
-            $parts[] = sprintf('%s: %s -> %s', $field, $this->short($model->getOriginal($field)), $this->short($model->getAttribute($field)));
+            $label = self::FIELD_LABELS[$field] ?? Str::headline((string) $field);
+            $parts[] = sprintf(
+                '%s: %s → %s',
+                $label,
+                $this->short($model->getOriginal($field), $field),
+                $this->short($model->getAttribute($field), $field)
+            );
         }
 
         $this->log($model, 'Ubah', $this->label($model).' ('.implode('; ', $parts).')');
@@ -74,12 +100,41 @@ class AuditObserver
         return class_basename($model).' #'.$model->getKey();
     }
 
-    private function short(mixed $value): string
+    private function short(mixed $value, ?string $field = null): string
     {
-        if ($value === null || $value === '') {
-            return '∅';
+        if (is_bool($value)) {
+            return $value ? 'Ya' : 'Tidak';
         }
 
-        return mb_substr(is_scalar($value) ? (string) $value : json_encode($value), 0, 60);
+        if ($field !== null && str_starts_with($field, 'is_') && in_array($value, [0, 1, '0', '1'], true)) {
+            return (int) $value === 1 ? 'Ya' : 'Tidak';
+        }
+
+        if ($value === null || $value === '') {
+            return 'kosong';
+        }
+
+        if ($value instanceof DateTimeInterface) {
+            return $value->format('H:i:s') === '00:00:00'
+                ? $value->format('d M Y')
+                : $value->format('d M Y H:i');
+        }
+
+        if (is_array($value)) {
+            $flat = [];
+            foreach ($value as $k => $v) {
+                if (is_scalar($v) && (string) $v !== '') {
+                    $flat[] = is_string($k) ? Str::headline($k).': '.(is_bool($v) ? ($v ? 'Ya' : 'Tidak') : (string) $v) : (string) $v;
+                }
+            }
+
+            if ($flat === []) {
+                return count($value) > 0 ? count($value).' item' : 'kosong';
+            }
+
+            return mb_substr(implode(', ', $flat), 0, 60);
+        }
+
+        return mb_substr(is_scalar($value) ? (string) $value : 'diperbarui', 0, 60);
     }
 }

@@ -105,7 +105,7 @@ class Index extends Component
             ->get()
             ->map(static fn (AuditLog $log): array => [
                 'id' => $log->id,
-                'action' => $log->action.($log->description ? ' — '.$log->description : ''),
+                'action' => $log->action.($log->description ? ' — '.$log->formattedDescription() : ''),
                 'created_at' => $log->created_at,
             ])
             ->all();

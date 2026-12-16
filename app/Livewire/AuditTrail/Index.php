@@ -12,6 +12,11 @@ class Index extends Component
 
     public ?array $chainStatus = null;
 
+    public function mount(): void
+    {
+        $this->chainStatus = AuditLog::verifyChain();
+    }
+
     public function verifyLedger(): void
     {
         $this->chainStatus = AuditLog::verifyChain();
@@ -19,12 +24,12 @@ class Index extends Component
 
     public function render()
     {
-        $logs = AuditLog::with('user')->orderBy('created_at', 'desc')->scrollPaginate(25);
-        $chainStatus = $this->chainStatus ?? AuditLog::verifyChain();
+        $logs = AuditLog::with('user')->orderByDesc('created_at')->orderByDesc('id')->scrollPaginate(25);
+        $this->chainStatus ??= AuditLog::verifyChain();
 
         return view('livewire.audit-trail.index', [
             'logs' => $logs,
-            'chainStatus' => $chainStatus,
+            'ledgerStatus' => $this->chainStatus,
         ])->layout('components.layouts.app', ['title' => 'Audit Trail']);
     }
 }

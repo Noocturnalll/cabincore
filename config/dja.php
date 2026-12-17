@@ -13,8 +13,8 @@
 */
 
 return [
-    // Fallback when the sheet row has no planning-station column value.
-    'default_station' => env('DJA_DEFAULT_STATION', 'BTH'),
+    // Do not default missing stations to a real airport (previously 'BTH', which inflated BTH metrics); keep null unless explicitly configured.
+    'default_station' => env('DJA_DEFAULT_STATION') ?: null,
 
     // Sync is expected every 15 minutes; warn when the last successful run is older than this.
     'stale_after_minutes' => 20,

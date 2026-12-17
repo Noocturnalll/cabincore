@@ -22,7 +22,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 class RotationFlightSearchService
 {
     private const NON_REG_TOKENS = [
-        'NO', 'REG', 'STA', 'AOG', 'IFE', 'REM', 'REQ', 'STD', 'ETA', 'ETD', 'FLT', 'NIL',
+        'NO', 'REG', 'AOG', 'IFE', 'REM', 'REQ', 'ETA', 'ETD', 'FLT', 'NIL',
     ];
 
     private const NON_STATION_TOKENS = [
@@ -130,7 +130,7 @@ class RotationFlightSearchService
         $absPath = Storage::path($filePath);
         $mtime = @filemtime($absPath) ?: 0;
         $workDate = $this->resolveOperationDate($rotation);
-        $cacheKey = "rotation_legs_v7_{$rotation->id}_{$mtime}_{$workDate}";
+        $cacheKey = "rotation_legs_v8_{$rotation->id}_{$mtime}_{$workDate}";
 
         return Cache::remember($cacheKey, 3600, function () use ($absPath, $workDate): array {
             return $this->parseWorkbook($absPath, $workDate);
@@ -330,19 +330,42 @@ class RotationFlightSearchService
             return true;
         };
 
-        $isDirectRegQuery = count($remaining) === 1
-            && preg_match('/^(?:(?:PK|9M|HS)-?)?[A-Z]{3}$/', $rawQuery) === 1;
+        $isExplicitFullReg = count($remaining) <= 2
+            && preg_match('/^(PK|9M|HS)[-\s]?([A-Z]{3})$/', $rawQuery, $fullRegMatch) === 1;
 
-        if ($isDirectRegQuery) {
-            $directMatched = array_values(array_filter(
+        if ($isExplicitFullReg) {
+            $targetReg = "{$fullRegMatch[1]}-{$fullRegMatch[2]}";
+            $targetCompact = "{$fullRegMatch[1]}{$fullRegMatch[2]}";
+            $matched = array_values(array_filter(
                 $pool,
-                fn (array $leg): bool => $matchesLeg($leg, false)
+                static fn (array $leg): bool => strtoupper((string) ($leg['registration'] ?? '')) === $targetReg
             ));
-            $matched = $directMatched !== []
-                ? $directMatched
-                : array_values(array_filter($pool, fn (array $leg): bool => $matchesLeg($leg, true)));
+            if ($matched === []) {
+                $matched = array_values(array_filter(
+                    $pool,
+                    static function (array $leg) use ($targetReg, $targetCompact): bool {
+                        $remarkCompact = strtoupper(preg_replace('/[^A-Z0-9]/', '', (string) ($leg['remarks'] ?? '')) ?? '');
+                        $remarkUpper = strtoupper((string) ($leg['remarks'] ?? ''));
+
+                        return str_contains($remarkUpper, $targetReg) || str_contains($remarkCompact, $targetCompact);
+                    }
+                ));
+            }
         } else {
-            $matched = array_values(array_filter($pool, fn (array $leg): bool => $matchesLeg($leg, true)));
+            $isDirectRegQuery = count($remaining) === 1
+                && preg_match('/^(?:(?:PK|9M|HS)-?)?[A-Z]{3}$/', $rawQuery) === 1;
+
+            if ($isDirectRegQuery) {
+                $directMatched = array_values(array_filter(
+                    $pool,
+                    fn (array $leg): bool => $matchesLeg($leg, false)
+                ));
+                $matched = $directMatched !== []
+                    ? $directMatched
+                    : array_values(array_filter($pool, fn (array $leg): bool => $matchesLeg($leg, true)));
+            } else {
+                $matched = array_values(array_filter($pool, fn (array $leg): bool => $matchesLeg($leg, true)));
+            }
         }
 
         return [
@@ -528,6 +551,9 @@ class RotationFlightSearchService
                     $regInfo = $this->detectRegistrationCell($row);
                     if ($r >= 1) {
                         $mergedRegInfo = $this->detectMergedRegistrationFromPrevRow($rows[$r - 1] ?? [], $row);
+                        if ($mergedRegInfo === null && $r >= 2 && $this->rowHasEmptyRegColumns($rows[$r - 1] ?? [])) {
+                            $mergedRegInfo = $this->detectMergedRegistrationFromPrevRow($rows[$r - 2] ?? [], $row);
+                        }
                         // A station row under a merged registration (reg in the row above, left cell empty) can look
                         // like a registration itself: its first station sits 3 columns right of the real reg column
                         // and is followed by another station. Trust the registration in the row above in that case,
@@ -905,6 +931,10 @@ class RotationFlightSearchService
             return 'DEREG';
         }
 
+        if (preg_match('/\b(COMPANY\s*POLICY|POLICY|GROUNDED|NO\s*FLY|UNSERVICEABLE|U\/S)\b/i', $text) === 1) {
+            return 'GROUNDED';
+        }
+
         return null;
     }
 
@@ -934,6 +964,9 @@ class RotationFlightSearchService
             if (preg_match('/^(?:(PK|9M|HS)[-\s]?)?([A-Z]{3})(?:\*+|\s*[\/\(].*)?$/', $raw, $m)) {
                 $short = $m[2];
                 if (in_array($short, self::NON_REG_TOKENS, true)) {
+                    continue;
+                }
+                if ($m[1] === '' && ! $this->allowsScheduleKeywordAsReg($short, $row, $c)) {
                     continue;
                 }
                 if ($this->extractStationCode((string) ($row[$c + 3] ?? '')) === null) {
@@ -1156,7 +1189,15 @@ class RotationFlightSearchService
 
             if (preg_match('/^(?:(PK|9M|HS)[-\s]?)?([A-Z]{3})(?:\*+|\s*[\/\(].*)?$/', $raw, $m)) {
                 $short = $m[2];
+                // Unprefixed 3-letter codes in columns D+ ($c >= 3) are stations or flight codes (e.g. CGK, PNK, CHT),
+                // never aircraft registrations.
+                if ($c > 2 && $m[1] === '') {
+                    continue;
+                }
                 if (in_array($short, self::NON_REG_TOKENS, true)) {
+                    continue;
+                }
+                if ($m[1] === '' && ! $this->allowsScheduleKeywordAsReg($short, $row, $c)) {
                     continue;
                 }
 
@@ -1180,6 +1221,55 @@ class RotationFlightSearchService
         }
 
         return null;
+    }
+
+    /**
+     * Allow real aircraft registrations PK-STD / PK-STA while rejecting schedule header rows ("STD | ETD | STA").
+     *
+     * @param  array<int, mixed>  $stationRow
+     */
+    private function allowsScheduleKeywordAsReg(string $short, array $stationRow, int $col): bool
+    {
+        if ($short !== 'STD' && $short !== 'STA') {
+            return true;
+        }
+
+        if ($col > 2) {
+            return false;
+        }
+
+        $headerTokens = ['ETD', 'ETA', 'STD', 'STA', 'FLT', 'FLIGHT', 'ORIGIN', 'DEST', 'ROUTE', 'TIME'];
+        foreach ([$col + 1, $col + 2] as $checkCol) {
+            $adj = strtoupper(trim((string) ($stationRow[$checkCol] ?? '')));
+            if ($adj !== '' && in_array($adj, $headerTokens, true)) {
+                return false;
+            }
+        }
+
+        if ($this->extractStationCode((string) ($stationRow[$col + 6] ?? '')) !== null) {
+            return true;
+        }
+
+        $tailText = implode(' ', array_map(
+            static fn (mixed $v): string => trim((string) $v),
+            array_slice($stationRow, $col + 4, 8)
+        ));
+
+        return $this->classifyGroundedStatus($tailText) !== null;
+    }
+
+    /**
+     * @param  array<int, mixed>  $row
+     */
+    private function rowHasEmptyRegColumns(array $row): bool
+    {
+        for ($c = 0; $c <= 2; $c++) {
+            if (trim((string) ($row[$c] ?? '')) !== '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

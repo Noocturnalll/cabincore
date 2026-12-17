@@ -168,12 +168,13 @@ class Dashboard extends Component
         Cache::forget($cacheKey.'_wf');
         Cache::forget($cacheKey.'_support');
 
-        $stateKey = "cbm_dash_sub_v{$opsVersion}_".md5(json_encode([
+        $stateKey = "cbm_dash_sub_v3_{$opsVersion}_".md5(json_encode([
             'st' => $scope->stations,
             'sel_st' => $this->selectedStation,
             'sel_ar' => $this->selectedArea,
             'has_kpi' => $this->has('kpi'),
             'has_ict' => $this->has('ict'),
+            'date' => now()->toDateString(),
         ]));
         Cache::forget($stateKey.'_sub_bundle');
 
@@ -534,7 +535,9 @@ class Dashboard extends Component
             $type = str_replace('_logs', '', $table);
 
             $djaData = $this->applyStationFilter(
-                DB::table($table)->join('daily_job_assignments', "{$table}.dja_id", '=', 'daily_job_assignments.id'),
+                DB::table($table)
+                    ->join('daily_job_assignments', "{$table}.dja_id", '=', 'daily_job_assignments.id')
+                    ->whereNull('daily_job_assignments.deleted_at'),
                 $table,
                 'daily_job_assignments'
             )
@@ -1491,7 +1494,9 @@ class Dashboard extends Component
 
         foreach (['wo_logs' => 'date', 'dmi_logs' => 'date', 'nsrdi_logs' => 'plan_date'] as $table => $dateCol) {
             $rows = $this->applyStationFilter(
-                DB::table($table)->join('daily_job_assignments', "{$table}.dja_id", '=', 'daily_job_assignments.id'),
+                DB::table($table)
+                    ->join('daily_job_assignments', "{$table}.dja_id", '=', 'daily_job_assignments.id')
+                    ->whereNull('daily_job_assignments.deleted_at'),
                 $table,
                 'daily_job_assignments'
             )
@@ -1643,79 +1648,158 @@ class Dashboard extends Component
      */
     private function getNsrdiDjaHeatmap(): array
     {
-        $to = now();
-        $from = now()->subDays(29);
+        $to = now()->startOfDay();
+        $from = $to->copy()->subDays(29);
 
         $dates = [];
+        $monthGroups = [];
         $cur = $from->copy();
         while ($cur->lte($to)) {
+            $monthKey = $cur->format('Y-m');
+            $monthLabel = $cur->isoFormat('MMM YYYY');
+
             $dates[] = [
                 'raw' => $cur->format('Y-m-d'),
                 'day' => $cur->format('d'),
                 'label' => $cur->isoFormat('D MMM'),
                 'weekday' => $cur->isoFormat('ddd'),
+                'month' => $monthLabel,
+                'month_short' => strtoupper($cur->isoFormat('MMM')),
+                'month_key' => $monthKey,
                 'is_weekend' => $cur->isWeekend(),
                 'is_today' => $cur->isToday(),
             ];
+
+            if ($monthGroups === [] || $monthGroups[count($monthGroups) - 1]['key'] !== $monthKey) {
+                $monthGroups[] = [
+                    'key' => $monthKey,
+                    'label' => $monthLabel,
+                    'colspan' => 1,
+                ];
+            } else {
+                $monthGroups[count($monthGroups) - 1]['colspan']++;
+            }
+
             $cur->addDay();
         }
 
         $rawDateKeys = array_column($dates, 'raw');
 
-        // Source of truth is the DJA itself (one row = one NSRDI deploy), dated and stationed exactly as the DJA
-        // module lists it. Counting nsrdi_logs instead inflated stations: logs carry the actual/plan station of the
-        // Daily Report row, and several logs can hang on one DJA item.
-        $allowedStations = NsrdiPivotService::masterStations($this->scope()->stations);
-        $stationExpr = "UPPER(COALESCE(NULLIF(TRIM(daily_job_assignments.station), ''), 'Other'))";
-        $dateExpr = 'DATE(daily_job_assignments.date)';
+        // Source of truth is the DJA itself (one row = one NSRDI deploy), dated by the DJA row.
+        // Prefer the linked nsrdi_logs' plan_station / act_station so legacy DJA rows with missing or polluted
+        // default stations never inflate BTH, while excluding soft-deleted DJAs and IRR-flagged items.
+        $scopeStations = $this->scope()->stations;
+        $allowedStations = NsrdiPivotService::masterStations($scopeStations);
 
-        $query = DB::table('daily_job_assignments')
-            ->where('daily_job_assignments.job_type', 'AOC/NSRDI')
-            ->whereBetween('daily_job_assignments.date', $this->dateWindow($from->format('Y-m-d'), $to->format('Y-m-d')));
+        $djaRows = $this->tableExists('daily_job_assignments')
+            ? DB::table('daily_job_assignments')
+                ->where('job_type', 'AOC/NSRDI')
+                ->whereNull('deleted_at')
+                ->whereBetween('date', $this->dateWindow($from->format('Y-m-d'), $to->format('Y-m-d')))
+                ->orderBy('id')
+                ->get(['id', 'date', 'station'])
+            : collect();
 
-        if ($allowedStations === []) {
-            $query->whereRaw('1 = 0');
-        } else {
-            $query->whereIn(DB::raw($stationExpr), $allowedStations);
+        $logsByDja = collect();
+        if ($djaRows->isNotEmpty() && $this->tableExists('nsrdi_logs')) {
+            $logsByDja = DB::table('nsrdi_logs')
+                ->whereIn('dja_id', $djaRows->pluck('id')->all())
+                ->orderBy('id')
+                ->get(['dja_id', 'plan_station', 'act_station', 'hold_reason_category', 'code_open'])
+                ->groupBy('dja_id');
         }
 
-        $records = $query->selectRaw("
-            {$stationExpr} as heat_station,
-            {$dateExpr} as heat_date,
-            COUNT(*) as cnt
-        ")
-            ->groupByRaw("{$stationExpr}, {$dateExpr}")
-            ->get();
+        $normalizeStation = static function (mixed $value): string {
+            $clean = strtoupper(trim((string) ($value ?? '')));
+            if ($clean === '' || in_array($clean, ['-', '--', 'N/A', 'NA', 'NONE', 'NULL', 'UNKNOWN'], true)) {
+                return '';
+            }
+
+            return $clean;
+        };
 
         $matrix = [];
         $stationTotals = [];
         $dateTotals = array_fill_keys($rawDateKeys, 0);
         $maxDeploy = 0;
+        $unassignedCount = 0;
 
-        foreach ($records as $r) {
-            $stn = strtoupper(trim((string) $r->heat_station));
-            $d = substr((string) $r->heat_date, 0, 10);
-            $c = (int) $r->cnt;
-
-            $matrix[$stn][$d] = ($matrix[$stn][$d] ?? 0) + $c;
-            $stationTotals[$stn] = ($stationTotals[$stn] ?? 0) + $c;
-            if (isset($dateTotals[$d])) {
-                $dateTotals[$d] += $c;
+        foreach ($djaRows as $row) {
+            $d = substr((string) $row->date, 0, 10);
+            if (! isset($dateTotals[$d])) {
+                continue;
             }
-            if ($c > $maxDeploy) {
-                $maxDeploy = $c;
+
+            $djaStation = $normalizeStation($row->station);
+            $logs = $logsByDja->get($row->id, collect());
+            $stn = '';
+
+            if ($logs->isNotEmpty()) {
+                $nonIrrLogs = $logs->filter(static function (object $log): bool {
+                    $holdCat = strtoupper(trim((string) ($log->hold_reason_category ?? '')));
+                    $codeOpen = strtoupper(trim((string) ($log->code_open ?? '')));
+
+                    return $holdCat !== 'IRR' && $codeOpen !== 'IRR';
+                });
+
+                if ($nonIrrLogs->isEmpty()) {
+                    continue;
+                }
+
+                $logPlan = '';
+                $logAct = '';
+                foreach ($nonIrrLogs as $log) {
+                    if ($logPlan === '') {
+                        $logPlan = $normalizeStation($log->plan_station);
+                    }
+                    if ($logAct === '') {
+                        $logAct = $normalizeStation($log->act_station);
+                    }
+                }
+
+                $stn = $logPlan !== '' ? $logPlan : ($logAct !== '' ? $logAct : $djaStation);
+            } else {
+                $stn = $djaStation;
+            }
+
+            if ($stn === '') {
+                if ($scopeStations === null) {
+                    $unassignedCount++;
+                }
+
+                continue;
+            }
+
+            if ($allowedStations === [] || ! in_array($stn, $allowedStations, true)) {
+                continue;
+            }
+
+            $matrix[$stn][$d] = ($matrix[$stn][$d] ?? 0) + 1;
+            $stationTotals[$stn] = ($stationTotals[$stn] ?? 0) + 1;
+            $dateTotals[$d] += 1;
+
+            if ($matrix[$stn][$d] > $maxDeploy) {
+                $maxDeploy = $matrix[$stn][$d];
             }
         }
 
-        arsort($stationTotals);
+        uksort($stationTotals, static function (string $a, string $b) use ($stationTotals): int {
+            return ($stationTotals[$b] <=> $stationTotals[$a]) ?: strcmp($a, $b);
+        });
+
+        $maxDateTotal = $dateTotals !== [] ? max(array_values($dateTotals)) : 0;
 
         return [
             'dates' => $dates,
+            'monthGroups' => $monthGroups,
             'matrix' => $matrix,
             'stationTotals' => $stationTotals,
             'dateTotals' => $dateTotals,
             'grandTotal' => array_sum($stationTotals),
             'maxDeploy' => $maxDeploy,
+            'maxDateTotal' => $maxDateTotal,
+            'activeStations' => count($stationTotals),
+            'unassignedCount' => $unassignedCount,
             'startDate' => $from->isoFormat('D MMM YYYY'),
             'endDate' => $to->isoFormat('D MMM YYYY'),
         ];
@@ -1927,12 +2011,13 @@ class Dashboard extends Component
 
         $hasKpi = $this->has('kpi');
         $hasIct = $this->has('ict');
-        $stateKey = "cbm_dash_sub_v{$opsVersion}_".md5(json_encode([
+        $stateKey = "cbm_dash_sub_v3_{$opsVersion}_".md5(json_encode([
             'st' => $scope->stations,
             'sel_st' => $this->selectedStation,
             'sel_ar' => $this->selectedArea,
             'has_kpi' => $hasKpi,
             'has_ict' => $hasIct,
+            'date' => now()->toDateString(),
         ]));
         $secondaryBundle = $this->rememberCacheSafely($stateKey.'_sub_bundle', $ttl, fn (): array => [
             'nsrdiHeatmap' => $this->getNsrdiDjaHeatmap(),

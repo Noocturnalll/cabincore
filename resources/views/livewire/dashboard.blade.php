@@ -935,38 +935,47 @@
 {{-- ════ HEATMAP TABLE CHART: DJA NSRDI (30 HARI) ════ --}}
 @if(!empty($nsrdiHeatmap) && !empty($nsrdiHeatmap['dates']))
 <div class="cbm-bottom-table" style="margin-bottom: 1.25rem;">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:0.75rem;">
+    <div class="cbm-nsrdi-hm-head">
         <div>
-            <div style="font-size:0.95rem;font-weight:800;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
-                <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:9999px;background:#10b981;"></span>
+            <div class="cbm-nsrdi-hm-title">
+                <span class="cbm-nsrdi-hm-dot"></span>
                 DJA NSRDI Heatmap (30 Days)
             </div>
-            <div style="font-size:0.75rem;color:var(--cbm-text-muted);margin-top:0.15rem;">
-                Station deploy distribution &middot; {{ $nsrdiHeatmap['startDate'] }} – {{ $nsrdiHeatmap['endDate'] }}
+            <div class="cbm-nsrdi-hm-sub">
+                Station deploy distribution &middot; {{ $nsrdiHeatmap['startDate'] }} &ndash; {{ $nsrdiHeatmap['endDate'] }}
             </div>
         </div>
 
-        <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
-            {{-- Total Chip --}}
-            <span class="cbm-stat-chip" style="background:rgba(16,185,129,0.15);color:#10b981;border-color:rgba(16,185,129,0.3);font-weight:700;">
-                Total: {{ $nsrdiHeatmap['grandTotal'] }} Deployed
+        <div class="cbm-nsrdi-hm-chips">
+            <span class="cbm-stat-chip cbm-nsrdi-hm-chip-primary">
+                Total: {{ number_format($nsrdiHeatmap['grandTotal']) }} Deployed
             </span>
+            <span class="cbm-stat-chip cbm-nsrdi-hm-chip-muted">
+                {{ number_format($nsrdiHeatmap['activeStations'] ?? count($nsrdiHeatmap['stationTotals'])) }} Stations
+            </span>
+            @if(($nsrdiHeatmap['unassignedCount'] ?? 0) > 0)
+                <span class="cbm-stat-chip cbm-nsrdi-hm-chip-muted"
+                      title="DJA NSRDI tanpa informasi Plan/Act Station tidak dimasukkan ke station mana pun agar tidak menggelembungkan data station.">
+                    Tanpa STA: {{ number_format($nsrdiHeatmap['unassignedCount']) }}
+                </span>
+            @endif
 
-            {{-- Legend Scale --}}
-            <div style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.7rem;color:var(--cbm-text-muted);background:var(--cbm-bg-subtle);padding:0.25rem 0.5rem;border-radius:0.5rem;border:1px solid var(--cbm-card-border);">
+            <div class="cbm-nsrdi-hm-legend">
                 <span>Min</span>
-                <span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#dcfce7;border:1px solid rgba(0,0,0,0.1);" title="Min deploy"></span>
-                <span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#86efac;"></span>
-                <span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#22c55e;"></span>
-                <span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#15803d;"></span>
-                <span style="display:inline-block;width:12px;height:12px;border-radius:2px;background:#14532d;" title="Max deploy"></span>
+                <span class="cbm-nsrdi-hm-legend-swatch" style="background:#dcfce7;border:1px solid rgba(0,0,0,0.1);" title="Min deploy"></span>
+                <span class="cbm-nsrdi-hm-legend-swatch" style="background:#86efac;"></span>
+                <span class="cbm-nsrdi-hm-legend-swatch" style="background:#22c55e;"></span>
+                <span class="cbm-nsrdi-hm-legend-swatch" style="background:#15803d;"></span>
+                <span class="cbm-nsrdi-hm-legend-swatch" style="background:#14532d;" title="Max deploy"></span>
                 <span>Max</span>
             </div>
         </div>
     </div>
 
     @php
-        $maxDeploy = max(1, $nsrdiHeatmap['maxDeploy'] ?? 1);
+        $maxDeploy = max(1, (int) ($nsrdiHeatmap['maxDeploy'] ?? 1));
+        $maxDateTotal = max(1, (int) ($nsrdiHeatmap['maxDateTotal'] ?? 1));
+        $monthGroups = $nsrdiHeatmap['monthGroups'] ?? [];
         $getHeatColor = function(int $val, int $max) {
             if ($val <= 0) {
                 return [
@@ -976,8 +985,7 @@
                     'text' => '-',
                 ];
             }
-            $ratio = $max > 1 ? pow($val / $max, 0.45) : 1.0;
-            // Interpolate from Light Green Almost White (220, 252, 231) to Dark Green (20, 83, 45)
+            $ratio = $max > 1 ? pow(min(1.0, $val / $max), 0.45) : 1.0;
             $r = (int) round(220 - (200 * $ratio));
             $g = (int) round(252 - (169 * $ratio));
             $b = (int) round(231 - (186 * $ratio));
@@ -993,96 +1001,110 @@
         };
     @endphp
 
-    <div style="overflow-x:auto;max-width:100%;border:1px solid var(--cbm-card-border);border-radius:0.75rem;">
-        <table style="width:100%;border-collapse:separate;border-spacing:0;font-size:0.75rem;text-align:center;">
+    <div class="cbm-nsrdi-hm-scroll">
+        <table class="cbm-nsrdi-hm-table">
             <thead>
-                <tr style="background:var(--cbm-bg-subtle);border-bottom:1px solid var(--cbm-card-border);color:var(--cbm-text-muted);font-size:0.68rem;">
-                    {{-- Sticky Station Header --}}
-                    <th style="padding:0.6rem 0.75rem;text-align:left;position:sticky;left:0;z-index:3;background:var(--cbm-card-bg);border-right:1px solid var(--cbm-card-border);min-width:5.5rem;font-weight:700;text-transform:uppercase;">
-                        Station
-                    </th>
-                    @foreach($nsrdiHeatmap['dates'] as $d)
-                        <th style="padding:0.4rem 0.2rem;min-width:2.35rem;width:2.35rem;font-weight:600;border-right:1px solid var(--cbm-divider);{{ $d['is_today'] ? 'background:rgba(59,130,246,0.1);color:#60a5fa;' : '' }}" title="{{ $d['label'] }}">
-                            <div style="font-size:0.58rem;text-transform:uppercase;opacity:0.75;">{{ $d['weekday'] }}</div>
-                            <div style="font-size:0.75rem;font-weight:700;">{{ $d['day'] }}</div>
+                @if(!empty($monthGroups))
+                <tr>
+                    <th rowspan="2" class="cbm-nsrdi-hm-sticky-left">Station</th>
+                    @foreach($monthGroups as $mgIdx => $mg)
+                        <th colspan="{{ $mg['colspan'] }}" class="cbm-nsrdi-hm-month-th {{ $mgIdx > 0 ? 'is-month-start' : '' }}">
+                            {{ $mg['label'] }}
                         </th>
                     @endforeach
-                    {{-- Sticky Total Header --}}
-                    <th style="padding:0.6rem 0.75rem;text-align:center;position:sticky;right:0;z-index:3;background:var(--cbm-card-bg);border-left:1px solid var(--cbm-card-border);min-width:4.5rem;font-weight:700;text-transform:uppercase;">
-                        Total
-                    </th>
+                    <th rowspan="2" class="cbm-nsrdi-hm-sticky-right">Total</th>
+                </tr>
+                @endif
+                <tr>
+                    @if(empty($monthGroups))
+                        <th class="cbm-nsrdi-hm-sticky-left">Station</th>
+                    @endif
+                    @foreach($nsrdiHeatmap['dates'] as $idx => $d)
+                        @php
+                            $prevMonth = $idx > 0 ? ($nsrdiHeatmap['dates'][$idx - 1]['month_key'] ?? null) : null;
+                            $isMonthStart = $prevMonth !== null && ($d['month_key'] ?? null) !== $prevMonth;
+                        @endphp
+                        <th class="cbm-nsrdi-hm-day-th {{ $d['is_today'] ? 'is-today' : ($d['is_weekend'] ? 'is-weekend' : '') }} {{ $isMonthStart ? 'is-month-start' : '' }}"
+                            title="{{ $d['label'] }}">
+                            <div class="cbm-nsrdi-hm-weekday">{{ $d['weekday'] }}</div>
+                            <div class="cbm-nsrdi-hm-daynum">{{ $d['day'] }}</div>
+                        </th>
+                    @endforeach
+                    @if(empty($monthGroups))
+                        <th class="cbm-nsrdi-hm-sticky-right">Total</th>
+                    @endif
                 </tr>
             </thead>
             <tbody>
                 @forelse($nsrdiHeatmap['stationTotals'] as $stn => $stnTotal)
-                <tr style="border-bottom:1px solid var(--cbm-divider);">
-                    {{-- Sticky Station Column --}}
-                    <td style="padding:0.45rem 0.75rem;text-align:left;position:sticky;left:0;z-index:2;background:var(--cbm-card-bg);border-right:1px solid var(--cbm-card-border);font-weight:800;color:var(--cbm-text);">
-                        <span style="display:inline-flex;align-items:center;gap:0.35rem;">
-                            <span style="display:inline-block;width:0.4rem;height:0.4rem;border-radius:1px;background:#10b981;"></span>
+                <tr>
+                    <td class="cbm-nsrdi-hm-sticky-left">
+                        <span class="cbm-nsrdi-hm-station">
+                            <span class="cbm-nsrdi-hm-station-sq"></span>
                             {{ $stn }}
                         </span>
                     </td>
 
-                    {{-- 30 Date Cells --}}
-                    @foreach($nsrdiHeatmap['dates'] as $d)
+                    @foreach($nsrdiHeatmap['dates'] as $idx => $d)
                         @php
                             $val = $nsrdiHeatmap['matrix'][$stn][$d['raw']] ?? 0;
                             $cell = $getHeatColor($val, $maxDeploy);
+                            $prevMonth = $idx > 0 ? ($nsrdiHeatmap['dates'][$idx - 1]['month_key'] ?? null) : null;
+                            $isMonthStart = $prevMonth !== null && ($d['month_key'] ?? null) !== $prevMonth;
                         @endphp
-                        <td style="padding:0.25rem 0.15rem;border-right:1px solid var(--cbm-divider);{{ $d['is_today'] ? 'background:rgba(59,130,246,0.04);' : '' }}">
+                        <td class="{{ $d['is_today'] ? 'is-today' : ($d['is_weekend'] ? 'is-weekend' : '') }} {{ $isMonthStart ? 'is-month-start' : '' }}">
                             @if($val > 0)
-                                <div style="display:inline-flex;align-items:center;justify-content:center;width:1.95rem;height:1.75rem;border-radius:0.35rem;background:{{ $cell['bg'] }};color:{{ $cell['color'] }};border:1px solid {{ $cell['border'] }};font-weight:800;font-size:0.75rem;box-shadow:0 1px 2px rgba(0,0,0,0.08);cursor:default;"
+                                <div class="cbm-nsrdi-hm-pill"
+                                     style="background:{{ $cell['bg'] }};color:{{ $cell['color'] }};border:1px solid {{ $cell['border'] }};"
                                      title="Station {{ $stn }}: {{ $val }} deploy pada {{ $d['label'] }}">
                                     {{ $val }}
                                 </div>
                             @else
-                                <span style="display:inline-block;width:1.95rem;height:1.75rem;line-height:1.75rem;color:var(--cbm-text-sub);opacity:0.45;font-size:0.75rem;">-</span>
+                                <span class="cbm-nsrdi-hm-empty">-</span>
                             @endif
                         </td>
                     @endforeach
 
-                    {{-- Sticky Station Total Column --}}
-                    <td style="padding:0.45rem 0.75rem;text-align:center;position:sticky;right:0;z-index:2;background:var(--cbm-card-bg);border-left:1px solid var(--cbm-card-border);font-weight:800;color:#10b981;font-size:0.8rem;">
-                        {{ $stnTotal }}
+                    <td class="cbm-nsrdi-hm-sticky-right cbm-nsrdi-hm-row-total">
+                        {{ number_format($stnTotal) }}
                     </td>
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="{{ count($nsrdiHeatmap['dates']) + 2 }}" style="padding:2rem;text-align:center;color:var(--cbm-text-muted);">
+                    <td colspan="{{ count($nsrdiHeatmap['dates']) + 2 }}" class="cbm-nsrdi-hm-empty-state">
                         Tidak ada data DJA NSRDI pada rentang 30 hari ini.
                     </td>
                 </tr>
                 @endforelse
             </tbody>
             <tfoot>
-                <tr style="background:var(--cbm-bg-subtle);border-top:1px solid var(--cbm-card-border);font-weight:800;">
-                    {{-- Sticky Total Label --}}
-                    <td style="padding:0.6rem 0.75rem;text-align:left;position:sticky;left:0;z-index:2;background:var(--cbm-card-bg);border-right:1px solid var(--cbm-card-border);color:var(--cbm-text);font-weight:800;text-transform:uppercase;">
+                <tr>
+                    <td class="cbm-nsrdi-hm-sticky-left" style="color:var(--cbm-text);text-transform:uppercase;">
                         TOTAL
                     </td>
 
-                    {{-- Date Totals --}}
-                    @foreach($nsrdiHeatmap['dates'] as $d)
+                    @foreach($nsrdiHeatmap['dates'] as $idx => $d)
                         @php
                             $dTotal = $nsrdiHeatmap['dateTotals'][$d['raw']] ?? 0;
-                            $cell = $getHeatColor($dTotal, max(1, $nsrdiHeatmap['maxDeploy'] * 2));
+                            $cell = $getHeatColor($dTotal, $maxDateTotal);
+                            $prevMonth = $idx > 0 ? ($nsrdiHeatmap['dates'][$idx - 1]['month_key'] ?? null) : null;
+                            $isMonthStart = $prevMonth !== null && ($d['month_key'] ?? null) !== $prevMonth;
                         @endphp
-                        <td style="padding:0.35rem 0.15rem;border-right:1px solid var(--cbm-divider);{{ $d['is_today'] ? 'background:rgba(59,130,246,0.06);' : '' }}">
+                        <td class="{{ $d['is_today'] ? 'is-today' : '' }} {{ $isMonthStart ? 'is-month-start' : '' }}">
                             @if($dTotal > 0)
-                                <div style="display:inline-flex;align-items:center;justify-content:center;width:1.95rem;height:1.75rem;border-radius:0.35rem;background:{{ $cell['bg'] }};color:{{ $cell['color'] }};border:1px solid {{ $cell['border'] }};font-weight:800;font-size:0.75rem;"
+                                <div class="cbm-nsrdi-hm-pill"
+                                     style="background:{{ $cell['bg'] }};color:{{ $cell['color'] }};border:1px solid {{ $cell['border'] }};"
                                      title="Total All Stations: {{ $dTotal }} deployed on {{ $d['label'] }}">
                                     {{ $dTotal }}
                                 </div>
                             @else
-                                <span style="display:inline-block;width:1.95rem;height:1.75rem;line-height:1.75rem;color:var(--cbm-text-sub);opacity:0.45;font-size:0.75rem;">-</span>
+                                <span class="cbm-nsrdi-hm-empty">-</span>
                             @endif
                         </td>
                     @endforeach
 
-                    {{-- Sticky Grand Total --}}
-                    <td style="padding:0.6rem 0.75rem;text-align:center;position:sticky;right:0;z-index:2;background:var(--cbm-card-bg);border-left:1px solid var(--cbm-card-border);color:#10b981;font-size:0.9rem;font-weight:800;">
-                        {{ $nsrdiHeatmap['grandTotal'] }}
+                    <td class="cbm-nsrdi-hm-sticky-right cbm-nsrdi-hm-grand-total">
+                        {{ number_format($nsrdiHeatmap['grandTotal']) }}
                     </td>
                 </tr>
             </tfoot>

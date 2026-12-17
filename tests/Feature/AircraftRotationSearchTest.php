@@ -616,4 +616,80 @@ class AircraftRotationSearchTest extends TestCase
         $this->assertNotEmpty($legs);
         $this->assertSame(['PK-LET'], $registrations);
     }
+
+    public function test_std_sta_and_company_policy_aircraft_are_extracted_without_false_station_registrations(): void
+    {
+        Storage::fake('local');
+
+        $spreadsheet = new Spreadsheet;
+
+        // Sheet 0: ROTATION SAJ with PK-STD, PK-STA, an unattached station row, and a schedule header row
+        $sajSheet = $spreadsheet->getActiveSheet();
+        $sajSheet->setTitle('ROTATION SAJ');
+        $sajSheet->fromArray([
+            ['STD', 'ETD', 'STA', 'CGK', null, null, 'ETA'],
+            [null, null, null, null, null, '697', null, null, '680'],
+            ['STD', null, null, 'PNK', null, null, 'CGK', null, null, 'SUB'],
+            [],
+            ['STA', null, null, 'BTH', null, null, 'STBY'],
+            [],
+            // Station-only row with empty left cells must never book CGK as PK-CGK
+            [null, null, null, null, null, '999'],
+            [null, null, null, 'CGK', null, null, 'SUB'],
+        ]);
+
+        // Sheet 1: 01 OKT 2026 with PK-WHU (COMPANY POLICY), charter flight row (CHT/2512), and 3-row merged reg
+        $octSheet = $spreadsheet->createSheet();
+        $octSheet->setTitle('01 OKT 2026');
+        $octSheet->fromArray([
+            [],
+            ['WHU', null, null, 'UPG', null, null, 'COMPANY POLICY'],
+            [],
+            [null, null, null, null, null, 'CHT/2512', null, null, 'CHT/2513S'],
+            [],
+            ['WFS', null, null, null, null, null, null, null],
+            [null, null, null, null, null, '1854'],
+            [null, null, null, 'CGK', null, null, 'DPS'],
+        ]);
+
+        $relPath = 'rotations/std-sta-whu-rotation.xlsx';
+        $absPath = Storage::path($relPath);
+        @mkdir(dirname($absPath), 0777, true);
+        (new Xlsx($spreadsheet))->save($absPath);
+        $spreadsheet->disconnectWorksheets();
+
+        $iwAoc = Aoc::create(['code' => 'IW', 'name' => 'Wings Air', 'is_active' => true]);
+        Aircraft::create(['registration' => 'PK-WFS', 'aoc_id' => $iwAoc->id, 'maskapai' => 'Wings Air', 'tipe' => 'ATR72', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'PK-WHU', 'aoc_id' => $iwAoc->id, 'maskapai' => 'Wings Air', 'tipe' => 'ATR72', 'status' => 'Aktif']);
+
+        $rotation = Rotation::create([
+            'title' => 'STD STA WHU Rotation',
+            'file_path' => $relPath,
+            'html_path' => '',
+        ]);
+
+        $svc = app(RotationFlightSearchService::class);
+        $legs = $svc->extractLegs($rotation);
+        $registrations = array_values(array_unique(array_column($legs, 'registration')));
+
+        $this->assertContains('PK-STD', $registrations);
+        $this->assertContains('PK-STA', $registrations);
+        $this->assertContains('PK-WHU', $registrations);
+        $this->assertContains('PK-WFS', $registrations);
+        $this->assertNotContains('PK-PNK', $registrations);
+        $this->assertNotContains('PK-CGK', $registrations);
+        $this->assertNotContains('PK-CHT', $registrations);
+
+        // Searching explicit PK-CGK must return 0 (must not match PK-STD flying PNK -> CGK -> SUB)
+        $this->assertCount(0, $svc->search($rotation, 'PK-CGK')['legs']);
+        $this->assertCount(2, $svc->search($rotation, 'PK-STD')['legs']);
+        $this->assertCount(2, $svc->search($rotation, 'STD')['legs']);
+        $this->assertCount(1, $svc->search($rotation, 'PK-STA')['legs']);
+        $this->assertCount(1, $svc->search($rotation, 'STA')['legs']);
+
+        $whuRes = $svc->search($rotation, 'PK-WHU')['legs'];
+        $this->assertCount(1, $whuRes);
+        $this->assertSame('GROUNDED', $whuRes[0]['ground_status']);
+        $this->assertSame('UPG', $whuRes[0]['origin']);
+    }
 }

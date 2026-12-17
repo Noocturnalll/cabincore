@@ -158,11 +158,18 @@ class DjaPersister
             $attrs = $mapped['log'] ?? [];
             $description = $mapped['description'] ?: ($dja->description ?: ($attrs['description'] ?? null));
 
+            $incomingStation = $mapped['station'] ?: ($attrs['act_station'] ?? null);
+            $existingStation = ($dja->station !== null
+                && strtoupper(trim((string) $dja->station)) !== ''
+                && strtoupper(trim((string) $dja->station)) !== 'UNKNOWN')
+                ? $dja->station
+                : null;
+
             $dja->fill([
                 'aircraft_registration' => $mapped['ac_reg'] ?? $dja->aircraft_registration,
                 'job_type' => $mapped['job_type'],
                 'description' => $description,
-                'station' => $mapped['station'] ?: ($dja->station ?: config('dja.default_station')),
+                'station' => $incomingStation ?: ($existingStation ?: config('dja.default_station')),
             ]);
             if ($spreadsheetId) {
                 $dja->source_spreadsheet_id = $spreadsheetId;

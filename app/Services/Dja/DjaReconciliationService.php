@@ -7,6 +7,7 @@ use App\Models\DmiLog;
 use App\Models\FumigationWo;
 use App\Models\NsrdiLog;
 use App\Models\WoLog;
+use App\Services\Fumigation\FumigationWoSyncService;
 use App\Services\Nsrdi\NsrdiOverdueSync;
 use Carbon\Carbon;
 
@@ -76,7 +77,7 @@ class DjaReconciliationService
         $description = trim((string) ($item['description'] ?? ''));
 
         // 1. Separate Fumigation Work Orders
-        if (str_contains(strtoupper($description), 'FUMIGASI') || str_contains(strtoupper($description), 'FUMIGATION')) {
+        if (FumigationWoSyncService::isFumigationText($description)) {
             $fumi = FumigationWo::updateOrCreate(
                 [
                     'wo_number' => $docNumber ?: 'FUMI-'.now()->timestamp,

@@ -22,6 +22,7 @@ use App\Services\Dja\DjaPersister;
 use App\Support\TaskStation;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Aggregates station jobdesk items across DJA and all operational CBM/Painting/AIEC/LGT/Inspection modules
@@ -274,7 +275,7 @@ class StationJobAggregator
         }
 
         if ($canFumigation) {
-            $items = $items->concat($this->collectFumigationItems($allowedStations, $dateFilter, $recentFloor));
+            $items = $items->concat($this->collectFumigationItems($allowedStations, $dateFilter, $recentFloor, $canWo));
         }
 
         if ($canCleaning) {
@@ -897,9 +898,16 @@ class StationJobAggregator
      * @param  array<int, string>|null  $allowedStations
      * @return Collection<int, array<string, mixed>>
      */
-    private function collectFumigationItems(?array $allowedStations, string $dateFilter, string $recentFloor): Collection
-    {
+    private function collectFumigationItems(
+        ?array $allowedStations,
+        string $dateFilter,
+        string $recentFloor,
+        bool $excludeWoLogSynced = false
+    ): Collection {
         $query = FumigationWo::query();
+        if ($excludeWoLogSynced && Schema::hasColumn('fumigation_wos', 'wo_log_id')) {
+            $query->whereNull('wo_log_id');
+        }
         if ($dateFilter !== '') {
             $query->whereDate('date', $dateFilter);
         } else {

@@ -1,6 +1,6 @@
 <div class="cbm-page-container">
     {{-- Header --}}
-    <div class="mod-header" style="margin-bottom:1.5rem;">
+    <div class="mod-header" style="margin-bottom:1.25rem;">
         <div class="mod-title-block">
             <span class="mod-title-accent mod-title-accent-lavender">
                 Cabin Hygiene &amp; Disinsection
@@ -9,13 +9,21 @@
                 Aircraft Fumigation WO
             </h1>
             <p class="mod-subtitle">
-                Pencatatan dan arsip mandiri pengerjaan fumigasi / disinsection kabin dan cockpit armada.
+                Pencatatan dan sinkronisasi otomatis pekerjaan fumigasi &amp; pest control dari DJA WO, Unplanned WO, maupun input manual.
             </p>
         </div>
 
-        <button type="button" wire:click="openCreateModal" class="mod-btn-primary">
-            + Catat Pengerjaan Fumigasi
-        </button>
+        @if($canManage)
+            <div style="display:flex; align-items:center; gap:.55rem; flex-wrap:wrap;">
+                <button type="button" wire:click="syncFromWoLogs" wire:loading.attr="disabled" wire:target="syncFromWoLogs" class="mod-btn-outline">
+                    <span wire:loading.remove wire:target="syncFromWoLogs">Sync DJA &amp; Unplanned WO</span>
+                    <span wire:loading wire:target="syncFromWoLogs">Menyinkronkan...</span>
+                </button>
+                <button type="button" wire:click="openCreateModal" class="mod-btn-primary">
+                    + Catat Pengerjaan Fumigasi
+                </button>
+            </div>
+        @endif
     </div>
 
     @if (session()->has('message'))
@@ -24,21 +32,60 @@
         </div>
     @endif
 
+    {{-- Summary KPIs --}}
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:.75rem; margin-bottom:1rem;">
+        <div class="mod-card" style="padding:.8rem 1rem;">
+            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase;">Total WO</div>
+            <div style="font-size:1.45rem; font-weight:900; margin-top:.1rem;">{{ $summary['total'] }}</div>
+        </div>
+        <div class="mod-card" style="padding:.8rem 1rem;">
+            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#60a5fa;">DJA WO</div>
+            <div style="font-size:1.45rem; font-weight:900; color:#60a5fa; margin-top:.1rem;">{{ $summary['dja_wo'] }}</div>
+        </div>
+        <div class="mod-card" style="padding:.8rem 1rem;">
+            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#a78bfa;">Unplanned WO</div>
+            <div style="font-size:1.45rem; font-weight:900; color:#a78bfa; margin-top:.1rem;">{{ $summary['unplanned_wo'] }}</div>
+        </div>
+        <div class="mod-card" style="padding:.8rem 1rem;">
+            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#f59e0b;">Open / Progress</div>
+            <div style="font-size:1.45rem; font-weight:900; color:#f59e0b; margin-top:.1rem;">{{ $summary['open'] }}</div>
+        </div>
+        <div class="mod-card" style="padding:.8rem 1rem;">
+            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#10b981;">Closed</div>
+            <div style="font-size:1.45rem; font-weight:900; color:#10b981; margin-top:.1rem;">{{ $summary['closed'] }}</div>
+        </div>
+    </div>
+
     {{-- Filters & Search --}}
     <div class="mod-card" style="padding:.85rem 1.15rem; margin-bottom:1.25rem;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.75rem;">
-            <div style="display:flex; align-items:center; gap:.75rem; flex-wrap:wrap;">
-                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari WO, Reg Pesawat, Teknisi, Chemical..." class="cbm-input-control" style="width:280px; font-size:.82rem; padding:.38rem .75rem;">
-                
-                <select wire:model.live="stationFilter" class="cbm-input-control" style="width:140px; font-size:.82rem; padding:.38rem .65rem;">
+            <div style="display:flex; align-items:center; gap:.65rem; flex-wrap:wrap; flex:1 1 auto;">
+                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari WO, Reg Pesawat, Deskripsi, Teknisi, Chemical..." class="cbm-input-control" style="width:280px; max-width:100%; font-size:.82rem; padding:.38rem .75rem;">
+
+                <select wire:model.live="stationFilter" class="cbm-input-control" style="width:145px; font-size:.82rem; padding:.38rem .65rem;" aria-label="Filter Station">
                     <option value="">Semua Station</option>
                     @foreach($stations as $st)
                         <option value="{{ $st->kode }}">{{ $st->kode }}</option>
                     @endforeach
                 </select>
+
+                <select wire:model.live="sourceFilter" class="cbm-input-control" style="width:155px; font-size:.82rem; padding:.38rem .65rem;" aria-label="Filter Sumber">
+                    <option value="">Semua Sumber</option>
+                    <option value="DJA WO">DJA WO</option>
+                    <option value="Unplanned WO">Unplanned WO</option>
+                    <option value="Manual Record">Manual Record</option>
+                    <option value="Daily Report">Daily Report</option>
+                </select>
+
+                <select wire:model.live="statusFilter" class="cbm-input-control" style="width:145px; font-size:.82rem; padding:.38rem .65rem;" aria-label="Filter Status">
+                    <option value="">Semua Status</option>
+                    <option value="Open">Open</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Closed">Closed</option>
+                </select>
             </div>
             <div style="font-size:.8rem; font-weight:700; color:var(--cbm-text-muted);">
-                Total: {{ $records->total() }} Catatan
+                Menampilkan: {{ $records->total() }} Catatan
             </div>
         </div>
     </div>
@@ -49,44 +96,79 @@
             <table class="mod-table" style="width:100%; text-align:left;">
                 <thead>
                     <tr>
-                        <th style="width:50px;">No</th>
+                        <th style="width:45px;">No</th>
                         <th>No. WO</th>
                         <th>Reg Pesawat</th>
                         <th>Tanggal</th>
                         <th>Station</th>
+                        <th>Deskripsi / Pekerjaan</th>
                         <th>Chemical / Obat</th>
                         <th>Dosis</th>
                         <th>Pelaksana / Teknisi</th>
                         <th>Status</th>
                         <th>Sumber</th>
+                        @if($canManage)
+                            <th style="text-align:right;">Aksi</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($records as $idx => $r)
-                        <tr>
+                        @php
+                            $stLower = strtolower(trim((string) ($r->status ?: 'open')));
+                            $statusClass = match ($stLower) {
+                                'closed' => 'mod-badge-closed',
+                                'in progress', 'in_progress' => 'mod-badge-progress',
+                                default => 'mod-badge-open',
+                            };
+                            $sourceStyle = match ($r->source) {
+                                'DJA WO' => 'background:rgba(59,130,246,.14);color:#60a5fa;border:1px solid rgba(59,130,246,.3);',
+                                'Unplanned WO' => 'background:rgba(139,92,246,.14);color:#a78bfa;border:1px solid rgba(139,92,246,.3);',
+                                'Daily Report' => 'background:rgba(16,185,129,.14);color:#10b981;border:1px solid rgba(16,185,129,.3);',
+                                default => 'background:rgba(148,163,184,.14);color:var(--cbm-text-muted);border:1px solid var(--cbm-card-border);',
+                            };
+                        @endphp
+                        <tr wire:key="fumig-row-{{ $r->id }}">
                             <td>{{ $records->firstItem() + $idx }}</td>
-                            <td style="font-weight:800; color:var(--cbm-text);">{{ $r->wo_number }}</td>
+                            <td style="font-weight:800; color:var(--cbm-text); white-space:nowrap;">{{ $r->wo_number }}</td>
                             <td>
-                                <span style="font-weight:700; padding:.15rem .45rem; border-radius:4px; background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border);">
+                                <span style="font-weight:700; padding:.15rem .45rem; border-radius:4px; background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); white-space:nowrap;">
                                     {{ $r->aircraft_registration }}
                                 </span>
                             </td>
-                            <td>{{ $r->date?->format('d M Y') }}</td>
+                            <td style="white-space:nowrap;">{{ $r->date?->format('d M Y') }}</td>
                             <td style="font-weight:700;">{{ $r->station }}</td>
+                            <td style="max-width:280px; font-size:.78rem; line-height:1.35;">
+                                {{ $r->description ?: '-' }}
+                                @if($r->remarks)
+                                    <div class="mod-subtitle" style="font-size:.7rem; margin-top:.15rem;">Note: {{ $r->remarks }}</div>
+                                @endif
+                            </td>
                             <td>{{ $r->chemical_used ?: '-' }}</td>
                             <td>{{ $r->dosage ?: '-' }}</td>
                             <td>{{ $r->performed_by ?: '-' }}</td>
                             <td>
-                                <span class="mod-badge-closed">
-                                    <span class="mod-badge-dot"></span> {{ $r->status }}
+                                <span class="{{ $statusClass }}">
+                                    <span class="mod-badge-dot"></span> {{ $r->status ?: 'Open' }}
                                 </span>
                             </td>
-                            <td style="font-size:.78rem; color:var(--cbm-text-muted);">{{ $r->source }}</td>
+                            <td>
+                                <span style="display:inline-block; padding:.15rem .48rem; border-radius:999px; font-size:.7rem; font-weight:700; white-space:nowrap; {{ $sourceStyle }}">
+                                    {{ $r->source }}
+                                </span>
+                            </td>
+                            @if($canManage)
+                                <td style="text-align:right; white-space:nowrap;">
+                                    <button type="button" wire:click="openEditModal({{ $r->id }})" class="mod-btn-outline" style="padding:.22rem .55rem; font-size:.74rem;">
+                                        Edit
+                                    </button>
+                                </td>
+                            @endif
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="10" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">
-                                Belum ada catatan pengerjaan WO Fumigasi.
+                            <td colspan="{{ $canManage ? 12 : 11 }}" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">
+                                Belum ada catatan pengerjaan WO Fumigasi yang sesuai filter.
                             </td>
                         </tr>
                     @endforelse
@@ -101,13 +183,13 @@
         @endif
     </div>
 
-    {{-- Create Modal --}}
+    {{-- Create / Edit Modal --}}
     @if($showModal)
-        <div style="position:fixed; inset:0; z-index:999; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.65); padding:1rem;">
-            <div class="mod-card" style="width:100%; max-width:540px; padding:1.5rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:.75rem; box-shadow:0 20px 40px rgba(0,0,0,0.4);">
+        <div style="position:fixed; inset:0; z-index:999; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,0.65); padding:1rem; overflow-y:auto;">
+            <div class="mod-card" style="width:100%; max-width:560px; padding:1.5rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:.75rem; box-shadow:0 20px 40px rgba(0,0,0,0.4);">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem;">
                     <h3 style="font-size:1.15rem; font-weight:800; color:var(--cbm-text); margin:0;">
-                        Catat Pengerjaan WO Fumigasi
+                        {{ $editingId ? 'Edit Catatan WO Fumigasi' : 'Catat Pengerjaan WO Fumigasi' }}
                     </h3>
                     <button type="button" wire:click="closeModal" style="background:transparent; border:none; color:var(--cbm-text-muted); cursor:pointer; font-size:1.25rem;">&times;</button>
                 </div>
@@ -126,7 +208,7 @@
                         </div>
                     </div>
 
-                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:.85rem; margin-bottom:.85rem;">
+                    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:.85rem; margin-bottom:.85rem;">
                         <div>
                             <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">Tanggal Pengerjaan *</label>
                             <input type="date" wire:model="date" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
@@ -139,7 +221,23 @@
                                     <option value="{{ $st->kode }}">{{ $st->kode }}{{ $st->kota ? ' ('.$st->kota.')' : '' }}</option>
                                 @endforeach
                             </select>
+                            @error('station') <span style="color:#ef4444; font-size:.72rem;">{{ $message }}</span> @enderror
                         </div>
+                        <div>
+                            <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">Status *</label>
+                            <select wire:model="status" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
+                                <option value="Open">Open</option>
+                                <option value="In Progress">In Progress</option>
+                                <option value="Closed">Closed</option>
+                            </select>
+                            @error('status') <span style="color:#ef4444; font-size:.72rem;">{{ $message }}</span> @enderror
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom:.85rem;">
+                        <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">Deskripsi Pekerjaan</label>
+                        <input type="text" wire:model="description" placeholder="Disinsection & Fumigasi Cockpit & Cabin Area" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
+                        @error('description') <span style="color:#ef4444; font-size:.72rem;">{{ $message }}</span> @enderror
                     </div>
 
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:.85rem; margin-bottom:.85rem;">

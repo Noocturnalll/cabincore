@@ -238,7 +238,7 @@ class MaterialStock extends Component
 
         if (in_array($tab, $validTabs, true)) {
             $this->activeTab = $tab;
-            $this->resetPage();
+            $this->resetAllPagination();
         }
     }
 
@@ -253,27 +253,27 @@ class MaterialStock extends Component
     {
         $this->station = strtoupper(trim($this->station));
         $this->resolveStation($service);
-        $this->resetPage();
+        $this->resetAllPagination();
     }
 
     public function updatedUsagePeriod(): void
     {
-        $this->resetPage();
+        $this->resetAllPagination();
     }
 
     public function updatedUsageSearch(): void
     {
-        $this->resetPage();
+        $this->resetAllPagination();
     }
 
     public function updatedMasterSearch(): void
     {
-        $this->resetPage();
+        $this->resetAllPagination();
     }
 
     public function updatedMasterCriteriaFilter(): void
     {
-        $this->resetPage();
+        $this->resetAllPagination();
     }
 
     public function updatedComparePeriod(): void
@@ -309,7 +309,7 @@ class MaterialStock extends Component
         $this->station = strtoupper(trim($stationCode));
         $this->resolveStation($service);
         $this->activeTab = 'stock';
-        $this->resetPage();
+        $this->resetAllPagination();
     }
 
     /**
@@ -384,16 +384,24 @@ class MaterialStock extends Component
         if ($this->updateMode === 'stock_in') {
             $updated = $service->recordDailyStockIn($this->station, $dateStr, $this->stockEdits, auth()->id());
             $this->loadStockEdits();
+            $this->resetAllPagination();
 
             $msg = $updated > 0
                 ? "Penambahan Stock In berhasil disimpan untuk {$updated} item di STA {$this->station} tanggal {$dateStr}."
                 : "Tidak ada penambahan Stock In yang dicatat di STA {$this->station}.";
         } else {
-            $updated = $service->recordDailyClosing($this->station, $dateStr, $this->normalizedClosingRows(), auth()->id());
+            $updated = $service->recordDailyClosing(
+                $this->station,
+                $dateStr,
+                $this->normalizedClosingRows(),
+                auth()->id(),
+                true
+            );
             $this->loadStockEdits();
+            $this->resetAllPagination();
 
             $msg = $updated > 0
-                ? "Update stok akhir & kalkulasi usage berhasil disimpan untuk {$updated} item di STA {$this->station}."
+                ? "Update stok akhir & kalkulasi usage berhasil disimpan untuk {$updated} item di STA {$this->station} tanggal {$dateStr}."
                 : "Tidak ada perubahan stok di STA {$this->station}.";
         }
 
@@ -802,7 +810,7 @@ class MaterialStock extends Component
         $this->usageNotes = '';
         $this->usageRows = [['criteria' => 'CHEMICAL', 'material_id' => '', 'qty' => '']];
         $this->loadStockEdits();
-        $this->resetPage();
+        $this->resetAllPagination();
 
         $count = count($created);
         $this->dispatch('notify', ['icon' => 'success', 'message' => "{$count} item pemakaian pesawat berhasil dicatat dan stok STA {$this->station} terpotong."]);
@@ -882,7 +890,7 @@ class MaterialStock extends Component
 
         $service->deleteUsage($usage, auth()->id());
         $this->loadStockEdits();
-        $this->resetPage();
+        $this->resetAllPagination();
 
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Catatan pemakaian dihapus dan qty dikembalikan ke stok STA.']);
     }
@@ -1094,7 +1102,8 @@ class MaterialStock extends Component
         $dailyRecapBase = AiecDailyStockLog::query()
             ->with(['material', 'stockInUser:id,name', 'closingUser:id,name'])
             ->where('station', $this->station)
-            ->whereBetween('log_date', [$fromDate, $toDate]);
+            ->whereDate('log_date', '>=', $fromDate)
+            ->whereDate('log_date', '<=', $toDate);
 
         if (trim($this->usageSearch) !== '') {
             $term = '%'.trim($this->usageSearch).'%';
@@ -1136,7 +1145,8 @@ class MaterialStock extends Component
         $usageBase = AiecMaterialUsage::query()
             ->with(['material', 'recorder'])
             ->where('station', $this->station)
-            ->whereBetween('usage_date', [$fromDate, $toDate]);
+            ->whereDate('usage_date', '>=', $fromDate)
+            ->whereDate('usage_date', '<=', $toDate);
 
         if (trim($this->usageSearch) !== '') {
             $term = '%'.trim($this->usageSearch).'%';
@@ -1516,6 +1526,14 @@ class MaterialStock extends Component
         $idx = array_search(strtoupper(trim($criteria)), $orderedCriteria, true);
 
         return $idx === false ? 999 : $idx;
+    }
+
+    private function resetAllPagination(): void
+    {
+        $this->resetPage();
+        $this->resetPage('usagePage');
+        $this->resetPage('legacyUsagePage');
+        $this->resetPage('masterPage');
     }
 
     /** @return array{0: string, 1: string, 2: string} */

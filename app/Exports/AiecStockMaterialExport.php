@@ -125,7 +125,8 @@ class AiecStockMaterialExport implements Export, WithMultipleSheets
         $recapLogs = AiecDailyStockLog::query()
             ->with(['material', 'stockInUser:id,name', 'closingUser:id,name'])
             ->where('station', $stationCode)
-            ->whereBetween('log_date', [$this->fromDate, $this->toDate])
+            ->whereDate('log_date', '>=', $this->fromDate)
+            ->whereDate('log_date', '<=', $this->toDate)
             ->orderByDesc('log_date')
             ->orderByDesc('id')
             ->get();

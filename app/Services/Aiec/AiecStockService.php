@@ -248,15 +248,20 @@ class AiecStockService
      *
      * @param  array<int|string, array{qty?: mixed, usage_qty?: mixed, note?: mixed}>  $rows
      */
-    public function recordDailyClosing(string $station, string $logDate, array $rows, ?int $userId = null): int
-    {
+    public function recordDailyClosing(
+        string $station,
+        string $logDate,
+        array $rows,
+        ?int $userId = null,
+        bool $confirmUnchangedOnSubmit = false
+    ): int {
         $stationCode = strtoupper(trim($station));
         $dateStr = Carbon::parse($logDate)->toDateString();
         if ($stationCode === '' || $rows === []) {
             return 0;
         }
 
-        return DB::transaction(function () use ($stationCode, $dateStr, $rows, $userId): int {
+        return DB::transaction(function () use ($stationCode, $dateStr, $rows, $userId, $confirmUnchangedOnSubmit): int {
             $stockIds = array_map('intval', array_keys($rows));
             $stocks = AiecStationStock::query()
                 ->where('station', $stationCode)
@@ -266,6 +271,8 @@ class AiecStockService
                 ->keyBy('id');
 
             $updated = 0;
+            $explicitSingleRow = count($rows) === 1;
+            $confirmCandidates = [];
 
             foreach ($rows as $id => $payload) {
                 $stock = $stocks->get((int) $id);
@@ -306,50 +313,102 @@ class AiecStockService
                 $qtyChanged = abs($currentReference - $closingQty) >= 0.005
                     || abs((float) $stock->qty - $closingQty) >= 0.005;
                 $noteChanged = $stock->note !== $newNote || ($log && $log->note !== $newNote);
+                $needsClosingFinalization = $log !== null && $log->closing_qty === null;
 
-                if (! $qtyChanged && ! $noteChanged) {
+                if (! $qtyChanged && ! $noteChanged && ! $needsClosingFinalization && ! $explicitSingleRow) {
+                    if ($confirmUnchangedOnSubmit && $log === null && $available > 0.0) {
+                        $confirmCandidates[] = [$stock, $openingQty, $stockInQty, $available, $closingQty, $newNote];
+                    }
+
                     continue;
                 }
 
-                $usageQty = $closingQty <= $available
-                    ? round($available - $closingQty, 2)
-                    : 0.0;
-
-                if (! $log) {
-                    $log = new AiecDailyStockLog([
-                        'log_date' => $dateStr,
-                        'station' => $stationCode,
-                        'aiec_material_id' => $stock->aiec_material_id,
-                        'opening_qty' => $openingQty,
-                        'stock_in_qty' => $stockInQty,
-                    ]);
-                }
-
-                $log->closing_qty = $closingQty;
-                $log->usage_qty = $usageQty;
-                $log->note = $newNote;
-                $log->closing_by = $userId;
-                $log->closing_at = now();
-                $log->save();
-
-                $hasNewerLog = AiecDailyStockLog::query()
-                    ->where('station', $stationCode)
-                    ->where('aiec_material_id', $stock->aiec_material_id)
-                    ->whereDate('log_date', '>', $dateStr)
-                    ->exists();
-
-                if (! $hasNewerLog) {
-                    $stock->qty = $closingQty;
-                    $stock->note = $newNote;
-                    $stock->updated_by = $userId;
-                    $stock->save();
-                }
+                $this->persistClosingLog(
+                    $log,
+                    $stationCode,
+                    $dateStr,
+                    $stock,
+                    $openingQty,
+                    $stockInQty,
+                    $available,
+                    $closingQty,
+                    $newNote,
+                    $userId
+                );
 
                 $updated++;
             }
 
+            if ($confirmUnchangedOnSubmit && $updated === 0 && $confirmCandidates !== []) {
+                foreach ($confirmCandidates as [$stock, $openingQty, $stockInQty, $available, $closingQty, $newNote]) {
+                    $this->persistClosingLog(
+                        null,
+                        $stationCode,
+                        $dateStr,
+                        $stock,
+                        $openingQty,
+                        $stockInQty,
+                        $available,
+                        $closingQty,
+                        $newNote,
+                        $userId
+                    );
+                    $updated++;
+                }
+            }
+
             return $updated;
         });
+    }
+
+    /**
+     * Persist a daily closing log row and update current station stock when no newer daily log supersedes it.
+     */
+    private function persistClosingLog(
+        ?AiecDailyStockLog $log,
+        string $stationCode,
+        string $dateStr,
+        AiecStationStock $stock,
+        float $openingQty,
+        float $stockInQty,
+        float $available,
+        float $closingQty,
+        ?string $newNote,
+        ?int $userId
+    ): void {
+        $usageQty = $closingQty <= $available
+            ? round($available - $closingQty, 2)
+            : 0.0;
+
+        if (! $log) {
+            $log = new AiecDailyStockLog([
+                'log_date' => $dateStr,
+                'station' => $stationCode,
+                'aiec_material_id' => $stock->aiec_material_id,
+                'opening_qty' => $openingQty,
+                'stock_in_qty' => $stockInQty,
+            ]);
+        }
+
+        $log->closing_qty = $closingQty;
+        $log->usage_qty = $usageQty;
+        $log->note = $newNote;
+        $log->closing_by = $userId;
+        $log->closing_at = now();
+        $log->save();
+
+        $hasNewerLog = AiecDailyStockLog::query()
+            ->where('station', $stationCode)
+            ->where('aiec_material_id', $stock->aiec_material_id)
+            ->whereDate('log_date', '>', $dateStr)
+            ->exists();
+
+        if (! $hasNewerLog) {
+            $stock->qty = $closingQty;
+            $stock->note = $newNote;
+            $stock->updated_by = $userId;
+            $stock->save();
+        }
     }
 
     public function deleteDailyLog(int $logId, string $station, ?int $userId = null): void
@@ -468,6 +527,7 @@ class AiecStockService
             ->where('aiec_material_id', $materialId)
             ->whereDate('log_date', '<', $dateStr)
             ->orderByDesc('log_date')
+            ->orderByDesc('id')
             ->first();
 
         if ($prev) {
@@ -884,13 +944,15 @@ class AiecStockService
         $dailyLogs = AiecDailyStockLog::query()
             ->whereIn('station', $targetStations)
             ->whereIn('aiec_material_id', $materialIds)
-            ->whereBetween('log_date', [$fromDate, $toDate])
+            ->whereDate('log_date', '>=', $fromDate)
+            ->whereDate('log_date', '<=', $toDate)
             ->get(['station', 'aiec_material_id', 'log_date', 'stock_in_qty', 'usage_qty']);
 
         $aircraftUsages = AiecMaterialUsage::query()
             ->whereIn('station', $targetStations)
             ->whereIn('aiec_material_id', $materialIds)
-            ->whereBetween('usage_date', [$fromDate, $toDate])
+            ->whereDate('usage_date', '>=', $fromDate)
+            ->whereDate('usage_date', '<=', $toDate)
             ->get(['station', 'aiec_material_id', 'usage_date', 'qty']);
 
         $stationStocks = AiecStationStock::query()
@@ -1292,7 +1354,8 @@ class AiecStockService
             $dailyLogs = AiecDailyStockLog::query()
                 ->whereIn('station', $targetStations)
                 ->whereIn('aiec_material_id', $materialIds)
-                ->whereBetween('log_date', [$from, $to])
+                ->whereDate('log_date', '>=', $from)
+                ->whereDate('log_date', '<=', $to)
                 ->get(['station', 'aiec_material_id', 'stock_in_qty', 'usage_qty']);
 
             foreach ($dailyLogs as $log) {
@@ -1311,7 +1374,8 @@ class AiecStockService
                 $aircraftUsages = AiecMaterialUsage::query()
                     ->whereIn('station', $targetStations)
                     ->whereIn('aiec_material_id', $materialIds)
-                    ->whereBetween('usage_date', [$from, $to])
+                    ->whereDate('usage_date', '>=', $from)
+                    ->whereDate('usage_date', '<=', $to)
                     ->get(['station', 'aiec_material_id', 'qty']);
 
                 foreach ($aircraftUsages as $au) {

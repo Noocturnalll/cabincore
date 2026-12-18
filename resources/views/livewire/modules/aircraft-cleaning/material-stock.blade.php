@@ -850,7 +850,6 @@
                                                     inputmode="decimal"
                                                     wire:model="stockEdits.{{ $stock->id }}.usage_qty"
                                                     x-on:input="onUsageTyped($event.target.value)"
-                                                    :value="usageInput"
                                                     placeholder="0"
                                                     class="cbm-input aiec-qty-input"
                                                     style="border-color:rgba(245,158,11,.45);color:#f59e0b;font-weight:700;"
@@ -867,7 +866,6 @@
                                                     inputmode="decimal"
                                                     wire:model="stockEdits.{{ $stock->id }}.qty"
                                                     x-on:input="onClosingTyped($event.target.value)"
-                                                    :value="closingInput"
                                                     :readonly="isNil"
                                                     :style="isNil ? 'opacity:.55;cursor:not-allowed;background:rgba(239,68,68,0.08);' : 'border-color:rgba(16,185,129,.45);'"
                                                     placeholder="0"
@@ -881,7 +879,6 @@
                                                         type="checkbox"
                                                         wire:model="stockEdits.{{ $stock->id }}.is_nil"
                                                         x-on:change="toggleNil($event.target.checked)"
-                                                        :checked="isNil"
                                                         style="width:1rem;height:1rem;accent-color:#ef4444;cursor:pointer;"
                                                         aria-label="Tandai NIL {{ $mat?->name }}"
                                                     >
@@ -1018,7 +1015,6 @@
                                         type="checkbox"
                                         wire:model="stockEdits.{{ $stock->id }}.is_nil"
                                         x-on:change="toggleNil($event.target.checked)"
-                                        :checked="isNil"
                                         style="width:1rem;height:1rem;accent-color:#ef4444;"
                                     >
                                     <span>Tandai Stok NIL / Habis</span>
@@ -1044,7 +1040,6 @@
                                                 inputmode="decimal"
                                                 wire:model="stockEdits.{{ $stock->id }}.usage_qty"
                                                 x-on:input="onUsageTyped($event.target.value)"
-                                                :value="usageInput"
                                                 placeholder="0"
                                                 class="cbm-input aiec-mcard-input"
                                                 style="font-weight:700;border-color:rgba(245,158,11,.45);color:#f59e0b;">
@@ -1057,7 +1052,6 @@
                                                 inputmode="decimal"
                                                 wire:model="stockEdits.{{ $stock->id }}.qty"
                                                 x-on:input="onTyped($event.target.value)"
-                                                :value="closingInput"
                                                 :readonly="isNil"
                                                 :style="isNil ? 'opacity:.55;cursor:not-allowed;background:rgba(239,68,68,0.08);' : 'border-color:rgba(16,185,129,.45);'"
                                                 placeholder="0"
@@ -1520,6 +1514,55 @@
                 </div>
             @endif
         </div>
+
+        @if($usageLogs->isNotEmpty())
+            <div class="mod-card" style="margin-top:1rem;">
+                <div class="mod-toolbar" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
+                    <strong>Aircraft Usage History &mdash; {{ $usagePeriodLabel }}</strong>
+                    <span class="mod-subtitle" style="font-size:.76rem;">{{ $usageSummary['entries'] }} entri &bull; {{ $usageSummary['aircraft_count'] }} registrasi pesawat</span>
+                </div>
+                <div class="mod-table-wrap">
+                    <table class="mod-table" style="font-size:.82rem;">
+                        <thead>
+                            <tr>
+                                <th>DATE</th>
+                                <th>A/C REG</th>
+                                <th>TYPE</th>
+                                <th>MATERIAL ITEM</th>
+                                <th style="text-align:right;">QTY USED</th>
+                                <th>SHIFT / PIC</th>
+                                <th>NOTES</th>
+                                <th style="text-align:right;">ACTION</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($usageLogs as $uLog)
+                                <tr wire:key="aircraft-usage-row-{{ $uLog->id }}">
+                                    <td style="white-space:nowrap;">{{ $uLog->usage_date?->format('d M Y') }}</td>
+                                    <td style="font-weight:700;">{{ $uLog->aircraft_registration }}</td>
+                                    <td><span class="mod-badge-closed" style="font-size:.7rem;">{{ $uLog->cleaning_type }}</span></td>
+                                    <td>{{ $uLog->material?->name ?? '-' }}</td>
+                                    <td style="text-align:right;font-weight:800;color:#f59e0b;">
+                                        {{ \App\Models\AiecMaterial::formatQty((float) $uLog->qty, true) }} {{ $uLog->material?->unit ?? '' }}
+                                    </td>
+                                    <td class="mod-subtitle" style="font-size:.75rem;">
+                                        {{ trim(($uLog->shift ? $uLog->shift.' • ' : '').($uLog->recorder?->name ?? '')) ?: '-' }}
+                                    </td>
+                                    <td class="mod-subtitle">{{ $uLog->notes ?: '-' }}</td>
+                                    <td style="text-align:right;white-space:nowrap;">
+                                        <button type="button" wire:click="editUsage({{ $uLog->id }})" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;">Edit</button>
+                                        <button type="button" wire:click="deleteUsage({{ $uLog->id }})" wire:confirm="Hapus catatan pemakaian ini dan kembalikan stok STA?" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div style="padding:.75rem 1rem;">
+                    {{ $usageLogs->links() }}
+                </div>
+            </div>
+        @endif
 
     {{-- ==================== TAB 3: COMPARE ALL STA (AUTHORIZED ONLY) ==================== --}}
     @elseif($activeTab === 'compare' && $canCompareAllStations && is_array($compareData))

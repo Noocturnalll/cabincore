@@ -13,6 +13,9 @@ use App\Models\AiecMaterialUsage;
 use App\Models\AiecStationStock;
 use App\Models\User;
 use App\Services\Aiec\AiecStockService;
+use App\Services\Auth\ModulePermissionService;
+use App\Support\Security\ModuleAccessRegistry;
+use Carbon\Carbon;
 use Database\Seeders\AiecLeaderUsersSeeder;
 use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\RegistryPermissionSeeder;
@@ -923,5 +926,121 @@ class AiecMaterialStockTest extends TestCase
         $this->assertDatabaseMissing('aiec_daily_stock_logs', ['id' => $logDay2->id]);
         $this->assertEquals(50.0, (float) $majunStock->fresh()->qty);
         $component->assertSet("stockEdits.{$majunStock->id}.qty", '50');
+    }
+
+    public function test_mdc_daily_entries_including_zero_usage_confirmations_and_daily_period_appear_in_monthly_recap(): void
+    {
+        Carbon::setTestNow('2026-12-18 10:00:00');
+
+        try {
+            $mdcLeader = $this->user(RoleHelper::LEADER_AIEC, ['station' => 'MDC', 'name' => 'Lira Andini']);
+            app(AiecStockService::class)->ensureStationInitialized('MDC', $mdcLeader->id);
+
+            $majun = AiecMaterial::where('name', 'MAJUN')->firstOrFail();
+            $majunStock = AiecStationStock::where('station', 'MDC')->where('aiec_material_id', $majun->id)->firstOrFail();
+            $majunStock->update(['qty' => 20.0]);
+
+            $component = Livewire::actingAs($mdcLeader)
+                ->test(MaterialStock::class, ['station' => 'MDC']);
+
+            // Dec 10 & Dec 11: usage recorded via usage_qty / closing
+            $component
+                ->set('logDate', '2026-12-10')
+                ->set("stockEdits.{$majunStock->id}.usage_qty", '2')
+                ->call('saveDailyUpdate')
+                ->set('logDate', '2026-12-11')
+                ->set("stockEdits.{$majunStock->id}.usage_qty", '3')
+                ->call('saveDailyUpdate');
+
+            // Dec 12: Stock In recorded (+5 -> 20), then closing submitted with 0 usage (must finalize closing_qty & closing_by)
+            $component
+                ->set('logDate', '2026-12-12')
+                ->call('setUpdateMode', 'stock_in')
+                ->set("stockEdits.{$majunStock->id}.add_qty", '5')
+                ->call('saveDailyUpdate')
+                ->call('setUpdateMode', 'closing')
+                ->call('saveDailyUpdate');
+
+            $logDec12 = AiecDailyStockLog::where('station', 'MDC')
+                ->where('aiec_material_id', $majun->id)
+                ->whereDate('log_date', '2026-12-12')
+                ->firstOrFail();
+            $this->assertEquals(20.0, (float) $logDec12->closing_qty);
+            $this->assertEquals(0.0, (float) $logDec12->usage_qty);
+            $this->assertSame($mdcLeader->id, $logDec12->closing_by);
+
+            // Dec 15: Unchanged daily confirmation submit (0 usage, closing = opening = 20) still records daily log
+            $component
+                ->set('logDate', '2026-12-15')
+                ->call('saveDailyUpdate');
+
+            $logDec15 = AiecDailyStockLog::where('station', 'MDC')
+                ->where('aiec_material_id', $majun->id)
+                ->whereDate('log_date', '2026-12-15')
+                ->firstOrFail();
+            $this->assertEquals(20.0, (float) $logDec15->closing_qty);
+            $this->assertEquals(0.0, (float) $logDec15->usage_qty);
+
+            // Dec 18 (today): Usage entered via usage_qty = 4 => closing = 16
+            $component
+                ->set('logDate', '2026-12-18')
+                ->set("stockEdits.{$majunStock->id}.usage_qty", '4')
+                ->call('saveDailyUpdate');
+
+            // Monthly recap shows all 5 days (including Dec 12, Dec 15, Dec 18) and Daily period on Dec 18 includes Dec 18 row
+            $component
+                ->call('setTab', 'usage')
+                ->assertSet('usagePeriod', 'monthly')
+                ->assertSee('18 Dec 2026')
+                ->assertSee('15 Dec 2026')
+                ->assertSee('12 Dec 2026')
+                ->assertSee('11 Dec 2026')
+                ->assertSee('10 Dec 2026')
+                ->set('usagePeriod', 'daily')
+                ->assertSee('18 Dec 2026')
+                ->assertSee('4 KG')
+                ->assertDontSee('11 Dec 2026');
+
+            // Daily Excel export for single day 2026-12-18 returns the 2026-12-18 log
+            $raw = Excel::raw(
+                new AiecStockMaterialExport('MDC', '2026-12-18', '2026-12-18', '2026-12-18'),
+                \Maatwebsite\Excel\Excel::XLSX
+            );
+            $tmpPath = storage_path('app/tmp/test_aiec_daily_recap.xlsx');
+            @mkdir(dirname($tmpPath), 0775, true);
+            file_put_contents($tmpPath, $raw);
+            $spreadsheet = IOFactory::load($tmpPath);
+            $recapSheet = $spreadsheet->getSheetByName('Usage Recap');
+            $this->assertSame('2026-12-18', $recapSheet->getCell('A2')->getValue());
+            $this->assertEquals(4.0, (float) $recapSheet->getCell('J2')->getValue());
+            @unlink($tmpPath);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
+    public function test_read_only_aiec_user_can_toggle_modes_and_is_blocked_from_writing(): void
+    {
+        ModulePermissionService::ensurePermissionsRegistered(true);
+        $roRole = \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'AIEC Read Only Test', 'guard_name' => 'web']);
+        $roRole->syncPermissions([
+            ModuleAccessRegistry::GRANULAR_MARKER,
+            'module.cleaning_materials.view',
+        ]);
+
+        $reader = User::factory()->create([
+            'station' => 'MDC',
+            'status' => 'active',
+        ]);
+        $reader->assignRole($roRole);
+
+        Livewire::actingAs($reader)
+            ->test(MaterialStock::class, ['station' => 'MDC'])
+            ->call('setUpdateMode', 'stock_in')
+            ->assertSet('updateMode', 'stock_in')
+            ->call('setUpdateMode', 'closing')
+            ->assertSet('updateMode', 'closing')
+            ->call('saveDailyUpdate')
+            ->assertForbidden();
     }
 }

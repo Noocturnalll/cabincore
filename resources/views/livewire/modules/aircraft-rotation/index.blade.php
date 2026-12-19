@@ -1197,6 +1197,7 @@
                 return {
                     map: null,
                     tileLayer: null,
+                    refLayer: null,
                     airportLayer: null,
                     aircraftLayer: null,
                     routeLayer: null,
@@ -1220,18 +1221,40 @@
                         if (this.observer) { this.observer.disconnect(); this.observer = null; }
                         if (this.map) { this.map.remove(); this.map = null; }
                     },
+                    isLightMode() {
+                        return document.documentElement.classList.contains('cbm-light');
+                    },
                     tileUrl() {
-                        const isLight = document.documentElement.classList.contains('cbm-light');
-                        return isLight
-                            ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
-                            : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+                        return this.isLightMode()
+                            ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+                            : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+                    },
+                    syncThemeTiles(L) {
+                        if (!this.map) return;
+                        if (this.tileLayer) {
+                            this.tileLayer.setUrl(this.tileUrl());
+                        }
+                        if (this.isLightMode()) {
+                            if (this.refLayer && this.map.hasLayer(this.refLayer)) {
+                                this.map.removeLayer(this.refLayer);
+                            }
+                        } else {
+                            if (!this.refLayer) {
+                                this.refLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 });
+                            }
+                            if (!this.map.hasLayer(this.refLayer)) {
+                                this.refLayer.addTo(this.map);
+                            }
+                        }
                     },
                     mountMap(L) {
                         const el = document.getElementById('cbmFlightRadarMap');
                         if (!el) return;
                         if (this.map) { this.map.remove(); this.map = null; }
                         this.map = L.map(el, { zoomControl: true, attributionControl: false }).setView([-2.5, 114.5], 5);
-                        this.tileLayer = L.tileLayer(this.tileUrl(), { maxZoom: 18, subdomains: 'abcd' }).addTo(this.map);
+                        this.tileLayer = L.tileLayer(this.tileUrl(), { maxZoom: 16 }).addTo(this.map);
+                        this.refLayer = null;
+                        this.syncThemeTiles(L);
                         this.airportLayer = L.layerGroup().addTo(this.map);
                         this.routeLayer = L.layerGroup().addTo(this.map);
                         this.aircraftLayer = L.layerGroup().addTo(this.map);
@@ -1242,9 +1265,7 @@
                                 .addTo(this.airportLayer);
                         });
 
-                        this.observer = new MutationObserver(() => {
-                            if (this.tileLayer) this.tileLayer.setUrl(this.tileUrl());
-                        });
+                        this.observer = new MutationObserver(() => this.syncThemeTiles(L));
                         this.observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
                         setTimeout(() => { if (this.map) this.map.invalidateSize(); }, 180);

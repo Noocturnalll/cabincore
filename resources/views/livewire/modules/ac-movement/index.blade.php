@@ -546,6 +546,7 @@
                     map: null,
                     layer: null,
                     tileLayer: null,
+                    refLayer: null,
                     data: initial || null,
                     init() {
                         const self = this;
@@ -565,16 +566,29 @@
                         if (!el || !this.data || this.data.lat == null || this.data.lon == null) return;
                         const isLight = document.documentElement.classList.contains('cbm-light');
                         const tileUrl = isLight
-                            ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
-                            : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+                            ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+                            : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
 
                         if (!this.map) {
                             this.map = L.map(el, { zoomControl: true, attributionControl: false }).setView([this.data.lat, this.data.lon], 7);
-                            this.tileLayer = L.tileLayer(tileUrl, { maxZoom: 18, subdomains: 'abcd' }).addTo(this.map);
+                            this.tileLayer = L.tileLayer(tileUrl, { maxZoom: 16 }).addTo(this.map);
                             this.layer = L.layerGroup().addTo(this.map);
                         } else if (this.tileLayer) {
                             this.tileLayer.setUrl(tileUrl);
                             this.layer.clearLayers();
+                        }
+
+                        if (isLight) {
+                            if (this.refLayer && this.map.hasLayer(this.refLayer)) {
+                                this.map.removeLayer(this.refLayer);
+                            }
+                        } else {
+                            if (!this.refLayer) {
+                                this.refLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 });
+                            }
+                            if (!this.map.hasLayer(this.refLayer)) {
+                                this.refLayer.addTo(this.map);
+                            }
                         }
 
                         const pt = [this.data.lat, this.data.lon];

@@ -81,10 +81,12 @@
                             $isClosed = strtolower(trim((string) ($log->status ?? ''))) === 'closed';
                             $displayDate = ($isClosed && $log->close_date)
                                 ? $log->close_date
-                                : ($log->date ?: ($log->dailyJobAssignment?->date ?: ($log->plan_date ?: $log->refresh_date)));
+                                : ($log->plan_date ?: ($log->dailyJobAssignment?->date ?: ($log->date ?: $log->refresh_date)));
                             $displayDateStr = $displayDate ? \Carbon\Carbon::parse($displayDate)->format('d M Y') : '';
                             $planDateStr = $log->plan_date ? \Carbon\Carbon::parse($log->plan_date)->format('d M Y') : '';
                             $closeDateStr = $log->close_date ? \Carbon\Carbon::parse($log->close_date)->format('d M Y') : '';
+                            $planSta = trim((string) ($log->plan_station ?: ($log->dailyJobAssignment?->station ?? '')));
+                            $actSta = trim((string) ($log->act_station ?? ''));
                             $dmiMeta = collect([
                                 $log->dmi_category ? 'Cat '.$log->dmi_category : null,
                                 $log->defer_type,
@@ -99,9 +101,9 @@
                                 && $reasonText !== '' && ! in_array($reasonText, ['-', '--', '---'], true);
                         @endphp
                         <tr>
-                            <td>
+                            <td style="white-space:nowrap;">
                                 <div class="mod-cell-stack">
-                                    <span>{{ $displayDateStr ?: '-' }}</span>
+                                    <span style="font-weight:600;">{{ $displayDateStr ?: '-' }}</span>
                                     @if($planDateStr !== '' && $planDateStr !== $displayDateStr)
                                         <span class="mod-cell-meta">Plan: {{ $planDateStr }}</span>
                                     @endif
@@ -147,7 +149,7 @@
                                     @endif
                                 </div>
                             </td>
-                            <td>{{ $log->due_date_dmi ? \Carbon\Carbon::parse($log->due_date_dmi)->format('d M y') : '-' }}</td>
+                            <td style="white-space:nowrap;">{{ $log->due_date_dmi ? \Carbon\Carbon::parse($log->due_date_dmi)->format('d M Y') : '-' }}</td>
                             <td>
                                 @if($pnSummary !== '')
                                     <x-text-popup :text="$pnSummary" title="PN Required & Picklist" max-width="145px" />
@@ -155,11 +157,11 @@
                                     <span class="mod-cell-meta">—</span>
                                 @endif
                             </td>
-                            <td>
+                            <td style="white-space:nowrap;">
                                 <div class="mod-cell-stack">
-                                    <span style="font-weight:700;">{{ $log->plan_station ?: ($log->act_station ?: '-') }}</span>
-                                    @if(! empty($log->act_station) && ! empty($log->plan_station) && $log->act_station !== $log->plan_station)
-                                        <span class="mod-cell-meta">Act: {{ $log->act_station }}</span>
+                                    <span style="font-weight:700;">{{ $planSta !== '' ? $planSta : ($actSta !== '' ? $actSta : '-') }}</span>
+                                    @if($actSta !== '' && $planSta !== '' && strtoupper($actSta) !== strtoupper($planSta))
+                                        <span class="mod-cell-meta">Act: {{ $actSta }}</span>
                                     @endif
                                 </div>
                             </td>

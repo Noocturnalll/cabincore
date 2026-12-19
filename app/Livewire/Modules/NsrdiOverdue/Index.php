@@ -88,6 +88,13 @@ class Index extends Component
 
     public int $newInitialStock = 0;
 
+    public function mount(NsrdiOverdueSync $sync): void
+    {
+        if (NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())->exists()) {
+            $sync->closeFromBank();
+        }
+    }
+
     public function setTab(string $tab)
     {
         $this->activeTab = in_array($tab, ['open', 'closed', 'all'], true) ? $tab : 'open';
@@ -330,6 +337,10 @@ class Index extends Component
 
         $closed = $sync->closeFromBank();
         $tagged = $sync->tagClosedFromBank();
+
+        if ($closed !== [] || $tagged > 0) {
+            app(DashboardSummarySyncService::class)->invalidateAll();
+        }
 
         $this->dispatch('notify', ['icon' => 'success', 'message' => count($closed).' dokumen ditutup dari Bank Data / Daily Report'.($tagged ? " ({$tagged} catatan lama dilengkapi tanggal closenya)" : '').'.']);
     }

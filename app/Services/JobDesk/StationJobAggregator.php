@@ -2,6 +2,7 @@
 
 namespace App\Services\JobDesk;
 
+use App\Helpers\RoleHelper;
 use App\Models\AcscDefect;
 use App\Models\AircraftCleaning;
 use App\Models\CbmStation;
@@ -20,6 +21,7 @@ use App\Models\WoLog;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Dja\DjaPersister;
 use App\Support\TaskStation;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
@@ -61,24 +63,165 @@ class StationJobAggregator
     ];
 
     /**
+     * Resolve the strictly allowed JobDesk divisions (cbm, aiec, painting) for a user based on role and permissions.
+     *
+     * @return array<int, string>
+     */
+    public static function allowedDivisionsForUser(?User $user): array
+    {
+        if (! $user) {
+            return [];
+        }
+
+        if ($user->hasRole(RoleHelper::SUPER_ADMIN)) {
+            return ['cbm', 'aiec', 'painting'];
+        }
+
+        if (ModulePermissionService::hasGranularMatrix($user)) {
+            $divs = [];
+            $hasCbmPerm = $user->can('menu.production')
+                || ModulePermissionService::canView($user, 'wo')
+                || ModulePermissionService::canView($user, 'dmi')
+                || ModulePermissionService::canView($user, 'nsrdi')
+                || ModulePermissionService::canView($user, 'cml')
+                || ModulePermissionService::canView($user, 'dbi')
+                || ModulePermissionService::canView($user, 'fumigation')
+                || ModulePermissionService::canView($user, 'ict_pi')
+                || ModulePermissionService::canView($user, 'ict_qaa')
+                || ModulePermissionService::canView($user, 'ac_surveillance')
+                || ModulePermissionService::canView($user, 'stretcher')
+                || ModulePermissionService::canView($user, 'dja')
+                || ModulePermissionService::canView($user, 'dja_r00');
+            if ($hasCbmPerm) {
+                $divs[] = 'cbm';
+            }
+
+            if ($user->can('menu.cleaning') || ModulePermissionService::canView($user, 'cleaning')) {
+                $divs[] = 'aiec';
+            }
+
+            if (
+                $user->can('menu.painting')
+                || ModulePermissionService::canView($user, 'ppo')
+                || ModulePermissionService::canView($user, 'painting_nsrdi')
+            ) {
+                $divs[] = 'painting';
+            }
+
+            if ($divs !== []) {
+                return $divs;
+            }
+
+            if (ModulePermissionService::canView($user, 'lgt')) {
+                return ['cbm', 'aiec'];
+            }
+
+            return ['cbm'];
+        }
+
+        $centralRoles = array_merge(RoleHelper::GENERAL_SCOPE_ROLES, [
+            RoleHelper::DEPUTY,
+            RoleHelper::ADMIN_CGK,
+            RoleHelper::ADMIN_ICT,
+        ]);
+        if ($user->hasAnyRole($centralRoles)) {
+            return ['cbm', 'aiec', 'painting'];
+        }
+
+        $allowed = [];
+        $generalKorhubs = [
+            RoleHelper::KORHUB_1,
+            RoleHelper::KORHUB_2,
+            RoleHelper::KORHUB_3,
+            RoleHelper::KORHUB_4,
+            RoleHelper::KORHUB_5,
+            RoleHelper::KORHUB_6,
+            RoleHelper::KORHUB_7,
+        ];
+        if ($user->hasAnyRole($generalKorhubs)) {
+            $allowed[] = 'cbm';
+            if ($user->can('menu.cleaning')) {
+                $allowed[] = 'aiec';
+            }
+            if ($user->can('menu.painting')) {
+                $allowed[] = 'painting';
+            }
+        }
+
+        if ($user->hasAnyRole([
+            RoleHelper::LEADER_CBM,
+            ...RoleHelper::CBM_PIC_ROLES,
+            RoleHelper::PIC_SUPPORTING,
+            RoleHelper::PIC_FINISHING,
+        ])) {
+            $allowed[] = 'cbm';
+        }
+
+        if ($user->hasAnyRole([
+            RoleHelper::LEADER_AIEC,
+            RoleHelper::PIC_AIEC,
+            RoleHelper::ADMIN_AIEC,
+        ])) {
+            $allowed[] = 'aiec';
+        }
+
+        if ($user->hasAnyRole([
+            RoleHelper::PIC_PAINTING,
+            RoleHelper::KORHUB_PAINTING,
+        ])) {
+            $allowed[] = 'painting';
+        }
+
+        if ($allowed !== []) {
+            return array_values(array_filter(
+                ['cbm', 'aiec', 'painting'],
+                static fn (string $div): bool => in_array($div, $allowed, true)
+            ));
+        }
+
+        $fallback = [];
+        if ($user->can('menu.production') || ModulePermissionService::canView($user, 'wo') || ModulePermissionService::canView($user, 'nsrdi')) {
+            $fallback[] = 'cbm';
+        }
+        if ($user->can('menu.cleaning') || ModulePermissionService::canView($user, 'cleaning')) {
+            $fallback[] = 'aiec';
+        }
+        if ($user->can('menu.painting') || ModulePermissionService::canView($user, 'ppo') || ModulePermissionService::canView($user, 'painting_nsrdi')) {
+            $fallback[] = 'painting';
+        }
+
+        return $fallback !== [] ? $fallback : ['cbm'];
+    }
+
+    /**
      * Collect, filter, and summarize station jobs for the given user.
      *
      * @param  array{station?: string, division?: string, source?: string, tab?: string, date?: string, search?: string, only_empty_status?: bool}  $filters
      * @return array{
      *     items: Collection<int, array<string, mixed>>,
      *     station_counts: array<string, int>,
+     *     plan_sta_recap: array<int, array{station: string, wo: int, dmi: int, nsrdi: int, other: int, open: int, closed: int, pending_status: int, total: int}>,
+     *     unassigned_plan_sta: array{wo: int, dmi: int, nsrdi: int, total: int},
      *     division_counts: array<string, int>,
      *     source_counts: array<string, int>,
      *     available_sources: array<int, string>,
      *     summary: array{total: int, planned: int, non_dja: int, open: int, closed: int, pending_status: int},
      *     allowed_stations: array<int, string>|null,
+     *     allowed_divisions: array<int, string>,
      * }
      */
     public function collect(User $user, array $filters = []): array
     {
         $allowedStations = CbmStation::operationalStationsForUser($user);
+        $allowedDivisions = self::allowedDivisionsForUser($user);
         $stationFilter = strtoupper(trim((string) ($filters['station'] ?? '')));
         $divisionFilter = strtolower(trim((string) ($filters['division'] ?? '')));
+
+        if (count($allowedDivisions) === 1) {
+            $divisionFilter = $allowedDivisions[0];
+        } elseif ($divisionFilter !== '' && ! in_array($divisionFilter, $allowedDivisions, true)) {
+            $divisionFilter = '';
+        }
         $sourceFilter = strtolower(trim((string) ($filters['source'] ?? '')));
         $onlyEmptyStatus = (bool) ($filters['only_empty_status'] ?? false);
         $tab = strtolower(trim((string) ($filters['tab'] ?? 'active')));
@@ -97,7 +240,7 @@ class StationJobAggregator
         $today = now()->toDateString();
 
         $availableSources = [];
-        $allItems = $this->gatherAuthorizedItems($user, $allowedStations, $stationFilter, $dateFilter, $activeDate, $today, $availableSources);
+        $allItems = $this->gatherAuthorizedItems($user, $allowedStations, $allowedDivisions, $stationFilter, $dateFilter, $activeDate, $today, $availableSources);
 
         // Apply tab + date + search BEFORE station counting so station chips reflect the active filter context.
         $contextItems = $allItems->filter(function (array $item) use ($tab, $dateFilter, $search, $activeDate, $today): bool {
@@ -143,6 +286,60 @@ class StationJobAggregator
             }
         }
         arsort($stationCounts);
+
+        $recapSource = $divisionFilter !== '' && array_key_exists($divisionFilter, self::DIVISIONS)
+            ? $contextItems->filter(fn (array $item): bool => $item['division'] === $divisionFilter)->values()
+            : $contextItems;
+
+        $recapMap = [];
+        foreach ($recapSource as $item) {
+            foreach ($item['stations_all'] as $sta) {
+                if ($sta === '' || ($allowedStations !== null && ! in_array($sta, $allowedStations, true))) {
+                    continue;
+                }
+                if (! isset($recapMap[$sta])) {
+                    $recapMap[$sta] = [
+                        'station' => $sta,
+                        'wo' => 0,
+                        'dmi' => 0,
+                        'nsrdi' => 0,
+                        'other' => 0,
+                        'open' => 0,
+                        'closed' => 0,
+                        'pending_status' => 0,
+                        'total' => 0,
+                    ];
+                }
+                $recapMap[$sta]['total']++;
+                if ($item['source_key'] === 'wo') {
+                    $recapMap[$sta]['wo']++;
+                } elseif ($item['source_key'] === 'dmi') {
+                    $recapMap[$sta]['dmi']++;
+                } elseif ($item['source_key'] === 'nsrdi') {
+                    $recapMap[$sta]['nsrdi']++;
+                } else {
+                    $recapMap[$sta]['other']++;
+                }
+                if ($item['is_closed']) {
+                    $recapMap[$sta]['closed']++;
+                } else {
+                    $recapMap[$sta]['open']++;
+                }
+                if (! empty($item['is_status_empty'])) {
+                    $recapMap[$sta]['pending_status']++;
+                }
+            }
+        }
+        $planStaRecap = array_values($recapMap);
+        usort($planStaRecap, static function (array $a, array $b): int {
+            $totalCmp = $b['total'] <=> $a['total'];
+
+            return $totalCmp !== 0 ? $totalCmp : strcmp($a['station'], $b['station']);
+        });
+
+        $unassignedPlanSta = $allowedStations === null
+            ? $this->countUnassignedPlanSta($allowedDivisions)
+            : ['wo' => 0, 'dmi' => 0, 'nsrdi' => 0, 'total' => 0];
 
         $stationScoped = $stationFilter !== ''
             ? $contextItems->filter(fn (array $item): bool => in_array($stationFilter, $item['stations_all'], true))->values()
@@ -202,6 +399,8 @@ class StationJobAggregator
         return [
             'items' => $sorted,
             'station_counts' => $stationCounts,
+            'plan_sta_recap' => $planStaRecap,
+            'unassigned_plan_sta' => $unassignedPlanSta,
             'division_counts' => $divisionCounts,
             'source_counts' => $sourceCounts,
             'available_sources' => $availableSources,
@@ -214,19 +413,22 @@ class StationJobAggregator
                 'pending_status' => $pendingStatusCount,
             ],
             'allowed_stations' => $allowedStations,
+            'allowed_divisions' => $allowedDivisions,
         ];
     }
 
     /**
-     * Gather items from each source the user is permitted to view.
+     * Gather items from each source the user is permitted to view, strictly locked to allowed divisions.
      *
      * @param  array<int, string>|null  $allowedStations
+     * @param  array<int, string>  $allowedDivisions
      * @param  array<int, string>  $availableSources
      * @return Collection<int, array<string, mixed>>
      */
     private function gatherAuthorizedItems(
         User $user,
         ?array $allowedStations,
+        array $allowedDivisions,
         string $stationFilter,
         string $dateFilter,
         string $activeDate,
@@ -235,6 +437,10 @@ class StationJobAggregator
     ): Collection {
         $items = collect();
         $recentFloor = $dateFilter !== '' ? $dateFilter : now()->subDays(14)->toDateString();
+
+        $allowsCbm = in_array('cbm', $allowedDivisions, true);
+        $allowsAiec = in_array('aiec', $allowedDivisions, true);
+        $allowsPainting = in_array('painting', $allowedDivisions, true);
 
         $hasJobDesk = ModulePermissionService::canView($user, 'jobs');
         $hasSpecificOps = ModulePermissionService::canView($user, 'wo')
@@ -246,20 +452,20 @@ class StationJobAggregator
             || ModulePermissionService::canView($user, 'lgt');
         $includeDefaultDjaCore = $hasJobDesk && ! $hasSpecificOps && ! ModulePermissionService::canView($user, 'dja') && ! ModulePermissionService::canView($user, 'dja_r00');
 
-        $canWo = $includeDefaultDjaCore || ModulePermissionService::canView($user, 'wo');
-        $canDmi = $includeDefaultDjaCore || ModulePermissionService::canView($user, 'dmi');
-        $canDja = $includeDefaultDjaCore || ModulePermissionService::canView($user, 'dja') || $canWo || $canDmi;
-        $canDjaR00 = ModulePermissionService::canView($user, 'dja_r00');
-        $canCml = ModulePermissionService::canView($user, 'cml') || ModulePermissionService::canView($user, 'dbi');
-        $canStretcher = ModulePermissionService::canView($user, 'stretcher');
-        $canNsrdiCbm = $includeDefaultDjaCore || ModulePermissionService::canView($user, 'nsrdi');
-        $canNsrdiPainting = ModulePermissionService::canView($user, 'painting_nsrdi');
-        $canPpo = ModulePermissionService::canView($user, 'ppo');
-        $canCleaning = ModulePermissionService::canView($user, 'cleaning');
-        $canFumigation = ModulePermissionService::canView($user, 'fumigation') || $canWo || $canCleaning;
-        $canLgt = ModulePermissionService::canView($user, 'lgt');
-        $canIct = ModulePermissionService::canView($user, 'ict_pi') || ModulePermissionService::canView($user, 'ict_qaa') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWo;
-        $canAcsc = ModulePermissionService::canView($user, 'ac_surveillance') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWo;
+        $canWo = $allowsCbm && ($includeDefaultDjaCore || ModulePermissionService::canView($user, 'wo'));
+        $canDmi = $allowsCbm && ($includeDefaultDjaCore || ModulePermissionService::canView($user, 'dmi'));
+        $canDja = $allowsCbm && ($includeDefaultDjaCore || ModulePermissionService::canView($user, 'dja') || $canWo || $canDmi);
+        $canDjaR00 = $allowsCbm && ModulePermissionService::canView($user, 'dja_r00');
+        $canCml = $allowsCbm && (ModulePermissionService::canView($user, 'cml') || ModulePermissionService::canView($user, 'dbi'));
+        $canStretcher = $allowsCbm && ModulePermissionService::canView($user, 'stretcher');
+        $canNsrdiCbm = $allowsCbm && ($includeDefaultDjaCore || ModulePermissionService::canView($user, 'nsrdi'));
+        $canNsrdiPainting = $allowsPainting && (ModulePermissionService::canView($user, 'painting_nsrdi') || ModulePermissionService::canView($user, 'nsrdi'));
+        $canPpo = $allowsPainting && ModulePermissionService::canView($user, 'ppo');
+        $canCleaning = $allowsAiec && ModulePermissionService::canView($user, 'cleaning');
+        $canFumigation = $allowsCbm && (ModulePermissionService::canView($user, 'fumigation') || $canWo);
+        $canLgt = ($allowsCbm || $allowsAiec) && ModulePermissionService::canView($user, 'lgt');
+        $canIct = $allowsCbm && (ModulePermissionService::canView($user, 'ict_pi') || ModulePermissionService::canView($user, 'ict_qaa') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWo);
+        $canAcsc = $allowsCbm && (ModulePermissionService::canView($user, 'ac_surveillance') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWo);
 
         $availableSources = array_values(array_filter([
             $canWo ? 'wo' : null,
@@ -283,7 +489,7 @@ class StationJobAggregator
         }
 
         if ($canDmi) {
-            $items = $items->concat($this->collectDmiItems($allowedStations, $stationFilter, $dateFilter, $recentFloor));
+            $items = $items->concat($this->collectDmiItems($allowedStations, $stationFilter, $dateFilter, $recentFloor, $activeDate, $today));
         }
 
         if ($canDja) {
@@ -303,7 +509,7 @@ class StationJobAggregator
         }
 
         if ($canNsrdiCbm || $canNsrdiPainting) {
-            $items = $items->concat($this->collectNsrdiItems($allowedStations, $stationFilter, $dateFilter, $recentFloor, ! $canNsrdiCbm && $canNsrdiPainting));
+            $items = $items->concat($this->collectNsrdiItems($allowedStations, $stationFilter, $dateFilter, $recentFloor, ! $canNsrdiCbm && $canNsrdiPainting, $activeDate, $today));
         }
 
         if ($canPpo) {
@@ -330,7 +536,9 @@ class StationJobAggregator
             $items = $items->concat($this->collectAcscItems($allowedStations, $dateFilter, $recentFloor));
         }
 
-        return $items->values();
+        return $items
+            ->filter(static fn (array $item): bool => in_array($item['division'], $allowedDivisions, true))
+            ->values();
     }
 
     /**
@@ -395,6 +603,8 @@ class StationJobAggregator
                 'plan_station' => $log->plan_station,
                 'act_station' => $log->act_station,
                 'date' => $date,
+                'plan_date' => $this->formatDate($log->plan_date),
+                'close_date' => $this->formatDate($log->close_date),
                 'dates_all' => $datesAll !== [] ? $datesAll : [$date],
                 'due_date' => $this->formatDate($log->due_date_wo),
                 'aircraft_registration' => $log->aircraft_registration,
@@ -426,7 +636,7 @@ class StationJobAggregator
      * @param  array<int, string>|null  $allowedStations
      * @return Collection<int, array<string, mixed>>
      */
-    private function collectDmiItems(?array $allowedStations, string $stationFilter, string $dateFilter, string $recentFloor): Collection
+    private function collectDmiItems(?array $allowedStations, string $stationFilter, string $dateFilter, string $recentFloor, string $activeDate, string $today): Collection
     {
         $query = DmiLog::query()->with('dailyJobAssignment');
         $this->applySqlStationPrefilter($query, $allowedStations, $stationFilter, ['plan_station', 'act_station'], true);
@@ -447,7 +657,7 @@ class StationJobAggregator
             });
         }
 
-        return $query->orderByDesc('id')->limit(600)->get()->map(function (DmiLog $log) use ($allowedStations): ?array {
+        return $query->orderByDesc('id')->limit(600)->get()->map(function (DmiLog $log) use ($allowedStations, $activeDate, $today): ?array {
             $stationsAll = $this->resolveJobStations($log);
             if (! $this->stationTokensAllowed($stationsAll, $allowedStations)) {
                 return null;
@@ -470,7 +680,7 @@ class StationJobAggregator
                 ?? $log->dailyJobAssignment?->date
                 ?? $log->date
                 ?? $log->refresh_date
-            );
+            ) ?: $activeDate ?: $today;
 
             return $this->makeItem([
                 'uid' => 'dmi-'.$log->id,
@@ -484,7 +694,9 @@ class StationJobAggregator
                 'plan_station' => $log->plan_station,
                 'act_station' => $log->act_station,
                 'date' => $date,
-                'dates_all' => $datesAll,
+                'plan_date' => $this->formatDate($log->plan_date),
+                'close_date' => $this->formatDate($log->close_date),
+                'dates_all' => $datesAll !== [] ? $datesAll : [$date],
                 'due_date' => $this->formatDate($log->due_date_dmi),
                 'aircraft_registration' => $log->aircraft_registration,
                 'doc_no' => $log->dmi_number,
@@ -516,7 +728,7 @@ class StationJobAggregator
      * @param  array<int, string>|null  $allowedStations
      * @return Collection<int, array<string, mixed>>
      */
-    private function collectNsrdiItems(?array $allowedStations, string $stationFilter, string $dateFilter, string $recentFloor, bool $paintingOnly): Collection
+    private function collectNsrdiItems(?array $allowedStations, string $stationFilter, string $dateFilter, string $recentFloor, bool $paintingOnly, string $activeDate, string $today): Collection
     {
         $query = NsrdiLog::query()->with('dailyJobAssignment');
         $this->applySqlStationPrefilter($query, $allowedStations, $stationFilter, ['plan_station', 'act_station'], true);
@@ -540,7 +752,7 @@ class StationJobAggregator
             });
         }
 
-        return $query->orderByDesc('id')->limit(600)->get()->map(function (NsrdiLog $log) use ($allowedStations): ?array {
+        return $query->orderByDesc('id')->limit(600)->get()->map(function (NsrdiLog $log) use ($allowedStations, $activeDate, $today): ?array {
             $stationsAll = $this->resolveJobStations($log);
             if (! $this->stationTokensAllowed($stationsAll, $allowedStations)) {
                 return null;
@@ -563,7 +775,7 @@ class StationJobAggregator
                 ?? $log->dailyJobAssignment?->date
                 ?? $log->report_date
                 ?? $log->refresh_date
-            );
+            ) ?: $activeDate ?: $today;
             $isPainting = strtoupper(trim((string) $log->category)) === 'PAINTING';
 
             return $this->makeItem([
@@ -579,7 +791,9 @@ class StationJobAggregator
                 'plan_station' => $log->plan_station,
                 'act_station' => $log->act_station,
                 'date' => $date,
-                'dates_all' => $datesAll,
+                'plan_date' => $this->formatDate($log->plan_date),
+                'close_date' => $this->formatDate($log->close_date),
+                'dates_all' => $datesAll !== [] ? $datesAll : [$date],
                 'due_date' => $this->formatDate($log->due_date),
                 'aircraft_registration' => $log->aircraft_registration,
                 'doc_no' => $log->nsrdi_number,
@@ -1237,21 +1451,93 @@ class StationJobAggregator
     }
 
     /**
-     * Split raw station strings such as "CGK/SUB", "CGK, DPS", or "CGK - DPS" into uppercase station codes.
+     * Split raw station strings such as "CGK/SUB", "CGK, DPS", or "CGK - DPS" into valid 3-letter IATA station codes.
+     * Non-station phrases like "NOT OPERATE", "UNKNOWN", or "N/A" are strictly rejected.
      *
      * @return array<int, string>
      */
     private function splitStationTokens(?string $raw): array
     {
-        $clean = strtoupper(trim((string) $raw));
-        if ($clean === '' || in_array($clean, ['-', 'N/A', 'NONE', 'NULL'], true)) {
+        $clean = strtoupper(trim((string) preg_replace('/\s+/', ' ', (string) $raw)));
+        $invalidPhrases = [
+            '', '-', '--', '---', 'N/A', 'NONE', 'NULL', 'NIL', 'TBD', 'TBA', 'AOG',
+            'NOT OPERATE', 'NO OPERATE', 'UNKNOWN', 'UNASSIGNED',
+        ];
+        if (in_array($clean, $invalidPhrases, true) || str_contains($clean, 'NOT OPERATE') || str_contains($clean, 'NO OPERATE')) {
             return [];
         }
+
+        $stopWords = [
+            'NOT', 'NON', 'NIL', 'TBA', 'TBD', 'AOG', 'RON', 'DBI', 'CML', 'DMI',
+            'ALL', 'AND', 'FOR', 'THE', 'OFF', 'OUT', 'VIA',
+        ];
 
         $normalized = preg_replace('/\s*-\s*/', ' ', $clean) ?? '';
         $parts = preg_split('/[\s\/,;|&+]+/', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        return array_values(array_unique(array_filter(array_map('trim', $parts))));
+        $valid = [];
+        foreach ($parts as $part) {
+            $tok = trim($part);
+            if (preg_match('/^[A-Z]{3}$/', $tok) === 1 && ! in_array($tok, $stopWords, true)) {
+                $valid[] = $tok;
+            }
+        }
+
+        return array_values(array_unique($valid));
+    }
+
+    /**
+     * Count active Open WO/DMI/NSRDI records whose resolved Plan STA is empty or invalid,
+     * scoped to the user's allowed divisions.
+     *
+     * @param  array<int, string>  $allowedDivisions
+     * @return array{wo: int, dmi: int, nsrdi: int, total: int}
+     */
+    private function countUnassignedPlanSta(array $allowedDivisions = ['cbm', 'aiec', 'painting']): array
+    {
+        $allowsCbm = in_array('cbm', $allowedDivisions, true);
+        $allowsPainting = in_array('painting', $allowedDivisions, true);
+
+        $woCount = $allowsCbm
+            ? WoLog::query()
+                ->with('dailyJobAssignment')
+                ->whereRaw("LOWER(COALESCE(status, 'open')) != 'closed'")
+                ->get()
+                ->filter(fn (WoLog $log): bool => $this->resolveJobStations($log) === [])
+                ->count()
+            : 0;
+
+        $dmiCount = $allowsCbm
+            ? DmiLog::query()
+                ->with('dailyJobAssignment')
+                ->whereRaw("LOWER(COALESCE(status, 'open')) != 'closed'")
+                ->get()
+                ->filter(fn (DmiLog $log): bool => $this->resolveJobStations($log) === [])
+                ->count()
+            : 0;
+
+        $nsrdiCount = 0;
+        if ($allowsCbm || $allowsPainting) {
+            $nsrdiQuery = NsrdiLog::query()
+                ->with('dailyJobAssignment')
+                ->whereRaw("LOWER(COALESCE(status, 'open')) != 'closed'");
+            if (! $allowsCbm && $allowsPainting) {
+                $nsrdiQuery->whereRaw("UPPER(TRIM(COALESCE(category, ''))) = 'PAINTING'");
+            } elseif ($allowsCbm && ! $allowsPainting) {
+                $nsrdiQuery->whereRaw("UPPER(TRIM(COALESCE(category, ''))) != 'PAINTING'");
+            }
+            $nsrdiCount = $nsrdiQuery
+                ->get()
+                ->filter(fn (NsrdiLog $log): bool => $this->resolveJobStations($log) === [])
+                ->count();
+        }
+
+        return [
+            'wo' => $woCount,
+            'dmi' => $dmiCount,
+            'nsrdi' => $nsrdiCount,
+            'total' => $woCount + $dmiCount + $nsrdiCount,
+        ];
     }
 
     /**
@@ -1449,8 +1735,14 @@ class StationJobAggregator
             'act_station' => $actStation,
             'stations_all' => $stationsAll,
             'date' => (string) ($data['date'] ?? ''),
+            'date_display' => $this->formatDateDisplay((string) ($data['date'] ?? '')),
+            'plan_date' => (string) ($data['plan_date'] ?? ''),
+            'plan_date_display' => $this->formatDateDisplay((string) ($data['plan_date'] ?? '')),
+            'close_date' => (string) ($data['close_date'] ?? ''),
+            'close_date_display' => $this->formatDateDisplay((string) ($data['close_date'] ?? '')),
             'dates_all' => array_values(array_unique(array_filter($data['dates_all'] ?? [($data['date'] ?? '')]))),
             'due_date' => (string) ($data['due_date'] ?? ''),
+            'due_date_display' => $this->formatDateDisplay((string) ($data['due_date'] ?? '')),
             'aircraft_registration' => strtoupper(trim((string) ($data['aircraft_registration'] ?? ''))),
             'doc_no' => trim((string) ($data['doc_no'] ?? '')),
             'task_card' => trim((string) ($data['task_card'] ?? '')),
@@ -1503,7 +1795,34 @@ class StationJobAggregator
             return $value->format('Y-m-d');
         }
 
-        return substr(trim((string) $value), 0, 10);
+        $clean = trim((string) $value);
+        if ($clean === '' || in_array(strtoupper($clean), ['-', '--', '---', 'N/A', 'NULL'], true)) {
+            return '';
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}/', $clean) === 1) {
+            return substr($clean, 0, 10);
+        }
+
+        try {
+            return Carbon::parse($clean)->format('Y-m-d');
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
+    private function formatDateDisplay(?string $ymd): string
+    {
+        $clean = trim((string) $ymd);
+        if ($clean === '') {
+            return '';
+        }
+
+        try {
+            return Carbon::parse($clean)->format('d M Y');
+        } catch (\Throwable) {
+            return '';
+        }
     }
 
     /**

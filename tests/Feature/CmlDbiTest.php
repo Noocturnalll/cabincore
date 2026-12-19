@@ -7,10 +7,12 @@ use App\Livewire\Modules\AircraftCleaning\DailyReport;
 use App\Livewire\Modules\CmlLog\Index as CmlPage;
 use App\Livewire\Modules\DailyBeautification\Index;
 use App\Livewire\Modules\DailyReport\Index as DailyReportPage;
+use App\Models\Aircraft;
 use App\Models\AircraftCleaning;
 use App\Models\CmlLog;
-use App\Models\WoLog;
+use App\Models\RoleTier;
 use App\Models\User;
+use App\Models\WoLog;
 use App\Services\Kpi\ModuleTiles;
 use App\Services\Kpi\OperationalPivot;
 use App\Services\Kpi\ReportPeriod;
@@ -20,6 +22,8 @@ use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 /** DBI (Daily Beautification Inspection) is Cabin Maintenance: a CML that says so goes to the DBI tab, not into the CML figures. */
@@ -239,5 +243,139 @@ class CmlDbiTest extends TestCase
         $component->call('resetDbiFilters')
             ->call('exportExcel')
             ->assertFileDownloaded();
+    }
+
+    public function test_dbi_ron_tab_counts_distinct_ron_aircraft_per_night_and_station(): void
+    {
+        Aircraft::create(['registration' => 'PK-RON1', 'tipe' => 'A320', 'maskapai' => 'Batik Air', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'PK-RON2', 'tipe' => 'B737', 'maskapai' => 'Lion Air', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'PK-RON3', 'tipe' => 'ATR72', 'maskapai' => 'Wings Air', 'status' => 'Aktif']);
+
+        // Night 2026-10-13 @ CGK: PK-RON1 has TWO DBI entries (CML + Manual) -> MUST count as 1 RON aircraft (dbi_count = 2)
+        CmlLog::create([
+            'aircraft_registration' => 'PK-RON1',
+            'date' => '2026-10-13',
+            'no_doc' => 'C040001',
+            'description' => 'BEAUTIFICATION INSPECTION DAILY PERFORMED',
+            'station' => 'CGK',
+            'task_type' => 'DBI',
+            'status' => 'Closed',
+            'mp1' => 'Andi',
+            'start_perform' => '22:00',
+            'finish_perform' => '23:00',
+        ]);
+        AircraftCleaning::create([
+            'aircraft_registration' => 'PK-RON1',
+            'date' => '2026-10-13',
+            'shift' => 'Night',
+            'type' => 'DBI',
+            'status' => 'Open',
+            'station' => 'CGK',
+            'ref_no' => 'MNL-DBI-1',
+        ]);
+
+        // Night 2026-10-13 @ CGK: PK-RON2 via WO -> 2nd RON aircraft at CGK
+        WoLog::create([
+            'aircraft_registration' => 'PK-RON2',
+            'date' => '2026-10-13',
+            'wo_number' => 'WO-DBI-102',
+            'description' => 'PERFORMED DBI CHECK',
+            'act_station' => 'CGK',
+        ]);
+
+        // Night 2026-10-13 @ SUB: PK-RON3 -> 1 RON aircraft at SUB
+        CmlLog::create([
+            'aircraft_registration' => 'PK-RON3',
+            'date' => '2026-10-13',
+            'no_doc' => 'C040003',
+            'description' => 'DBI PERFORMED ALL OK',
+            'station' => 'SUB',
+            'task_type' => 'DBI',
+            'status' => 'Closed',
+        ]);
+
+        // Night 2026-10-12 @ CGK: PK-RON1 -> separate night counts as another RON night
+        CmlLog::create([
+            'aircraft_registration' => 'PK-RON1',
+            'date' => '2026-10-12',
+            'no_doc' => 'C039999',
+            'description' => 'DBI PERFORMED ALL OK',
+            'station' => 'CGK',
+            'task_type' => 'DBI',
+            'status' => 'Closed',
+        ]);
+
+        $page = Livewire::actingAs($this->manager())
+            ->test(Index::class)
+            ->call('setMainTab', 'ron')
+            ->assertOk()
+            ->assertSee('Rekap Harian Pesawat RON')
+            ->assertSee('Detail Daftar Pesawat RON')
+            ->assertSee('PK-RON1')
+            ->assertSee('PK-RON2')
+            ->assertSee('PK-RON3');
+
+        $summary = $page->viewData('ronSummary');
+        $this->assertSame(4, $summary['total_ron']);
+        $this->assertSame(3, $summary['unique_aircraft']);
+        $this->assertSame(2, $summary['total_nights']);
+        $this->assertSame(2.0, $summary['avg_per_night']);
+        $this->assertSame('CGK', $summary['top_station']);
+        $this->assertSame(3, $summary['top_station_count']);
+
+        $stationCounts = $page->viewData('ronStationCounts');
+        $this->assertSame(['CGK' => 3, 'SUB' => 1], $stationCounts);
+
+        // Verify PK-RON1 on 2026-10-13 @ CGK merged 2 DBI logs into 1 RON row with status Open (since 1 entry is Open)
+        $ronRows = collect($page->viewData('ronRows')->items());
+        $ron1 = $ronRows->firstWhere('key', '2026-10-13|CGK|PK-RON1');
+        $this->assertNotNull($ron1);
+        $this->assertSame(2, $ron1['dbi_count']);
+        $this->assertSame('Open', $ron1['status']);
+        $this->assertSame('Batik Air', $ron1['airline']);
+        $this->assertSame('A320', $ron1['aircraft_type']);
+
+        // Verify daily recap counts
+        $daily = $page->viewData('ronDailyRecap');
+        $cgk13 = $daily->first(fn (array $d): bool => $d['date'] === '2026-10-13' && $d['station'] === 'CGK');
+        $this->assertSame(2, $cgk13['ron_count']);
+        $this->assertSame(3, $cgk13['dbi_count']);
+        $this->assertSame(['PK-RON1', 'PK-RON2'], $cgk13['aircraft_list']);
+
+        // Filter by station CGK & date 2026-10-13
+        $page->call('selectStation', 'CGK')
+            ->call('setDate', '2026-10-13')
+            ->assertSee('PK-RON1')
+            ->assertSee('PK-RON2')
+            ->assertDontSee('PK-RON3');
+        $this->assertSame(2, $page->viewData('ronSummary')['total_ron']);
+
+        // Clear date filter
+        $page->call('clearDateFilter');
+        $this->assertSame(3, $page->viewData('ronSummary')['total_ron']);
+
+        // Verify View-Only user can browse and filter the RON tab without 403
+        $viewPerm = Permission::findOrCreate('menu.production', 'web');
+        $viewerRole = Role::findOrCreate('DBI RON Observer', 'web');
+        $viewerRole->givePermissionTo($viewPerm);
+        RoleTier::create([
+            'role_id' => $viewerRole->id,
+            'tier_level' => 1,
+            'tier_name' => 'Observer',
+            'is_view_only' => true,
+            'sta_scope_mode' => RoleTier::SCOPE_ALL,
+            'is_active' => true,
+        ]);
+        $viewer = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
+        $viewer->assignRole($viewerRole);
+
+        Livewire::actingAs($viewer)
+            ->test(Index::class)
+            ->call('setMainTab', 'ron')
+            ->assertOk()
+            ->call('selectStation', 'CGK')
+            ->assertOk()
+            ->call('setDate', '2026-10-13')
+            ->assertOk();
     }
 }

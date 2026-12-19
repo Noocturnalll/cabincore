@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\Fumigation\Index;
+use App\Models\Aircraft;
 use App\Models\DailyJobAssignment;
 use App\Models\FumigationWo;
 use App\Models\User;
 use App\Models\WoLog;
+use App\Services\Fumigation\FumigationMonitoringService;
+use App\Services\Fumigation\FumigationWoSyncService;
 use App\Services\JobDesk\StationJobAggregator;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -31,7 +34,7 @@ class FumigationWoSyncTest extends TestCase
         return $user;
     }
 
-    public function test_dja_wo_and_unplanned_wo_fumigation_auto_sync_without_matching_potable_water_disinfection(): void
+    public function test_only_genuine_fumigation_wo_logs_sync_excluding_pest_control_bait_bit_and_disinsection(): void
     {
         $today = now()->toDateString();
 
@@ -44,7 +47,7 @@ class FumigationWoSyncTest extends TestCase
             'station' => 'DPS',
         ]);
 
-        // 1. DJA WO (planned) matching FUMIGASI
+        // 1. DJA WO (planned) matching FUMIGASI -> MUST sync
         $plannedWo = WoLog::create([
             'dja_id' => $dja->id,
             'wo_number' => '1809409',
@@ -60,7 +63,7 @@ class FumigationWoSyncTest extends TestCase
             'task_card_description' => 'AIRCRAFT FUMIGATION',
         ]);
 
-        // 2. Unplanned WO matching AIRCRAFT PEST CONTROL APPLICATION GUIDE
+        // 2. Unplanned WO matching AIRCRAFT FUMIGATION with trailing suffix -> MUST sync
         $unplannedWo = WoLog::create([
             'dja_id' => null,
             'wo_number' => '2338197',
@@ -68,20 +71,48 @@ class FumigationWoSyncTest extends TestCase
             'date' => $today,
             'act_station' => 'CGK',
             'operator' => 'JT',
-            'work_group' => 'AIEC TEAM',
-            'description' => 'AIRCRAFT PEST CONTROL APPLICATION GUIDE',
-            'task_card' => 'GEN-INT-12-001-IDN',
+            'work_group' => 'WG 05',
+            'description' => 'AIRCRAFT FUMIGATION FOR A320',
+            'task_card' => 'GEN-EA-25-002-IDN',
         ]);
 
-        // 3. Potable water disinfection WO must NOT be treated as fumigation
-        WoLog::create([
+        // 3. Unplanned WO with task_card_description suffix FOR ATR -> MUST sync
+        $atrWo = WoLog::create([
             'dja_id' => null,
-            'wo_number' => '9988776',
-            'aircraft_registration' => 'PK-LQP',
+            'wo_number' => '2338198',
+            'aircraft_registration' => 'PK-WGA',
             'date' => $today,
-            'act_station' => 'CGK',
-            'description' => 'DISINFECTION OF POTABLE WATER SYSTEM',
+            'act_station' => 'DPS',
+            'operator' => 'IW',
+            'work_group' => 'WG 06',
+            'description' => 'FUMIGASI ATR',
+            'task_card_description' => 'AIRCRAFT FUMIGATION FOR ATR',
+            'task_card' => 'ATR-EA-25-002-IDN',
         ]);
+
+        // 4. Excluded non-"AIRCRAFT FUMIGATION" jobs -> MUST NOT sync
+        $excluded = [
+            ['wo_number' => 'EX-FUM-PLAIN', 'description' => 'FUMIGASI', 'task_card' => 'GEN-EA-25-002-IDN'],
+            ['wo_number' => 'EX-FUM-CABIN', 'description' => 'FUMIGASI CABIN', 'task_card' => 'GEN-EA-25-002-IDN'],
+            ['wo_number' => 'EX-PEST-1', 'description' => 'AIRCRAFT PEST CONTROL APPLICATION GUIDE', 'task_card' => 'GEN-INT-12-001-IDN'],
+            ['wo_number' => 'EX-BAIT-1', 'description' => 'PEST CONTROL BAIT STATION INSPECTION', 'task_card' => 'A330-EA-25-384-IDN'],
+            ['wo_number' => 'EX-BIT-1', 'description' => 'PEST CONTROL BIT STATION INSPECTION', 'task_card' => 'A330-EA-25-384-IDN'],
+            ['wo_number' => 'EX-DIS-1', 'description' => 'AIRCRAFT DISINSECTION CHECK', 'task_card' => 'GEN-12-002'],
+            ['wo_number' => 'EX-FOG-1', 'description' => 'CABIN FOGGING TREATMENT', 'task_card' => 'GEN-12-003'],
+            ['wo_number' => 'EX-WAT-1', 'description' => 'DISINFECTION OF POTABLE WATER SYSTEM', 'task_card' => 'ATA-38-001'],
+        ];
+
+        foreach ($excluded as $row) {
+            WoLog::create([
+                'dja_id' => null,
+                'wo_number' => $row['wo_number'],
+                'aircraft_registration' => 'PK-LQP',
+                'date' => $today,
+                'act_station' => 'CGK',
+                'description' => $row['description'],
+                'task_card' => $row['task_card'],
+            ]);
+        }
 
         $this->assertDatabaseHas('fumigation_wos', [
             'wo_log_id' => $plannedWo->id,
@@ -101,12 +132,23 @@ class FumigationWoSyncTest extends TestCase
             'source' => 'Unplanned WO',
         ]);
 
-        $this->assertDatabaseMissing('fumigation_wos', [
-            'wo_number' => '9988776',
+        $this->assertDatabaseHas('fumigation_wos', [
+            'wo_log_id' => $atrWo->id,
+            'wo_number' => '2338198',
+            'aircraft_registration' => 'PK-WGA',
+            'station' => 'DPS',
+            'status' => 'Closed',
+            'source' => 'Unplanned WO',
         ]);
+
+        foreach ($excluded as $row) {
+            $this->assertDatabaseMissing('fumigation_wos', [
+                'wo_number' => $row['wo_number'],
+            ]);
+        }
     }
 
-    public function test_mount_backfills_existing_wo_logs_and_supports_source_and_status_filters(): void
+    public function test_mount_backfills_fumigation_only_and_prunes_stale_non_fumigation_synced_rows(): void
     {
         $user = $this->admin();
         $today = now()->toDateString();
@@ -116,11 +158,11 @@ class FumigationWoSyncTest extends TestCase
             'date' => $today,
             'task_id' => '2311401',
             'job_type' => 'R01/WO',
-            'description' => 'AIRCRAFT PEST CONTROL APPLICATION GUIDE',
+            'description' => 'FUMIGASI',
             'station' => 'CGK',
         ]);
 
-        // Insert directly into DB to bypass WoLog Eloquent events and test mount backfill
+        // Insert directly into DB to bypass WoLog Eloquent events and test mount backfill + cleanup
         DB::table('wo_logs')->insert([
             [
                 'dja_id' => $dja->id,
@@ -130,8 +172,8 @@ class FumigationWoSyncTest extends TestCase
                 'plan_station' => 'CGK',
                 'act_station' => 'CGK',
                 'status' => 'Open',
-                'description' => 'AIRCRAFT PEST CONTROL APPLICATION GUIDE',
-                'task_card' => 'GEN-INT-12-001-IDN',
+                'description' => 'AIRCRAFT FUMIGATION',
+                'task_card' => 'GEN-EA-25-002-IDN',
                 'is_submitted' => false,
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -144,12 +186,59 @@ class FumigationWoSyncTest extends TestCase
                 'plan_station' => 'KNO',
                 'act_station' => 'KNO',
                 'status' => 'Closed',
-                'description' => 'PEST CONTROL BAIT STATION INSPECTION',
-                'task_card' => 'ATR72-INT-12-009-IDN',
+                'description' => 'AIRCRAFT FUMIGATION FOR ATR',
+                'task_card' => 'GEN-EA-25-002-IDN',
                 'is_submitted' => true,
                 'created_at' => now(),
                 'updated_at' => now(),
             ],
+        ]);
+
+        $staleWoId = DB::table('wo_logs')->insertGetId([
+            'dja_id' => null,
+            'wo_number' => '9900111',
+            'aircraft_registration' => 'PK-PST',
+            'date' => $today,
+            'plan_station' => 'CGK',
+            'act_station' => 'CGK',
+            'status' => 'Closed',
+            'description' => 'AIRCRAFT PEST CONTROL APPLICATION GUIDE',
+            'task_card' => 'GEN-INT-12-001-IDN',
+            'is_submitted' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Seed stale false-positive synced rows and one Manual Record
+        FumigationWo::create([
+            'wo_log_id' => $staleWoId,
+            'wo_number' => '9900111',
+            'aircraft_registration' => 'PK-PST',
+            'date' => $today,
+            'station' => 'CGK',
+            'description' => 'AIRCRAFT PEST CONTROL APPLICATION GUIDE',
+            'status' => 'Closed',
+            'source' => 'Unplanned WO',
+        ]);
+
+        FumigationWo::create([
+            'wo_number' => 'STALE-BAIT-01',
+            'aircraft_registration' => 'PK-LEJ',
+            'date' => $today,
+            'station' => 'CGK',
+            'description' => 'PEST CONTROL BAIT STATION INSPECTION',
+            'status' => 'Open',
+            'source' => 'DJA WO',
+        ]);
+
+        $manual = FumigationWo::create([
+            'wo_number' => 'MAN-KEEP-01',
+            'aircraft_registration' => 'PK-MAN',
+            'date' => $today,
+            'station' => 'CGK',
+            'description' => 'Manual Fumigation Override Note',
+            'status' => 'Closed',
+            'source' => 'Manual Record',
         ]);
 
         Livewire::actingAs($user)
@@ -157,8 +246,9 @@ class FumigationWoSyncTest extends TestCase
             ->assertOk()
             ->assertSee('2311401')
             ->assertSee('2324666')
-            ->assertSee('DJA WO')
-            ->assertSee('Unplanned WO')
+            ->assertSee('MAN-KEEP-01')
+            ->assertDontSee('9900111')
+            ->assertDontSee('STALE-BAIT-01')
             ->set('sourceFilter', 'DJA WO')
             ->assertSee('2311401')
             ->assertDontSee('2324666')
@@ -169,6 +259,13 @@ class FumigationWoSyncTest extends TestCase
             ->set('statusFilter', 'Open')
             ->assertSee('2311401')
             ->assertDontSee('2324666');
+
+        $this->assertDatabaseMissing('fumigation_wos', ['wo_number' => '9900111']);
+        $this->assertDatabaseMissing('fumigation_wos', ['wo_number' => 'STALE-BAIT-01']);
+        $this->assertDatabaseHas('fumigation_wos', ['id' => $manual->id]);
+
+        $stats = app(FumigationWoSyncService::class)->syncAllFromWoLogs();
+        $this->assertSame(0, $stats['removed']);
     }
 
     public function test_editing_chemical_and_dosage_on_synced_wo_is_preserved_when_wo_log_updates(): void
@@ -181,7 +278,7 @@ class FumigationWoSyncTest extends TestCase
             'date' => $today,
             'task_id' => '2305269',
             'job_type' => 'R01/WO',
-            'description' => 'AIRCRAFT PEST CONTROL APPLICATION GUIDE',
+            'description' => 'AIRCRAFT FUMIGATION',
             'station' => 'CGK',
         ]);
 
@@ -192,7 +289,7 @@ class FumigationWoSyncTest extends TestCase
             'date' => $today,
             'act_station' => 'CGK',
             'status' => 'Open',
-            'description' => 'AIRCRAFT PEST CONTROL APPLICATION GUIDE',
+            'description' => 'AIRCRAFT FUMIGATION',
         ]);
 
         $fumi = FumigationWo::where('wo_log_id', $woLog->id)->firstOrFail();
@@ -212,7 +309,6 @@ class FumigationWoSyncTest extends TestCase
         $this->assertSame('Team Bravo', $fumi->performed_by);
         $this->assertSame('DJA WO', $fumi->source);
 
-        // Now source WoLog closes -> FumigationWo status/close_date updates without erasing chemical/dosage/performed_by
         $closeDate = now()->addDay()->toDateString();
         $woLog->update([
             'status' => 'Closed',
@@ -247,7 +343,7 @@ class FumigationWoSyncTest extends TestCase
             'aircraft_registration' => 'PK-LFO',
             'date' => $today,
             'act_station' => 'SUB',
-            'description' => 'AIRCRAFT PEST CONTROL APPLICATION GUIDE',
+            'description' => 'AIRCRAFT FUMIGATION FOR 320',
         ]);
 
         $this->assertDatabaseHas('fumigation_wos', ['wo_log_id' => $woLog->id]);
@@ -280,7 +376,7 @@ class FumigationWoSyncTest extends TestCase
             'plan_station' => 'DPS',
             'act_station' => 'DPS',
             'status' => 'Open',
-            'description' => 'FUMIGASI',
+            'description' => 'AIRCRAFT FUMIGATION',
         ]);
 
         FumigationWo::create([
@@ -303,5 +399,193 @@ class FumigationWoSyncTest extends TestCase
         $matchingStandalone = $items->where('doc_no', 'WO-FUM-ONLY');
         $this->assertCount(1, $matchingStandalone);
         $this->assertSame('fumigation', $matchingStandalone->first()['source_key']);
+    }
+
+    public function test_monitoring_interval_tab_calculates_due_dates_for_all_five_airlines(): void
+    {
+        $user = $this->admin();
+        $today = now()->startOfDay();
+
+        // Create aircraft across all 5 monitored airlines
+        Aircraft::create(['registration' => 'PK-BTK1', 'tipe' => 'A320', 'maskapai' => 'Batik Air', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'PK-LNI1', 'tipe' => 'B737', 'maskapai' => 'Lion Air', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'PK-SAJ1', 'tipe' => 'A320', 'maskapai' => 'Super Air Jet', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'HS-SLK1', 'tipe' => 'B737', 'maskapai' => 'Thai Lion Air', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'PK-WON1', 'tipe' => 'ATR72', 'maskapai' => 'Wings Air', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'PK-WON2', 'tipe' => 'ATR72', 'maskapai' => 'Wings Air', 'status' => 'Aktif']);
+
+        // Batik (ID = 1 month): closed 40 days ago -> OVERDUE
+        $btkDate = $today->copy()->subDays(40);
+        FumigationWo::create([
+            'wo_number' => 'WO-ID-01',
+            'aircraft_registration' => 'PK-BTK1',
+            'date' => $btkDate->toDateString(),
+            'station' => 'CGK',
+            'operator' => 'ID',
+            'description' => 'FUMIGASI BATIK',
+            'status' => 'Closed',
+            'source' => 'Manual Record',
+        ]);
+
+        // Lion (JT = 3 months): closed 85 days ago -> DUE_SOON (<= 14 days left)
+        $jtDate = $today->copy()->subMonthsNoOverflow(3)->addDays(5);
+        FumigationWo::create([
+            'wo_number' => 'WO-JT-01',
+            'aircraft_registration' => 'PK-LNI1',
+            'date' => $jtDate->toDateString(),
+            'station' => 'CGK',
+            'operator' => 'JT',
+            'description' => 'FUMIGASI LION',
+            'status' => 'Closed',
+            'source' => 'Manual Record',
+        ]);
+
+        // Open WO for Lion should display badge in Monitoring tab
+        FumigationWo::create([
+            'wo_number' => 'WO-JT-OPEN',
+            'aircraft_registration' => 'PK-LNI1',
+            'date' => $today->toDateString(),
+            'station' => 'CGK',
+            'operator' => 'JT',
+            'description' => 'FUMIGASI LION SCHEDULED',
+            'status' => 'Open',
+            'source' => 'Manual Record',
+        ]);
+
+        // Super Air Jet (IU = 3 months): closed 15 days ago -> COMPLIANT
+        $iuDate = $today->copy()->subDays(15);
+        FumigationWo::create([
+            'wo_number' => 'WO-IU-01',
+            'aircraft_registration' => 'PK-SAJ1',
+            'date' => $iuDate->toDateString(),
+            'station' => 'CGK',
+            'operator' => 'IU',
+            'description' => 'FUMIGASI SAJ',
+            'status' => 'Closed',
+            'source' => 'Manual Record',
+        ]);
+
+        // Thai Lion (SL = 3 months): closed 100 days ago -> OVERDUE
+        $slDate = $today->copy()->subDays(100);
+        FumigationWo::create([
+            'wo_number' => 'WO-SL-01',
+            'aircraft_registration' => 'HS-SLK1',
+            'date' => $slDate->toDateString(),
+            'station' => 'DMK',
+            'operator' => 'SL',
+            'description' => 'FUMIGASI THAI LION',
+            'status' => 'Closed',
+            'source' => 'Manual Record',
+        ]);
+
+        // Wings (IW = 6 months): closed 2 months ago -> COMPLIANT; PK-WON2 has no record -> NO_RECORD
+        $iwDate = $today->copy()->subMonthsNoOverflow(2);
+        FumigationWo::create([
+            'wo_number' => 'WO-IW-01',
+            'aircraft_registration' => 'PK-WON1',
+            'date' => $iwDate->toDateString(),
+            'station' => 'DPS',
+            'operator' => 'IW',
+            'description' => 'FUMIGASI WINGS',
+            'status' => 'Closed',
+            'source' => 'Manual Record',
+        ]);
+
+        $monitoring = app(FumigationMonitoringService::class)->buildMonitoring([], $today);
+        $byReg = $monitoring['rows']->keyBy('aircraft_registration');
+
+        $this->assertSame(1, $byReg['PK-BTK1']['interval_months']);
+        $this->assertSame($btkDate->copy()->addMonthsNoOverflow(1)->toDateString(), $byReg['PK-BTK1']['next_due_date']);
+        $this->assertSame('OVERDUE', $byReg['PK-BTK1']['monitoring_status']);
+
+        $this->assertSame(3, $byReg['PK-LNI1']['interval_months']);
+        $this->assertSame($jtDate->copy()->addMonthsNoOverflow(3)->toDateString(), $byReg['PK-LNI1']['next_due_date']);
+        $this->assertSame('DUE_SOON', $byReg['PK-LNI1']['monitoring_status']);
+        $this->assertSame('WO-JT-OPEN', $byReg['PK-LNI1']['open_wo_number']);
+
+        $this->assertSame(3, $byReg['PK-SAJ1']['interval_months']);
+        $this->assertSame($iuDate->copy()->addMonthsNoOverflow(3)->toDateString(), $byReg['PK-SAJ1']['next_due_date']);
+        $this->assertSame('COMPLIANT', $byReg['PK-SAJ1']['monitoring_status']);
+
+        $this->assertSame(3, $byReg['HS-SLK1']['interval_months']);
+        $this->assertSame($slDate->copy()->addMonthsNoOverflow(3)->toDateString(), $byReg['HS-SLK1']['next_due_date']);
+        $this->assertSame('OVERDUE', $byReg['HS-SLK1']['monitoring_status']);
+
+        $this->assertSame(6, $byReg['PK-WON1']['interval_months']);
+        $this->assertSame($iwDate->copy()->addMonthsNoOverflow(6)->toDateString(), $byReg['PK-WON1']['next_due_date']);
+        $this->assertSame('COMPLIANT', $byReg['PK-WON1']['monitoring_status']);
+
+        $this->assertSame(6, $byReg['PK-WON2']['interval_months']);
+        $this->assertNull($byReg['PK-WON2']['next_due_date']);
+        $this->assertSame('NO_RECORD', $byReg['PK-WON2']['monitoring_status']);
+
+        $this->assertSame([
+            'total' => 6,
+            'compliant' => 2,
+            'due_soon' => 1,
+            'overdue' => 2,
+            'no_record' => 1,
+        ], $monitoring['summary']);
+
+        // Livewire Monitoring tab rendering, filters, and quick "+ Catat" prefill
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->assertOk()
+            ->call('setTab', 'monitoring')
+            ->assertSee('Monitoring Interval')
+            ->assertSee('PK-BTK1')
+            ->assertSee('PK-LNI1')
+            ->assertSee('WO-JT-OPEN')
+            ->assertSee('PK-SAJ1')
+            ->assertSee('HS-SLK1')
+            ->assertSee('PK-WON1')
+            ->assertSee('PK-WON2')
+            ->call('setAirlineFilter', 'IW')
+            ->assertSee('PK-WON1')
+            ->assertSee('PK-WON2')
+            ->assertDontSee('PK-BTK1')
+            ->call('setAirlineFilter', '')
+            ->set('monitoringStatusFilter', 'OVERDUE')
+            ->assertSee('PK-BTK1')
+            ->assertSee('HS-SLK1')
+            ->assertDontSee('PK-SAJ1')
+            ->call('openCreateModal', 'PK-BTK1')
+            ->assertSet('showModal', true)
+            ->assertSet('aircraft_registration', 'PK-BTK1');
+    }
+
+    public function test_view_only_user_cannot_mutate_fumigation_via_livewire_actions(): void
+    {
+        $role = \Spatie\Permission\Models\Role::findOrCreate('Fumigation Viewer', 'web');
+        $perm = \Spatie\Permission\Models\Permission::findOrCreate('module.fumigation.view', 'web');
+        $role->syncPermissions([$perm]);
+
+        $viewer = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+            'station' => 'CGK',
+        ]);
+        $viewer->assignRole($role);
+
+        Livewire::actingAs($viewer)
+            ->test(Index::class)
+            ->assertOk()
+            ->call('syncFromWoLogs')
+            ->assertForbidden();
+
+        Livewire::actingAs($viewer)
+            ->test(Index::class)
+            ->call('openCreateModal')
+            ->assertForbidden();
+
+        Livewire::actingAs($viewer)
+            ->test(Index::class)
+            ->set('wo_number', 'WO-UNAUTH')
+            ->set('aircraft_registration', 'PK-UNAUTH')
+            ->set('station', 'CGK')
+            ->call('save')
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('fumigation_wos', ['wo_number' => 'WO-UNAUTH']);
     }
 }

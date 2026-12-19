@@ -2,8 +2,19 @@
 
 namespace App\Livewire;
 
+use App\Http\Controllers\DashboardExportController;
+use App\Models\PptTheme;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Dashboard\DashboardSummarySyncService;
+use App\Services\Export\DashboardPeriodReportBuilder;
+use App\Services\Export\DashboardPptxService;
+use App\Services\Export\ExecutiveCleanPptxService;
+use App\Services\Export\ExecutiveNarrativeService;
+use App\Services\Export\MonthlyReportDataBuilder;
+use App\Services\Kpi\KpiScorecard;
+use App\Support\DashboardScope;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -13,12 +24,48 @@ use Livewire\Component;
  */
 class DashboardHub extends Component
 {
+    /** @var array<int, string> */
+    private const EXPORT_PERMISSIONS = [
+        'kpi.view',
+        'menu.analytics',
+        'reports.kpi.view',
+        'reports.summary.view',
+        'reports.executive.view',
+        'module.overview.view',
+        'module.weekly_production.view',
+    ];
+
     #[Url(as: 't')]
     public string $tab = '';
+
+    public bool $showExportModal = false;
+
+    public string $exportPeriod = 'monthly';
+
+    public string $exportFormat = 'pptx_executive';
+
+    public string $exportDate = '';
+
+    public int $exportMonth = 1;
+
+    public int $exportYear = 2026;
+
+    public bool $exportUseAi = false;
+
+    public ?string $exportDownloadUrl = null;
+
+    public ?string $exportFilename = null;
+
+    public ?string $exportStatusMessage = null;
+
+    public ?string $exportError = null;
 
     public function mount(): void
     {
         $this->tab = $this->resolve($this->tab);
+        $this->exportDate = now()->toDateString();
+        $this->exportMonth = (int) now()->month;
+        $this->exportYear = (int) now()->year;
     }
 
     public function setTab(string $tab): void
@@ -33,6 +80,159 @@ class DashboardHub extends Component
         $this->dispatch('notify', icon: 'success', title: 'Ringkasan modul dashboard berhasil disinkronkan.');
     }
 
+    public function openExportModal(): void
+    {
+        $this->authorizeExport();
+        $this->resetExportFeedback();
+        $this->showExportModal = true;
+    }
+
+    public function closeExportModal(): void
+    {
+        $this->showExportModal = false;
+    }
+
+    public function updatedExportPeriod(): void
+    {
+        if (! in_array($this->exportPeriod, ['daily', 'weekly', 'biweekly', 'monthly', 'yearly'], true)) {
+            $this->exportPeriod = 'monthly';
+        }
+        if ($this->exportFormat === 'pptx_full' && ! in_array($this->exportPeriod, ['monthly', 'yearly'], true)) {
+            $this->exportFormat = 'pptx_executive';
+        }
+        $this->resetExportFeedback();
+    }
+
+    public function updatedExportFormat(): void
+    {
+        if (! in_array($this->exportFormat, ['pptx_executive', 'pptx_full', 'pdf'], true)) {
+            $this->exportFormat = 'pptx_executive';
+        }
+        if ($this->exportFormat === 'pptx_full' && ! in_array($this->exportPeriod, ['monthly', 'yearly'], true)) {
+            $this->exportFormat = 'pptx_executive';
+        }
+        $this->resetExportFeedback();
+    }
+
+    public function generateExport(
+        DashboardPeriodReportBuilder $builder,
+        ExecutiveNarrativeService $narrativeService,
+        ExecutiveCleanPptxService $cleanPptx,
+        KpiScorecard $scorecardService,
+        DashboardPptxService $fullPptx
+    ): void {
+        $this->authorizeExport();
+        $this->resetExportFeedback();
+
+        DashboardExportController::raiseExecutionLimits();
+        DashboardExportController::cleanupOldExports();
+
+        $user = auth()->user();
+        $scope = DashboardScope::for($user);
+        $scopeLabel = $scope->stations === null ? 'Semua Station' : implode(', ', $scope->stations);
+        $period = in_array($this->exportPeriod, ['daily', 'weekly', 'biweekly', 'monthly', 'yearly'], true)
+            ? $this->exportPeriod
+            : 'monthly';
+        $year = max(2020, min(2100, (int) $this->exportYear));
+        $month = max(1, min(12, (int) $this->exportMonth));
+        $refDate = $this->exportDate !== '' ? $this->exportDate : now()->toDateString();
+
+        try {
+            if ($this->exportFormat === 'pdf') {
+                $url = route('dashboard.export.pdf', [
+                    'period' => $period,
+                    'date' => $refDate,
+                    'year' => $year,
+                    'month' => $month,
+                    'ai' => $this->exportUseAi ? 1 : 0,
+                ]);
+                $this->exportDownloadUrl = $url;
+                $this->exportFilename = 'CBM-Executive-'.ucfirst($period).'-PDF';
+                $this->exportStatusMessage = 'Laporan PDF eksekutif siap dibuka dan dicetak.';
+                $this->dispatch('dashboard-export-ready', url: $url, openInNewTab: true);
+
+                return;
+            }
+
+            if ($this->exportFormat === 'pptx_full' && in_array($period, ['monthly', 'yearly'], true)) {
+                $legacyMode = $period === 'yearly' ? 'year' : 'month';
+                $quarter = (int) ceil($month / 3);
+                $report = $scorecardService->buildPeriodReport(
+                    $legacyMode,
+                    $year,
+                    $month,
+                    $quarter,
+                    $scope->stations,
+                    KpiScorecard::sectionsFor($user)
+                );
+                $report['monthly_pack'] = app(MonthlyReportDataBuilder::class)->build(
+                    $year,
+                    (int) ($report['active_month'] ?? $month),
+                    $scope->stations
+                );
+                $generatedPath = $fullPptx->generate($report, PptTheme::active(), $scopeLabel);
+                $filename = $legacyMode === 'year'
+                    ? sprintf('CBM-Full-KPI-%d-Yearly.pptx', $year)
+                    : sprintf('CBM-Full-KPI-%d-%02d.pptx', $year, $month);
+            } else {
+                $data = $builder->build($period, $refDate, $year, $month, null, $scope->stations, $scopeLabel);
+                $narrative = $narrativeService->build($data, $this->exportUseAi);
+                $generatedPath = $cleanPptx->generate($data, $narrative, PptTheme::active());
+                $filename = DashboardExportController::buildExecutiveFilename($data['period'] ?? []);
+            }
+
+            $token = Str::random(32);
+            $exportDir = storage_path(DashboardExportController::EXPORT_DIR);
+            if (! is_dir($exportDir)) {
+                mkdir($exportDir, 0775, true);
+            }
+            $storedPath = $exportDir.DIRECTORY_SEPARATOR."{$token}.pptx";
+            if (! @rename($generatedPath, $storedPath)) {
+                copy($generatedPath, $storedPath);
+                @unlink($generatedPath);
+            }
+
+            Cache::put(
+                DashboardExportController::TOKEN_CACHE_PREFIX.$token,
+                [
+                    'user_id' => (int) $user->id,
+                    'path' => $storedPath,
+                    'filename' => $filename,
+                ],
+                now()->addMinutes(15)
+            );
+
+            $downloadUrl = route('dashboard.export.download', ['token' => $token]);
+            $this->exportDownloadUrl = $downloadUrl;
+            $this->exportFilename = $filename;
+            $this->exportStatusMessage = "File {$filename} berhasil disusun dan siap diunduh.";
+            $this->dispatch('dashboard-export-ready', url: $downloadUrl, openInNewTab: false);
+        } catch (\Throwable $e) {
+            report($e);
+            $this->exportError = 'Gagal menyusun laporan: '.$e->getMessage();
+        }
+    }
+
+    public function canExport(): bool
+    {
+        $user = auth()->user();
+
+        return $user !== null && $user->canAny(self::EXPORT_PERMISSIONS);
+    }
+
+    private function authorizeExport(): void
+    {
+        abort_unless($this->canExport(), 403, 'Anda tidak memiliki akses export laporan dashboard.');
+    }
+
+    private function resetExportFeedback(): void
+    {
+        $this->exportDownloadUrl = null;
+        $this->exportFilename = null;
+        $this->exportStatusMessage = null;
+        $this->exportError = null;
+    }
+
     private function resolve(string $tab): string
     {
         $canKpi = ModulePermissionService::canView(auth()->user(), 'kpi_dashboard');
@@ -44,17 +244,30 @@ class DashboardHub extends Component
         return in_array($tab, ['ops', 'kpi', 'scorecard', 'monthly'], true) ? $tab : 'ops';
     }
 
-    public function render(DashboardSummarySyncService $syncService)
-    {
+    public function render(
+        DashboardSummarySyncService $syncService,
+        DashboardPeriodReportBuilder $periodBuilder,
+        ExecutiveNarrativeService $narrativeService
+    ) {
         if (function_exists('set_time_limit') && PHP_SAPI !== 'cli') {
             @set_time_limit(max(90, (int) ini_get('max_execution_time')));
         }
 
         $lastSynced = $syncService->lastSyncedAt();
+        $previewPeriod = $periodBuilder->resolvePeriod(
+            $this->exportPeriod,
+            $this->exportDate !== '' ? $this->exportDate : null,
+            $this->exportYear,
+            $this->exportMonth,
+            null
+        );
 
         return view('livewire.dashboard-hub', [
             'canKpi' => ModulePermissionService::canView(auth()->user(), 'kpi_dashboard'),
+            'canExport' => $this->canExport(),
             'lastSyncedLabel' => $lastSynced ? $lastSynced->format('d M Y H:i') : null,
+            'exportPeriodPreview' => $previewPeriod->label(),
+            'geminiConfigured' => $narrativeService->isGeminiConfigured(),
         ])->layout('components.layouts.app', ['title' => 'Dashboard']);
     }
 }

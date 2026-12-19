@@ -284,6 +284,12 @@ class StationJobEvidenceService
         $reg = strtoupper(trim($data['aircraft_registration']));
         $docNo = LeaderReportParser::normalizeDocNo($data['nsrdi_number']) ?: strtoupper(trim($data['nsrdi_number']));
         $category = strtoupper(trim((string) ($data['category'] ?? 'CBM'))) === 'PAINTING' ? 'PAINTING' : 'CBM';
+        $requiredDiv = $category === 'PAINTING' ? 'painting' : 'cbm';
+        abort_unless(
+            in_array($requiredDiv, StationJobAggregator::allowedDivisionsForUser($user), true),
+            403,
+            'Anda tidak memiliki akses ke divisi NSRDI '.$category.'.'
+        );
         $description = trim($data['description']);
         $actionTaken = trim((string) ($data['action_taken'] ?? ''));
         $activeDate = DjaPersister::activeDate();
@@ -360,6 +366,14 @@ class StationJobEvidenceService
     public function authorizeMutation(User $user, Model $log): void
     {
         RbacTierService::authorizeWrite($user);
+
+        $allowedDivisions = StationJobAggregator::allowedDivisionsForUser($user);
+        if ($log instanceof WoLog || $log instanceof DmiLog) {
+            abort_unless(in_array('cbm', $allowedDivisions, true), 403, 'Job WO/DMI hanya dapat diubah oleh divisi CBM.');
+        } elseif ($log instanceof NsrdiLog) {
+            $requiredDiv = strtoupper(trim((string) $log->category)) === 'PAINTING' ? 'painting' : 'cbm';
+            abort_unless(in_array($requiredDiv, $allowedDivisions, true), 403, 'Anda tidak memiliki akses ke divisi NSRDI ini.');
+        }
 
         $canManageJobDesk = ModulePermissionService::canManage($user, 'jobs');
         $permOk = $canManageJobDesk || match (true) {

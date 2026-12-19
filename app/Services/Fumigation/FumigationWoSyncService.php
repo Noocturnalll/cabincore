@@ -9,31 +9,27 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Synchronizes fumigation and pest-control work orders from `wo_logs`
+ * Synchronizes work orders whose task card / description contains "AIRCRAFT FUMIGATION"
+ * (trailing suffixes such as "FOR A320" or "FOR ATR" are allowed) from `wo_logs`
  * (both planned DJA WO and Unplanned WO) into `fumigation_wos`.
+ *
+ * Anything without "AIRCRAFT FUMIGATION" (including plain "FUMIGASI", pest control,
+ * bait/bit station, disinsection, fogging, and potable water disinfection) is excluded.
  */
 class FumigationWoSyncService
 {
     /**
-     * Regex matching aircraft fumigation / pest control / disinsection jobs while avoiding potable water disinfection.
+     * Regex strictly matching "AIRCRAFT FUMIGATION" (allowing trailing suffixes like "FOR 320" or "FOR ATR").
      */
-    public const FUMIGATION_PATTERN = '/(FUMIG|PEST[\s\-]*CONTROL|DISINSECT|DISINSEKSI|BAIT[\s\-]*STATION|BIT[\s\-]*STATION|FOGGING|COCKROACH|KECOA|\bINSECT)/i';
+    public const FUMIGATION_PATTERN = '/\bAIRCRAFT\s+FUMIGATION\b/i';
 
     /** @var array<int, string> */
     private const SQL_LIKE_TOKENS = [
-        'fumig',
-        'pest',
-        'disinsect',
-        'disinseksi',
-        'bait',
-        'fogging',
-        'cockroach',
-        'kecoa',
-        'insect',
+        'fumigation',
     ];
 
     /**
-     * Determine whether any provided text belongs to fumigation / pest-control work.
+     * Determine whether any provided text contains "AIRCRAFT FUMIGATION".
      */
     public static function isFumigationText(?string ...$texts): bool
     {
@@ -48,20 +44,19 @@ class FumigationWoSyncService
     }
 
     /**
-     * Check whether a WoLog represents a fumigation or pest-control job.
+     * Check whether a WoLog represents an "AIRCRAFT FUMIGATION" job.
      */
     public static function isFumigationWo(WoLog $wo): bool
     {
         return self::isFumigationText(
-            $wo->description,
             $wo->task_card_description,
-            $wo->task_card,
-            $wo->wo_category
+            $wo->description,
+            $wo->task_card
         );
     }
 
     /**
-     * Sync a single WoLog record into `fumigation_wos` if it matches fumigation/pest-control criteria.
+     * Sync a single WoLog record into `fumigation_wos` if it matches "AIRCRAFT FUMIGATION".
      */
     public function syncFromWoLog(WoLog $wo): ?FumigationWo
     {
@@ -181,9 +176,10 @@ class FumigationWoSyncService
     }
 
     /**
-     * Backfill all matching fumigation/pest-control work orders from `wo_logs` into `fumigation_wos`.
+     * Backfill all matching fumigation-only work orders from `wo_logs` into `fumigation_wos`
+     * and prune stale auto-synced non-fumigation rows (never touching Manual Record rows).
      *
-     * @return array{scanned: int, created: int, updated: int}
+     * @return array{scanned: int, created: int, updated: int, removed: int}
      */
     public function syncAllFromWoLogs(): array
     {
@@ -192,9 +188,11 @@ class FumigationWoSyncService
                 'scanned' => 0,
                 'created' => 0,
                 'updated' => 0,
+                'removed' => 0,
             ];
         }
 
+        $removed = $this->pruneNonFumigationSynced();
         $scanned = 0;
         $created = 0;
         $updated = 0;
@@ -231,12 +229,47 @@ class FumigationWoSyncService
             'scanned' => $scanned,
             'created' => $created,
             'updated' => $updated,
+            'removed' => $removed,
         ];
+    }
+
+    /**
+     * Remove auto-synced rows (`DJA WO` / `Unplanned WO`) that no longer match fumigation-only rules.
+     * Manual Record rows are never deleted.
+     */
+    private function pruneNonFumigationSynced(): int
+    {
+        $hasWoLogId = Schema::hasColumn('fumigation_wos', 'wo_log_id');
+        $query = FumigationWo::query()->whereIn('source', ['DJA WO', 'Unplanned WO']);
+        if ($hasWoLogId) {
+            $query->with('woLog');
+        }
+
+        $removed = 0;
+        $query->orderBy('id')->chunk(200, function ($rows) use ($hasWoLogId, &$removed): void {
+            foreach ($rows as $row) {
+                $keep = false;
+                if ($hasWoLogId && ! empty($row->wo_log_id)) {
+                    $keep = $row->woLog !== null && self::isFumigationWo($row->woLog);
+                } else {
+                    $keep = self::isFumigationText($row->description);
+                }
+
+                if (! $keep) {
+                    $row->delete();
+                    $removed++;
+                }
+            }
+        });
+
+        return $removed;
     }
 
     private function resolveDescription(WoLog $wo): string
     {
-        $desc = trim((string) ($wo->description ?: $wo->task_card_description ?: 'Fumigation Work Order'));
+        $desc = self::isFumigationText($wo->task_card_description)
+            ? trim((string) $wo->task_card_description)
+            : trim((string) ($wo->description ?: $wo->task_card_description ?: 'AIRCRAFT FUMIGATION'));
         $taskCard = trim((string) ($wo->task_card ?? ''));
 
         if ($taskCard !== '' && ! str_contains(strtoupper($desc), strtoupper($taskCard))) {

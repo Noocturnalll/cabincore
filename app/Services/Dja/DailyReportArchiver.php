@@ -4,7 +4,9 @@ namespace App\Services\Dja;
 
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
+use App\Models\NsrdiOverdue;
 use App\Models\WoLog;
+use App\Services\Nsrdi\NsrdiOverdueSync;
 use App\Support\CmlKind;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -47,6 +49,10 @@ class DailyReportArchiver
                     ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = 'closed'")
                     ->orWhere(fn (Builder $open) => $this->hasAny($open, $codes)->where(fn (Builder $r) => $this->hasAny($r, $remarks))))
                 ->update(['is_submitted' => true]);
+        }
+
+        if (array_sum($moved) > 0 && NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())->exists()) {
+            app(NsrdiOverdueSync::class)->closeFromBank();
         }
 
         return $moved;

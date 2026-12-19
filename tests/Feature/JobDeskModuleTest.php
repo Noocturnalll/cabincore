@@ -321,26 +321,42 @@ class JobDeskModuleTest extends TestCase
 
         $today = now()->toDateString();
 
+        $djaCgk = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-CGK1',
+            'task_id' => 'NSR-SECRET-CGK',
+            'job_type' => 'AOC/NSRDI',
+            'station' => 'CGK',
+        ]);
         NsrdiLog::create([
+            'dja_id' => $djaCgk->id,
             'plan_date' => $today,
             'report_date' => $today,
             'aircraft_registration' => 'PK-CGK1',
             'nsrdi_number' => 'NSR-SECRET-CGK',
             'description' => 'CGK Only Defect',
-            'category' => 'PAINTING',
-            'import_source' => 'painting_report',
+            'category' => 'CBM',
+            'plan_station' => 'CGK',
             'act_station' => 'CGK',
             'status' => 'Open',
         ]);
 
+        $djaSub = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-SUB1',
+            'task_id' => 'NSR-VISIBLE-SUB',
+            'job_type' => 'AOC/NSRDI',
+            'station' => 'SUB',
+        ]);
         NsrdiLog::create([
+            'dja_id' => $djaSub->id,
             'plan_date' => $today,
             'report_date' => $today,
             'aircraft_registration' => 'PK-SUB1',
             'nsrdi_number' => 'NSR-VISIBLE-SUB',
             'description' => 'SUB Station Defect',
-            'category' => 'PAINTING',
-            'import_source' => 'painting_report',
+            'category' => 'CBM',
+            'plan_station' => 'SUB',
             'act_station' => 'SUB',
             'status' => 'Open',
         ]);
@@ -1367,5 +1383,394 @@ class JobDeskModuleTest extends TestCase
             ->assertOk()
             ->call('openCreateModuleModal', 'lgt')
             ->assertForbidden();
+    }
+
+    public function test_plan_sta_recap_excludes_non_station_tokens_and_renders_tidy_dates_on_wo_dmi_nsrdi(): void
+    {
+        $admin = $this->admin();
+        $today = now()->toDateString();
+        $todayDisplay = now()->format('d M Y');
+
+        $djaWoCgk = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-RC1',
+            'task_id' => 'WO-RC-1',
+            'job_type' => 'R01/WO',
+            'station' => 'CGK',
+        ]);
+        WoLog::create([
+            'dja_id' => $djaWoCgk->id,
+            'date' => $today,
+            'plan_date' => $today,
+            'aircraft_registration' => 'PK-RC1',
+            'wo_number' => 'WO-RC-1',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+        ]);
+
+        $djaDmiCgk = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-RC2',
+            'task_id' => 'DMI-RC-2',
+            'job_type' => 'DMI',
+            'station' => 'CGK',
+        ]);
+        DmiLog::create([
+            'dja_id' => $djaDmiCgk->id,
+            'date' => $today,
+            'plan_date' => $today,
+            'aircraft_registration' => 'PK-RC2',
+            'dmi_number' => 'DMI-RC-2',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+        ]);
+
+        $djaNsrSub = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-RC3',
+            'task_id' => 'NSR-RC-3',
+            'job_type' => 'AOC/NSRDI',
+            'station' => 'SUB',
+        ]);
+        NsrdiLog::create([
+            'dja_id' => $djaNsrSub->id,
+            'plan_date' => $today,
+            'report_date' => $today,
+            'aircraft_registration' => 'PK-RC3',
+            'nsrdi_number' => 'NSR-RC-3',
+            'description' => 'Armrest loose',
+            'plan_station' => 'SUB',
+            'status' => 'Open',
+        ]);
+
+        // Bogus non-station value "NOT OPERATE" must NOT become station chips "NOT" or "OPERATE"
+        $djaNoOp = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-NOOP',
+            'task_id' => 'DMI-NOOP',
+            'job_type' => 'DMI',
+            'station' => 'NOT OPERATE',
+        ]);
+        DmiLog::create([
+            'dja_id' => $djaNoOp->id,
+            'date' => $today,
+            'plan_date' => $today,
+            'aircraft_registration' => 'PK-NOOP',
+            'dmi_number' => 'DMI-NOOP',
+            'plan_station' => 'NOT OPERATE',
+            'status' => 'Open',
+        ]);
+
+        // Open WO with no station at all -> must appear in unassignedPlanSta warning
+        $djaEmpty = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-EMPTY',
+            'task_id' => 'WO-EMPTY',
+            'job_type' => 'R01/WO',
+            'station' => '',
+        ]);
+        WoLog::create([
+            'dja_id' => $djaEmpty->id,
+            'date' => $today,
+            'plan_date' => $today,
+            'aircraft_registration' => 'PK-EMPTY',
+            'wo_number' => 'WO-EMPTY',
+            'plan_station' => null,
+            'act_station' => null,
+            'status' => 'Open',
+        ]);
+
+        $page = Livewire::actingAs($admin)
+            ->test(Index::class)
+            ->assertOk()
+            ->assertSee('Rekap Plan STA')
+            ->assertSee('Perhatian Plan STA Kosong / Tidak Valid:');
+
+        $stationCounts = $page->viewData('stationCounts');
+        $this->assertArrayNotHasKey('NOT', $stationCounts);
+        $this->assertArrayNotHasKey('OPERATE', $stationCounts);
+        $this->assertSame(['CGK' => 2, 'SUB' => 1], $stationCounts);
+
+        $recap = collect($page->viewData('planStaRecap'))->keyBy('station');
+        $this->assertSame(1, $recap['CGK']['wo']);
+        $this->assertSame(1, $recap['CGK']['dmi']);
+        $this->assertSame(0, $recap['CGK']['nsrdi']);
+        $this->assertSame(2, $recap['CGK']['total']);
+        $this->assertSame(2, $recap['CGK']['pending_status']);
+
+        $this->assertSame(1, $recap['SUB']['nsrdi']);
+        $this->assertSame(1, $recap['SUB']['total']);
+
+        $unassigned = $page->viewData('unassignedPlanSta');
+        $this->assertSame(['wo' => 1, 'dmi' => 1, 'nsrdi' => 0, 'total' => 2], $unassigned);
+
+        // WO, DMI, and NSRDI tabs all render tidy d M Y date and PLAN STA column
+        $page->call('setSource', 'wo')
+            ->assertSee('TANGGAL')
+            ->assertSee('PLAN STA')
+            ->assertSee($todayDisplay)
+            ->assertSee('WO-RC-1');
+
+        $page->call('setSource', 'dmi')
+            ->assertSee('TANGGAL')
+            ->assertSee('PLAN STA')
+            ->assertSee($todayDisplay)
+            ->assertSee('DMI-RC-2');
+
+        $page->call('setSource', 'nsrdi')
+            ->assertSee('TANGGAL')
+            ->assertSee('PLAN STA')
+            ->assertSee($todayDisplay)
+            ->assertSee('NSR-RC-3');
+    }
+
+    public function test_role_division_isolation_strictly_separates_cbm_aiec_and_painting_in_job_desk(): void
+    {
+        $today = now()->toDateString();
+
+        // Permissions
+        $prodPerm = Permission::findOrCreate('menu.production', 'web');
+        $cleanPerm = Permission::findOrCreate('menu.cleaning', 'web');
+        $paintPerm = Permission::findOrCreate('menu.painting', 'web');
+        $nsrdiPerm = Permission::findOrCreate('menu.nsrdi', 'web');
+        $lgtView = Permission::findOrCreate('lgt.view', 'web');
+        $lgtManage = Permission::findOrCreate('lgt.manage', 'web');
+
+        // Roles
+        $cbmRole = Role::findOrCreate(RoleHelper::LEADER_CBM, 'web');
+        $cbmRole->syncPermissions([$prodPerm, $nsrdiPerm, $lgtView, $lgtManage]);
+
+        $aiecRole = Role::findOrCreate(RoleHelper::LEADER_AIEC, 'web');
+        $aiecRole->syncPermissions([$cleanPerm, $lgtView, $lgtManage]);
+
+        $paintingRole = Role::findOrCreate(RoleHelper::PIC_PAINTING, 'web');
+        $paintingRole->syncPermissions([$paintPerm, $nsrdiPerm]);
+
+        $cbmLeader = User::factory()->create(['is_default_password' => false, 'status' => 'active', 'station' => 'CGK']);
+        $cbmLeader->assignRole($cbmRole);
+
+        $aiecLeader = User::factory()->create(['is_default_password' => false, 'status' => 'active', 'station' => 'CGK']);
+        $aiecLeader->assignRole($aiecRole);
+
+        $picPainting = User::factory()->create(['is_default_password' => false, 'status' => 'active', 'station' => 'CGK']);
+        $picPainting->assignRole($paintingRole);
+
+        $admin = $this->admin();
+
+        // Seed jobs across all 3 divisions at CGK
+        $djaWo = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-ISC1',
+            'task_id' => 'WO-ISO-CBM',
+            'job_type' => 'R01/WO',
+            'station' => 'CGK',
+        ]);
+        $wo = WoLog::create([
+            'dja_id' => $djaWo->id,
+            'date' => $today,
+            'plan_date' => $today,
+            'aircraft_registration' => 'PK-ISC1',
+            'wo_number' => 'WO-ISO-CBM',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+        ]);
+
+        FumigationWo::create([
+            'wo_number' => 'FUM-ISO-CBM',
+            'aircraft_registration' => 'PK-ISF1',
+            'date' => $today,
+            'station' => 'CGK',
+            'description' => 'AIRCRAFT FUMIGATION',
+            'status' => 'Open',
+            'source' => 'Manual Record',
+        ]);
+
+        $djaNsrCbm = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-ISN1',
+            'task_id' => 'NSR-ISO-CBM',
+            'job_type' => 'AOC/NSRDI',
+            'station' => 'CGK',
+        ]);
+        NsrdiLog::create([
+            'dja_id' => $djaNsrCbm->id,
+            'plan_date' => $today,
+            'report_date' => $today,
+            'aircraft_registration' => 'PK-ISN1',
+            'nsrdi_number' => 'NSR-ISO-CBM',
+            'description' => 'Cabin latch repair',
+            'category' => 'CBM',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+        ]);
+
+        LgtRecord::create([
+            'work_date' => $today,
+            'station' => 'CGK',
+            'aircraft_registration' => 'PK-ISL1',
+            'cbm_action' => 'LGT-ISO-CBM Task',
+            'cbm_status' => 'OPEN',
+            'aiec_action' => 'LGT-ISO-AIEC Task',
+            'aiec_status' => 'OPEN',
+        ]);
+
+        AircraftCleaning::create([
+            'date' => $today,
+            'station' => 'CGK',
+            'aircraft_registration' => 'PK-ISA1',
+            'type' => 'DCI',
+            'shift' => 'Night',
+            'ref_no' => 'CLN-ISO-AIEC',
+            'status' => 'Open',
+        ]);
+
+        PpoSchedule::create([
+            'ac_reg' => 'PK-ISP1',
+            'operator' => 'ID',
+            'station' => 'CGK',
+            'plan_date' => $today,
+            'year' => (int) now()->year,
+            'quarter' => (int) now()->quarter,
+            'week_number' => (int) now()->weekOfYear,
+            'status' => PpoSchedule::STATUS_PLANNED,
+            'work_scope' => 'PPO-ISO-PNT Repaint',
+        ]);
+
+        $djaNsrPnt = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-ISP2',
+            'task_id' => 'NSR-ISO-PNT',
+            'job_type' => 'AOC/NSRDI',
+            'station' => 'CGK',
+        ]);
+        $paintingNsrdi = NsrdiLog::create([
+            'dja_id' => $djaNsrPnt->id,
+            'plan_date' => $today,
+            'report_date' => $today,
+            'aircraft_registration' => 'PK-ISP2',
+            'nsrdi_number' => 'NSR-ISO-PNT',
+            'description' => 'Fuselage paint touchup',
+            'category' => 'PAINTING',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+        ]);
+
+        // 1. Leader AIEC sees ONLY AIEC jobs & cannot switch or mutate CBM/Painting
+        Livewire::actingAs($aiecLeader)
+            ->test(Index::class)
+            ->assertOk()
+            ->assertSet('divisionFilter', 'aiec')
+            ->assertSee('CLN-ISO-AIEC')
+            ->assertSee('LGT-ISO-AIEC Task')
+            ->assertSee('Terkunci ke Divisi: AIEC')
+            ->assertDontSee('WO-ISO-CBM')
+            ->assertDontSee('FUM-ISO-CBM')
+            ->assertDontSee('NSR-ISO-CBM')
+            ->assertDontSee('LGT-ISO-CBM Task')
+            ->assertDontSee('PPO-ISO-PNT')
+            ->assertDontSee('NSR-ISO-PNT')
+            ->call('setDivision', 'cbm')
+            ->assertSet('divisionFilter', 'aiec')
+            ->call('setDivision', '')
+            ->assertSet('divisionFilter', 'aiec')
+            ->call('openEvidenceModal', 'wo', $wo->id)
+            ->assertForbidden();
+
+        Livewire::actingAs($aiecLeader)
+            ->test(Index::class)
+            ->call('openCreateModuleModal', 'ppo')
+            ->assertForbidden();
+
+        Livewire::actingAs($aiecLeader)
+            ->test(Index::class)
+            ->call('openCreateModuleModal', 'fumigation')
+            ->assertForbidden();
+
+        Livewire::actingAs($aiecLeader)
+            ->test(Index::class)
+            ->call('openUnplannedNsrdiModal')
+            ->assertForbidden();
+
+        // 2. Leader CBM sees ONLY CBM jobs & cannot switch or mutate AIEC/Painting
+        Livewire::actingAs($cbmLeader)
+            ->test(Index::class)
+            ->assertOk()
+            ->assertSet('divisionFilter', 'cbm')
+            ->assertSee('WO-ISO-CBM')
+            ->assertSee('FUM-ISO-CBM')
+            ->assertSee('NSR-ISO-CBM')
+            ->assertSee('LGT-ISO-CBM Task')
+            ->assertSee('Terkunci ke Divisi: CBM')
+            ->assertDontSee('CLN-ISO-AIEC')
+            ->assertDontSee('LGT-ISO-AIEC Task')
+            ->assertDontSee('PPO-ISO-PNT')
+            ->assertDontSee('NSR-ISO-PNT')
+            ->call('setDivision', 'aiec')
+            ->assertSet('divisionFilter', 'cbm')
+            ->call('setDivision', 'painting')
+            ->assertSet('divisionFilter', 'cbm')
+            ->call('openCreateModuleModal', 'cleaning')
+            ->assertForbidden();
+
+        Livewire::actingAs($cbmLeader)
+            ->test(Index::class)
+            ->call('openCreateModuleModal', 'ppo')
+            ->assertForbidden();
+
+        Livewire::actingAs($cbmLeader)
+            ->test(Index::class)
+            ->call('openEvidenceModal', 'nsrdi', $paintingNsrdi->id)
+            ->assertForbidden();
+
+        // 3. PIC Painting sees ONLY Painting jobs & cannot switch or mutate CBM/AIEC
+        Livewire::actingAs($picPainting)
+            ->test(Index::class)
+            ->assertOk()
+            ->assertSet('divisionFilter', 'painting')
+            ->assertSee('PPO-ISO-PNT')
+            ->assertSee('NSR-ISO-PNT')
+            ->assertSee('Terkunci ke Divisi: Painting')
+            ->assertDontSee('WO-ISO-CBM')
+            ->assertDontSee('FUM-ISO-CBM')
+            ->assertDontSee('NSR-ISO-CBM')
+            ->assertDontSee('LGT-ISO-CBM Task')
+            ->assertDontSee('CLN-ISO-AIEC')
+            ->assertDontSee('LGT-ISO-AIEC Task')
+            ->call('setDivision', 'cbm')
+            ->assertSet('divisionFilter', 'painting')
+            ->call('setDivision', 'aiec')
+            ->assertSet('divisionFilter', 'painting')
+            ->call('openEvidenceModal', 'wo', $wo->id)
+            ->assertForbidden();
+
+        Livewire::actingAs($picPainting)
+            ->test(Index::class)
+            ->call('openCreateModuleModal', 'cleaning')
+            ->assertForbidden();
+
+        Livewire::actingAs($picPainting)
+            ->test(Index::class)
+            ->call('openCreateModuleModal', 'lgt')
+            ->assertForbidden();
+
+        // 4. Super Admin sees ALL 3 divisions and can freely switch
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->assertOk()
+            ->assertSee('WO-ISO-CBM')
+            ->assertSee('CLN-ISO-AIEC')
+            ->assertSee('PPO-ISO-PNT')
+            ->call('setDivision', 'aiec')
+            ->assertSet('divisionFilter', 'aiec')
+            ->assertSee('CLN-ISO-AIEC')
+            ->assertDontSee('WO-ISO-CBM')
+            ->call('setDivision', 'painting')
+            ->assertSet('divisionFilter', 'painting')
+            ->assertSee('PPO-ISO-PNT')
+            ->assertDontSee('CLN-ISO-AIEC')
+            ->call('setDivision', 'cbm')
+            ->assertSet('divisionFilter', 'cbm')
+            ->assertSee('WO-ISO-CBM')
+            ->assertDontSee('PPO-ISO-PNT');
     }
 }

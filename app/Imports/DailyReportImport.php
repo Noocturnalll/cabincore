@@ -3,6 +3,8 @@
 namespace App\Imports;
 
 use App\Imports\Sheets\DailyReportSheetImport;
+use App\Models\NsrdiOverdue;
+use App\Services\Nsrdi\NsrdiOverdueSync;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Concerns\Import;
@@ -102,6 +104,10 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
             self::mergeSummary($summary, $ws->getTitle(), $sheetStats);
             $book->disconnectWorksheets();
 
+            if (NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())->exists()) {
+                app(NsrdiOverdueSync::class)->closeFromBank();
+            }
+
             return $summary;
         }
 
@@ -151,6 +157,10 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
         unset($book, $sheetReader);
 
         sort($summary['dates']);
+
+        if (NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())->exists()) {
+            app(NsrdiOverdueSync::class)->closeFromBank();
+        }
 
         return $summary;
     }

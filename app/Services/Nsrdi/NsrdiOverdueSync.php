@@ -3,8 +3,11 @@
 namespace App\Services\Nsrdi;
 
 use App\Models\CmlLog;
+use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
+use App\Models\WoLog;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use Carbon\Carbon;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,7 +39,71 @@ class NsrdiOverdueSync
         return preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $value));
     }
 
-    /** Closed NSRDI of the data bank, by normalised number. The Daily Report copy (is_submitted) wins over a live one, and NSRDI logs win over CML logs. */
+    /**
+     * Extract normalized-deduplicated candidate document numbers from a cell value.
+     *
+     * Handles compound values like "E0463600 / NLA075956" or "NLA087482, E0400817"
+     * without splitting short prefixes such as "W/O:2104680".
+     *
+     * @return array<int, string>
+     */
+    public static function extractCandidates(?string $value): array
+    {
+        $trimmed = strtoupper(trim((string) $value));
+        if ($trimmed === '') {
+            return [];
+        }
+
+        $candidates = [];
+        $seen = [];
+        $add = static function (string $raw) use (&$candidates, &$seen): void {
+            $norm = self::normalize($raw);
+            if ($norm !== '' && ! isset($seen[$norm])) {
+                $seen[$norm] = true;
+                $candidates[] = $raw;
+            }
+        };
+
+        $add($trimmed);
+
+        $parts = preg_split('/\s*(?:[,;\r\n|&]+|\/)\s*/', $trimmed) ?: [];
+        $nonEmpty = array_values(array_filter(array_map('trim', $parts), static fn (string $p): bool => $p !== ''));
+
+        if (count($nonEmpty) >= 2) {
+            $allValid = true;
+            foreach ($nonEmpty as $part) {
+                $norm = self::normalize($part);
+                if (strlen($norm) < 5 || preg_match('/\d/', $norm) !== 1) {
+                    $allValid = false;
+                    break;
+                }
+            }
+
+            if ($allValid) {
+                foreach ($nonEmpty as $part) {
+                    $add($part);
+                }
+            }
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * Clear the cached data bank snapshot so subsequent lookups read fresh database rows.
+     */
+    public function resetBankCache(): void
+    {
+        $this->bank = null;
+    }
+
+    /**
+     * Closed Daily Report documents of the data bank, by normalised number.
+     *
+     * Priority: Daily Report NsrdiLog > live NsrdiLog > CmlLog > WoLog > DmiLog.
+     *
+     * @return array<string, array{number: string, date: ?string, remarks: ?string, source: string}>
+     */
     public function bank(): array
     {
         if ($this->bank !== null) {
@@ -46,21 +113,25 @@ class NsrdiOverdueSync
         $this->bank = [];
         NsrdiLog::query()->whereNotNull('nsrdi_number')->whereRaw('LOWER(status) = ?', ['closed'])
             ->orderBy('id')->get(['nsrdi_number', 'close_date', 'plan_date', 'report_date', 'remarks', 'is_submitted', 'updated_at'])
-            ->each(function ($log) {
-                $key = self::normalize($log->nsrdi_number);
-                if ($key === '') {
-                    return;
-                }
+            ->each(function ($log): void {
                 $dateSource = $log->close_date ?? $log->plan_date ?? $log->report_date ?? $log->updated_at;
-                $record = [
-                    'number' => strtoupper(trim($log->nsrdi_number)),
-                    'date' => $dateSource ? Carbon::parse($dateSource)->toDateString() : null,
-                    'remarks' => $log->remarks,
-                    'source' => $log->is_submitted ? 'daily_report' : 'bank',
-                ];
-                $kept = $this->bank[$key] ?? null;
-                if (! $kept || ($kept['source'] !== 'daily_report' && $record['source'] === 'daily_report')) {
-                    $this->bank[$key] = $record;
+                $source = $log->is_submitted ? 'daily_report' : 'bank';
+                $date = $dateSource ? Carbon::parse($dateSource)->toDateString() : null;
+                foreach (self::extractCandidates($log->nsrdi_number) as $candidate) {
+                    $key = self::normalize($candidate);
+                    if ($key === '') {
+                        continue;
+                    }
+                    $record = [
+                        'number' => $candidate,
+                        'date' => $date,
+                        'remarks' => $log->remarks,
+                        'source' => $source,
+                    ];
+                    $kept = $this->bank[$key] ?? null;
+                    if (! $kept || ($kept['source'] !== 'daily_report' && $record['source'] === 'daily_report')) {
+                        $this->bank[$key] = $record;
+                    }
                 }
             });
 
@@ -68,18 +139,80 @@ class NsrdiOverdueSync
         CmlLog::query()->whereNotNull('no_doc')
             ->whereRaw("LOWER(COALESCE(status, 'closed')) = ?", ['closed'])
             ->orderBy('id')->get(['no_doc', 'date', 'updated_at'])
-            ->each(function ($log) {
-                $key = self::normalize($log->no_doc);
-                if ($key === '' || isset($this->bank[$key])) {
-                    return;
-                }
+            ->each(function ($log): void {
                 $dateSource = $log->date ?? $log->updated_at;
-                $this->bank[$key] = [
-                    'number' => strtoupper(trim((string) $log->no_doc)),
-                    'date' => $dateSource ? Carbon::parse($dateSource)->toDateString() : null,
-                    'remarks' => null,
-                    'source' => 'daily_report',
-                ];
+                $date = $dateSource ? Carbon::parse($dateSource)->toDateString() : null;
+                foreach (self::extractCandidates($log->no_doc) as $candidate) {
+                    $key = self::normalize($candidate);
+                    if ($key === '' || isset($this->bank[$key])) {
+                        continue;
+                    }
+                    $this->bank[$key] = [
+                        'number' => $candidate,
+                        'date' => $date,
+                        'remarks' => null,
+                        'source' => 'daily_report',
+                    ];
+                }
+            });
+
+        // Fallback: Closed WO logs in Daily Report
+        $woKeys = [];
+        WoLog::query()->whereNotNull('wo_number')
+            ->whereRaw('LOWER(status) = ?', ['closed'])
+            ->orderBy('id')->get(['wo_number', 'close_date', 'plan_date', 'date', 'is_submitted', 'updated_at'])
+            ->each(function ($log) use (&$woKeys): void {
+                $dateSource = $log->close_date ?? $log->plan_date ?? $log->date ?? $log->updated_at;
+                $source = $log->is_submitted ? 'daily_report' : 'bank';
+                $date = $dateSource ? Carbon::parse($dateSource)->toDateString() : null;
+                foreach (self::extractCandidates($log->wo_number) as $candidate) {
+                    $key = self::normalize($candidate);
+                    if ($key === '') {
+                        continue;
+                    }
+                    $record = [
+                        'number' => $candidate,
+                        'date' => $date,
+                        'remarks' => null,
+                        'source' => $source,
+                    ];
+                    if (! isset($this->bank[$key])) {
+                        $this->bank[$key] = $record;
+                        $woKeys[$key] = true;
+                    } elseif (isset($woKeys[$key]) && $this->bank[$key]['source'] !== 'daily_report' && $source === 'daily_report') {
+                        $this->bank[$key] = $record;
+                    }
+                }
+            });
+
+        // Fallback: Closed DMI logs in Daily Report (dmi_number and wo_number)
+        $dmiKeys = [];
+        DmiLog::query()->whereRaw('LOWER(status) = ?', ['closed'])
+            ->orderBy('id')->get(['dmi_number', 'wo_number', 'close_date', 'plan_date', 'date', 'remarks', 'is_submitted', 'updated_at'])
+            ->each(function ($log) use (&$dmiKeys): void {
+                $dateSource = $log->close_date ?? $log->plan_date ?? $log->date ?? $log->updated_at;
+                $source = $log->is_submitted ? 'daily_report' : 'bank';
+                $date = $dateSource ? Carbon::parse($dateSource)->toDateString() : null;
+                foreach ([$log->dmi_number, $log->wo_number] as $rawDoc) {
+                    foreach (self::extractCandidates($rawDoc) as $candidate) {
+                        $key = self::normalize($candidate);
+                        if ($key === '') {
+                            continue;
+                        }
+                        $record = [
+                            'number' => $candidate,
+                            'date' => $date,
+                            'remarks' => $log->remarks,
+                            'source' => $source,
+                        ];
+                        if (! isset($this->bank[$key])) {
+                            $this->bank[$key] = $record;
+                            $dmiKeys[$key] = true;
+                        } elseif (isset($dmiKeys[$key]) && $this->bank[$key]['source'] !== 'daily_report' && $source === 'daily_report') {
+                            $this->bank[$key] = $record;
+                        }
+                    }
+                }
             });
 
         return $this->bank;
@@ -157,15 +290,17 @@ class NsrdiOverdueSync
         return $query;
     }
 
-    /** @return array{number: string, date: ?string, source: string}|null */
+    /** @return array{number: string, date: ?string, remarks: ?string, source: string}|null */
     public function match(?string $mddr, ?string $defect): ?array
     {
         $bank = $this->bank();
 
-        foreach ([$mddr, $defect] as $candidate) {
-            $key = self::normalize($candidate);
-            if ($key !== '' && isset($bank[$key])) {
-                return $bank[$key];
+        foreach ([$mddr, $defect] as $value) {
+            foreach (self::extractCandidates($value) as $candidate) {
+                $key = self::normalize($candidate);
+                if ($key !== '' && isset($bank[$key])) {
+                    return $bank[$key];
+                }
             }
         }
 
@@ -322,24 +457,32 @@ class NsrdiOverdueSync
      */
     public function closeFromBank(): array
     {
+        $this->resetBankCache();
+
         $closed = [];
-        self::scopeOpen(NsrdiOverdue::query())->orderBy('id')->each(function (NsrdiOverdue $row) use (&$closed) {
-            $hit = $this->match($row->mddr, $row->nsrdi_number);
-            if (! $hit) {
-                return;
+        self::scopeOpen(NsrdiOverdue::query())->orderBy('id')->chunkById(500, function ($rows) use (&$closed): void {
+            foreach ($rows as $row) {
+                $hit = $this->match($row->mddr, $row->nsrdi_number);
+                if (! $hit) {
+                    continue;
+                }
+                $updates = [
+                    'status' => 'Closed',
+                    'closed_at' => $hit['date'] ? Carbon::parse($hit['date'])->startOfDay() : ($row->closed_at ?: now()),
+                    'closed_via' => $hit['source'],
+                    'bank_ref' => $hit['number'],
+                ];
+                if (! empty($hit['remarks'])) {
+                    $updates['remarks'] = $hit['remarks'];
+                }
+                $row->update($updates);
+                $closed[] = ['doc' => $row->nsrdi_number, 'mddr' => $row->mddr, 'aircraft' => $row->aircraft_registration, 'bank_ref' => $hit['number'], 'date' => $hit['date'], 'source' => $hit['source']];
             }
-            $updates = [
-                'status' => 'Closed',
-                'closed_at' => $hit['date'] ? Carbon::parse($hit['date'])->startOfDay() : ($row->closed_at ?: now()),
-                'closed_via' => $hit['source'],
-                'bank_ref' => $hit['number'],
-            ];
-            if (! empty($hit['remarks'])) {
-                $updates['remarks'] = $hit['remarks'];
-            }
-            $row->update($updates);
-            $closed[] = ['doc' => $row->nsrdi_number, 'mddr' => $row->mddr, 'aircraft' => $row->aircraft_registration, 'bank_ref' => $hit['number'], 'date' => $hit['date'], 'source' => $hit['source']];
         });
+
+        if ($closed !== []) {
+            app(DashboardSummarySyncService::class)->invalidateAll();
+        }
 
         return $closed;
     }
@@ -369,9 +512,11 @@ class NsrdiOverdueSync
     ): int {
         $candidates = [];
         foreach ($numbers as $num) {
-            $key = self::normalize($num);
-            if ($key !== '' && ! isset($candidates[$key])) {
-                $candidates[$key] = strtoupper(trim((string) $num));
+            foreach (self::extractCandidates($num) as $candidate) {
+                $key = self::normalize($candidate);
+                if ($key !== '' && ! isset($candidates[$key])) {
+                    $candidates[$key] = $candidate;
+                }
             }
         }
 
@@ -391,27 +536,33 @@ class NsrdiOverdueSync
                     ->orWhereRaw($sqlNorm('mddr')." IN ({$placeholders})", $keys);
             })
             ->orderBy('id')
-            ->each(function (NsrdiOverdue $row) use ($candidates, $closedAt, $remarks, $closedVia, &$closedCount): void {
-                $matchedRef = $candidates[self::normalize($row->nsrdi_number)]
-                    ?? $candidates[self::normalize($row->mddr)]
-                    ?? null;
+            ->chunkById(500, function ($rows) use ($candidates, $closedAt, $remarks, $closedVia, &$closedCount): void {
+                foreach ($rows as $row) {
+                    $matchedRef = $candidates[self::normalize($row->nsrdi_number)]
+                        ?? $candidates[self::normalize($row->mddr)]
+                        ?? null;
 
-                if ($matchedRef === null) {
-                    return;
-                }
+                    if ($matchedRef === null) {
+                        continue;
+                    }
 
-                $updates = [
-                    'status' => 'Closed',
-                    'closed_at' => $closedAt ?? ($row->closed_at ?: now()),
-                    'closed_via' => $closedVia,
-                    'bank_ref' => $matchedRef,
-                ];
-                if ($remarks !== null && trim($remarks) !== '') {
-                    $updates['remarks'] = trim($remarks);
+                    $updates = [
+                        'status' => 'Closed',
+                        'closed_at' => $closedAt ?? ($row->closed_at ?: now()),
+                        'closed_via' => $closedVia,
+                        'bank_ref' => $matchedRef,
+                    ];
+                    if ($remarks !== null && trim($remarks) !== '') {
+                        $updates['remarks'] = trim($remarks);
+                    }
+                    $row->update($updates);
+                    $closedCount++;
                 }
-                $row->update($updates);
-                $closedCount++;
             });
+
+        if ($closedCount > 0) {
+            app(DashboardSummarySyncService::class)->invalidateAll();
+        }
 
         return $closedCount;
     }

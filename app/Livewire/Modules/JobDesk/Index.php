@@ -183,10 +183,12 @@ class Index extends Component
         ) {
             $this->sourceFilter = '';
         }
-        if ($this->divisionFilter !== '' && ! array_key_exists($this->divisionFilter, StationJobAggregator::DIVISIONS)) {
+        $allowedDivisions = StationJobAggregator::allowedDivisionsForUser($user);
+        if (count($allowedDivisions) === 1) {
+            $this->divisionFilter = $allowedDivisions[0];
+        } elseif ($this->divisionFilter !== '' && ! in_array($this->divisionFilter, $allowedDivisions, true)) {
             $this->divisionFilter = '';
-        }
-        if ($this->divisionFilter === '') {
+        } elseif ($this->divisionFilter === '') {
             $this->divisionFilter = $this->defaultDivisionForUser($user);
         }
 
@@ -243,7 +245,15 @@ class Index extends Component
 
     public function updatingDivisionFilter(): void
     {
-        $this->divisionFilter = strtolower(trim($this->divisionFilter));
+        $allowedDivisions = StationJobAggregator::allowedDivisionsForUser(auth()->user());
+        $clean = strtolower(trim($this->divisionFilter));
+        if (count($allowedDivisions) === 1) {
+            $this->divisionFilter = $allowedDivisions[0];
+        } elseif ($clean !== '' && ! in_array($clean, $allowedDivisions, true)) {
+            $this->divisionFilter = '';
+        } else {
+            $this->divisionFilter = $clean;
+        }
         $this->resetPage();
     }
 
@@ -297,8 +307,16 @@ class Index extends Component
 
     public function setDivision(string $division): void
     {
+        $allowedDivisions = StationJobAggregator::allowedDivisionsForUser(auth()->user());
+        if (count($allowedDivisions) === 1) {
+            $this->divisionFilter = $allowedDivisions[0];
+            $this->resetPage();
+
+            return;
+        }
+
         $clean = strtolower(trim($division));
-        if ($clean === '' || ! array_key_exists($clean, StationJobAggregator::DIVISIONS)) {
+        if ($clean === '' || ! in_array($clean, $allowedDivisions, true)) {
             $this->divisionFilter = '';
         } else {
             $this->divisionFilter = $this->divisionFilter === $clean ? '' : $clean;
@@ -318,9 +336,10 @@ class Index extends Component
     {
         $user = auth()->user();
         $allowed = CbmStation::operationalStationsForUser($user);
+        $allowedDivisions = StationJobAggregator::allowedDivisionsForUser($user);
 
         $this->stationFilter = ($allowed !== null && count($allowed) === 1) ? $allowed[0] : '';
-        $this->divisionFilter = $this->defaultDivisionForUser($user);
+        $this->divisionFilter = count($allowedDivisions) === 1 ? $allowedDivisions[0] : $this->defaultDivisionForUser($user);
         $this->sourceFilter = '';
         $this->onlyEmptyStatus = false;
         $this->dateFilter = '';
@@ -414,7 +433,9 @@ class Index extends Component
     {
         $user = auth()->user();
         RbacTierService::authorizeWrite($user);
-        $canCreate = $user && (
+        $allowedDivisions = StationJobAggregator::allowedDivisionsForUser($user);
+        $allowsNsrdiDiv = in_array('cbm', $allowedDivisions, true) || in_array('painting', $allowedDivisions, true);
+        $canCreate = $user && $allowsNsrdiDiv && (
             ModulePermissionService::canManage($user, 'jobs')
             || ModulePermissionService::canManage($user, 'nsrdi')
             || ModulePermissionService::canManage($user, 'painting_nsrdi')
@@ -429,7 +450,7 @@ class Index extends Component
         $this->unplannedStation = $defaultStation;
         $this->unplannedAcReg = '';
         $this->unplannedDocNo = '';
-        $this->unplannedCategory = (! $user->can('menu.production') && $user->can('menu.painting')) ? 'PAINTING' : 'CBM';
+        $this->unplannedCategory = ! in_array('cbm', $allowedDivisions, true) ? 'PAINTING' : 'CBM';
         $this->unplannedDescription = '';
         $this->unplannedActionTaken = '';
         $this->unplannedPhoto = null;
@@ -446,11 +467,19 @@ class Index extends Component
 
     public function saveUnplannedNsrdi(): void
     {
+        $user = auth()->user();
+        $allowedDivisions = StationJobAggregator::allowedDivisionsForUser($user);
+        $allowedCategories = array_values(array_filter([
+            in_array('cbm', $allowedDivisions, true) ? 'CBM' : null,
+            in_array('painting', $allowedDivisions, true) ? 'PAINTING' : null,
+        ]));
+        abort_unless($allowedCategories !== [], 403);
+
         $this->validate([
             'unplannedStation' => ['required', 'string', 'max:10'],
             'unplannedAcReg' => ['required', 'string', 'max:20'],
             'unplannedDocNo' => ['required', 'string', 'max:60'],
-            'unplannedCategory' => ['required', 'in:CBM,PAINTING'],
+            'unplannedCategory' => ['required', Rule::in($allowedCategories)],
             'unplannedDescription' => ['required', 'string', 'min:3', 'max:1000'],
             'unplannedActionTaken' => ['nullable', 'string', 'max:1000'],
             'unplannedPhoto' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
@@ -458,12 +487,12 @@ class Index extends Component
             'unplannedStation.required' => 'Station wajib dipilih.',
             'unplannedAcReg.required' => 'Registrasi pesawat wajib diisi.',
             'unplannedDocNo.required' => 'Nomor NSRDI wajib diisi.',
+            'unplannedCategory.in' => 'Kategori NSRDI berada di luar divisi Anda.',
             'unplannedDescription.required' => 'Deskripsi temuan wajib diisi.',
             'unplannedPhoto.required' => 'Foto evidence wajib diunggah.',
             'unplannedPhoto.image' => 'Foto evidence harus berupa gambar (JPG, PNG, WEBP).',
         ]);
 
-        $user = auth()->user();
         $result = app(StationJobEvidenceService::class)->createAndCloseUnplannedNsrdi($user, [
             'station' => $this->unplannedStation,
             'aircraft_registration' => $this->unplannedAcReg,
@@ -689,20 +718,35 @@ class Index extends Component
 
     private function saveModuleLgt(\App\Models\User $user, StationJobModuleSyncService $syncService): string
     {
+        $allowedDivisions = StationJobAggregator::allowedDivisionsForUser($user);
+        $canCbm = in_array('cbm', $allowedDivisions, true);
+        $canAiec = in_array('aiec', $allowedDivisions, true);
+
+        $cbmActionRules = $canCbm && ! $canAiec
+            ? ['required', 'string', 'max:250']
+            : ($canCbm ? ['nullable', 'string', 'max:250', 'required_without:modLgtAiecAction'] : ['nullable', 'string', 'max:250']);
+        $aiecActionRules = $canAiec && ! $canCbm
+            ? ['required', 'string', 'max:250']
+            : ['nullable', 'string', 'max:250'];
+
+        $reasonRequired = ($canCbm && $this->modLgtCbmStatus === 'CANCEL') || ($canAiec && $this->modLgtAiecStatus === 'CANCEL');
+
         $this->validate([
             'modDate' => ['required', 'date'],
             'modStation' => ['required', 'string', 'max:10'],
             'modAcReg' => ['required', 'string', 'max:20'],
             'modLgtStaTime' => ['nullable', 'date_format:H:i'],
             'modLgtStdTime' => ['nullable', 'date_format:H:i'],
-            'modLgtCbmAction' => ['nullable', 'string', 'max:250', 'required_without:modLgtAiecAction'],
-            'modLgtAiecAction' => ['nullable', 'string', 'max:250'],
+            'modLgtCbmAction' => $cbmActionRules,
+            'modLgtAiecAction' => $aiecActionRules,
             'modLgtCbmMp' => ['nullable', 'string', 'max:250'],
             'modLgtAiecMp' => ['nullable', 'string', 'max:250'],
             'modLgtCbmStatus' => ['required', Rule::in(['OPEN', 'CLOSED', 'CANCEL'])],
             'modLgtAiecStatus' => ['required', Rule::in(['OPEN', 'CLOSED', 'CANCEL'])],
-            'modLgtReason' => [($this->modLgtCbmStatus === 'CANCEL' || $this->modLgtAiecStatus === 'CANCEL') ? 'required' : 'nullable', 'string', 'max:250'],
+            'modLgtReason' => [$reasonRequired ? 'required' : 'nullable', 'string', 'max:250'],
         ], [
+            'modLgtCbmAction.required' => 'Task CBM wajib diisi.',
+            'modLgtAiecAction.required' => 'Task AIEC wajib diisi.',
             'modLgtCbmAction.required_without' => 'Isi task CBM atau task AIEC.',
             'modLgtReason.required' => 'Alasan wajib diisi bila ada task LGT yang dibatalkan.',
         ]);
@@ -975,14 +1019,17 @@ class Index extends Component
         $stationOptions = CbmStation::masterStationOptions($this->stationFilter ?: null)
             ->when($allowedStations !== null, fn ($c) => $c->filter(fn ($s) => in_array($s->kode, $allowedStations, true))->values());
 
+        $allowedDivisions = $result['allowed_divisions'];
         $canWrite = $user
             && ! RbacTierService::isViewOnly($user)
             && ModulePermissionService::canManage($user, 'jobs');
-        $canUnplannedNsrdi = $canWrite && (
-            ModulePermissionService::canManage($user, 'jobs')
-            || ModulePermissionService::canManage($user, 'nsrdi')
-            || ModulePermissionService::canManage($user, 'painting_nsrdi')
-        );
+        $canUnplannedNsrdi = $canWrite
+            && (in_array('cbm', $allowedDivisions, true) || in_array('painting', $allowedDivisions, true))
+            && (
+                ModulePermissionService::canManage($user, 'jobs')
+                || ModulePermissionService::canManage($user, 'nsrdi')
+                || ModulePermissionService::canManage($user, 'painting_nsrdi')
+            );
 
         $syncService = app(StationJobModuleSyncService::class);
         $canManageModules = [];
@@ -995,8 +1042,11 @@ class Index extends Component
         return view('livewire.modules.job-desk.index', [
             'jobs' => $paginated,
             'stationCounts' => $result['station_counts'],
+            'planStaRecap' => $result['plan_sta_recap'],
+            'unassignedPlanSta' => $result['unassigned_plan_sta'],
             'divisionCounts' => $result['division_counts'],
             'divisions' => StationJobAggregator::DIVISIONS,
+            'allowedDivisions' => $allowedDivisions,
             'sourceCounts' => $result['source_counts'],
             'availableSources' => $result['available_sources'],
             'findingsCount' => $findingsCount,

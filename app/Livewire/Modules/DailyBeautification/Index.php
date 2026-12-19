@@ -9,6 +9,8 @@ use App\Models\Airport;
 use App\Models\CbmStation;
 use App\Models\CmlLog;
 use App\Models\WoLog;
+use App\Services\Auth\RbacTierService;
+use App\Services\Dbi\DbiRonAnalyzer;
 use App\Support\CmlKind;
 use App\Support\DocTypeNormalizer;
 use App\Support\ManHours;
@@ -17,10 +19,14 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Fluent;
+use Livewire\Attributes\Url;
 use Maatwebsite\Excel\Facades\Excel;
 
 class Index extends CleaningLog
 {
+    #[Url(as: 'view')]
+    public string $mainTab = 'logs'; // 'logs' | 'ron'
+
     public string $sourceTab = 'all'; // 'all' | 'cml' | 'wo' | 'manual'
 
     public string $stationFilter = '';
@@ -50,9 +56,39 @@ class Index extends CleaningLog
         return 'Cabin Maintenance';
     }
 
+    public function setMainTab(string $tab): void
+    {
+        $this->mainTab = in_array($tab, ['logs', 'ron'], true) ? $tab : 'logs';
+        $this->resetPage();
+    }
+
     public function setSourceTab(string $tab): void
     {
         $this->sourceTab = in_array($tab, ['all', 'cml', 'wo', 'manual'], true) ? $tab : 'all';
+        $this->resetPage();
+    }
+
+    public function selectStation(string $station): void
+    {
+        $this->stationFilter = strtoupper(trim($station));
+        $this->resetPage();
+    }
+
+    public function setDate(string $date): void
+    {
+        $this->dateFilter = trim($date);
+        $this->resetPage();
+    }
+
+    public function setDateToday(): void
+    {
+        $this->dateFilter = now()->toDateString();
+        $this->resetPage();
+    }
+
+    public function clearDateFilter(): void
+    {
+        $this->dateFilter = '';
         $this->resetPage();
     }
 
@@ -73,6 +109,8 @@ class Index extends CleaningLog
 
     public function syncFromSources(): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
+
         $reclassified = Schema::hasTable('cml_logs') ? CmlKind::sync() : 0;
         $records = $this->collectUnifiedRecords();
         $cmlCount = $records->where('source', 'cml')->count();
@@ -145,12 +183,35 @@ class Index extends CleaningLog
 
         $masterStations = $this->allowedStations() ?? Airport::orderBy('kode')->pluck('kode')->all();
 
+        $ronData = app(DbiRonAnalyzer::class)->analyze(
+            $allRecords,
+            $this->stationFilter,
+            (string) $this->dateFilter,
+            (string) $this->search
+        );
+
+        $ronPagedItems = $ronData['ron_rows']->forPage($page, $perPage)->values();
+        $ronRows = new LengthAwarePaginator(
+            $ronPagedItems,
+            $ronData['ron_rows']->count(),
+            $perPage,
+            $page,
+            [
+                'path' => LengthAwarePaginator::resolveCurrentPath(),
+                'pageName' => 'page',
+            ]
+        );
+
         return view('livewire.modules.daily-beautification.index', [
             'cleanings' => $cleanings,
             'counts' => $counts,
             'sourceCounts' => $sourceCounts,
             'dbiStationOptions' => $stationList,
             'stationOptions' => $masterStations,
+            'ronSummary' => $ronData['summary'],
+            'ronStationCounts' => $ronData['station_counts'],
+            'ronDailyRecap' => $ronData['daily_recap'],
+            'ronRows' => $ronRows,
             'meta' => [
                 'title' => $this->title(),
                 'subtitle' => $this->subtitle(),

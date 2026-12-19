@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\NormalizesStations;
+use App\Services\Nsrdi\NsrdiOverdueSync;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -47,6 +48,24 @@ class DmiLog extends Model
                 $log->is_submitted = true;
                 $log->hold_reason_category = null;
                 $log->hold_remarks = null;
+            }
+        });
+
+        static::saved(function (self $log): void {
+            if (strtolower(trim((string) $log->status)) === 'closed') {
+                $candidates = array_values(array_filter([
+                    trim((string) $log->dmi_number),
+                    trim((string) $log->wo_number),
+                ], static fn (string $v): bool => $v !== ''));
+
+                if ($candidates !== []) {
+                    NsrdiOverdueSync::closeMatchingCandidates(
+                        $candidates,
+                        $log->close_date ?? $log->plan_date ?? $log->date,
+                        $log->remarks,
+                        $log->is_submitted ? 'daily_report' : 'bank'
+                    );
+                }
             }
         });
     }

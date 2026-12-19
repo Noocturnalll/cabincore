@@ -104,36 +104,141 @@
             </div>
         </div>
 
-        {{-- Division Switcher (CBM / AIEC / Painting) --}}
+        {{-- Division Switcher (CBM / AIEC / Painting) — locked automatically for single-division roles --}}
         <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;margin-top:.7rem;padding-top:.7rem;border-top:1px solid var(--cbm-card-border);">
             <span style="font-size:.73rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--cbm-text-muted);margin-right:.25rem;">
                 Divisi Leader:
             </span>
-            <button type="button"
-                wire:click="setDivision('')"
-                class="mod-btn-outline"
-                style="padding:.28rem .72rem;font-size:.75rem;border-radius:9999px;font-weight:700;{{ $divisionFilter === '' ? 'background:var(--cbm-text);color:var(--cbm-card-bg,#17161B);border-color:transparent;' : '' }}">
-                Semua Divisi ({{ number_format(array_sum($divisionCounts)) }})
-            </button>
-            @foreach($divisions as $divKey => $divLabel)
+            @if(count($allowedDivisions) === 1)
                 @php
-                    $divColor = match ($divKey) {
+                    $lockedDiv = $allowedDivisions[0];
+                    $lockedDivColor = match ($lockedDiv) {
                         'aiec' => '#10b981',
                         'painting' => '#8b5cf6',
                         default => '#3b82f6',
                     };
-                    $isDivActive = $divisionFilter === $divKey;
                 @endphp
+                <span class="badge" style="padding:.28rem .78rem;font-size:.75rem;border-radius:9999px;font-weight:800;background:{{ $lockedDivColor }};color:#fff;">
+                    Terkunci ke Divisi: {{ $divisions[$lockedDiv] ?? strtoupper($lockedDiv) }} ({{ number_format($divisionCounts[$lockedDiv] ?? 0) }})
+                </span>
+                <span style="font-size:.72rem;color:var(--cbm-text-muted);">
+                    Akses role Anda dibatasi hanya untuk pekerjaan <strong>{{ $divisions[$lockedDiv] ?? strtoupper($lockedDiv) }}</strong>.
+                </span>
+            @else
                 <button type="button"
-                    wire:click="setDivision('{{ $divKey }}')"
+                    wire:click="setDivision('')"
                     class="mod-btn-outline"
-                    style="padding:.28rem .75rem;font-size:.75rem;border-radius:9999px;font-weight:800;{{ $isDivActive ? "background:{$divColor};color:#fff;border-color:transparent;" : "border-color:{$divColor}55;color:{$divColor};" }}">
-                    {{ $divLabel }}
-                    <span style="opacity:.88;">({{ number_format($divisionCounts[$divKey] ?? 0) }})</span>
+                    style="padding:.28rem .72rem;font-size:.75rem;border-radius:9999px;font-weight:700;{{ $divisionFilter === '' ? 'background:var(--cbm-text);color:var(--cbm-card-bg,#17161B);border-color:transparent;' : '' }}">
+                    Semua Divisi ({{ number_format(array_sum($divisionCounts)) }})
                 </button>
-            @endforeach
+                @foreach($divisions as $divKey => $divLabel)
+                    @if(in_array($divKey, $allowedDivisions, true))
+                        @php
+                            $divColor = match ($divKey) {
+                                'aiec' => '#10b981',
+                                'painting' => '#8b5cf6',
+                                default => '#3b82f6',
+                            };
+                            $isDivActive = $divisionFilter === $divKey;
+                        @endphp
+                        <button type="button"
+                            wire:click="setDivision('{{ $divKey }}')"
+                            class="mod-btn-outline"
+                            style="padding:.28rem .75rem;font-size:.75rem;border-radius:9999px;font-weight:800;{{ $isDivActive ? "background:{$divColor};color:#fff;border-color:transparent;" : "border-color:{$divColor}55;color:{$divColor};" }}">
+                            {{ $divLabel }}
+                            <span style="opacity:.88;">({{ number_format($divisionCounts[$divKey] ?? 0) }})</span>
+                        </button>
+                    @endif
+                @endforeach
+            @endif
         </div>
     </div>
+
+    {{-- Rekap Distribusi Pekerjaan per Plan STA --}}
+    @if(!empty($planStaRecap) || ($allowedStations === null && ($unassignedPlanSta['total'] ?? 0) > 0))
+        <div class="mod-card" style="padding:.85rem 1.1rem;margin-bottom:1rem;overflow:hidden;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap;margin-bottom:.65rem;">
+                <div>
+                    <div style="font-size:.82rem;font-weight:800;color:var(--cbm-text);">Rekap Plan STA</div>
+                    <div style="font-size:.72rem;color:var(--cbm-text-muted);">Distribusi pekerjaan WO, DMI, NSRDI, dan modul lain per Plan STA (klik angka untuk langsung filter).</div>
+                </div>
+                <span style="font-size:.73rem;font-weight:700;color:var(--cbm-text-muted);">{{ number_format(count($planStaRecap)) }} Station Aktif</span>
+            </div>
+
+            @if($allowedStations === null && ($unassignedPlanSta['total'] ?? 0) > 0)
+                <div style="padding:.55rem .8rem;margin-bottom:.7rem;border-radius:.55rem;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);font-size:.76rem;color:var(--cbm-text);">
+                    <strong style="color:#f59e0b;">Perhatian Plan STA Kosong / Tidak Valid:</strong>
+                    Terdapat <strong>{{ number_format($unassignedPlanSta['total']) }}</strong> job Open tanpa Plan STA valid
+                    (WO: <strong>{{ number_format($unassignedPlanSta['wo']) }}</strong>,
+                    DMI: <strong>{{ number_format($unassignedPlanSta['dmi']) }}</strong>,
+                    NSRDI: <strong>{{ number_format($unassignedPlanSta['nsrdi']) }}</strong>).
+                    Harap lengkapi kolom <strong>PLAN STA</strong> di DJA agar station terkait menerima pekerjaan tersebut.
+                </div>
+            @endif
+
+            @if(!empty($planStaRecap))
+                <div class="mod-table-wrap" style="max-height:240px;overflow:auto;">
+                    <table class="mod-table mod-table-compact">
+                        <thead>
+                            <tr>
+                                <th>PLAN STA</th>
+                                <th style="text-align:center;">WO</th>
+                                <th style="text-align:center;">DMI</th>
+                                <th style="text-align:center;">NSRDI</th>
+                                <th style="text-align:center;">MODUL LAIN</th>
+                                <th style="text-align:center;">BELUM DIISI</th>
+                                <th style="text-align:right;">TOTAL</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($planStaRecap as $rec)
+                                <tr wire:key="plan-sta-recap-{{ $rec['station'] }}" style="{{ $stationFilter === $rec['station'] ? 'background:rgba(59,130,246,.08);' : '' }}">
+                                    <td style="white-space:nowrap;">
+                                        <button type="button" wire:click="selectStation('{{ $rec['station'] }}')" class="mod-btn-outline"
+                                            style="padding:.16rem .52rem;font-size:.73rem;font-weight:800;{{ $stationFilter === $rec['station'] ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:transparent;' : '' }}">
+                                            {{ $rec['station'] }}
+                                        </button>
+                                    </td>
+                                    <td style="text-align:center;white-space:nowrap;">
+                                        @if($rec['wo'] > 0)
+                                            <button type="button" wire:click="selectStation('{{ $rec['station'] }}'); setSource('wo')" style="background:none;border:0;color:#60a5fa;font-weight:700;cursor:pointer;font-size:.8rem;">{{ number_format($rec['wo']) }}</button>
+                                        @else
+                                            <span style="color:var(--cbm-text-muted);">-</span>
+                                        @endif
+                                    </td>
+                                    <td style="text-align:center;white-space:nowrap;">
+                                        @if($rec['dmi'] > 0)
+                                            <button type="button" wire:click="selectStation('{{ $rec['station'] }}'); setSource('dmi')" style="background:none;border:0;color:#a78bfa;font-weight:700;cursor:pointer;font-size:.8rem;">{{ number_format($rec['dmi']) }}</button>
+                                        @else
+                                            <span style="color:var(--cbm-text-muted);">-</span>
+                                        @endif
+                                    </td>
+                                    <td style="text-align:center;white-space:nowrap;">
+                                        @if($rec['nsrdi'] > 0)
+                                            <button type="button" wire:click="selectStation('{{ $rec['station'] }}'); setSource('nsrdi')" style="background:none;border:0;color:#34d399;font-weight:700;cursor:pointer;font-size:.8rem;">{{ number_format($rec['nsrdi']) }}</button>
+                                        @else
+                                            <span style="color:var(--cbm-text-muted);">-</span>
+                                        @endif
+                                    </td>
+                                    <td style="text-align:center;white-space:nowrap;">
+                                        {{ $rec['other'] > 0 ? number_format($rec['other']) : '-' }}
+                                    </td>
+                                    <td style="text-align:center;white-space:nowrap;">
+                                        @if($rec['pending_status'] > 0)
+                                            <span class="badge" style="background:rgba(245,158,11,.16);color:#f59e0b;border:1px solid rgba(245,158,11,.4);font-size:.7rem;font-weight:800;">{{ number_format($rec['pending_status']) }}</span>
+                                        @else
+                                            <span style="color:var(--cbm-text-muted);">0</span>
+                                        @endif
+                                    </td>
+                                    <td style="text-align:right;white-space:nowrap;font-weight:800;">{{ number_format($rec['total']) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+    @endif
 
     {{-- Summary KPI Cards --}}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:.85rem;margin-bottom:1.15rem;">
@@ -340,6 +445,7 @@
                 <table class="mod-table mod-table-compact">
                     <thead>
                         <tr>
+                            <th>TANGGAL</th>
                             <th>A/C REG</th>
                             <th>NO DOC</th>
                             <th>WO CAT</th>
@@ -353,6 +459,12 @@
                     <tbody>
                         @forelse($jobs as $job)
                             <tr wire:key="jobdesk-wo-{{ $job['uid'] }}">
+                                <td style="white-space:nowrap;">
+                                    <div style="font-weight:600;">{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</div>
+                                    @if(($job['due_date_display'] ?? '') !== '')
+                                        <div style="font-size:.69rem;color:var(--cbm-text-muted);">Due: {{ $job['due_date_display'] }}</div>
+                                    @endif
+                                </td>
                                 <td style="white-space:nowrap;font-weight:800;">{{ $job['aircraft_registration'] ?: '-' }}</td>
                                 <td style="white-space:nowrap;font-family:monospace;font-weight:700;">{{ $job['doc_no'] ?: '-' }}</td>
                                 <td style="white-space:nowrap;">{{ $job['wo_category'] ?: '-' }}</td>
@@ -368,7 +480,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" style="text-align:center;padding:2.5rem 1rem;color:var(--cbm-text-muted);">
+                                <td colspan="9" style="text-align:center;padding:2.5rem 1rem;color:var(--cbm-text-muted);">
                                     Belum ada job WO yang cocok dengan filter{{ $stationFilter !== '' ? ' untuk Plan STA '.$stationFilter : '' }}.
                                 </td>
                             </tr>
@@ -379,12 +491,14 @@
                 <table class="mod-table mod-table-compact">
                     <thead>
                         <tr>
+                            <th>TANGGAL</th>
                             <th>REG</th>
                             <th>DMI NO</th>
                             <th>DMI CAT</th>
                             <th>DEFER TYPE</th>
                             <th style="min-width:165px;">DMI DESCRIPTION</th>
                             <th>PN REQUIRED</th>
+                            <th>PLAN STA</th>
                             <th style="min-width:135px;">REMARKS</th>
                             <th style="text-align:right;min-width:175px;">STATUS (CLOSED / OPEN)</th>
                         </tr>
@@ -392,12 +506,21 @@
                     <tbody>
                         @forelse($jobs as $job)
                             <tr wire:key="jobdesk-dmi-{{ $job['uid'] }}">
+                                <td style="white-space:nowrap;">
+                                    <div style="font-weight:600;">{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</div>
+                                    @if(($job['due_date_display'] ?? '') !== '')
+                                        <div style="font-size:.69rem;color:var(--cbm-text-muted);">Due: {{ $job['due_date_display'] }}</div>
+                                    @endif
+                                </td>
                                 <td style="white-space:nowrap;font-weight:800;">{{ $job['aircraft_registration'] ?: '-' }}</td>
                                 <td style="white-space:nowrap;font-family:monospace;font-weight:700;">{{ $job['doc_no'] ?: '-' }}</td>
                                 <td style="white-space:nowrap;">{{ $job['dmi_category'] ?: '-' }}</td>
                                 <td style="white-space:nowrap;">{{ $job['defer_type'] ?: '-' }}</td>
                                 <td>{{ $job['dmi_description'] ?: ($job['title'] ?: '-') }}</td>
                                 <td style="white-space:nowrap;font-family:monospace;">{{ $job['pn_required'] ?: '-' }}</td>
+                                <td style="white-space:nowrap;">
+                                    <span class="badge badge-info" style="font-weight:700;">{{ $job['plan_station'] ?: ($job['station'] ?: '-') }}</span>
+                                </td>
                                 <td>{{ $job['remarks_text'] ?: '-' }}</td>
                                 <td style="text-align:right;white-space:nowrap;">
                                     @include('livewire.modules.job-desk.partials.status-options', ['job' => $job, 'canWrite' => $canWrite])
@@ -405,7 +528,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" style="text-align:center;padding:2.5rem 1rem;color:var(--cbm-text-muted);">
+                                <td colspan="10" style="text-align:center;padding:2.5rem 1rem;color:var(--cbm-text-muted);">
                                     Belum ada job DMI yang cocok dengan filter{{ $stationFilter !== '' ? ' untuk Plan STA '.$stationFilter : '' }}.
                                 </td>
                             </tr>
@@ -416,6 +539,7 @@
                 <table class="mod-table mod-table-compact">
                     <thead>
                         <tr>
+                            <th>TANGGAL</th>
                             <th>AC REG</th>
                             <th>NSRDI</th>
                             <th style="min-width:165px;">FINDINGS DESCRIPTION</th>
@@ -429,6 +553,12 @@
                     <tbody>
                         @forelse($jobs as $job)
                             <tr wire:key="jobdesk-nsrdi-{{ $job['uid'] }}">
+                                <td style="white-space:nowrap;">
+                                    <div style="font-weight:600;">{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</div>
+                                    @if(($job['due_date_display'] ?? '') !== '')
+                                        <div style="font-size:.69rem;color:var(--cbm-text-muted);">Due: {{ $job['due_date_display'] }}</div>
+                                    @endif
+                                </td>
                                 <td style="white-space:nowrap;font-weight:800;">{{ $job['aircraft_registration'] ?: '-' }}</td>
                                 <td style="white-space:nowrap;font-family:monospace;font-weight:700;">{{ $job['doc_no'] ?: '-' }}</td>
                                 <td>{{ $job['findings_description'] ?: ($job['title'] ?: '-') }}</td>
@@ -444,7 +574,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" style="text-align:center;padding:2.5rem 1rem;color:var(--cbm-text-muted);">
+                                <td colspan="9" style="text-align:center;padding:2.5rem 1rem;color:var(--cbm-text-muted);">
                                     Belum ada job NSRDI yang cocok dengan filter{{ $stationFilter !== '' ? ' untuk Plan STA '.$stationFilter : '' }}.
                                 </td>
                             </tr>
@@ -474,7 +604,7 @@
                             <tr wire:key="jobdesk-lgt-{{ $job['uid'] }}">
                                 <td style="font-weight:700;font-family:monospace;white-space:nowrap;">{{ $job['aircraft_registration'] ?: '-' }}</td>
                                 <td style="white-space:nowrap;">
-                                    <div style="font-weight:600;">{{ $job['date'] ?: '-' }}</div>
+                                    <div style="font-weight:600;">{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</div>
                                     <div style="font-size:.72rem;color:var(--cbm-text-muted);">{{ $job['lgt_window'] !== '' ? $job['lgt_window'] : '-' }}</div>
                                 </td>
                                 <td style="white-space:nowrap;"><span class="badge badge-info" style="font-weight:700;">{{ $job['station'] ?: '-' }}</span></td>
@@ -556,9 +686,9 @@
                                 </td>
                                 <td style="white-space:nowrap;"><span class="badge badge-info" style="font-weight:700;">{{ $job['station'] ?: '-' }}</span></td>
                                 <td style="white-space:nowrap;">
-                                    <div>{{ $job['date'] ?: '-' }}</div>
-                                    @if($job['due_date'] !== '')
-                                        <div style="font-size:.7rem;color:var(--cbm-text-muted);">Due: {{ $job['due_date'] }}</div>
+                                    <div>{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</div>
+                                    @if(($job['due_date_display'] ?? $job['due_date']) !== '')
+                                        <div style="font-size:.7rem;color:var(--cbm-text-muted);">Due: {{ $job['due_date_display'] ?: $job['due_date'] }}</div>
                                     @endif
                                 </td>
                                 <td style="white-space:nowrap;">
@@ -626,7 +756,7 @@
                                 </td>
                                 <td style="white-space:nowrap;">{{ $job['work_group'] ?: '-' }}</td>
                                 <td style="white-space:nowrap;"><span class="badge badge-info" style="font-weight:700;">{{ $job['station'] ?: '-' }}</span></td>
-                                <td style="white-space:nowrap;">{{ $job['date'] ?: '-' }}</td>
+                                <td style="white-space:nowrap;">{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</td>
                                 <td style="white-space:nowrap;">
                                     @if($job['is_closed'])
                                         <span class="badge badge-success">{{ $job['status'] }}</span>
@@ -683,7 +813,7 @@
                                 <td style="white-space:nowrap;">{{ ($job['shift'] ?? '') !== '' ? $job['shift'] : '-' }}</td>
                                 <td>{{ $job['description'] !== '' ? \Illuminate\Support\Str::limit($job['description'], 110) : '-' }}</td>
                                 <td style="white-space:nowrap;"><span class="badge badge-info" style="font-weight:700;">{{ $job['station'] ?: '-' }}</span></td>
-                                <td style="white-space:nowrap;">{{ $job['date'] ?: '-' }}</td>
+                                <td style="white-space:nowrap;">{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</td>
                                 <td style="white-space:nowrap;">
                                     @if($job['is_closed'])
                                         <span class="badge badge-success">{{ $job['status'] }}</span>
@@ -745,7 +875,7 @@
                                     @endif
                                 </td>
                                 <td style="white-space:nowrap;"><span class="badge badge-info" style="font-weight:700;">{{ $job['station'] ?: '-' }}</span></td>
-                                <td style="white-space:nowrap;">{{ $job['date'] ?: '-' }}</td>
+                                <td style="white-space:nowrap;">{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</td>
                                 <td style="white-space:nowrap;">
                                     @if($job['is_closed'])
                                         <span class="badge badge-success">{{ $job['status'] }}</span>
@@ -802,9 +932,9 @@
                             @endphp
                             <tr wire:key="jobdesk-{{ $job['uid'] }}">
                                 <td style="white-space:nowrap;">
-                                    <div style="font-weight:600;">{{ $job['date'] ?: '-' }}</div>
-                                    @if($job['due_date'] !== '')
-                                        <div style="font-size:.72rem;color:var(--cbm-text-muted);">Due: {{ $job['due_date'] }}</div>
+                                    <div style="font-weight:600;">{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</div>
+                                    @if(($job['due_date_display'] ?? $job['due_date']) !== '')
+                                        <div style="font-size:.72rem;color:var(--cbm-text-muted);">Due: {{ $job['due_date_display'] ?: $job['due_date'] }}</div>
                                     @endif
                                 </td>
                                 <td style="white-space:nowrap;">
@@ -947,11 +1077,9 @@
                             <span style="font-family:monospace;font-size:.96rem;font-weight:800;color:var(--cbm-text);">
                                 {{ $job['aircraft_registration'] ?: '-' }}
                             </span>
-                            @if($job['source_key'] !== 'dmi')
-                                <span class="badge badge-info" style="font-size:.66rem;font-weight:800;">
-                                    STA {{ $job['plan_station'] ?: ($job['station'] ?: '-') }}
-                                </span>
-                            @endif
+                            <span class="badge badge-info" style="font-size:.66rem;font-weight:800;">
+                                STA {{ $job['plan_station'] ?: ($job['station'] ?: '-') }}
+                            </span>
                             <span class="badge" style="font-size:.64rem;font-weight:800;background:{{ $jobDivColor }}1f;color:{{ $jobDivColor }};border:1px solid {{ $jobDivColor }}55;">
                                 {{ $job['division_label'] }}
                             </span>
@@ -974,6 +1102,7 @@
                     @if($job['source_key'] === 'wo')
                         <div style="font-size:.75rem;color:var(--cbm-text-muted);display:flex;gap:.5rem;flex-wrap:wrap;">
                             <span>No Doc: <strong style="font-family:monospace;color:var(--cbm-text);">{{ $job['doc_no'] ?: '-' }}</strong></span>
+                            <span>Tgl: <strong style="color:var(--cbm-text);">{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</strong></span>
                             @if($job['wo_category'] !== '')
                                 <span>Cat: <strong style="color:var(--cbm-text);">{{ $job['wo_category'] }}</strong></span>
                             @endif
@@ -994,6 +1123,7 @@
                     @elseif($job['source_key'] === 'dmi')
                         <div style="font-size:.75rem;color:var(--cbm-text-muted);display:flex;gap:.5rem;flex-wrap:wrap;">
                             <span>DMI No: <strong style="font-family:monospace;color:var(--cbm-text);">{{ $job['doc_no'] ?: '-' }}</strong></span>
+                            <span>Tgl: <strong style="color:var(--cbm-text);">{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</strong></span>
                             @if($job['dmi_category'] !== '')
                                 <span>Cat: <strong style="color:var(--cbm-text);">{{ $job['dmi_category'] }}</strong></span>
                             @endif
@@ -1017,6 +1147,7 @@
                     @elseif($job['source_key'] === 'nsrdi')
                         <div style="font-size:.75rem;color:var(--cbm-text-muted);display:flex;gap:.5rem;flex-wrap:wrap;">
                             <span>NSRDI: <strong style="font-family:monospace;color:var(--cbm-text);">{{ $job['doc_no'] ?: '-' }}</strong></span>
+                            <span>Tgl: <strong style="color:var(--cbm-text);">{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</strong></span>
                             @if($job['part_number'] !== '')
                                 <span>Part No: <strong style="font-family:monospace;color:var(--cbm-text);">{{ $job['part_number'] }}</strong></span>
                             @endif
@@ -1040,7 +1171,7 @@
                                 <strong style="font-family:monospace;color:var(--cbm-text);">{{ $job['doc_no'] ?: '-' }}</strong>
                                 &bull; {{ $job['source_label'] }}
                             </span>
-                            <span>{{ $job['date'] ?: '-' }}</span>
+                            <span>{{ $job['date_display'] ?: ($job['date'] ?: '-') }}</span>
                         </div>
                         <div style="font-size:.82rem;font-weight:600;color:var(--cbm-text);line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
                             {{ $job['title'] ?: '-' }}
@@ -1217,8 +1348,12 @@
                         <div>
                             <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Kategori <span style="color:#ef4444;">*</span></label>
                             <select wire:model="unplannedCategory" class="cbm-select-control" style="width:100%;">
-                                <option value="CBM">CBM</option>
-                                <option value="PAINTING">PAINTING</option>
+                                @if(in_array('cbm', $allowedDivisions, true))
+                                    <option value="CBM">CBM</option>
+                                @endif
+                                @if(in_array('painting', $allowedDivisions, true))
+                                    <option value="PAINTING">PAINTING</option>
+                                @endif
                             </select>
                             @error('unplannedCategory') <span style="color:#ef4444;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
                         </div>
@@ -1414,6 +1549,7 @@
                                 @error('modLgtStdTime') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                         </div>
+                        @if(in_array('cbm', $allowedDivisions, true))
                         <div style="padding:.65rem;border:1px solid var(--cbm-card-border);border-radius:.6rem;background:var(--cbm-bg-subtle);display:flex;flex-direction:column;gap:.5rem;">
                             <div style="font-size:.74rem;font-weight:800;color:#3b82f6;">CBM Task</div>
                             <input type="text" wire:model="modLgtCbmAction" placeholder="Action / task CBM..." class="cbm-input" style="width:100%;">
@@ -1427,9 +1563,12 @@
                                 </select>
                             </div>
                         </div>
+                        @endif
+                        @if(in_array('aiec', $allowedDivisions, true))
                         <div style="padding:.65rem;border:1px solid var(--cbm-card-border);border-radius:.6rem;background:var(--cbm-bg-subtle);display:flex;flex-direction:column;gap:.5rem;">
                             <div style="font-size:.74rem;font-weight:800;color:#10b981;">AIEC Task</div>
                             <input type="text" wire:model="modLgtAiecAction" placeholder="Action / task AIEC..." class="cbm-input" style="width:100%;">
+                            @error('modLgtAiecAction') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
                             <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;">
                                 <input type="text" wire:model="modLgtAiecMp" placeholder="MP AIEC (opsional)" class="cbm-input" style="width:100%;">
                                 <select wire:model="modLgtAiecStatus" class="cbm-select-control" style="width:100%;">
@@ -1439,6 +1578,7 @@
                                 </select>
                             </div>
                         </div>
+                        @endif
                         <div>
                             <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Reason (Wajib jika CANCEL)</label>
                             <textarea wire:model="modLgtReason" rows="2" class="cbm-input" style="width:100%;" placeholder="Keterangan tambahan atau alasan cancel..."></textarea>

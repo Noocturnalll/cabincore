@@ -6,8 +6,11 @@ use App\Models\Airport;
 use App\Models\CbmStation;
 use App\Models\FumigationWo;
 use App\Services\Auth\ModulePermissionService;
+use App\Services\Auth\RbacTierService;
+use App\Services\Fumigation\FumigationMonitoringService;
 use App\Services\Fumigation\FumigationWoSyncService;
 use App\Services\Master\MasterSettings;
+use App\Support\ScrollPaginator;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -17,6 +20,9 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use WithPagination;
+
+    #[Url(as: 'tab')]
+    public string $activeTab = 'wo'; // 'wo' | 'monitoring'
 
     #[Url]
     public string $search = '';
@@ -29,6 +35,16 @@ class Index extends Component
 
     #[Url]
     public string $statusFilter = '';
+
+    #[Url(as: 'airline')]
+    public string $airlineFilter = '';
+
+    #[Url(as: 'mstat')]
+    public string $monitoringStatusFilter = '';
+
+    public string $monitoringAcStatusFilter = 'Aktif';
+
+    public string $monitoringSearch = '';
 
     public bool $showModal = false;
 
@@ -50,7 +66,7 @@ class Index extends Component
 
     public string $performed_by = '';
 
-    public string $description = 'Disinsection & Fumigasi Cockpit & Cabin Area';
+    public string $description = 'Fumigasi Cockpit & Cabin Area';
 
     public string $status = 'Closed';
 
@@ -59,7 +75,45 @@ class Index extends Component
     public function mount(FumigationWoSyncService $syncService): void
     {
         $this->date = now()->toDateString();
+        if (! in_array($this->activeTab, ['wo', 'monitoring'], true)) {
+            $this->activeTab = 'wo';
+        }
         $syncService->syncAllFromWoLogs();
+    }
+
+    public function setTab(string $tab): void
+    {
+        $this->activeTab = in_array($tab, ['wo', 'monitoring'], true) ? $tab : 'wo';
+        $this->resetPage();
+    }
+
+    public function setAirlineFilter(string $code): void
+    {
+        $clean = strtoupper(trim($code));
+        $this->airlineFilter = ($clean !== '' && array_key_exists($clean, FumigationMonitoringService::AIRLINE_INTERVALS))
+            ? $clean
+            : '';
+        $this->resetPage();
+    }
+
+    public function updatingMonitoringSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingMonitoringStatusFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingMonitoringAcStatusFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingAirlineFilter(): void
+    {
+        $this->resetPage();
     }
 
     public function updatedSearch(): void
@@ -84,22 +138,33 @@ class Index extends Component
 
     public function syncFromWoLogs(FumigationWoSyncService $syncService): void
     {
+        $this->authorizeManage();
+
         $result = $syncService->syncAllFromWoLogs();
         $this->resetPage();
 
+        $removedSuffix = ($result['removed'] ?? 0) > 0
+            ? ", {$result['removed']} data non-fumigasi dibersihkan"
+            : '';
+
         session()->flash(
             'message',
-            "Sinkronisasi selesai: {$result['scanned']} WO diperiksa, {$result['created']} data baru ditambahkan, {$result['updated']} data diperbarui."
+            "Sinkronisasi selesai: {$result['scanned']} WO diperiksa, {$result['created']} data baru ditambahkan, {$result['updated']} data diperbarui{$removedSuffix}."
         );
     }
 
-    public function openCreateModal(): void
+    public function openCreateModal(?string $aircraftRegistration = null): void
     {
+        $this->authorizeManage();
+
         $this->resetValidation();
         $this->editingId = null;
         $this->reset(['wo_number', 'aircraft_registration', 'dosage', 'performed_by', 'remarks']);
+        if ($aircraftRegistration !== null && trim($aircraftRegistration) !== '') {
+            $this->aircraft_registration = strtoupper(trim($aircraftRegistration));
+        }
         $this->chemical_used = 'Permethrin 10%';
-        $this->description = 'Disinsection & Fumigasi Cockpit & Cabin Area';
+        $this->description = 'Fumigasi Cockpit & Cabin Area';
         $this->status = 'Closed';
         $this->date = now()->toDateString();
         $allowedStations = CbmStation::operationalStationsForUser(auth()->user());
@@ -109,6 +174,8 @@ class Index extends Component
 
     public function openEditModal(int $id): void
     {
+        $this->authorizeManage();
+
         $record = FumigationWo::findOrFail($id);
         $allowedStations = CbmStation::operationalStationsForUser(auth()->user());
         $recordStation = strtoupper(trim((string) $record->station));
@@ -140,6 +207,8 @@ class Index extends Component
 
     public function save(): void
     {
+        $this->authorizeManage();
+
         $allowedStations = CbmStation::operationalStationsForUser(auth()->user());
 
         $this->validate([
@@ -166,7 +235,7 @@ class Index extends Component
             'chemical_used' => trim($this->chemical_used) ?: null,
             'dosage' => trim($this->dosage) ?: null,
             'performed_by' => trim($this->performed_by) ?: null,
-            'description' => trim($this->description) ?: 'Disinsection & Fumigasi Cockpit & Cabin Area',
+            'description' => trim($this->description) ?: 'Fumigasi Cockpit & Cabin Area',
             'remarks' => trim($this->remarks) ?: null,
             'status' => $this->status,
         ];
@@ -191,6 +260,13 @@ class Index extends Component
 
         $this->closeModal();
         session()->flash('message', 'Catatan pengerjaan WO Fumigasi berhasil disimpan.');
+    }
+
+    private function authorizeManage(): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+        ModulePermissionService::authorizeManage($user, 'fumigation');
     }
 
     public function render()
@@ -261,12 +337,25 @@ class Index extends Component
         $chemicals = app(MasterSettings::class)->labels('fumigation_chemical', ['Permethrin 10%']);
         $canManage = ModulePermissionService::canManage($user, 'fumigation');
 
+        $monitoring = app(FumigationMonitoringService::class)->buildMonitoring([
+            'airline' => $this->airlineFilter,
+            'status' => $this->monitoringStatusFilter,
+            'ac_status' => $this->monitoringAcStatusFilter,
+            'search' => $this->monitoringSearch,
+        ]);
+
+        $monitoringRows = ScrollPaginator::fromCollection($monitoring['rows'], 25);
+
         return view('livewire.modules.fumigation.index', [
             'records' => $records,
             'stations' => $stations,
             'chemicals' => $chemicals,
             'summary' => $summary,
             'canManage' => $canManage,
+            'monitoringRows' => $monitoringRows,
+            'monitoringSummary' => $monitoring['summary'],
+            'airlineCounts' => $monitoring['airline_counts'],
+            'airlineIntervals' => $monitoring['intervals'],
         ])->layout('components.layouts.app', ['title' => 'Fumigasi Cabin & Cockpit']);
     }
 }

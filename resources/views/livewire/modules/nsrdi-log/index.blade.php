@@ -101,7 +101,7 @@
                                 $mps = collect([$log->mp_1, $log->mp_2, $log->mp_3, $log->mp_4, $log->mp_5, $log->mp_6])->filter()->implode(', ');
                             @endphp
                             <tr wire:key="paint-nsrdi-{{ $log->id }}">
-                                <td style="font-weight:600;">{{ $pDate }}</td>
+                                <td style="white-space:nowrap;font-weight:600;">{{ $pDate }}</td>
                                 <td>
                                     <div class="mod-cell-stack">
                                         <span class="mod-aircraft-name">{{ $log->aircraft_registration ?? '-' }}</span>
@@ -184,15 +184,17 @@
                             $displayDateStr = $displayDate ? \Carbon\Carbon::parse($displayDate)->format('d M Y') : '';
                             $repDateStr = $log->report_date ? \Carbon\Carbon::parse($log->report_date)->format('d M Y') : '';
                             $closeDateStr = $log->close_date ? \Carbon\Carbon::parse($log->close_date)->format('d M Y') : '';
+                            $planSta = trim((string) ($log->plan_station ?: ($log->dailyJobAssignment?->station ?? '')));
+                            $actSta = trim((string) ($log->act_station ?? ''));
                             $reasonCode = trim((string) ($log->code_open ?: ($log->hold_reason_category ?? '')));
                             $reasonText = trim((string) ($log->reason_open ?: ($log->hold_remarks ?? '')));
                             $hasCompleteReason = $reasonCode !== '' && ! in_array($reasonCode, ['-', '--', '---'], true)
                                 && $reasonText !== '' && ! in_array($reasonText, ['-', '--', '---'], true);
                         @endphp
                         <tr>
-                            <td>
+                            <td style="white-space:nowrap;">
                                 <div class="mod-cell-stack">
-                                    <span>{{ $displayDateStr ?: '-' }}</span>
+                                    <span style="font-weight:600;">{{ $displayDateStr ?: '-' }}</span>
                                     @if($repDateStr !== '' && $repDateStr !== $displayDateStr)
                                         <span class="mod-cell-meta">Rep: {{ $repDateStr }}</span>
                                     @endif
@@ -229,7 +231,7 @@
                                 </div>
                             </td>
                             <td><x-text-popup :text="$log->description ?? ''" title="Finding Description" max-width="185px" /></td>
-                            <td>{{ $log->due_date ? \Carbon\Carbon::parse($log->due_date)->format('d M y') : '-' }}</td>
+                            <td style="white-space:nowrap;">{{ $log->due_date ? \Carbon\Carbon::parse($log->due_date)->format('d M Y') : '-' }}</td>
                             <td>
                                 <div class="mod-cell-stack">
                                     @if(! empty($log->part_number))
@@ -242,11 +244,11 @@
                                     @endif
                                 </div>
                             </td>
-                            <td>
+                            <td style="white-space:nowrap;">
                                 <div class="mod-cell-stack">
-                                    <span style="font-weight:700;">{{ $log->plan_station ?: ($log->act_station ?: '-') }}</span>
-                                    @if(! empty($log->act_station) && ! empty($log->plan_station) && $log->act_station !== $log->plan_station)
-                                        <span class="mod-cell-meta">Act: {{ $log->act_station }}</span>
+                                    <span style="font-weight:700;">{{ $planSta !== '' ? $planSta : ($actSta !== '' ? $actSta : '-') }}</span>
+                                    @if($actSta !== '' && $planSta !== '' && strtoupper($actSta) !== strtoupper($planSta))
+                                        <span class="mod-cell-meta">Act: {{ $actSta }}</span>
                                     @endif
                                 </div>
                             </td>

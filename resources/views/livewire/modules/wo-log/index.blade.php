@@ -107,10 +107,12 @@
                             $isClosed = strtolower(trim((string) ($log->status ?? ''))) === 'closed';
                             $displayDate = ($isClosed && $log->close_date)
                                 ? $log->close_date
-                                : ($log->date ?: ($log->dailyJobAssignment?->date ?: ($log->plan_date ?: $log->refresh_date)));
+                                : ($log->plan_date ?: ($log->dailyJobAssignment?->date ?: ($log->date ?: $log->refresh_date)));
                             $displayDateStr = $displayDate ? \Carbon\Carbon::parse($displayDate)->format('d M Y') : '';
                             $planDateStr = $log->plan_date?->format('d M Y') ?? '';
                             $closeDateStr = $log->close_date?->format('d M Y') ?? '';
+                            $planSta = trim((string) ($log->plan_station ?: ($log->dailyJobAssignment?->station ?? '')));
+                            $actSta = trim((string) ($log->act_station ?? ''));
                             $riiFlag = $log->rii ?: ($log->etops ?: ($log->eru ?: ($log->iera ?: '')));
                             $partToolsSummary = collect([
                                 $log->pn_picklist ? 'PN: '.$log->pn_picklist : null,
@@ -124,9 +126,9 @@
                                 && $reasonText !== '' && ! in_array($reasonText, ['-', '--', '---'], true);
                         @endphp
                         <tr>
-                            <td>
+                            <td style="white-space:nowrap;">
                                 <div class="mod-cell-stack">
-                                    <span>{{ $displayDateStr ?: '-' }}</span>
+                                    <span style="font-weight:600;">{{ $displayDateStr ?: '-' }}</span>
                                     @if($planDateStr !== '' && $planDateStr !== $displayDateStr)
                                         <span class="mod-cell-meta">Plan: {{ $planDateStr }}</span>
                                     @endif
@@ -186,19 +188,19 @@
                                     @endif
                                 </div>
                             </td>
-                            <td>
+                            <td style="white-space:nowrap;">
                                 <div class="mod-cell-stack">
-                                    <span>{{ $log->due_date_wo?->format('d M y') ?? '-' }}</span>
+                                    <span>{{ $log->due_date_wo?->format('d M Y') ?? '-' }}</span>
                                     @if($log->man_hour !== null)
                                         <span class="mod-cell-meta">{{ rtrim(rtrim((string) $log->man_hour, '0'), '.') }} MH</span>
                                     @endif
                                 </div>
                             </td>
-                            <td>
+                            <td style="white-space:nowrap;">
                                 <div class="mod-cell-stack">
-                                    <span style="font-weight:700;">{{ $log->plan_station ?: ($log->act_station ?: '-') }}</span>
-                                    @if(! empty($log->act_station) && ! empty($log->plan_station) && $log->act_station !== $log->plan_station)
-                                        <span class="mod-cell-meta">Act: {{ $log->act_station }}</span>
+                                    <span style="font-weight:700;">{{ $planSta !== '' ? $planSta : ($actSta !== '' ? $actSta : '-') }}</span>
+                                    @if($actSta !== '' && $planSta !== '' && strtoupper($actSta) !== strtoupper($planSta))
+                                        <span class="mod-cell-meta">Act: {{ $actSta }}</span>
                                     @endif
                                 </div>
                             </td>

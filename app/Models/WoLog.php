@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\NormalizesStations;
 use App\Services\Fumigation\FumigationWoSyncService;
+use App\Services\Nsrdi\NsrdiOverdueSync;
 use App\Services\TaskCard\TaskCardSyncService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -61,6 +62,15 @@ class WoLog extends Model
         });
 
         static::saved(function (self $log): void {
+            if (strtolower(trim((string) $log->status)) === 'closed' && trim((string) $log->wo_number) !== '') {
+                NsrdiOverdueSync::closeMatchingCandidates(
+                    [$log->wo_number],
+                    $log->close_date ?? $log->plan_date ?? $log->date,
+                    null,
+                    $log->is_submitted ? 'daily_report' : 'bank'
+                );
+            }
+
             if (trim((string) $log->task_card) !== '') {
                 app(TaskCardSyncService::class)->captureFromWoLog($log);
             }

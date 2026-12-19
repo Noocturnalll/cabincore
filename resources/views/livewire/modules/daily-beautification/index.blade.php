@@ -26,6 +26,19 @@
         </div>
     </div>
 
+    {{-- Primary Tabs: Data Log DBI vs Pesawat RON (dari DBI) --}}
+    <div class="mod-card" style="margin-bottom:.95rem;overflow:hidden;">
+        <div class="cbm-tabs" style="overflow-x:auto;flex-wrap:nowrap;">
+            <button type="button" wire:click="setMainTab('logs')" class="cbm-tab {{ $mainTab === 'logs' ? 'active' : '' }}" style="white-space:nowrap;flex-shrink:0;">
+                Data Log DBI <span class="cbm-tab-count">{{ number_format($sourceCounts['all'] ?? 0) }}</span>
+            </button>
+            <button type="button" wire:click="setMainTab('ron')" class="cbm-tab {{ $mainTab === 'ron' ? 'active' : '' }}" style="white-space:nowrap;flex-shrink:0;">
+                Pesawat RON (dari DBI) <span class="cbm-tab-count">{{ number_format($ronSummary['total_ron'] ?? 0) }}</span>
+            </button>
+        </div>
+    </div>
+
+    @if($mainTab === 'logs')
     {{-- Source Tabs --}}
     <div class="ch-tabs" style="margin-bottom:.85rem;flex-wrap:wrap;">
         @foreach(['all' => 'Semua Sumber', 'cml' => 'CML / Daily Report', 'wo' => 'Daily Report (WO)', 'manual' => 'Input Manual'] as $srcKey => $srcLabel)
@@ -172,6 +185,250 @@
             <div class="mod-pagination">{{ $cleanings->links() }}</div>
         @endif
     </div>
+    @else
+    {{-- ═══════ Pesawat RON (dari DBI) Tab ═══════ --}}
+    <div class="mod-card" style="padding:.8rem 1.05rem;margin-bottom:1rem;border-left:4px solid #3b82f6;background:rgba(59,130,246,.08);">
+        <div style="font-size:.8rem;color:var(--cbm-text);line-height:1.45;">
+            <strong>Catatan Logika RON:</strong> Estimasi jumlah &amp; daftar pesawat RON (<em>Remain Over Night</em>) per malam &amp; station berdasarkan pengerjaan DBI. Apabila 1 pesawat memiliki lebih dari 1 log DBI pada malam dan station yang sama, tetap dihitung sebagai <strong>1 pesawat RON</strong>.
+        </div>
+    </div>
+
+    {{-- Station Switcher Strip --}}
+    <div class="mod-card" style="padding:.8rem 1.1rem;margin-bottom:1rem;">
+        <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+            <span style="font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--cbm-text-muted);margin-right:.2rem;">
+                Station:
+            </span>
+            <button type="button"
+                wire:click="selectStation('')"
+                class="mod-btn-outline"
+                style="padding:.28rem .72rem;font-size:.74rem;border-radius:9999px;font-weight:700;{{ $stationFilter === '' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:transparent;' : '' }}">
+                Semua STA ({{ number_format(array_sum($ronStationCounts)) }})
+            </button>
+            @foreach($ronStationCounts as $staCode => $staCount)
+                <button type="button"
+                    wire:click="selectStation('{{ $staCode }}')"
+                    class="mod-btn-outline"
+                    style="padding:.28rem .72rem;font-size:.74rem;border-radius:9999px;font-weight:700;{{ $stationFilter === $staCode ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:transparent;' : '' }}">
+                    <strong>{{ $staCode }}</strong>
+                    <span style="opacity:.82;">({{ number_format($staCount) }})</span>
+                </button>
+            @endforeach
+        </div>
+    </div>
+
+    {{-- RON KPI Cards --}}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:.8rem;margin-bottom:1rem;">
+        <div class="mod-card" style="padding:.85rem 1.05rem;">
+            <div style="font-size:.71rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#3b82f6;">Total Pesawat RON</div>
+            <div style="font-size:1.55rem;font-weight:800;color:#3b82f6;margin-top:.15rem;">{{ number_format($ronSummary['total_ron'] ?? 0) }}</div>
+            <div style="font-size:.73rem;color:var(--cbm-text-muted);margin-top:.1rem;">Pesawat unik: {{ number_format($ronSummary['unique_aircraft'] ?? 0) }} reg</div>
+        </div>
+        <div class="mod-card" style="padding:.85rem 1.05rem;">
+            <div style="font-size:.71rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#10b981;">Rata-rata RON / Malam</div>
+            <div style="font-size:1.55rem;font-weight:800;color:#10b981;margin-top:.15rem;">{{ number_format((float) ($ronSummary['avg_per_night'] ?? 0), 1) }}</div>
+            <div style="font-size:.73rem;color:var(--cbm-text-muted);margin-top:.1rem;">{{ $stationFilter !== '' ? 'Station '.$stationFilter : 'Seluruh station terfilter' }}</div>
+        </div>
+        <div class="mod-card" style="padding:.85rem 1.05rem;">
+            <div style="font-size:.71rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8b5cf6;">Total Malam Tercatat</div>
+            <div style="font-size:1.55rem;font-weight:800;color:#8b5cf6;margin-top:.15rem;">{{ number_format($ronSummary['total_nights'] ?? 0) }}</div>
+            <div style="font-size:.73rem;color:var(--cbm-text-muted);margin-top:.1rem;">Tanggal dengan aktivitas DBI</div>
+        </div>
+        <div class="mod-card" style="padding:.85rem 1.05rem;">
+            <div style="font-size:.71rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#f59e0b;">Station Terbanyak</div>
+            <div style="font-size:1.55rem;font-weight:800;color:#f59e0b;margin-top:.15rem;">{{ $ronSummary['top_station'] ?: '-' }}</div>
+            <div style="font-size:.73rem;color:var(--cbm-text-muted);margin-top:.1rem;">{{ number_format($ronSummary['top_station_count'] ?? 0) }} pesawat RON</div>
+        </div>
+    </div>
+
+    {{-- RON Filter Toolbar --}}
+    <div class="mod-card" style="padding:.8rem 1.1rem;margin-bottom:1rem;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;flex:1;">
+                <div class="mod-field mod-field-search">
+                    <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd"/></svg>
+                    <input type="search" wire:model.live.debounce.250ms="search" class="mod-search-input" placeholder="Cari reg pesawat, station, teknisi, no. doc...">
+                </div>
+
+                <input type="date" wire:model.live="dateFilter" class="cbm-input-control" style="width:auto;" aria-label="Filter Tanggal RON">
+
+                <button type="button" wire:click="setDateToday" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;{{ $dateFilter === now()->toDateString() ? 'background:rgba(13,148,136,.15);color:#0d9488;border-color:rgba(13,148,136,.45);font-weight:700;' : '' }}">
+                    Hari Ini
+                </button>
+                <button type="button" wire:click="setDate('{{ now()->subDay()->toDateString() }}')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;{{ $dateFilter === now()->subDay()->toDateString() ? 'background:rgba(59,130,246,.14);color:#3b82f6;border-color:rgba(59,130,246,.4);font-weight:700;' : '' }}">
+                    Kemarin
+                </button>
+                <button type="button" wire:click="clearDateFilter" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;{{ $dateFilter === '' ? 'background:rgba(59,130,246,.14);color:#3b82f6;border-color:rgba(59,130,246,.4);font-weight:700;' : '' }}">
+                    Semua Tanggal
+                </button>
+
+                <select wire:model.live="stationFilter" class="cbm-select-control" aria-label="Filter Station RON">
+                    <option value="">Semua Station</option>
+                    @foreach(array_keys($ronStationCounts) as $staOpt)
+                        <option value="{{ $staOpt }}">{{ $staOpt }}</option>
+                    @endforeach
+                </select>
+
+                @if($search !== '' || $dateFilter !== '' || $stationFilter !== '')
+                    <button type="button" wire:click="resetDbiFilters" class="wf-btn wf-btn-xs">Reset</button>
+                @endif
+            </div>
+            <div class="mod-meta">
+                <span class="mod-record-count">{{ number_format($ronRows->total()) }} Pesawat RON</span>
+            </div>
+        </div>
+    </div>
+
+    {{-- Rekap Harian Pesawat RON per Malam & Station --}}
+    <div class="mod-card mod-card-accent-blue" style="margin-bottom:1.1rem;overflow:hidden;">
+        <div style="padding:.8rem 1.15rem;border-bottom:1px solid var(--cbm-card-border);display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;">
+            <div>
+                <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Rekap Harian Pesawat RON per Malam &amp; Station</div>
+                <div style="font-size:.74rem;color:var(--cbm-text-muted);">Jumlah unik pesawat yang dikerjakan DBI pada setiap tanggal dan station.</div>
+            </div>
+            <span style="font-size:.75rem;font-weight:700;color:var(--cbm-text-muted);">{{ number_format($ronDailyRecap->count()) }} Baris Rekap</span>
+        </div>
+        <div class="mod-table-wrap">
+            <table class="mod-table">
+                <thead>
+                    <tr>
+                        <th>TANGGAL / MALAM</th>
+                        <th>STATION</th>
+                        <th>PESAWAT RON</th>
+                        <th>DBI LOG</th>
+                        <th>DAFTAR PESAWAT RON</th>
+                        <th style="text-align:right;">AKSI</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($ronDailyRecap->take(30) as $day)
+                        <tr wire:key="ron-day-{{ $day['date'] }}-{{ $day['station'] }}">
+                            <td style="white-space:nowrap;font-weight:700;">{{ $day['date_display'] }}</td>
+                            <td style="white-space:nowrap;"><strong>{{ $day['station'] }}</strong></td>
+                            <td style="white-space:nowrap;">
+                                <span style="display:inline-block;padding:.18rem .58rem;border-radius:999px;font-size:.76rem;font-weight:800;background:rgba(59,130,246,.16);color:#60a5fa;border:1px solid rgba(59,130,246,.32);">
+                                    {{ number_format($day['ron_count']) }} Pesawat
+                                </span>
+                            </td>
+                            <td style="white-space:nowrap;font-size:.8rem;color:var(--cbm-text-muted);">
+                                {{ number_format($day['dbi_count']) }} log
+                                @if($day['open_count'] > 0)
+                                    <span style="color:#f59e0b;font-weight:700;">({{ $day['open_count'] }} Open)</span>
+                                @endif
+                            </td>
+                            <td>
+                                <div style="display:flex;gap:.3rem;flex-wrap:wrap;">
+                                    @foreach($day['aircraft_list'] as $regBadge)
+                                        <span style="display:inline-block;padding:.12rem .42rem;border-radius:4px;font-size:.7rem;font-weight:700;font-family:monospace;background:var(--cbm-bg-subtle);border:1px solid var(--cbm-card-border);">
+                                            {{ $regBadge }}
+                                        </span>
+                                    @endforeach
+                                </div>
+                            </td>
+                            <td style="text-align:right;white-space:nowrap;">
+                                <button type="button"
+                                    wire:click="setDate('{{ $day['date'] }}'); selectStation('{{ $day['station'] }}')"
+                                    class="mod-btn-outline"
+                                    style="padding:.22rem .58rem;font-size:.73rem;">
+                                    Lihat
+                                </button>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6">
+                                <div class="mod-empty">
+                                    <div class="mod-empty-title">Belum ada data pesawat RON</div>
+                                    <div class="mod-empty-sub">Ubah filter tanggal/station atau tarik data DBI dari CML &amp; Daily Report.</div>
+                                </div>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {{-- Detail Daftar Pesawat RON --}}
+    <div class="mod-card mod-card-accent-blue" style="overflow:hidden;">
+        <div style="padding:.8rem 1.15rem;border-bottom:1px solid var(--cbm-card-border);display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;">
+            <div>
+                <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Detail Daftar Pesawat RON</div>
+                <div style="font-size:.74rem;color:var(--cbm-text-muted);">1 baris = 1 pesawat RON per tanggal &amp; station (hasil deduplikasi log DBI).</div>
+            </div>
+        </div>
+        <div class="mod-table-wrap">
+            <table class="mod-table">
+                <thead>
+                    <tr>
+                        <th>TANGGAL</th>
+                        <th>STATION</th>
+                        <th>REGISTRASI PESAWAT</th>
+                        <th>JUMLAH DBI</th>
+                        <th>SUMBER &amp; NO. DOC</th>
+                        <th>SHIFT / JAM</th>
+                        <th>OPERATOR / TEKNISI</th>
+                        <th>STATUS DBI</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($ronRows as $ron)
+                        <tr wire:key="ron-row-{{ $ron['key'] }}">
+                            <td style="white-space:nowrap;font-weight:600;">{{ $ron['date_display'] }}</td>
+                            <td style="white-space:nowrap;"><strong>{{ $ron['station'] }}</strong></td>
+                            <td style="white-space:nowrap;">
+                                <div class="mod-aircraft-name">{{ $ron['aircraft_registration'] }}</div>
+                                @if($ron['airline'] !== '' || $ron['aircraft_type'] !== '')
+                                    <div style="font-size:.7rem;color:var(--cbm-text-muted);">
+                                        {{ trim(implode(' · ', array_filter([$ron['airline'], $ron['aircraft_type']]))) }}
+                                    </div>
+                                @endif
+                            </td>
+                            <td style="white-space:nowrap;">
+                                <span style="font-weight:800;color:var(--cbm-text);">{{ $ron['dbi_count'] }}</span>
+                                <span style="font-size:.72rem;color:var(--cbm-text-muted);">DBI</span>
+                            </td>
+                            <td style="min-width:11rem;">
+                                <div style="font-size:.75rem;font-weight:700;">{{ implode(', ', $ron['sources']) ?: '-' }}</div>
+                                @if(!empty($ron['refs']))
+                                    <div style="font-size:.71rem;font-family:monospace;color:var(--cbm-text-muted);">{{ implode(', ', $ron['refs']) }}</div>
+                                @endif
+                            </td>
+                            <td style="white-space:nowrap;">
+                                <div>{{ $ron['shift_display'] }}</div>
+                                @if($ron['time_display'] !== '-')
+                                    <div style="font-size:.69rem;color:var(--cbm-text-muted);">{{ $ron['time_display'] }}</div>
+                                @endif
+                            </td>
+                            <td style="white-space:normal;min-width:10rem;font-size:.76rem;">
+                                {{ $ron['technicians_display'] }}
+                            </td>
+                            <td style="white-space:nowrap;">
+                                @if($ron['status'] === 'Closed')
+                                    <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>Closed</span>
+                                @else
+                                    <span class="mod-badge-open"><span class="mod-badge-dot" style="background:#f87171;"></span>Open</span>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="8">
+                                <div class="mod-empty">
+                                    <div class="mod-empty-title">Tidak ada pesawat RON yang cocok</div>
+                                    <div class="mod-empty-sub">Coba ubah filter tanggal, station, atau kata kunci pencarian.</div>
+                                </div>
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if($ronRows->hasPages())
+            <div class="mod-pagination">{{ $ronRows->links() }}</div>
+        @endif
+    </div>
+    @endif
 
     {{-- ═══════ Form Modal (Input Manual) ═══════ --}}
     @if($isModalOpen)

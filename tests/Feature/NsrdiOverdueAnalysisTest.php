@@ -6,9 +6,12 @@ use App\Helpers\RoleHelper;
 use App\Imports\DailyReportImport;
 use App\Livewire\Modules\NsrdiOverdue\Index;
 use App\Models\DailyJobAssignment;
+use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
 use App\Models\User;
+use App\Models\WoLog;
+use App\Services\Dja\DailyReportArchiver;
 use App\Services\Dja\DjaPersister;
 use App\Services\Nsrdi\NsrdiOverdueSync;
 use App\Services\Painting\PaintingReportImporter;
@@ -17,6 +20,7 @@ use Carbon\Carbon;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
@@ -486,5 +490,261 @@ class NsrdiOverdueAnalysisTest extends TestCase
         $this->assertSame(2, NsrdiOverdue::count());
         $this->assertSame('2026-10-20', NsrdiOverdue::where('nsrdi_number', 'E1')->firstOrFail()->due_date->toDateString());
         $this->assertSame('2026-10-25', NsrdiOverdue::where('nsrdi_number', 'E2')->firstOrFail()->due_date->toDateString());
+    }
+
+    public function test_closed_wo_and_dmi_daily_report_logs_auto_close_matching_nsrdi_overdue(): void
+    {
+        $byWo = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LJQ',
+            'nsrdi_number' => 'WO-9001122',
+            'status' => 'Open',
+        ]);
+
+        $byDmiNumber = NsrdiOverdue::create([
+            'operator' => 'ID',
+            'aircraft_registration' => 'PK-LAF',
+            'nsrdi_number' => 'DMI-778899',
+            'status' => 'Open',
+        ]);
+
+        $byDmiWoNumber = NsrdiOverdue::create([
+            'operator' => 'ID',
+            'aircraft_registration' => 'PK-LAF',
+            'mddr' => 'NLA-556677',
+            'nsrdi_number' => 'E0499111',
+            'status' => 'Open',
+        ]);
+
+        $stillOpenByOpenLogs = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-OPEN',
+            'nsrdi_number' => 'WO-OPEN-01',
+            'status' => 'Open',
+        ]);
+
+        $stillOpenByOpenDmi = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-OPEN',
+            'nsrdi_number' => 'DMI-OPEN-01',
+            'status' => 'Open',
+        ]);
+
+        // Closed WO and DMI logs (without dja_id => auto-closed & is_submitted = true)
+        WoLog::create([
+            'aircraft_registration' => 'PK-LJQ',
+            'wo_number' => 'wo 9001122',
+            'date' => '2026-10-12',
+            'close_date' => '2026-10-13',
+            'status' => 'Closed',
+        ]);
+
+        DmiLog::create([
+            'aircraft_registration' => 'PK-LAF',
+            'dmi_number' => 'DMI 778899',
+            'wo_number' => 'NLA556677',
+            'date' => '2026-10-11',
+            'close_date' => '2026-10-12',
+            'remarks' => 'Closed via DMI report',
+            'status' => 'Closed',
+        ]);
+
+        // Open WO and DMI logs (with dja_id so saving hook preserves Open status)
+        $openDja = DailyJobAssignment::create([
+            'aircraft_registration' => 'PK-OPEN',
+            'date' => '2026-10-14',
+            'task_id' => 'OPEN-TASK-1',
+            'job_type' => 'R01/WO',
+            'station' => 'CGK',
+        ]);
+        WoLog::create([
+            'dja_id' => $openDja->id,
+            'aircraft_registration' => 'PK-OPEN',
+            'wo_number' => 'WO-OPEN-01',
+            'date' => '2026-10-14',
+            'status' => 'Open',
+        ]);
+        DmiLog::create([
+            'dja_id' => $openDja->id,
+            'aircraft_registration' => 'PK-OPEN',
+            'dmi_number' => 'DMI-OPEN-01',
+            'date' => '2026-10-14',
+            'status' => 'Open',
+        ]);
+
+        $freshWo = $byWo->fresh();
+        $this->assertSame('Closed', $freshWo->status);
+        $this->assertSame('daily_report', $freshWo->closed_via);
+        $this->assertSame('2026-10-13', $freshWo->closed_at->toDateString());
+        $this->assertSame('WO 9001122', $freshWo->bank_ref);
+
+        $freshDmi = $byDmiNumber->fresh();
+        $this->assertSame('Closed', $freshDmi->status);
+        $this->assertSame('daily_report', $freshDmi->closed_via);
+        $this->assertSame('2026-10-12', $freshDmi->closed_at->toDateString());
+        $this->assertSame('DMI 778899', $freshDmi->bank_ref);
+        $this->assertSame('Closed via DMI report', $freshDmi->remarks);
+
+        $freshDmiWo = $byDmiWoNumber->fresh();
+        $this->assertSame('Closed', $freshDmiWo->status);
+        $this->assertSame('daily_report', $freshDmiWo->closed_via);
+        $this->assertSame('2026-10-12', $freshDmiWo->closed_at->toDateString());
+        $this->assertSame('NLA556677', $freshDmiWo->bank_ref);
+
+        $this->assertSame('Open', $stillOpenByOpenLogs->fresh()->status);
+        $this->assertSame('Open', $stillOpenByOpenDmi->fresh()->status);
+
+        // Open overdue rows created AFTER Closed WO/DMI already exist close via closeFromBank()
+        $lateWo = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LJQ',
+            'nsrdi_number' => 'WO-9001122',
+            'status' => 'Open',
+        ]);
+        $lateDmi = NsrdiOverdue::create([
+            'operator' => 'ID',
+            'aircraft_registration' => 'PK-LAF',
+            'nsrdi_number' => 'DMI-778899',
+            'status' => 'Open',
+        ]);
+
+        $closed = app(NsrdiOverdueSync::class)->closeFromBank();
+
+        $this->assertCount(2, $closed);
+        $this->assertSame('Closed', $lateWo->fresh()->status);
+        $this->assertSame('daily_report', $lateWo->fresh()->closed_via);
+        $this->assertSame('Closed', $lateDmi->fresh()->status);
+        $this->assertSame('daily_report', $lateDmi->fresh()->closed_via);
+    }
+
+    public function test_compound_document_numbers_in_daily_report_close_matching_nsrdi_overdue(): void
+    {
+        $this->assertSame(
+            ['E0463600 / NLA075956', 'E0463600', 'NLA075956'],
+            NsrdiOverdueSync::extractCandidates('E0463600 / NLA075956')
+        );
+        $this->assertSame(
+            ['W/O:2104680'],
+            NsrdiOverdueSync::extractCandidates('W/O:2104680')
+        );
+
+        $overdue = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LJQ',
+            'nsrdi_number' => 'E0463600',
+            'status' => 'Open',
+        ]);
+
+        $this->bank('E0463600 / NLA075956', 'Closed', '2026-10-10', true);
+
+        $fresh = $overdue->fresh();
+        $this->assertSame('Closed', $fresh->status);
+        $this->assertSame('daily_report', $fresh->closed_via);
+        $this->assertSame('E0463600', $fresh->bank_ref);
+        $this->assertSame('2026-10-10', $fresh->closed_at->toDateString());
+
+        $late = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LJQ',
+            'nsrdi_number' => 'E0463600',
+            'status' => 'Open',
+        ]);
+
+        app(NsrdiOverdueSync::class)->closeFromBank();
+
+        $this->assertSame('Closed', $late->fresh()->status);
+        $this->assertSame('daily_report', $late->fresh()->closed_via);
+    }
+
+    public function test_daily_report_archiver_and_auto_submit_close_matching_open_nsrdi_overdues(): void
+    {
+        Carbon::setTestNow('2026-10-14 18:30:00');
+
+        $overdueFromArchiver = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-ARC',
+            'nsrdi_number' => 'NLA-ARC-001',
+            'status' => 'Open',
+        ]);
+
+        // Bypass Eloquent saved hooks via DB::table insert
+        DB::table('nsrdi_logs')->insert([
+            'nsrdi_number' => 'NLA-ARC-001',
+            'aircraft_registration' => 'PK-ARC',
+            'plan_date' => '2026-10-13',
+            'close_date' => '2026-10-13',
+            'status' => 'Closed',
+            'is_submitted' => false,
+            'remarks' => 'Archived closed NSRDI',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $moved = app(DailyReportArchiver::class)->run();
+
+        $this->assertSame(1, $moved['nsrdi']);
+        $freshArc = $overdueFromArchiver->fresh();
+        $this->assertSame('Closed', $freshArc->status);
+        $this->assertSame('daily_report', $freshArc->closed_via);
+        $this->assertSame('2026-10-13', $freshArc->closed_at->toDateString());
+        $this->assertSame('Archived closed NSRDI', $freshArc->remarks);
+
+        $overdueFromCml = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-CML',
+            'nsrdi_number' => 'E0477700',
+            'status' => 'Open',
+        ]);
+
+        DB::table('cml_logs')->insert([
+            'no_doc' => 'E0477700',
+            'aircraft_registration' => 'PK-CML',
+            'date' => '2026-10-13',
+            'status' => 'Closed',
+            'kind' => 'CML',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->artisan('dailyreport:auto-submit')->assertSuccessful();
+
+        $freshCml = $overdueFromCml->fresh();
+        $this->assertSame('Closed', $freshCml->status);
+        $this->assertSame('daily_report', $freshCml->closed_via);
+        $this->assertSame('2026-10-13', $freshCml->closed_at->toDateString());
+    }
+
+    public function test_opening_nsrdi_overdue_page_auto_closes_documents_already_closed_in_daily_report(): void
+    {
+        $overdue = NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-MNT',
+            'nsrdi_number' => 'E0488811',
+            'mddr' => 'NLA088811',
+            'status' => 'Open',
+            'due_date' => '2026-10-20',
+        ]);
+
+        DB::table('cml_logs')->insert([
+            'no_doc' => 'E0488811',
+            'aircraft_registration' => 'PK-MNT',
+            'date' => '2026-10-12',
+            'status' => 'Closed',
+            'kind' => 'CML',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Livewire::actingAs($this->admin())
+            ->test(Index::class)
+            ->assertDontSee('E0488811')
+            ->call('setTab', 'closed')
+            ->assertSee('E0488811')
+            ->assertSee('Daily Report');
+
+        $fresh = $overdue->fresh();
+        $this->assertSame('Closed', $fresh->status);
+        $this->assertSame('daily_report', $fresh->closed_via);
+        $this->assertSame('2026-10-12', $fresh->closed_at->toDateString());
     }
 }

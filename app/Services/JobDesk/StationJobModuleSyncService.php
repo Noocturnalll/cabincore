@@ -60,6 +60,18 @@ class StationJobModuleSyncService
             return false;
         }
 
+        $allowedDivisions = StationJobAggregator::allowedDivisionsForUser($user);
+        $divisionAllowed = match ($sourceKey) {
+            'cleaning' => in_array('aiec', $allowedDivisions, true),
+            'ppo' => in_array('painting', $allowedDivisions, true),
+            'fumigation', 'ict', 'acsc', 'cml', 'dbi' => in_array('cbm', $allowedDivisions, true),
+            'lgt' => in_array('cbm', $allowedDivisions, true) || in_array('aiec', $allowedDivisions, true),
+            default => false,
+        };
+        if (! $divisionAllowed) {
+            return false;
+        }
+
         if (ModulePermissionService::canManage($user, 'jobs')) {
             return true;
         }
@@ -164,13 +176,21 @@ class StationJobModuleSyncService
             $this->authorizeStation($user, (string) $existing->station);
         }
 
+        $allowedDivisions = StationJobAggregator::allowedDivisionsForUser($user);
+        $canCbm = in_array('cbm', $allowedDivisions, true);
+        $canAiec = in_array('aiec', $allowedDivisions, true);
+
         $reg = strtoupper(trim((string) ($data['aircraft_registration'] ?? '')));
-        $cbmAction = trim((string) ($data['cbm_action'] ?? ''));
-        $cbmMp = trim((string) ($data['cbm_mp'] ?? ''));
-        $cbmStatus = strtoupper(trim((string) ($data['cbm_status'] ?? 'OPEN'))) ?: 'OPEN';
-        $aiecAction = trim((string) ($data['aiec_action'] ?? ''));
-        $aiecMp = trim((string) ($data['aiec_mp'] ?? ''));
-        $aiecStatus = strtoupper(trim((string) ($data['aiec_status'] ?? 'OPEN'))) ?: 'OPEN';
+        $cbmAction = $canCbm ? trim((string) ($data['cbm_action'] ?? '')) : trim((string) ($existing?->cbm_action ?? ''));
+        $cbmMp = $canCbm ? trim((string) ($data['cbm_mp'] ?? '')) : trim((string) ($existing?->cbm_mp ?? ''));
+        $cbmStatus = $canCbm
+            ? (strtoupper(trim((string) ($data['cbm_status'] ?? 'OPEN'))) ?: 'OPEN')
+            : (strtoupper(trim((string) ($existing?->cbm_status ?? 'OPEN'))) ?: 'OPEN');
+        $aiecAction = $canAiec ? trim((string) ($data['aiec_action'] ?? '')) : trim((string) ($existing?->aiec_action ?? ''));
+        $aiecMp = $canAiec ? trim((string) ($data['aiec_mp'] ?? '')) : trim((string) ($existing?->aiec_mp ?? ''));
+        $aiecStatus = $canAiec
+            ? (strtoupper(trim((string) ($data['aiec_status'] ?? 'OPEN'))) ?: 'OPEN')
+            : (strtoupper(trim((string) ($existing?->aiec_status ?? 'OPEN'))) ?: 'OPEN');
         $reason = trim((string) ($data['reason'] ?? ''));
         $staTime = trim((string) ($data['sta_time'] ?? ''));
         $stdTime = trim((string) ($data['std_time'] ?? ''));

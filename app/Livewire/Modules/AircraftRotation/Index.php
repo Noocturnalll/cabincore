@@ -6,6 +6,7 @@ use App\Models\LgtRecord;
 use App\Models\Rotation;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
+use App\Services\FlightTracking\LiveAircraftTrackerService;
 use App\Services\Rotation\RotationFlightSearchService;
 use App\Services\Rotation\RotationLgtSyncService;
 use Illuminate\Support\Facades\Storage;
@@ -21,6 +22,14 @@ class Index extends Component
     public string $flightSearch = '';
 
     public string $airlineFilter = '';
+
+    public string $liveRadarQuery = '';
+
+    /** @var array<string, mixed>|null */
+    public ?array $liveRadarResult = null;
+
+    /** @var array<string, array<string, mixed>> */
+    public array $liveAircraftSnapshots = [];
 
     public function mount(): void
     {
@@ -59,6 +68,67 @@ class Index extends Component
     public function loadMore(): void
     {
         $this->limit += 20;
+    }
+
+    /**
+     * Read-only live ADS-B lookup by aircraft registration or flight number.
+     * Never writes to rotations or LGT records.
+     */
+    public function checkLiveRadar(bool $forceRefresh = false): void
+    {
+        $rotation = $this->selectedRotationId
+            ? Rotation::find($this->selectedRotationId)
+            : Rotation::latest()->latest('id')->first();
+
+        $tracker = app(LiveAircraftTrackerService::class);
+        $result = $tracker->lookup($this->liveRadarQuery, $rotation, $forceRefresh);
+        $this->liveRadarResult = $result;
+
+        $regKey = $tracker->normalizeRegistration((string) ($result['registration'] ?? ''));
+        if ($regKey !== '' && in_array($result['status'] ?? '', ['airborne', 'on_ground', 'not_found'], true)) {
+            $this->storeLiveSnapshot($regKey, $result);
+        }
+    }
+
+    /**
+     * Read-only live ADS-B lookup for a specific aircraft card/row registration.
+     * Never modifies imported rotation schedules or LGT calculations.
+     */
+    public function checkLiveAircraft(string $registration, bool $forceRefresh = false): void
+    {
+        $rotation = $this->selectedRotationId
+            ? Rotation::find($this->selectedRotationId)
+            : Rotation::latest()->latest('id')->first();
+
+        $tracker = app(LiveAircraftTrackerService::class);
+        $regKey = $tracker->extractRegistrationToken($registration);
+        if ($regKey === '') {
+            return;
+        }
+
+        $result = $tracker->lookupByRegistration($regKey, $rotation, $forceRefresh);
+        $this->storeLiveSnapshot($regKey, $result);
+    }
+
+    public function clearLiveRadar(): void
+    {
+        $this->liveRadarQuery = '';
+        $this->liveRadarResult = null;
+    }
+
+    /**
+     * Keep at most 20 ephemeral live ADS-B snapshots in Livewire state.
+     *
+     * @param  array<string, mixed>  $snapshot
+     */
+    private function storeLiveSnapshot(string $regKey, array $snapshot): void
+    {
+        unset($this->liveAircraftSnapshots[$regKey]);
+        $this->liveAircraftSnapshots[$regKey] = $snapshot;
+
+        if (count($this->liveAircraftSnapshots) > 20) {
+            $this->liveAircraftSnapshots = array_slice($this->liveAircraftSnapshots, -20, 20, true);
+        }
     }
 
     public function syncBatikLgt(): void

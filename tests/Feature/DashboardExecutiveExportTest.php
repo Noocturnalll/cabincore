@@ -9,6 +9,7 @@ use App\Models\DailyJobAssignment;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
+use App\Models\PptTheme;
 use App\Models\User;
 use App\Models\WoLog;
 use App\Services\Export\DashboardPeriodReportBuilder;
@@ -17,8 +18,10 @@ use App\Services\Export\ExecutiveNarrativeService;
 use Carbon\Carbon;
 use Database\Seeders\RegistryPermissionSeeder;
 use DOMDocument;
+use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 use ZipArchive;
@@ -357,5 +360,135 @@ class DashboardExecutiveExportTest extends TestCase
 
         // Different user is blocked (403)
         $this->actingAs($otherUser)->get($downloadUrl)->assertForbidden();
+    }
+
+    public function test_executive_clean_pptx_embeds_theme_template_logo_and_preserves_chart_aspect_ratios(): void
+    {
+        Storage::fake('public');
+        $this->seedOperationalSample();
+
+        $logoImg = imagecreatetruecolor(300, 100);
+        $logoBg = imagecolorallocate($logoImg, 63, 95, 224);
+        imagefill($logoImg, 0, 0, $logoBg);
+        ob_start();
+        imagepng($logoImg);
+        $logoBytes = (string) ob_get_clean();
+        imagedestroy($logoImg);
+        Storage::disk('public')->put('ppt-themes/test-logo.png', $logoBytes);
+
+        $bgImg = imagecreatetruecolor(1280, 720);
+        $bgCol = imagecolorallocate($bgImg, 23, 22, 27);
+        imagefill($bgImg, 0, 0, $bgCol);
+        ob_start();
+        imagepng($bgImg);
+        $bgBytes = (string) ob_get_clean();
+        imagedestroy($bgImg);
+
+        $tplTemp = tempnam(sys_get_temp_dir(), 'cbm_tpl_').'.pptx';
+        $tplZip = new ZipArchive;
+        $this->assertTrue($tplZip->open($tplTemp, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true);
+        $tplZip->addFromString('ppt/media/bg_master.png', $bgBytes);
+        $tplZip->close();
+        Storage::disk('public')->put('ppt-themes/test-template.pptx', (string) file_get_contents($tplTemp));
+        @unlink($tplTemp);
+
+        $theme = PptTheme::create([
+            'name' => 'Corporate Template Theme',
+            'pptx_template_path' => 'ppt-themes/test-template.pptx',
+            'logo_path' => 'ppt-themes/test-logo.png',
+            'primary_color' => '#17161B',
+            'accent_color' => '#3F5FE0',
+            'text_color' => '#FFFFFF',
+            'is_active' => true,
+        ]);
+
+        $data = app(DashboardPeriodReportBuilder::class)->build('monthly', '2026-12-19', 2026, 12, null, null, 'Semua Station', true);
+        $narrative = app(ExecutiveNarrativeService::class)->build($data, false);
+        $path = app(ExecutiveCleanPptxService::class)->generate($data, $narrative, $theme);
+
+        $this->assertFileExists($path);
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($path) === true);
+
+        $this->assertStringStartsWith("\x89PNG", (string) $zip->getFromName('ppt/media/template_bg.png'));
+        $this->assertStringStartsWith("\x89PNG", (string) $zip->getFromName('ppt/media/logo.png'));
+
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $entry = (string) $zip->getNameIndex($i);
+            if (str_ends_with($entry, '.xml') || str_ends_with($entry, '.rels')) {
+                $dom = new DOMDocument;
+                $this->assertTrue(@$dom->loadXML((string) $zip->getFromIndex($i)), "Invalid XML in {$entry}");
+            }
+        }
+
+        // Slide 1 and Slide 9 reference template_bg.png
+        $this->assertStringContainsString('../media/template_bg.png', (string) $zip->getFromName('ppt/slides/_rels/slide1.xml.rels'));
+        $this->assertStringContainsString('../media/template_bg.png', (string) $zip->getFromName('ppt/slides/_rels/slide9.xml.rels'));
+
+        // Slides 2-8 reference logo.png in header chrome
+        for ($s = 2; $s <= 8; $s++) {
+            $rels = (string) $zip->getFromName("ppt/slides/_rels/slide{$s}.xml.rels");
+            $this->assertStringContainsString('../media/logo.png', $rels, "Slide {$s} should reference header logo.png");
+        }
+
+        // Every embedded chart <p:pic> across Slides 3-7 must match its native PNG aspect ratio within 2%
+        $verifiedCharts = 0;
+        for ($s = 3; $s <= 7; $s++) {
+            $relsXml = (string) $zip->getFromName("ppt/slides/_rels/slide{$s}.xml.rels");
+            $relsDom = new DOMDocument;
+            $relsDom->loadXML($relsXml);
+            $relMap = [];
+            foreach ($relsDom->getElementsByTagName('Relationship') as $relNode) {
+                $relMap[$relNode->getAttribute('Id')] = $relNode->getAttribute('Target');
+            }
+
+            $slideDom = new DOMDocument;
+            $slideDom->loadXML((string) $zip->getFromName("ppt/slides/slide{$s}.xml"));
+            $xpath = new DOMXPath($slideDom);
+            $xpath->registerNamespace('p', 'http://schemas.openxmlformats.org/presentationml/2006/main');
+            $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
+            $xpath->registerNamespace('r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
+
+            foreach ($xpath->query('//p:pic') ?: [] as $picNode) {
+                $blip = $xpath->query('.//a:blip', $picNode)->item(0);
+                $ext = $xpath->query('.//p:spPr/a:xfrm/a:ext', $picNode)->item(0);
+                $cNvPr = $xpath->query('.//p:nvPicPr/p:cNvPr', $picNode)->item(0);
+                if (! $blip || ! $ext) {
+                    continue;
+                }
+                $rId = $blip->attributes?->getNamedItemNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed')?->nodeValue ?? '';
+                $target = $relMap[$rId] ?? '';
+                if (! str_contains($target, 'chart_')) {
+                    continue;
+                }
+
+                $mediaEntry = 'ppt/'.ltrim(str_replace('../', '', $target), '/');
+                $pngBytes = (string) $zip->getFromName($mediaEntry);
+                $size = @getimagesizefromstring($pngBytes);
+                $this->assertIsArray($size, "Could not inspect dimensions for {$mediaEntry}");
+
+                $cx = (float) ($ext->attributes?->getNamedItem('cx')?->nodeValue ?? 0);
+                $cy = (float) ($ext->attributes?->getNamedItem('cy')?->nodeValue ?? 0);
+                $this->assertGreaterThan(0, $cx);
+                $this->assertGreaterThan(0, $cy);
+
+                $renderedRatio = $cx / $cy;
+                $nativeRatio = $size[0] / $size[1];
+                $distortion = abs($renderedRatio - $nativeRatio) / $nativeRatio;
+                $shapeName = $cNvPr?->attributes?->getNamedItem('name')?->nodeValue ?? $mediaEntry;
+
+                $this->assertLessThanOrEqual(
+                    0.02,
+                    $distortion,
+                    sprintf('Chart %s on slide %d is distorted by %.2f%% (rendered %.3f vs native %.3f)', $shapeName, $s, $distortion * 100, $renderedRatio, $nativeRatio)
+                );
+                $verifiedCharts++;
+            }
+        }
+
+        $this->assertSame(7, $verifiedCharts, 'Expected all 7 charts across slides 3-7 to be verified for aspect ratio.');
+
+        $zip->close();
+        @unlink($path);
     }
 }

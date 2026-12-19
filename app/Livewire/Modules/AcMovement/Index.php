@@ -5,12 +5,14 @@ namespace App\Livewire\Modules\AcMovement;
 use App\Models\AcRon;
 use App\Models\AcStandby;
 use App\Models\NsrdiLog;
+use App\Models\Rotation;
 use App\Models\StretcherTransaction;
 use App\Models\SyncSetting;
 use App\Models\TerminalMovement;
 use App\Notifications\SystemNotification;
 use App\Services\AcMovementSyncService;
 use App\Services\Auth\RbacTierService;
+use App\Services\FlightTracking\LiveAircraftTrackerService;
 use Carbon\Carbon;
 use Livewire\Component;
 
@@ -33,6 +35,13 @@ class Index extends Component
     public ?int $selectedStretcherId = null;
 
     public ?StretcherTransaction $selectedStretcher = null;
+
+    public bool $isLiveRadarModalOpen = false;
+
+    public string $liveRadarReg = '';
+
+    /** @var array<string, mixed>|null */
+    public ?array $liveRadarResult = null;
 
     protected array $stretcherRegMap = [];
 
@@ -164,6 +173,32 @@ class Index extends Component
         $this->isStretcherModalOpen = false;
         $this->selectedStretcher = null;
         $this->selectedStretcherId = null;
+    }
+
+    /**
+     * Read-only live ADS-B check for an aircraft registration inside AC Movement.
+     * Never modifies movement, RON, standby, or rotation records.
+     */
+    public function checkLiveRadar(string $registration, bool $forceRefresh = false): void
+    {
+        $tracker = app(LiveAircraftTrackerService::class);
+        $cleanReg = $tracker->extractRegistrationToken($registration);
+        if ($cleanReg === '') {
+            return;
+        }
+
+        $fallbackRotation = Rotation::latest()->latest('id')->first();
+
+        $this->liveRadarReg = $cleanReg;
+        $this->liveRadarResult = $tracker->lookupByRegistration($cleanReg, $fallbackRotation, $forceRefresh);
+        $this->isLiveRadarModalOpen = true;
+    }
+
+    public function closeLiveRadarModal(): void
+    {
+        $this->isLiveRadarModalOpen = false;
+        $this->liveRadarReg = '';
+        $this->liveRadarResult = null;
     }
 
     protected function initStretcherMaps(): void

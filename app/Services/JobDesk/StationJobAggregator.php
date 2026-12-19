@@ -55,6 +55,11 @@ class StationJobAggregator
         'acsc' => 'AC Surveillance',
     ];
 
+    /** @var array<string, array<int, string>> */
+    public const SOURCE_GROUPS = [
+        'findings' => ['ict', 'acsc'],
+    ];
+
     /**
      * Collect, filter, and summarize station jobs for the given user.
      *
@@ -64,6 +69,7 @@ class StationJobAggregator
      *     station_counts: array<string, int>,
      *     division_counts: array<string, int>,
      *     source_counts: array<string, int>,
+     *     available_sources: array<int, string>,
      *     summary: array{total: int, planned: int, non_dja: int, open: int, closed: int, pending_status: int},
      *     allowed_stations: array<int, string>|null,
      * }
@@ -90,7 +96,8 @@ class StationJobAggregator
         $activeDate = DjaPersister::activeDate();
         $today = now()->toDateString();
 
-        $allItems = $this->gatherAuthorizedItems($user, $allowedStations, $stationFilter, $dateFilter, $activeDate, $today);
+        $availableSources = [];
+        $allItems = $this->gatherAuthorizedItems($user, $allowedStations, $stationFilter, $dateFilter, $activeDate, $today, $availableSources);
 
         // Apply tab + date + search BEFORE station counting so station chips reflect the active filter context.
         $contextItems = $allItems->filter(function (array $item) use ($tab, $dateFilter, $search, $activeDate, $today): bool {
@@ -161,9 +168,18 @@ class StationJobAggregator
             $sourceCounts[$key] = ($sourceCounts[$key] ?? 0) + 1;
         }
 
-        $finalItems = $sourceFilter !== '' && array_key_exists($sourceFilter, self::SOURCES)
-            ? $divisionScoped->filter(fn (array $item): bool => $item['source_key'] === $sourceFilter)->values()
-            : $divisionScoped;
+        if ($sourceFilter !== '' && array_key_exists($sourceFilter, self::SOURCE_GROUPS)) {
+            $groupedKeys = self::SOURCE_GROUPS[$sourceFilter];
+            $finalItems = $divisionScoped
+                ->filter(fn (array $item): bool => in_array($item['source_key'], $groupedKeys, true))
+                ->values();
+        } elseif ($sourceFilter !== '' && array_key_exists($sourceFilter, self::SOURCES)) {
+            $finalItems = $divisionScoped
+                ->filter(fn (array $item): bool => $item['source_key'] === $sourceFilter)
+                ->values();
+        } else {
+            $finalItems = $divisionScoped;
+        }
 
         if ($onlyEmptyStatus) {
             $finalItems = $finalItems
@@ -188,6 +204,7 @@ class StationJobAggregator
             'station_counts' => $stationCounts,
             'division_counts' => $divisionCounts,
             'source_counts' => $sourceCounts,
+            'available_sources' => $availableSources,
             'summary' => [
                 'total' => $divisionScoped->count(),
                 'planned' => $plannedCount,
@@ -204,6 +221,7 @@ class StationJobAggregator
      * Gather items from each source the user is permitted to view.
      *
      * @param  array<int, string>|null  $allowedStations
+     * @param  array<int, string>  $availableSources
      * @return Collection<int, array<string, mixed>>
      */
     private function gatherAuthorizedItems(
@@ -212,7 +230,8 @@ class StationJobAggregator
         string $stationFilter,
         string $dateFilter,
         string $activeDate,
-        string $today
+        string $today,
+        array &$availableSources = []
     ): Collection {
         $items = collect();
         $recentFloor = $dateFilter !== '' ? $dateFilter : now()->subDays(14)->toDateString();
@@ -241,6 +260,23 @@ class StationJobAggregator
         $canLgt = ModulePermissionService::canView($user, 'lgt');
         $canIct = ModulePermissionService::canView($user, 'ict_pi') || ModulePermissionService::canView($user, 'ict_qaa') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWo;
         $canAcsc = ModulePermissionService::canView($user, 'ac_surveillance') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWo;
+
+        $availableSources = array_values(array_filter([
+            $canWo ? 'wo' : null,
+            $canDmi ? 'dmi' : null,
+            ($canNsrdiCbm || $canNsrdiPainting) ? 'nsrdi' : null,
+            $canDja ? 'dja' : null,
+            $canDjaR00 ? 'dja_r00' : null,
+            $canCml ? 'cml' : null,
+            $canCml ? 'dbi' : null,
+            $canLgt ? 'lgt' : null,
+            $canPpo ? 'ppo' : null,
+            $canFumigation ? 'fumigation' : null,
+            $canCleaning ? 'cleaning' : null,
+            $canStretcher ? 'stretcher' : null,
+            $canIct ? 'ict' : null,
+            $canAcsc ? 'acsc' : null,
+        ]));
 
         if ($canWo) {
             $items = $items->concat($this->collectWoItems($allowedStations, $stationFilter, $dateFilter, $recentFloor, $activeDate, $today));
@@ -726,6 +762,7 @@ class StationJobAggregator
                 'operator' => $log->operator,
                 'work_group' => $log->task_type,
                 'status' => trim((string) ($log->status ?: 'Open')),
+                'can_quick_edit' => true,
                 'evidence_url' => StationJobEvidenceService::resolvePhotoUrl($log->evidence_path),
                 'route_name' => $isDbi ? 'modules.dbi' : 'modules.cml',
                 'route_params' => ['q' => $log->no_doc ?: $log->aircraft_registration],
@@ -782,6 +819,11 @@ class StationJobAggregator
                     'work_group' => $lgt->cbm_mp ? 'MP '.$lgt->cbm_mp : 'CBM',
                     'status' => $status,
                     'is_closed' => in_array($status, ['CLOSED', 'CANCEL'], true),
+                    'can_quick_edit' => true,
+                    'lgt_slot' => 'cbm',
+                    'lgt_window' => $window,
+                    'lgt_mp' => (string) ($lgt->cbm_mp ?? ''),
+                    'lgt_reason' => (string) ($lgt->reason ?? ''),
                     'route_name' => 'modules.lgt',
                     'route_params' => array_filter(['sta' => $station, 'd' => $date]),
                 ]);
@@ -809,6 +851,11 @@ class StationJobAggregator
                     'work_group' => $lgt->aiec_mp ? 'MP '.$lgt->aiec_mp : 'AIEC',
                     'status' => $status,
                     'is_closed' => in_array($status, ['CLOSED', 'CANCEL'], true),
+                    'can_quick_edit' => true,
+                    'lgt_slot' => 'aiec',
+                    'lgt_window' => $window,
+                    'lgt_mp' => (string) ($lgt->aiec_mp ?? ''),
+                    'lgt_reason' => (string) ($lgt->reason ?? ''),
                     'route_name' => 'modules.lgt',
                     'route_params' => array_filter(['sta' => $station, 'd' => $date]),
                 ]);
@@ -835,6 +882,11 @@ class StationJobAggregator
                     'work_group' => null,
                     'status' => 'OPEN',
                     'is_closed' => false,
+                    'can_quick_edit' => true,
+                    'lgt_slot' => 'draft',
+                    'lgt_window' => $window,
+                    'lgt_mp' => '',
+                    'lgt_reason' => (string) ($lgt->reason ?? ''),
                     'route_name' => 'modules.lgt',
                     'route_params' => array_filter(['sta' => $station, 'd' => $date]),
                 ]);
@@ -888,6 +940,7 @@ class StationJobAggregator
                 'work_group' => 'PAINTING',
                 'status' => $status,
                 'is_closed' => in_array($status, [PpoSchedule::STATUS_COMPLETED, PpoSchedule::STATUS_CANCELLED, 'CLOSED'], true),
+                'can_quick_edit' => true,
                 'route_name' => 'modules.ppo',
                 'route_params' => [],
             ]);
@@ -928,7 +981,7 @@ class StationJobAggregator
                 'sort_id' => $fum->id,
                 'source_key' => 'fumigation',
                 'source_label' => 'Fumigation',
-                'division' => 'aiec',
+                'division' => 'cbm',
                 'is_planned' => false,
                 'station' => $station,
                 'date' => $this->formatDate($fum->date),
@@ -936,12 +989,14 @@ class StationJobAggregator
                 'aircraft_registration' => $fum->aircraft_registration,
                 'doc_no' => $fum->wo_number ?: 'FUM-'.$fum->id,
                 'task_card' => $fum->chemical_used,
+                'dosage' => trim((string) ($fum->dosage ?? '')),
                 'title' => $fum->description ?: 'Fumigation Work Order',
                 'description' => $fum->remarks ?: $fum->description,
                 'category' => 'FUMIGATION',
                 'operator' => $fum->operator,
                 'work_group' => $fum->performed_by ?: 'FUMIGATION',
                 'status' => trim((string) ($fum->status ?: 'Open')),
+                'can_quick_edit' => true,
                 'route_name' => 'modules.fumigation',
                 'route_params' => [],
             ]);
@@ -988,7 +1043,9 @@ class StationJobAggregator
                 'category' => $ac->type,
                 'operator' => $ac->operator,
                 'work_group' => 'AIEC',
+                'shift' => trim((string) ($ac->shift ?? '')),
                 'status' => trim((string) ($ac->status ?: 'Open')),
+                'can_quick_edit' => true,
                 'route_name' => 'modules.cleaning.hub',
                 'route_params' => [],
             ]);
@@ -1092,6 +1149,7 @@ class StationJobAggregator
                 'operator' => $ict->operator,
                 'work_group' => $ict->area_dept ?: $ict->responsible_dept,
                 'status' => trim((string) ($ict->status ?: 'Open')),
+                'can_quick_edit' => true,
                 'route_name' => 'modules.inspection.ict-findings',
                 'route_params' => [],
             ]);
@@ -1155,6 +1213,7 @@ class StationJobAggregator
                 'operator' => $inspection->aoc ?: $inspection->operator,
                 'work_group' => $defect->area,
                 'status' => trim((string) ($defect->status ?: 'Open')),
+                'can_quick_edit' => true,
                 'route_name' => 'modules.inspection.ac-surveillance',
                 'route_params' => [],
             ]);
@@ -1335,7 +1394,7 @@ class StationJobAggregator
             return 'painting';
         }
 
-        if ($sourceKey === 'cleaning' || $sourceKey === 'fumigation' || str_starts_with($uid, 'lgt-aiec-') || str_contains($cat, 'AIEC') || str_contains($wg, 'AIEC') || str_contains($cat, 'CLEAN') || str_contains($wg, 'CLEAN')) {
+        if ($sourceKey === 'cleaning' || str_starts_with($uid, 'lgt-aiec-') || str_contains($cat, 'AIEC') || str_contains($wg, 'AIEC') || str_contains($cat, 'CLEAN') || str_contains($wg, 'CLEAN')) {
             return 'aiec';
         }
 
@@ -1421,6 +1480,13 @@ class StationJobAggregator
             'is_status_empty' => $isStatusEmpty,
             'evidence_url' => $data['evidence_url'] ?? null,
             'can_upload_evidence' => (bool) ($data['can_upload_evidence'] ?? false),
+            'can_quick_edit' => (bool) ($data['can_quick_edit'] ?? false),
+            'lgt_slot' => (string) ($data['lgt_slot'] ?? ''),
+            'lgt_window' => (string) ($data['lgt_window'] ?? ''),
+            'lgt_mp' => trim((string) ($data['lgt_mp'] ?? '')),
+            'lgt_reason' => trim((string) ($data['lgt_reason'] ?? '')),
+            'dosage' => trim((string) ($data['dosage'] ?? '')),
+            'shift' => trim((string) ($data['shift'] ?? '')),
             'sync_target' => (string) ($data['sync_target'] ?? 'local_only'),
             'route_name' => (string) $data['route_name'],
             'route_params' => (array) ($data['route_params'] ?? []),

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\JobDesk\Index;
+use App\Livewire\Modules\Lgt\Index as LgtIndex;
 use App\Models\AcscDefect;
 use App\Models\AcscInspection;
 use App\Models\AircraftCleaning;
@@ -17,6 +18,7 @@ use App\Models\LgtRecord;
 use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
 use App\Models\PpoSchedule;
+use App\Models\RoleTier;
 use App\Models\Stretcher;
 use App\Models\StretcherTransaction;
 use App\Models\User;
@@ -949,5 +951,421 @@ class JobDeskModuleTest extends TestCase
             ->assertSee('DMI-9002')
             ->assertDontSee('NSR-9003')
             ->assertDontSee('WO-9001');
+    }
+
+    public function test_fumigation_is_classified_as_cbm_division_not_aiec(): void
+    {
+        $admin = $this->admin();
+        $today = now()->toDateString();
+
+        FumigationWo::create([
+            'wo_number' => 'WO-FUM-CBM1',
+            'aircraft_registration' => 'PK-FUM1',
+            'date' => $today,
+            'station' => 'SUB',
+            'description' => 'Cabin Fumigation Check',
+            'status' => 'Open',
+            'source' => 'Manual Record',
+        ]);
+
+        AircraftCleaning::create([
+            'date' => $today,
+            'station' => 'SUB',
+            'aircraft_registration' => 'PK-CLN1',
+            'type' => 'DCI',
+            'shift' => 'Night',
+            'ref_no' => 'CLN-AIEC-1',
+            'status' => 'Open',
+        ]);
+
+        $page = Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'SUB'])
+            ->assertOk();
+
+        $divisionCounts = $page->viewData('divisionCounts');
+        $this->assertSame(['cbm' => 1, 'aiec' => 1, 'painting' => 0], $divisionCounts);
+
+        $page->call('setDivision', 'cbm')
+            ->assertSee('WO-FUM-CBM1')
+            ->assertDontSee('CLN-AIEC-1');
+
+        $page->call('setDivision', 'aiec')
+            ->assertSee('CLN-AIEC-1')
+            ->assertDontSee('WO-FUM-CBM1');
+    }
+
+    public function test_top_module_tabs_separate_wo_dmi_nsrdi_findings_lgt_without_mixing(): void
+    {
+        $admin = $this->admin();
+        $today = now()->toDateString();
+
+        $djaTabWo = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-TAB1',
+            'task_id' => 'WO-TAB-001',
+            'job_type' => 'R01/WO',
+            'station' => 'CGK',
+        ]);
+        WoLog::create([
+            'dja_id' => $djaTabWo->id,
+            'date' => $today,
+            'plan_date' => $today,
+            'aircraft_registration' => 'PK-TAB1',
+            'wo_number' => 'WO-TAB-001',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+        ]);
+
+        $djaTabDmi = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-TAB2',
+            'task_id' => 'DMI-TAB-002',
+            'job_type' => 'DMI',
+            'station' => 'CGK',
+        ]);
+        DmiLog::create([
+            'dja_id' => $djaTabDmi->id,
+            'date' => $today,
+            'plan_date' => $today,
+            'aircraft_registration' => 'PK-TAB2',
+            'dmi_number' => 'DMI-TAB-002',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+        ]);
+
+        NsrdiLog::create([
+            'plan_date' => $today,
+            'report_date' => $today,
+            'aircraft_registration' => 'PK-TAB3',
+            'nsrdi_number' => 'NSR-TAB-003',
+            'description' => 'Armrest cover tear',
+            'plan_station' => 'CGK',
+            'status' => 'Open',
+        ]);
+
+        IctFinding::create([
+            'category' => 'PI',
+            'no_finding' => 'ICT-TAB-004',
+            'date' => $today,
+            'perform_date' => $today,
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-TAB4',
+            'station' => 'CGK',
+            'area_dept' => 'CABIN',
+            'defect_description' => 'Loose lavatory latch',
+            'status' => 'Open',
+        ]);
+
+        $inspection = AcscInspection::create([
+            'ac_reg' => 'PK-TAB5',
+            'operator' => 'JT',
+            'aoc' => 'JT',
+            'sta_sector' => 'CGK',
+            'date' => $today,
+            'surveyor' => 'Inspector A',
+            'score_total' => 95.0,
+            'grade' => 'A',
+        ]);
+
+        AcscDefect::create([
+            'inspection_id' => $inspection->id,
+            'area' => 'CABIN',
+            'doc_type' => 'CML',
+            'no_doc' => 'ACSC-TAB-005',
+            'status' => 'Open',
+            'description' => 'Overhead bin hinge cracked',
+        ]);
+
+        LgtRecord::create([
+            'work_date' => $today,
+            'station' => 'CGK',
+            'aircraft_registration' => 'PK-TAB6',
+            'cbm_action' => 'LGT-TAB-006 Seat Recline Fix',
+            'cbm_status' => 'OPEN',
+        ]);
+
+        FumigationWo::create([
+            'wo_number' => 'FUM-TAB-007',
+            'aircraft_registration' => 'PK-TAB7',
+            'date' => $today,
+            'station' => 'CGK',
+            'description' => 'Night cabin fumigation',
+            'status' => 'Open',
+            'source' => 'Manual Record',
+        ]);
+
+        $page = Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->assertOk();
+
+        // Findings tab combines ICT + ACSC and never mixes WO/DMI/LGT/Fumigation
+        $page->call('setSource', 'findings')
+            ->assertSee('ICT-TAB-004')
+            ->assertSee('ACSC-TAB-005')
+            ->assertDontSee('WO-TAB-001')
+            ->assertDontSee('DMI-TAB-002')
+            ->assertDontSee('LGT-TAB-006 Seat Recline Fix')
+            ->assertDontSee('FUM-TAB-007');
+
+        // LGT tab shows ONLY LGT
+        $page->call('setSource', 'lgt')
+            ->assertSee('LGT-TAB-006 Seat Recline Fix')
+            ->assertDontSee('WO-TAB-001')
+            ->assertDontSee('ICT-TAB-004');
+
+        // WO tab shows ONLY WO
+        $page->call('setSource', 'wo')
+            ->assertSee('WO-TAB-001')
+            ->assertDontSee('DMI-TAB-002')
+            ->assertDontSee('LGT-TAB-006 Seat Recline Fix');
+
+        // DMI tab shows ONLY DMI
+        $page->call('setSource', 'dmi')
+            ->assertSee('DMI-TAB-002')
+            ->assertDontSee('WO-TAB-001')
+            ->assertDontSee('NSR-TAB-003');
+    }
+
+    public function test_lgt_created_and_updated_in_job_desk_syncs_directly_to_lgt_module(): void
+    {
+        $admin = $this->admin();
+        Permission::findOrCreate('lgt.view', 'web');
+        Permission::findOrCreate('lgt.manage', 'web');
+        $today = now()->toDateString();
+
+        // Create LGT directly inside JobDesk
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->call('openCreateModuleModal', 'lgt')
+            ->set('modDate', $today)
+            ->set('modStation', 'CGK')
+            ->set('modAcReg', 'PK-LGT9')
+            ->set('modLgtStaTime', '22:00')
+            ->set('modLgtStdTime', '05:00')
+            ->set('modLgtCbmAction', 'Replace carpet aisle row 10')
+            ->set('modLgtCbmMp', '2')
+            ->set('modLgtCbmStatus', 'OPEN')
+            ->call('saveModuleRecord')
+            ->assertHasNoErrors();
+
+        $record = LgtRecord::where('aircraft_registration', 'PK-LGT9')->firstOrFail();
+        $this->assertSame('CGK', $record->station);
+        $this->assertSame('Replace carpet aisle row 10', $record->cbm_action);
+        $this->assertSame('OPEN', $record->cbm_status);
+
+        // Immediately visible in real LGT module (/modules/lgt)
+        Livewire::actingAs($admin)
+            ->test(LgtIndex::class, ['date' => $today, 'station' => 'CGK'])
+            ->assertOk()
+            ->assertSee('PK-LGT9')
+            ->assertSee('Replace carpet aisle row 10');
+
+        // Update LGT from JobDesk -> reflected immediately in lgt_records and LGT module
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->call('openEditModuleModal', 'lgt', $record->id, 'cbm')
+            ->set('modLgtCbmAction', 'Carpet aisle row 10 replaced & verified')
+            ->set('modLgtCbmStatus', 'CLOSED')
+            ->call('saveModuleRecord')
+            ->assertHasNoErrors();
+
+        $record->refresh();
+        $this->assertSame('CLOSED', $record->cbm_status);
+        $this->assertSame('Carpet aisle row 10 replaced & verified', $record->cbm_action);
+
+        Livewire::actingAs($admin)
+            ->test(LgtIndex::class, ['date' => $today, 'station' => 'CGK'])
+            ->assertOk()
+            ->assertSee('Carpet aisle row 10 replaced & verified');
+    }
+
+    public function test_findings_fumigation_cleaning_ppo_created_and_updated_in_job_desk_sync_to_real_modules_and_enforce_scope(): void
+    {
+        $admin = $this->admin();
+        $today = now()->toDateString();
+
+        // 1. Create & close ICT Finding from JobDesk
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->call('openCreateModuleModal', 'ict')
+            ->set('modCategory', 'PI')
+            ->set('modStation', 'CGK')
+            ->set('modDate', $today)
+            ->set('modAcReg', 'PK-ICT1')
+            ->set('modDocNo', 'ICT-PI-JOB-001')
+            ->set('modArea', 'CABIN')
+            ->set('modDescription', 'Broken tray table lock 12A')
+            ->set('modStatus', 'Open')
+            ->call('saveModuleRecord')
+            ->assertHasNoErrors();
+
+        $finding = IctFinding::where('no_finding', 'ICT-PI-JOB-001')->firstOrFail();
+        $this->assertSame('Open', $finding->status);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->call('openEditModuleModal', 'ict', $finding->id)
+            ->set('modStatus', 'Closed')
+            ->set('modRemarks', 'Replaced tray latch at CGK')
+            ->call('saveModuleRecord')
+            ->assertHasNoErrors();
+
+        $finding->refresh();
+        $this->assertSame('Closed', $finding->status);
+        $this->assertNotNull($finding->closed_date);
+        $this->assertSame('Replaced tray latch at CGK', $finding->remarks);
+
+        // 2. Update ACSC Defect from JobDesk
+        $inspection = AcscInspection::create([
+            'ac_reg' => 'PK-ASC1',
+            'operator' => 'JT',
+            'aoc' => 'JT',
+            'sta_sector' => 'CGK',
+            'date' => $today,
+            'surveyor' => 'Surveyor 1',
+            'score_total' => 95.0,
+            'grade' => 'A',
+        ]);
+        $defect = AcscDefect::create([
+            'inspection_id' => $inspection->id,
+            'area' => 'CABIN',
+            'doc_type' => 'CML',
+            'no_doc' => 'ACSC-JOB-001',
+            'status' => 'Open',
+            'description' => 'Sidewall panel scratch',
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->call('openEditModuleModal', 'acsc', $defect->id)
+            ->set('modStatus', 'Closed')
+            ->call('saveModuleRecord')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Closed', $defect->fresh()->status);
+
+        // 3. Create & update Fumigation from JobDesk
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->call('openCreateModuleModal', 'fumigation')
+            ->set('modDocNo', 'WO-FUM-JOB1')
+            ->set('modAcReg', 'PK-FM1')
+            ->set('modStation', 'CGK')
+            ->set('modDate', $today)
+            ->set('modChemical', 'Permethrin 10%')
+            ->set('modDosage', '2 Cans')
+            ->set('modPerformedBy', 'Team CBM')
+            ->set('modStatus', 'Open')
+            ->call('saveModuleRecord')
+            ->assertHasNoErrors();
+
+        $fumi = FumigationWo::where('wo_number', 'WO-FUM-JOB1')->firstOrFail();
+        $this->assertSame('Open', $fumi->status);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->call('openEditModuleModal', 'fumigation', $fumi->id)
+            ->set('modStatus', 'Closed')
+            ->set('modRemarks', 'Completed night disinsection')
+            ->call('saveModuleRecord')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Closed', $fumi->fresh()->status);
+        $this->assertSame('Completed night disinsection', $fumi->fresh()->remarks);
+
+        // 4. Create & update AIEC Cleaning from JobDesk
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->call('openCreateModuleModal', 'cleaning')
+            ->set('modAcReg', 'PK-CL1')
+            ->set('modStation', 'CGK')
+            ->set('modDate', $today)
+            ->set('modCleaningType', 'DCI')
+            ->set('modShift', 'Night')
+            ->set('modDocNo', 'CLN-JOB-001')
+            ->set('modStatus', 'Open')
+            ->call('saveModuleRecord')
+            ->assertHasNoErrors();
+
+        $clean = AircraftCleaning::where('ref_no', 'CLN-JOB-001')->firstOrFail();
+        $this->assertSame('Open', $clean->status);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->call('openEditModuleModal', 'cleaning', $clean->id)
+            ->set('modStatus', 'Closed')
+            ->set('modRemarks', 'Deep interior cleaning done')
+            ->call('saveModuleRecord')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Closed', $clean->fresh()->status);
+
+        // 5. Create & update PPO Painting from JobDesk
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->call('openCreateModuleModal', 'ppo')
+            ->set('modAcReg', 'PK-PP1')
+            ->set('modStation', 'CGK')
+            ->set('modDate', $today)
+            ->set('modArea', 'Radome')
+            ->set('modSeverity', 'MAJOR')
+            ->set('modDescription', 'Touch up radome paint peel')
+            ->set('modStatus', 'PLANNED')
+            ->call('saveModuleRecord')
+            ->assertHasNoErrors();
+
+        $ppo = PpoSchedule::where('ac_reg', 'PK-PP1')->firstOrFail();
+        $this->assertSame(PpoSchedule::STATUS_PLANNED, $ppo->status);
+
+        Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->call('openEditModuleModal', 'ppo', $ppo->id)
+            ->set('modStatus', PpoSchedule::STATUS_COMPLETED)
+            ->set('modRemarks', 'Curing passed')
+            ->call('saveModuleRecord')
+            ->assertHasNoErrors();
+
+        $this->assertSame(PpoSchedule::STATUS_COMPLETED, $ppo->fresh()->status);
+        $this->assertNotNull($ppo->fresh()->completed_at);
+
+        // 6. Station scope & View-Only RBAC enforcement
+        $prodPerm = Permission::findOrCreate('menu.production', 'web');
+        $leaderRole = Role::findOrCreate(RoleHelper::LEADER_CBM, 'web');
+        $leaderRole->givePermissionTo($prodPerm);
+
+        $subLeader = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+            'station' => 'SUB',
+        ]);
+        $subLeader->assignRole($leaderRole);
+
+        Livewire::actingAs($subLeader)
+            ->test(Index::class)
+            ->call('openEditModuleModal', 'ict', $finding->id)
+            ->assertForbidden();
+
+        $viewerRole = Role::findOrCreate('JobDesk Observer', 'web');
+        $viewerRole->givePermissionTo($prodPerm);
+        RoleTier::create([
+            'role_id' => $viewerRole->id,
+            'tier_level' => 1,
+            'tier_name' => 'Observer',
+            'is_view_only' => true,
+            'sta_scope_mode' => RoleTier::SCOPE_ALL,
+            'is_active' => true,
+        ]);
+        $viewer = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+        ]);
+        $viewer->assignRole($viewerRole);
+
+        Livewire::actingAs($viewer)
+            ->test(Index::class)
+            ->call('setSource', 'findings')
+            ->assertOk()
+            ->call('openCreateModuleModal', 'lgt')
+            ->assertForbidden();
     }
 }

@@ -176,7 +176,7 @@ class Index extends Component
     }
 
     /**
-     * Read-only live ADS-B check for an aircraft registration inside AC Movement.
+     * Live radar check for an aircraft registration inside AC Movement.
      * Never modifies movement, RON, standby, or rotation records.
      */
     public function checkLiveRadar(string $registration, bool $forceRefresh = false): void
@@ -192,6 +192,18 @@ class Index extends Component
         $this->liveRadarReg = $cleanReg;
         $this->liveRadarResult = $tracker->lookupByRegistration($cleanReg, $fallbackRotation, $forceRefresh);
         $this->isLiveRadarModalOpen = true;
+        $this->dispatch('acm-radar-updated', payload: [
+            'lat' => $this->liveRadarResult['lat'] ?? null,
+            'lon' => $this->liveRadarResult['lon'] ?? null,
+            'heading_deg' => $this->liveRadarResult['heading_deg'] ?? null,
+            'status' => $this->liveRadarResult['status'] ?? null,
+            'origin_coords' => $this->liveRadarResult['origin_coords'] ?? null,
+            'destination_coords' => $this->liveRadarResult['destination_coords'] ?? null,
+            'origin' => $this->liveRadarResult['origin'] ?? null,
+            'destination' => $this->liveRadarResult['destination'] ?? null,
+            'registration' => $this->liveRadarResult['registration'] ?? null,
+            'flight_number' => $this->liveRadarResult['flight_number'] ?? null,
+        ]);
     }
 
     public function closeLiveRadarModal(): void

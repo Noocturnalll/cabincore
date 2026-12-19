@@ -139,7 +139,7 @@
                                                 <button type="button"
                                                         wire:click="checkLiveRadar({{ \Illuminate\Support\Js::from($row->registration) }})"
                                                         class="mod-radar-btn"
-                                                        title="Cek posisi ADS-B aktual (read-only)">Radar</button>
+                                                        title="Tampilkan posisi di peta radar">Radar</button>
                                             @endif
                                             @if($stretcher)
                                                 <button type="button"
@@ -200,7 +200,7 @@
                                                 <button type="button"
                                                         wire:click="checkLiveRadar({{ \Illuminate\Support\Js::from($row->reg_flt) }})"
                                                         class="mod-radar-btn"
-                                                        title="Cek posisi ADS-B aktual (read-only)">Radar</button>
+                                                        title="Tampilkan posisi di peta radar">Radar</button>
                                             @endif
                                             @if($stretcher)
                                                 <button type="button"
@@ -247,7 +247,7 @@
                                                 <button type="button"
                                                         wire:click="checkLiveRadar({{ \Illuminate\Support\Js::from($row->reg_flt) }})"
                                                         class="mod-radar-btn"
-                                                        title="Cek posisi ADS-B aktual (read-only)">Radar</button>
+                                                        title="Tampilkan posisi di peta radar">Radar</button>
                                             @endif
                                             @if($stretcher)
                                                 <button type="button"
@@ -379,7 +379,7 @@
     @endif
 
     {{-- Stretcher Badge CSS --}}
-    {{-- Modal Live Radar ADS-B (Read-Only) --}}
+    {{-- Modal Flight Radar --}}
     @if($isLiveRadarModalOpen && $liveRadarResult)
         @php
             $lr = $liveRadarResult;
@@ -391,35 +391,74 @@
             };
         @endphp
         <div class="cbm-modal-backdrop" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); backdrop-filter:blur(4px); z-index:100; display:flex; align-items:center; justify-content:center; padding:1rem;" wire:keydown.escape="closeLiveRadarModal" wire:click.self="closeLiveRadarModal">
-            <div class="cbm-modal-content" style="background:var(--cbm-card-bg); width:100%; max-width:34rem; max-height:90dvh; display:flex; flex-direction:column; border-radius:0.875rem; overflow:hidden; box-shadow:0 1.25rem 1.875rem -0.5rem rgba(0,0,0,0.3); border:1px solid var(--cbm-card-border);">
-                <div style="padding:1.1rem 1.4rem; border-bottom:1px solid var(--cbm-card-border); display:flex; justify-content:space-between; align-items:center; gap:.75rem; background:rgba(63,95,224,0.06); flex-shrink:0;">
+            <div class="cbm-modal-content" style="background:var(--cbm-card-bg); width:100%; max-width:36rem; max-height:90dvh; display:flex; flex-direction:column; border-radius:0.875rem; overflow:hidden; box-shadow:0 1.25rem 1.875rem -0.5rem rgba(0,0,0,0.3); border:1px solid var(--cbm-card-border);">
+                <div style="padding:1.05rem 1.35rem; border-bottom:1px solid var(--cbm-card-border); display:flex; justify-content:space-between; align-items:center; gap:.75rem; background:rgba(63,95,224,0.06); flex-shrink:0;">
                     <div style="min-width:0;">
-                        <h3 style="margin:0; font-weight:700; font-size:1.02rem; color:var(--cbm-text);">Live Radar ADS-B (Read-Only)</h3>
-                        <div style="font-size:0.75rem; color:var(--cbm-text-muted); margin-top:.15rem;">
-                            Registrasi: <strong>{{ $liveRadarReg }}</strong>
+                        <h3 style="margin:0; font-weight:700; font-size:1.02rem; color:var(--cbm-text);">Flight Radar</h3>
+                        <div style="font-size:0.76rem; color:var(--cbm-text-muted); margin-top:.12rem;">
+                            <strong>{{ $liveRadarReg }}</strong>
                             @if(! empty($lr['aircraft_type'])) &middot; {{ $lr['aircraft_type'] }} @endif
+                            @if(! empty($lr['flight_number'])) &middot; <strong style="color:var(--cbm-blue);">{{ $lr['flight_number'] }}</strong> @endif
                         </div>
                     </div>
                     <button type="button" wire:click="closeLiveRadarModal" style="background:transparent; border:none; color:var(--cbm-text-muted); cursor:pointer; font-size:1.35rem; line-height:1; min-width:2rem; min-height:2rem;" aria-label="Tutup">&times;</button>
                 </div>
-                <div style="padding:1.2rem 1.4rem; display:flex; flex-direction:column; gap:0.9rem; overflow-y:auto; -webkit-overflow-scrolling:touch; min-height:0;">
+                <div style="padding:1.1rem 1.35rem; display:flex; flex-direction:column; gap:0.8rem; overflow-y:auto; -webkit-overflow-scrolling:touch; min-height:0;">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.5rem;">
                         <div style="display:flex; align-items:center; gap:.45rem; flex-wrap:wrap;">
                             <span class="{{ $lrBadge }}" style="font-size:.72rem;">{{ $lr['status_label'] ?? '-' }}</span>
-                            @if(! empty($lr['flight_number']))
-                                <strong style="color:var(--cbm-blue); font-size:.9rem;">{{ $lr['flight_number'] }}</strong>
-                            @endif
-                            @if(! empty($lr['origin']) || ! empty($lr['destination']))
-                                <strong style="color:var(--cbm-text); font-size:.86rem;">{{ $lr['origin'] ?: '?' }} &rarr; {{ $lr['destination'] ?: '?' }}</strong>
+                            @if($lr['lat'] !== null && $lr['lon'] !== null)
+                                <span style="font-size:.7rem; color:var(--cbm-text-muted); font-family:ui-monospace,monospace;">{{ number_format($lr['lat'], 3) }}, {{ number_format($lr['lon'], 3) }}</span>
                             @endif
                         </div>
                         <span style="font-size:.7rem; color:var(--cbm-text-muted);">{{ $lr['checked_at'] ?? '-' }}</span>
                     </div>
 
+                    @if($lr['lat'] !== null && $lr['lon'] !== null)
+                        @php
+                            $miniMapData = \Illuminate\Support\Arr::only($lr, [
+                                'lat', 'lon', 'heading_deg', 'status', 'origin_coords', 'destination_coords', 'origin', 'destination', 'registration', 'flight_number',
+                            ]);
+                        @endphp
+                        <div wire:ignore
+                             x-data="acmMiniRadarMap(@js($miniMapData))"
+                             style="width:100%; height:205px; border-radius:0.7rem; overflow:hidden; border:1px solid var(--cbm-card-border); background:var(--cbm-bg-subtle);">
+                            <div id="acmMiniRadarCanvas" style="width:100%; height:100%; z-index:1;"></div>
+                        </div>
+                    @endif
+
+                    @if(! empty($lr['origin']) || ! empty($lr['destination']))
+                        <div style="border:1px solid var(--cbm-card-border); border-radius:0.68rem; background:var(--cbm-bg-subtle); padding:0.7rem 0.85rem;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:.6rem;">
+                                <div>
+                                    <div style="font-size:1.15rem; font-weight:800; color:var(--cbm-text); line-height:1.05;">{{ $lr['origin'] ?: '?' }}</div>
+                                    <div style="font-size:.66rem; color:var(--cbm-text-muted);">{{ $lr['origin_name'] ?? 'Asal' }}</div>
+                                </div>
+                                <div style="position:relative; flex:1 1 auto; height:3px; background:var(--cbm-card-border); border-radius:999px;">
+                                    <div style="position:absolute; left:0; top:0; bottom:0; width:{{ $lr['route_progress_pct'] ?? 50 }}%; background:var(--cbm-blue,#3F5FE0); border-radius:999px;"></div>
+                                    <span style="position:absolute; top:50%; left:{{ $lr['route_progress_pct'] ?? 50 }}%; transform:translate(-50%,-50%); width:1.1rem; height:1.1rem; border-radius:999px; background:var(--cbm-blue,#3F5FE0); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:.62rem;">&#9992;</span>
+                                </div>
+                                <div style="text-align:right;">
+                                    <div style="font-size:1.15rem; font-weight:800; color:var(--cbm-text); line-height:1.05;">{{ $lr['destination'] ?: '?' }}</div>
+                                    <div style="font-size:.66rem; color:var(--cbm-text-muted);">{{ $lr['destination_name'] ?? 'Tujuan' }}</div>
+                                </div>
+                            </div>
+                            @if($lr['distance_to_dest_km'] !== null || $lr['eta_minutes'] !== null)
+                                <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:.35rem; margin-top:.45rem; font-size:.68rem; color:var(--cbm-text-muted);">
+                                    <span>{{ $lr['route_progress_pct'] !== null ? 'Progress '.$lr['route_progress_pct'].'%' : 'Rute aktif' }}</span>
+                                    <span>
+                                        @if($lr['distance_to_dest_km'] !== null) Sisa {{ number_format($lr['distance_to_dest_km'], 0) }} km @endif
+                                        @if($lr['eta_minutes'] !== null) &middot; Est. {{ $lr['eta_minutes'] }} mnt @endif
+                                    </span>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+
                     @if(in_array($lr['status'] ?? '', ['airborne', 'on_ground'], true))
                         <div class="acm-radar-grid" style="font-size:0.82rem;">
-                            <div style="background:var(--cbm-bg-subtle); padding:0.6rem 0.8rem; border-radius:0.55rem; border:1px solid var(--cbm-card-border);">
-                                <div style="font-size:0.66rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Posisi Terdekat</div>
+                            <div style="background:var(--cbm-bg-subtle); padding:0.55rem 0.78rem; border-radius:0.55rem; border:1px solid var(--cbm-card-border);">
+                                <div style="font-size:0.64rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Lokasi Terdekat</div>
                                 <div style="font-weight:700; color:var(--cbm-text); margin-top:0.15rem;">
                                     @if(! empty($lr['nearest_airport']))
                                         {{ $lr['nearest_airport']['code'] }} ({{ $lr['nearest_airport']['distance_km'] }} km)
@@ -429,8 +468,8 @@
                                 </div>
                                 <div style="font-size:.68rem; color:var(--cbm-text-muted);">{{ $lr['nearest_airport']['name'] ?? '' }}</div>
                             </div>
-                            <div style="background:var(--cbm-bg-subtle); padding:0.6rem 0.8rem; border-radius:0.55rem; border:1px solid var(--cbm-card-border);">
-                                <div style="font-size:0.66rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Ketinggian</div>
+                            <div style="background:var(--cbm-bg-subtle); padding:0.55rem 0.78rem; border-radius:0.55rem; border:1px solid var(--cbm-card-border);">
+                                <div style="font-size:0.64rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Ketinggian</div>
                                 <div style="font-weight:700; color:var(--cbm-text); margin-top:0.15rem;">
                                     @if(($lr['status'] ?? '') === 'on_ground')
                                         Di Darat
@@ -440,33 +479,30 @@
                                         -
                                     @endif
                                 </div>
-                                <div style="font-size:.68rem; color:var(--cbm-text-muted);">{{ $lr['vertical_trend'] ?? 'Sinyal aktif' }}</div>
+                                <div style="font-size:.68rem; color:var(--cbm-text-muted);">{{ $lr['vertical_trend'] ?? 'Posisi aktual' }}</div>
                             </div>
-                            <div style="background:var(--cbm-bg-subtle); padding:0.6rem 0.8rem; border-radius:0.55rem; border:1px solid var(--cbm-card-border);">
-                                <div style="font-size:0.66rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Kecepatan</div>
+                            <div style="background:var(--cbm-bg-subtle); padding:0.55rem 0.78rem; border-radius:0.55rem; border:1px solid var(--cbm-card-border);">
+                                <div style="font-size:0.64rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Kecepatan</div>
                                 <div style="font-weight:700; color:var(--cbm-text); margin-top:0.15rem;">{{ $lr['ground_speed_kt'] !== null ? $lr['ground_speed_kt'].' kt' : '-' }}</div>
                                 <div style="font-size:.68rem; color:var(--cbm-text-muted);">{{ $lr['ground_speed_kmh'] !== null ? $lr['ground_speed_kmh'].' km/jam' : '' }}</div>
                             </div>
-                            <div style="background:var(--cbm-bg-subtle); padding:0.6rem 0.8rem; border-radius:0.55rem; border:1px solid var(--cbm-card-border);">
-                                <div style="font-size:0.66rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Arah &amp; Sumber</div>
+                            <div style="background:var(--cbm-bg-subtle); padding:0.55rem 0.78rem; border-radius:0.55rem; border:1px solid var(--cbm-card-border);">
+                                <div style="font-size:0.64rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Arah &amp; Squawk</div>
                                 <div style="font-weight:700; color:var(--cbm-text); margin-top:0.15rem;">{{ $lr['heading_deg'] !== null ? $lr['heading_deg'].'° '.($lr['heading_compass'] ?? '') : '-' }}</div>
-                                <div style="font-size:.68rem; color:var(--cbm-text-muted);">{{ $lr['source'] ?? 'ADS-B' }}@if(! empty($lr['from_cache'])) &middot; Cache @endif</div>
+                                <div style="font-size:.68rem; color:var(--cbm-text-muted);">Squawk {{ $lr['squawk'] ?? '-' }}</div>
                             </div>
                         </div>
                     @endif
 
                     <div style="font-size:0.78rem; color:var(--cbm-text-muted); line-height:1.45;">
                         {{ $lr['message'] ?? '' }}
-                        @if(($lr['route_source'] ?? '') === 'rotation_schedule')
-                            <span class="mod-badge-neutral" style="margin-left:.3rem; font-size:.64rem;">Ref. Jadwal Rotasi</span>
-                        @endif
                     </div>
 
                     <div class="acm-radar-footer">
                         <div class="acm-radar-footer-actions">
-                            <button type="button" wire:click="checkLiveRadar({{ \Illuminate\Support\Js::from($liveRadarReg) }}, true)" wire:loading.attr="disabled" wire:target="checkLiveRadar" class="mod-btn-primary" style="padding:.36rem .8rem; font-size:.76rem;">Refresh Live</button>
+                            <button type="button" wire:click="checkLiveRadar({{ \Illuminate\Support\Js::from($liveRadarReg) }}, true)" wire:loading.attr="disabled" wire:target="checkLiveRadar" class="mod-btn-primary" style="padding:.36rem .8rem; font-size:.76rem;">Refresh</button>
                             @if(! empty($lr['map_url']))
-                                <a href="{{ $lr['map_url'] }}" target="_blank" rel="noopener noreferrer" class="mod-btn-outline" style="padding:.36rem .8rem; font-size:.76rem;">Buka Peta Radar</a>
+                                <a href="{{ $lr['map_url'] }}" target="_blank" rel="noopener noreferrer" class="mod-btn-outline" style="padding:.36rem .8rem; font-size:.76rem;">Buka Peta Penuh</a>
                             @endif
                         </div>
                         <button type="button" wire:click="closeLiveRadarModal" class="mod-btn-outline acm-radar-close-btn" style="padding:.36rem .8rem; font-size:.76rem;">Tutup</button>
@@ -475,6 +511,110 @@
             </div>
         </div>
     @endif
+
+    <script>
+        if (!window.ensureCbmLeaflet) {
+            window._cbmLeafletQueue = [];
+            window._cbmLeafletLoading = false;
+            window.ensureCbmLeaflet = function(cb) {
+                if (window.L && typeof window.L.map === 'function') { cb(window.L); return; }
+                window._cbmLeafletQueue.push(cb);
+                if (window._cbmLeafletLoading) return;
+                window._cbmLeafletLoading = true;
+                if (!document.getElementById('cbm-leaflet-css')) {
+                    const link = document.createElement('link');
+                    link.id = 'cbm-leaflet-css';
+                    link.rel = 'stylesheet';
+                    link.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+                    document.head.appendChild(link);
+                }
+                const script = document.createElement('script');
+                script.id = 'cbm-leaflet-js';
+                script.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+                script.async = true;
+                script.onload = () => {
+                    window._cbmLeafletLoading = false;
+                    const q = window._cbmLeafletQueue.splice(0);
+                    q.forEach(fn => fn(window.L));
+                };
+                document.head.appendChild(script);
+            };
+        }
+        if (!window.acmMiniRadarMap) {
+            window.acmMiniRadarMap = function(initial) {
+                return {
+                    map: null,
+                    layer: null,
+                    tileLayer: null,
+                    data: initial || null,
+                    init() {
+                        const self = this;
+                        window.ensureCbmLeaflet((L) => {
+                            self.$nextTick(() => self.render(L));
+                        });
+                        window.addEventListener('acm-radar-updated', (e) => {
+                            self.data = e.detail && e.detail.payload ? e.detail.payload : (e.detail || null);
+                            window.ensureCbmLeaflet((L) => self.render(L));
+                        });
+                    },
+                    destroy() {
+                        if (this.map) { this.map.remove(); this.map = null; }
+                    },
+                    render(L) {
+                        const el = document.getElementById('acmMiniRadarCanvas');
+                        if (!el || !this.data || this.data.lat == null || this.data.lon == null) return;
+                        const isLight = document.documentElement.classList.contains('cbm-light');
+                        const tileUrl = isLight
+                            ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
+                            : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+
+                        if (!this.map) {
+                            this.map = L.map(el, { zoomControl: true, attributionControl: false }).setView([this.data.lat, this.data.lon], 7);
+                            this.tileLayer = L.tileLayer(tileUrl, { maxZoom: 18, subdomains: 'abcd' }).addTo(this.map);
+                            this.layer = L.layerGroup().addTo(this.map);
+                        } else if (this.tileLayer) {
+                            this.tileLayer.setUrl(tileUrl);
+                            this.layer.clearLayers();
+                        }
+
+                        const pt = [this.data.lat, this.data.lon];
+                        const bounds = [pt];
+                        if (this.data.origin_coords) {
+                            const oPt = [this.data.origin_coords.lat, this.data.origin_coords.lon];
+                            bounds.push(oPt);
+                            L.polyline([oPt, pt], { color: '#3F5FE0', weight: 2.5 }).addTo(this.layer);
+                            L.circleMarker(oPt, { radius: 4.5, color: '#10B981', fillColor: '#10B981', fillOpacity: 1 }).addTo(this.layer);
+                        }
+                        if (this.data.destination_coords) {
+                            const dPt = [this.data.destination_coords.lat, this.data.destination_coords.lon];
+                            bounds.push(dPt);
+                            L.polyline([pt, dPt], { color: '#94A3B8', weight: 2, dashArray: '5, 5' }).addTo(this.layer);
+                            L.circleMarker(dPt, { radius: 4.5, color: '#F59E0B', fillColor: '#F59E0B', fillOpacity: 1 }).addTo(this.layer);
+                        }
+                        const color = this.data.status === 'on_ground' ? '#f59e0b' : '#D2FC59';
+                        const rot = Number(this.data.heading_deg || 0);
+                        const icon = L.divIcon({
+                            className: 'cbm-plane-icon',
+                            html: '<svg viewBox="0 0 24 24" width="28" height="28" style="transform:rotate(' + rot + 'deg);filter:drop-shadow(0 2px 6px rgba(0,0,0,.5));" fill="' + color + '" stroke="#17161B" stroke-width="1.2"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>',
+                            iconSize: [28, 28],
+                            iconAnchor: [14, 14]
+                        });
+                        L.marker(pt, { icon }).addTo(this.layer);
+
+                        setTimeout(() => {
+                            if (!this.map) return;
+                            this.map.invalidateSize();
+                            if (bounds.length >= 2) {
+                                this.map.fitBounds(bounds, { padding: [26, 26], maxZoom: 9 });
+                            } else {
+                                this.map.setView(pt, 9);
+                            }
+                        }, 160);
+                    }
+                };
+            };
+        }
+    </script>
 
     <style>
         .mod-radar-btn {
@@ -490,6 +630,10 @@
             cursor: pointer;
             font-family: inherit;
             touch-action: manipulation;
+        }
+        .cbm-plane-icon {
+            background: transparent !important;
+            border: 0 !important;
         }
         .mod-radar-btn:hover {
             background: var(--cbm-nav-hover);

@@ -10,13 +10,15 @@ use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
- * Read-only, cache-backed hybrid live aircraft tracking service using free community ADS-B APIs
+ * Read-only, cache-backed live aircraft tracking service using community ADS-B feeds
  * (adsb.lol primary, airplanes.live fallback, adsbdb route lookup, and optional read-only fallback
  * to the uploaded Aircraft Rotation Excel schedule). Never writes to any database table or storage file.
  */
 class LiveAircraftTrackerService
 {
     private const CACHE_TTL_SECONDS = 60;
+
+    private const ZONE_CACHE_TTL_SECONDS = 45;
 
     private const ROUTE_CACHE_TTL_SECONDS = 1800;
 
@@ -58,6 +60,30 @@ class LiveAircraftTrackerService
         'LKN' => 'IN',
         'PAS' => 'IP',
         'TNU' => '8B',
+    ];
+
+    /** @var array<int, string> */
+    private const LION_GROUP_CALLSIGNS = ['LNI', 'BTK', 'SJV', 'WON', 'MXD', 'TLM'];
+
+    /** @var array<int, string> */
+    private const LION_GROUP_REG_PREFIXES = [
+        'PK-L', 'PK-B', 'PK-S', 'PK-W', 'PK-M', 'PK-O', 'PK-Y',
+        '9M-L', '9M-M', 'HS-L',
+    ];
+
+    /** @var array<string, array{label: string, lat: float, lon: float, radius: int, zoom: int}> */
+    private const RADAR_ZONES = [
+        'java' => ['label' => 'Jawa & Jakarta', 'lat' => -6.8, 'lon' => 109.5, 'radius' => 250, 'zoom' => 7],
+        'sumatra' => ['label' => 'Sumatera & Batam', 'lat' => 0.5, 'lon' => 102.0, 'radius' => 250, 'zoom' => 6],
+        'bali' => ['label' => 'Bali & NT', 'lat' => -8.6, 'lon' => 116.5, 'radius' => 250, 'zoom' => 7],
+        'kalimantan' => ['label' => 'Kalimantan', 'lat' => -1.5, 'lon' => 114.5, 'radius' => 250, 'zoom' => 6],
+        'sulawesi' => ['label' => 'Sulawesi & Makassar', 'lat' => -3.0, 'lon' => 120.5, 'radius' => 250, 'zoom' => 6],
+        'papua' => ['label' => 'Papua & Maluku', 'lat' => -2.8, 'lon' => 134.5, 'radius' => 250, 'zoom' => 6],
+    ];
+
+    /** @var array<int, string> */
+    private const MAJOR_AIRPORT_CODES = [
+        'CGK', 'SUB', 'DPS', 'UPG', 'KNO', 'BTH', 'BPN', 'YIA', 'SRG', 'PLM', 'MDC', 'DJJ',
     ];
 
     /** @var array<string, array{0: float, 1: float, 2: string}> */
@@ -115,7 +141,184 @@ class LiveAircraftTrackerService
     private const COMPASS_POINTS = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];
 
     /**
-     * Look up live ADS-B position by aircraft registration (e.g. PK-LQP) or flight number / callsign (e.g. JT610 / LNI610).
+     * Return predefined Indonesian radar scan zones.
+     *
+     * @return array<string, array{label: string, lat: float, lon: float, radius: int, zoom: int}>
+     */
+    public function radarZones(): array
+    {
+        return self::RADAR_ZONES;
+    }
+
+    /**
+     * Return major Indonesian airports for baseline map plotting.
+     *
+     * @return array<int, array{code: string, name: string, lat: float, lon: float}>
+     */
+    public function majorAirports(): array
+    {
+        $airports = [];
+        foreach (self::MAJOR_AIRPORT_CODES as $code) {
+            if (! isset(self::AIRPORTS[$code])) {
+                continue;
+            }
+            [$lat, $lon, $name] = self::AIRPORTS[$code];
+            $airports[] = [
+                'code' => $code,
+                'name' => $name,
+                'lat' => $lat,
+                'lon' => $lon,
+            ];
+        }
+
+        return $airports;
+    }
+
+    /**
+     * Scan live aircraft traffic within a predefined Indonesian radar zone.
+     *
+     * @return array<string, mixed>
+     */
+    public function scanZone(string $zoneKey = 'java', bool $lionGroupOnly = true, bool $forceRefresh = false): array
+    {
+        $key = array_key_exists($zoneKey, self::RADAR_ZONES) ? $zoneKey : 'java';
+        $zone = self::RADAR_ZONES[$key];
+        $filterTag = $lionGroupOnly ? 'lion' : 'all';
+        $cacheKey = sprintf('live_flight:zone:v1:%s:%s', $key, $filterTag);
+        $checkedAt = now('Asia/Jakarta')->format('d M Y H:i:s').' WIB';
+
+        if (! $forceRefresh) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        }
+
+        $endpoint = sprintf('/v2/point/%s/%s/%d', $zone['lat'], $zone['lon'], $zone['radius']);
+        $source = null;
+        $rawList = [];
+
+        $primary = $this->fetchJson('https://api.adsb.lol'.$endpoint);
+        if (is_array($primary) && isset($primary['ac']) && is_array($primary['ac'])) {
+            $rawList = $primary['ac'];
+            $source = 'adsb.lol';
+        } else {
+            $secondary = $this->fetchJson('https://api.airplanes.live'.$endpoint);
+            if (is_array($secondary) && isset($secondary['ac']) && is_array($secondary['ac'])) {
+                $rawList = $secondary['ac'];
+                $source = 'airplanes.live';
+            }
+        }
+
+        $filtered = [];
+        $airborneCount = 0;
+        $groundCount = 0;
+        $totalRegional = 0;
+
+        foreach ($rawList as $ac) {
+            if (! is_array($ac)) {
+                continue;
+            }
+
+            $lat = is_numeric($ac['lat'] ?? null) ? round((float) $ac['lat'], 4) : null;
+            $lon = is_numeric($ac['lon'] ?? null) ? round((float) $ac['lon'], 4) : null;
+            if ($lat === null || $lon === null) {
+                continue;
+            }
+
+            $totalRegional++;
+
+            $reg = isset($ac['r']) && is_string($ac['r']) && trim($ac['r']) !== ''
+                ? $this->normalizeRegistration($ac['r'])
+                : null;
+            $callsign = isset($ac['flight']) && is_string($ac['flight']) && trim($ac['flight']) !== ''
+                ? strtoupper(trim($ac['flight']))
+                : null;
+
+            if ($lionGroupOnly && ! $this->isLionGroupAircraft($callsign, $reg)) {
+                continue;
+            }
+
+            $altRaw = $ac['alt_baro'] ?? ($ac['alt_geom'] ?? null);
+            $gsKt = is_numeric($ac['gs'] ?? null) ? (int) round((float) $ac['gs']) : null;
+            $isGround = false;
+            $altFt = null;
+            if (is_string($altRaw) && strtolower(trim($altRaw)) === 'ground') {
+                $isGround = true;
+                $altFt = 0;
+            } elseif (is_numeric($altRaw)) {
+                $altFt = max(0, (int) round((float) $altRaw));
+                if ($altFt <= 400 && ($gsKt ?? 0) <= 45) {
+                    $isGround = true;
+                }
+            }
+
+            $headingDeg = is_numeric($ac['track'] ?? null) ? ((int) round((float) $ac['track']) % 360 + 360) % 360 : 0;
+            $seenSec = is_numeric($ac['seen_pos'] ?? null)
+                ? round((float) $ac['seen_pos'], 1)
+                : (is_numeric($ac['seen'] ?? null) ? round((float) $ac['seen'], 1) : 999.0);
+            $nearest = $this->resolveNearestAirport($lat, $lon);
+            $flightDisplay = $callsign !== null ? $this->callsignToDisplayFlight($callsign) : null;
+
+            $filtered[] = [
+                'registration' => $reg,
+                'callsign' => $callsign,
+                'flight_number' => $flightDisplay,
+                'identifier' => $reg ?: ($flightDisplay ?: $callsign ?: ''),
+                'aircraft_type' => isset($ac['t']) && is_string($ac['t']) ? strtoupper(trim($ac['t'])) : null,
+                'status' => $isGround ? 'on_ground' : 'airborne',
+                'altitude_ft' => $altFt,
+                'flight_level' => (! $isGround && $altFt !== null && $altFt >= 18000)
+                    ? 'FL'.str_pad((string) intdiv($altFt, 100), 3, '0', STR_PAD_LEFT)
+                    : null,
+                'ground_speed_kt' => $gsKt,
+                'heading_deg' => $headingDeg,
+                'lat' => $lat,
+                'lon' => $lon,
+                'nearest_code' => $nearest['code'] ?? null,
+                'nearest_km' => $nearest['distance_km'] ?? null,
+                'seen_seconds' => $seenSec,
+            ];
+        }
+
+        usort($filtered, static function (array $a, array $b): int {
+            if ($a['status'] !== $b['status']) {
+                return $a['status'] === 'airborne' ? -1 : 1;
+            }
+
+            return $a['seen_seconds'] <=> $b['seen_seconds'];
+        });
+
+        $aircraftList = array_slice($filtered, 0, 60);
+        foreach ($aircraftList as $item) {
+            if ($item['status'] === 'airborne') {
+                $airborneCount++;
+            } else {
+                $groundCount++;
+            }
+        }
+
+        $result = [
+            'zone' => $key,
+            'label' => $zone['label'],
+            'center' => ['lat' => $zone['lat'], 'lon' => $zone['lon'], 'zoom' => $zone['zoom']],
+            'lion_only' => $lionGroupOnly,
+            'count' => count($aircraftList),
+            'total_regional' => $totalRegional,
+            'airborne_count' => $airborneCount,
+            'ground_count' => $groundCount,
+            'aircraft' => $aircraftList,
+            'checked_at' => $checkedAt,
+            'source' => $source,
+        ];
+
+        Cache::put($cacheKey, $result, now()->addSeconds(self::ZONE_CACHE_TTL_SECONDS));
+
+        return $result;
+    }
+
+    /**
+     * Look up live position by aircraft registration (e.g. PK-LQP) or flight number / callsign (e.g. JT610 / LNI610).
      *
      * @return array<string, mixed>
      */
@@ -130,7 +333,7 @@ class LiveAircraftTrackerService
                 'reg',
                 'invalid',
                 'Format Tidak Valid',
-                'Masukkan registrasi pesawat (contoh: PK-LQP) atau nomor penerbangan (contoh: JT610 / LNI610).',
+                'Masukkan registrasi pesawat (mis. PK-LQP) atau nomor penerbangan (mis. JT610 / ID6510).',
                 $checkedAt
             );
         }
@@ -203,6 +406,27 @@ class LiveAircraftTrackerService
         return $clean;
     }
 
+    private function isLionGroupAircraft(?string $callsign, ?string $registration): bool
+    {
+        if ($callsign !== null) {
+            foreach (self::LION_GROUP_CALLSIGNS as $prefix) {
+                if (str_starts_with($callsign, $prefix)) {
+                    return true;
+                }
+            }
+        }
+
+        if ($registration !== null) {
+            foreach (self::LION_GROUP_REG_PREFIXES as $prefix) {
+                if (str_starts_with($registration, $prefix)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /**
      * @return array{0: string, 1: string}
      */
@@ -233,14 +457,12 @@ class LiveAircraftTrackerService
         $aircraft = null;
         $source = null;
 
-        // Primary: adsb.lol
         $primary = $this->fetchJson("https://api.adsb.lol/v2/{$pathSegment}/{$encodedKey}");
         if (is_array($primary) && ! empty($primary['ac']) && is_array($primary['ac'][0] ?? null)) {
             $aircraft = $primary['ac'][0];
             $source = 'adsb.lol';
         }
 
-        // Secondary fallback: airplanes.live
         if ($aircraft === null) {
             $secondary = $this->fetchJson("https://api.airplanes.live/v2/{$pathSegment}/{$encodedKey}");
             if (is_array($secondary) && ! empty($secondary['ac']) && is_array($secondary['ac'][0] ?? null)) {
@@ -256,8 +478,8 @@ class LiveAircraftTrackerService
                 trim($originalQuery),
                 $mode,
                 'not_found',
-                'Sinyal ADS-B Tidak Terpantau',
-                'Pesawat kemungkinan sedang parkir dengan transponder mati, berada di hanggar, atau di luar jangkauan receiver komunitas.',
+                'Tidak Terdeteksi',
+                'Pesawat tidak terdeteksi di radar saat ini.',
                 $checkedAt
             );
 
@@ -271,10 +493,12 @@ class LiveAircraftTrackerService
             if ($routeFallback !== null) {
                 $payload['origin'] = $routeFallback['origin'];
                 $payload['destination'] = $routeFallback['destination'];
+                $payload['origin_coords'] = $this->airportCoords($routeFallback['origin']);
+                $payload['destination_coords'] = $this->airportCoords($routeFallback['destination']);
                 $payload['route_source'] = 'rotation_schedule';
                 $payload['flight_number'] = $payload['flight_number'] ?? $routeFallback['flight_number'];
-                $payload['message'] .= sprintf(
-                    ' Referensi jadwal rotasi: %s (%s → %s).',
+                $payload['message'] = sprintf(
+                    'Jadwal terakhir: %s (%s → %s).',
                     $routeFallback['flight_number'] ?: $normalizedKey,
                     $routeFallback['origin'] ?: '-',
                     $routeFallback['destination'] ?: '-'
@@ -312,7 +536,7 @@ class LiveAircraftTrackerService
         }
 
         $status = $isGround ? 'on_ground' : 'airborne';
-        $statusLabel = $isGround ? 'On Ground (Di Darat)' : 'Airborne (Terbang)';
+        $statusLabel = $isGround ? 'On Ground' : 'Airborne';
         $flightLevel = (! $isGround && $altitudeFt !== null && $altitudeFt >= 18000)
             ? 'FL'.str_pad((string) intdiv($altitudeFt, 100), 3, '0', STR_PAD_LEFT)
             : null;
@@ -358,13 +582,14 @@ class LiveAircraftTrackerService
             }
         }
 
-        // Read-only fallback to uploaded Aircraft Rotation Excel schedule only if route is still empty
         if ($origin === null && $destination === null) {
             $fallbackKey = $reg ?: ($displayFlight ?: $callsign ?: $normalizedKey);
             $routeFallback = $this->lookupRotationScheduleFallback($fallbackKey, $fallbackRotation);
             if ($routeFallback !== null) {
                 $origin = $routeFallback['origin'];
                 $destination = $routeFallback['destination'];
+                $originName = $origin !== null && isset(self::AIRPORTS[$origin]) ? self::AIRPORTS[$origin][2] : null;
+                $destinationName = $destination !== null && isset(self::AIRPORTS[$destination]) ? self::AIRPORTS[$destination][2] : null;
                 $routeSource = 'rotation_schedule';
                 if ($displayFlight === null && $routeFallback['flight_number'] !== null) {
                     $displayFlight = $routeFallback['flight_number'];
@@ -372,13 +597,39 @@ class LiveAircraftTrackerService
             }
         }
 
+        $originCoords = $this->airportCoords($origin);
+        $destinationCoords = $this->airportCoords($destination);
+        $distanceToDestKm = null;
+        $routeProgressPct = null;
+        $etaMinutes = null;
+
+        if ($lat !== null && $lon !== null && $destinationCoords !== null) {
+            $distanceToDestKm = round($this->haversineKm($lat, $lon, $destinationCoords['lat'], $destinationCoords['lon']), 1);
+
+            if ($originCoords !== null) {
+                $distFromOrigin = $this->haversineKm($lat, $lon, $originCoords['lat'], $originCoords['lon']);
+                $totalRouteKm = $this->haversineKm($originCoords['lat'], $originCoords['lon'], $destinationCoords['lat'], $destinationCoords['lon']);
+
+                if ($isGround) {
+                    $routeProgressPct = $distFromOrigin <= $distanceToDestKm ? 0 : 100;
+                } elseif ($totalRouteKm > 10.0) {
+                    $rawPct = (int) round(($distFromOrigin / $totalRouteKm) * 100);
+                    $routeProgressPct = max(2, min(98, $rawPct));
+                }
+            }
+
+            if (! $isGround && $groundSpeedKmh !== null && $groundSpeedKmh >= 120) {
+                $etaMinutes = max(1, (int) round($distanceToDestKm / ($groundSpeedKmh / 60.0)));
+            }
+        }
+
         $message = $isGround
             ? ($nearestAirport !== null
-                ? "Terpantau di darat di sekitar {$nearestAirport['code']} ({$nearestAirport['name']})."
-                : 'Terpantau di darat oleh receiver ADS-B komunitas.')
+                ? "Di area {$nearestAirport['code']} · {$nearestAirport['name']}"
+                : 'Pesawat berada di darat.')
             : ($nearestAirport !== null
-                ? "Terbang aktif · posisi terdekat {$nearestAirport['distance_km']} km dari {$nearestAirport['code']} ({$nearestAirport['name']})."
-                : 'Terbang aktif · data diterima dari receiver ADS-B komunitas.');
+                ? "Dekat {$nearestAirport['code']} ({$nearestAirport['distance_km']} km) · {$nearestAirport['name']}"
+                : 'Pesawat sedang mengudara.');
 
         return [
             'status' => $status,
@@ -394,6 +645,11 @@ class LiveAircraftTrackerService
             'origin_name' => $originName,
             'destination' => $destination,
             'destination_name' => $destinationName,
+            'origin_coords' => $originCoords,
+            'destination_coords' => $destinationCoords,
+            'distance_to_dest_km' => $distanceToDestKm,
+            'route_progress_pct' => $routeProgressPct,
+            'eta_minutes' => $etaMinutes,
             'route_source' => $routeSource,
             'altitude_ft' => $altitudeFt,
             'flight_level' => $flightLevel,
@@ -413,6 +669,25 @@ class LiveAircraftTrackerService
             'from_cache' => false,
             'map_url' => $hex !== null ? 'https://globe.adsbexchange.com/?icao='.rawurlencode($hex) : null,
             'message' => $message,
+        ];
+    }
+
+    /**
+     * @return array{lat: float, lon: float}|null
+     */
+    private function airportCoords(?string $code): ?array
+    {
+        if ($code === null) {
+            return null;
+        }
+        $upper = strtoupper(trim($code));
+        if (! isset(self::AIRPORTS[$upper])) {
+            return null;
+        }
+
+        return [
+            'lat' => self::AIRPORTS[$upper][0],
+            'lon' => self::AIRPORTS[$upper][1],
         ];
     }
 
@@ -601,6 +876,11 @@ class LiveAircraftTrackerService
             'origin_name' => null,
             'destination' => null,
             'destination_name' => null,
+            'origin_coords' => null,
+            'destination_coords' => null,
+            'distance_to_dest_km' => null,
+            'route_progress_pct' => null,
+            'eta_minutes' => null,
             'route_source' => null,
             'altitude_ft' => null,
             'flight_level' => null,

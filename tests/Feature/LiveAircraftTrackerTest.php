@@ -40,7 +40,7 @@ class LiveAircraftTrackerTest extends TestCase
         return $user;
     }
 
-    public function test_lookup_by_registration_returns_airborne_telemetry_route_and_nearest_airport(): void
+    public function test_lookup_by_registration_returns_airborne_telemetry_route_geometry_and_cache(): void
     {
         Http::fake([
             'api.adsb.lol/v2/reg/PK-LQP' => Http::response([
@@ -54,8 +54,8 @@ class LiveAircraftTrackerTest extends TestCase
                     'track' => 110,
                     'baro_rate' => 1200,
                     'squawk' => '4512',
-                    'lat' => -6.1500,
-                    'lon' => 106.7000,
+                    'lat' => -6.8000,
+                    'lon' => 109.7000,
                     'seen_pos' => 2.5,
                 ]],
             ], 200),
@@ -74,6 +74,7 @@ class LiveAircraftTrackerTest extends TestCase
         $first = $tracker->lookup('pklqp');
 
         $this->assertSame('airborne', $first['status']);
+        $this->assertSame('Airborne', $first['status_label']);
         $this->assertSame('PK-LQP', $first['registration']);
         $this->assertSame('B739', $first['aircraft_type']);
         $this->assertSame('JT 610', $first['flight_number']);
@@ -82,15 +83,19 @@ class LiveAircraftTrackerTest extends TestCase
         $this->assertSame('Naik', $first['vertical_trend']);
         $this->assertSame('CGK', $first['origin']);
         $this->assertSame('SUB', $first['destination']);
+        $this->assertIsArray($first['origin_coords']);
+        $this->assertIsArray($first['destination_coords']);
+        $this->assertGreaterThan(10, $first['route_progress_pct']);
+        $this->assertLessThan(90, $first['route_progress_pct']);
+        $this->assertGreaterThan(0, $first['distance_to_dest_km']);
+        $this->assertGreaterThan(0, $first['eta_minutes']);
         $this->assertSame('adsbdb', $first['route_source']);
-        $this->assertSame('CGK', $first['nearest_airport']['code']);
+        $this->assertSame('SRG', $first['nearest_airport']['code']);
         $this->assertSame('adsb.lol', $first['source']);
         $this->assertFalse($first['from_cache']);
 
-        // Second lookup serves cached result without extra HTTP requests
         $second = $tracker->lookup('PK-LQP');
         $this->assertTrue($second['from_cache']);
-        $this->assertSame('PK-LQP', $second['registration']);
         Http::assertSentCount(2);
     }
 
@@ -118,10 +123,66 @@ class LiveAircraftTrackerTest extends TestCase
         $res = app(LiveAircraftTrackerService::class)->lookup('ID6510');
 
         $this->assertSame('on_ground', $res['status']);
+        $this->assertSame('On Ground', $res['status_label']);
         $this->assertSame('airplanes.live', $res['source']);
         $this->assertSame('PK-BKY', $res['registration']);
         $this->assertSame('ID 6510', $res['flight_number']);
         $this->assertSame('CGK', $res['nearest_airport']['code']);
+    }
+
+    public function test_scan_zone_filters_lion_group_and_falls_back_to_airplanes_live(): void
+    {
+        Http::fake([
+            'api.adsb.lol/v2/point/*' => Http::response(['error' => 'down'], 503),
+            'api.airplanes.live/v2/point/*' => Http::response([
+                'ac' => [
+                    [
+                        'r' => 'PK-LQP',
+                        't' => 'B739',
+                        'flight' => 'LNI798',
+                        'alt_baro' => 30000,
+                        'gs' => 430,
+                        'track' => 95,
+                        'lat' => -6.5,
+                        'lon' => 108.2,
+                        'seen_pos' => 1.2,
+                    ],
+                    [
+                        'r' => 'PK-GIA',
+                        't' => 'B738',
+                        'flight' => 'GIA402',
+                        'alt_baro' => 28000,
+                        'gs' => 420,
+                        'track' => 90,
+                        'lat' => -6.4,
+                        'lon' => 108.5,
+                        'seen_pos' => 1.5,
+                    ],
+                    [
+                        'r' => 'PK-BKY',
+                        't' => 'A320',
+                        'flight' => 'BTK6510',
+                        'alt_baro' => 'ground',
+                        'gs' => 0,
+                        'track' => 180,
+                        'lat' => -6.1256,
+                        'lon' => 106.6559,
+                        'seen_pos' => 0.8,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $tracker = app(LiveAircraftTrackerService::class);
+        $lionOnly = $tracker->scanZone('java', true);
+        $this->assertSame('airplanes.live', $lionOnly['source']);
+        $this->assertSame(2, $lionOnly['count']);
+        $this->assertSame(3, $lionOnly['total_regional']);
+        $this->assertSame(1, $lionOnly['airborne_count']);
+        $this->assertSame(1, $lionOnly['ground_count']);
+
+        $allTraffic = $tracker->scanZone('java', false);
+        $this->assertSame(3, $allTraffic['count']);
     }
 
     public function test_invalid_query_is_rejected_without_outbound_http_requests(): void
@@ -137,7 +198,7 @@ class LiveAircraftTrackerTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_aircraft_rotation_live_radar_is_strictly_read_only_and_preserves_rotations_and_lgt(): void
+    public function test_aircraft_rotation_flight_radar_has_clean_ui_and_preserves_rotations_and_lgt(): void
     {
         $admin = $this->adminUser();
         $rotation = Rotation::create([
@@ -155,6 +216,19 @@ class LiveAircraftTrackerTest extends TestCase
         ]);
 
         Http::fake([
+            'api.adsb.lol/v2/point/*' => Http::response([
+                'ac' => [[
+                    'r' => 'PK-LQP',
+                    't' => 'B739',
+                    'flight' => 'LNI798',
+                    'alt_baro' => 28000,
+                    'gs' => 420,
+                    'track' => 90,
+                    'lat' => -7.38,
+                    'lon' => 112.78,
+                    'seen_pos' => 1.0,
+                ]],
+            ], 200),
             'api.adsb.lol/v2/reg/PK-LQP' => Http::response([
                 'ac' => [[
                     'hex' => '8a0123',
@@ -180,14 +254,21 @@ class LiveAircraftTrackerTest extends TestCase
 
         Livewire::actingAs($admin)
             ->test(AircraftRotationIndex::class)
-            ->set('liveRadarQuery', 'PK-LQP')
-            ->call('checkLiveRadar')
-            ->assertSee('Airborne (Terbang)')
+            ->assertSee('Flight Radar')
+            ->assertDontSee('Read-Only')
+            ->assertDontSee('adsb.lol')
+            ->assertDontSee('airplanes.live')
+            ->assertDontSee('Tidak menimpa')
+            ->call('loadRadarZone', 'java')
+            ->assertDispatched('radar-map-updated')
+            ->assertSee('PK-LQP')
+            ->call('selectRadarAircraft', 'PK-LQP')
+            ->assertSee('Airborne')
             ->assertSee('JT 798')
             ->assertSee('CGK')
             ->assertSee('UPG')
             ->assertSee('FL280')
-            ->call('checkLiveAircraft', 'PK-LQP');
+            ->assertSee('cbmFlightRadarMap', false);
 
         $this->assertSame(1, Rotation::count());
         $this->assertSame('ROTATION BATIK 19 DEC 2026', $rotation->fresh()->title);
@@ -198,7 +279,7 @@ class LiveAircraftTrackerTest extends TestCase
         $this->assertSame('Seat inspection kept intact', $freshLgt->cbm_action);
     }
 
-    public function test_ac_movement_live_radar_modal_works_read_only_without_mutating_movement_tables(): void
+    public function test_ac_movement_radar_modal_shows_clean_copy_and_mini_map_without_mutating_tables(): void
     {
         $admin = $this->adminUser();
         $ron = AcRon::create([
@@ -228,11 +309,15 @@ class LiveAircraftTrackerTest extends TestCase
         Livewire::actingAs($admin)
             ->test(AcMovementIndex::class)
             ->call('checkLiveRadar', 'PK-LQP / JT610')
+            ->assertDispatched('acm-radar-updated')
             ->assertSet('isLiveRadarModalOpen', true)
             ->assertSet('liveRadarReg', 'PK-LQP')
-            ->assertSee('Live Radar ADS-B (Read-Only)')
-            ->assertSee('On Ground (Di Darat)')
+            ->assertSee('Flight Radar')
+            ->assertSee('On Ground')
             ->assertSee('CGK')
+            ->assertSee('acmMiniRadarCanvas', false)
+            ->assertDontSee('Read-Only')
+            ->assertDontSee('adsb.lol')
             ->call('closeLiveRadarModal')
             ->assertSet('isLiveRadarModalOpen', false);
 

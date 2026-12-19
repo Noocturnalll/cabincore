@@ -49,25 +49,53 @@
         .rot-tl-strip { touch-action: pan-x pan-y; }
         .rot-mobile-pdf-card { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .75rem; padding: 1.5rem 1.25rem; text-align: center; background: var(--cbm-bg-subtle); }
         .rot-live-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; width: 100%; min-width: 0; }
-        .rot-live-search-wrap { flex: 1 1 18rem; max-width: 28rem; min-width: 0; }
+        .rot-live-search-wrap { flex: 1 1 16rem; max-width: 24rem; min-width: 0; }
         .rot-live-btn-group { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
-        .rot-live-panel { margin: 0 1.25rem 1.15rem; border: 1px solid var(--cbm-card-border); border-radius: .85rem; padding: .95rem 1.1rem; background: var(--cbm-bg-subtle); min-width: 0; max-width: 100%; box-sizing: border-box; }
-        .rot-live-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem; margin-bottom: .75rem; min-width: 0; max-width: 100%; }
-        .rot-live-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; }
-        .rot-live-stat { border: 1px solid var(--cbm-card-border); border-radius: .7rem; padding: .6rem .75rem; background: var(--cbm-card-bg); min-width: 0; }
-        .rot-live-stat-lbl { font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--cbm-text-muted); }
-        .rot-live-stat-val { font-size: .92rem; font-weight: 800; color: var(--cbm-text); margin-top: .2rem; word-break: break-word; }
-        .rot-live-stat-sub { font-size: .7rem; color: var(--cbm-text-muted); margin-top: .12rem; word-break: break-word; }
+        .rot-radar-zones { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin-top: .65rem; width: 100%; min-width: 0; }
+        .rot-radar-shell { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(20rem, 1fr); gap: .9rem; padding: .25rem 1.25rem 1.25rem; min-width: 0; box-sizing: border-box; }
+        .rot-radar-map-card { position: relative; border: 1px solid var(--cbm-card-border); border-radius: .9rem; overflow: hidden; background: var(--cbm-bg-subtle); min-height: 24rem; height: 390px; }
+        .rot-radar-map-canvas { width: 100%; height: 100%; z-index: 1; }
+        .rot-radar-side { border: 1px solid var(--cbm-card-border); border-radius: .9rem; background: var(--cbm-bg-subtle); padding: .9rem; display: flex; flex-direction: column; gap: .7rem; min-width: 0; max-height: 390px; overflow-y: auto; }
+        .rot-radar-route-box { border: 1px solid var(--cbm-card-border); border-radius: .75rem; background: var(--cbm-card-bg); padding: .75rem .85rem; }
+        .rot-radar-route-row { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+        .rot-radar-iata { font-size: 1.28rem; font-weight: 800; color: var(--cbm-text); line-height: 1.05; letter-spacing: .02em; }
+        .rot-radar-city { font-size: .68rem; color: var(--cbm-text-muted); margin-top: .15rem; max-width: 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rot-radar-line { position: relative; flex: 1 1 auto; height: 3px; background: var(--cbm-card-border); border-radius: 999px; margin: 0 .35rem; }
+        .rot-radar-line-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cbm-blue, #3F5FE0); border-radius: 999px; }
+        .rot-radar-line-plane { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 1.25rem; height: 1.25rem; border-radius: 999px; background: var(--cbm-blue, #3F5FE0); color: #fff; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(63, 95, 224, .45); }
+        .rot-radar-line-plane svg { width: .78rem; height: .78rem; transform: rotate(90deg); }
+        .rot-radar-route-meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .35rem; margin-top: .55rem; font-size: .7rem; color: var(--cbm-text-muted); }
+        .rot-live-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+        .rot-live-stat { border: 1px solid var(--cbm-card-border); border-radius: .7rem; padding: .55rem .7rem; background: var(--cbm-card-bg); min-width: 0; }
+        .rot-live-stat-lbl { font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--cbm-text-muted); }
+        .rot-live-stat-val { font-size: .9rem; font-weight: 800; color: var(--cbm-text); margin-top: .16rem; word-break: break-word; }
+        .rot-live-stat-sub { font-size: .68rem; color: var(--cbm-text-muted); margin-top: .1rem; word-break: break-word; }
+        .rot-radar-list { display: flex; flex-direction: column; gap: .45rem; }
+        .rot-radar-row { width: 100%; text-align: left; border: 1px solid var(--cbm-card-border); border-radius: .68rem; background: var(--cbm-card-bg); padding: .55rem .7rem; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-family: inherit; transition: border-color .15s, background .15s; }
+        .rot-radar-row:hover { border-color: var(--cbm-blue, #3F5FE0); background: var(--cbm-nav-hover); }
+        .rot-radar-empty { display: flex; flex-direction: column; justify-content: center; gap: .6rem; padding: .6rem .25rem; color: var(--cbm-text-muted); font-size: .8rem; line-height: 1.5; }
+        .rot-radar-chips { display: flex; flex-wrap: wrap; gap: .38rem; }
         .rot-live-inline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .45rem; margin: 0 0 .6rem; padding: .48rem .7rem; border-radius: .65rem; border: 1px solid rgba(53, 91, 245, .28); background: rgba(53, 91, 245, .06); font-size: .73rem; min-width: 0; max-width: 100%; box-sizing: border-box; }
         .rot-live-inline.is-ground { border-color: rgba(245, 158, 11, .38); background: rgba(245, 158, 11, .08); }
         .rot-live-inline.is-empty { border-color: var(--cbm-card-border); background: var(--cbm-bg-subtle); }
         .rot-live-map-btn { display: inline-flex; align-items: center; justify-content: center; }
-        .rot-radar-btn { display: inline-flex; align-items: center; justify-content: center; gap: .25rem; padding: .2rem .48rem; border-radius: .45rem; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg); color: var(--cbm-blue, #3F5FE0); font-size: .66rem; font-weight: 700; cursor: pointer; font-family: inherit; touch-action: manipulation; }
+        .rot-radar-btn { display: inline-flex; align-items: center; justify-content: center; gap: .25rem; padding: .2rem .5rem; border-radius: .45rem; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg); color: var(--cbm-blue, #3F5FE0); font-size: .66rem; font-weight: 700; cursor: pointer; font-family: inherit; touch-action: manipulation; }
         .rot-radar-btn:hover { background: var(--cbm-nav-hover); border-color: var(--cbm-blue, #3F5FE0); }
-        @media (max-width: 960px) { .rot-live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .cbm-plane-icon { background: transparent !important; border: 0 !important; }
+        .cbm-plane-wrap { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 2px 4px rgba(0,0,0,.45)); }
+        .cbm-plane-wrap.is-active { width: 38px; height: 38px; filter: drop-shadow(0 0 8px rgba(63,95,224,.75)); }
+        .cbm-airport-label { background: rgba(23,22,27,.82); color: #fff; padding: 1px 4px; border-radius: 4px; font-size: 9px; font-weight: 800; letter-spacing: .04em; border: 1px solid rgba(255,255,255,.16); white-space: nowrap; }
+        .cbm-light .cbm-airport-label { background: rgba(255,255,255,.9); color: #17161B; border-color: rgba(23,22,27,.18); }
+        @media (max-width: 1024px) {
+            .rot-radar-shell { grid-template-columns: 1fr; }
+            .rot-radar-map-card { height: 340px; min-height: 300px; }
+            .rot-radar-side { max-height: 26rem; }
+        }
         @media (max-width: 768px) {
-            .rot-live-panel { margin: 0 .75rem .9rem; padding: .8rem; }
-            .rot-live-head { flex-direction: column; align-items: flex-start; gap: .5rem; }
+            .rot-radar-shell { padding: .2rem .75rem 1rem; gap: .7rem; }
+            .rot-radar-map-card { height: 270px; min-height: 240px; }
+            .rot-radar-zones { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: .25rem; }
+            .rot-radar-zones .cbm-tab { flex: 0 0 auto; white-space: nowrap; }
             .rot-live-inline { flex-direction: column; align-items: flex-start; gap: .45rem; }
             .rot-radar-btn { padding: .32rem .6rem; font-size: .72rem; }
             .rot-airline-tabs { flex-wrap: nowrap !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch; max-width: 100%; padding-bottom: .25rem; }
@@ -137,20 +165,31 @@
         </form>
     </div>
 
-    {{-- Live Flight Radar (ADS-B Aktual - Read Only) --}}
-    <div class="mod-card" style="margin-bottom:1.25rem;">
+    {{-- Flight Radar --}}
+    @php
+        $radarActiveJs = $liveRadarResult ? \Illuminate\Support\Arr::only($liveRadarResult, [
+            'lat', 'lon', 'heading_deg', 'status', 'origin_coords', 'destination_coords', 'origin', 'destination', 'registration', 'flight_number',
+        ]) : null;
+        $radarZoneJs = $radarZoneData ? \Illuminate\Support\Arr::only($radarZoneData, [
+            'center', 'aircraft',
+        ]) : null;
+    @endphp
+    <div class="mod-card" style="margin-bottom:1.25rem;"
+         x-data="cbmFlightRadar(@js($radarAirports), @js($radarActiveJs), @js($radarZoneJs))">
         <div class="mod-card-header" style="flex-wrap:wrap;gap:.75rem;">
             <div>
-                <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
-                    <h3 class="mod-card-title" style="margin:0;">Live Flight Radar (ADS-B Aktual)</h3>
-                    <span class="mod-badge-green" style="font-size:.66rem;">Read-Only</span>
-                </div>
+                <h3 class="mod-card-title" style="margin:0;">Flight Radar</h3>
                 <p class="mod-card-subtitle">
-                    Cek posisi aktual pesawat dari sinyal ADS-B komunitas (<code>adsb.lol</code> / <code>airplanes.live</code>). <strong>Tidak menimpa</strong> file Rotasi Excel maupun perhitungan LGT.
+                    Peta posisi pesawat, rute penerbangan, ketinggian, dan kecepatan secara langsung.
                 </p>
             </div>
+            <div style="display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;">
+                <button type="button" wire:click="setRadarLionOnly(true)" class="cbm-tab {{ $radarLionOnly ? 'active' : '' }}" style="padding:.28rem .68rem;font-size:.72rem;">Lion Group</button>
+                <button type="button" wire:click="setRadarLionOnly(false)" class="cbm-tab {{ ! $radarLionOnly ? 'active' : '' }}" style="padding:.28rem .68rem;font-size:.72rem;">Semua</button>
+            </div>
         </div>
-        <div class="mod-toolbar" style="padding-top:.2rem;">
+
+        <div class="mod-toolbar" style="padding-top:.2rem;flex-direction:column;align-items:stretch;">
             <div class="mod-filters rot-live-toolbar">
                 <div class="mod-field mod-field-search rot-live-search-wrap">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
@@ -160,111 +199,228 @@
                            type="search"
                            enterkeyhint="search"
                            @keydown.enter.prevent="$wire.checkLiveRadar()"
-                           placeholder="Registrasi PK-LQP atau flight JT610 / ID6510"
-                           aria-label="Cari posisi live pesawat">
+                           placeholder="Cari PK-LQP, JT610, atau ID6510..."
+                           aria-label="Cari posisi pesawat">
                 </div>
                 <div class="rot-live-btn-group">
-                    <button type="button" wire:click="checkLiveRadar" wire:loading.attr="disabled" wire:target="checkLiveRadar" class="mod-btn-primary" style="padding:.42rem .9rem;font-size:.78rem;">
-                        <span wire:loading.remove wire:target="checkLiveRadar">Cek Posisi Live</span>
+                    <button type="button" wire:click="checkLiveRadar" wire:loading.attr="disabled" wire:target="checkLiveRadar" class="mod-btn-primary" style="padding:.42rem .92rem;font-size:.78rem;">
+                        <span wire:loading.remove wire:target="checkLiveRadar">Lacak</span>
                         <span wire:loading wire:target="checkLiveRadar"><span class="cbm-spinner"></span> Melacak...</span>
                     </button>
+                    <button type="button" wire:click="loadRadarZone(null, true)" wire:loading.attr="disabled" wire:target="loadRadarZone" class="mod-btn-outline" style="padding:.4rem .82rem;font-size:.76rem;">
+                        <span wire:loading.remove wire:target="loadRadarZone">Scan Area</span>
+                        <span wire:loading wire:target="loadRadarZone"><span class="cbm-spinner"></span> Memindai...</span>
+                    </button>
                     @if($liveRadarResult !== null)
-                        <button type="button" wire:click="checkLiveRadar(true)" wire:loading.attr="disabled" wire:target="checkLiveRadar" class="mod-btn-outline" style="padding:.4rem .8rem;font-size:.76rem;">Refresh Live</button>
+                        <button type="button" wire:click="checkLiveRadar(true)" wire:loading.attr="disabled" wire:target="checkLiveRadar" class="mod-btn-outline" style="padding:.4rem .8rem;font-size:.76rem;">Refresh</button>
                         <button type="button" wire:click="clearLiveRadar" class="mod-btn-outline" style="padding:.4rem .8rem;font-size:.76rem;">Reset</button>
                     @endif
                 </div>
             </div>
+
+            <div class="rot-radar-zones">
+                @foreach($radarZones as $zKey => $zCfg)
+                    <button type="button"
+                            wire:click="loadRadarZone('{{ $zKey }}')"
+                            class="cbm-tab {{ $radarZoneData !== null && $radarZone === $zKey ? 'active' : '' }}"
+                            style="padding:.28rem .68rem;font-size:.72rem;">
+                        {{ $zCfg['label'] }}
+                    </button>
+                @endforeach
+            </div>
         </div>
 
-        @if($liveRadarResult !== null)
-            @php
-                $lr = $liveRadarResult;
-                $lrBadge = match ($lr['status'] ?? 'not_found') {
-                    'airborne' => 'mod-badge-info',
-                    'on_ground' => 'mod-badge-warning',
-                    'invalid' => 'mod-badge-red',
-                    default => 'mod-badge-neutral',
-                };
-            @endphp
-            <div class="rot-live-panel">
-                <div class="rot-live-head">
-                    <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
-                        <span class="{{ $lrBadge }}" style="font-size:.72rem;">{{ $lr['status_label'] ?? '-' }}</span>
-                        @if(! empty($lr['registration']))
-                            <span class="mod-aircraft-name">{{ $lr['registration'] }}</span>
-                        @endif
-                        @if(! empty($lr['aircraft_type']))
-                            <span class="mod-badge-neutral" style="font-size:.66rem;">{{ $lr['aircraft_type'] }}</span>
-                        @endif
-                        @if(! empty($lr['flight_number']))
-                            <strong style="color:var(--cbm-blue);font-size:.86rem;">{{ $lr['flight_number'] }}</strong>
-                        @endif
-                        @if(! empty($lr['origin']) || ! empty($lr['destination']))
-                            <span style="font-weight:700;color:var(--cbm-text);font-size:.84rem;">{{ $lr['origin'] ?: '?' }} &rarr; {{ $lr['destination'] ?: '?' }}</span>
-                            <span class="mod-badge-neutral" style="font-size:.64rem;">{{ ($lr['route_source'] ?? '') === 'adsbdb' ? 'Rute ADS-B' : 'Ref. Jadwal Rotasi' }}</span>
-                        @endif
-                    </div>
-                    <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
-                        <span style="font-size:.7rem;color:var(--cbm-text-muted);">
-                            @if(! empty($lr['source'])) Sumber: <strong>{{ $lr['source'] }}</strong> &middot; @endif
-                            {{ $lr['checked_at'] ?? '-' }}
-                            @if(! empty($lr['from_cache'])) &middot; Cache @endif
-                        </span>
-                        @if(! empty($lr['map_url']))
-                            <a href="{{ $lr['map_url'] }}" target="_blank" rel="noopener noreferrer" class="mod-btn-outline rot-live-map-btn" style="padding:.28rem .65rem;font-size:.72rem;">Buka Peta Radar</a>
-                        @endif
-                    </div>
-                </div>
+        <div class="rot-radar-shell">
+            {{-- Embedded Interactive Map --}}
+            <div class="rot-radar-map-card" wire:ignore>
+                <div id="cbmFlightRadarMap" class="rot-radar-map-canvas"></div>
+            </div>
 
-                @if(in_array($lr['status'] ?? '', ['airborne', 'on_ground'], true))
-                    <div class="rot-live-grid">
-                        <div class="rot-live-stat">
-                            <div class="rot-live-stat-lbl">Posisi Terdekat</div>
-                            <div class="rot-live-stat-val">
-                                @if(! empty($lr['nearest_airport']))
-                                    {{ $lr['nearest_airport']['code'] }} ({{ $lr['nearest_airport']['distance_km'] }} km)
-                                @else
-                                    -
-                                @endif
-                            </div>
-                            <div class="rot-live-stat-sub">{{ $lr['nearest_airport']['name'] ?? 'Koordinat belum tersedia' }}</div>
+            {{-- Right Panel: Tracked Aircraft / Zone Traffic / Quick Start --}}
+            <div class="rot-radar-side">
+                @if($liveRadarResult !== null)
+                    @php
+                        $lr = $liveRadarResult;
+                        $lrBadge = match ($lr['status'] ?? 'not_found') {
+                            'airborne' => 'mod-badge-info',
+                            'on_ground' => 'mod-badge-warning',
+                            'invalid' => 'mod-badge-red',
+                            default => 'mod-badge-neutral',
+                        };
+                    @endphp
+                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.4rem;">
+                        <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+                            <span class="{{ $lrBadge }}" style="font-size:.7rem;">{{ $lr['status_label'] ?? '-' }}</span>
+                            @if(! empty($lr['registration']))
+                                <span class="mod-aircraft-name">{{ $lr['registration'] }}</span>
+                            @endif
+                            @if(! empty($lr['aircraft_type']))
+                                <span class="mod-badge-neutral" style="font-size:.64rem;">{{ $lr['aircraft_type'] }}</span>
+                            @endif
                         </div>
-                        <div class="rot-live-stat">
-                            <div class="rot-live-stat-lbl">Ketinggian</div>
-                            <div class="rot-live-stat-val">
-                                @if(($lr['status'] ?? '') === 'on_ground')
-                                    Di Darat
-                                @elseif($lr['altitude_ft'] !== null)
-                                    {{ number_format($lr['altitude_ft']) }} ft @if(! empty($lr['flight_level'])) ({{ $lr['flight_level'] }}) @endif
-                                @else
-                                    -
-                                @endif
+                        @if(! empty($lr['flight_number']))
+                            <strong style="color:var(--cbm-blue);font-size:.9rem;">{{ $lr['flight_number'] }}</strong>
+                        @endif
+                    </div>
+
+                    @if(! empty($lr['origin']) || ! empty($lr['destination']))
+                        <div class="rot-radar-route-box">
+                            <div class="rot-radar-route-row">
+                                <div>
+                                    <div class="rot-radar-iata">{{ $lr['origin'] ?: '?' }}</div>
+                                    <div class="rot-radar-city">{{ $lr['origin_name'] ?? 'Asal' }}</div>
+                                </div>
+                                <div class="rot-radar-line">
+                                    @if($lr['route_progress_pct'] !== null)
+                                        <div class="rot-radar-line-fill" style="width:{{ $lr['route_progress_pct'] }}%;"></div>
+                                        <span class="rot-radar-line-plane" style="left:{{ $lr['route_progress_pct'] }}%;">
+                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>
+                                        </span>
+                                    @else
+                                        <div class="rot-radar-line-fill" style="width:100%;opacity:.35;"></div>
+                                        <span class="rot-radar-line-plane" style="left:50%;">
+                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>
+                                        </span>
+                                    @endif
+                                </div>
+                                <div style="text-align:right;">
+                                    <div class="rot-radar-iata">{{ $lr['destination'] ?: '?' }}</div>
+                                    <div class="rot-radar-city">{{ $lr['destination_name'] ?? 'Tujuan' }}</div>
+                                </div>
                             </div>
-                            <div class="rot-live-stat-sub">
-                                @if(! empty($lr['vertical_trend'])) {{ $lr['vertical_trend'] }} ({{ $lr['vertical_rate_fpm'] }} fpm) @else Sinyal transponder aktif @endif
+                            <div class="rot-radar-route-meta">
+                                <span>{{ $lr['route_progress_pct'] !== null ? 'Progress '.$lr['route_progress_pct'].'%' : 'Rute aktif' }}</span>
+                                <span>
+                                    @if($lr['distance_to_dest_km'] !== null) Sisa {{ number_format($lr['distance_to_dest_km'], 0) }} km @endif
+                                    @if($lr['eta_minutes'] !== null) &middot; Est. {{ $lr['eta_minutes'] }} mnt @endif
+                                </span>
                             </div>
                         </div>
-                        <div class="rot-live-stat">
-                            <div class="rot-live-stat-lbl">Kecepatan</div>
-                            <div class="rot-live-stat-val">{{ $lr['ground_speed_kt'] !== null ? $lr['ground_speed_kt'].' kt' : '-' }}</div>
-                            <div class="rot-live-stat-sub">{{ $lr['ground_speed_kmh'] !== null ? $lr['ground_speed_kmh'].' km/jam' : '-' }}</div>
-                        </div>
-                        <div class="rot-live-stat">
-                            <div class="rot-live-stat-lbl">Arah &amp; Squawk</div>
-                            <div class="rot-live-stat-val">{{ $lr['heading_deg'] !== null ? $lr['heading_deg'].'° '.($lr['heading_compass'] ?? '') : '-' }}</div>
-                            <div class="rot-live-stat-sub">
-                                Squawk: {{ $lr['squawk'] ?? '-' }}
-                                @if($lr['seen_seconds'] !== null) &middot; Update {{ $lr['seen_seconds'] }}d lalu @endif
+                    @endif
+
+                    @if(in_array($lr['status'] ?? '', ['airborne', 'on_ground'], true))
+                        <div class="rot-live-grid">
+                            <div class="rot-live-stat">
+                                <div class="rot-live-stat-lbl">Lokasi Terdekat</div>
+                                <div class="rot-live-stat-val">
+                                    @if(! empty($lr['nearest_airport']))
+                                        {{ $lr['nearest_airport']['code'] }} &middot; {{ $lr['nearest_airport']['distance_km'] }} km
+                                    @else
+                                        -
+                                    @endif
+                                </div>
+                                <div class="rot-live-stat-sub">
+                                    @if($lr['lat'] !== null && $lr['lon'] !== null)
+                                        {{ number_format($lr['lat'], 3) }}, {{ number_format($lr['lon'], 3) }}
+                                    @else
+                                        {{ $lr['nearest_airport']['name'] ?? '-' }}
+                                    @endif
+                                </div>
                             </div>
+                            <div class="rot-live-stat">
+                                <div class="rot-live-stat-lbl">Ketinggian</div>
+                                <div class="rot-live-stat-val">
+                                    @if(($lr['status'] ?? '') === 'on_ground')
+                                        Di Darat
+                                    @elseif($lr['altitude_ft'] !== null)
+                                        {{ number_format($lr['altitude_ft']) }} ft @if(! empty($lr['flight_level'])) ({{ $lr['flight_level'] }}) @endif
+                                    @else
+                                        -
+                                    @endif
+                                </div>
+                                <div class="rot-live-stat-sub">
+                                    @if(! empty($lr['vertical_trend'])) {{ $lr['vertical_trend'] }} ({{ $lr['vertical_rate_fpm'] }} fpm) @else Posisi aktual @endif
+                                </div>
+                            </div>
+                            <div class="rot-live-stat">
+                                <div class="rot-live-stat-lbl">Kecepatan</div>
+                                <div class="rot-live-stat-val">{{ $lr['ground_speed_kt'] !== null ? $lr['ground_speed_kt'].' kt' : '-' }}</div>
+                                <div class="rot-live-stat-sub">{{ $lr['ground_speed_kmh'] !== null ? $lr['ground_speed_kmh'].' km/jam' : '-' }}</div>
+                            </div>
+                            <div class="rot-live-stat">
+                                <div class="rot-live-stat-lbl">Arah &amp; Squawk</div>
+                                <div class="rot-live-stat-val">{{ $lr['heading_deg'] !== null ? $lr['heading_deg'].'° '.($lr['heading_compass'] ?? '') : '-' }}</div>
+                                <div class="rot-live-stat-sub">
+                                    Squawk {{ $lr['squawk'] ?? '-' }}
+                                    @if($lr['seen_seconds'] !== null) &middot; {{ $lr['seen_seconds'] }}d lalu @endif
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
+                    <div style="font-size:.75rem;color:var(--cbm-text-muted);line-height:1.45;">
+                        {{ $lr['message'] ?? '' }}
+                    </div>
+
+                    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;margin-top:auto;padding-top:.45rem;border-top:1px solid var(--cbm-card-border);">
+                        <span style="font-size:.68rem;color:var(--cbm-text-muted);">Update {{ $lr['checked_at'] ?? '-' }}</span>
+                        @if(! empty($lr['map_url']))
+                            <a href="{{ $lr['map_url'] }}" target="_blank" rel="noopener noreferrer" class="mod-btn-outline rot-live-map-btn" style="padding:.28rem .65rem;font-size:.72rem;">Buka Peta Penuh</a>
+                        @endif
+                    </div>
+                @elseif($radarZoneData !== null)
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;">
+                        <div>
+                            <strong style="font-size:.86rem;color:var(--cbm-text);">{{ $radarZoneData['label'] ?? 'Area Radar' }}</strong>
+                            <div style="font-size:.7rem;color:var(--cbm-text-muted);">
+                                {{ $radarZoneData['airborne_count'] ?? 0 }} mengudara &middot; {{ $radarZoneData['ground_count'] ?? 0 }} di darat
+                            </div>
+                        </div>
+                        <span style="font-size:.68rem;color:var(--cbm-text-muted);">{{ $radarZoneData['checked_at'] ?? '' }}</span>
+                    </div>
+
+                    @if(! empty($radarZoneData['aircraft']))
+                        <div class="rot-radar-list">
+                            @foreach($radarZoneData['aircraft'] as $ac)
+                                @php $acId = $ac['identifier'] ?: ($ac['registration'] ?: $ac['callsign']); @endphp
+                                <button type="button" wire:click="selectRadarAircraft('{{ $acId }}')" class="rot-radar-row">
+                                    <div style="min-width:0;">
+                                        <div style="display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;">
+                                            <strong style="font-size:.8rem;color:var(--cbm-text);">{{ $ac['registration'] ?: ($ac['flight_number'] ?: '-') }}</strong>
+                                            @if(! empty($ac['flight_number']) && ! empty($ac['registration']))
+                                                <span style="font-size:.72rem;color:var(--cbm-blue);font-weight:700;">{{ $ac['flight_number'] }}</span>
+                                            @endif
+                                            @if(! empty($ac['aircraft_type']))
+                                                <span class="mod-badge-neutral" style="font-size:.6rem;padding:.05rem .32rem;">{{ $ac['aircraft_type'] }}</span>
+                                            @endif
+                                        </div>
+                                        <div style="font-size:.68rem;color:var(--cbm-text-muted);margin-top:.12rem;">
+                                            {{ $ac['nearest_code'] ? 'Dekat '.$ac['nearest_code'].' ('.$ac['nearest_km'].' km)' : 'Indonesia' }}
+                                        </div>
+                                    </div>
+                                    <div style="text-align:right;flex-shrink:0;">
+                                        <span class="{{ $ac['status'] === 'airborne' ? 'mod-badge-info' : 'mod-badge-warning' }}" style="font-size:.62rem;">
+                                            {{ $ac['status'] === 'airborne' ? ($ac['flight_level'] ?? number_format((int) $ac['altitude_ft']).' ft') : 'On Ground' }}
+                                        </span>
+                                        <div style="font-size:.66rem;color:var(--cbm-text-muted);margin-top:.12rem;">{{ $ac['ground_speed_kt'] !== null ? $ac['ground_speed_kt'].' kt' : '-' }}</div>
+                                    </div>
+                                </button>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="rot-radar-empty">
+                            <span>Belum ada pesawat {{ $radarLionOnly ? 'Lion Group ' : '' }}terdeteksi di area {{ $radarZoneData['label'] ?? '' }} saat ini.</span>
+                            @if($radarLionOnly && ($radarZoneData['total_regional'] ?? 0) > 0)
+                                <button type="button" wire:click="setRadarLionOnly(false)" class="mod-btn-outline" style="width:fit-content;padding:.34rem .72rem;font-size:.74rem;">
+                                    Tampilkan Semua ({{ $radarZoneData['total_regional'] }})
+                                </button>
+                            @endif
+                        </div>
+                    @endif
+                @else
+                    <div class="rot-radar-empty" style="margin:auto 0;">
+                        <strong style="font-size:.9rem;color:var(--cbm-text);">Pilih area atau lacak pesawat</strong>
+                        <span>Klik tombol wilayah untuk memindai pesawat aktif di peta Indonesia, atau masukkan registrasi / nomor penerbangan di atas.</span>
+                        <div class="rot-radar-chips">
+                            <button type="button" wire:click="loadRadarZone('java')" class="rot-radar-btn" style="padding:.36rem .72rem;font-size:.74rem;">Scan Jawa</button>
+                            <button type="button" wire:click="loadRadarZone('sumatra')" class="rot-radar-btn" style="padding:.36rem .72rem;font-size:.74rem;">Scan Sumatera</button>
+                            <button type="button" wire:click="loadRadarZone('bali')" class="rot-radar-btn" style="padding:.36rem .72rem;font-size:.74rem;">Scan Bali &amp; NT</button>
+                            <button type="button" wire:click="loadRadarZone('sulawesi')" class="rot-radar-btn" style="padding:.36rem .72rem;font-size:.74rem;">Scan Sulawesi</button>
                         </div>
                     </div>
                 @endif
-
-                <div style="margin-top:.6rem;font-size:.76rem;color:var(--cbm-text-muted);line-height:1.45;">
-                    {{ $lr['message'] ?? '' }}
-                </div>
             </div>
-        @endif
+        </div>
     </div>
 
     @if($rotations->isNotEmpty())
@@ -375,8 +531,8 @@
                                                     wire:loading.attr="disabled"
                                                     wire:target="checkLiveAircraft('{{ $tlRegNorm }}')"
                                                     class="rot-radar-btn"
-                                                    title="Cek posisi ADS-B aktual (read-only)">
-                                                <span wire:loading.remove wire:target="checkLiveAircraft('{{ $tlRegNorm }}')">Cek ADS-B</span>
+                                                    title="Tampilkan posisi di peta radar">
+                                                <span wire:loading.remove wire:target="checkLiveAircraft('{{ $tlRegNorm }}')">Lacak</span>
                                                 <span wire:loading wire:target="checkLiveAircraft('{{ $tlRegNorm }}')">Melacak...</span>
                                             </button>
                                             <span :class="statusBadgeClass(aircraftLiveState(legs).tone)" style="font-size:.7rem;" x-text="aircraftLiveState(legs).text"></span>
@@ -419,7 +575,7 @@
                                                 @endif
                                             </div>
                                             <div style="display:flex;align-items:center;gap:.4rem;">
-                                                <span style="font-size:.66rem;color:var(--cbm-text-muted);">{{ $tlLive['source'] ?? 'ADS-B' }} &middot; {{ $tlLive['checked_at'] ?? '' }}</span>
+                                                <span style="font-size:.66rem;color:var(--cbm-text-muted);">{{ $tlLive['checked_at'] ?? '' }}</span>
                                                 <button type="button" wire:click="checkLiveAircraft('{{ $tlRegNorm }}', true)" class="rot-radar-btn" style="padding:.12rem .4rem;">Refresh</button>
                                             </div>
                                         </div>
@@ -601,8 +757,8 @@
                                                             wire:click="checkLiveAircraft('{{ $rowRegNorm }}')"
                                                             class="rot-radar-btn"
                                                             style="padding:.12rem .38rem;font-size:.62rem;"
-                                                            title="Cek ADS-B aktual (read-only)">
-                                                        Radar
+                                                            title="Tampilkan di peta radar">
+                                                        Lacak
                                                     </button>
                                                 @endif
                                             </div>
@@ -972,6 +1128,180 @@
                         if (tone === 'warning') return 'mod-badge-warning';
                         if (tone === 'green') return 'mod-badge-green';
                         return 'mod-badge-neutral';
+                    }
+                };
+            };
+        }
+
+        if (!window.ensureCbmLeaflet) {
+            window._cbmLeafletQueue = [];
+            window._cbmLeafletLoading = false;
+            window.ensureCbmLeaflet = function(cb) {
+                if (window.L && typeof window.L.map === 'function') {
+                    cb(window.L);
+                    return;
+                }
+                window._cbmLeafletQueue.push(cb);
+                if (window._cbmLeafletLoading) return;
+                window._cbmLeafletLoading = true;
+
+                if (!document.getElementById('cbm-leaflet-css')) {
+                    const link = document.createElement('link');
+                    link.id = 'cbm-leaflet-css';
+                    link.rel = 'stylesheet';
+                    link.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+                    document.head.appendChild(link);
+                }
+
+                const existing = document.getElementById('cbm-leaflet-js');
+                if (existing) {
+                    existing.addEventListener('load', () => {
+                        const q = window._cbmLeafletQueue.splice(0);
+                        q.forEach(fn => fn(window.L));
+                    });
+                    return;
+                }
+
+                const script = document.createElement('script');
+                script.id = 'cbm-leaflet-js';
+                script.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+                script.async = true;
+                script.onload = () => {
+                    window._cbmLeafletLoading = false;
+                    const q = window._cbmLeafletQueue.splice(0);
+                    q.forEach(fn => fn(window.L));
+                };
+                document.head.appendChild(script);
+            };
+        }
+
+        if (!window.cbmPlaneDivIcon) {
+            window.cbmPlaneDivIcon = function(L, headingDeg, status, isActive) {
+                const color = status === 'on_ground' ? '#f59e0b' : (isActive ? '#D2FC59' : '#3F5FE0');
+                const stroke = status === 'on_ground' ? '#17161B' : (isActive ? '#17161B' : '#ffffff');
+                const sz = isActive ? 38 : 26;
+                const rot = Number(headingDeg || 0);
+                const svg = '<svg viewBox="0 0 24 24" width="' + (isActive ? 28 : 20) + '" height="' + (isActive ? 28 : 20) + '" style="transform:rotate(' + rot + 'deg);display:block;" fill="' + color + '" stroke="' + stroke + '" stroke-width="1.2">'
+                    + '<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>';
+                return L.divIcon({
+                    className: 'cbm-plane-icon',
+                    html: '<div class="cbm-plane-wrap ' + (isActive ? 'is-active' : '') + '">' + svg + '</div>',
+                    iconSize: [sz, sz],
+                    iconAnchor: [sz / 2, sz / 2]
+                });
+            };
+        }
+
+        if (!window.cbmFlightRadar) {
+            window.cbmFlightRadar = function(airports, initialActive, initialZone) {
+                return {
+                    map: null,
+                    tileLayer: null,
+                    airportLayer: null,
+                    aircraftLayer: null,
+                    routeLayer: null,
+                    observer: null,
+                    airports: airports || [],
+                    active: initialActive || null,
+                    zone: initialZone || null,
+                    init() {
+                        const self = this;
+                        window.ensureCbmLeaflet((L) => {
+                            self.$nextTick(() => self.mountMap(L));
+                        });
+                        window.addEventListener('radar-map-updated', (e) => {
+                            const p = e.detail && e.detail.payload ? e.detail.payload : (e.detail || {});
+                            self.active = p.active || null;
+                            self.zone = p.zone || null;
+                            window.ensureCbmLeaflet((L) => self.renderLayers(L, true));
+                        });
+                    },
+                    destroy() {
+                        if (this.observer) { this.observer.disconnect(); this.observer = null; }
+                        if (this.map) { this.map.remove(); this.map = null; }
+                    },
+                    tileUrl() {
+                        const isLight = document.documentElement.classList.contains('cbm-light');
+                        return isLight
+                            ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
+                            : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+                    },
+                    mountMap(L) {
+                        const el = document.getElementById('cbmFlightRadarMap');
+                        if (!el) return;
+                        if (this.map) { this.map.remove(); this.map = null; }
+                        this.map = L.map(el, { zoomControl: true, attributionControl: false }).setView([-2.5, 114.5], 5);
+                        this.tileLayer = L.tileLayer(this.tileUrl(), { maxZoom: 18, subdomains: 'abcd' }).addTo(this.map);
+                        this.airportLayer = L.layerGroup().addTo(this.map);
+                        this.routeLayer = L.layerGroup().addTo(this.map);
+                        this.aircraftLayer = L.layerGroup().addTo(this.map);
+
+                        this.airports.forEach((ap) => {
+                            L.circleMarker([ap.lat, ap.lon], { radius: 3.5, color: '#3F5FE0', fillColor: '#3F5FE0', fillOpacity: 0.85, weight: 1 })
+                                .bindTooltip('<span class="cbm-airport-label">' + ap.code + '</span>', { permanent: true, direction: 'top', offset: [0, -4], className: 'cbm-plane-icon' })
+                                .addTo(this.airportLayer);
+                        });
+
+                        this.observer = new MutationObserver(() => {
+                            if (this.tileLayer) this.tileLayer.setUrl(this.tileUrl());
+                        });
+                        this.observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+                        setTimeout(() => { if (this.map) this.map.invalidateSize(); }, 180);
+                        this.renderLayers(L, false);
+                    },
+                    renderLayers(L, shouldPan) {
+                        if (!this.map || !this.aircraftLayer || !this.routeLayer) return;
+                        this.aircraftLayer.clearLayers();
+                        this.routeLayer.clearLayers();
+
+                        const bounds = [];
+
+                        if (this.zone && Array.isArray(this.zone.aircraft)) {
+                            this.zone.aircraft.forEach((ac) => {
+                                if (ac.lat == null || ac.lon == null) return;
+                                const isSel = this.active && this.active.registration && ac.registration === this.active.registration;
+                                const marker = L.marker([ac.lat, ac.lon], { icon: window.cbmPlaneDivIcon(L, ac.heading_deg, ac.status, isSel) });
+                                const lbl = (ac.registration || ac.flight_number || '') + (ac.flight_number && ac.registration ? ' · ' + ac.flight_number : '');
+                                marker.bindTooltip(lbl, { direction: 'top', offset: [0, -10] });
+                                marker.on('click', () => {
+                                    const id = ac.identifier || ac.registration || ac.callsign;
+                                    if (id && this.$wire) this.$wire.selectRadarAircraft(id);
+                                });
+                                marker.addTo(this.aircraftLayer);
+                            });
+                            if (shouldPan && !this.active && this.zone.center) {
+                                this.map.setView([this.zone.center.lat, this.zone.center.lon], this.zone.center.zoom || 6, { animate: true });
+                            }
+                        }
+
+                        if (this.active && this.active.lat != null && this.active.lon != null) {
+                            const pt = [this.active.lat, this.active.lon];
+                            bounds.push(pt);
+                            if (this.active.origin_coords) {
+                                const oPt = [this.active.origin_coords.lat, this.active.origin_coords.lon];
+                                bounds.push(oPt);
+                                L.polyline([oPt, pt], { color: '#3F5FE0', weight: 2.5, opacity: 0.9 }).addTo(this.routeLayer);
+                                L.circleMarker(oPt, { radius: 5, color: '#10B981', fillColor: '#10B981', fillOpacity: 1, weight: 2 }).bindTooltip(this.active.origin || 'ORG').addTo(this.routeLayer);
+                            }
+                            if (this.active.destination_coords) {
+                                const dPt = [this.active.destination_coords.lat, this.active.destination_coords.lon];
+                                bounds.push(dPt);
+                                L.polyline([pt, dPt], { color: '#94A3B8', weight: 2, dashArray: '6, 6', opacity: 0.85 }).addTo(this.routeLayer);
+                                L.circleMarker(dPt, { radius: 5, color: '#F59E0B', fillColor: '#F59E0B', fillOpacity: 1, weight: 2 }).bindTooltip(this.active.destination || 'DST').addTo(this.routeLayer);
+                            }
+                            L.marker(pt, { icon: window.cbmPlaneDivIcon(L, this.active.heading_deg, this.active.status, true), zIndexOffset: 1000 })
+                                .bindTooltip((this.active.registration || '') + (this.active.flight_number ? ' · ' + this.active.flight_number : ''), { direction: 'top', offset: [0, -14] })
+                                .addTo(this.aircraftLayer);
+
+                            if (shouldPan) {
+                                if (bounds.length >= 2) {
+                                    this.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 9 });
+                                } else {
+                                    this.map.setView(pt, 8, { animate: true });
+                                }
+                            }
+                        }
                     }
                 };
             };

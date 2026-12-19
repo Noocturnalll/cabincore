@@ -112,4 +112,41 @@ class AircraftRotationExcelMirrorTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
     }
+
+    public function test_aircraft_rotation_page_and_viewer_include_mobile_support_for_new_and_legacy_html(): void
+    {
+        Storage::fake('local');
+        $admin = $this->createSuperAdmin();
+
+        $legacyHtml = '<!doctype html><html><head><meta charset="utf-8"><style>.excel-shell{height:100vh;width:100vw;}</style></head><body><div class="excel-shell">LEGACY</div></body></html>';
+        Storage::put('rotations/legacy-rot.html', $legacyHtml);
+
+        $rotation = Rotation::create([
+            'title' => 'Legacy Rotation Mobile Check',
+            'file_path' => 'rotations/legacy-rot.xlsx',
+            'html_path' => 'rotations/legacy-rot.html',
+            'pdf_path' => null,
+        ]);
+
+        // 1. Main page includes global rotationTracker registration, mobile MIME accept, and PDF fallback UI
+        $page = $this->actingAs($admin)
+            ->get(route('modules.aircraft-rotation'))
+            ->assertOk();
+
+        $pageHtml = $page->getContent();
+        $this->assertStringContainsString('window.rotationTracker', $pageHtml);
+        $this->assertStringContainsString("Alpine.data('rotationTracker'", $pageHtml);
+        $this->assertStringContainsString('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $pageHtml);
+        $this->assertStringContainsString('Buka PDF (Layar Penuh)', $pageHtml);
+
+        // 2. Legacy cached HTML without marker gets mobile CSS patch injected dynamically
+        $viewRes = $this->actingAs($admin)
+            ->get(route('rotations.view', $rotation))
+            ->assertOk();
+
+        $patchedHtml = $viewRes->getContent();
+        $this->assertStringContainsString('cbm-rot-mobile-v1', $patchedHtml);
+        $this->assertStringContainsString('touch-action: pan-x pan-y', $patchedHtml);
+        $this->assertStringContainsString('LEGACY', $patchedHtml);
+    }
 }

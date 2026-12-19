@@ -1043,4 +1043,47 @@ class AiecMaterialStockTest extends TestCase
             ->call('saveDailyUpdate')
             ->assertForbidden();
     }
+
+    public function test_usage_recap_uses_cumulative_scroll_pagination_keeping_newest_entries_visible(): void
+    {
+        Carbon::setTestNow('2026-12-31 10:00:00');
+
+        try {
+            $leader = $this->user(RoleHelper::LEADER_AIEC, ['station' => 'MDC', 'name' => 'Lira Andini']);
+            app(AiecStockService::class)->ensureStationInitialized('MDC', $leader->id);
+
+            $majun = AiecMaterial::where('name', 'MAJUN')->firstOrFail();
+
+            // Seed 30 daily logs from 2026-12-01 to 2026-12-30
+            for ($day = 1; $day <= 30; $day++) {
+                AiecDailyStockLog::create([
+                    'log_date' => sprintf('2026-12-%02d', $day),
+                    'station' => 'MDC',
+                    'aiec_material_id' => $majun->id,
+                    'opening_qty' => 100 - $day,
+                    'stock_in_qty' => 0,
+                    'closing_qty' => 99 - $day,
+                    'usage_qty' => 1,
+                    'note' => sprintf('LOG-DAY-%02d', $day),
+                    'closing_by' => $leader->id,
+                    'closing_at' => now(),
+                ]);
+            }
+
+            Livewire::actingAs($leader)
+                ->test(MaterialStock::class, ['station' => 'MDC'])
+                ->call('setTab', 'usage')
+                ->assertSet('usagePeriod', 'monthly')
+                ->assertSee('LOG-DAY-30')
+                ->assertSee('Menampilkan 25 dari 30 data')
+                ->assertSee('Muat data lainnya')
+                ->assertDontSee('LOG-DAY-01')
+                ->call('nextPage', 'usagePage')
+                ->assertSee('LOG-DAY-30')
+                ->assertSee('LOG-DAY-01')
+                ->assertSee('Menampilkan semua 30 catatan');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }

@@ -1118,7 +1118,7 @@ class MaterialStock extends Component
         $dailyRecapLogs = (clone $dailyRecapBase)
             ->orderByDesc('log_date')
             ->orderByDesc('id')
-            ->paginate(15, ['*'], 'usagePage');
+            ->scrollPaginate(25, ['*'], 'usagePage');
 
         $dailyRecapAll = (clone $dailyRecapBase)->get();
         $dailyUsageSummary = [
@@ -1161,7 +1161,7 @@ class MaterialStock extends Component
         $usageLogs = (clone $usageBase)
             ->orderByDesc('usage_date')
             ->orderByDesc('id')
-            ->paginate(15, ['*'], 'legacyUsagePage');
+            ->scrollPaginate(25, ['*'], 'legacyUsagePage');
 
         $usageAll = (clone $usageBase)->get();
         $usageSummary = [
@@ -1192,7 +1192,7 @@ class MaterialStock extends Component
             ->orderBy('sort_order')
             ->orderBy('id');
 
-        $masterMaterials = $masterQuery->paginate(20, ['*'], 'masterPage');
+        $masterMaterials = $masterQuery->scrollPaginate(25, ['*'], 'masterPage');
 
         $aircraftOptions = Schema::hasTable('aircrafts')
             ? Aircraft::query()->orderBy('registration')->pluck('registration')->all()

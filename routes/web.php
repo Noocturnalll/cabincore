@@ -229,7 +229,30 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
             'File rotasi tidak ditemukan.'
         );
 
-        return response(Storage::get($htmlPath))
+        $html = (string) Storage::get($htmlPath);
+        if (! str_contains($html, 'cbm-rot-mobile-v1') && str_contains($html, '</head>')) {
+            $mobilePatch = <<<'CSS'
+<!-- cbm-rot-mobile-v1 -->
+<style id="cbm-rot-mobile-v1">
+html, body { height: 100% !important; width: 100% !important; }
+.excel-shell { height: 100% !important; width: 100% !important; }
+.excel-viewport { -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+.excel-bottombar { -webkit-overflow-scrolling: touch; }
+@media (max-width: 640px) {
+    .excel-topbar { padding: 6px 8px !important; gap: 6px !important; }
+    .excel-search { width: 100% !important; }
+    .excel-search input { flex: 1 1 auto !important; width: auto !important; min-width: 0 !important; font-size: 16px !important; padding: 6px 9px !important; }
+    .excel-controls { width: 100% !important; justify-content: space-between !important; flex-wrap: wrap !important; gap: 6px !important; font-size: 11px !important; }
+    .excel-controls input[type="range"] { flex: 1 1 80px !important; width: auto !important; min-width: 64px !important; }
+    .excel-btn { padding: 6px 10px !important; font-size: 12px !important; }
+    .tab { padding: 8px 14px !important; font-size: 12.5px !important; }
+}
+</style>
+CSS;
+            $html = str_replace('</head>', $mobilePatch."\n</head>", $html);
+        }
+
+        return response($html)
             ->header('Content-Type', 'text/html; charset=UTF-8')
             ->header('X-Content-Type-Options', 'nosniff')
             ->header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-modals");

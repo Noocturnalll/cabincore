@@ -132,6 +132,185 @@
                 },
             };
         };
+
+        /* Alpine factory for Aircraft Rotation live tracker (global so wire:navigate always finds it on mobile/desktop). */
+        window.rotationTracker = window.rotationTracker || function (initialWorkDate) {
+            return {
+                workDate: initialWorkDate || '',
+                simTime: '',
+                tick: Date.now(),
+                timer: null,
+                init() {
+                    if (this.timer) {
+                        clearInterval(this.timer);
+                    }
+                    this.timer = setInterval(() => {
+                        this.tick = Date.now();
+                    }, 15000);
+                },
+                destroy() {
+                    if (this.timer) {
+                        clearInterval(this.timer);
+                        this.timer = null;
+                    }
+                },
+                fmtTz(ms, tz) {
+                    try {
+                        return new Intl.DateTimeFormat('en-GB', {
+                            timeZone: tz,
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: false,
+                        }).format(new Date(ms));
+                    } catch (e) {
+                        return '--:--';
+                    }
+                },
+                wibDateStr(ms) {
+                    try {
+                        return new Intl.DateTimeFormat('en-CA', {
+                            timeZone: 'Asia/Jakarta',
+                            year: 'numeric',
+                            month: '2-digit',
+                            day: '2-digit',
+                        }).format(new Date(ms));
+                    } catch (e) {
+                        return '';
+                    }
+                },
+                nowMs() {
+                    const realMs = this.tick;
+                    if (this.simTime && /^\d{2}:\d{2}$/.test(this.simTime) && this.workDate) {
+                        const parsed = Date.parse(this.workDate + 'T' + this.simTime + ':00+07:00');
+                        if (!Number.isNaN(parsed)) {
+                            return parsed;
+                        }
+                    }
+                    if (!this.workDate || this.wibDateStr(realMs) === this.workDate) {
+                        return realMs;
+                    }
+                    try {
+                        const hms = new Intl.DateTimeFormat('en-GB', {
+                            timeZone: 'Asia/Jakarta',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            second: '2-digit',
+                            hour12: false,
+                        }).format(new Date(realMs));
+                        const mapped = Date.parse(this.workDate + 'T' + hms + '+07:00');
+                        return Number.isNaN(mapped) ? realMs : mapped;
+                    } catch (e) {
+                        return realMs;
+                    }
+                },
+                clockSummary() {
+                    const ms = this.nowMs();
+                    return 'WIB ' + this.fmtTz(ms, 'Asia/Jakarta')
+                        + ' · WITA ' + this.fmtTz(ms, 'Asia/Makassar')
+                        + ' · WIT ' + this.fmtTz(ms, 'Asia/Jayapura');
+                },
+                modeLabel() {
+                    if (this.simTime) {
+                        return 'Simulasi Manual';
+                    }
+                    return (!this.workDate || this.wibDateStr(this.tick) === this.workDate)
+                        ? 'Live Real-Time'
+                        : 'Pratinjau Jam Sekarang';
+                },
+                flightPct(depTs, arrTs) {
+                    if (!depTs || !arrTs || arrTs <= depTs) {
+                        return -1;
+                    }
+                    const t = this.nowMs();
+                    const d = depTs * 1000;
+                    const a = arrTs * 1000;
+                    if (t < d) {
+                        return -1;
+                    }
+                    if (t > a) {
+                        return 101;
+                    }
+                    const raw = ((t - d) / (a - d)) * 100;
+                    return Math.max(4, Math.min(96, Math.round(raw * 10) / 10));
+                },
+                barWidth(depTs, arrTs) {
+                    const pct = this.flightPct(depTs, arrTs);
+                    if (pct < 0) {
+                        return 0;
+                    }
+                    if (pct > 100) {
+                        return 100;
+                    }
+                    return pct;
+                },
+                isInFlight(depTs, arrTs) {
+                    const pct = this.flightPct(depTs, arrTs);
+                    return pct >= 0 && pct <= 100;
+                },
+                isOnGround(startTs, endTs) {
+                    if (!startTs || !endTs || endTs <= startTs) {
+                        return false;
+                    }
+                    const t = this.nowMs();
+                    return t >= startTs * 1000 && t < endTs * 1000;
+                },
+                legStatusText(depTs, arrTs) {
+                    const pct = this.flightPct(depTs, arrTs);
+                    if (pct < 0) {
+                        return 'Dijadwalkan';
+                    }
+                    if (pct > 100) {
+                        return 'Mendarat';
+                    }
+                    return 'Terbang ' + Math.round(pct) + '%';
+                },
+                aircraftLiveState(legs) {
+                    if (!Array.isArray(legs) || legs.length === 0) {
+                        return { tone: 'neutral', text: 'Dijadwalkan' };
+                    }
+                    for (let i = 0; i < legs.length; i++) {
+                        const l = legs[i];
+                        if (this.isInFlight(l.dep_ts, l.arr_ts)) {
+                            const p = Math.round(this.flightPct(l.dep_ts, l.arr_ts));
+                            return { tone: 'info', text: 'Terbang · ' + l.origin + ' → ' + l.destination + ' · ' + p + '%' };
+                        }
+                        if (this.isOnGround(l.next_ground_start_ts, l.next_ground_end_ts)) {
+                            return { tone: 'warning', text: 'On Ground · ' + l.next_ground_station + ' · ' + (l.next_ground_label || '-') };
+                        }
+                    }
+                    const t = this.nowMs();
+                    const firstDep = legs[0] && legs[0].dep_ts ? legs[0].dep_ts * 1000 : null;
+                    if (firstDep && t < firstDep) {
+                        return { tone: 'neutral', text: 'Dijadwalkan · ETD ' + (legs[0].etd || '-') };
+                    }
+                    return { tone: 'green', text: 'Rute Selesai' };
+                },
+                statusBadgeClass(tone) {
+                    if (tone === 'info') {
+                        return 'mod-badge-info';
+                    }
+                    if (tone === 'warning') {
+                        return 'mod-badge-warning';
+                    }
+                    if (tone === 'green') {
+                        return 'mod-badge-green';
+                    }
+                    return 'mod-badge-neutral';
+                },
+            };
+        };
+
+        if (!window.__cbmRotationTrackerRegistered) {
+            window.__cbmRotationTrackerRegistered = true;
+            document.addEventListener('alpine:init', function () {
+                if (window.Alpine && typeof window.Alpine.data === 'function') {
+                    window.Alpine.data('rotationTracker', window.rotationTracker);
+                }
+            });
+            if (window.Alpine && typeof window.Alpine.data === 'function') {
+                window.Alpine.data('rotationTracker', window.rotationTracker);
+            }
+        }
     </script>
 
     <script>

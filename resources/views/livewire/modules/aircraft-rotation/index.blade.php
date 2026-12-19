@@ -45,6 +45,24 @@
         .rot-mini-track { position:relative; width:8.5rem; height:.32rem; background:var(--cbm-card-border); border-radius:999px; margin:.35rem 0; }
         .rot-mini-plane { position:absolute; top:50%; transform:translate(-50%,-50%); width:1rem; height:1rem; border-radius:999px; background:#355BF5; color:#fff; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 1px 4px rgba(53,91,245,.45); }
         .rot-mini-plane svg { width:.65rem; height:.65rem; transform:rotate(45deg); }
+        .rot-item, .rot-act { touch-action: manipulation; }
+        .rot-tl-strip { touch-action: pan-x pan-y; }
+        .rot-mobile-pdf-card { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .75rem; padding: 1.5rem 1.25rem; text-align: center; background: var(--cbm-bg-subtle); }
+        @media (max-width: 768px) {
+            .rot-airline-tabs { flex-wrap: nowrap !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch; max-width: 100%; padding-bottom: .25rem; }
+            .rot-airline-tabs .cbm-tab { flex: 0 0 auto; white-space: nowrap; }
+            .rot-search-input { font-size: 16px !important; }
+            .rot-tl-grid { padding: .65rem .75rem; }
+            .rot-tl-card { padding: .65rem .75rem; }
+            .rot-tl-leg { min-width: 10.5rem; }
+            .rot-viewer { height: 65dvh; min-height: 24rem; }
+            .rot-viewer-bar { flex-wrap: wrap; align-items: flex-start; gap: .5rem; }
+            .rot-viewer-actions { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+        }
+        @media (max-width: 640px) {
+            .rot-upload-form { padding: 1rem !important; gap: .85rem !important; }
+            .rot-upload-label, .rot-upload-submit { width: 100%; justify-content: center; }
+        }
     </style>
 
     {{-- Header --}}
@@ -67,6 +85,7 @@
     {{-- Upload --}}
     <div class="mod-card mod-card-accent-purple" style="margin-bottom:1.25rem;">
         <form action="{{ route('import.aircraft-rotation') }}" method="POST" enctype="multipart/form-data"
+              class="rot-upload-form"
               x-data="{ busy: false, name: '' }" @submit="busy = true"
               style="padding:1.25rem 1.5rem;display:flex;gap:1.25rem;align-items:center;flex-wrap:wrap;">
             @csrf
@@ -76,14 +95,14 @@
                     Format .xls / .xlsx (otomatis dirender identik Excel &amp; dikonversi ke PDF Landscape A3) atau upload .pdf langsung, maksimal 50 MB.
                 </p>
             </div>
-            <label class="mod-btn-outline" :style="{ opacity: busy ? '0.6' : '1', pointerEvents: busy ? 'none' : 'auto', cursor: busy ? 'default' : 'pointer' }" style="margin:0;max-width:100%;">
+            <label for="rotImportFile" class="mod-btn-outline rot-upload-label" :style="{ opacity: busy ? '0.6' : '1', pointerEvents: busy ? 'none' : 'auto', cursor: busy ? 'default' : 'pointer' }" style="margin:0;max-width:100%;position:relative;overflow:hidden;">
                 <span style="display:inline-flex;align-items:center;gap:.4rem;min-width:0;">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1rem;height:1rem;flex-shrink:0;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
                     <span x-text="name || 'Pilih Excel / PDF'" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:16rem;"></span>
                 </span>
-                <input type="file" name="importFile" accept=".xlsx,.xls,.pdf" required style="display:none;" @change="name = $event.target.files[0]?.name || ''">
+                <input id="rotImportFile" type="file" name="importFile" accept=".xlsx,.xls,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/pdf" required style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0,0,0,0);" @change="name = $event.target.files[0]?.name || ''">
             </label>
-            <button type="submit" class="mod-btn-primary" :disabled="busy || !name">
+            <button type="submit" class="mod-btn-primary rot-upload-submit" :disabled="busy || !name">
                 <span x-show="!busy">Upload &amp; Render</span>
                 <span x-show="busy" x-cloak style="display:inline-flex;align-items:center;gap:.4rem;"><span class="cbm-spinner"></span> Mengunggah &amp; merender...</span>
             </button>
@@ -100,7 +119,7 @@
                         Sumber: <strong>{{ $selectedRotation?->title ?? '-' }}</strong> &middot; Contoh: <code>CGK SUB</code>, <code>798</code>, <code>JT798</code>, <code>PK-LHY</code>, <code>AOG</code>, atau <code>MAINTENANCE</code>
                     </p>
                 </div>
-                <div style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;">
+                <div class="rot-airline-tabs" style="display:flex;gap:.35rem;flex-wrap:wrap;align-items:center;">
                     @foreach(['' => 'Semua', 'JT' => 'JT · Lion', 'ID' => 'ID · Batik', 'IU' => 'IU · SAJ', 'IW' => 'IW · Wings', 'OD' => 'OD', 'SL' => 'SL'] as $code => $label)
                         <button type="button"
                                 wire:click="setAirlineFilter('{{ $code }}')"
@@ -117,12 +136,20 @@
                     <div class="mod-field mod-field-search" style="flex:1 1 20rem;max-width:34rem;">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
                         <input wire:model.live.debounce.300ms="flightSearch"
-                               class="mod-search-input"
+                               class="mod-search-input rot-search-input"
                                style="width:100%;"
                                type="search"
+                               enterkeyhint="search"
+                               @keydown.enter.prevent="$wire.$refresh()"
                                placeholder="Cari rute CGK SUB, flight 798, A/C Reg, AOG, atau Maintenance"
                                aria-label="Cari flight, rute, atau status AOG">
                     </div>
+                    <button type="button"
+                            wire:click="$refresh"
+                            class="mod-btn-primary"
+                            style="padding:.4rem .85rem;font-size:.76rem;">
+                        Cari
+                    </button>
                     <button type="button"
                             wire:click="$set('flightSearch', '{{ strtoupper(trim($flightSearch)) === 'AOG' ? '' : 'AOG' }}')"
                             class="cbm-tab {{ strtoupper(trim($flightSearch)) === 'AOG' ? 'active' : '' }}"
@@ -473,13 +500,17 @@
         <div class="rot-layout" x-data="{
                 current: {{ $selectedRotation?->id ?? $rotations->first()->id }},
                 mode: '{{ ($selectedRotation ?? $rotations->first())->html_path ? 'excel' : 'pdf' }}',
+                isMobile: window.innerWidth < 768,
                 src(id) { return '{{ url('/rotations') }}/' + id + (this.mode === 'pdf' ? '/pdf' : '/view'); },
-                pick(id, hasHtml) { this.current = id; if (!hasHtml) { this.mode = 'pdf'; } this.$wire.selectRotation(id); },
+                pdfUrl(id, download = false) { return '{{ url('/rotations') }}/' + id + '/pdf' + (download ? '?download=1' : ''); },
+                pick(id, hasHtml) { this.current = id; this.mode = hasHtml ? 'excel' : 'pdf'; $wire.selectRotation(id); },
                 item(id) { return document.querySelector('.rot-item[data-id=\'' + id + '\']'); },
                 title() { return this.item(this.current)?.dataset.title || 'Pratinjau'; },
                 hasHtml() { return this.item(this.current)?.dataset.html === '1'; },
                 fallback() { this.$nextTick(() => { if (!this.item(this.current)) { this.current = Number(document.querySelector('.rot-item')?.dataset.id) || null; } }); }
              }"
+             x-effect="if ($wire.selectedRotationId && $wire.selectedRotationId !== current) { current = Number($wire.selectedRotationId); if (!hasHtml()) { mode = 'pdf'; } }"
+             @resize.window="isMobile = window.innerWidth < 768"
              @rotation-deleted.window="fallback()">
             <div>
                 <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:var(--cbm-text-muted);margin:0 0 .5rem .25rem;">
@@ -534,16 +565,29 @@
             <div class="mod-card rot-viewer" wire:ignore.self>
                 <div class="rot-viewer-bar">
                     <span style="font-size:.8125rem;font-weight:700;color:var(--cbm-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" x-text="title()"></span>
-                    <div style="display:flex;align-items:center;gap:.4rem;flex-shrink:0;">
+                    <div class="rot-viewer-actions" style="display:flex;align-items:center;gap:.4rem;flex-shrink:0;">
                         <div style="display:inline-flex;gap:.15rem;background:var(--cbm-bg-subtle);padding:.15rem;border-radius:.45rem;border:1px solid var(--cbm-card-border);">
-                            <button type="button" x-show="hasHtml()" @click="mode = 'excel'" :style="{ background: mode === 'excel' ? '#2563eb' : 'transparent', color: mode === 'excel' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.32rem;padding:.2rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;">Tampilan Excel</button>
-                            <button type="button" @click="mode = 'pdf'" :style="{ background: mode === 'pdf' ? '#dc2626' : 'transparent', color: mode === 'pdf' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.32rem;padding:.2rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;">Tampilan PDF</button>
+                            <button type="button" x-show="hasHtml()" @click="mode = 'excel'" :style="{ background: mode === 'excel' ? '#2563eb' : 'transparent', color: mode === 'excel' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.32rem;padding:.25rem .6rem;font-size:.72rem;font-weight:700;cursor:pointer;touch-action:manipulation;">Tampilan Excel</button>
+                            <button type="button" @click="mode = 'pdf'" :style="{ background: mode === 'pdf' ? '#dc2626' : 'transparent', color: mode === 'pdf' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.32rem;padding:.25rem .6rem;font-size:.72rem;font-weight:700;cursor:pointer;touch-action:manipulation;">Tampilan PDF</button>
                         </div>
                         <a :href="current ? src(current) : '#'" target="_blank" rel="noopener" class="rot-act" style="flex:none;padding:.3rem .625rem;">Layar penuh</a>
                     </div>
                 </div>
-                <template x-if="current">
+                <template x-if="current && (!isMobile || mode === 'excel')">
                     <iframe :src="src(current)" :key="current + '-' + mode" title="Pratinjau rotasi"></iframe>
+                </template>
+                <template x-if="current && isMobile && mode === 'pdf'">
+                    <div class="rot-mobile-pdf-card">
+                        <strong style="color:var(--cbm-text);font-size:.95rem;" x-text="title()"></strong>
+                        <p style="margin:0;color:var(--cbm-text-muted);font-size:.8rem;max-width:22rem;line-height:1.45;">
+                            Pratinjau PDF di dalam frame sering tampil kosong di browser HP. Gunakan tombol di bawah untuk membuka atau mengunduh PDF langsung.
+                        </p>
+                        <div style="display:flex;flex-direction:column;gap:.5rem;width:100%;max-width:18rem;margin-top:.25rem;">
+                            <a :href="pdfUrl(current, false)" target="_blank" rel="noopener" class="mod-btn-primary" style="justify-content:center;width:100%;">Buka PDF (Layar Penuh)</a>
+                            <a :href="pdfUrl(current, true)" class="mod-btn-outline" style="justify-content:center;width:100%;">Unduh PDF</a>
+                            <button type="button" x-show="hasHtml()" @click="mode = 'excel'" class="mod-btn-outline" style="justify-content:center;width:100%;">Kembali ke Tampilan Excel</button>
+                        </div>
+                    </div>
                 </template>
             </div>
         </div>

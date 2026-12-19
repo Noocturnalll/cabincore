@@ -417,6 +417,7 @@ class ExcelHtmlRenderer
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- cbm-rot-mobile-v1 -->
 <title>Aircraft Rotation Viewer</title>
 <style>
 * { box-sizing: border-box; }
@@ -424,6 +425,7 @@ html, body {
     margin: 0;
     padding: 0;
     height: 100%;
+    width: 100%;
     background: #ffffff;
     color: #000000;
     font-family: Calibri, Arial, Helvetica, sans-serif;
@@ -432,8 +434,8 @@ html, body {
 .excel-shell {
     display: flex;
     flex-direction: column;
-    height: 100vh;
-    width: 100vw;
+    height: 100%;
+    width: 100%;
 }
 .excel-topbar {
     display: flex;
@@ -493,6 +495,8 @@ html, body {
 .excel-viewport {
     flex: 1;
     overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
     background: #ffffff;
     padding: 8px 10px 18px;
 }
@@ -535,6 +539,7 @@ table.rot-grid td.rot-hit {
     background: #e2e8f0;
     border-top: 1px solid #cbd5e1;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     flex-shrink: 0;
 }
 .tab {
@@ -559,6 +564,15 @@ table.rot-grid td.rot-hit {
     padding-bottom: 7px;
 }
 
+@media (max-width: 640px) {
+    .excel-topbar { padding: 6px 8px; gap: 6px; }
+    .excel-search { width: 100%; }
+    .excel-search input { flex: 1 1 auto; width: auto; min-width: 0; font-size: 16px; padding: 6px 9px; }
+    .excel-controls { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 11px; }
+    .excel-controls input[type="range"] { flex: 1 1 80px; width: auto; min-width: 64px; }
+    .excel-btn { padding: 6px 10px; font-size: 12px; }
+    .tab { padding: 8px 14px; font-size: 12.5px; }
+}
 @media print {
     @page { size: A3 landscape; margin: 6mm; }
     html, body, .excel-shell, .excel-viewport { height: auto !important; overflow: visible !important; }
@@ -579,7 +593,7 @@ table.rot-grid td.rot-hit {
         </div>
         <div class="excel-controls">
             <span>Zoom</span>
-            <input type="range" id="zoomSlider" min="0.35" max="1.35" step="0.05" value="0.72">
+            <input type="range" id="zoomSlider" min="0.25" max="1.35" step="0.05" value="0.72">
             <strong id="zoomLabel" style="min-width:38px;">72%</strong>
             <button type="button" class="excel-btn" id="fitBtn">Auto Fit</button>
             <button type="button" class="excel-btn excel-btn-primary" onclick="window.print()">Print / PDF</button>
@@ -611,7 +625,7 @@ table.rot-grid td.rot-hit {
     function activePane() { return document.querySelector('.pane.on'); }
 
     function applyZoom(val) {
-        var clamped = Math.max(0.35, Math.min(1.35, parseFloat(val) || 0.72));
+        var clamped = Math.max(0.25, Math.min(1.35, parseFloat(val) || 0.72));
         zoomSlider.value = clamped.toFixed(2);
         zoomLabel.textContent = Math.round(clamped * 100) + '%';
         panes.forEach(function(p){ p.style.zoom = clamped; });
@@ -625,8 +639,8 @@ table.rot-grid td.rot-hit {
         if (!tbl) return;
         pane.style.zoom = 1;
         var tableW = tbl.scrollWidth || tbl.offsetWidth || 1200;
-        var viewW = Math.max(400, viewport.clientWidth - 28);
-        var ratio = Math.min(1.0, Math.max(0.45, viewW / tableW));
+        var viewW = Math.max(240, viewport.clientWidth - 16);
+        var ratio = Math.min(1.0, Math.max(0.25, viewW / tableW));
         applyZoom(ratio);
     }
 

@@ -695,7 +695,7 @@
                 @else
                     {{-- Desktop Table --}}
                     <div class="mod-table-wrap aiec-desktop-table">
-                        <table class="mod-table" style="font-size:.82rem;">
+                        <table class="mod-table" data-no-mobile-card style="font-size:.82rem;">
                             <thead>
                                 <tr>
                                     @if($updateMode === 'stock_in')
@@ -1427,7 +1427,7 @@
                 </div>
             @else
                 <div class="mod-table-wrap aiec-desktop-table">
-                    <table class="mod-table" style="font-size:.82rem;">
+                    <table class="mod-table" data-no-mobile-card style="font-size:.82rem;">
                         <thead>
                             <tr>
                                 <th>DATE</th>
@@ -1510,7 +1510,13 @@
                 </div>
 
                 <div style="padding:.75rem 1rem;">
-                    {{ $dailyRecapLogs->links() }}
+                    @if ($dailyRecapLogs->hasPages())
+                        {{ $dailyRecapLogs->links() }}
+                    @else
+                        <div class="mod-subtitle" style="text-align:center;font-size:.76rem;">
+                            Menampilkan semua {{ number_format($dailyRecapLogs->total()) }} catatan
+                        </div>
+                    @endif
                 </div>
             @endif
         </div>
@@ -1559,7 +1565,13 @@
                     </table>
                 </div>
                 <div style="padding:.75rem 1rem;">
-                    {{ $usageLogs->links() }}
+                    @if ($usageLogs->hasPages())
+                        {{ $usageLogs->links() }}
+                    @else
+                        <div class="mod-subtitle" style="text-align:center;font-size:.76rem;">
+                            Menampilkan semua {{ number_format($usageLogs->total()) }} catatan
+                        </div>
+                    @endif
                 </div>
             </div>
         @endif
@@ -1683,7 +1695,7 @@
                 </div>
             @else
                 <div class="mod-table-wrap aiec-desktop-table">
-                    <table class="mod-table" style="font-size:.82rem;">
+                    <table class="mod-table" data-no-mobile-card style="font-size:.82rem;">
                         <thead>
                             <tr>
                                 <th style="width:4.5rem;">RANK</th>
@@ -1822,7 +1834,7 @@
                 </div>
             @else
                 <div class="mod-table-wrap aiec-desktop-table">
-                    <table class="mod-table" style="font-size:.82rem;">
+                    <table class="mod-table" data-no-mobile-card style="font-size:.82rem;">
                         <thead>
                             <tr>
                                 <th>CRITERIA</th>
@@ -1927,7 +1939,7 @@
 
         <div class="mod-card">
             <div class="mod-table-wrap aiec-desktop-table">
-                <table class="mod-table" style="font-size:.82rem;">
+                <table class="mod-table" data-no-mobile-card style="font-size:.82rem;">
                     <thead>
                         <tr>
                             <th>CRITERIA</th>
@@ -1988,7 +2000,13 @@
             </div>
 
             <div style="padding:.75rem 1rem;">
-                {{ $masterMaterials->links() }}
+                @if ($masterMaterials->hasPages())
+                    {{ $masterMaterials->links() }}
+                @else
+                    <div class="mod-subtitle" style="text-align:center;font-size:.76rem;">
+                        Menampilkan semua {{ number_format($masterMaterials->total()) }} item
+                    </div>
+                @endif
             </div>
         </div>
     @endif

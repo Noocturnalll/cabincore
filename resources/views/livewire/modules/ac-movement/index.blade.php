@@ -421,9 +421,10 @@
                             ]);
                         @endphp
                         <div wire:ignore
-                             x-data="acmMiniRadarMap(@js($miniMapData))"
-                             style="width:100%; height:205px; border-radius:0.7rem; overflow:hidden; border:1px solid var(--cbm-card-border); background:var(--cbm-bg-subtle);">
-                            <div id="acmMiniRadarCanvas" style="width:100%; height:100%; z-index:1;"></div>
+                             x-data="acmMiniRadarMap()"
+                             data-initial="{{ e(json_encode($miniMapData)) }}"
+                             style="position:relative; isolation:isolate; z-index:1; width:100%; height:205px; border-radius:0.7rem; overflow:hidden; border:1px solid var(--cbm-card-border); background:var(--cbm-bg-subtle);">
+                            <div id="acmMiniRadarCanvas" style="position:relative; width:100%; height:100%; z-index:1;"></div>
                         </div>
                     @endif
 
@@ -517,113 +518,169 @@
             window._cbmLeafletQueue = [];
             window._cbmLeafletLoading = false;
             window.ensureCbmLeaflet = function(cb) {
-                if (window.L && typeof window.L.map === 'function') { cb(window.L); return; }
+                const cssEl = document.getElementById('cbm-leaflet-css');
+                const cssReady = !!(cssEl && cssEl.sheet);
+                const jsReady = !!(window.L && typeof window.L.map === 'function');
+                if (cssReady && jsReady) { cb(window.L); return; }
                 window._cbmLeafletQueue.push(cb);
                 if (window._cbmLeafletLoading) return;
                 window._cbmLeafletLoading = true;
-                if (!document.getElementById('cbm-leaflet-css')) {
-                    const link = document.createElement('link');
-                    link.id = 'cbm-leaflet-css';
-                    link.rel = 'stylesheet';
-                    link.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
-                    document.head.appendChild(link);
-                }
-                const script = document.createElement('script');
-                script.id = 'cbm-leaflet-js';
-                script.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
-                script.async = true;
-                script.onload = () => {
+
+                let waitCss = !cssReady;
+                let waitJs = !jsReady;
+                const finish = () => {
+                    if (waitCss || waitJs) return;
+                    if (!(window.L && typeof window.L.map === 'function')) return;
                     window._cbmLeafletLoading = false;
                     const q = window._cbmLeafletQueue.splice(0);
-                    q.forEach(fn => fn(window.L));
+                    q.forEach((fn) => fn(window.L));
                 };
-                document.head.appendChild(script);
+
+                if (waitCss) {
+                    const link = cssEl || document.createElement('link');
+                    if (!cssEl) {
+                        link.id = 'cbm-leaflet-css';
+                        link.rel = 'stylesheet';
+                        link.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+                    }
+                    const onCssDone = () => { waitCss = false; finish(); };
+                    link.addEventListener('load', onCssDone, { once: true });
+                    link.addEventListener('error', onCssDone, { once: true });
+                    if (!cssEl) document.head.appendChild(link);
+                }
+
+                if (waitJs) {
+                    const existingJs = document.getElementById('cbm-leaflet-js');
+                    const script = existingJs || document.createElement('script');
+                    if (!existingJs) {
+                        script.id = 'cbm-leaflet-js';
+                        script.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+                        script.async = true;
+                    }
+                    const onJsDone = () => { waitJs = false; finish(); };
+                    script.addEventListener('load', onJsDone, { once: true });
+                    script.addEventListener('error', () => {
+                        window._cbmLeafletLoading = false;
+                        window._cbmLeafletQueue = [];
+                    }, { once: true });
+                    if (!existingJs) document.head.appendChild(script);
+                }
+
+                finish();
             };
         }
         if (!window.acmMiniRadarMap) {
-            window.acmMiniRadarMap = function(initial) {
-                return {
+            window.acmMiniRadarMap = function() {
+                const state = {
                     map: null,
                     layer: null,
                     tileLayer: null,
                     refLayer: null,
-                    data: initial || null,
+                    resizeObserver: null,
+                    eventHandler: null,
+                    data: null,
+                };
+
+                const render = (L) => {
+                    const el = document.getElementById('acmMiniRadarCanvas');
+                    if (!el || !state.data || state.data.lat == null || state.data.lon == null) return;
+                    const isLight = document.documentElement.classList.contains('cbm-light');
+                    const tileUrl = isLight
+                        ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+                        : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+
+                    if (!state.map) {
+                        if (el._leaflet_id) {
+                            delete el._leaflet_id;
+                            el.innerHTML = '';
+                        }
+                        state.map = L.map(el, { zoomControl: true, attributionControl: false }).setView([state.data.lat, state.data.lon], 7);
+                        state.tileLayer = L.tileLayer(tileUrl, { maxZoom: 16 }).addTo(state.map);
+                        state.layer = L.layerGroup().addTo(state.map);
+                        if (typeof ResizeObserver === 'function') {
+                            state.resizeObserver = new ResizeObserver(() => {
+                                if (state.map) state.map.invalidateSize({ animate: false });
+                            });
+                            state.resizeObserver.observe(el);
+                        }
+                    } else if (state.tileLayer) {
+                        state.tileLayer.setUrl(tileUrl);
+                        state.layer.clearLayers();
+                    }
+
+                    if (isLight) {
+                        if (state.refLayer && state.map.hasLayer(state.refLayer)) {
+                            state.map.removeLayer(state.refLayer);
+                        }
+                    } else {
+                        if (!state.refLayer) {
+                            state.refLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 });
+                        }
+                        if (!state.map.hasLayer(state.refLayer)) {
+                            state.refLayer.addTo(state.map);
+                        }
+                    }
+
+                    const pt = [state.data.lat, state.data.lon];
+                    const bounds = [pt];
+                    if (state.data.origin_coords) {
+                        const oPt = [state.data.origin_coords.lat, state.data.origin_coords.lon];
+                        bounds.push(oPt);
+                        L.polyline([oPt, pt], { color: '#3F5FE0', weight: 2.5 }).addTo(state.layer);
+                        L.circleMarker(oPt, { radius: 4.5, color: '#10B981', fillColor: '#10B981', fillOpacity: 1 }).addTo(state.layer);
+                    }
+                    if (state.data.destination_coords) {
+                        const dPt = [state.data.destination_coords.lat, state.data.destination_coords.lon];
+                        bounds.push(dPt);
+                        L.polyline([pt, dPt], { color: '#94A3B8', weight: 2, dashArray: '5, 5' }).addTo(state.layer);
+                        L.circleMarker(dPt, { radius: 4.5, color: '#F59E0B', fillColor: '#F59E0B', fillOpacity: 1 }).addTo(state.layer);
+                    }
+                    const color = state.data.status === 'on_ground' ? '#f59e0b' : '#D2FC59';
+                    const rot = Number(state.data.heading_deg || 0);
+                    const icon = L.divIcon({
+                        className: 'cbm-plane-icon',
+                        html: '<svg viewBox="0 0 24 24" width="28" height="28" style="transform:rotate(' + rot + 'deg);filter:drop-shadow(0 2px 6px rgba(0,0,0,.5));" fill="' + color + '" stroke="#17161B" stroke-width="1.2"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>',
+                        iconSize: [28, 28],
+                        iconAnchor: [14, 14]
+                    });
+                    L.marker(pt, { icon }).addTo(state.layer);
+
+                    setTimeout(() => {
+                        if (!state.map) return;
+                        state.map.invalidateSize({ animate: false });
+                        if (bounds.length >= 2) {
+                            state.map.fitBounds(bounds, { padding: [26, 26], maxZoom: 9 });
+                        } else {
+                            state.map.setView(pt, 9);
+                        }
+                    }, 160);
+                };
+
+                return {
                     init() {
-                        const self = this;
+                        try { state.data = JSON.parse(this.$el.dataset.initial || 'null'); } catch (e) { state.data = null; }
+                        state.eventHandler = (e) => {
+                            state.data = e.detail && e.detail.payload ? e.detail.payload : (e.detail || null);
+                            window.ensureCbmLeaflet((L) => render(L));
+                        };
+                        window.addEventListener('acm-radar-updated', state.eventHandler);
                         window.ensureCbmLeaflet((L) => {
-                            self.$nextTick(() => self.render(L));
-                        });
-                        window.addEventListener('acm-radar-updated', (e) => {
-                            self.data = e.detail && e.detail.payload ? e.detail.payload : (e.detail || null);
-                            window.ensureCbmLeaflet((L) => self.render(L));
+                            this.$nextTick(() => render(L));
                         });
                     },
                     destroy() {
-                        if (this.map) { this.map.remove(); this.map = null; }
-                    },
-                    render(L) {
-                        const el = document.getElementById('acmMiniRadarCanvas');
-                        if (!el || !this.data || this.data.lat == null || this.data.lon == null) return;
-                        const isLight = document.documentElement.classList.contains('cbm-light');
-                        const tileUrl = isLight
-                            ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
-                            : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
-
-                        if (!this.map) {
-                            this.map = L.map(el, { zoomControl: true, attributionControl: false }).setView([this.data.lat, this.data.lon], 7);
-                            this.tileLayer = L.tileLayer(tileUrl, { maxZoom: 16 }).addTo(this.map);
-                            this.layer = L.layerGroup().addTo(this.map);
-                        } else if (this.tileLayer) {
-                            this.tileLayer.setUrl(tileUrl);
-                            this.layer.clearLayers();
+                        if (state.eventHandler) {
+                            window.removeEventListener('acm-radar-updated', state.eventHandler);
+                            state.eventHandler = null;
                         }
-
-                        if (isLight) {
-                            if (this.refLayer && this.map.hasLayer(this.refLayer)) {
-                                this.map.removeLayer(this.refLayer);
-                            }
-                        } else {
-                            if (!this.refLayer) {
-                                this.refLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 });
-                            }
-                            if (!this.map.hasLayer(this.refLayer)) {
-                                this.refLayer.addTo(this.map);
-                            }
+                        if (state.resizeObserver) {
+                            state.resizeObserver.disconnect();
+                            state.resizeObserver = null;
                         }
-
-                        const pt = [this.data.lat, this.data.lon];
-                        const bounds = [pt];
-                        if (this.data.origin_coords) {
-                            const oPt = [this.data.origin_coords.lat, this.data.origin_coords.lon];
-                            bounds.push(oPt);
-                            L.polyline([oPt, pt], { color: '#3F5FE0', weight: 2.5 }).addTo(this.layer);
-                            L.circleMarker(oPt, { radius: 4.5, color: '#10B981', fillColor: '#10B981', fillOpacity: 1 }).addTo(this.layer);
+                        if (state.map) {
+                            state.map.remove();
+                            state.map = null;
                         }
-                        if (this.data.destination_coords) {
-                            const dPt = [this.data.destination_coords.lat, this.data.destination_coords.lon];
-                            bounds.push(dPt);
-                            L.polyline([pt, dPt], { color: '#94A3B8', weight: 2, dashArray: '5, 5' }).addTo(this.layer);
-                            L.circleMarker(dPt, { radius: 4.5, color: '#F59E0B', fillColor: '#F59E0B', fillOpacity: 1 }).addTo(this.layer);
-                        }
-                        const color = this.data.status === 'on_ground' ? '#f59e0b' : '#D2FC59';
-                        const rot = Number(this.data.heading_deg || 0);
-                        const icon = L.divIcon({
-                            className: 'cbm-plane-icon',
-                            html: '<svg viewBox="0 0 24 24" width="28" height="28" style="transform:rotate(' + rot + 'deg);filter:drop-shadow(0 2px 6px rgba(0,0,0,.5));" fill="' + color + '" stroke="#17161B" stroke-width="1.2"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>',
-                            iconSize: [28, 28],
-                            iconAnchor: [14, 14]
-                        });
-                        L.marker(pt, { icon }).addTo(this.layer);
-
-                        setTimeout(() => {
-                            if (!this.map) return;
-                            this.map.invalidateSize();
-                            if (bounds.length >= 2) {
-                                this.map.fitBounds(bounds, { padding: [26, 26], maxZoom: 9 });
-                            } else {
-                                this.map.setView(pt, 9);
-                            }
-                        }, 160);
                     }
                 };
             };
@@ -648,6 +705,10 @@
         .cbm-plane-icon {
             background: transparent !important;
             border: 0 !important;
+        }
+        .leaflet-container .leaflet-tile {
+            max-width: none !important;
+            max-height: none !important;
         }
         .mod-radar-btn:hover {
             background: var(--cbm-nav-hover);

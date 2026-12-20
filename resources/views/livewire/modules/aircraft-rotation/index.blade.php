@@ -52,9 +52,12 @@
         .rot-live-search-wrap { flex: 1 1 16rem; max-width: 24rem; min-width: 0; }
         .rot-live-btn-group { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
         .rot-radar-zones { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin-top: .65rem; width: 100%; min-width: 0; }
-        .rot-radar-shell { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(20rem, 1fr); gap: .9rem; padding: .25rem 1.25rem 1.25rem; min-width: 0; box-sizing: border-box; }
-        .rot-radar-map-card { position: relative; border: 1px solid var(--cbm-card-border); border-radius: .9rem; overflow: hidden; background: var(--cbm-bg-subtle); min-height: 24rem; height: 390px; }
-        .rot-radar-map-canvas { width: 100%; height: 100%; z-index: 1; }
+        .rot-radar-shell { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(18.5rem, 1fr); gap: .9rem; padding: .25rem 1.25rem 1.25rem; min-width: 0; box-sizing: border-box; }
+        .rot-radar-map-card { position: relative; isolation: isolate; z-index: 1; border: 1px solid var(--cbm-card-border); border-radius: .9rem; overflow: hidden; background: var(--cbm-bg-subtle); min-height: 24rem; height: 390px; }
+        .rot-radar-map-canvas { width: 100%; height: 100%; position: relative; z-index: 1; }
+        .leaflet-container .leaflet-tile { max-width: none !important; max-height: none !important; }
+        .cbm-airport-tooltip { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+        .cbm-airport-tooltip::before { display: none !important; }
         .rot-radar-side { border: 1px solid var(--cbm-card-border); border-radius: .9rem; background: var(--cbm-bg-subtle); padding: .9rem; display: flex; flex-direction: column; gap: .7rem; min-width: 0; max-height: 390px; overflow-y: auto; }
         .rot-radar-route-box { border: 1px solid var(--cbm-card-border); border-radius: .75rem; background: var(--cbm-card-bg); padding: .75rem .85rem; }
         .rot-radar-route-row { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
@@ -86,7 +89,7 @@
         .cbm-plane-wrap.is-active { width: 38px; height: 38px; filter: drop-shadow(0 0 8px rgba(63,95,224,.75)); }
         .cbm-airport-label { background: rgba(23,22,27,.82); color: #fff; padding: 1px 4px; border-radius: 4px; font-size: 9px; font-weight: 800; letter-spacing: .04em; border: 1px solid rgba(255,255,255,.16); white-space: nowrap; }
         .cbm-light .cbm-airport-label { background: rgba(255,255,255,.9); color: #17161B; border-color: rgba(23,22,27,.18); }
-        @media (max-width: 1024px) {
+        @media (max-width: 1120px) {
             .rot-radar-shell { grid-template-columns: 1fr; }
             .rot-radar-map-card { height: 340px; min-height: 300px; }
             .rot-radar-side { max-height: 26rem; }
@@ -174,8 +177,7 @@
             'center', 'aircraft',
         ]) : null;
     @endphp
-    <div class="mod-card" style="margin-bottom:1.25rem;"
-         x-data="cbmFlightRadar(@js($radarAirports), @js($radarActiveJs), @js($radarZoneJs))">
+    <div class="mod-card" style="margin-bottom:1.25rem;">
         <div class="mod-card-header" style="flex-wrap:wrap;gap:.75rem;">
             <div>
                 <h3 class="mod-card-title" style="margin:0;">Flight Radar</h3>
@@ -232,7 +234,12 @@
 
         <div class="rot-radar-shell">
             {{-- Embedded Interactive Map --}}
-            <div class="rot-radar-map-card" wire:ignore>
+            <div class="rot-radar-map-card"
+                 wire:ignore
+                 x-data="cbmFlightRadar()"
+                 data-airports="{{ e(json_encode($radarAirports)) }}"
+                 data-active="{{ e(json_encode($radarActiveJs)) }}"
+                 data-zone="{{ e(json_encode($radarZoneJs)) }}">
                 <div id="cbmFlightRadarMap" class="rot-radar-map-canvas"></div>
             </div>
 
@@ -1137,7 +1144,10 @@
             window._cbmLeafletQueue = [];
             window._cbmLeafletLoading = false;
             window.ensureCbmLeaflet = function(cb) {
-                if (window.L && typeof window.L.map === 'function') {
+                const cssEl = document.getElementById('cbm-leaflet-css');
+                const cssReady = !!(cssEl && cssEl.sheet);
+                const jsReady = !!(window.L && typeof window.L.map === 'function');
+                if (cssReady && jsReady) {
                     cb(window.L);
                     return;
                 }
@@ -1145,33 +1155,47 @@
                 if (window._cbmLeafletLoading) return;
                 window._cbmLeafletLoading = true;
 
-                if (!document.getElementById('cbm-leaflet-css')) {
-                    const link = document.createElement('link');
-                    link.id = 'cbm-leaflet-css';
-                    link.rel = 'stylesheet';
-                    link.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
-                    document.head.appendChild(link);
-                }
-
-                const existing = document.getElementById('cbm-leaflet-js');
-                if (existing) {
-                    existing.addEventListener('load', () => {
-                        const q = window._cbmLeafletQueue.splice(0);
-                        q.forEach(fn => fn(window.L));
-                    });
-                    return;
-                }
-
-                const script = document.createElement('script');
-                script.id = 'cbm-leaflet-js';
-                script.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
-                script.async = true;
-                script.onload = () => {
+                let waitCss = !cssReady;
+                let waitJs = !jsReady;
+                const finish = () => {
+                    if (waitCss || waitJs) return;
+                    if (!(window.L && typeof window.L.map === 'function')) return;
                     window._cbmLeafletLoading = false;
                     const q = window._cbmLeafletQueue.splice(0);
-                    q.forEach(fn => fn(window.L));
+                    q.forEach((fn) => fn(window.L));
                 };
-                document.head.appendChild(script);
+
+                if (waitCss) {
+                    const link = cssEl || document.createElement('link');
+                    if (!cssEl) {
+                        link.id = 'cbm-leaflet-css';
+                        link.rel = 'stylesheet';
+                        link.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+                    }
+                    const onCssDone = () => { waitCss = false; finish(); };
+                    link.addEventListener('load', onCssDone, { once: true });
+                    link.addEventListener('error', onCssDone, { once: true });
+                    if (!cssEl) document.head.appendChild(link);
+                }
+
+                if (waitJs) {
+                    const existingJs = document.getElementById('cbm-leaflet-js');
+                    const script = existingJs || document.createElement('script');
+                    if (!existingJs) {
+                        script.id = 'cbm-leaflet-js';
+                        script.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+                        script.async = true;
+                    }
+                    const onJsDone = () => { waitJs = false; finish(); };
+                    script.addEventListener('load', onJsDone, { once: true });
+                    script.addEventListener('error', () => {
+                        window._cbmLeafletLoading = false;
+                        window._cbmLeafletQueue = [];
+                    }, { once: true });
+                    if (!existingJs) document.head.appendChild(script);
+                }
+
+                finish();
             };
         }
 
@@ -1193,8 +1217,9 @@
         }
 
         if (!window.cbmFlightRadar) {
-            window.cbmFlightRadar = function(airports, initialActive, initialZone) {
-                return {
+            window.cbmFlightRadar = function() {
+                // Keep Leaflet instances outside Alpine's reactive Proxy to prevent desktop zoom/pan/click bugs
+                const state = {
                     map: null,
                     tileLayer: null,
                     refLayer: null,
@@ -1202,126 +1227,172 @@
                     aircraftLayer: null,
                     routeLayer: null,
                     observer: null,
-                    airports: airports || [],
-                    active: initialActive || null,
-                    zone: initialZone || null,
-                    init() {
-                        const self = this;
-                        window.ensureCbmLeaflet((L) => {
-                            self.$nextTick(() => self.mountMap(L));
+                    resizeObserver: null,
+                    eventHandler: null,
+                    airports: [],
+                    active: null,
+                    zone: null,
+                    wire: null,
+                };
+
+                const parseJson = (raw, fallback) => {
+                    if (!raw) return fallback;
+                    try { return JSON.parse(raw); } catch (e) { return fallback; }
+                };
+                const isLightMode = () => document.documentElement.classList.contains('cbm-light');
+                const tileUrl = () => isLightMode()
+                    ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+                    : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+
+                const syncThemeTiles = (L) => {
+                    if (!state.map) return;
+                    if (state.tileLayer) {
+                        state.tileLayer.setUrl(tileUrl());
+                    }
+                    if (isLightMode()) {
+                        if (state.refLayer && state.map.hasLayer(state.refLayer)) {
+                            state.map.removeLayer(state.refLayer);
+                        }
+                    } else {
+                        if (!state.refLayer) {
+                            state.refLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 });
+                        }
+                        if (!state.map.hasLayer(state.refLayer)) {
+                            state.refLayer.addTo(state.map);
+                        }
+                    }
+                };
+
+                const renderLayers = (L, shouldPan) => {
+                    if (!state.map || !state.aircraftLayer || !state.routeLayer) return;
+                    state.aircraftLayer.clearLayers();
+                    state.routeLayer.clearLayers();
+
+                    const bounds = [];
+
+                    if (state.zone && Array.isArray(state.zone.aircraft)) {
+                        state.zone.aircraft.forEach((ac) => {
+                            if (ac.lat == null || ac.lon == null) return;
+                            const isSel = state.active && state.active.registration && ac.registration === state.active.registration;
+                            const marker = L.marker([ac.lat, ac.lon], { icon: window.cbmPlaneDivIcon(L, ac.heading_deg, ac.status, isSel) });
+                            const lbl = (ac.registration || ac.flight_number || '') + (ac.flight_number && ac.registration ? ' · ' + ac.flight_number : '');
+                            marker.bindTooltip(lbl, { direction: 'top', offset: [0, -10] });
+                            marker.on('click', () => {
+                                const id = ac.identifier || ac.registration || ac.callsign;
+                                if (id && state.wire) state.wire.selectRadarAircraft(id);
+                            });
+                            marker.addTo(state.aircraftLayer);
                         });
-                        window.addEventListener('radar-map-updated', (e) => {
+                        if (shouldPan && !state.active && state.zone.center) {
+                            state.map.setView([state.zone.center.lat, state.zone.center.lon], state.zone.center.zoom || 6, { animate: true });
+                        }
+                    }
+
+                    if (state.active && state.active.lat != null && state.active.lon != null) {
+                        const pt = [state.active.lat, state.active.lon];
+                        bounds.push(pt);
+                        if (state.active.origin_coords) {
+                            const oPt = [state.active.origin_coords.lat, state.active.origin_coords.lon];
+                            bounds.push(oPt);
+                            L.polyline([oPt, pt], { color: '#3F5FE0', weight: 2.5, opacity: 0.9 }).addTo(state.routeLayer);
+                            L.circleMarker(oPt, { radius: 5, color: '#10B981', fillColor: '#10B981', fillOpacity: 1, weight: 2 }).bindTooltip(state.active.origin || 'ORG').addTo(state.routeLayer);
+                        }
+                        if (state.active.destination_coords) {
+                            const dPt = [state.active.destination_coords.lat, state.active.destination_coords.lon];
+                            bounds.push(dPt);
+                            L.polyline([pt, dPt], { color: '#94A3B8', weight: 2, dashArray: '6, 6', opacity: 0.85 }).addTo(state.routeLayer);
+                            L.circleMarker(dPt, { radius: 5, color: '#F59E0B', fillColor: '#F59E0B', fillOpacity: 1, weight: 2 }).bindTooltip(state.active.destination || 'DST').addTo(state.routeLayer);
+                        }
+                        L.marker(pt, { icon: window.cbmPlaneDivIcon(L, state.active.heading_deg, state.active.status, true), zIndexOffset: 1000 })
+                            .bindTooltip((state.active.registration || '') + (state.active.flight_number ? ' · ' + state.active.flight_number : ''), { direction: 'top', offset: [0, -14] })
+                            .addTo(state.aircraftLayer);
+
+                        if (shouldPan) {
+                            if (bounds.length >= 2) {
+                                state.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 9 });
+                            } else {
+                                state.map.setView(pt, 8, { animate: true });
+                            }
+                        }
+                    }
+                };
+
+                const mountMap = (L) => {
+                    const el = document.getElementById('cbmFlightRadarMap');
+                    if (!el) return;
+                    if (state.map) {
+                        state.map.remove();
+                        state.map = null;
+                    }
+                    if (el._leaflet_id) {
+                        delete el._leaflet_id;
+                        el.innerHTML = '';
+                    }
+
+                    state.map = L.map(el, { zoomControl: true, attributionControl: false }).setView([-2.5, 114.5], 5);
+                    state.tileLayer = L.tileLayer(tileUrl(), { maxZoom: 16 }).addTo(state.map);
+                    state.refLayer = null;
+                    syncThemeTiles(L);
+                    state.airportLayer = L.layerGroup().addTo(state.map);
+                    state.routeLayer = L.layerGroup().addTo(state.map);
+                    state.aircraftLayer = L.layerGroup().addTo(state.map);
+
+                    state.airports.forEach((ap) => {
+                        L.circleMarker([ap.lat, ap.lon], { radius: 3.5, color: '#3F5FE0', fillColor: '#3F5FE0', fillOpacity: 0.85, weight: 1 })
+                            .bindTooltip('<span class="cbm-airport-label">' + ap.code + '</span>', { permanent: true, direction: 'top', offset: [0, -4], className: 'cbm-airport-tooltip' })
+                            .addTo(state.airportLayer);
+                    });
+
+                    state.observer = new MutationObserver(() => syncThemeTiles(L));
+                    state.observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+                    if (typeof ResizeObserver === 'function') {
+                        state.resizeObserver = new ResizeObserver(() => {
+                            if (state.map) state.map.invalidateSize({ animate: false });
+                        });
+                        state.resizeObserver.observe(el);
+                    }
+
+                    setTimeout(() => { if (state.map) state.map.invalidateSize({ animate: false }); }, 150);
+                    setTimeout(() => { if (state.map) state.map.invalidateSize({ animate: false }); }, 420);
+                    renderLayers(L, false);
+                };
+
+                return {
+                    init() {
+                        state.wire = this.$wire;
+                        state.airports = parseJson(this.$el.dataset.airports, []);
+                        state.active = parseJson(this.$el.dataset.active, null);
+                        state.zone = parseJson(this.$el.dataset.zone, null);
+
+                        state.eventHandler = (e) => {
                             const p = e.detail && e.detail.payload ? e.detail.payload : (e.detail || {});
-                            self.active = p.active || null;
-                            self.zone = p.zone || null;
-                            window.ensureCbmLeaflet((L) => self.renderLayers(L, true));
+                            state.active = p.active || null;
+                            state.zone = p.zone || null;
+                            window.ensureCbmLeaflet((L) => renderLayers(L, true));
+                        };
+                        window.addEventListener('radar-map-updated', state.eventHandler);
+
+                        window.ensureCbmLeaflet((L) => {
+                            this.$nextTick(() => mountMap(L));
                         });
                     },
                     destroy() {
-                        if (this.observer) { this.observer.disconnect(); this.observer = null; }
-                        if (this.map) { this.map.remove(); this.map = null; }
-                    },
-                    isLightMode() {
-                        return document.documentElement.classList.contains('cbm-light');
-                    },
-                    tileUrl() {
-                        return this.isLightMode()
-                            ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
-                            : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
-                    },
-                    syncThemeTiles(L) {
-                        if (!this.map) return;
-                        if (this.tileLayer) {
-                            this.tileLayer.setUrl(this.tileUrl());
+                        if (state.eventHandler) {
+                            window.removeEventListener('radar-map-updated', state.eventHandler);
+                            state.eventHandler = null;
                         }
-                        if (this.isLightMode()) {
-                            if (this.refLayer && this.map.hasLayer(this.refLayer)) {
-                                this.map.removeLayer(this.refLayer);
-                            }
-                        } else {
-                            if (!this.refLayer) {
-                                this.refLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 });
-                            }
-                            if (!this.map.hasLayer(this.refLayer)) {
-                                this.refLayer.addTo(this.map);
-                            }
+                        if (state.observer) {
+                            state.observer.disconnect();
+                            state.observer = null;
                         }
-                    },
-                    mountMap(L) {
-                        const el = document.getElementById('cbmFlightRadarMap');
-                        if (!el) return;
-                        if (this.map) { this.map.remove(); this.map = null; }
-                        this.map = L.map(el, { zoomControl: true, attributionControl: false }).setView([-2.5, 114.5], 5);
-                        this.tileLayer = L.tileLayer(this.tileUrl(), { maxZoom: 16 }).addTo(this.map);
-                        this.refLayer = null;
-                        this.syncThemeTiles(L);
-                        this.airportLayer = L.layerGroup().addTo(this.map);
-                        this.routeLayer = L.layerGroup().addTo(this.map);
-                        this.aircraftLayer = L.layerGroup().addTo(this.map);
-
-                        this.airports.forEach((ap) => {
-                            L.circleMarker([ap.lat, ap.lon], { radius: 3.5, color: '#3F5FE0', fillColor: '#3F5FE0', fillOpacity: 0.85, weight: 1 })
-                                .bindTooltip('<span class="cbm-airport-label">' + ap.code + '</span>', { permanent: true, direction: 'top', offset: [0, -4], className: 'cbm-plane-icon' })
-                                .addTo(this.airportLayer);
-                        });
-
-                        this.observer = new MutationObserver(() => this.syncThemeTiles(L));
-                        this.observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-                        setTimeout(() => { if (this.map) this.map.invalidateSize(); }, 180);
-                        this.renderLayers(L, false);
-                    },
-                    renderLayers(L, shouldPan) {
-                        if (!this.map || !this.aircraftLayer || !this.routeLayer) return;
-                        this.aircraftLayer.clearLayers();
-                        this.routeLayer.clearLayers();
-
-                        const bounds = [];
-
-                        if (this.zone && Array.isArray(this.zone.aircraft)) {
-                            this.zone.aircraft.forEach((ac) => {
-                                if (ac.lat == null || ac.lon == null) return;
-                                const isSel = this.active && this.active.registration && ac.registration === this.active.registration;
-                                const marker = L.marker([ac.lat, ac.lon], { icon: window.cbmPlaneDivIcon(L, ac.heading_deg, ac.status, isSel) });
-                                const lbl = (ac.registration || ac.flight_number || '') + (ac.flight_number && ac.registration ? ' · ' + ac.flight_number : '');
-                                marker.bindTooltip(lbl, { direction: 'top', offset: [0, -10] });
-                                marker.on('click', () => {
-                                    const id = ac.identifier || ac.registration || ac.callsign;
-                                    if (id && this.$wire) this.$wire.selectRadarAircraft(id);
-                                });
-                                marker.addTo(this.aircraftLayer);
-                            });
-                            if (shouldPan && !this.active && this.zone.center) {
-                                this.map.setView([this.zone.center.lat, this.zone.center.lon], this.zone.center.zoom || 6, { animate: true });
-                            }
+                        if (state.resizeObserver) {
+                            state.resizeObserver.disconnect();
+                            state.resizeObserver = null;
                         }
-
-                        if (this.active && this.active.lat != null && this.active.lon != null) {
-                            const pt = [this.active.lat, this.active.lon];
-                            bounds.push(pt);
-                            if (this.active.origin_coords) {
-                                const oPt = [this.active.origin_coords.lat, this.active.origin_coords.lon];
-                                bounds.push(oPt);
-                                L.polyline([oPt, pt], { color: '#3F5FE0', weight: 2.5, opacity: 0.9 }).addTo(this.routeLayer);
-                                L.circleMarker(oPt, { radius: 5, color: '#10B981', fillColor: '#10B981', fillOpacity: 1, weight: 2 }).bindTooltip(this.active.origin || 'ORG').addTo(this.routeLayer);
-                            }
-                            if (this.active.destination_coords) {
-                                const dPt = [this.active.destination_coords.lat, this.active.destination_coords.lon];
-                                bounds.push(dPt);
-                                L.polyline([pt, dPt], { color: '#94A3B8', weight: 2, dashArray: '6, 6', opacity: 0.85 }).addTo(this.routeLayer);
-                                L.circleMarker(dPt, { radius: 5, color: '#F59E0B', fillColor: '#F59E0B', fillOpacity: 1, weight: 2 }).bindTooltip(this.active.destination || 'DST').addTo(this.routeLayer);
-                            }
-                            L.marker(pt, { icon: window.cbmPlaneDivIcon(L, this.active.heading_deg, this.active.status, true), zIndexOffset: 1000 })
-                                .bindTooltip((this.active.registration || '') + (this.active.flight_number ? ' · ' + this.active.flight_number : ''), { direction: 'top', offset: [0, -14] })
-                                .addTo(this.aircraftLayer);
-
-                            if (shouldPan) {
-                                if (bounds.length >= 2) {
-                                    this.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 9 });
-                                } else {
-                                    this.map.setView(pt, 8, { animate: true });
-                                }
-                            }
+                        if (state.map) {
+                            state.map.remove();
+                            state.map = null;
                         }
                     }
                 };

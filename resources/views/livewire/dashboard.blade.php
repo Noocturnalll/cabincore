@@ -42,9 +42,12 @@
     $rangeFrom = \Carbon\Carbon::parse($stats['range'][0] ?? now()->format('Y-m-d'))->locale('id');
     $rangeTo   = \Carbon\Carbon::parse($stats['range'][1] ?? now()->format('Y-m-d'))->locale('id');
     $numDays   = max(1, (int) $rangeFrom->diffInDays($rangeTo) + 1);
-    $targetDateFormatted = $rangeFrom->isSameDay($rangeTo)
-        ? $rangeFrom->isoFormat('dddd, D MMMM YYYY')
-        : $rangeFrom->isoFormat('D MMM').' – '.$rangeTo->isoFormat('D MMM YYYY');
+    $displayToday = now()->locale('id');
+    $targetDateFormatted = match ($period) {
+        'weekly' => $displayToday->copy()->startOfWeek()->isoFormat('D MMM').' – '.$displayToday->isoFormat('D MMM YYYY'),
+        'monthly' => $displayToday->copy()->startOfMonth()->isoFormat('D MMM').' – '.$displayToday->isoFormat('D MMM YYYY'),
+        default => $displayToday->isoFormat('dddd, D MMMM YYYY'),
+    };
 
     $renderSpark = function(array $pts, string $color) {
         if (empty($pts)) return '';

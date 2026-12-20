@@ -114,7 +114,10 @@ class DashboardExportController extends Controller
         $scope = DashboardScope::for($user);
         $rawPeriod = (string) $request->query('period', 'monthly');
         $mode = $builder->normalizeMode($rawPeriod);
-        $style = strtolower(trim((string) $request->query('style', 'executive')));
+        $rawStyle = strtolower(trim((string) $request->query('style', '')));
+        $style = $rawStyle !== ''
+            ? $rawStyle
+            : (in_array($mode, ['monthly', 'quarter', 'yearly'], true) ? 'full' : 'executive');
         $refDate = $request->query('date') ? (string) $request->query('date') : null;
         $year = max(2020, min(2100, (int) $request->query('year', (int) now()->year)));
         $month = max(1, min(12, (int) $request->query('month', (int) now()->month)));
@@ -143,9 +146,9 @@ class DashboardExportController extends Controller
             );
             $filePath = $fullPptx->generate($report, PptTheme::active(), $scopeLabel);
             $filename = match ($legacyPeriod) {
-                'quarter' => sprintf('CBM-Full-KPI-%d-Q%d.pptx', $year, $quarter),
-                'year' => sprintf('CBM-Full-KPI-%d-Yearly.pptx', $year),
-                default => sprintf('CBM-Full-KPI-%d-%02d.pptx', $year, $month),
+                'quarter' => sprintf('CBM-Quarterly-Reported-%d-Q%d.pptx', $year, $quarter),
+                'year' => sprintf('CBM-Annual-Reported-%d.pptx', $year),
+                default => sprintf('CBM-Monthly-Reported-%d-%02d.pptx', $year, $month),
             };
         } else {
             $data = $builder->build($mode, $refDate, $year, $month, $quarter, $scope->stations, $scopeLabel);

@@ -122,6 +122,11 @@
             @endif
 
             <div class="mcard-meta-row" style="display:inline-flex;gap:.45rem;align-items:center;border-bottom:0;">
+                @if(\App\Livewire\Modules\Attendance\LeaderDailyCheckin::canAccess(auth()->user()))
+                    <a href="{{ route('modules.leader-attendance') }}" wire:navigate class="kd-act-btn kd-act-btn-primary" title="Record daily attendance directly from working roster">
+                        Daily Attendance (Roster)
+                    </a>
+                @endif
                 <button type="button" wire:click="exportExcel" class="kd-act-btn" title="Download full attendance & discipline workbook with Pivot sheets" style="background:#107c41;color:#fff;border-color:#107c41;">
                     Export Excel
                 </button>
@@ -147,6 +152,44 @@
             </div>
         </div>
     </div>
+
+    {{-- Today's Daily Attendance Compliance Summary --}}
+    @if(!empty($dailyCompliance) && $dailyCompliance['scheduled'] > 0)
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem 1rem; padding:.85rem 1rem; margin-bottom:1rem; border-radius:.9rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border);">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:.55rem .9rem;">
+                <div>
+                    <div style="font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:var(--cbm-text-muted);">Today's Daily Attendance Compliance</div>
+                    <div style="font-size:.95rem; font-weight:900; color:var(--cbm-text); margin-top:.1rem;">
+                        {{ $dailyCompliance['recorded'] }} / {{ $dailyCompliance['scheduled'] }} Recorded
+                        <span style="color:var(--cbm-blue, #365CF5);">({{ number_format($dailyCompliance['completion_pct'], 1) }}%)</span>
+                    </div>
+                </div>
+                <span class="kd-flag" style="background:var(--cbm-status-success-bg); color:var(--cbm-status-success-text);">
+                    {{ $dailyCompliance['complete_groups'] }}/{{ $dailyCompliance['total_groups'] }} Complete
+                </span>
+                <span class="kd-flag" style="background:{{ $dailyCompliance['pending'] > 0 ? 'var(--cbm-status-warning-bg)' : 'var(--cbm-status-success-bg)' }}; color:{{ $dailyCompliance['pending'] > 0 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-status-success-text)' }};">
+                    {{ $dailyCompliance['pending'] }} Pending
+                </span>
+                @if($dailyCompliance['past_cutoff_groups'] > 0)
+                    <span class="kd-flag" style="background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text);">
+                        {{ $dailyCompliance['past_cutoff_groups'] }} Past Cutoff
+                    </span>
+                @endif
+            </div>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:.35rem;">
+                @foreach(array_slice($dailyCompliance['groups'], 0, 8) as $grp)
+                    @php
+                        $grpBg = $grp['status_tone'] === 'success' ? 'var(--cbm-status-success-bg)' : ($grp['status_tone'] === 'danger' ? 'var(--cbm-status-danger-bg)' : 'var(--cbm-status-warning-bg)');
+                        $grpColor = $grp['status_tone'] === 'success' ? 'var(--cbm-status-success-text)' : ($grp['status_tone'] === 'danger' ? 'var(--cbm-status-danger-text)' : 'var(--cbm-status-warning-text)');
+                    @endphp
+                    <span class="kd-flag" style="background:{{ $grpBg }}; color:{{ $grpColor }}; margin:0;" title="{{ $grp['station'] }} {{ $grp['unit_label'] }}: {{ $grp['status_label'] }}">
+                        {{ $grp['station'] }} &middot; {{ $grp['unit_label'] }} {{ $grp['recorded'] }}/{{ $grp['scheduled'] }}
+                    </span>
+                @endforeach
+                <a href="{{ route('modules.leader-attendance') }}" wire:navigate class="kd-act-btn" style="font-size:.75rem; padding:.3rem .72rem;">Open Daily Attendance</a>
+            </div>
+        </div>
+    @endif
 
     {{-- Main Subnavigation Tabs --}}
     <nav class="kd-main-tabs" role="tablist" aria-label="Attendance & Discipline tabs">

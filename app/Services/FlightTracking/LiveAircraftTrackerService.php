@@ -4,6 +4,9 @@ namespace App\Services\FlightTracking;
 
 use App\Models\Rotation;
 use App\Services\Rotation\RotationFlightSearchService;
+use App\Support\StationTimezone;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -62,6 +65,23 @@ class LiveAircraftTrackerService
         'TNU' => '8B',
     ];
 
+    /** @var array<string, string> */
+    private const AIRLINE_NAMES = [
+        'JT' => 'Lion Air',
+        'ID' => 'Batik Air',
+        'IU' => 'Super Air Jet',
+        'IW' => 'Wings Air',
+        'OD' => 'Batik Air Malaysia',
+        'SL' => 'Thai Lion Air',
+        'GA' => 'Garuda Indonesia',
+        'QG' => 'Citilink',
+        'QZ' => 'AirAsia',
+        'SJ' => 'Sriwijaya Air',
+        'IN' => 'NAM Air',
+        'IP' => 'Pelita Air',
+        '8B' => 'TransNusa',
+    ];
+
     /** @var array<int, string> */
     private const LION_GROUP_CALLSIGNS = ['LNI', 'BTK', 'SJV', 'WON', 'MXD', 'TLM'];
 
@@ -73,6 +93,7 @@ class LiveAircraftTrackerService
 
     /** @var array<string, array{label: string, lat: float, lon: float, radius: int, zoom: int}> */
     private const RADAR_ZONES = [
+        'all' => ['label' => 'All Indonesia', 'lat' => -2.2, 'lon' => 117.5, 'radius' => 250, 'zoom' => 5],
         'java' => ['label' => 'Jawa & Jakarta', 'lat' => -6.8, 'lon' => 109.5, 'radius' => 250, 'zoom' => 7],
         'sumatra' => ['label' => 'Sumatera & Batam', 'lat' => 0.5, 'lon' => 102.0, 'radius' => 250, 'zoom' => 6],
         'bali' => ['label' => 'Bali & NT', 'lat' => -8.6, 'lon' => 116.5, 'radius' => 250, 'zoom' => 7],
@@ -82,8 +103,12 @@ class LiveAircraftTrackerService
     ];
 
     /** @var array<int, string> */
+    private const REGIONAL_ZONE_KEYS = ['java', 'sumatra', 'bali', 'kalimantan', 'sulawesi', 'papua'];
+
+    /** @var array<int, string> */
     private const MAJOR_AIRPORT_CODES = [
         'CGK', 'SUB', 'DPS', 'UPG', 'KNO', 'BTH', 'BPN', 'YIA', 'SRG', 'PLM', 'MDC', 'DJJ',
+        'PKU', 'PDG', 'BDJ', 'PNK', 'LOP', 'AMQ',
     ];
 
     /** @var array<string, array{0: float, 1: float, 2: string}> */
@@ -96,14 +121,17 @@ class LiveAircraftTrackerService
         'KNO' => [3.6422, 98.8853, 'Kualanamu Medan'],
         'BTH' => [1.1210, 104.1186, 'Hang Nadim Batam'],
         'BPN' => [-1.2683, 116.8945, 'SAMS Sepinggan Balikpapan'],
+        'AAP' => [-0.3745, 117.2512, 'APT Pranoto Samarinda'],
         'PLM' => [-2.8983, 104.6999, 'Sultan Mahmud Badaruddin II'],
         'PDG' => [-0.7869, 100.2806, 'Minangkabau Padang'],
         'PKU' => [0.4608, 101.4445, 'Sultan Syarif Kasim II Pekanbaru'],
         'BDJ' => [-3.4424, 114.7626, 'Syamsudin Noor Banjarmasin'],
         'PNK' => [-0.1507, 109.4039, 'Supadio Pontianak'],
+        'PKY' => [-2.2251, 113.9427, 'Tjilik Riwut Palangkaraya'],
         'SRG' => [-6.9714, 110.3741, 'Jenderal Ahmad Yani Semarang'],
         'YIA' => [-7.9056, 110.0544, 'Yogyakarta International'],
         'SOC' => [-7.5161, 110.7569, 'Adisumarmo Solo'],
+        'KJT' => [-6.6559, 108.1636, 'Kertajati West Java'],
         'LOP' => [-8.7573, 116.2767, 'Zainuddin Abdul Madjid Lombok'],
         'KOE' => [-10.1716, 123.6712, 'El Tari Kupang'],
         'MDC' => [1.5494, 124.9259, 'Sam Ratulangi Manado'],
@@ -112,27 +140,60 @@ class LiveAircraftTrackerService
         'SOQ' => [-0.8911, 131.2886, 'Domine Eduard Osok Sorong'],
         'TIM' => [-4.5283, 136.8874, 'Mozes Kilangin Timika'],
         'MKW' => [-0.8918, 134.0492, 'Rendani Manokwari'],
+        'BIK' => [-1.1900, 136.1080, 'Frans Kaisiepo Biak'],
+        'MKQ' => [-8.5203, 140.4180, 'Mopah Merauke'],
+        'NBX' => [-3.3682, 135.4960, 'Douw Aturure Nabire'],
+        'WMX' => [-4.1025, 138.9574, 'Wamena'],
+        'FKQ' => [-2.9203, 132.2670, 'Siboru Fakfak'],
+        'KNG' => [-3.6445, 133.6956, 'Utarom Kaimana'],
+        'LUV' => [-5.6619, 132.7310, 'Karel Sadsuitubun Langgur'],
         'BTJ' => [5.5235, 95.4204, 'Sultan Iskandar Muda Aceh'],
         'TKG' => [-5.2423, 105.1790, 'Radin Inten II Lampung'],
         'BDO' => [-6.9006, 107.5763, 'Husein Sastranegara Bandung'],
         'MLG' => [-7.9266, 112.7145, 'Abdul Rachman Saleh Malang'],
         'BWX' => [-8.3103, 114.3402, 'Banyuwangi'],
         'TRK' => [3.3267, 117.5656, 'Juwata Tarakan'],
+        'BEJ' => [2.1552, 117.4316, 'Kalimarau Berau'],
+        'NNX' => [4.1363, 117.6673, 'Nunukan'],
+        'MLN' => [3.5750, 116.6170, 'R.A. Bessing Malinau'],
         'PGK' => [-2.1622, 106.1394, 'Depati Amir Pangkalpinang'],
         'TJQ' => [-2.7457, 107.7549, 'HAS Hanandjoeddin Belitung'],
         'TNJ' => [0.9227, 104.5320, 'Raja Haji Fisabilillah Tanjungpinang'],
         'DJB' => [-1.6380, 103.6444, 'Sultan Thaha Jambi'],
         'BKS' => [-3.8637, 102.3390, 'Fatmawati Soekarno Bengkulu'],
+        'FLZ' => [1.5544, 98.8892, 'Ferdinand Lumban Tobing Sibolga'],
+        'GNS' => [1.1664, 97.7048, 'Binaka Gunungsitoli'],
+        'DTB' => [2.2599, 98.9952, 'Sisingamangaraja XII Silangit'],
+        'KTG' => [-1.8167, 109.9636, 'Rahadi Oesman Ketapang'],
+        'SQG' => [0.0638, 111.4741, 'Tebelian Sintang'],
+        'SMQ' => [-2.4995, 112.9746, 'H. Asan Sampit'],
+        'PKN' => [-2.7052, 111.6732, 'Iskandar Pangkalan Bun'],
         'GTO' => [0.6371, 122.8499, 'Djalaluddin Gorontalo'],
         'PLW' => [-0.9185, 119.9096, 'Mutiara SIS Al-Jufrie Palu'],
         'KDI' => [-4.0816, 122.4182, 'Haluoleo Kendari'],
+        'LUW' => [-1.0389, 122.7717, 'Syukuran Aminuddin Amir Luwuk'],
+        'BUW' => [-5.4872, 122.5692, 'Betoambari Baubau'],
+        'KSR' => [-6.1782, 120.4368, 'H. Aroeppala Selayar'],
         'TTE' => [0.8314, 127.3810, 'Sultan Babullah Ternate'],
         'LBJ' => [-8.4867, 119.8890, 'Komodo Labuan Bajo'],
+        'MOF' => [-8.6406, 122.2371, 'Frans Seda Maumere'],
+        'ENE' => [-8.8492, 121.6606, 'H. Hasan Aroeboesman Ende'],
+        'TMC' => [-9.4097, 119.2445, 'Lede Kalumbang Tambolaka'],
+        'WGP' => [-9.6698, 120.3022, 'Umbu Mehang Kunda Waingapu'],
+        'RTG' => [-8.5955, 120.4774, 'Frans Sales Lega Ruteng'],
+        'BJW' => [-8.7124, 121.0628, 'Turelelo Soa Bajawa'],
+        'BMU' => [-8.5397, 118.6872, 'Sultan Muhammad Salahuddin Bima'],
+        'SWQ' => [-8.4890, 117.4123, 'Sultan Muhammad Kaharuddin III Sumbawa'],
         'SIN' => [1.3644, 103.9915, 'Changi Singapore'],
         'KUL' => [2.7456, 101.7099, 'Kuala Lumpur International'],
+        'SZB' => [3.1306, 101.5493, 'Sultan Abdul Aziz Shah Subang'],
         'PEN' => [5.2971, 100.2769, 'Penang International'],
         'DMK' => [13.9126, 100.6068, 'Don Mueang Bangkok'],
         'BKK' => [13.6811, 100.7473, 'Suvarnabhumi Bangkok'],
+        'SGN' => [10.8188, 106.6520, 'Tan Son Nhat Ho Chi Minh'],
+        'PER' => [-31.9403, 115.9670, 'Perth Airport'],
+        'HND' => [35.5494, 139.7798, 'Tokyo Haneda'],
+        'ICN' => [37.4602, 126.4407, 'Incheon International Seoul'],
         'JED' => [21.6796, 39.1565, 'King Abdulaziz Jeddah'],
         'MED' => [24.5534, 39.7051, 'Prince Mohammad Madinah'],
     ];
@@ -184,7 +245,7 @@ class LiveAircraftTrackerService
         $key = array_key_exists($zoneKey, self::RADAR_ZONES) ? $zoneKey : 'java';
         $zone = self::RADAR_ZONES[$key];
         $filterTag = $lionGroupOnly ? 'lion' : 'all';
-        $cacheKey = sprintf('live_flight:zone:v1:%s:%s', $key, $filterTag);
+        $cacheKey = sprintf('live_flight:zone:v2:%s:%s', $key, $filterTag);
         $checkedAt = now('Asia/Jakarta')->format('d M Y H:i:s').' WIB';
 
         if (! $forceRefresh) {
@@ -194,23 +255,40 @@ class LiveAircraftTrackerService
             }
         }
 
-        $endpoint = sprintf('/v2/point/%s/%s/%d', $zone['lat'], $zone['lon'], $zone['radius']);
         $source = null;
         $rawList = [];
 
-        $primary = $this->fetchJson('https://api.adsb.lol'.$endpoint);
-        if (is_array($primary) && isset($primary['ac']) && is_array($primary['ac'])) {
-            $rawList = $primary['ac'];
-            $source = 'adsb.lol';
+        if ($key === 'all') {
+            [$rawList, $source] = $this->fetchAllIndonesiaZone();
         } else {
-            $secondary = $this->fetchJson('https://api.airplanes.live'.$endpoint);
-            if (is_array($secondary) && isset($secondary['ac']) && is_array($secondary['ac'])) {
-                $rawList = $secondary['ac'];
-                $source = 'airplanes.live';
+            $endpoint = sprintf('/v2/point/%s/%s/%d', $zone['lat'], $zone['lon'], $zone['radius']);
+
+            $primary = $this->fetchJson('https://api.adsb.lol'.$endpoint);
+            if (is_array($primary) && isset($primary['ac']) && is_array($primary['ac'])) {
+                $rawList = $primary['ac'];
+                $source = 'adsb.lol';
+            } else {
+                $secondary = $this->fetchJson('https://api.airplanes.live'.$endpoint);
+                if (is_array($secondary) && isset($secondary['ac']) && is_array($secondary['ac'])) {
+                    $rawList = $secondary['ac'];
+                    $source = 'airplanes.live';
+                } else {
+                    $tertiary = $this->fetchJson(sprintf(
+                        'https://opendata.adsb.fi/api/v2/lat/%s/lon/%s/dist/%d',
+                        $zone['lat'],
+                        $zone['lon'],
+                        $zone['radius']
+                    ));
+                    if (is_array($tertiary) && isset($tertiary['aircraft']) && is_array($tertiary['aircraft'])) {
+                        $rawList = $tertiary['aircraft'];
+                        $source = 'adsb.fi';
+                    }
+                }
             }
         }
 
         $filtered = [];
+        $seenKeys = [];
         $airborneCount = 0;
         $groundCount = 0;
         $totalRegional = 0;
@@ -226,14 +304,23 @@ class LiveAircraftTrackerService
                 continue;
             }
 
-            $totalRegional++;
-
+            $hex = isset($ac['hex']) && is_string($ac['hex']) && trim($ac['hex']) !== ''
+                ? strtolower(trim($ac['hex']))
+                : null;
             $reg = isset($ac['r']) && is_string($ac['r']) && trim($ac['r']) !== ''
                 ? $this->normalizeRegistration($ac['r'])
                 : null;
             $callsign = isset($ac['flight']) && is_string($ac['flight']) && trim($ac['flight']) !== ''
                 ? strtoupper(trim($ac['flight']))
                 : null;
+
+            $dedupKey = $hex ?: ($reg ?: $callsign ?: "{$lat},{$lon}");
+            if (isset($seenKeys[$dedupKey])) {
+                continue;
+            }
+            $seenKeys[$dedupKey] = true;
+
+            $totalRegional++;
 
             if ($lionGroupOnly && ! $this->isLionGroupAircraft($callsign, $reg)) {
                 continue;
@@ -254,23 +341,33 @@ class LiveAircraftTrackerService
             }
 
             $headingDeg = is_numeric($ac['track'] ?? null) ? ((int) round((float) $ac['track']) % 360 + 360) % 360 : 0;
+            $vertRateFpm = is_numeric($ac['baro_rate'] ?? null)
+                ? (int) round((float) $ac['baro_rate'])
+                : (is_numeric($ac['geom_rate'] ?? null) ? (int) round((float) $ac['geom_rate']) : null);
             $seenSec = is_numeric($ac['seen_pos'] ?? null)
                 ? round((float) $ac['seen_pos'], 1)
                 : (is_numeric($ac['seen'] ?? null) ? round((float) $ac['seen'], 1) : 999.0);
             $nearest = $this->resolveNearestAirport($lat, $lon);
             $flightDisplay = $callsign !== null ? $this->callsignToDisplayFlight($callsign) : null;
+            [$airlineCode, $airlineName] = $this->resolveAirlineMeta($callsign, $reg);
+            $altBand = $this->resolveAltitudeBand($isGround, $altFt);
 
             $filtered[] = [
+                'icao_hex' => $hex,
                 'registration' => $reg,
                 'callsign' => $callsign,
                 'flight_number' => $flightDisplay,
+                'airline_code' => $airlineCode,
+                'airline_name' => $airlineName,
                 'identifier' => $reg ?: ($flightDisplay ?: $callsign ?: ''),
                 'aircraft_type' => isset($ac['t']) && is_string($ac['t']) ? strtoupper(trim($ac['t'])) : null,
                 'status' => $isGround ? 'on_ground' : 'airborne',
                 'altitude_ft' => $altFt,
+                'altitude_band' => $altBand,
                 'flight_level' => (! $isGround && $altFt !== null && $altFt >= 18000)
                     ? 'FL'.str_pad((string) intdiv($altFt, 100), 3, '0', STR_PAD_LEFT)
                     : null,
+                'vertical_rate_fpm' => $vertRateFpm,
                 'ground_speed_kt' => $gsKt,
                 'heading_deg' => $headingDeg,
                 'lat' => $lat,
@@ -289,7 +386,8 @@ class LiveAircraftTrackerService
             return $a['seen_seconds'] <=> $b['seen_seconds'];
         });
 
-        $aircraftList = array_slice($filtered, 0, 60);
+        $maxItems = $key === 'all' ? 180 : 60;
+        $aircraftList = array_slice($filtered, 0, $maxItems);
         foreach ($aircraftList as $item) {
             if ($item['status'] === 'airborne') {
                 $airborneCount++;
@@ -472,7 +570,20 @@ class LiveAircraftTrackerService
         }
 
         if ($aircraft === null) {
+            $fiPath = $mode === 'reg' ? "registration/{$encodedKey}" : "callsign/{$encodedKey}";
+            $tertiary = $this->fetchJson("https://opendata.adsb.fi/api/v2/{$fiPath}");
+            $fiList = is_array($tertiary['aircraft'] ?? null)
+                ? $tertiary['aircraft']
+                : (is_array($tertiary['ac'] ?? null) ? $tertiary['ac'] : []);
+            if (! empty($fiList) && is_array($fiList[0] ?? null)) {
+                $aircraft = $fiList[0];
+                $source = 'adsb.fi';
+            }
+        }
+
+        if ($aircraft === null) {
             $routeFallback = $this->lookupRotationScheduleFallback($normalizedKey, $fallbackRotation);
+            $rotationLegs = $this->lookupRotationLegs($normalizedKey, $fallbackRotation);
 
             $payload = $this->emptyPayload(
                 trim($originalQuery),
@@ -489,6 +600,11 @@ class LiveAircraftTrackerService
                 $payload['callsign'] = $normalizedKey;
                 $payload['flight_number'] = $this->callsignToDisplayFlight($normalizedKey);
             }
+
+            [$airlineCode, $airlineName] = $this->resolveAirlineMeta($payload['callsign'], $payload['registration']);
+            $payload['airline_code'] = $airlineCode;
+            $payload['airline_name'] = $airlineName;
+            $payload['rotation_legs'] = $rotationLegs;
 
             if ($routeFallback !== null) {
                 $payload['origin'] = $routeFallback['origin'];
@@ -563,6 +679,17 @@ class LiveAircraftTrackerService
         $squawk = isset($aircraft['squawk']) && is_string($aircraft['squawk']) && trim($aircraft['squawk']) !== ''
             ? trim($aircraft['squawk'])
             : null;
+        $emergencyFlag = isset($aircraft['emergency']) && is_string($aircraft['emergency'])
+            && ! in_array(strtolower(trim($aircraft['emergency'])), ['', 'none'], true);
+        $emergencyAlert = $emergencyFlag || in_array($squawk, ['7700', '7600', '7500'], true);
+
+        $selectedAltitudeFt = is_numeric($aircraft['nav_altitude_mcp'] ?? null)
+            ? max(0, (int) round((float) $aircraft['nav_altitude_mcp']))
+            : null;
+        $iasKt = is_numeric($aircraft['ias'] ?? null) ? (int) round((float) $aircraft['ias']) : null;
+        $mach = is_numeric($aircraft['mach'] ?? null) ? round((float) $aircraft['mach'], 2) : null;
+        [$airlineCode, $airlineName] = $this->resolveAirlineMeta($callsign, $reg);
+        $altitudeBand = $this->resolveAltitudeBand($isGround, $altitudeFt);
 
         $origin = null;
         $originName = null;
@@ -623,6 +750,15 @@ class LiveAircraftTrackerService
             }
         }
 
+        $etaLocalTime = null;
+        if ($etaMinutes !== null && $destination !== null) {
+            $destTz = StationTimezone::timezone($destination);
+            $destTzLabel = StationTimezone::label($destination);
+            $etaLocalTime = now('UTC')->addMinutes($etaMinutes)->setTimezone($destTz)->format('H:i').' '.$destTzLabel;
+        }
+
+        $rotationLegs = $this->lookupRotationLegs($reg ?: ($displayFlight ?: $callsign ?: $normalizedKey), $fallbackRotation);
+
         $message = $isGround
             ? ($nearestAirport !== null
                 ? "Di area {$nearestAirport['code']} · {$nearestAirport['name']}"
@@ -641,6 +777,8 @@ class LiveAircraftTrackerService
             'aircraft_type' => $aircraftType,
             'callsign' => $callsign,
             'flight_number' => $displayFlight,
+            'airline_code' => $airlineCode,
+            'airline_name' => $airlineName,
             'origin' => $origin,
             'origin_name' => $originName,
             'destination' => $destination,
@@ -650,19 +788,26 @@ class LiveAircraftTrackerService
             'distance_to_dest_km' => $distanceToDestKm,
             'route_progress_pct' => $routeProgressPct,
             'eta_minutes' => $etaMinutes,
+            'eta_local_time' => $etaLocalTime,
             'route_source' => $routeSource,
             'altitude_ft' => $altitudeFt,
+            'altitude_band' => $altitudeBand,
+            'selected_altitude_ft' => $selectedAltitudeFt,
             'flight_level' => $flightLevel,
             'ground_speed_kt' => $groundSpeedKt,
             'ground_speed_kmh' => $groundSpeedKmh,
+            'ias_kt' => $iasKt,
+            'mach' => $mach,
             'heading_deg' => $headingDeg,
             'heading_compass' => $headingCompass,
             'vertical_rate_fpm' => $vertRateFpm,
             'vertical_trend' => $verticalTrend,
             'squawk' => $squawk,
+            'emergency_alert' => $emergencyAlert,
             'lat' => $lat,
             'lon' => $lon,
             'nearest_airport' => $nearestAirport,
+            'rotation_legs' => $rotationLegs,
             'source' => $source,
             'seen_seconds' => $seenSeconds,
             'checked_at' => $checkedAt,
@@ -689,6 +834,174 @@ class LiveAircraftTrackerService
             'lat' => self::AIRPORTS[$upper][0],
             'lon' => self::AIRPORTS[$upper][1],
         ];
+    }
+
+    /**
+     * Query all 6 Indonesian regional radar circles concurrently via Http::pool()
+     * with automatic fallback to airplanes.live and adsb.fi for any region that fails.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: ?string}
+     */
+    private function fetchAllIndonesiaZone(): array
+    {
+        $rawList = [];
+        $sourcesUsed = [];
+        $failedZones = [];
+
+        try {
+            $responses = Http::pool(function (Pool $pool): array {
+                $reqs = [];
+                foreach (self::REGIONAL_ZONE_KEYS as $zKey) {
+                    $z = self::RADAR_ZONES[$zKey];
+                    $reqs[] = $pool->as($zKey)
+                        ->withHeaders(['User-Agent' => self::USER_AGENT])
+                        ->acceptJson()
+                        ->connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
+                        ->timeout(self::REQUEST_TIMEOUT_SECONDS)
+                        ->get(sprintf('https://api.adsb.lol/v2/point/%s/%s/%d', $z['lat'], $z['lon'], $z['radius']));
+                }
+
+                return $reqs;
+            });
+
+            foreach (self::REGIONAL_ZONE_KEYS as $zKey) {
+                $resp = $responses[$zKey] ?? null;
+                if ($resp instanceof Response && $resp->successful()) {
+                    $json = $resp->json();
+                    if (is_array($json) && isset($json['ac']) && is_array($json['ac'])) {
+                        foreach ($json['ac'] as $ac) {
+                            $rawList[] = $ac;
+                        }
+                        $sourcesUsed['adsb.lol'] = true;
+
+                        continue;
+                    }
+                }
+                $failedZones[] = $zKey;
+            }
+        } catch (Throwable) {
+            $failedZones = self::REGIONAL_ZONE_KEYS;
+        }
+
+        if ($failedZones !== []) {
+            foreach ($failedZones as $zKey) {
+                $z = self::RADAR_ZONES[$zKey];
+                $endpoint = sprintf('/v2/point/%s/%s/%d', $z['lat'], $z['lon'], $z['radius']);
+                $secondary = $this->fetchJson('https://api.airplanes.live'.$endpoint);
+                if (is_array($secondary) && isset($secondary['ac']) && is_array($secondary['ac'])) {
+                    foreach ($secondary['ac'] as $ac) {
+                        $rawList[] = $ac;
+                    }
+                    $sourcesUsed['airplanes.live'] = true;
+
+                    continue;
+                }
+
+                $tertiary = $this->fetchJson(sprintf(
+                    'https://opendata.adsb.fi/api/v2/lat/%s/lon/%s/dist/%d',
+                    $z['lat'],
+                    $z['lon'],
+                    $z['radius']
+                ));
+                if (is_array($tertiary) && isset($tertiary['aircraft']) && is_array($tertiary['aircraft'])) {
+                    foreach ($tertiary['aircraft'] as $ac) {
+                        $rawList[] = $ac;
+                    }
+                    $sourcesUsed['adsb.fi'] = true;
+                }
+            }
+        }
+
+        $sourceLabel = $sourcesUsed !== [] ? array_key_first($sourcesUsed) : null;
+
+        return [$rawList, $sourceLabel];
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string}
+     */
+    private function resolveAirlineMeta(?string $callsign, ?string $registration): array
+    {
+        if ($callsign !== null) {
+            $upper = strtoupper(trim($callsign));
+            foreach (self::ICAO_TO_IATA as $icao => $iata) {
+                if (str_starts_with($upper, $icao)) {
+                    return [$iata, self::AIRLINE_NAMES[$iata] ?? $iata];
+                }
+            }
+            if (preg_match('/^([A-Z0-9]{2})\s*\d/', $upper, $m) === 1 && isset(self::AIRLINE_NAMES[$m[1]])) {
+                return [$m[1], self::AIRLINE_NAMES[$m[1]]];
+            }
+        }
+
+        if ($registration !== null) {
+            $reg = strtoupper(trim($registration));
+            if (str_starts_with($reg, '9M-L') || str_starts_with($reg, '9M-M')) {
+                return ['OD', self::AIRLINE_NAMES['OD']];
+            }
+            if (str_starts_with($reg, 'HS-L')) {
+                return ['SL', self::AIRLINE_NAMES['SL']];
+            }
+        }
+
+        return [null, null];
+    }
+
+    private function resolveAltitudeBand(bool $isGround, ?int $altitudeFt): string
+    {
+        if ($isGround || $altitudeFt === null || $altitudeFt <= 400) {
+            return 'ground';
+        }
+        if ($altitudeFt < 20000) {
+            return 'low';
+        }
+        if ($altitudeFt < 35000) {
+            return 'cruise';
+        }
+
+        return 'high';
+    }
+
+    /**
+     * Read-only lookup of scheduled rotation legs for an aircraft (never mutates Excel or DB).
+     *
+     * @return array<int, array{full_flight_no: string, origin: string, destination: string, etd: string, eta: string, next_ground_station: string, next_ground_label: string}>
+     */
+    private function lookupRotationLegs(string $query, ?Rotation $rotation): array
+    {
+        if (! $rotation || ! $rotation->file_path) {
+            return [];
+        }
+
+        try {
+            if (! Storage::exists($rotation->file_path)) {
+                return [];
+            }
+
+            $search = app(RotationFlightSearchService::class)->search($rotation, $query);
+            $legs = [];
+            foreach (($search['legs'] ?? []) as $leg) {
+                if (($leg['entry_type'] ?? 'flight') !== 'flight') {
+                    continue;
+                }
+                $legs[] = [
+                    'full_flight_no' => (string) ($leg['full_flight_no'] ?? '-'),
+                    'origin' => strtoupper(trim((string) ($leg['origin'] ?? '-'))),
+                    'destination' => strtoupper(trim((string) ($leg['destination'] ?? '-'))),
+                    'etd' => (string) ($leg['etd'] ?? '-'),
+                    'eta' => (string) ($leg['eta'] ?? '-'),
+                    'next_ground_station' => strtoupper(trim((string) ($leg['next_ground_station'] ?? ''))),
+                    'next_ground_label' => (string) ($leg['next_ground_label'] ?? ''),
+                ];
+                if (count($legs) >= 8) {
+                    break;
+                }
+            }
+
+            return $legs;
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     /**
@@ -872,6 +1185,8 @@ class LiveAircraftTrackerService
             'aircraft_type' => null,
             'callsign' => null,
             'flight_number' => null,
+            'airline_code' => null,
+            'airline_name' => null,
             'origin' => null,
             'origin_name' => null,
             'destination' => null,
@@ -881,19 +1196,26 @@ class LiveAircraftTrackerService
             'distance_to_dest_km' => null,
             'route_progress_pct' => null,
             'eta_minutes' => null,
+            'eta_local_time' => null,
             'route_source' => null,
             'altitude_ft' => null,
+            'altitude_band' => 'ground',
+            'selected_altitude_ft' => null,
             'flight_level' => null,
             'ground_speed_kt' => null,
             'ground_speed_kmh' => null,
+            'ias_kt' => null,
+            'mach' => null,
             'heading_deg' => null,
             'heading_compass' => null,
             'vertical_rate_fpm' => null,
             'vertical_trend' => null,
             'squawk' => null,
+            'emergency_alert' => false,
             'lat' => null,
             'lon' => null,
             'nearest_airport' => null,
+            'rotation_legs' => [],
             'source' => null,
             'seen_seconds' => null,
             'checked_at' => $checkedAt,

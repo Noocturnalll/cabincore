@@ -397,7 +397,12 @@
                 };
             @endphp
             @if($tab === 'monthly')
-                <button type="button" wire:click="exportMonthlyDual" class="ros-btn" style="background:#107c41;color:#fff;border-color:#107c41;" title="Export Excel format Dual (R1 & 1, R2 & 2...)">
+                @if(\App\Livewire\Modules\Attendance\LeaderDailyCheckin::canAccess(auth()->user()))
+                <a href="{{ route('modules.leader-attendance') }}" wire:navigate class="ros-btn ros-btn-outline-blue" style="text-decoration:none;" title="Record daily attendance directly from working roster">
+                    Daily Attendance (Roster)
+                </a>
+            @endif
+            <button type="button" wire:click="exportMonthlyDual" class="ros-btn" style="background:#107c41;color:#fff;border-color:#107c41;" title="Export Excel format Dual (R1 & 1, R2 & 2...)">
                     Export Dual Matrix (Excel)
                 </button>
             @endif

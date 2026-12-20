@@ -72,8 +72,8 @@
                 Edit Target &amp; Input KPI
             </a>
             @if(Route::has('dashboard.export.pptx'))
-                <a href="{{ route('dashboard.export.pptx', ['period' => $periodMode, 'year' => $year, 'month' => $month, 'quarter' => $quarter]) }}" class="mod-btn-primary" style="text-decoration:none;">
-                    Export PPTX
+                <a href="{{ route('dashboard.export.pptx', ['period' => $periodMode, 'year' => $year, 'month' => $month, 'quarter' => $quarter, 'style' => 'full']) }}" class="mod-btn-primary" style="text-decoration:none;">
+                    Export PPTX Monthly Report
                 </a>
             @endif
         </div>

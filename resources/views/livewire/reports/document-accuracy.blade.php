@@ -1,10 +1,10 @@
 <div>
     @php
         $tone = [
-            'green' => ['#10b981', 'rgba(16,185,129,.14)'],
-            'yellow' => ['#f59e0b', 'rgba(245,158,11,.16)'],
-            'red' => ['#ef4444', 'rgba(239,68,68,.16)'],
-            'none' => ['#94a3b8', 'rgba(148,163,184,.14)'],
+            'green' => ['var(--cbm-status-success-text)', 'var(--cbm-status-success-bg)'],
+            'yellow' => ['var(--cbm-status-warning-text)', 'var(--cbm-status-warning-bg)'],
+            'red' => ['var(--cbm-status-danger-text)', 'var(--cbm-status-danger-bg)'],
+            'none' => ['var(--cbm-status-neutral-text, var(--cbm-text-muted))', 'var(--cbm-status-neutral-bg, var(--cbm-bg-subtle))'],
         ];
         $statusOf = fn ($p) => \App\Services\Kpi\AchievementStatus::for($p, 100);
         $ts = $statusOf($total['percent']);
@@ -59,7 +59,7 @@
             <div class="mod-card" style="padding:.9rem 1rem;"><div class="mod-subtitle">Akurasi</div><div style="font-size:1.8rem;font-weight:700;color:{{ $tone[$ts][0] }};">{{ $total['percent'] !== null ? $total['percent'].'%' : '-' }}</div></div>
             <div class="mod-card" style="padding:.9rem 1rem;"><div class="mod-subtitle">Dilaporkan</div><div style="font-size:1.8rem;font-weight:700;">{{ number_format($total['reported']) }}</div></div>
             <div class="mod-card" style="padding:.9rem 1rem;"><div class="mod-subtitle">Tercatat</div><div style="font-size:1.8rem;font-weight:700;">{{ number_format($total['recorded']) }}</div></div>
-            <div class="mod-card" style="padding:.9rem 1rem;"><div class="mod-subtitle">Terlewat</div><div style="font-size:1.8rem;font-weight:700;color:{{ $total['missed'] ? '#ef4444' : 'inherit' }};">{{ number_format($total['missed']) }}</div></div>
+            <div class="mod-card" style="padding:.9rem 1rem;"><div class="mod-subtitle">Terlewat</div><div style="font-size:1.8rem;font-weight:700;color:{{ $total['missed'] ? 'var(--cbm-status-danger-text)' : 'var(--cbm-text)' }};">{{ number_format($total['missed']) }}</div></div>
         </div>
 
         <div class="mod-card mod-card-accent-blue">
@@ -75,7 +75,7 @@
                                 <td style="text-align:right;">{{ number_format($r['nsrdi']) }}</td>
                                 <td style="text-align:right;">{{ number_format($r['reported']) }}</td>
                                 <td style="text-align:right;">{{ number_format($r['recorded']) }}</td>
-                                <td style="text-align:right;color:{{ $r['missed'] ? '#ef4444' : 'inherit' }};">{{ $r['missed'] }}</td>
+                                <td style="text-align:right;color:{{ $r['missed'] ? 'var(--cbm-status-danger-text)' : 'var(--cbm-text-muted)' }};">{{ $r['missed'] }}</td>
                                 <td style="text-align:right;"><span style="display:inline-block;padding:.15rem .55rem;border-radius:999px;font-size:.75rem;font-weight:600;color:{{ $tone[$s][0] }};background:{{ $tone[$s][1] }};">{{ $r['percent'] !== null ? $r['percent'].'%' : '-' }}</span></td>
                             </tr>
                         @empty

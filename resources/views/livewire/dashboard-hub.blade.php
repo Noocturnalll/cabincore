@@ -185,40 +185,65 @@
                         <div style="display:grid; gap:.5rem;">
                             <button
                                 type="button"
-                                wire:click="$set('exportFormat', 'pptx_executive')"
-                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; cursor:pointer; font-family:inherit; border:1.5px solid {{ $exportFormat === 'pptx_executive' ? 'var(--cbm-status-success, #3DDC97)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pptx_executive' ? 'var(--cbm-status-success-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
+                                @if($canFullMatrix) wire:click="$set('exportFormat', 'pptx_full')" @else disabled @endif
+                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; font-family:inherit; cursor:{{ $canFullMatrix ? 'pointer' : 'not-allowed' }}; opacity:{{ $canFullMatrix ? '1' : '.52' }}; border:1.5px solid {{ $exportFormat === 'pptx_full' && $canFullMatrix ? 'var(--cbm-status-success, #3DDC97)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pptx_full' && $canFullMatrix ? 'var(--cbm-status-success-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
                             >
                                 <div>
-                                    <div style="font-size:.85rem; font-weight:800;">PPTX Executive Clean (Diagram &amp; Ringkasan)</div>
-                                    <div style="font-size:.73rem; color:var(--cbm-text-muted);">9 slide rapi siap presentasi manajemen: kartu KPI, grafik tajam, analisis &amp; action plan.</div>
+                                    <div style="font-size:.85rem; font-weight:800;">PPTX CBM Monthly Reported (UPGRO Lengkap)</div>
+                                    <div style="font-size:.73rem; color:var(--cbm-text-muted);">Format resmi UPGRO lengkap: Cover, TOC, grafik AOC &amp; Kuartal, matriks JAN–DES, Daily Check, Fumigasi, Risk, Manpower &amp; 5R.</div>
                                 </div>
-                                <span style="font-size:.66rem; font-weight:800; padding:.18rem .52rem; border-radius:999px; background:var(--cbm-lime, #D2FC59); color:var(--cbm-lime-text, #17161B); white-space:nowrap;">Rekomendasi</span>
+                                @if($canFullMatrix)
+                                    <span style="font-size:.66rem; font-weight:800; padding:.18rem .52rem; border-radius:999px; background:var(--cbm-lime, #D2FC59); color:var(--cbm-lime-text, #17161B); white-space:nowrap;">Rekomendasi Monthly</span>
+                                @else
+                                    <span style="font-size:.66rem; font-weight:700; padding:.18rem .48rem; border-radius:999px; background:var(--cbm-status-neutral-bg); color:var(--cbm-status-neutral-text); white-space:nowrap;">Khusus Monthly/Yearly</span>
+                                @endif
+                            </button>
+                            <button
+                                type="button"
+                                wire:click="$set('exportFormat', 'pptx_executive')"
+                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; cursor:pointer; font-family:inherit; border:1.5px solid {{ $exportFormat === 'pptx_executive' ? 'var(--cbm-blue, #5B7FFF)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pptx_executive' ? 'var(--cbm-status-info-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
+                            >
+                                <div>
+                                    <div style="font-size:.85rem; font-weight:800;">PPTX Executive Clean (Ringkasan 9 Slide)</div>
+                                    <div style="font-size:.73rem; color:var(--cbm-text-muted);">Cocok untuk Daily / Weekly / Biweekly: kartu KPI ringkas, grafik tajam &amp; action plan.</div>
+                                </div>
                             </button>
                             <button
                                 type="button"
                                 wire:click="$set('exportFormat', 'pdf')"
-                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; cursor:pointer; font-family:inherit; border:1.5px solid {{ $exportFormat === 'pdf' ? 'var(--cbm-blue, #5B7FFF)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pdf' ? 'var(--cbm-status-info-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
+                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; cursor:pointer; font-family:inherit; border:1.5px solid {{ $exportFormat === 'pdf' ? 'var(--cbm-status-warning, #FFB84D)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pdf' ? 'var(--cbm-status-warning-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
                             >
                                 <div>
                                     <div style="font-size:.85rem; font-weight:800;">PDF Executive Report (A4 Landscape)</div>
                                     <div style="font-size:.73rem; color:var(--cbm-text-muted);">Siap cetak atau dikirim dengan diagram PNG, ringkasan manajemen, tabel ringkas &amp; tanda tangan.</div>
                                 </div>
                             </button>
-                            <button
-                                type="button"
-                                @if($canFullMatrix) wire:click="$set('exportFormat', 'pptx_full')" @else disabled @endif
-                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; font-family:inherit; cursor:{{ $canFullMatrix ? 'pointer' : 'not-allowed' }}; opacity:{{ $canFullMatrix ? '1' : '.52' }}; border:1.5px solid {{ $exportFormat === 'pptx_full' && $canFullMatrix ? 'var(--cbm-status-warning, #FFB84D)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pptx_full' && $canFullMatrix ? 'var(--cbm-status-warning-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
-                            >
-                                <div>
-                                    <div style="font-size:.85rem; font-weight:800;">PPTX Full Detail Matrix (Monthly / Yearly)</div>
-                                    <div style="font-size:.73rem; color:var(--cbm-text-muted);">Deck matriks lengkap JAN–DES, rincian per station, pelatihan &amp; utilisasi manpower.</div>
-                                </div>
-                                @if(! $canFullMatrix)
-                                    <span style="font-size:.66rem; font-weight:700; padding:.18rem .48rem; border-radius:999px; background:var(--cbm-status-neutral-bg); color:var(--cbm-status-neutral-text); white-space:nowrap;">Khusus Monthly/Yearly</span>
-                                @endif
-                            </button>
                         </div>
                     </div>
+
+                    @if(is_array($exportCoverage))
+                        @php
+                            $covTotal = array_sum($exportCoverage);
+                            $covSparse = $covTotal === 0 || ($exportCoverage['wo'] === 0 && $exportCoverage['dmi'] === 0 && $exportCoverage['cleaning'] === 0);
+                        @endphp
+                        <div style="padding:.68rem .85rem; border-radius:9px; border:1px solid {{ $covSparse ? 'var(--cbm-status-warning, #FFB84D)' : 'var(--cbm-border)' }}; background:{{ $covSparse ? 'var(--cbm-status-warning-bg)' : 'var(--cbm-card-bg-subtle)' }}; font-size:.74rem; color:var(--cbm-text);">
+                            <div style="font-weight:800; margin-bottom:.25rem;">
+                                {{ $covSparse ? 'Catatan Ketersediaan Data Periode Ini' : 'Ringkasan Data Periode Ini' }}
+                            </div>
+                            <div style="display:flex; flex-wrap:wrap; gap:.45rem .85rem; color:var(--cbm-text-muted);">
+                                <span>WO: <strong style="color:var(--cbm-text);">{{ number_format($exportCoverage['wo']) }}</strong></span>
+                                <span>NSRDI: <strong style="color:var(--cbm-text);">{{ number_format($exportCoverage['nsrdi']) }}</strong></span>
+                                <span>DMI: <strong style="color:var(--cbm-text);">{{ number_format($exportCoverage['dmi']) }}</strong></span>
+                                <span>Cleaning: <strong style="color:var(--cbm-text);">{{ number_format($exportCoverage['cleaning']) }}</strong></span>
+                                <span>Fumigation: <strong style="color:var(--cbm-text);">{{ number_format($exportCoverage['fumigation']) }}</strong></span>
+                            </div>
+                            @if($covSparse)
+                                <div style="margin-top:.28rem; font-size:.7rem; color:var(--cbm-status-warning-text, #92400E);">
+                                    Sebagian modul belum memiliki data pada rentang tanggal yang dipilih — slide terkait akan otomatis menampilkan status pending.
+                                </div>
+                            @endif
+                        </div>
+                    @endif
 
                     {{-- 4. Optional Editorial Polish (only shown when server service is configured) --}}
                     @if($exportFormat !== 'pptx_full' && $geminiConfigured)

@@ -253,6 +253,55 @@ class DashboardPptxExecutiveTest extends TestCase
             'aircraft_registration' => 'PK-LQP',
             'cbm_status' => 'CLOSED',
         ]);
+        DB::table('fumigation_wos')->insert([
+            'wo_number' => 'FUM-PPT-1',
+            'aircraft_registration' => 'PK-LAF',
+            'date' => $date,
+            'station' => 'CGK',
+            'operator' => 'ID',
+            'description' => 'AIRCRAFT FUMIGATION A320',
+            'status' => 'Closed',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('employees')->insert([
+            'nik' => '9001122',
+            'name' => 'Karyawan Uji CBM',
+            'station' => 'CGK',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('compliance_entries')->insert([
+            'entry_id' => 'CMP-PPT-1',
+            'station' => 'CGK',
+            'work_date' => $date,
+            'shift' => 'Morning',
+            'url_5r' => 'https://example.test/5r.jpg',
+            'url_att' => 'https://example.test/att.jpg',
+            'url_brf' => 'https://example.test/brf.jpg',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('nsrdi_overdues')->insert([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LQP',
+            'nsrdi_number' => 'NSR-OVD-1',
+            'status' => 'Open',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $inspId = DB::table('acsc_inspections')->value('id');
+        if ($inspId) {
+            DB::table('acsc_defects')->insert([
+                'inspection_id' => $inspId,
+                'area' => 'Cabin',
+                'description' => 'Armrest scuff',
+                'status' => 'Open',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
 
         Storage::disk('public')->put('ppt-themes/backgrounds/bg.png', $this->makePngBytes(1280, 720, 15, 23, 42));
         Storage::disk('public')->put('ppt-themes/logos/logo.png', $this->makePngBytes(240, 80, 220, 38, 38));
@@ -291,13 +340,17 @@ class DashboardPptxExecutiveTest extends TestCase
         $this->assertStringContainsString('<p:presentationPr', $presPropsXml);
         $this->assertStringNotContainsString('<p:presPr', $presPropsXml);
 
-        // 2. Validate ALL XML/.rels parts parse cleanly and verify slide structure
+        // 2. Validate ALL XML/.rels parts parse cleanly and verify slide structure + embedded chart aspect ratios
         $slideTitles = [];
         $totalTables = 0;
         $slideCount = 0;
+        $verifiedCharts = 0;
 
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $name = (string) $zip->getNameIndex($i);
+            if (str_starts_with($name, 'ppt/media/chart_') && str_ends_with($name, '.png')) {
+                $this->assertStringStartsWith("\x89PNG", (string) $zip->getFromIndex($i), "Invalid PNG bytes in {$name}");
+            }
             if (str_ends_with($name, '.xml') || str_ends_with($name, '.rels')) {
                 $xml = (string) $zip->getFromIndex($i);
                 $dom = new DOMDocument;
@@ -310,6 +363,7 @@ class DashboardPptxExecutiveTest extends TestCase
                     $xp = new DOMXPath($dom);
                     $xp->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
                     $xp->registerNamespace('p', 'http://schemas.openxmlformats.org/presentationml/2006/main');
+                    $xp->registerNamespace('r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
 
                     // Unique shape IDs per slide
                     $ids = [];
@@ -331,6 +385,36 @@ class DashboardPptxExecutiveTest extends TestCase
                         }
                     }
 
+                    // Verify embedded PNG chart aspect ratios within 2%
+                    $relsXml = (string) $zip->getFromName("ppt/slides/_rels/slide{$num}.xml.rels");
+                    $relsDom = new DOMDocument;
+                    $relsDom->loadXML($relsXml);
+                    $relMap = [];
+                    foreach ($relsDom->getElementsByTagName('Relationship') as $relNode) {
+                        $relMap[$relNode->getAttribute('Id')] = $relNode->getAttribute('Target');
+                    }
+                    foreach ($xp->query('//p:pic') ?: [] as $picNode) {
+                        $blip = $xp->query('.//a:blip', $picNode)->item(0);
+                        $ext = $xp->query('.//p:spPr/a:xfrm/a:ext', $picNode)->item(0);
+                        if (! $blip || ! $ext) {
+                            continue;
+                        }
+                        $rId = $blip->attributes?->getNamedItemNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed')?->nodeValue ?? '';
+                        $target = $relMap[$rId] ?? '';
+                        if (! str_contains($target, 'chart_')) {
+                            continue;
+                        }
+                        $mediaEntry = 'ppt/'.ltrim(str_replace('../', '', $target), '/');
+                        $pngBytes = (string) $zip->getFromName($mediaEntry);
+                        $size = @getimagesizefromstring($pngBytes);
+                        $this->assertIsArray($size);
+                        $cx = (float) ($ext->attributes?->getNamedItem('cx')?->nodeValue ?? 0);
+                        $cy = (float) ($ext->attributes?->getNamedItem('cy')?->nodeValue ?? 0);
+                        $distortion = abs(($cx / $cy) - ($size[0] / $size[1])) / ($size[0] / $size[1]);
+                        $this->assertLessThanOrEqual(0.02, $distortion, "Chart {$mediaEntry} distorted by ".round($distortion * 100, 2).'%');
+                        $verifiedCharts++;
+                    }
+
                     $totalTables += $xp->query('//a:tbl')->length;
                     foreach ($xp->query('//p:sp[p:nvSpPr/p:cNvPr[@name="CoverHeader" or @name="SlideHeader"]]//a:t') as $hdrNode) {
                         $this->assertStringNotContainsString('(', $hdrNode->nodeValue, "Unexpected '(' in header XML on {$name}: {$hdrNode->nodeValue}");
@@ -344,31 +428,43 @@ class DashboardPptxExecutiveTest extends TestCase
         @unlink($pptxPath);
 
         ksort($slideTitles);
-        $this->assertGreaterThanOrEqual(20, $slideCount);
+        $this->assertGreaterThanOrEqual(25, $slideCount);
         $this->assertGreaterThanOrEqual(25, $totalTables);
+        $this->assertGreaterThanOrEqual(5, $verifiedCharts);
 
-        // Slide ordering matching CBM Monthly Report structure (parentheses-free headings)
+        // Slide ordering matching CBM Monthly Reported UPGRO structure (parentheses-free headings)
         $this->assertStringContainsString('CBM Monthly Report', $slideTitles[1]);
-        $this->assertStringContainsString('Production Output Overview', $slideTitles[2]);
-        $this->assertStringContainsString('KPI Performance Overview', $slideTitles[3]);
-        $this->assertStringContainsString('Work Order Production', $slideTitles[4]);
-        $this->assertStringContainsString('WO Stations Production', $slideTitles[5]);
-        $this->assertStringContainsString('NSRDI Production', $slideTitles[6]);
-        $this->assertStringContainsString('NSRDI Stations Production', $slideTitles[7]);
-        $this->assertStringContainsString('Open Backlog Aging &amp; Hold Reason Analysis', $slideTitles[8]);
-        $this->assertStringContainsString('DMI Production', $slideTitles[9]);
+        $this->assertStringContainsString('UPGRO', $slideTitles[2]);
+        $this->assertStringContainsString('Production Output Overview', $slideTitles[3]);
+        $this->assertStringContainsString('KPI Performance Overview', $slideTitles[4]);
 
         $joinedAll = implode("\n", $slideTitles);
+        $this->assertStringContainsString('Work Order Production AOC &amp; Quarterly', $joinedAll);
+        $this->assertStringContainsString('Work Order Production', $joinedAll);
+        $this->assertStringContainsString('WO Stations Production', $joinedAll);
+        $this->assertStringContainsString('NSRDI Production AOC &amp; Quarterly', $joinedAll);
+        $this->assertStringContainsString('NSRDI Production', $joinedAll);
+        $this->assertStringContainsString('NSRDI Stations Production', $joinedAll);
+        $this->assertStringContainsString('Open Backlog Aging &amp; Hold Reason Analysis', $joinedAll);
+        $this->assertStringContainsString('DMI Production AOC &amp; Quarterly', $joinedAll);
+        $this->assertStringContainsString('DMI Production', $joinedAll);
         $this->assertStringContainsString('ICT Finding Closure Production', $joinedAll);
         $this->assertStringContainsString('PPO Finding Closure &amp; Stretcher Case', $joinedAll);
         $this->assertStringContainsString('General Cleaning Interior GCI', $joinedAll);
         $this->assertStringContainsString('DCI &amp; DCE Production by AOC', $joinedAll);
+        $this->assertStringContainsString('Cabin Daily Check &amp; Finding Rectification', $joinedAll);
+        $this->assertStringContainsString('Growth &amp; Improvement Summary', $joinedAll);
         $this->assertStringContainsString('Aircraft Painting KORHUB 7 &amp; LGT Monitoring', $joinedAll);
+        $this->assertStringContainsString('Aircraft Healthy &amp; ACSC Findings', $joinedAll);
         $this->assertStringContainsString('PN Investigation &amp; Routine Surveillance', $joinedAll);
         $this->assertStringContainsString('DBI Inspection &amp; Document Accuracy', $joinedAll);
+        $this->assertStringContainsString('Aircraft Fumigation Monitoring', $joinedAll);
+        $this->assertStringContainsString('Risk &amp; Operational Mitigation', $joinedAll);
+        $this->assertStringContainsString('Current Organization &amp; Manpower', $joinedAll);
         $this->assertStringContainsString('Mandatory Training &amp; Type Rating', $joinedAll);
         $this->assertStringContainsString('Personnel KPI Matrix JAN–DEC', $joinedAll);
         $this->assertStringContainsString('Manpower Utilization &amp; Korhub Closure', $joinedAll);
+        $this->assertStringContainsString('5R &amp; Shift Compliance by Station', $joinedAll);
         $this->assertStringContainsString('KORHUB 7 — KUL/SZB &amp; Painting', $joinedAll);
         $this->assertStringContainsString('Action Taken', $slideTitles[$slideCount - 1]);
         $this->assertStringContainsString('Thank You', $slideTitles[$slideCount]);
@@ -376,12 +472,13 @@ class DashboardPptxExecutiveTest extends TestCase
         $this->assertStringNotContainsString('Out Sta A', $joinedAll);
         $this->assertStringNotContainsString('Out Sta B', $joinedAll);
         $this->assertStringNotContainsString('Evaluasi backlog, percepatan closing', $joinedAll);
+        $this->assertStringNotContainsStringIgnoringCase('Gemini', $joinedAll);
 
         foreach ($slideTitles as $num => $xml) {
             $this->assertStringContainsString("Slide {$num} / {$slideCount}", $xml);
         }
 
-        // Verify Dashboard Monthly Report UI shows responsive desktop tables + mobile cards & HTTP export works
+        // Verify Dashboard Monthly Report UI shows responsive desktop tables + mobile cards & explicit style=full export link
         $perm = Permission::firstOrCreate(['name' => 'kpi.view', 'guard_name' => 'web']);
         $role = Role::firstOrCreate(['name' => RoleHelper::SUPER_ADMIN, 'guard_name' => 'web']);
         $role->givePermissionTo($perm);
@@ -395,12 +492,15 @@ class DashboardPptxExecutiveTest extends TestCase
             ->assertSee('Production Output Summary')
             ->assertSee('Work Order')
             ->assertSee('Aircraft Painting')
+            ->assertSee('style=full', false)
             ->assertSeeHtml('mr-desktop-table')
             ->assertSeeHtml('mr-mobile-cards');
 
+        // Default monthly HTTP export now serves the full UPGRO Monthly Reported PPTX deck
         $res = $this->actingAs($admin)->get(route('dashboard.export.pptx', ['year' => 2026, 'month' => 10]));
         $res->assertOk();
         $this->assertStringContainsString('presentationml.presentation', (string) $res->headers->get('content-type'));
+        $this->assertStringContainsString('CBM-Monthly-Reported-2026-10.pptx', (string) $res->headers->get('content-disposition'));
     }
 
     public function test_auto_pagination_splits_large_section_and_selects_widescreen_bg_from_pptx_template(): void

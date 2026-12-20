@@ -2,7 +2,7 @@
     <x-kd-styles />
 
     @php
-        $tone = fn (?float $p) => $p === null ? '#94a3b8' : ($p >= 95 ? '#34d399' : ($p >= 80 ? '#f59e0b' : '#ef4444'));
+        $tone = fn (?float $p) => $p === null ? 'var(--cbm-text-muted)' : ($p >= 95 ? 'var(--cbm-status-success-text)' : ($p >= 80 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-status-danger-text)'));
         $pctText = fn (?float $p) => $p === null ? '-' : rtrim(rtrim(number_format($p, 1), '0'), '.').'%';
         $shown = $aocPick === 'ALL' ? $week['aocs'] : [$aocPick => $week['aocs'][$aocPick]];
         $dayHead = fn ($d) => \Carbon\Carbon::parse($d)->format('d M');
@@ -101,7 +101,7 @@
                             @foreach($week['days'] as $d)<th colspan="2" style="text-align:center;">{{ $dayHead($d) }}</th>@endforeach
                             <th rowspan="2" style="text-align:right;">TOTAL DEPLOY</th>
                             <th rowspan="2" style="text-align:right;">TOTAL CLOSED</th>
-                            <th rowspan="2" style="text-align:right;color:#34d399;" title="Rata-rata Closed per Hari">AVG/DAY</th>
+                            <th rowspan="2" style="text-align:right;" title="Rata-rata Closed per Hari">AVG/DAY</th>
                             <th rowspan="2" style="text-align:right;">ACHIEVEMENT</th>
                         </tr>
                         <tr>
@@ -124,7 +124,7 @@
                                 @endforeach
                                 <td style="text-align:right;">{{ $r['deploy'] }}</td>
                                 <td style="text-align:right;"><strong>{{ $r['closed'] }}</strong></td>
-                                <td style="text-align:right;color:#34d399;font-weight:700;">{{ number_format($r['closed'] / 7, 1) }}</td>
+                                <td style="text-align:right;color:var(--cbm-text);font-weight:700;font-variant-numeric:tabular-nums;">{{ number_format($r['closed'] / 7, 1) }}</td>
                                 <td style="text-align:right;font-weight:800;color:{{ $tone($r['pct']) }};">{{ $pctText($r['pct']) }}</td>
                             </tr>
                         @empty
@@ -142,7 +142,7 @@
                                 @endforeach
                                 <td style="text-align:right;">{{ $s['deploy'] }}</td>
                                 <td style="text-align:right;">{{ $s['closed'] }}</td>
-                                <td style="text-align:right;color:#34d399;font-weight:800;">{{ number_format($s['closed'] / 7, 1) }}</td>
+                                <td style="text-align:right;color:var(--cbm-text);font-weight:800;font-variant-numeric:tabular-nums;">{{ number_format($s['closed'] / 7, 1) }}</td>
                                 <td style="text-align:right;color:{{ $tone($s['pct']) }};">{{ $pctText($s['pct']) }}</td>
                             </tr>
                         </tfoot>

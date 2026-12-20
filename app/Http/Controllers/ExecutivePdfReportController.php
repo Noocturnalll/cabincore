@@ -73,7 +73,7 @@ class ExecutivePdfReportController extends Controller
             'endDate' => $endDate,
             'station' => $stationDisplay,
             'docNumber' => $docNumber,
-            'printedAt' => now()->translatedFormat('d F Y, H:i').' WIB',
+            'printedAt' => now()->locale('en')->format('d F Y, H:i').' WIB',
             'printedBy' => $user?->name ?? 'Administrator',
         ]);
     }

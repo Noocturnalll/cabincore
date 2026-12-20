@@ -12,6 +12,7 @@ use App\Models\WoLog;
 use App\Services\Fumigation\FumigationMonitoringService;
 use App\Services\Fumigation\FumigationWoSyncService;
 use App\Services\JobDesk\StationJobAggregator;
+use Carbon\Carbon;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -587,5 +588,78 @@ class FumigationWoSyncTest extends TestCase
             ->assertForbidden();
 
         $this->assertDatabaseMissing('fumigation_wos', ['wo_number' => 'WO-UNAUTH']);
+    }
+
+    public function test_calendar_tab_suggests_upcoming_due_dates_and_uses_reg_ac_without_jatuh_tempo(): void
+    {
+        Carbon::setTestNow('2026-12-20 10:00:00');
+        try {
+            $user = $this->admin();
+
+            Aircraft::create(['registration' => 'PK-LQP', 'tipe' => 'B739', 'maskapai' => 'Lion Air', 'status' => 'Aktif']);
+            Aircraft::create(['registration' => 'PK-BTK2', 'tipe' => 'A320', 'maskapai' => 'Batik Air', 'status' => 'Aktif']);
+
+            // Lion (JT = 3 months): last closed 2026-09-23 -> next due 2026-12-23 (3 hari lagi)
+            FumigationWo::create([
+                'wo_number' => 'WO-JT-CAL',
+                'aircraft_registration' => 'PK-LQP',
+                'date' => '2026-09-23',
+                'station' => 'CGK',
+                'operator' => 'JT',
+                'description' => 'AIRCRAFT FUMIGATION',
+                'status' => 'Closed',
+                'source' => 'Manual Record',
+            ]);
+
+            // Batik (ID = 1 month): last closed 2026-11-10 -> next due 2026-12-10 (overdue 10 hari)
+            FumigationWo::create([
+                'wo_number' => 'WO-ID-CAL',
+                'aircraft_registration' => 'PK-BTK2',
+                'date' => '2026-11-10',
+                'station' => 'CGK',
+                'operator' => 'ID',
+                'description' => 'AIRCRAFT FUMIGATION',
+                'status' => 'Closed',
+                'source' => 'Manual Record',
+            ]);
+
+            Livewire::actingAs($user)
+                ->test(Index::class)
+                ->assertSee('Reg AC')
+                ->assertSee('WO No.')
+                ->assertDontSee('Reg Pesawat')
+                ->assertDontSee('Jatuh Tempo')
+                ->call('setTab', 'monitoring')
+                ->assertSee('Monitoring Interval')
+                ->assertSee('Reg AC')
+                ->assertSee('Next Due')
+                ->assertSee('Last Fumigation')
+                ->assertDontSee('Reg Pesawat')
+                ->assertDontSee('Jatuh Tempo')
+                ->call('setTab', 'calendar')
+                ->assertSee('Schedule Calendar')
+                ->assertSee('23 Dec 2026')
+                ->assertSee('PK-LQP')
+                ->assertSee('3 hari lagi')
+                ->assertDontSee('Reg Pesawat')
+                ->assertDontSee('Jatuh Tempo')
+                ->call('selectCalendarDate', '2026-12-10')
+                ->assertSee('10 Dec 2026')
+                ->assertSee('PK-BTK2')
+                ->call('nextCalendarMonth')
+                ->assertSet('calendarYear', 2027)
+                ->assertSet('calendarMonth', 1)
+                ->call('prevCalendarMonth')
+                ->assertSet('calendarYear', 2026)
+                ->assertSet('calendarMonth', 12)
+                ->call('goToCalendarToday')
+                ->assertSet('selectedCalendarDate', '2026-12-20')
+                ->call('openCreateModal', 'PK-LQP', '2026-12-23')
+                ->assertSet('showModal', true)
+                ->assertSet('aircraft_registration', 'PK-LQP')
+                ->assertSet('date', '2026-12-23');
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 }

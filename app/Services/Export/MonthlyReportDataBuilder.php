@@ -53,6 +53,12 @@ class MonthlyReportDataBuilder
         $docAccuracyStations = $this->buildDocumentAccuracyData($monthFrom, $monthTo, $allowedStations);
         $trainingMonthly = $this->buildTrainingData($yearStart, $yearEnd, $month, $allowedStations);
         $manpowerMonthly = $this->buildManpowerData($year, $month);
+        $dailyCheckStations = $this->buildDailyCheckStations($monthFrom, $monthTo, $allowedStations);
+        $aircraftHealthy = $this->buildAircraftHealthyData($yearStart, $yearEnd, $month, $allowedStations);
+        [$fumigationMonthly, $fumigationByAoc] = $this->buildFumigationData($yearStart, $yearEnd, $month, $allowedStations);
+        $riskRegister = $this->buildRiskRegister($yearStart, $yearEnd, $month, $allowedStations);
+        $organizationManpower = $this->buildOrganizationManpower($allowedStations);
+        $compliance5rStations = $this->buildCompliance5rData($yearStart, $yearEnd, $monthFrom, $monthTo, $month, $allowedStations);
 
         return [
             'year' => $year,
@@ -78,6 +84,13 @@ class MonthlyReportDataBuilder
             'document_accuracy_stations' => $docAccuracyStations,
             'training_monthly' => $trainingMonthly,
             'manpower_monthly' => $manpowerMonthly,
+            'daily_check_stations' => $dailyCheckStations,
+            'aircraft_healthy' => $aircraftHealthy,
+            'fumigation_monthly' => $fumigationMonthly,
+            'fumigation_by_aoc' => $fumigationByAoc,
+            'risk_register' => $riskRegister,
+            'organization_manpower' => $organizationManpower,
+            'compliance_5r_stations' => $compliance5rStations,
         ];
     }
 
@@ -86,12 +99,16 @@ class MonthlyReportDataBuilder
     {
         $months = $this->emptyMonthlyGrid(['deploy_dja' => 0, 'closed_dja' => 0, 'closed_unplanned' => 0, 'total_closed' => 0, 'rate' => 0.0]);
         $stations = [];
+        $byAoc = [];
+        foreach (['JT', 'IW', 'ID', 'IU', 'SL', 'OD'] as $code) {
+            $byAoc[$code] = ['aoc' => $code, 'deploy' => 0, 'closed' => 0, 'remaining' => 0, 'rate' => 0.0];
+        }
 
         if (Schema::hasTable('wo_logs')) {
             $rows = DB::table('wo_logs')
                 ->whereDate('date', '>=', $yearStart)
                 ->whereDate('date', '<=', $yearEnd)
-                ->select(['date', 'dja_id', 'act_station', 'plan_station', 'status'])
+                ->select(['date', 'dja_id', 'act_station', 'plan_station', 'status', 'operator', 'aircraft_registration'])
                 ->get();
 
             foreach ($rows as $r) {
@@ -121,6 +138,16 @@ class MonthlyReportDataBuilder
                 }
 
                 if ($m === $activeMonth) {
+                    $aoc = $this->normalizeAoc($r->operator ?? null, $r->aircraft_registration ?? null);
+                    if (isset($byAoc[$aoc])) {
+                        $byAoc[$aoc]['deploy']++;
+                        if ($isClosed) {
+                            $byAoc[$aoc]['closed']++;
+                        } else {
+                            $byAoc[$aoc]['remaining']++;
+                        }
+                    }
+
                     $staKey = $sta !== '' ? $sta : 'N/A';
                     if (! isset($stations[$staKey])) {
                         $stations[$staKey] = [
@@ -161,6 +188,11 @@ class MonthlyReportDataBuilder
         }
         unset($cell);
 
+        foreach ($byAoc as &$aRow) {
+            $aRow['rate'] = $aRow['deploy'] > 0 ? round(($aRow['closed'] / $aRow['deploy']) * 100, 1) : 0.0;
+        }
+        unset($aRow);
+
         foreach ($stations as &$s) {
             $s['rate'] = $s['total_deploy'] > 0 ? round(($s['total_closed'] / $s['total_deploy']) * 100, 1) : 0.0;
         }
@@ -171,6 +203,7 @@ class MonthlyReportDataBuilder
             [
                 'months' => $months,
                 'quarters' => $this->buildQuarterRollup($months, 'deploy_dja', 'total_closed', 95.0),
+                'by_aoc' => array_values($byAoc),
             ],
             array_values($stations),
         ];
@@ -181,12 +214,17 @@ class MonthlyReportDataBuilder
     {
         $months = $this->emptyMonthlyGrid(['target' => 1650, 'deploy_dja' => 0, 'closed_dja' => 0, 'closed_unplanned' => 0, 'total_closed' => 0, 'rate' => 0.0]);
         $stations = [];
+        $aocCapacities = ['JT' => 480, 'IW' => 210, 'ID' => 480, 'IU' => 480, 'SL' => 0, 'OD' => 0];
+        $byAoc = [];
+        foreach ($aocCapacities as $code => $cap) {
+            $byAoc[$code] = ['aoc' => $code, 'target' => $cap, 'deploy' => 0, 'closed' => 0, 'open' => 0, 'remaining' => 0, 'rate' => 0.0];
+        }
 
         if (Schema::hasTable('nsrdi_logs')) {
             $rows = DB::table('nsrdi_logs')
                 ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'))
                 ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$yearStart, $yearEnd])
-                ->select(['plan_date', 'report_date', 'dja_id', 'import_source', 'act_station', 'plan_station', 'status'])
+                ->select(['plan_date', 'report_date', 'dja_id', 'import_source', 'act_station', 'plan_station', 'status', 'aoc', 'operator_name', 'aircraft_registration'])
                 ->get();
 
             foreach ($rows as $r) {
@@ -216,6 +254,17 @@ class MonthlyReportDataBuilder
                 }
 
                 if ($m === $activeMonth) {
+                    $aoc = $this->normalizeAoc($r->aoc ?: ($r->operator_name ?? null), $r->aircraft_registration ?? null);
+                    if (isset($byAoc[$aoc])) {
+                        $byAoc[$aoc]['deploy']++;
+                        if ($isClosed) {
+                            $byAoc[$aoc]['closed']++;
+                        } else {
+                            $byAoc[$aoc]['open']++;
+                            $byAoc[$aoc]['remaining']++;
+                        }
+                    }
+
                     $staKey = $sta !== '' ? $sta : 'N/A';
                     if (! isset($stations[$staKey])) {
                         $stations[$staKey] = [
@@ -254,6 +303,12 @@ class MonthlyReportDataBuilder
         }
         unset($cell);
 
+        foreach ($byAoc as &$aRow) {
+            $denom = $aRow['target'] > 0 ? $aRow['target'] : $aRow['deploy'];
+            $aRow['rate'] = $denom > 0 ? round(($aRow['closed'] / $denom) * 100, 1) : 0.0;
+        }
+        unset($aRow);
+
         foreach ($stations as &$s) {
             $s['rate'] = $s['total_deploy'] > 0 ? round(($s['total_closed'] / $s['total_deploy']) * 100, 1) : 0.0;
         }
@@ -264,6 +319,7 @@ class MonthlyReportDataBuilder
             [
                 'months' => $months,
                 'quarters' => $this->buildQuarterRollup($months, 'target', 'total_closed', 95.0),
+                'by_aoc' => array_values($byAoc),
             ],
             array_values($stations),
         ];
@@ -273,12 +329,16 @@ class MonthlyReportDataBuilder
     private function buildDmiData(string $yearStart, string $yearEnd, int $activeMonth, ?array $allowedStations): array
     {
         $months = $this->emptyMonthlyGrid(['deploy_dja' => 0, 'closed_dja' => 0, 'closed_unplanned' => 0, 'total_closed' => 0, 'remaining_dja' => 0, 'rate' => 0.0]);
+        $byAoc = [];
+        foreach (['JT', 'IW', 'ID', 'IU', 'SL', 'OD'] as $code) {
+            $byAoc[$code] = ['aoc' => $code, 'deploy' => 0, 'closed' => 0, 'remaining' => 0, 'rate' => 0.0];
+        }
 
         if (Schema::hasTable('dmi_logs')) {
             $rows = DB::table('dmi_logs')
                 ->whereDate('date', '>=', $yearStart)
                 ->whereDate('date', '<=', $yearEnd)
-                ->select(['date', 'dja_id', 'act_station', 'plan_station', 'status'])
+                ->select(['date', 'dja_id', 'act_station', 'plan_station', 'status', 'aoc', 'operator', 'aircraft_registration'])
                 ->get();
 
             foreach ($rows as $r) {
@@ -306,6 +366,18 @@ class MonthlyReportDataBuilder
                     $months[$m]['closed_unplanned']++;
                     $months[$m]['total_closed']++;
                 }
+
+                if ($m === $activeMonth) {
+                    $aoc = $this->normalizeAoc($r->aoc ?: ($r->operator ?? null), $r->aircraft_registration ?? null);
+                    if (isset($byAoc[$aoc])) {
+                        $byAoc[$aoc]['deploy']++;
+                        if ($isClosed) {
+                            $byAoc[$aoc]['closed']++;
+                        } else {
+                            $byAoc[$aoc]['remaining']++;
+                        }
+                    }
+                }
             }
         }
 
@@ -314,9 +386,15 @@ class MonthlyReportDataBuilder
         }
         unset($cell);
 
+        foreach ($byAoc as &$aRow) {
+            $aRow['rate'] = $aRow['deploy'] > 0 ? round(($aRow['closed'] / $aRow['deploy']) * 100, 1) : 0.0;
+        }
+        unset($aRow);
+
         return [
             'months' => $months,
             'quarters' => $this->buildQuarterRollup($months, 'deploy_dja', 'total_closed', 95.0),
+            'by_aoc' => array_values($byAoc),
         ];
     }
 
@@ -866,7 +944,7 @@ class MonthlyReportDataBuilder
     /** @return array<int, array<string, mixed>> */
     private function buildTrainingData(string $yearStart, string $yearEnd, int $activeMonth, ?array $allowedStations): array
     {
-        $months = $this->emptyMonthlyGrid(['sms' => 0, 'hf' => 0, 'mandatory_total' => 0, 'mandatory_pct' => 0.0, 'type_rating' => 0, 'type_rating_pct' => 0.0]);
+        $months = $this->emptyMonthlyGrid(['sms' => 0, 'hf' => 0, 'mandatory_total' => 0, 'mandatory_pct' => 0.0, 'type_rating' => 0, 'type_rating_pct' => 0.0, 'other' => 0]);
 
         if (Schema::hasTable('employee_trainings')) {
             $hasRecurrent = Schema::hasColumn('employee_trainings', 'last_recurrent_date');
@@ -909,6 +987,8 @@ class MonthlyReportDataBuilder
                     $months[$m]['mandatory_total']++;
                 } elseif (str_contains($course, 'TYPE RATING') || str_contains($course, 'LEVEL II') || str_contains($course, 'CABIN MAINT')) {
                     $months[$m]['type_rating']++;
+                } else {
+                    $months[$m]['other']++;
                 }
             }
         }
@@ -920,6 +1000,561 @@ class MonthlyReportDataBuilder
         unset($cell);
 
         return $months;
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function buildDailyCheckStations(string $monthFrom, string $monthTo, ?array $allowedStations): array
+    {
+        $stations = [];
+
+        $ensure = function (string $sta) use (&$stations): void {
+            if (! isset($stations[$sta])) {
+                $stations[$sta] = [
+                    'station' => $sta,
+                    'korhub' => DailyReport::resolveOperationalKorhub($sta),
+                    'dbi_count' => 0,
+                    'cml_count' => 0,
+                    'nsrdi_closed' => 0,
+                    'nsrdi_open' => 0,
+                    'total_findings' => 0,
+                    'mhrs' => 0.0,
+                ];
+            }
+        };
+
+        if (Schema::hasTable('cml_logs')) {
+            $rows = DB::table('cml_logs')
+                ->whereDate('date', '>=', $monthFrom)
+                ->whereDate('date', '<=', $monthTo)
+                ->select(['station', 'kind', 'man_hour'])
+                ->get();
+
+            foreach ($rows as $r) {
+                $sta = strtoupper(trim((string) ($r->station ?? '')));
+                if ($sta === '') {
+                    $sta = 'N/A';
+                }
+                if ($allowedStations !== null && ! in_array($sta, $allowedStations, true)) {
+                    continue;
+                }
+                $ensure($sta);
+                $kind = strtoupper(trim((string) ($r->kind ?? 'CML')));
+                if ($kind === 'DBI') {
+                    $stations[$sta]['dbi_count']++;
+                } else {
+                    $stations[$sta]['cml_count']++;
+                }
+                $stations[$sta]['mhrs'] += (float) ($r->man_hour ?? 0);
+            }
+        }
+
+        if (Schema::hasTable('nsrdi_logs')) {
+            $rows = DB::table('nsrdi_logs')
+                ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'))
+                ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$monthFrom, $monthTo])
+                ->select(['act_station', 'plan_station', 'status'])
+                ->get();
+
+            foreach ($rows as $r) {
+                $sta = strtoupper(trim((string) ($r->act_station ?: ($r->plan_station ?: 'N/A'))));
+                if ($allowedStations !== null && ! in_array($sta, $allowedStations, true)) {
+                    continue;
+                }
+                $ensure($sta);
+                $isClosed = strtolower(trim((string) ($r->status ?? ''))) === 'closed';
+                if ($isClosed) {
+                    $stations[$sta]['nsrdi_closed']++;
+                } else {
+                    $stations[$sta]['nsrdi_open']++;
+                }
+            }
+        }
+
+        foreach ($stations as &$s) {
+            $s['mhrs'] = round($s['mhrs'], 1);
+            $s['total_findings'] = $s['cml_count'] + $s['nsrdi_closed'] + $s['nsrdi_open'];
+        }
+        unset($s);
+
+        uasort($stations, fn (array $a, array $b): int => ($b['dbi_count'] + $b['total_findings']) <=> ($a['dbi_count'] + $a['total_findings']));
+
+        return array_slice(array_values($stations), 0, 18);
+    }
+
+    /** @return array<string, mixed> */
+    private function buildAircraftHealthyData(string $yearStart, string $yearEnd, int $activeMonth, ?array $allowedStations): array
+    {
+        $months = $this->emptyMonthlyGrid(['inspections' => 0, 'defects' => 0, 'score_sum' => 0.0, 'score_cnt' => 0, 'avg_score' => 0.0]);
+        $byAoc = [];
+        foreach (['JT', 'IW', 'ID', 'IU', 'SL', 'OD'] as $code) {
+            $byAoc[$code] = ['aoc' => $code, 'inspections' => 0, 'defects' => 0, 'score_sum' => 0.0, 'score_cnt' => 0, 'avg_score' => 0.0];
+        }
+
+        $totalInspections = 0;
+        $totalDefects = 0;
+        $scoreSumAll = 0.0;
+        $scoreCntAll = 0;
+
+        if (Schema::hasTable('acsc_inspections')) {
+            $dateCol = Schema::hasColumn('acsc_inspections', 'date') ? 'date' : 'inspection_date';
+            $staCol = Schema::hasColumn('acsc_inspections', 'sta_sector')
+                ? 'sta_sector'
+                : (Schema::hasColumn('acsc_inspections', 'station') ? 'station' : null);
+
+            $cols = ['id', $dateCol.' as d'];
+            if (Schema::hasColumn('acsc_inspections', 'aoc')) {
+                $cols[] = 'aoc';
+            }
+            if (Schema::hasColumn('acsc_inspections', 'operator')) {
+                $cols[] = 'operator';
+            }
+            if (Schema::hasColumn('acsc_inspections', 'ac_reg')) {
+                $cols[] = 'ac_reg';
+            }
+            if (Schema::hasColumn('acsc_inspections', 'score_total')) {
+                $cols[] = 'score_total';
+            }
+            if ($staCol !== null) {
+                $cols[] = $staCol.' as sta';
+            }
+
+            $rows = DB::table('acsc_inspections')
+                ->whereDate($dateCol, '>=', $yearStart)
+                ->whereDate($dateCol, '<=', $yearEnd)
+                ->select($cols)
+                ->get();
+
+            $defectCountsByInspection = [];
+            if (Schema::hasTable('acsc_defects') && $rows->isNotEmpty()) {
+                $ids = $rows->pluck('id')->all();
+                foreach (array_chunk($ids, 500) as $idChunk) {
+                    $defRows = DB::table('acsc_defects')
+                        ->whereIn('inspection_id', $idChunk)
+                        ->selectRaw('inspection_id, COUNT(*) as cnt')
+                        ->groupBy('inspection_id')
+                        ->get();
+                    foreach ($defRows as $dr) {
+                        $defectCountsByInspection[(int) $dr->inspection_id] = (int) $dr->cnt;
+                    }
+                }
+            }
+
+            foreach ($rows as $r) {
+                $m = $this->extractMonth($r->d);
+                if ($m === null || $m > $activeMonth) {
+                    continue;
+                }
+                if ($allowedStations !== null && $staCol !== null) {
+                    $sta = strtoupper(trim((string) ($r->sta ?? '')));
+                    if ($sta === '' || ! in_array($sta, $allowedStations, true)) {
+                        continue;
+                    }
+                }
+
+                $defCnt = $defectCountsByInspection[(int) $r->id] ?? 0;
+                $score = isset($r->score_total) && is_numeric($r->score_total) ? (float) $r->score_total : null;
+
+                $months[$m]['inspections']++;
+                $months[$m]['defects'] += $defCnt;
+                $totalInspections++;
+                $totalDefects += $defCnt;
+
+                if ($score !== null) {
+                    $months[$m]['score_sum'] += $score;
+                    $months[$m]['score_cnt']++;
+                    $scoreSumAll += $score;
+                    $scoreCntAll++;
+                }
+
+                if ($m === $activeMonth) {
+                    $aoc = $this->normalizeAoc($r->aoc ?? ($r->operator ?? null), $r->ac_reg ?? null);
+                    if (isset($byAoc[$aoc])) {
+                        $byAoc[$aoc]['inspections']++;
+                        $byAoc[$aoc]['defects'] += $defCnt;
+                        if ($score !== null) {
+                            $byAoc[$aoc]['score_sum'] += $score;
+                            $byAoc[$aoc]['score_cnt']++;
+                        }
+                    }
+                }
+            }
+        }
+
+        foreach ($months as &$cell) {
+            $cell['avg_score'] = $cell['score_cnt'] > 0 ? round($cell['score_sum'] / $cell['score_cnt'], 1) : 0.0;
+            unset($cell['score_sum'], $cell['score_cnt']);
+        }
+        unset($cell);
+
+        foreach ($byAoc as &$aRow) {
+            $aRow['avg_score'] = $aRow['score_cnt'] > 0 ? round($aRow['score_sum'] / $aRow['score_cnt'], 1) : 0.0;
+            unset($aRow['score_sum'], $aRow['score_cnt']);
+        }
+        unset($aRow);
+
+        $aircraftMonitored = Schema::hasTable('acsc_aircraft_summaries')
+            ? (int) DB::table('acsc_aircraft_summaries')->count()
+            : 0;
+
+        return [
+            'months' => $months,
+            'by_aoc' => array_values($byAoc),
+            'summary' => [
+                'total_inspections' => $totalInspections,
+                'total_defects' => $totalDefects,
+                'avg_score' => $scoreCntAll > 0 ? round($scoreSumAll / $scoreCntAll, 1) : 0.0,
+                'aircraft_monitored' => $aircraftMonitored,
+            ],
+        ];
+    }
+
+    /** @return array{0: array<string, mixed>, 1: array<int, array<string, mixed>>} */
+    private function buildFumigationData(string $yearStart, string $yearEnd, int $activeMonth, ?array $allowedStations): array
+    {
+        $aocOrder = ['JT', 'IW', 'ID', 'IU', 'SL', 'OD'];
+        $intervals = ['JT' => '3M', 'IW' => '6M', 'ID' => '1M', 'IU' => '3M', 'SL' => '3M', 'OD' => '-'];
+        $months = $this->emptyMonthlyGrid([
+            'total' => 0,
+            'closed' => 0,
+            'rate' => 0.0,
+            'aocs' => array_fill_keys($aocOrder, 0),
+        ]);
+
+        $byAoc = [];
+        foreach ($aocOrder as $code) {
+            $byAoc[$code] = [
+                'aoc' => $code,
+                'interval' => $intervals[$code],
+                'active_month_closed' => 0,
+                'ytd_closed' => 0,
+                'open' => 0,
+            ];
+        }
+
+        if (Schema::hasTable('fumigation_wos')) {
+            $rows = DB::table('fumigation_wos')
+                ->whereDate('date', '>=', $yearStart)
+                ->whereDate('date', '<=', $yearEnd)
+                ->select(['date', 'station', 'operator', 'aircraft_registration', 'status'])
+                ->get();
+
+            foreach ($rows as $r) {
+                $m = $this->extractMonth($r->date);
+                if ($m === null || $m > $activeMonth) {
+                    continue;
+                }
+                if ($allowedStations !== null) {
+                    $sta = strtoupper(trim((string) ($r->station ?? '')));
+                    if ($sta === '' || ! in_array($sta, $allowedStations, true)) {
+                        continue;
+                    }
+                }
+
+                $isClosed = strtolower(trim((string) ($r->status ?? ''))) === 'closed';
+                $aoc = $this->normalizeAoc($r->operator ?? null, $r->aircraft_registration ?? null);
+
+                $months[$m]['total']++;
+                if ($isClosed) {
+                    $months[$m]['closed']++;
+                }
+                if (isset($months[$m]['aocs'][$aoc])) {
+                    $months[$m]['aocs'][$aoc]++;
+                }
+                if (isset($byAoc[$aoc])) {
+                    if ($isClosed) {
+                        $byAoc[$aoc]['ytd_closed']++;
+                        if ($m === $activeMonth) {
+                            $byAoc[$aoc]['active_month_closed']++;
+                        }
+                    } else {
+                        $byAoc[$aoc]['open']++;
+                    }
+                }
+            }
+        }
+
+        foreach ($months as &$cell) {
+            $cell['rate'] = $cell['total'] > 0 ? round(($cell['closed'] / $cell['total']) * 100, 1) : 0.0;
+        }
+        unset($cell);
+
+        return [
+            [
+                'months' => $months,
+                'quarters' => $this->buildQuarterRollup($months, 'total', 'closed', 90.0),
+            ],
+            array_values($byAoc),
+        ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function buildRiskRegister(string $yearStart, string $yearEnd, int $activeMonth, ?array $allowedStations): array
+    {
+        $monthEnd = Carbon::create((int) substr($yearStart, 0, 4), $activeMonth, 1)->endOfMonth();
+        $agingCutoff = $monthEnd->copy()->subDays(14)->toDateString();
+        $risks = [];
+
+        if (Schema::hasTable('nsrdi_overdues')) {
+            $openOverdue = (int) DB::table('nsrdi_overdues')
+                ->whereRaw('LOWER(TRIM(COALESCE(status, ""))) != ?', ['closed'])
+                ->count();
+            if ($openOverdue > 0) {
+                $risks[] = [
+                    'category' => 'NSRDI Overdue',
+                    'issue' => number_format($openOverdue).' open NSRDI overdue items awaiting closure or daily report sync',
+                    'impact' => 'Cabin compliance & MEL/deferral backlog exposure',
+                    'status' => $openOverdue > 200 ? 'HIGH' : 'MEDIUM',
+                    'mitigation' => 'Prioritize daily report matching & assign station PIC targets',
+                    'pic' => 'PIC CBM PI & Station',
+                ];
+            }
+        }
+
+        if (Schema::hasTable('wo_logs')) {
+            $q = DB::table('wo_logs')
+                ->whereRaw('LOWER(TRIM(COALESCE(status, ""))) != ?', ['closed'])
+                ->whereDate('date', '>=', $yearStart)
+                ->whereDate('date', '<=', $agingCutoff);
+            if ($allowedStations !== null && $allowedStations !== []) {
+                $q->whereIn(DB::raw('UPPER(COALESCE(act_station, plan_station, ""))'), $allowedStations);
+            }
+            $agingWo = (int) $q->count();
+            if ($agingWo > 0) {
+                $risks[] = [
+                    'category' => 'WO Aging > 14 Days',
+                    'issue' => number_format($agingWo).' open Work Orders aged more than 14 days',
+                    'impact' => 'Potential drop in monthly closure achievement < 95%',
+                    'status' => $agingWo > 25 ? 'HIGH' : 'MEDIUM',
+                    'mitigation' => 'Escalate material/LT holds with PPC and schedule on Long GT',
+                    'pic' => 'PIC CBM On-Duty',
+                ];
+            }
+        }
+
+        if (Schema::hasTable('dmi_logs')) {
+            $q = DB::table('dmi_logs')
+                ->whereRaw('LOWER(TRIM(COALESCE(status, ""))) != ?', ['closed'])
+                ->whereDate('date', '>=', $yearStart)
+                ->whereDate('date', '<=', $agingCutoff);
+            if ($allowedStations !== null && $allowedStations !== []) {
+                $q->whereIn(DB::raw('UPPER(COALESCE(act_station, plan_station, ""))'), $allowedStations);
+            }
+            $agingDmi = (int) $q->count();
+            if ($agingDmi > 0) {
+                $risks[] = [
+                    'category' => 'DMI Aging > 14 Days',
+                    'issue' => number_format($agingDmi).' deferred DMI items open beyond 14 days',
+                    'impact' => 'Risk of repeat deferral & cabin service disruption',
+                    'status' => $agingDmi > 20 ? 'HIGH' : 'MEDIUM',
+                    'mitigation' => 'Review parts readiness & execute during planned RON windows',
+                    'pic' => 'PIC CBM Supporting',
+                ];
+            }
+        }
+
+        if (Schema::hasTable('fumigation_wos')) {
+            $q = DB::table('fumigation_wos')
+                ->whereRaw('LOWER(TRIM(COALESCE(status, ""))) != ?', ['closed'])
+                ->whereDate('date', '>=', $yearStart)
+                ->whereDate('date', '<=', $yearEnd);
+            if ($allowedStations !== null && $allowedStations !== []) {
+                $q->whereIn(DB::raw('UPPER(COALESCE(station, ""))'), $allowedStations);
+            }
+            $openFum = (int) $q->count();
+            if ($openFum > 0) {
+                $risks[] = [
+                    'category' => 'Aircraft Fumigation',
+                    'issue' => number_format($openFum).' fumigation WOs remain open across active fleet',
+                    'impact' => 'Non-compliance on AOC intervals ID-1M / JT-IU-SL-3M / IW-6M',
+                    'status' => $openFum > 10 ? 'HIGH' : 'MEDIUM',
+                    'mitigation' => 'Track upcoming due registrations via Fumigation Schedule Calendar',
+                    'pic' => 'PIC CBM Mainsta',
+                ];
+            }
+        }
+
+        if (Schema::hasTable('pn_investigations')) {
+            $overdueCutoff = now()->subDays(3)->toDateString();
+            $overduePn = (int) DB::table('pn_investigations')
+                ->whereNotIn(DB::raw('LOWER(TRIM(COALESCE(status, "")))'), ['answered', 'closed'])
+                ->whereDate('request_date', '<', $overdueCutoff)
+                ->count();
+            if ($overduePn > 0) {
+                $risks[] = [
+                    'category' => 'PN Investigation SLA',
+                    'issue' => number_format($overduePn).' part number inquiries exceeded the 3-day SLA',
+                    'impact' => 'Delayed RQ issuance and open cabin findings',
+                    'status' => 'MEDIUM',
+                    'mitigation' => 'Expedite IPC verification with Engineering & Material Support',
+                    'pic' => 'PIC CBM Supporting',
+                ];
+            }
+        }
+
+        if ($risks === []) {
+            $risks[] = [
+                'category' => 'Operational Readiness',
+                'issue' => 'No critical open risk thresholds triggered in the selected period',
+                'impact' => 'Low operational disruption exposure',
+                'status' => 'CONTROLLED',
+                'mitigation' => 'Maintain daily monitoring across KORHUB 1–7 and routine audits',
+                'pic' => 'Deputy CBM',
+            ];
+        }
+
+        return $risks;
+    }
+
+    /** @return array<string, mixed> */
+    private function buildOrganizationManpower(?array $allowedStations): array
+    {
+        $korhubMap = [];
+        $stationMap = [];
+        $totalEmployees = 0;
+        $activeEmployees = 0;
+
+        if (Schema::hasTable('employees')) {
+            $query = DB::table('employees')->select(['station', 'status']);
+            if (Schema::hasColumn('employees', 'deleted_at')) {
+                $query->whereNull('deleted_at');
+            }
+            $rows = $query->get();
+
+            foreach ($rows as $r) {
+                $sta = strtoupper(trim((string) ($r->station ?? '')));
+                $staKey = $sta !== '' ? $sta : 'UNASSIGNED';
+                if ($allowedStations !== null && ($sta === '' || ! in_array($sta, $allowedStations, true))) {
+                    continue;
+                }
+
+                $st = strtolower(trim((string) ($r->status ?? 'active')));
+                $isActive = ! in_array($st, ['inactive', 'resigned', 'terminated', 'nonactive'], true);
+                $kh = $sta !== '' ? DailyReport::resolveOperationalKorhub($sta) : 'Unassigned';
+
+                $totalEmployees++;
+                if ($isActive) {
+                    $activeEmployees++;
+                }
+
+                if (! isset($korhubMap[$kh])) {
+                    $korhubMap[$kh] = ['korhub' => $kh, 'total' => 0, 'active' => 0, 'stations' => []];
+                }
+                $korhubMap[$kh]['total']++;
+                if ($isActive) {
+                    $korhubMap[$kh]['active']++;
+                }
+                $korhubMap[$kh]['stations'][$staKey] = true;
+
+                if (! isset($stationMap[$staKey])) {
+                    $stationMap[$staKey] = ['station' => $staKey, 'korhub' => $kh, 'total' => 0, 'active' => 0];
+                }
+                $stationMap[$staKey]['total']++;
+                if ($isActive) {
+                    $stationMap[$staKey]['active']++;
+                }
+            }
+        }
+
+        ksort($korhubMap);
+        $korhubRows = [];
+        foreach ($korhubMap as $item) {
+            $korhubRows[] = [
+                'korhub' => $item['korhub'],
+                'total' => $item['total'],
+                'active' => $item['active'],
+                'stations_count' => count($item['stations']),
+            ];
+        }
+
+        uasort($stationMap, fn (array $a, array $b): int => $b['active'] <=> $a['active']);
+
+        return [
+            'korhub_rows' => $korhubRows,
+            'station_rows' => array_slice(array_values($stationMap), 0, 14),
+            'total_employees' => $totalEmployees,
+            'active_employees' => $activeEmployees,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function buildCompliance5rData(string $yearStart, string $yearEnd, string $monthFrom, string $monthTo, int $activeMonth, ?array $allowedStations): array
+    {
+        $months = $this->emptyMonthlyGrid(['entries' => 0, 'with_5r' => 0, 'rate_5r' => 0.0]);
+        $stations = [];
+
+        if (Schema::hasTable('compliance_entries')) {
+            $rows = DB::table('compliance_entries')
+                ->whereDate('work_date', '>=', $yearStart)
+                ->whereDate('work_date', '<=', $yearEnd)
+                ->select(['station', 'work_date', 'url_5r', 'url_att', 'url_brf'])
+                ->get();
+
+            foreach ($rows as $r) {
+                $m = $this->extractMonth($r->work_date);
+                if ($m === null || $m > $activeMonth) {
+                    continue;
+                }
+                $sta = strtoupper(trim((string) ($r->station ?? '')));
+                if ($sta === '') {
+                    continue;
+                }
+                if ($allowedStations !== null && ! in_array($sta, $allowedStations, true)) {
+                    continue;
+                }
+
+                $has5r = trim((string) ($r->url_5r ?? '')) !== '';
+                $hasAtt = trim((string) ($r->url_att ?? '')) !== '';
+                $hasBrf = trim((string) ($r->url_brf ?? '')) !== '';
+
+                $months[$m]['entries']++;
+                if ($has5r) {
+                    $months[$m]['with_5r']++;
+                }
+
+                $workDate = substr((string) $r->work_date, 0, 10);
+                if ($workDate >= $monthFrom && $workDate <= $monthTo) {
+                    if (! isset($stations[$sta])) {
+                        $stations[$sta] = [
+                            'station' => $sta,
+                            'korhub' => DailyReport::resolveOperationalKorhub($sta),
+                            'total_entries' => 0,
+                            'count_5r' => 0,
+                            'count_att' => 0,
+                            'count_brf' => 0,
+                            'compliance_rate' => 0.0,
+                        ];
+                    }
+                    $stations[$sta]['total_entries']++;
+                    if ($has5r) {
+                        $stations[$sta]['count_5r']++;
+                    }
+                    if ($hasAtt) {
+                        $stations[$sta]['count_att']++;
+                    }
+                    if ($hasBrf) {
+                        $stations[$sta]['count_brf']++;
+                    }
+                }
+            }
+        }
+
+        foreach ($months as &$cell) {
+            $cell['rate_5r'] = $cell['entries'] > 0 ? round(($cell['with_5r'] / $cell['entries']) * 100, 1) : 0.0;
+        }
+        unset($cell);
+
+        foreach ($stations as &$s) {
+            $expected = $s['total_entries'] * 3;
+            $actual = $s['count_5r'] + $s['count_att'] + $s['count_brf'];
+            $s['compliance_rate'] = $expected > 0 ? round(($actual / $expected) * 100, 1) : 0.0;
+        }
+        unset($s);
+        uasort($stations, fn (array $a, array $b): int => $b['total_entries'] <=> $a['total_entries']);
+
+        return [
+            'months' => $months,
+            'stations' => array_slice(array_values($stations), 0, 15),
+        ];
     }
 
     /** @return array<int, array<string, mixed>> */

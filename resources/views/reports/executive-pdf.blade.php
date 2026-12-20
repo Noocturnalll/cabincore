@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -247,7 +247,7 @@
     {{-- Toolbar (Hidden during print) --}}
     <div class="no-print-bar">
         <div>
-            <strong>Dokumen Resmi Produksi Lion Group</strong> &mdash; Siap cetak atau simpan ke PDF untuk meeting direksi.
+            <strong>Official Lion Group Production Report</strong> &mdash; Ready to print or save as PDF for management meetings.
         </div>
         <div style="display:flex;gap:8px;">
             <button type="button" onclick="window.print()" class="btn-print">
@@ -255,10 +255,10 @@
                     <path d="M2.5 8a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z"/>
                     <path d="M5 1a2 2 0 0 0-2 2v2H2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1v1a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-1h1a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-1V3a2 2 0 0 0-2-2H5zM4 3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2H4V3zm1 5a2 2 0 0 0-2 2v1H2a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v-1a2 2 0 0 0-2-2H5zm7 2v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1z"/>
                 </svg>
-                Cetak / Simpan PDF
+                Print / Save PDF
             </button>
-            <a href="{{ route('reports.template.download', ['type' => 'executive-action']) }}" class="btn-print" style="background:#059669;text-decoration:none;">Template Action Taken (Excel)</a>
-            <a href="{{ route('reports.executive') }}" class="btn-close">Kembali ke Web</a>
+            <a href="{{ route('reports.template.download', ['type' => 'executive-action']) }}" class="btn-print" style="background:#059669;text-decoration:none;">Action Taken Template (Excel)</a>
+            <a href="{{ route('reports.executive') }}" class="btn-close">Back to Web</a>
         </div>
     </div>
 
@@ -271,14 +271,14 @@
                 <div class="company-title">LION GROUP AIRCRAFT CABIN TECHNICIAN</div>
                 <div class="sub-title">PRODUCTION SUMMARY &amp; DAILY EXECUTIVE REPORT</div>
                 <div class="meta-text">
-                    Periode Laporan: <strong>{{ \Carbon\Carbon::parse($startDate)->isoFormat('D MMMM Y') }}</strong> s/d <strong>{{ \Carbon\Carbon::parse($endDate)->isoFormat('D MMMM Y') }}</strong>
-                    &bull; Station: <strong>{{ $station ?: 'Nasional (All Stations)' }}</strong>
+                    Report Period: <strong>{{ \Carbon\Carbon::parse($startDate)->locale('en')->isoFormat('D MMMM Y') }}</strong> to <strong>{{ \Carbon\Carbon::parse($endDate)->locale('en')->isoFormat('D MMMM Y') }}</strong>
+                    &bull; Station: <strong>{{ $station ?: 'National (All Stations)' }}</strong>
                 </div>
             </div>
             <div class="doc-badge">
                 <div class="doc-no">{{ $docNumber }}</div>
-                <div>Dicetak: {{ $printedAt }}</div>
-                <div>Oleh: {{ $printedBy }}</div>
+                <div>Printed: {{ $printedAt }}</div>
+                <div>By: {{ $printedBy }}</div>
             </div>
         </div>
 
@@ -301,7 +301,7 @@
             {{-- Pilar 2: Painting (KORHUB 7) --}}
             <div class="stat-card">
                 <div class="stat-title">2. Aircraft Painting (KORHUB 7)</div>
-                <div class="stat-value">{{ number_format($report['kpis']['painting']['total']) }} <span style="font-size:12px;font-weight:600;">Job</span></div>
+                <div class="stat-value">{{ number_format($report['kpis']['painting']['total']) }} <span style="font-size:12px;font-weight:600;">Jobs</span></div>
                 <div class="stat-sub">
                     Planned (DJA): <strong>{{ $report['kpis']['painting']['planned'] }}</strong> &bull; Unplanned: <strong>{{ $report['kpis']['painting']['unplanned'] }}</strong>
                 </div>
@@ -313,7 +313,7 @@
             {{-- Pilar 3: Cleaning --}}
             <div class="stat-card">
                 <div class="stat-title">3. Aircraft Cleaning (AIEC)</div>
-                <div class="stat-value">{{ number_format($report['kpis']['cleaning']['total']) }} <span style="font-size:12px;font-weight:600;">Pesawat</span></div>
+                <div class="stat-value">{{ number_format($report['kpis']['cleaning']['total']) }} <span style="font-size:12px;font-weight:600;">Aircraft</span></div>
                 <div class="stat-sub">
                     DCI: <strong>{{ $report['kpis']['cleaning']['dci'] }}</strong> &bull; DCE: <strong>{{ $report['kpis']['cleaning']['dce'] }}</strong> &bull; Transit: <strong>{{ $report['kpis']['cleaning']['transit'] }}</strong>
                 </div>
@@ -323,17 +323,17 @@
             </div>
         </div>
 
-        {{-- Matriks Rekapitulasi per Korhub (KORHUB 1–7, Painting masuk KORHUB 7) --}}
+        {{-- Summary Matrix by Korhub Region (KORHUB 1–7, Painting under KORHUB 7) --}}
         @if(! empty($report['matrices']['korhub_summary']))
-            <div class="section-header">Matriks Rekapitulasi per Wilayah Korhub (KORHUB 1&ndash;7 &bull; Painting di KORHUB 7)</div>
+            <div class="section-header">Summary Matrix by Korhub Region (KORHUB 1&ndash;7 &bull; Painting under KORHUB 7)</div>
             <table class="pdf-table">
                 <thead>
                     <tr>
                         <th style="width:35px;" class="text-center">No</th>
-                        <th>Wilayah Korhub</th>
+                        <th>Korhub Region</th>
                         <th class="text-center">CBM (Cl/Tot)</th>
                         <th class="text-center">Painting (Cl/Tot)</th>
-                        <th class="text-center">Total Job</th>
+                        <th class="text-center">Total Jobs</th>
                         <th class="text-center">Closed</th>
                         <th class="text-center">Open</th>
                         <th class="text-center">Closure Rate</th>
@@ -356,8 +356,8 @@
             </table>
         @endif
 
-        {{-- Matriks Station --}}
-        <div class="section-header">Matriks Hasil Produksi per Station Kerja</div>
+        {{-- Station Matrix --}}
+        <div class="section-header">Production Output Matrix by Station</div>
         <table class="pdf-table">
             <thead>
                 <tr>
@@ -391,15 +391,15 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="11" class="text-center" style="padding:10px;color:#64748b;">Tidak ada data operasional pada periode yang dipilih.</td>
+                        <td colspan="11" class="text-center" style="padding:10px;color:#64748b;">No operational data recorded for the selected period.</td>
                     </tr>
                 @endforelse
             </tbody>
         </table>
 
-        {{-- Analisis Pareto & Top Issues --}}
+        {{-- Pareto Analysis & Top Issues --}}
         <div style="margin-bottom:14px;">
-            <div class="section-header">Top 15 Defect Temuan Cabin &amp; Exterior per AOC</div>
+            <div class="section-header">Top 15 Cabin &amp; Exterior Defects by AOC</div>
             <table class="pdf-table">
                 <thead>
                     <tr>
@@ -447,12 +447,12 @@
 
         @if(! empty($report['pareto']['top_defects_aoc']['areas']))
         <div style="margin-bottom:14px;">
-            <div class="section-header">Distribusi Defect per Bagian / Area Pesawat per AOC</div>
+            <div class="section-header">Defect Distribution by Aircraft Area &amp; AOC</div>
             <table class="pdf-table">
                 <thead>
                     <tr>
                         <th class="text-center" style="width:26px;">#</th>
-                        <th>Bagian / Area Pesawat</th>
+                        <th>Aircraft Area / Zone</th>
                         <th class="text-center" style="width:52px;">Total</th>
                         <th class="text-center" style="width:36px;">JT</th>
                         <th class="text-center" style="width:36px;">ID</th>
@@ -460,7 +460,7 @@
                         <th class="text-center" style="width:36px;">IW</th>
                         <th class="text-center" style="width:36px;">OD</th>
                         <th class="text-center" style="width:36px;">SL</th>
-                        <th style="width:155px;">Defect Dominan</th>
+                        <th style="width:155px;">Dominant Defects</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -490,13 +490,13 @@
 
         <div style="display:grid;grid-template-columns:1fr;gap:14px;">
             <div>
-                <div class="section-header">Top 5 Kendala Status Task Open &amp; Action Taken (Follow-Up Plan)</div>
+                <div class="section-header">Top 5 Open Task Bottlenecks &amp; Action Taken (Follow-Up Plan)</div>
                 <table class="pdf-table">
                     <thead>
                         <tr>
-                            <th style="width:200px;">Alasan / Kode Kendala</th>
-                            <th class="text-center" style="width:70px;">Kasus</th>
-                            <th>Action Taken / Rencana Tindak Lanjut</th>
+                            <th style="width:200px;">Reason / Hold Code</th>
+                            <th class="text-center" style="width:70px;">Cases</th>
+                            <th>Action Taken / Follow-Up Plan</th>
                             <th style="width:120px;">PIC / Korhub</th>
                         </tr>
                     </thead>
@@ -505,22 +505,22 @@
                             @php
                                 $rUpper = strtoupper((string) ($rea['reason'] ?? ''));
                                 $actionPlan = match (true) {
-                                    str_contains($rUpper, 'NS') || str_contains($rUpper, 'SPARE') || str_contains($rUpper, 'PART') => 'Eskalasi permintaan material ke Logistik & cek substitusi PN sesuai AMM.',
-                                    str_contains($rUpper, 'GT') || str_contains($rUpper, 'GROUND') || str_contains($rUpper, 'TRANSIT') => 'Koordinasi slot RON bersama Planner & optimasi pengerjaan saat night stop.',
-                                    str_contains($rUpper, 'MP') || str_contains($rUpper, 'MANPOWER') => 'Realokasi teknisi lintas shift / bantuan tim Korhub terkait.',
-                                    str_contains($rUpper, 'CURING') || str_contains($rUpper, 'PAINT') => 'Penjadwalan ulang slot hangar/RON bersama tim Aircraft Painting (KORHUB 7).',
-                                    default => 'Tindak lanjut closing harian oleh PIC Station & monitoring Korhub.',
+                                    str_contains($rUpper, 'NS') || str_contains($rUpper, 'SPARE') || str_contains($rUpper, 'PART') => 'Escalate material request to Logistics & verify AMM PN substitution.',
+                                    str_contains($rUpper, 'GT') || str_contains($rUpper, 'GROUND') || str_contains($rUpper, 'TRANSIT') => 'Coordinate RON slot with Planner & optimize execution during night stop.',
+                                    str_contains($rUpper, 'MP') || str_contains($rUpper, 'MANPOWER') => 'Reallocate technicians across shifts / request Korhub team support.',
+                                    str_contains($rUpper, 'CURING') || str_contains($rUpper, 'PAINT') => 'Reschedule hangar/RON slot with Aircraft Painting team (KORHUB 7).',
+                                    default => 'Daily closing follow-up by Station PIC & Korhub monitoring.',
                                 };
                                 $picOwner = (str_contains($rUpper, 'CURING') || str_contains($rUpper, 'PAINT')) ? 'KORHUB 7 (Painting)' : 'PIC KORHUB 1–7';
                             @endphp
                             <tr>
                                 <td class="font-bold">{{ $rea['reason'] }}</td>
-                                <td class="text-center font-bold" style="color:#dc2626;">{{ $rea['count'] }} job</td>
+                                <td class="text-center font-bold" style="color:#dc2626;">{{ $rea['count'] }} jobs</td>
                                 <td>{{ $actionPlan }}</td>
                                 <td class="font-bold" style="color:#334155;">{{ $picOwner }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="4" class="text-center" style="color:#16a34a;font-weight:600;">Semua task berstatus Closed ✓ &mdash; Action Taken: Pertahankan standar closing &amp; audit 5R.</td></tr>
+                            <tr><td colspan="4" class="text-center" style="color:#16a34a;font-weight:600;">All tasks are Closed &checkmark; &mdash; Action Taken: Maintain closing standard &amp; 5R audit compliance.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

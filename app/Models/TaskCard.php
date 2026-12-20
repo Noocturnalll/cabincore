@@ -102,7 +102,96 @@ class TaskCard extends Model
             return '';
         }
 
-        return strtoupper($clean);
+        $upper = strtoupper($clean);
+
+        if (preg_match('/^(?:BOEING\s+)?(?:B?\s*737(?:\s*NG|\s*MAX(?:\s*\d+)?|\-\d+[A-Z0-9]*|\-\s*MAX\s*\d+)?|B\s*738(?:\s*MAX)?|B\s*739(?:\s*ER)?|B3[89]M)\b/', $upper) === 1) {
+            return 'B737';
+        }
+
+        if (preg_match('/^(?:AIRBUS\s+)?(?:A\s*320(?:\s*NEO|\-\d+[A-Z0-9]*)?|A20N)\b/', $upper) === 1) {
+            return 'A320';
+        }
+
+        if (preg_match('/^(?:AIRBUS\s+)?(?:A\s*321(?:\s*NEO|\-\d+[A-Z0-9]*)?|A21N)\b/', $upper) === 1) {
+            return 'A321';
+        }
+
+        if (preg_match('/^(?:AIRBUS\s+)?(?:A\s*330(?:\s*NEO|\-\d+[A-Z0-9]*)?|A33[239])\b/', $upper) === 1) {
+            return 'A330';
+        }
+
+        if (preg_match('/^(?:ATR[\s\-]*72(?:\-\d+[A-Z0-9]*)?|AT7[256])\b/', $upper) === 1) {
+            return 'ATR72';
+        }
+
+        if (preg_match('/^(?:ATR[\s\-]*42(?:\-\d+[A-Z0-9]*)?|AT4[25])\b/', $upper) === 1) {
+            return 'ATR42';
+        }
+
+        return $upper;
+    }
+
+    /**
+     * Build a canonical description fingerprint to catch duplicate task cards with slightly different codes
+     * for the same aircraft family (e.g., Aircraft Fumigation or Potable Water variants on B737).
+     */
+    public static function normalizeDescriptionKey(?string $description): string
+    {
+        $clean = self::cleanString($description);
+        if ($clean === null || self::isPlaceholder($clean)) {
+            return '';
+        }
+
+        $upper = strtoupper($clean);
+
+        if (preg_match('/\bAIRCRAFT\s+FUMIGAT/i', $upper) === 1 || preg_match('/\bWO\s+FUMIGAS/i', $upper) === 1) {
+            return 'AIRCRAFT FUMIGATION';
+        }
+
+        $stripped = preg_replace(
+            '/(?:\b(?:FOR|ON)\s+)?(?:BOEING\s+|AIRBUS\s+)?(?:B\s*737(?:NG|MAX|\-\d+[A-Z0-9]*|\s*MAX\s*\d+)?|B\s*738(?:MAX)?|B\s*739(?:ER)?|B3[89]M|A\s*320(?:\s*NEO|\-\d+[A-Z0-9]*)?|A20N|A\s*321(?:\s*NEO|\-\d+[A-Z0-9]*)?|A21N|A\s*330(?:\s*NEO|\-\d+[A-Z0-9]*)?|A33[239]|ATR[\s\-]*72(?:\-\d+[A-Z0-9]*)?|AT7[256]|ATR[\s\-]*42(?:\-\d+[A-Z0-9]*)?|AT4[25])(?:\s+AIRCRAFT)?\b/i',
+            ' ',
+            $upper
+        ) ?? $upper;
+
+        $normalized = preg_replace('/[^A-Z0-9]+/', ' ', $stripped) ?? '';
+        $normalized = trim((string) preg_replace('/\s+/', ' ', $normalized));
+
+        return $normalized;
+    }
+
+    /**
+     * Find an existing TaskCard that duplicates either (task_card_key, aircraft_type_key)
+     * or the canonical description fingerprint within the same aircraft family.
+     */
+    public static function findDuplicateForAircraft(
+        string $tcKey,
+        string $typeKey,
+        ?string $description = null,
+        ?int $ignoreId = null
+    ): ?self {
+        $exact = self::query()
+            ->where('task_card_key', $tcKey)
+            ->where('aircraft_type_key', $typeKey)
+            ->when($ignoreId !== null, static fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->first();
+
+        if ($exact !== null) {
+            return $exact;
+        }
+
+        $descKey = self::normalizeDescriptionKey($description);
+        if (strlen($descKey) < 4) {
+            return null;
+        }
+
+        return self::query()
+            ->where('aircraft_type_key', $typeKey)
+            ->when($ignoreId !== null, static fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->whereNotNull('task_card_description')
+            ->where('task_card_description', '!=', '')
+            ->get(['id', 'task_card', 'task_card_key', 'aircraft_type', 'aircraft_type_key', 'task_card_description'])
+            ->first(static fn (self $row): bool => self::normalizeDescriptionKey($row->task_card_description) === $descKey);
     }
 
     public static function normalizeSkill(?string $value): ?string

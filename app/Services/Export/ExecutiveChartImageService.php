@@ -430,6 +430,238 @@ class ExecutiveChartImageService
         return $this->exportPng($img);
     }
 
+    /**
+     * Render a dual-panel AOC Monthly vs Quarterly Achievement bar chart (1320×440px).
+     *
+     * @param  array<int, array<string, mixed>>  $aocRows
+     * @param  array<string, array<string, mixed>>  $quarters
+     * @param  array<string, string>  $palette
+     */
+    public function renderAocQuarterlyPairChart(
+        string $metricTitle,
+        array $aocRows,
+        array $quarters,
+        float $targetPct,
+        array $palette = []
+    ): string {
+        $w = 1320;
+        $h = 440;
+        $img = $this->canvas($w, $h, $palette);
+
+        $textColor = $this->hex($img, $palette['text'] ?? 'FFFFFF');
+        $muted = $this->hex($img, $palette['muted'] ?? '94A3B8');
+        $grid = $this->hex($img, $palette['grid'] ?? '334155');
+        $divider = $this->hex($img, $palette['grid'] ?? '334155');
+        $hitCol = $this->hex($img, '10B981');
+        $warnCol = $this->hex($img, 'F59E0B');
+        $missCol = $this->hex($img, 'EF4444');
+        $barBlue = $this->hex($img, '3B82F6');
+        $targetCol = $this->hex($img, 'F59E0B');
+
+        $visibleAocs = [];
+        foreach ($aocRows as $r) {
+            $code = (string) ($r['aoc'] ?? '');
+            $hasData = ((int) ($r['deploy'] ?? 0) + (int) ($r['closed'] ?? 0) + (int) ($r['target'] ?? 0)) > 0;
+            if (in_array($code, ['JT', 'IW', 'ID', 'IU'], true) || $hasData) {
+                $visibleAocs[] = $r;
+            }
+        }
+        $visibleAocs = array_slice($visibleAocs, 0, 6);
+
+        // Center divider
+        imageline($img, 660, 26, 660, $h - 24, $divider);
+
+        $drawPanel = function (int $pLeft, int $pRight, string $panelTitle, array $items, bool $isQuarterly) use (
+            $img, $textColor, $muted, $grid, $hitCol, $warnCol, $missCol, $barBlue, $targetCol, $targetPct
+        ): void {
+            $this->text($img, 16, $pLeft, 40, $textColor, $panelTitle, true);
+            $this->rightText($img, 11, $pRight, 40, $targetCol, 'Target ≥ '.rtrim(rtrim(number_format($targetPct, 1), '0'), '.').'%', true);
+
+            $plotL = $pLeft + 46;
+            $plotR = $pRight - 10;
+            $plotT = 76;
+            $plotB = 370;
+            $plotW = $plotR - $plotL;
+            $plotH = $plotB - $plotT;
+
+            $maxVal = 100.0;
+            foreach ($items as $it) {
+                if ((float) $it['rate'] > $maxVal) {
+                    $maxVal = (float) $it['rate'];
+                }
+            }
+            $yMax = max(100.0, ceil($maxVal / 20.0) * 20.0);
+
+            foreach ([0, 0.25, 0.5, 0.75, 1.0] as $frac) {
+                $y = (int) round($plotB - ($plotH * $frac));
+                imageline($img, $plotL, $y, $plotR, $y, $grid);
+                $lbl = (int) round($yMax * $frac).'%';
+                $this->rightText($img, 10, $plotL - 8, $y + 4, $muted, $lbl, false);
+            }
+
+            // Dashed target line
+            if ($targetPct > 0 && $targetPct <= $yMax) {
+                $ty = (int) round($plotB - ($targetPct / $yMax) * $plotH);
+                $style = [$targetCol, $targetCol, $targetCol, $targetCol, IMG_COLOR_TRANSPARENT, IMG_COLOR_TRANSPARENT, IMG_COLOR_TRANSPARENT];
+                imagesetstyle($img, $style);
+                imagesetthickness($img, 2);
+                imageline($img, $plotL, $ty, $plotR, $ty, IMG_COLOR_STYLED);
+                imagesetthickness($img, 1);
+            }
+
+            $n = max(1, count($items));
+            $slotW = $plotW / $n;
+            $barW = max(24, min(68, (int) floor($slotW * 0.52)));
+
+            foreach ($items as $idx => $it) {
+                $cx = (int) round($plotL + ($idx + 0.5) * $slotW);
+                $rate = max(0.0, (float) $it['rate']);
+                $hasDenom = (bool) $it['hasData'];
+                $bh = $hasDenom ? (int) round(($rate / $yMax) * $plotH) : 0;
+                $x1 = (int) round($cx - $barW / 2);
+                $x2 = $x1 + $barW;
+
+                $col = $isQuarterly
+                    ? ($hasDenom ? ($rate >= $targetPct ? $hitCol : ($rate >= $targetPct - 10 ? $warnCol : $barBlue)) : $grid)
+                    : ($hasDenom ? ($rate >= $targetPct ? $hitCol : ($rate >= $targetPct - 10 ? $warnCol : $missCol)) : $grid);
+
+                if ($bh > 0) {
+                    $this->roundedTopBar($img, $x1, $plotB - max(6, $bh), $x2, $plotB, 6, $col);
+                }
+
+                $valLabel = $hasDenom ? $rate.'%' : '-';
+                $this->centeredText($img, 11, $cx, max($plotT + 10, $plotB - max(6, $bh) - 10), $hasDenom ? $textColor : $muted, $valLabel, true);
+                $this->centeredText($img, 12, $cx, $plotB + 22, $textColor, (string) $it['label'], true);
+                $this->centeredText($img, 9, $cx, $plotB + 42, $muted, (string) $it['sub'], false);
+            }
+        };
+
+        $leftItems = [];
+        foreach ($visibleAocs as $r) {
+            $dep = (int) ($r['target'] ?? 0) > 0 ? (int) $r['target'] : (int) ($r['deploy'] ?? 0);
+            $cls = (int) ($r['closed'] ?? 0);
+            $leftItems[] = [
+                'label' => (string) ($r['aoc'] ?? '-'),
+                'rate' => (float) ($r['rate'] ?? 0.0),
+                'hasData' => $dep > 0 || $cls > 0,
+                'sub' => number_format($cls).'/'.number_format($dep),
+            ];
+        }
+
+        $rightItems = [];
+        foreach (['Q1', 'Q2', 'Q3', 'Q4'] as $qk) {
+            $q = $quarters[$qk] ?? ['closed' => 0, 'deploy' => 0, 'rate' => 0.0, 'status' => '-'];
+            $dep = (int) ($q['deploy'] ?? 0);
+            $cls = (int) ($q['closed'] ?? 0);
+            $rightItems[] = [
+                'label' => $qk,
+                'rate' => (float) ($q['rate'] ?? 0.0),
+                'hasData' => $dep > 0 || $cls > 0,
+                'sub' => number_format($cls).'/'.number_format($dep),
+            ];
+        }
+
+        $drawPanel(30, 636, $metricTitle.' — AOC Monthly Achievement', $leftItems, false);
+        $drawPanel(684, 1290, $metricTitle.' — Quarterly Achievement', $rightItems, true);
+
+        return $this->exportPng($img);
+    }
+
+    /**
+     * Render a clean vertical bar chart with optional dashed target line (1280×400px).
+     *
+     * @param  array<int, string>  $labels
+     * @param  array<int, float|int>  $values
+     * @param  array<string, string>  $palette
+     */
+    public function renderVerticalBarChart(
+        string $title,
+        array $labels,
+        array $values,
+        ?float $targetVal = null,
+        string $unit = '',
+        string $barHex = '3B82F6',
+        array $palette = []
+    ): string {
+        $w = 1280;
+        $h = 400;
+        $img = $this->canvas($w, $h, $palette);
+
+        $textColor = $this->hex($img, $palette['text'] ?? 'FFFFFF');
+        $muted = $this->hex($img, $palette['muted'] ?? '94A3B8');
+        $grid = $this->hex($img, $palette['grid'] ?? '334155');
+        $barCol = $this->hex($img, $barHex);
+        $targetCol = $this->hex($img, 'F59E0B');
+
+        $this->text($img, 16, 36, 38, $textColor, $title, true);
+        if ($targetVal !== null && $targetVal > 0) {
+            $tDisp = (abs($targetVal - round($targetVal)) < 0.05 ? number_format((int) round($targetVal)) : number_format($targetVal, 1)).$unit;
+            $this->rightText($img, 12, $w - 36, 38, $targetCol, 'Target: '.$tDisp, true);
+        }
+
+        $n = count($labels);
+        if ($n === 0) {
+            $this->centeredText($img, 15, $w / 2, (int) ($h / 2), $muted, 'Belum ada data untuk grafik ini', false);
+
+            return $this->exportPng($img);
+        }
+
+        $plotL = 74;
+        $plotR = $w - 36;
+        $plotT = 74;
+        $plotB = 342;
+        $plotW = $plotR - $plotL;
+        $plotH = $plotB - $plotT;
+
+        $maxData = 0.0;
+        foreach ($values as $v) {
+            if ((float) $v > $maxData) {
+                $maxData = (float) $v;
+            }
+        }
+        $peak = max(1.0, $maxData, (float) ($targetVal ?? 0));
+        $yMax = $unit === '%' && $peak <= 100.0 ? 100.0 : $peak * 1.18;
+
+        for ($i = 0; $i <= 4; $i++) {
+            $y = (int) round($plotB - ($plotH * $i / 4));
+            imageline($img, $plotL, $y, $plotR, $y, $grid);
+            $tickVal = $yMax * $i / 4;
+            $tickLbl = ($tickVal >= 1000 ? number_format((int) round($tickVal)) : (abs($tickVal - round($tickVal)) < 0.05 ? (string) (int) round($tickVal) : number_format($tickVal, 1))).$unit;
+            $this->rightText($img, 10, $plotL - 10, $y + 4, $muted, $tickLbl, false);
+        }
+
+        if ($targetVal !== null && $targetVal > 0 && $targetVal <= $yMax) {
+            $ty = (int) round($plotB - ($targetVal / $yMax) * $plotH);
+            $style = [$targetCol, $targetCol, $targetCol, $targetCol, IMG_COLOR_TRANSPARENT, IMG_COLOR_TRANSPARENT, IMG_COLOR_TRANSPARENT];
+            imagesetstyle($img, $style);
+            imagesetthickness($img, 2);
+            imageline($img, $plotL, $ty, $plotR, $ty, IMG_COLOR_STYLED);
+            imagesetthickness($img, 1);
+        }
+
+        $slotW = $plotW / $n;
+        $barW = max(14, min(64, (int) floor($slotW * 0.56)));
+
+        for ($i = 0; $i < $n; $i++) {
+            $val = max(0.0, (float) ($values[$i] ?? 0.0));
+            $cx = (int) round($plotL + ($i + 0.5) * $slotW);
+            $bh = $val > 0 ? (int) round(($val / $yMax) * $plotH) : 0;
+            $x1 = (int) round($cx - $barW / 2);
+            $x2 = $x1 + $barW;
+
+            if ($bh > 0) {
+                $this->roundedTopBar($img, $x1, $plotB - max(5, $bh), $x2, $plotB, 6, $barCol);
+                $vStr = (abs($val - round($val)) < 0.05 ? number_format((int) round($val)) : number_format($val, 1)).$unit;
+                $this->centeredText($img, $n > 10 ? 9 : 11, $cx, max($plotT + 10, $plotB - max(5, $bh) - 8), $textColor, $vStr, true);
+            }
+
+            $lbl = (string) $labels[$i];
+            $this->centeredText($img, $n > 10 ? 10 : 11, $cx, $plotB + 26, $muted, $lbl, true);
+        }
+
+        return $this->exportPng($img);
+    }
+
     /** @param array<string, string> $palette */
     private function canvas(int $w, int $h, array $palette): GdImage
     {

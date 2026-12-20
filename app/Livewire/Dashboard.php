@@ -1615,7 +1615,7 @@ class Dashboard extends Component
 
         return [
             'target' => $targetPercent,
-            'period' => Carbon::parse($monthStart)->translatedFormat('d M').' â€“ '.$activeCarbon->translatedFormat('d M Y'),
+            'period' => now()->copy()->startOfMonth()->translatedFormat('d M').' – '.now()->translatedFormat('d M Y'),
             'labels' => $labels,
             'daily_total' => $dailyTotal,
             'daily_closed' => $dailyClosed,

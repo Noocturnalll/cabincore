@@ -659,7 +659,13 @@ class Index extends Component
 
         $divisions = Division::where('status', 'Aktif')->orderBy('name')->get(['id', 'name']);
 
+        $currentUser = auth()->user();
+        $dailyCompliance = $currentUser && LeaderDailyCheckin::canAccess($currentUser)
+            ? LeaderDailyCheckin::complianceSummaryForUser($currentUser, now()->toDateString())
+            : null;
+
         return view('livewire.modules.attendance.index', [
+            'dailyCompliance' => $dailyCompliance,
             'byStation' => $byStation,
             'bySupervisor' => $bySupervisor,
             'bySupervisorStation' => $bySupervisorStation,

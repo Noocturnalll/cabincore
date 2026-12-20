@@ -11,6 +11,7 @@ use App\Services\Fumigation\FumigationMonitoringService;
 use App\Services\Fumigation\FumigationWoSyncService;
 use App\Services\Master\MasterSettings;
 use App\Support\ScrollPaginator;
+use Carbon\Carbon;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -22,7 +23,13 @@ class Index extends Component
     use WithPagination;
 
     #[Url(as: 'tab')]
-    public string $activeTab = 'wo'; // 'wo' | 'monitoring'
+    public string $activeTab = 'wo'; // 'wo' | 'monitoring' | 'calendar'
+
+    public int $calendarYear = 0;
+
+    public int $calendarMonth = 0;
+
+    public string $selectedCalendarDate = '';
 
     #[Url]
     public string $search = '';
@@ -74,8 +81,11 @@ class Index extends Component
 
     public function mount(FumigationWoSyncService $syncService): void
     {
-        $this->date = now()->toDateString();
-        if (! in_array($this->activeTab, ['wo', 'monitoring'], true)) {
+        $now = now();
+        $this->date = $now->toDateString();
+        $this->calendarYear = $now->year;
+        $this->calendarMonth = $now->month;
+        if (! in_array($this->activeTab, ['wo', 'monitoring', 'calendar'], true)) {
             $this->activeTab = 'wo';
         }
         $syncService->syncAllFromWoLogs();
@@ -83,8 +93,61 @@ class Index extends Component
 
     public function setTab(string $tab): void
     {
-        $this->activeTab = in_array($tab, ['wo', 'monitoring'], true) ? $tab : 'wo';
+        $this->activeTab = in_array($tab, ['wo', 'monitoring', 'calendar'], true) ? $tab : 'wo';
         $this->resetPage();
+    }
+
+    public function prevCalendarMonth(): void
+    {
+        $cursor = $this->calendarCursor()->subMonthNoOverflow();
+        $this->calendarYear = $cursor->year;
+        $this->calendarMonth = $cursor->month;
+        $this->selectedCalendarDate = '';
+    }
+
+    public function nextCalendarMonth(): void
+    {
+        $cursor = $this->calendarCursor()->addMonthNoOverflow();
+        $this->calendarYear = $cursor->year;
+        $this->calendarMonth = $cursor->month;
+        $this->selectedCalendarDate = '';
+    }
+
+    public function goToCalendarToday(): void
+    {
+        $today = now();
+        $this->calendarYear = $today->year;
+        $this->calendarMonth = $today->month;
+        $this->selectedCalendarDate = $today->toDateString();
+    }
+
+    public function selectCalendarDate(string $date): void
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1) {
+            return;
+        }
+
+        try {
+            $parsed = Carbon::createFromFormat('Y-m-d', $date);
+        } catch (\Throwable) {
+            return;
+        }
+
+        if (! $parsed || $parsed->toDateString() !== $date) {
+            return;
+        }
+
+        $this->calendarYear = $parsed->year;
+        $this->calendarMonth = $parsed->month;
+        $this->selectedCalendarDate = $date;
+    }
+
+    private function calendarCursor(): Carbon
+    {
+        $year = $this->calendarYear >= 2000 && $this->calendarYear <= 2100 ? $this->calendarYear : now()->year;
+        $month = $this->calendarMonth >= 1 && $this->calendarMonth <= 12 ? $this->calendarMonth : now()->month;
+
+        return Carbon::create($year, $month, 1)->startOfDay();
     }
 
     public function setAirlineFilter(string $code): void
@@ -153,7 +216,7 @@ class Index extends Component
         );
     }
 
-    public function openCreateModal(?string $aircraftRegistration = null): void
+    public function openCreateModal(?string $aircraftRegistration = null, ?string $suggestedDate = null): void
     {
         $this->authorizeManage();
 
@@ -166,7 +229,9 @@ class Index extends Component
         $this->chemical_used = 'Permethrin 10%';
         $this->description = 'Fumigasi Cockpit & Cabin Area';
         $this->status = 'Closed';
-        $this->date = now()->toDateString();
+        $this->date = ($suggestedDate !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/', $suggestedDate) === 1)
+            ? $suggestedDate
+            : now()->toDateString();
         $allowedStations = CbmStation::operationalStationsForUser(auth()->user());
         $this->station = ($allowedStations !== null && ! empty($allowedStations)) ? $allowedStations[0] : 'CGK';
         $this->showModal = true;
@@ -346,6 +411,8 @@ class Index extends Component
 
         $monitoringRows = ScrollPaginator::fromCollection($monitoring['rows'], 25);
 
+        $calendarData = $this->buildCalendarData($monitoring['rows']);
+
         return view('livewire.modules.fumigation.index', [
             'records' => $records,
             'stations' => $stations,
@@ -356,6 +423,119 @@ class Index extends Component
             'monitoringSummary' => $monitoring['summary'],
             'airlineCounts' => $monitoring['airline_counts'],
             'airlineIntervals' => $monitoring['intervals'],
+            'calendarWeeks' => $calendarData['weeks'],
+            'calendarMonthLabel' => $calendarData['month_label'],
+            'activeSelectedDate' => $calendarData['selected_date'],
+            'selectedDateItems' => $calendarData['selected_items'],
+            'upcomingSuggestions' => $calendarData['upcoming_suggestions'],
+            'overdueRows' => $calendarData['overdue_rows'],
+            'monthDueDates' => $calendarData['month_due_dates'],
         ])->layout('components.layouts.app', ['title' => 'Fumigasi Cabin & Cockpit']);
+    }
+
+    /**
+     * Build monthly Schedule Calendar grid and upcoming due-date suggestions from monitoring rows.
+     *
+     * @param  \Illuminate\Support\Collection<int, array<string, mixed>>  $rows
+     * @return array<string, mixed>
+     */
+    private function buildCalendarData($rows): array
+    {
+        $today = now()->startOfDay();
+        $todayStr = $today->toDateString();
+        $cursor = $this->calendarCursor();
+        $monthStart = $cursor->copy()->startOfMonth();
+        $monthEnd = $cursor->copy()->endOfMonth();
+        $monthKey = $monthStart->format('Y-m');
+
+        $dueByDate = [];
+        $upcomingSuggestions = [];
+        $overdueRows = [];
+
+        foreach ($rows as $row) {
+            $dueDate = $row['next_due_date'] ?? null;
+            if (! is_string($dueDate) || $dueDate === '') {
+                continue;
+            }
+
+            $dueByDate[$dueDate][] = $row;
+
+            $days = $row['days_remaining'] ?? null;
+            if ($days !== null && $days >= 0 && $days <= 14) {
+                $upcomingSuggestions[] = $row;
+            } elseif ($days !== null && $days < 0) {
+                $overdueRows[] = $row;
+            }
+        }
+
+        usort($upcomingSuggestions, fn (array $a, array $b): int => ($a['days_remaining'] ?? 999) <=> ($b['days_remaining'] ?? 999));
+        usort($overdueRows, fn (array $a, array $b): int => ($a['days_remaining'] ?? 0) <=> ($b['days_remaining'] ?? 0));
+
+        $monthDueDates = [];
+        foreach (array_keys($dueByDate) as $d) {
+            if (str_starts_with($d, $monthKey.'-')) {
+                $monthDueDates[] = $d;
+            }
+        }
+        sort($monthDueDates);
+
+        $selectedDate = $this->selectedCalendarDate;
+        if ($selectedDate === '' || ! str_starts_with($selectedDate, $monthKey.'-')) {
+            $firstUpcomingInMonth = null;
+            foreach ($monthDueDates as $d) {
+                if ($d >= $todayStr) {
+                    $firstUpcomingInMonth = $d;
+                    break;
+                }
+            }
+
+            $selectedDate = $firstUpcomingInMonth
+                ?? ($monthDueDates[0] ?? (str_starts_with($todayStr, $monthKey.'-') ? $todayStr : $monthStart->toDateString()));
+        }
+
+        $gridStart = $monthStart->copy()->startOfWeek(Carbon::MONDAY);
+        $gridEnd = $monthEnd->copy()->endOfWeek(Carbon::SUNDAY);
+
+        $weeks = [];
+        $dayCursor = $gridStart->copy();
+        while ($dayCursor->lte($gridEnd)) {
+            $week = [];
+            for ($i = 0; $i < 7; $i++) {
+                $dateStr = $dayCursor->toDateString();
+                $items = $dueByDate[$dateStr] ?? [];
+                $hasOverdue = false;
+                $hasDueSoon = false;
+                foreach ($items as $item) {
+                    if (($item['monitoring_status'] ?? '') === 'OVERDUE') {
+                        $hasOverdue = true;
+                    } elseif (($item['monitoring_status'] ?? '') === 'DUE_SOON') {
+                        $hasDueSoon = true;
+                    }
+                }
+
+                $week[] = [
+                    'date' => $dateStr,
+                    'day' => $dayCursor->day,
+                    'in_month' => $dayCursor->month === $monthStart->month,
+                    'is_today' => $dateStr === $todayStr,
+                    'is_selected' => $dateStr === $selectedDate,
+                    'items' => $items,
+                    'has_overdue' => $hasOverdue,
+                    'has_due_soon' => $hasDueSoon,
+                ];
+                $dayCursor->addDay();
+            }
+            $weeks[] = $week;
+        }
+
+        return [
+            'weeks' => $weeks,
+            'month_label' => $monthStart->translatedFormat('F Y'),
+            'selected_date' => $selectedDate,
+            'selected_items' => $dueByDate[$selectedDate] ?? [],
+            'upcoming_suggestions' => $upcomingSuggestions,
+            'overdue_rows' => $overdueRows,
+            'month_due_dates' => $monthDueDates,
+        ];
     }
 }

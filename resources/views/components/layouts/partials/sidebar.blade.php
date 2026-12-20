@@ -8,6 +8,7 @@
 
         // 2. Production
         $canJobDesk = $MPS::canView($u, 'jobs');
+        $canLeaderAttendance = \App\Livewire\Modules\Attendance\LeaderDailyCheckin::canAccess($u);
         $canDja = $MPS::canView($u, 'dja');
         $canDjaNsrdiR00 = $MPS::canView($u, 'dja_r00');
         $canCml = $MPS::canView($u, 'cml');
@@ -35,7 +36,7 @@
         $canNsrdiOverdue = $MPS::canView($u, 'nsrdi_overdue');
         $canNsrdiNoSpare = $MPS::canView($u, 'nsrdi_no_spare');
         $canNsrdiPivot = $MPS::canView($u, 'nsrdi_pivot');
-        $canProductionGroup = $canJobDesk || $canDja || $canDjaNsrdiR00 || $canCml || $canNsrdi || $canWo
+        $canProductionGroup = $canJobDesk || $canLeaderAttendance || $canDja || $canDjaNsrdiR00 || $canCml || $canNsrdi || $canWo
             || $canPpo || $canFumigation || $canDmi || $canStretcher || $canDbi
             || $canLgt || $canCleaning || $canCleaningMaterials || $canAcHealthy || $canTransitCheck || $canSpecialist
             || $canAcMovement || $canAircraftRotation || $canReporting || $canDailyReportGroup
@@ -187,8 +188,8 @@
 
             {{-- 2. PRODUCTION --}}
             @if($canProductionGroup)
-            <div x-data="{ open: {{ request()->routeIs(['modules.jobs', 'modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'true' : 'false' }} }">
-                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['modules.jobs', 'modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
+            <div x-data="{ open: {{ request()->routeIs(['modules.jobs', 'modules.leader-attendance', 'modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'true' : 'false' }} }">
+                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['modules.jobs', 'modules.leader-attendance', 'modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
                     <div style="display: flex; align-items: center; gap: .75rem; min-width: 0;">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M17 18h1"/><path d="M12 18h1"/><path d="M7 18h1"/></svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Production</span>
@@ -202,6 +203,12 @@
                     <a href="{{ route('modules.jobs') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.jobs') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7.5 5.25a3 3 0 013-3h3a3 3 0 013 3v.205c.933.085 1.857.197 2.774.334 1.454.218 2.476 1.483 2.476 2.917v3.033c0 1.211-.734 2.352-1.936 2.752A24.726 24.726 0 0112 15.75c-2.73 0-5.36-.442-7.814-1.259-1.202-.4-1.936-1.541-1.936-2.752V8.706c0-1.434 1.022-2.7 2.476-2.917A48.814 48.814 0 017.5 5.455V5.25zm7.5 0v.09a49.488 49.488 0 00-6 0v-.09a1.5 1.5 0 011.5-1.5h3a1.5 1.5 0 011.5 1.5zm-3 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd" /><path d="M3 18.4v-2.796a4.3 4.3 0 00.713.31A26.226 26.226 0 0012 17.25c2.892 0 5.68-.468 8.287-1.335.252-.084.49-.189.713-.311V18.4c0 1.452-1.047 2.728-2.523 2.923-2.12.282-4.282.427-6.477.427a49.19 49.19 0 01-6.477-.427C4.047 21.128 3 19.852 3 18.4z" /></svg>
                         Job
+                    </a>
+                    @endif
+                    @if($canLeaderAttendance)
+                    <a href="{{ route('modules.leader-attendance') }}" wire:navigate class="cbm-nav-item {{ request()->routeIs('modules.leader-attendance') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7.5 6a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM3.751 20.105a8.25 8.25 0 0116.498 0 .75.75 0 01-.437.695A18.683 18.683 0 0112 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 01-.437-.695z" clip-rule="evenodd" /></svg>
+                        Daily Attendance
                     </a>
                     @endif
                     @if($canDja)

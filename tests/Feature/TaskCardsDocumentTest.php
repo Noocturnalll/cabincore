@@ -419,4 +419,108 @@ class TaskCardsDocumentTest extends TestCase
             ->assertSee('TC-SCROLL-01')
             ->assertSee('TC-SCROLL-35');
     }
+
+    public function test_strictly_keeps_one_task_card_per_aircraft_family_and_deduplicates_variants(): void
+    {
+        Storage::fake('public');
+        $user = $this->manager();
+
+        // Family normalization checks
+        $this->assertSame('B737', TaskCard::normalizeAircraftType('B737-800'));
+        $this->assertSame('B737', TaskCard::normalizeAircraftType('B737-800NG'));
+        $this->assertSame('B737', TaskCard::normalizeAircraftType('B739ER'));
+        $this->assertSame('B737', TaskCard::normalizeAircraftType('B737-MAX 8'));
+        $this->assertSame('B737', TaskCard::normalizeAircraftType('B738'));
+        $this->assertSame('A320', TaskCard::normalizeAircraftType('A320 NEO'));
+        $this->assertSame('A330', TaskCard::normalizeAircraftType('A330-900NEO'));
+        $this->assertSame('ATR72', TaskCard::normalizeAircraftType('ATR 72-600'));
+
+        // Multiple WO Fumigation records for B737 variants + different codes -> strictly 1 B737 card
+        WoLog::create([
+            'wo_number' => 'WO-FUM-1',
+            'aircraft_registration' => 'PK-LKA',
+            'date' => '2026-12-01',
+            'type' => 'B737-800',
+            'task_card' => 'B737-FUM-001',
+            'task_card_description' => 'AIRCRAFT FUMIGATION FOR B737-800',
+            'description' => 'FUMIGATION',
+        ]);
+        WoLog::create([
+            'wo_number' => 'WO-FUM-2',
+            'aircraft_registration' => 'PK-LKB',
+            'date' => '2026-12-02',
+            'type' => 'B739ER',
+            'task_card' => 'B737-FUM-001',
+            'task_card_description' => 'AIRCRAFT FUMIGATION FOR B739ER',
+            'description' => 'FUMIGATION',
+        ]);
+        WoLog::create([
+            'wo_number' => 'WO-FUM-3',
+            'aircraft_registration' => 'PK-LKC',
+            'date' => '2026-12-03',
+            'type' => 'B737-MAX 8',
+            'task_card' => 'B737-FUM-ALT-002',
+            'task_card_description' => 'AIRCRAFT FUMIGATION FOR B737 MAX',
+            'description' => 'FUMIGATION',
+        ]);
+
+        // Different aircraft families (A320 & ATR72) each keep 1 card
+        WoLog::create([
+            'wo_number' => 'WO-FUM-4',
+            'aircraft_registration' => 'PK-SGA',
+            'date' => '2026-12-04',
+            'type' => 'A320 NEO',
+            'task_card' => 'A320-FUM-001',
+            'task_card_description' => 'AIRCRAFT FUMIGATION FOR A320',
+            'description' => 'FUMIGATION',
+        ]);
+        WoLog::create([
+            'wo_number' => 'WO-FUM-5',
+            'aircraft_registration' => 'PK-WGA',
+            'date' => '2026-12-05',
+            'type' => 'ATR 72-600',
+            'task_card' => 'ATR72-FUM-001',
+            'task_card_description' => 'AIRCRAFT FUMIGATION FOR ATR72',
+            'description' => 'FUMIGATION',
+        ]);
+
+        $this->assertSame(3, TaskCard::count());
+        $this->assertSame(1, TaskCard::where('aircraft_type_key', 'B737')->count());
+        $this->assertSame(1, TaskCard::where('aircraft_type_key', 'A320')->count());
+        $this->assertSame(1, TaskCard::where('aircraft_type_key', 'ATR72')->count());
+
+        // Manual duplicate via Livewire with different code for same B737 fumigation task is blocked
+        Livewire::actingAs($user)
+            ->test(TaskCards::class)
+            ->call('create')
+            ->set('taskCard', 'B737-FUM-DUP-999')
+            ->set('aircraftType', 'B737-800NG')
+            ->set('taskCardDescription', 'AIRCRAFT FUMIGATION FOR B737')
+            ->call('save')
+            ->assertHasErrors(['taskCard']);
+
+        $this->assertSame(3, TaskCard::count());
+
+        // Legacy duplicate cleanup preserves uploaded file when consolidating
+        $oldNoFile = TaskCard::where('aircraft_type_key', 'B737')->firstOrFail();
+        $dupWithFile = new TaskCard([
+            'task_card' => 'B737-FUM-LEGACY-DUP',
+            'task_card_key' => 'B737-FUM-LEGACY-DUP',
+            'aircraft_type' => 'B737',
+            'aircraft_type_key' => 'B737',
+            'task_card_description' => 'AIRCRAFT FUMIGATION',
+            'file_path' => 'task-cards/legacy-b737.pdf',
+            'file_extension' => 'pdf',
+            'file_size' => '512 KB',
+            'source' => 'manual',
+        ]);
+        $dupWithFile->saveQuietly();
+
+        $deleted = app(TaskCardSyncService::class)->deduplicateExisting();
+        $this->assertSame(1, $deleted);
+        $this->assertSame(1, TaskCard::where('aircraft_type_key', 'B737')->count());
+        $kept = TaskCard::where('aircraft_type_key', 'B737')->firstOrFail();
+        $this->assertSame('task-cards/legacy-b737.pdf', $kept->file_path);
+        $this->assertSame($oldNoFile->id !== $kept->id, true);
+    }
 }

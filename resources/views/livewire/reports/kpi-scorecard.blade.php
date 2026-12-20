@@ -10,7 +10,7 @@
 
             return $unit === 'percent' ? $n.'%' : $n;
         };
-        $color = fn (?string $status) => $status === 'HITS' ? '#34d399' : ($status === 'MISSES' ? '#ef4444' : 'inherit');
+        $color = fn (?string $status) => $status === 'HITS' ? 'var(--cbm-status-success-text)' : ($status === 'MISSES' ? 'var(--cbm-status-danger-text)' : 'var(--cbm-text-muted)');
     @endphp
 
     <x-master.page-header title="KPI Scorecard" subtitle="Monthly KPI scorecard by operational category. HITS when target is achieved, MISSES otherwise." accent="blue" eyebrow="Reporting" />
@@ -27,8 +27,8 @@
             </select>
         </div>
         <div class="kd-group">
-            <span class="kd-chip" style="color:#34d399;background:rgba(52,211,153,.15);">HITS {{ $hits }}</span>
-            <span class="kd-chip" style="color:#ef4444;background:rgba(239,68,68,.16);">MISSES {{ $misses }}</span>
+            <span class="kd-chip" style="color:var(--cbm-status-success-text);background:var(--cbm-status-success-bg);">HITS {{ $hits }}</span>
+            <span class="kd-chip" style="color:var(--cbm-status-danger-text);background:var(--cbm-status-danger-bg);">MISSES {{ $misses }}</span>
             <button type="button" wire:click="exportExcel" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="exportExcel">
                 <span wire:loading.remove wire:target="exportExcel">Export Excel</span>
                 <span wire:loading wire:target="exportExcel">Exporting...</span>
@@ -46,7 +46,7 @@
                             <th>KPI</th>
                             <th style="text-align:right;">TARGET</th>
                             @for($m = 1; $m <= 12; $m++)
-                                <th style="text-align:right;{{ $m === $month ? 'background:rgba(59,130,246,.12);' : '' }}">{{ strtoupper($monthNames[$m]) }}</th>
+                                <th style="text-align:right;{{ $m === $month ? 'background:var(--cbm-bg-subtle, rgba(148,163,184,.12));' : '' }}">{{ strtoupper($monthNames[$m]) }}</th>
                             @endfor
                             <th style="text-align:right;">YTD</th>
                             <th style="text-align:center;">{{ strtoupper($monthNames[$month]) }}</th>
@@ -64,15 +64,15 @@
                                 <td style="text-align:right;">{{ $kpi['unit'] === 'percent' ? '≥ '.$fmt($kpi['target'], 'percent') : $fmt($kpi['target'], 'count') }}</td>
                                 @for($m = 1; $m <= 12; $m++)
                                     @php $c = $kpi['months'][$m]; @endphp
-                                    <td style="text-align:right;color:{{ $color($c['status']) }};{{ $m === $month ? 'background:rgba(59,130,246,.08);font-weight:700;' : '' }}"
+                                    <td style="text-align:right;color:var(--cbm-text);font-variant-numeric:tabular-nums;{{ $m === $month ? 'background:var(--cbm-bg-subtle, rgba(148,163,184,.10));font-weight:700;' : '' }}"
                                         @if($c['achievement'] !== null && $kpi['unit'] === 'count') title="{{ $fmt($c['achievement'], 'percent') }} dari target" @endif>
                                         {{ $fmt($c['value'], $kpi['unit']) }}
                                     </td>
                                 @endfor
-                                <td style="text-align:right;font-weight:700;color:{{ $color($kpi['ytd']['status']) }};">{{ $fmt($kpi['ytd']['value'], $kpi['unit']) }}</td>
+                                <td style="text-align:right;font-weight:700;color:var(--cbm-text);font-variant-numeric:tabular-nums;">{{ $fmt($kpi['ytd']['value'], $kpi['unit']) }}</td>
                                 <td style="text-align:center;">
                                     @if($current['status'])
-                                        <span class="kd-chip" style="color:{{ $color($current['status']) }};background:{{ $current['status'] === 'HITS' ? 'rgba(52,211,153,.15)' : 'rgba(239,68,68,.16)' }};">{{ $current['status'] }}</span>
+                                        <span class="kd-chip" style="color:{{ $color($current['status']) }};background:{{ $current['status'] === 'HITS' ? 'var(--cbm-status-success-bg)' : 'var(--cbm-status-danger-bg)' }};">{{ $current['status'] }}</span>
                                     @else
                                         <span class="mod-subtitle">-</span>
                                     @endif

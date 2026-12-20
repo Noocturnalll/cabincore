@@ -1773,4 +1773,129 @@ class JobDeskModuleTest extends TestCase
             ->assertSee('WO-ISO-CBM')
             ->assertDontSee('PPO-ISO-PNT');
     }
+
+    public function test_wo_category_cbmic_and_cbmec_are_routed_to_aiec_division_and_isolated_from_cbm(): void
+    {
+        $admin = $this->admin();
+
+        $prodPerm = Permission::findOrCreate('menu.production', 'web');
+        $cleanPerm = Permission::findOrCreate('menu.cleaning', 'web');
+        $nsrdiPerm = Permission::findOrCreate('menu.nsrdi', 'web');
+        $lgtView = Permission::findOrCreate('lgt.view', 'web');
+
+        $aiecRole = Role::findOrCreate(RoleHelper::LEADER_AIEC, 'web');
+        $aiecRole->syncPermissions([$cleanPerm, $lgtView]);
+
+        $cbmRole = Role::findOrCreate(RoleHelper::LEADER_CBM, 'web');
+        $cbmRole->syncPermissions([$prodPerm, $nsrdiPerm]);
+
+        $leaderAiec = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+            'station' => 'CGK',
+        ]);
+        $leaderAiec->assignRole($aiecRole);
+
+        $leaderCbm = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+            'station' => 'CGK',
+        ]);
+        $leaderCbm->assignRole($cbmRole);
+
+        $today = now()->toDateString();
+
+        $djaCbmic = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-IC1',
+            'task_id' => 'WO-CBMIC-01',
+            'job_type' => 'R01/WO',
+            'station' => 'CGK',
+        ]);
+        $woCbmic = WoLog::create([
+            'dja_id' => $djaCbmic->id,
+            'wo_number' => 'WO-CBMIC-01',
+            'aircraft_registration' => 'PK-IC1',
+            'date' => $today,
+            'plan_date' => $today,
+            'plan_station' => 'CGK',
+            'wo_category' => 'CBMIC',
+            'task_card_description' => 'FULL DEEP CLEANING INTERIOR',
+            'status' => 'Open',
+            'is_submitted' => false,
+        ]);
+
+        $djaCbmec = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-EC1',
+            'task_id' => 'WO-CBMEC-01',
+            'job_type' => 'R01/WO',
+            'station' => 'CGK',
+        ]);
+        $woCbmec = WoLog::create([
+            'dja_id' => $djaCbmec->id,
+            'wo_number' => 'WO-CBMEC-01',
+            'aircraft_registration' => 'PK-EC1',
+            'date' => $today,
+            'plan_date' => $today,
+            'plan_station' => 'CGK',
+            'wo_category' => 'CBMEC',
+            'task_card_description' => 'DEEP CLEANING EXTERIOR',
+            'status' => 'Open',
+            'is_submitted' => false,
+        ]);
+
+        $djaCbm = DailyJobAssignment::create([
+            'date' => $today,
+            'aircraft_registration' => 'PK-CB1',
+            'task_id' => 'WO-CBMS-01',
+            'job_type' => 'R01/WO',
+            'station' => 'CGK',
+        ]);
+        $woCbm = WoLog::create([
+            'dja_id' => $djaCbm->id,
+            'wo_number' => 'WO-CBMS-01',
+            'aircraft_registration' => 'PK-CB1',
+            'date' => $today,
+            'plan_date' => $today,
+            'plan_station' => 'CGK',
+            'wo_category' => 'CBMS',
+            'task_card_description' => 'CABIN STRUCTURAL REPAIR',
+            'status' => 'Open',
+            'is_submitted' => false,
+        ]);
+
+        // Super Admin sees division counts: 1 CBM (CBMS), 2 AIEC (CBMIC + CBMEC)
+        $adminPage = Livewire::actingAs($admin)
+            ->test(Index::class, ['stationFilter' => 'CGK'])
+            ->assertOk();
+        $this->assertSame(['cbm' => 1, 'aiec' => 2, 'painting' => 0], $adminPage->viewData('divisionCounts'));
+
+        // Leader AIEC sees CBMIC and CBMEC, never CBMS; cannot mutate CBMS
+        Livewire::actingAs($leaderAiec)
+            ->test(Index::class)
+            ->assertOk()
+            ->assertSee('WO-CBMIC-01')
+            ->assertSee('WO-CBMEC-01')
+            ->assertDontSee('WO-CBMS-01')
+            ->call('openStatusOpenModal', 'wo', $woCbmic->id)
+            ->assertSet('isOpenReasonModalOpen', true)
+            ->call('openEvidenceModal', 'wo', $woCbm->id)
+            ->assertForbidden();
+
+        // Leader CBM sees CBMS, never CBMIC/CBMEC; cannot mutate CBMIC or CBMEC
+        Livewire::actingAs($leaderCbm)
+            ->test(Index::class)
+            ->assertOk()
+            ->assertSee('WO-CBMS-01')
+            ->assertDontSee('WO-CBMIC-01')
+            ->assertDontSee('WO-CBMEC-01')
+            ->call('openEvidenceModal', 'wo', $woCbmic->id)
+            ->assertForbidden();
+
+        Livewire::actingAs($leaderCbm)
+            ->test(Index::class)
+            ->call('openEvidenceModal', 'wo', $woCbmec->id)
+            ->assertForbidden();
+    }
 }

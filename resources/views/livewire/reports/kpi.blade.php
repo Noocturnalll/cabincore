@@ -1,10 +1,10 @@
 <div>
     @php
         $chip = [
-            'green' => ['#34d399', 'rgba(52,211,153,.14)', 'Tercapai'],
-            'yellow' => ['#f59e0b', 'rgba(245,158,11,.16)', 'Kurang ≤10%'],
-            'red' => ['#ef4444', 'rgba(239,68,68,.16)', 'Kurang >10%'],
-            'none' => ['#94a3b8', 'rgba(148,163,184,.14)', 'Belum ada data'],
+            'green' => ['var(--cbm-status-success-text)', 'var(--cbm-status-success-bg)', 'Tercapai'],
+            'yellow' => ['var(--cbm-status-warning-text)', 'var(--cbm-status-warning-bg)', 'Kurang ≤10%'],
+            'red' => ['var(--cbm-status-danger-text)', 'var(--cbm-status-danger-bg)', 'Kurang >10%'],
+            'none' => ['var(--cbm-text-muted)', 'var(--cbm-bg-subtle, rgba(148,163,184,.12))', 'Belum ada data'],
         ];
         $st = $manHours['status'];
     @endphp
@@ -61,7 +61,7 @@
                                 @if($key === 'cleaning') Jam mulai → selesai
                                 @else Laporan leader (MP × jam) atau kolom MAN HOUR
                                 @endif
-                                @if($m['records'] > $m['timed'])<span style="color:#f59e0b;"> · {{ $m['records'] - $m['timed'] }} data belum ada jam</span>@endif
+                                @if($m['records'] > $m['timed'])<span style="color:var(--cbm-status-warning-text);"> · {{ $m['records'] - $m['timed'] }} data belum ada jam</span>@endif
                             </td>
                         </tr>
                     @endforeach
@@ -79,11 +79,11 @@
             <div style="display:flex;gap:1.25rem;flex-wrap:wrap;">
                 <div>
                     <div class="mod-subtitle">Total Available / Hari</div>
-                    <div style="font-size:1.25rem;font-weight:800;color:var(--cbm-blue,#38bdf8);">{{ number_format($unitCapacity['totals']['daily_available_hours'], 1) }} jam</div>
+                    <div style="font-size:1.25rem;font-weight:800;color:var(--cbm-text);font-variant-numeric:tabular-nums;">{{ number_format($unitCapacity['totals']['daily_available_hours'], 1) }} jam</div>
                 </div>
                 <div>
                     <div class="mod-subtitle">Total Available / Tahun</div>
-                    <div style="font-size:1.25rem;font-weight:800;color:#10b981;">{{ number_format($unitCapacity['totals']['annual_available_hours'], 1) }} jam</div>
+                    <div style="font-size:1.25rem;font-weight:800;color:var(--cbm-text);font-variant-numeric:tabular-nums;">{{ number_format($unitCapacity['totals']['annual_available_hours'], 1) }} jam</div>
                 </div>
             </div>
         </div>
@@ -107,9 +107,9 @@
                             <td style="text-align:right;">{{ number_format($unit['active_employees']) }}</td>
                             <td style="text-align:right;">{{ number_format($unit['effective_days_per_year']) }} hari</td>
                             <td style="text-align:right;">{{ rtrim(rtrim(number_format($unit['effective_hours_per_day'], 2), '0'), '.') }} jam</td>
-                            <td style="text-align:right;color:var(--cbm-blue,#38bdf8);font-weight:700;">{{ number_format($unit['daily_available_hours'], 1) }} jam</td>
-                            <td style="text-align:right;font-weight:700;">{{ number_format($unit['period_available_hours'], 1) }} jam</td>
-                            <td style="text-align:right;color:#10b981;font-weight:800;">{{ number_format($unit['annual_available_hours'], 1) }} jam</td>
+                            <td style="text-align:right;color:var(--cbm-text);font-weight:700;font-variant-numeric:tabular-nums;">{{ number_format($unit['daily_available_hours'], 1) }} jam</td>
+                            <td style="text-align:right;font-weight:700;font-variant-numeric:tabular-nums;">{{ number_format($unit['period_available_hours'], 1) }} jam</td>
+                            <td style="text-align:right;color:var(--cbm-text);font-weight:800;font-variant-numeric:tabular-nums;">{{ number_format($unit['annual_available_hours'], 1) }} jam</td>
                         </tr>
                     @empty
                         <tr><td colspan="7" class="mod-subtitle" style="text-align:center;padding:1rem;">Belum ada data unit kerja aktif.</td></tr>
@@ -121,16 +121,16 @@
                         <td>TOTAL</td>
                         <td style="text-align:right;">{{ number_format($unitCapacity['totals']['active_employees']) }}</td>
                         <td colspan="2"></td>
-                        <td style="text-align:right;color:var(--cbm-blue,#38bdf8);">{{ number_format($unitCapacity['totals']['daily_available_hours'], 1) }} jam</td>
-                        <td style="text-align:right;">{{ number_format($unitCapacity['totals']['period_available_hours'], 1) }} jam</td>
-                        <td style="text-align:right;color:#10b981;">{{ number_format($unitCapacity['totals']['annual_available_hours'], 1) }} jam</td>
+                        <td style="text-align:right;color:var(--cbm-text);font-variant-numeric:tabular-nums;">{{ number_format($unitCapacity['totals']['daily_available_hours'], 1) }} jam</td>
+                        <td style="text-align:right;font-variant-numeric:tabular-nums;">{{ number_format($unitCapacity['totals']['period_available_hours'], 1) }} jam</td>
+                        <td style="text-align:right;color:var(--cbm-text);font-variant-numeric:tabular-nums;">{{ number_format($unitCapacity['totals']['annual_available_hours'], 1) }} jam</td>
                     </tr>
                 </tfoot>
                 @endif
             </table>
         </div>
         @if(($unitCapacity['unassigned_active_employees'] ?? 0) > 0)
-            <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.78rem;color:#f59e0b;">
+            <div style="padding:.65rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.78rem;color:var(--cbm-status-warning-text);">
                 {{ number_format($unitCapacity['unassigned_active_employees']) }} karyawan aktif belum memiliki Unit Kerja / Divisi pada Employee Database.
             </div>
         @endif

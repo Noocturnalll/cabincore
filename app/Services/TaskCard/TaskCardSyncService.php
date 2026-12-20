@@ -31,22 +31,84 @@ class TaskCardSyncService
 
         $resolvedType = $this->resolveAircraftType($wo, $aircraftTypeMap);
         $typeKey = TaskCard::normalizeAircraftType($resolvedType);
+        $descCandidate = $wo->task_card_description ?: $wo->description;
 
-        if (TaskCard::query()
-            ->where('task_card_key', $tcKey)
-            ->where('aircraft_type_key', $typeKey)
-            ->exists()) {
+        if (TaskCard::findDuplicateForAircraft($tcKey, $typeKey, $descCandidate) !== null) {
             return null;
         }
 
-        return $this->createFromWoLog($wo, $tcKey, $typeKey, $resolvedType);
+        return $this->createFromWoLog($wo, $tcKey, $typeKey, $typeKey !== '' ? $typeKey : null);
+    }
+
+    /**
+     * Consolidate any existing duplicate TaskCard rows sharing the same canonical aircraft family
+     * and either task_card_key or canonical task description fingerprint.
+     * Keeps the richest/earliest row and preserves uploaded files when present.
+     */
+    public function deduplicateExisting(): int
+    {
+        if (! Schema::hasTable('task_cards')) {
+            return 0;
+        }
+
+        $cards = TaskCard::query()
+            ->orderByRaw("CASE WHEN file_path IS NOT NULL AND file_path != '' THEN 0 ELSE 1 END")
+            ->orderByRaw("CASE WHEN notes IS NOT NULL AND notes != '' THEN 0 ELSE 1 END")
+            ->orderByRaw("CASE WHEN scope IS NOT NULL AND scope != '' THEN 0 ELSE 1 END")
+            ->orderBy('id')
+            ->get();
+
+        $keptByCode = [];
+        $keptByDesc = [];
+        $deleted = 0;
+
+        foreach ($cards as $card) {
+            $normalizedType = TaskCard::normalizeAircraftType($card->aircraft_type ?: $card->aircraft_type_key);
+            $normalizedCode = TaskCard::normalizeTaskCard($card->task_card ?: $card->task_card_key);
+            $descKey = TaskCard::normalizeDescriptionKey($card->task_card_description);
+
+            $codeComposite = $this->compositeKey($normalizedCode, $normalizedType);
+            $descComposite = strlen($descKey) >= 4 ? $this->compositeKey('DESC:'.$descKey, $normalizedType) : '';
+
+            $keeper = $keptByCode[$codeComposite] ?? ($descComposite !== '' ? ($keptByDesc[$descComposite] ?? null) : null);
+
+            if ($keeper !== null && $keeper->id !== $card->id) {
+                if (empty($keeper->file_path) && ! empty($card->file_path)) {
+                    $keeper->update([
+                        'file_path' => $card->file_path,
+                        'file_extension' => $card->file_extension,
+                        'file_size' => $card->file_size,
+                    ]);
+                }
+                $card->delete();
+                $deleted++;
+
+                continue;
+            }
+
+            if ($card->aircraft_type !== ($normalizedType !== '' ? $normalizedType : null)
+                || $card->aircraft_type_key !== $normalizedType
+                || $card->task_card_key !== $normalizedCode) {
+                $card->aircraft_type = $normalizedType !== '' ? $normalizedType : null;
+                $card->aircraft_type_key = $normalizedType;
+                $card->task_card_key = $normalizedCode;
+                $card->saveQuietly();
+            }
+
+            $keptByCode[$codeComposite] = $card;
+            if ($descComposite !== '') {
+                $keptByDesc[$descComposite] = $card;
+            }
+        }
+
+        return $deleted;
     }
 
     /**
      * Pull all uncaptured (task_card, aircraft_type) combinations from wo_logs
      * while leaving all previously saved Task Cards untouched.
      *
-     * @return array{scanned: int, created: int, kept_unchanged: int, skipped_empty: int}
+     * @return array{scanned: int, created: int, kept_unchanged: int, skipped_empty: int, deduplicated: int}
      */
     public function syncAllFromWoLogs(): array
     {
@@ -56,12 +118,21 @@ class TaskCardSyncService
                 'created' => 0,
                 'kept_unchanged' => 0,
                 'skipped_empty' => 0,
+                'deduplicated' => 0,
             ];
         }
 
+        $deduplicated = $this->deduplicateExisting();
+
         $existingKeys = [];
-        foreach (TaskCard::query()->get(['task_card_key', 'aircraft_type_key']) as $row) {
-            $existingKeys[$this->compositeKey((string) $row->task_card_key, (string) $row->aircraft_type_key)] = true;
+        $existingDescKeys = [];
+        foreach (TaskCard::query()->get(['task_card_key', 'aircraft_type_key', 'task_card_description']) as $row) {
+            $typeKey = (string) $row->aircraft_type_key;
+            $existingKeys[$this->compositeKey((string) $row->task_card_key, $typeKey)] = true;
+            $descKey = TaskCard::normalizeDescriptionKey($row->task_card_description);
+            if (strlen($descKey) >= 4) {
+                $existingDescKeys[$this->compositeKey($descKey, $typeKey)] = true;
+            }
         }
 
         $aircraftTypeMap = $this->loadAircraftTypeMap();
@@ -76,7 +147,7 @@ class TaskCardSyncService
             ->where('task_card', '!=', '')
             ->orderBy('date')
             ->orderBy('id')
-            ->chunk(500, function ($logs) use (&$existingKeys, $aircraftTypeMap, &$scanned, &$created, &$keptUnchanged, &$skippedEmpty): void {
+            ->chunk(500, function ($logs) use (&$existingKeys, &$existingDescKeys, $aircraftTypeMap, &$scanned, &$created, &$keptUnchanged, &$skippedEmpty): void {
                 foreach ($logs as $wo) {
                     $scanned++;
                     $tcKey = TaskCard::normalizeTaskCard($wo->task_card);
@@ -89,15 +160,20 @@ class TaskCardSyncService
                     $resolvedType = $this->resolveAircraftType($wo, $aircraftTypeMap);
                     $typeKey = TaskCard::normalizeAircraftType($resolvedType);
                     $composite = $this->compositeKey($tcKey, $typeKey);
+                    $descKey = TaskCard::normalizeDescriptionKey($wo->task_card_description ?: $wo->description);
+                    $descComposite = strlen($descKey) >= 4 ? $this->compositeKey($descKey, $typeKey) : '';
 
-                    if (isset($existingKeys[$composite])) {
+                    if (isset($existingKeys[$composite]) || ($descComposite !== '' && isset($existingDescKeys[$descComposite]))) {
                         $keptUnchanged++;
 
                         continue;
                     }
 
-                    $stored = $this->createFromWoLog($wo, $tcKey, $typeKey, $resolvedType);
+                    $stored = $this->createFromWoLog($wo, $tcKey, $typeKey, $typeKey !== '' ? $typeKey : null);
                     $existingKeys[$composite] = true;
+                    if ($descComposite !== '') {
+                        $existingDescKeys[$descComposite] = true;
+                    }
                     if ($stored !== null) {
                         $created++;
                     }
@@ -109,6 +185,7 @@ class TaskCardSyncService
             'created' => $created,
             'kept_unchanged' => $keptUnchanged,
             'skipped_empty' => $skippedEmpty,
+            'deduplicated' => $deduplicated,
         ];
     }
 

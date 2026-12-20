@@ -2,8 +2,8 @@
     <x-kd-styles />
 
     @php
-        $tones = ['green' => '#34d399', 'yellow' => '#f59e0b', 'red' => '#ef4444', 'none' => '#94a3b8', 'blue' => '#60a5fa'];
-        $bgs = ['green' => 'rgba(52,211,153,.15)', 'yellow' => 'rgba(245,158,11,.17)', 'red' => 'rgba(239,68,68,.16)', 'none' => 'rgba(148,163,184,.13)'];
+        $tones = ['green' => 'var(--cbm-status-success-text)', 'yellow' => 'var(--cbm-status-warning-text)', 'red' => 'var(--cbm-status-danger-text)', 'none' => 'var(--cbm-status-neutral-text, var(--cbm-text-muted))', 'blue' => 'var(--cbm-status-info-text, var(--cbm-blue))'];
+        $bgs = ['green' => 'var(--cbm-status-success-bg)', 'yellow' => 'var(--cbm-status-warning-bg)', 'red' => 'var(--cbm-status-danger-bg)', 'none' => 'var(--cbm-status-neutral-bg, var(--cbm-bg-subtle))'];
         $st = fn ($v) => \App\Services\Kpi\AchievementStatus::for($v, 100);
         $chip = fn ($v) => '<span class="kd-chip" style="color:'.$tones[$st($v)].';background:'.$bgs[$st($v)].';">'.($v !== null ? rtrim(rtrim(number_format($v, 1), '0'), '.').'%' : '–').'</span>';
         $num = fn ($v, $d = 0) => $v === null ? '–' : number_format($v, $d);

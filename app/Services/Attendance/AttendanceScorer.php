@@ -153,6 +153,18 @@ class AttendanceScorer
 
                     continue;
                 }
+                if (
+                    $group === 'spd'
+                    || strtoupper((string) ($rec?->status_code ?? '')) === 'SPD'
+                    || strtoupper((string) ($day->shift_code ?? '')) === 'SPD'
+                ) {
+                    $r['working']++;
+                    $r['present']++;
+                    $dailyBreakdown[$date]['working']++;
+                    $dailyBreakdown[$date]['present']++;
+
+                    continue;
+                }
 
                 $r['working']++;
                 $dailyBreakdown[$date]['working']++;

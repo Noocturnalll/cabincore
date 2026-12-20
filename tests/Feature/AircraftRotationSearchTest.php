@@ -692,4 +692,79 @@ class AircraftRotationSearchTest extends TestCase
         $this->assertSame('GROUNDED', $whuRes[0]['ground_status']);
         $this->assertSame('UPG', $whuRes[0]['origin']);
     }
+
+    public function test_rotation_search_renders_sync_wire_keys_resets_radar_on_switch_and_jumps_from_radar(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        Storage::fake('local');
+
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('ROTATION ID');
+        $sheet->fromArray([
+            ['ROTATION ID'],
+            [],
+            [],
+            [null, null, null, null, null, '6104'],
+            ['BKY', null, null, 'CGK', null, null, 'SUB'],
+            [],
+            [null, '1', null, null, '08:00', null, '09:30'],
+        ]);
+
+        $relPath = 'rotations/sync-test-rotation.xlsx';
+        $absPath = Storage::path($relPath);
+        @mkdir(dirname($absPath), 0777, true);
+        (new Xlsx($spreadsheet))->save($absPath);
+        $spreadsheet->disconnectWorksheets();
+
+        $rotation = Rotation::create([
+            'title' => 'ROTATION 20 DEC 2026',
+            'file_path' => $relPath,
+            'html_path' => '',
+        ]);
+
+        $user = User::factory()->create(['is_default_password' => false, 'status' => 'active', 'station' => 'CGK']);
+        $user->assignRole(RoleHelper::SUPER_ADMIN);
+
+        Livewire::actingAs($user)
+            ->test(AircraftRotationIndex::class)
+            ->call('selectRotation', $rotation->id)
+            ->set('airlineFilter', 'JT')
+            ->call('syncSearchFromRadar', 'PK-BKY')
+            ->assertSet('flightSearch', 'PK-BKY')
+            ->assertSet('airlineFilter', '')
+            ->assertSeeHtml('wire:key="rot-tracker-'.$rotation->id.'-')
+            ->assertSeeHtml('wire:key="rot-tl-'.$rotation->id.'-')
+            ->assertSeeHtml('wire:key="rot-leg-'.$rotation->id.'-')
+            ->assertSee('Jadwal · ')
+            ->set('liveRadarResult', [
+                'status' => 'airborne',
+                'status_label' => 'Airborne',
+                'registration' => 'PK-BKY',
+                'lat' => -6.2,
+                'lon' => 107.0,
+                'altitude_ft' => 28000,
+                'ground_speed_kt' => 420,
+                'ground_speed_kmh' => 778,
+                'heading_deg' => 110,
+                'squawk' => '1234',
+                'seen_seconds' => 3,
+                'distance_to_dest_km' => 120,
+                'route_progress_pct' => 50,
+                'eta_minutes' => 15,
+            ])
+            ->set('liveAircraftSnapshots', [
+                'PK-BKY' => [
+                    'status' => 'airborne',
+                    'status_label' => 'Airborne',
+                    'altitude_ft' => 28000,
+                    'ground_speed_kt' => 420,
+                    'checked_at' => '14:00',
+                ],
+            ])
+            ->call('selectRotation', $rotation->id)
+            ->assertSet('liveRadarResult', null)
+            ->assertSet('liveAircraftSnapshots', [])
+            ->assertDispatched('radar-map-updated');
+    }
 }

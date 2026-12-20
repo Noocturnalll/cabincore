@@ -252,7 +252,7 @@ class StationCapabilityService
                 $statusLabel = 'Over Capacity';
                 $statusClass = 'red';
             } elseif ($avgDci >= $dciCap * 0.9 || $avgDce >= $dceCap * 0.9) {
-                $statusLabel = 'Beban Maksimal (Penuh)';
+                $statusLabel = 'Near Capacity';
                 $statusClass = 'amber';
             }
 

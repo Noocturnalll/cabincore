@@ -63,6 +63,37 @@ class StationJobAggregator
     ];
 
     /**
+     * Resolve the JobDesk division for a Work Order based on its WO category and work group.
+     * Categories CBMIC and CBMEC belong to AIEC (not CBM).
+     */
+    public static function divisionForWoCategory(?string $woCategory, ?string $workGroup = null): string
+    {
+        $cat = strtoupper(trim((string) $woCategory));
+        $wg = strtoupper(trim((string) $workGroup));
+
+        if (
+            in_array($cat, ['CBMIC', 'CBMEC'], true)
+            || str_contains($cat, 'AIEC')
+            || str_contains($wg, 'AIEC')
+            || str_contains($cat, 'CLEAN')
+            || str_contains($wg, 'CLEAN')
+        ) {
+            return 'aiec';
+        }
+
+        if (
+            str_contains($cat, 'PAINTING')
+            || str_contains($wg, 'PAINTING')
+            || str_contains($cat, 'PPO')
+            || str_contains($wg, 'PPO')
+        ) {
+            return 'painting';
+        }
+
+        return 'cbm';
+    }
+
+    /**
      * Resolve the strictly allowed JobDesk divisions (cbm, aiec, painting) for a user based on role and permissions.
      *
      * @return array<int, string>
@@ -452,9 +483,12 @@ class StationJobAggregator
             || ModulePermissionService::canView($user, 'lgt');
         $includeDefaultDjaCore = $hasJobDesk && ! $hasSpecificOps && ! ModulePermissionService::canView($user, 'dja') && ! ModulePermissionService::canView($user, 'dja_r00');
 
-        $canWo = $allowsCbm && ($includeDefaultDjaCore || ModulePermissionService::canView($user, 'wo'));
+        $canWoCbm = $allowsCbm && ($includeDefaultDjaCore || ModulePermissionService::canView($user, 'wo'));
+        $canWoAiec = $allowsAiec && ($hasJobDesk || ModulePermissionService::canView($user, 'wo') || ModulePermissionService::canView($user, 'cleaning'));
+        $canWoPainting = $allowsPainting && ($hasJobDesk || ModulePermissionService::canView($user, 'wo') || ModulePermissionService::canView($user, 'ppo'));
+        $canWo = $canWoCbm || $canWoAiec || $canWoPainting;
         $canDmi = $allowsCbm && ($includeDefaultDjaCore || ModulePermissionService::canView($user, 'dmi'));
-        $canDja = $allowsCbm && ($includeDefaultDjaCore || ModulePermissionService::canView($user, 'dja') || $canWo || $canDmi);
+        $canDja = $allowsCbm && ($includeDefaultDjaCore || ModulePermissionService::canView($user, 'dja') || $canWoCbm || $canDmi);
         $canDjaR00 = $allowsCbm && ModulePermissionService::canView($user, 'dja_r00');
         $canCml = $allowsCbm && (ModulePermissionService::canView($user, 'cml') || ModulePermissionService::canView($user, 'dbi'));
         $canStretcher = $allowsCbm && ModulePermissionService::canView($user, 'stretcher');
@@ -462,10 +496,16 @@ class StationJobAggregator
         $canNsrdiPainting = $allowsPainting && (ModulePermissionService::canView($user, 'painting_nsrdi') || ModulePermissionService::canView($user, 'nsrdi'));
         $canPpo = $allowsPainting && ModulePermissionService::canView($user, 'ppo');
         $canCleaning = $allowsAiec && ModulePermissionService::canView($user, 'cleaning');
-        $canFumigation = $allowsCbm && (ModulePermissionService::canView($user, 'fumigation') || $canWo);
+        $canFumigation = $allowsCbm && (ModulePermissionService::canView($user, 'fumigation') || $canWoCbm);
         $canLgt = ($allowsCbm || $allowsAiec) && ModulePermissionService::canView($user, 'lgt');
-        $canIct = $allowsCbm && (ModulePermissionService::canView($user, 'ict_pi') || ModulePermissionService::canView($user, 'ict_qaa') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWo);
-        $canAcsc = $allowsCbm && (ModulePermissionService::canView($user, 'ac_surveillance') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWo);
+        $canIct = $allowsCbm && (ModulePermissionService::canView($user, 'ict_pi') || ModulePermissionService::canView($user, 'ict_qaa') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWoCbm);
+        $canAcsc = $allowsCbm && (ModulePermissionService::canView($user, 'ac_surveillance') || ModulePermissionService::canView($user, 'kpi_dashboard') || $canWoCbm);
+
+        $allowedWoDivisions = array_values(array_filter([
+            $canWoCbm ? 'cbm' : null,
+            $canWoAiec ? 'aiec' : null,
+            $canWoPainting ? 'painting' : null,
+        ]));
 
         $availableSources = array_values(array_filter([
             $canWo ? 'wo' : null,
@@ -485,7 +525,7 @@ class StationJobAggregator
         ]));
 
         if ($canWo) {
-            $items = $items->concat($this->collectWoItems($allowedStations, $stationFilter, $dateFilter, $recentFloor, $activeDate, $today));
+            $items = $items->concat($this->collectWoItems($allowedStations, $allowedWoDivisions, $stationFilter, $dateFilter, $recentFloor, $activeDate, $today));
         }
 
         if ($canDmi) {
@@ -517,7 +557,7 @@ class StationJobAggregator
         }
 
         if ($canFumigation) {
-            $items = $items->concat($this->collectFumigationItems($allowedStations, $dateFilter, $recentFloor, $canWo));
+            $items = $items->concat($this->collectFumigationItems($allowedStations, $dateFilter, $recentFloor, $canWoCbm));
         }
 
         if ($canCleaning) {
@@ -543,12 +583,41 @@ class StationJobAggregator
 
     /**
      * @param  array<int, string>|null  $allowedStations
+     * @param  array<int, string>  $allowedWoDivisions
      * @return Collection<int, array<string, mixed>>
      */
-    private function collectWoItems(?array $allowedStations, string $stationFilter, string $dateFilter, string $recentFloor, string $activeDate, string $today): Collection
+    private function collectWoItems(?array $allowedStations, array $allowedWoDivisions, string $stationFilter, string $dateFilter, string $recentFloor, string $activeDate, string $today): Collection
     {
         $query = WoLog::query()->with('dailyJobAssignment');
         $this->applySqlStationPrefilter($query, $allowedStations, $stationFilter, ['plan_station', 'act_station'], true);
+
+        $onlyAiec = $allowedWoDivisions === ['aiec'];
+        $onlyPainting = $allowedWoDivisions === ['painting'];
+        $onlyCbm = $allowedWoDivisions === ['cbm'];
+
+        if ($onlyAiec) {
+            $query->where(function ($w): void {
+                $w->whereRaw("UPPER(TRIM(COALESCE(wo_category, ''))) IN ('CBMIC', 'CBMEC')")
+                    ->orWhereRaw("UPPER(COALESCE(wo_category, '')) LIKE '%AIEC%'")
+                    ->orWhereRaw("UPPER(COALESCE(wo_category, '')) LIKE '%CLEAN%'")
+                    ->orWhereRaw("UPPER(COALESCE(work_group, '')) LIKE '%AIEC%'")
+                    ->orWhereRaw("UPPER(COALESCE(work_group, '')) LIKE '%CLEAN%'");
+            });
+        } elseif ($onlyPainting) {
+            $query->where(function ($w): void {
+                $w->whereRaw("UPPER(COALESCE(wo_category, '')) LIKE '%PAINTING%'")
+                    ->orWhereRaw("UPPER(COALESCE(wo_category, '')) LIKE '%PPO%'")
+                    ->orWhereRaw("UPPER(COALESCE(work_group, '')) LIKE '%PAINTING%'")
+                    ->orWhereRaw("UPPER(COALESCE(work_group, '')) LIKE '%PPO%'");
+            });
+        } elseif ($onlyCbm) {
+            $query->whereRaw("UPPER(TRIM(COALESCE(wo_category, ''))) NOT IN ('CBMIC', 'CBMEC')")
+                ->whereRaw("UPPER(COALESCE(wo_category, '')) NOT LIKE '%AIEC%'")
+                ->whereRaw("UPPER(COALESCE(wo_category, '')) NOT LIKE '%CLEAN%'")
+                ->whereRaw("UPPER(COALESCE(wo_category, '')) NOT LIKE '%PAINTING%'")
+                ->whereRaw("UPPER(COALESCE(wo_category, '')) NOT LIKE '%PPO%'");
+        }
+
         if ($dateFilter !== '') {
             $query->where(function ($q) use ($dateFilter): void {
                 $q->whereDate('close_date', $dateFilter)
@@ -566,7 +635,12 @@ class StationJobAggregator
             });
         }
 
-        return $query->orderByDesc('id')->limit(600)->get()->map(function (WoLog $log) use ($allowedStations, $activeDate, $today): ?array {
+        return $query->orderByDesc('id')->limit(600)->get()->map(function (WoLog $log) use ($allowedStations, $allowedWoDivisions, $activeDate, $today): ?array {
+            $division = self::divisionForWoCategory($log->wo_category, $log->work_group);
+            if (! in_array($division, $allowedWoDivisions, true)) {
+                return null;
+            }
+
             $stationsAll = $this->resolveJobStations($log);
             if (! $this->stationTokensAllowed($stationsAll, $allowedStations)) {
                 return null;
@@ -596,6 +670,7 @@ class StationJobAggregator
                 'sort_id' => $log->id,
                 'source_key' => 'wo',
                 'source_label' => 'WO',
+                'division' => $division,
                 'is_planned' => ! empty($log->dja_id),
                 'reappeared_note' => $log->dailyJobAssignment?->reappeared_note,
                 'station' => $station,
@@ -1496,14 +1571,16 @@ class StationJobAggregator
     private function countUnassignedPlanSta(array $allowedDivisions = ['cbm', 'aiec', 'painting']): array
     {
         $allowsCbm = in_array('cbm', $allowedDivisions, true);
+        $allowsAiec = in_array('aiec', $allowedDivisions, true);
         $allowsPainting = in_array('painting', $allowedDivisions, true);
 
-        $woCount = $allowsCbm
+        $woCount = ($allowsCbm || $allowsAiec || $allowsPainting)
             ? WoLog::query()
                 ->with('dailyJobAssignment')
                 ->whereRaw("LOWER(COALESCE(status, 'open')) != 'closed'")
                 ->get()
-                ->filter(fn (WoLog $log): bool => $this->resolveJobStations($log) === [])
+                ->filter(fn (WoLog $log): bool => in_array(self::divisionForWoCategory($log->wo_category, $log->work_group), $allowedDivisions, true)
+                    && $this->resolveJobStations($log) === [])
                 ->count()
             : 0;
 
@@ -1674,13 +1751,33 @@ class StationJobAggregator
         $sourceKey = strtolower(trim((string) ($data['source_key'] ?? '')));
         $uid = strtolower(trim((string) ($data['uid'] ?? '')));
         $cat = strtoupper(trim((string) ($data['category'] ?? '')));
+        $woCat = strtoupper(trim((string) ($data['wo_category'] ?? '')));
         $wg = strtoupper(trim((string) ($data['work_group'] ?? '')));
 
-        if ($sourceKey === 'ppo' || str_contains($cat, 'PAINTING') || str_contains($wg, 'PAINTING') || str_contains($cat, 'PPO') || str_contains($wg, 'PPO')) {
+        if (
+            $sourceKey === 'ppo'
+            || str_contains($cat, 'PAINTING')
+            || str_contains($woCat, 'PAINTING')
+            || str_contains($wg, 'PAINTING')
+            || str_contains($cat, 'PPO')
+            || str_contains($woCat, 'PPO')
+            || str_contains($wg, 'PPO')
+        ) {
             return 'painting';
         }
 
-        if ($sourceKey === 'cleaning' || str_starts_with($uid, 'lgt-aiec-') || str_contains($cat, 'AIEC') || str_contains($wg, 'AIEC') || str_contains($cat, 'CLEAN') || str_contains($wg, 'CLEAN')) {
+        if (
+            $sourceKey === 'cleaning'
+            || str_starts_with($uid, 'lgt-aiec-')
+            || in_array($cat, ['CBMIC', 'CBMEC'], true)
+            || in_array($woCat, ['CBMIC', 'CBMEC'], true)
+            || str_contains($cat, 'AIEC')
+            || str_contains($woCat, 'AIEC')
+            || str_contains($wg, 'AIEC')
+            || str_contains($cat, 'CLEAN')
+            || str_contains($woCat, 'CLEAN')
+            || str_contains($wg, 'CLEAN')
+        ) {
             return 'aiec';
         }
 

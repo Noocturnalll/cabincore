@@ -39,7 +39,23 @@ class ExecutiveProductionReportTest extends TestCase
             ->assertSee('3 Pillars')
             ->assertSee('Pillar 1: Cabin Maintenance')
             ->assertSee('Pillar 2: Aircraft Painting')
-            ->assertSee('Pillar 3: Aircraft Cleaning');
+            ->assertSee('Pillar 3: Aircraft Cleaning')
+            ->assertSee('Top Aircraft by Defect / Task Volume')
+            ->assertSee('Total Production Man-Hours')
+            ->assertSee('Open Task Bottleneck Analysis')
+            ->assertDontSee('Armada')
+            ->assertDontSee('Kirim Laporan WA')
+            ->assertDontSee('Hari Ini')
+            ->assertDontSee('Total Produksi')
+            ->assertDontSee('Analisis Kendala');
+
+        $this->actingAs($this->admin)
+            ->get(route('reports.executive.pdf'))
+            ->assertOk()
+            ->assertSee('Production Output Matrix by Station')
+            ->assertSee('Top 5 Open Task Bottlenecks')
+            ->assertDontSee('Pesawat')
+            ->assertDontSee('Matriks Hasil Produksi');
     }
 
     public function test_production_executive_service_calculates_all_pillars(): void

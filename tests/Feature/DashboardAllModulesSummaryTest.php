@@ -243,4 +243,22 @@ class DashboardAllModulesSummaryTest extends TestCase
                     && ($stats['overall']['cml'] ?? 0) === 1;
             });
     }
+
+    public function test_dashboard_displays_todays_date_even_when_data_uses_yesterday_cutoff(): void
+    {
+        $this->actingAs($this->user);
+        \Carbon\Carbon::setTestNow('2026-12-20 13:00:00');
+
+        try {
+            Livewire::test(Dashboard::class)
+                ->assertOk()
+                ->assertSee('20 Desember 2026')
+                ->assertViewHas('stats', function (array $stats): bool {
+                    return ($stats['range'][0] ?? null) === '2026-12-19'
+                        && ($stats['range'][1] ?? null) === '2026-12-19';
+                });
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
+    }
 }

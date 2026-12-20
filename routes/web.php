@@ -143,6 +143,7 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
 
     // Modules
     Route::get('/modules/jobs', App\Livewire\Modules\JobDesk\Index::class)->middleware('module.access:jobs')->name('modules.jobs');
+    Route::get('/modules/leader-attendance', App\Livewire\Modules\Attendance\LeaderDailyCheckin::class)->name('modules.leader-attendance');
     Route::get('/modules/dja', App\Livewire\Modules\DailyJobAssigment\Index::class)->middleware('module.access:dja')->name('modules.dja');
     Route::get('/modules/dja-nsrdi-r00', App\Livewire\Modules\DjaNsrdiR00\Index::class)->middleware('module.access:dja_r00')->name('modules.dja-nsrdi-r00');
     Route::get('/modules/reporting', App\Livewire\Modules\Reporting\Index::class)->middleware('module.access:reporting')->name('modules.reporting');

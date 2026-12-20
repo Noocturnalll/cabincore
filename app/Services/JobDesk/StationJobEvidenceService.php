@@ -368,7 +368,12 @@ class StationJobEvidenceService
         RbacTierService::authorizeWrite($user);
 
         $allowedDivisions = StationJobAggregator::allowedDivisionsForUser($user);
-        if ($log instanceof WoLog || $log instanceof DmiLog) {
+        $woDivision = $log instanceof WoLog
+            ? StationJobAggregator::divisionForWoCategory($log->wo_category, $log->work_group)
+            : null;
+        if ($log instanceof WoLog) {
+            abort_unless(in_array($woDivision, $allowedDivisions, true), 403, 'You do not have access to this Work Order division.');
+        } elseif ($log instanceof DmiLog) {
             abort_unless(in_array('cbm', $allowedDivisions, true), 403, 'Job WO/DMI hanya dapat diubah oleh divisi CBM.');
         } elseif ($log instanceof NsrdiLog) {
             $requiredDiv = strtoupper(trim((string) $log->category)) === 'PAINTING' ? 'painting' : 'cbm';
@@ -378,7 +383,9 @@ class StationJobEvidenceService
         $canManageJobDesk = ModulePermissionService::canManage($user, 'jobs');
         $permOk = $canManageJobDesk || match (true) {
             $log instanceof NsrdiLog => ModulePermissionService::canManage($user, 'nsrdi') || ModulePermissionService::canManage($user, 'painting_nsrdi'),
-            $log instanceof WoLog => ModulePermissionService::canManage($user, 'wo'),
+            $log instanceof WoLog => ModulePermissionService::canManage($user, 'wo')
+                || ($woDivision === 'aiec' && ModulePermissionService::canManage($user, 'cleaning'))
+                || ($woDivision === 'painting' && ModulePermissionService::canManage($user, 'ppo')),
             $log instanceof DmiLog => ModulePermissionService::canManage($user, 'dmi'),
             default => false,
         };

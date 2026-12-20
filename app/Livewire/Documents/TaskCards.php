@@ -272,15 +272,20 @@ class TaskCards extends Component
 
         $typeKey = TaskCard::normalizeAircraftType($this->aircraftType);
 
-        $duplicate = TaskCard::query()
-            ->where('task_card_key', $tcKey)
-            ->where('aircraft_type_key', $typeKey)
-            ->when($this->editingId, static fn (Builder $q, int $id) => $q->where('id', '!=', $id))
-            ->exists();
+        $duplicate = TaskCard::findDuplicateForAircraft(
+            $tcKey,
+            $typeKey,
+            TaskCard::cleanString($this->taskCardDescription) ?: TaskCard::cleanString($this->woDescription),
+            $this->editingId
+        );
 
-        if ($duplicate) {
-            $typeLabel = $typeKey !== '' ? $typeKey : 'UMUM / TANPA TIPE';
-            $this->addError('taskCard', "Task Card {$tcKey} untuk tipe pesawat {$typeLabel} sudah tersimpan.");
+        if ($duplicate !== null) {
+            $typeLabel = $typeKey !== '' ? $typeKey : 'GENERAL / NO TYPE';
+            if ($duplicate->task_card_key === $tcKey) {
+                $this->addError('taskCard', "Task Card {$tcKey} for aircraft type {$typeLabel} is already saved.");
+            } else {
+                $this->addError('taskCard', "A Task Card for this task on {$typeLabel} is already saved ({$duplicate->task_card}). Only 1 Task Card per aircraft type is allowed.");
+            }
 
             return;
         }
@@ -433,32 +438,35 @@ class TaskCards extends Component
         if ($this->isDetailModalOpen && $this->detailId !== null) {
             $detailCard = TaskCard::find($this->detailId);
             if ($detailCard) {
+                $acTypeMap = \App\Models\Aircraft::query()
+                    ->whereNotNull('registration')
+                    ->whereNotNull('tipe')
+                    ->get(['registration', 'tipe'])
+                    ->mapWithKeys(static fn (\App\Models\Aircraft $ac): array => [
+                        strtoupper(trim((string) $ac->registration)) => TaskCard::normalizeAircraftType((string) $ac->tipe),
+                    ])
+                    ->all();
+
                 $detailWos = WoLog::query()
                     ->whereRaw("UPPER(TRIM(COALESCE(task_card, ''))) = ?", [$detailCard->task_card_key])
-                    ->when($detailCard->aircraft_type_key !== '', static function (Builder $q) use ($detailCard): void {
-                        $regs = \App\Models\Aircraft::query()
-                            ->whereRaw("UPPER(TRIM(COALESCE(tipe, ''))) = ?", [$detailCard->aircraft_type_key])
-                            ->pluck('registration')
-                            ->map(static fn (mixed $r): string => strtoupper(trim((string) $r)))
-                            ->filter()
-                            ->values()
-                            ->all();
-
-                        $q->where(function (Builder $sub) use ($detailCard, $regs): void {
-                            $sub->whereRaw("UPPER(TRIM(COALESCE(type, ''))) = ?", [$detailCard->aircraft_type_key]);
-                            if ($regs !== []) {
-                                $sub->orWhere(function (Builder $fallback) use ($regs): void {
-                                    $fallback->where(function (Builder $empty): void {
-                                        $empty->whereNull('type')->orWhere('type', '');
-                                    })->whereIn('aircraft_registration', $regs);
-                                });
-                            }
-                        });
-                    })
                     ->orderByDesc('date')
                     ->orderByDesc('id')
-                    ->limit(15)
-                    ->get(['id', 'date', 'wo_number', 'aircraft_registration', 'type', 'operator', 'plan_station', 'act_station', 'status', 'description']);
+                    ->limit(100)
+                    ->get(['id', 'date', 'wo_number', 'aircraft_registration', 'type', 'operator', 'plan_station', 'act_station', 'status', 'description'])
+                    ->filter(static function (WoLog $wo) use ($detailCard, $acTypeMap): bool {
+                        if ($detailCard->aircraft_type_key === '') {
+                            return true;
+                        }
+                        $woType = TaskCard::normalizeAircraftType($wo->type);
+                        if ($woType === '') {
+                            $reg = strtoupper(trim((string) ($wo->aircraft_registration ?? '')));
+                            $woType = $acTypeMap[$reg] ?? '';
+                        }
+
+                        return $woType === $detailCard->aircraft_type_key;
+                    })
+                    ->take(15)
+                    ->values();
             }
         }
 

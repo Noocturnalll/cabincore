@@ -8,11 +8,12 @@
         .np-table .l { text-align:left; position:sticky; left:0; z-index:1; background:var(--cbm-card-bg); }
         .np-table thead .l { z-index:3; }
         .np-table .sta { font-weight:800; }
-        .np-cell { border-radius:.35rem; padding:.22rem .55rem; font-weight:800; display:inline-block; min-width:1.9rem; font-size:.78rem; text-align:center; box-shadow:0 1px 2px rgba(0,0,0,0.25); }
-        .np-green { background:#166534 !important; color:#ecfdf5 !important; border:1px solid rgba(52,211,153,0.35); }
-        .np-yellow { background:#b45309 !important; color:#fef3c7 !important; border:1px solid rgba(245,158,11,0.3); }
-        .np-zero { color:var(--cbm-text-muted); opacity:.35; font-weight:600; }
-        .np-total td { font-weight:800; background:rgba(59,130,246,.12); }
+        .np-cell { border-radius:.3rem; padding:.14rem .42rem; font-weight:700; display:inline-block; min-width:1.75rem; font-size:.78rem; text-align:center; box-shadow:none; font-variant-numeric:tabular-nums; }
+        .np-deploy { color:var(--cbm-text-muted); font-weight:600; font-size:.78rem; font-variant-numeric:tabular-nums; }
+        .np-green { background:var(--cbm-status-success-bg, rgba(16,185,129,.10)) !important; color:var(--cbm-status-success-text, #10b981) !important; border:none; }
+        .np-yellow { background:var(--cbm-status-warning-bg, rgba(245,158,11,.12)) !important; color:var(--cbm-status-warning-text, #d97706) !important; border:none; }
+        .np-zero { color:var(--cbm-text-muted); opacity:.3; font-weight:600; }
+        .np-total td { font-weight:800; background:var(--cbm-bg-subtle, rgba(148,163,184,.08)); }
         .np-tabs { display:flex; gap:.4rem; overflow-x:auto; padding-bottom:.35rem; margin-bottom:.9rem; scrollbar-width:none; }
         .np-tabs::-webkit-scrollbar { display:none; }
         .np-tab { flex:0 0 auto; border:1px solid var(--cbm-input-border); background:var(--cbm-input-bg); color:var(--cbm-text-muted); border-radius:999px; padding:.45rem .95rem; font-size:.85rem; font-weight:700; cursor:pointer; }
@@ -23,13 +24,12 @@
     </style>
 
     @php
-        // Color rule: >= 90% deploy -> hijau, < 90% -> kuning, 0 -> dash (-)
+        // Calm display rule: DEPLOY is plain neutral text; CLOSED gets a soft tint (>= 90% success, < 90% warning).
         $cell = function ($deploy, $closed, $pending = false) {
             if ($deploy === 0) { return '<span class="np-zero">-</span>'; }
             $ratio = $deploy > 0 ? ($closed / $deploy) : 0;
             $pct = round($ratio * 100);
-            $cls = $ratio >= 0.90 ? 'np-green' : 'np-yellow';
-            return '<span class="np-cell '.$cls.'" title="Deploy: '.$deploy.' | Closed: '.$closed.' ('.$pct.'%)">'.$deploy.'</span>';
+            return '<span class="np-deploy" title="Deploy: '.$deploy.' | Closed: '.$closed.' ('.$pct.'%)">'.$deploy.'</span>';
         };
         $cellClosed = function ($deploy, $closed, $pending = false) {
             if ($deploy === 0) { return '<span class="np-zero">-</span>'; }
@@ -42,8 +42,7 @@
             if ($deploy === 0) { return '<span class="np-zero">-</span>'; }
             $ratio = $deploy > 0 ? ($closed / $deploy) : 0;
             $pct = round($ratio * 100);
-            $cls = $ratio >= 0.90 ? 'np-green' : 'np-yellow';
-            return '<span class="np-cell '.$cls.'" title="Total Deploy: '.$deploy.' | Closed: '.$closed.' ('.$pct.'%)">'.$deploy.'</span>';
+            return '<span class="np-deploy" style="color:var(--cbm-text);font-weight:700;" title="Total Deploy: '.$deploy.' | Closed: '.$closed.' ('.$pct.'%)">'.$deploy.'</span>';
         };
         $totalCell = function ($deploy, $closed) {
             if ($deploy === 0) { return '<span class="np-zero">-</span>'; }
@@ -120,7 +119,7 @@
                             @endforeach
                             <th rowspan="2">TOTAL DEPLOY</th>
                             <th rowspan="2">TOTAL CLOSED</th>
-                            <th rowspan="2" style="color:#34d399;" title="Rata-rata Closed per Hari">AVG CLOSED</th>
+                            <th rowspan="2" title="Rata-rata Closed per Hari">AVG CLOSED</th>
                         </tr>
                         <tr>
                             @foreach($days as $d)
@@ -149,7 +148,7 @@
                                     @endforeach
                                     <td>{!! $totalDeployCell($t['deploy'], $t['closed']) !!}</td>
                                     <td>{!! $totalCell($t['deploy'], $t['closed']) !!}</td>
-                                    <td style="font-weight:700; color:#34d399;">{{ number_format($t['closed'] / 7, 1) }}</td>
+                                    <td style="font-weight:700; color:var(--cbm-text);">{{ number_format($t['closed'] / 7, 1) }}</td>
                                 </tr>
                             @endforeach
                         @endforeach
@@ -165,7 +164,7 @@
                             @endforeach
                             <td>{!! $totalDeployCell($data['overview']['deploy'], $data['overview']['closed']) !!}</td>
                             <td>{!! $totalCell($data['overview']['deploy'], $data['overview']['closed']) !!}</td>
-                            <td style="font-weight:800; color:#34d399; font-size:.9rem;">{{ number_format($data['overview']['closed'] / 7, 1) }}</td>
+                            <td style="font-weight:800; color:var(--cbm-text); font-size:.9rem;">{{ number_format($data['overview']['closed'] / 7, 1) }}</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -188,7 +187,7 @@
                             @endforeach
                             <th rowspan="2">TOTAL DEPLOY</th>
                             <th rowspan="2">TOTAL CLOSED</th>
-                            <th rowspan="2" style="color:#34d399;" title="Rata-rata Closed per Hari">AVG CLOSED</th>
+                            <th rowspan="2" title="Rata-rata Closed per Hari">AVG CLOSED</th>
                         </tr>
                         <tr>
                             @foreach($days as $d)
@@ -221,7 +220,7 @@
                                         @endforeach
                                         <td>{!! $totalDeployCell($t['deploy'], $t['closed']) !!}</td>
                                         <td>{!! $totalCell($t['deploy'], $t['closed']) !!}</td>
-                                        <td style="font-weight:700; color:#34d399;">{{ number_format($t['closed'] / 7, 1) }}</td>
+                                        <td style="font-weight:700; color:var(--cbm-text);">{{ number_format($t['closed'] / 7, 1) }}</td>
                                     </tr>
                                 @endif
                             @endforeach
@@ -238,7 +237,7 @@
                             @endforeach
                             <td>{!! $totalDeployCell($data['wo_overview']['totals']['deploy'], $data['wo_overview']['totals']['closed']) !!}</td>
                             <td>{!! $totalCell($data['wo_overview']['totals']['deploy'], $data['wo_overview']['totals']['closed']) !!}</td>
-                            <td style="font-weight:800; color:#34d399; font-size:.9rem;">{{ number_format($data['wo_overview']['totals']['closed'] / 7, 1) }}</td>
+                            <td style="font-weight:800; color:var(--cbm-text); font-size:.9rem;">{{ number_format($data['wo_overview']['totals']['closed'] / 7, 1) }}</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -262,7 +261,7 @@
                             @endforeach
                             <th rowspan="2">TOTAL DEPLOY</th>
                             <th rowspan="2">TOTAL CLOSED</th>
-                            <th rowspan="2" style="color:#34d399;" title="Rata-rata Closed per Hari">AVG CLOSED</th>
+                            <th rowspan="2" title="Rata-rata Closed per Hari">AVG CLOSED</th>
                         </tr>
                         <tr>
                             @foreach($days as $d)
@@ -295,7 +294,7 @@
                                         @endforeach
                                         <td>{!! $totalDeployCell($t['deploy'], $t['closed']) !!}</td>
                                         <td>{!! $totalCell($t['deploy'], $t['closed']) !!}</td>
-                                        <td style="font-weight:700; color:#34d399;">{{ number_format($t['closed'] / 7, 1) }}</td>
+                                        <td style="font-weight:700; color:var(--cbm-text);">{{ number_format($t['closed'] / 7, 1) }}</td>
                                     </tr>
                                 @endif
                             @endforeach
@@ -312,7 +311,7 @@
                             @endforeach
                             <td>{!! $totalDeployCell($data['dmi_overview']['totals']['deploy'], $data['dmi_overview']['totals']['closed']) !!}</td>
                             <td>{!! $totalCell($data['dmi_overview']['totals']['deploy'], $data['dmi_overview']['totals']['closed']) !!}</td>
-                            <td style="font-weight:800; color:#34d399; font-size:.9rem;">{{ number_format($data['dmi_overview']['totals']['closed'] / 7, 1) }}</td>
+                            <td style="font-weight:800; color:var(--cbm-text); font-size:.9rem;">{{ number_format($data['dmi_overview']['totals']['closed'] / 7, 1) }}</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -380,7 +379,7 @@
                                 <td>
                                     <input type="number" wire:model.defer="matrixTargets.{{ $sta }}.IW" min="0">
                                 </td>
-                                <td style="font-weight:800;color:#10b981;">
+                                <td style="font-weight:800;color:var(--cbm-text);">
                                     {{ $rowTotal }}
                                 </td>
                             </tr>
@@ -394,7 +393,7 @@
                             <td style="font-weight:800;font-size:0.95rem;">{{ $sumId }}</td>
                             <td style="font-weight:800;font-size:0.95rem;">{{ $sumIu }}</td>
                             <td style="font-weight:800;font-size:0.95rem;">{{ $sumIw }}</td>
-                            <td style="font-weight:800;font-size:1.05rem;color:#10b981;">{{ $grandMatrixTotal }}</td>
+                            <td style="font-weight:800;font-size:1.05rem;color:var(--cbm-text);">{{ $grandMatrixTotal }}</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -431,7 +430,7 @@
                                     @endforeach
                                     <th rowspan="2">TOTAL DEPLOY</th>
                                     <th rowspan="2">TOTAL CLOSED</th>
-                                    <th rowspan="2" style="color:#34d399;" title="Rata-rata Closed per Hari">AVG CLOSED</th>
+                                    <th rowspan="2" title="Rata-rata Closed per Hari">AVG CLOSED</th>
                                 </tr>
                                 <tr>
                                     @foreach($days as $d)
@@ -455,7 +454,7 @@
                                             @endforeach
                                             <td>{!! $totalDeployCell($c['deploy'], $c['closed']) !!}</td>
                                             <td>{!! $totalCell($c['deploy'], $c['closed']) !!}</td>
-                                            <td style="font-weight:700; color:#34d399;">{{ number_format($c['closed'] / 7, 1) }}</td>
+                                            <td style="font-weight:700; color:var(--cbm-text);">{{ number_format($c['closed'] / 7, 1) }}</td>
                                         </tr>
                                     @endforeach
                                 @endforeach
@@ -471,7 +470,7 @@
                                     @endforeach
                                     <td>{!! $totalDeployCell($a['totals']['deploy'], $a['totals']['closed']) !!}</td>
                                     <td>{!! $totalCell($a['totals']['deploy'], $a['totals']['closed']) !!}</td>
-                                    <td style="font-weight:800; color:#34d399; font-size:.9rem;">{{ number_format($a['totals']['closed'] / 7, 1) }}</td>
+                                    <td style="font-weight:800; color:var(--cbm-text); font-size:.9rem;">{{ number_format($a['totals']['closed'] / 7, 1) }}</td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -502,7 +501,7 @@
                                     @endforeach
                                     <th rowspan="2">TOTAL DEPLOY</th>
                                     <th rowspan="2">TOTAL CLOSED</th>
-                                    <th rowspan="2" style="color:#34d399;" title="Rata-rata Closed per Hari">AVG CLOSED</th>
+                                    <th rowspan="2" title="Rata-rata Closed per Hari">AVG CLOSED</th>
                                 </tr>
                                 <tr>
                                     @foreach($days as $d)
@@ -526,7 +525,7 @@
                                             @endforeach
                                             <td>{!! $totalDeployCell($c['deploy'], $c['closed']) !!}</td>
                                             <td>{!! $totalCell($c['deploy'], $c['closed']) !!}</td>
-                                            <td style="font-weight:700; color:#34d399;">{{ number_format($c['closed'] / 7, 1) }}</td>
+                                            <td style="font-weight:700; color:var(--cbm-text);">{{ number_format($c['closed'] / 7, 1) }}</td>
                                         </tr>
                                     @endforeach
                                 @endforeach
@@ -542,7 +541,7 @@
                                     @endforeach
                                     <td>{!! $totalDeployCell($woTab['totals']['deploy'], $woTab['totals']['closed']) !!}</td>
                                     <td>{!! $totalCell($woTab['totals']['deploy'], $woTab['totals']['closed']) !!}</td>
-                                    <td style="font-weight:800; color:#34d399; font-size:.9rem;">{{ number_format($woTab['totals']['closed'] / 7, 1) }}</td>
+                                    <td style="font-weight:800; color:var(--cbm-text); font-size:.9rem;">{{ number_format($woTab['totals']['closed'] / 7, 1) }}</td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -573,7 +572,7 @@
                                     @endforeach
                                     <th rowspan="2">TOTAL DEPLOY</th>
                                     <th rowspan="2">TOTAL CLOSED</th>
-                                    <th rowspan="2" style="color:#34d399;" title="Rata-rata Closed per Hari">AVG CLOSED</th>
+                                    <th rowspan="2" title="Rata-rata Closed per Hari">AVG CLOSED</th>
                                 </tr>
                                 <tr>
                                     @foreach($days as $d)
@@ -597,7 +596,7 @@
                                             @endforeach
                                             <td>{!! $totalDeployCell($c['deploy'], $c['closed']) !!}</td>
                                             <td>{!! $totalCell($c['deploy'], $c['closed']) !!}</td>
-                                            <td style="font-weight:700; color:#34d399;">{{ number_format($c['closed'] / 7, 1) }}</td>
+                                            <td style="font-weight:700; color:var(--cbm-text);">{{ number_format($c['closed'] / 7, 1) }}</td>
                                         </tr>
                                     @endforeach
                                 @endforeach
@@ -613,7 +612,7 @@
                                     @endforeach
                                     <td>{!! $totalDeployCell($dmiTab['totals']['deploy'], $dmiTab['totals']['closed']) !!}</td>
                                     <td>{!! $totalCell($dmiTab['totals']['deploy'], $dmiTab['totals']['closed']) !!}</td>
-                                    <td style="font-weight:800; color:#34d399; font-size:.9rem;">{{ number_format($dmiTab['totals']['closed'] / 7, 1) }}</td>
+                                    <td style="font-weight:800; color:var(--cbm-text); font-size:.9rem;">{{ number_format($dmiTab['totals']['closed'] / 7, 1) }}</td>
                                 </tr>
                             </tfoot>
                         </table>

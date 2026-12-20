@@ -1,0 +1,392 @@
+<div class="cbm-page-container">
+    <style>
+        .la-summary { display:grid; grid-template-columns:repeat(auto-fit, minmax(112px, 1fr)); gap:.6rem; margin-bottom:1rem; }
+        .la-stat { background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:.85rem; padding:.75rem .9rem; }
+        .la-stat-label { font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--cbm-text-muted); }
+        .la-stat-val { font-size:1.35rem; font-weight:900; margin-top:.15rem; color:var(--cbm-text); }
+        .la-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem; padding:.85rem 1rem; border-radius:.9rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); margin-bottom:1rem; }
+        .la-filter-group { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+        .la-pill { border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg-subtle, var(--cbm-card-bg)); color:var(--cbm-text-muted); border-radius:999px; padding:.34rem .78rem; font-size:.78rem; font-weight:700; cursor:pointer; transition:all .15s; white-space:nowrap; }
+        .la-pill:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #365CF5); }
+        .la-pill.on { background:var(--cbm-lime, #D2FC59); color:var(--cbm-lime-text, #17161B); border-color:transparent; font-weight:800; }
+        .cbm-light .la-pill.on { background:#17161B; color:#FFFFFF; border-color:#17161B; }
+
+        .la-radios { display:flex; flex-wrap:wrap; gap:.35rem; align-items:center; }
+        .la-radio { position:relative; display:inline-flex; align-items:center; justify-content:center; min-width:3rem; padding:.32rem .62rem; border-radius:.55rem; border:1.5px solid var(--cbm-card-border); background:var(--cbm-card-bg-subtle, var(--cbm-input-bg)); color:var(--cbm-text-muted); font-size:.76rem; font-weight:800; cursor:pointer; transition:all .14s; user-select:none; }
+        .la-radio input { position:absolute; opacity:0; width:1px; height:1px; pointer-events:none; }
+        .la-radio:hover { border-color:var(--cbm-blue, #365CF5); color:var(--cbm-text); }
+        .la-radio.is-active-H { background:var(--cbm-status-success-bg, rgba(16,185,129,.16)); border-color:var(--cbm-status-success, #10b981); color:var(--cbm-status-success-text, #065f46); }
+        .la-radio.is-active-S { background:var(--cbm-status-warning-bg, rgba(245,158,11,.16)); border-color:var(--cbm-status-warning, #f59e0b); color:var(--cbm-status-warning-text, #92400e); }
+        .la-radio.is-active-SPD { background:var(--cbm-status-info-bg, rgba(59,130,246,.16)); border-color:var(--cbm-blue, #3b82f6); color:var(--cbm-status-info-text, #1e40af); }
+        .la-radio.is-active-ASM { background:var(--cbm-lavender-surface, rgba(139,92,246,.16)); border-color:#8b5cf6; color:var(--cbm-lavender-text, #5b21b6); }
+        .la-radio.is-active-C { background:var(--cbm-status-danger-bg, rgba(239,68,68,.16)); border-color:var(--cbm-status-danger, #ef4444); color:var(--cbm-status-danger-text, #991b1b); }
+
+        .la-shift-badge { display:inline-flex; align-items:center; gap:.3rem; padding:.18rem .52rem; border-radius:999px; font-size:.7rem; font-weight:800; }
+        .la-shift-PAGI { background:var(--cbm-status-warning-bg); color:var(--cbm-status-warning-text); }
+        .la-shift-SIANG { background:var(--cbm-status-info-bg); color:var(--cbm-status-info-text); }
+        .la-shift-MALAM { background:var(--cbm-lavender-surface); color:var(--cbm-lavender-text); }
+        .la-unit-badge { display:inline-block; padding:.14rem .48rem; border-radius:.4rem; font-size:.69rem; font-weight:800; letter-spacing:.03em; background:var(--cbm-bg-subtle, rgba(148,163,184,.16)); color:var(--cbm-text); }
+
+        .la-mobile-cards { display:none; }
+        .la-compliance { background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:.9rem; margin-bottom:1rem; overflow:hidden; }
+        .la-compliance summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; padding:.72rem 1rem; font-size:.82rem; font-weight:800; color:var(--cbm-text); }
+        .la-compliance summary::-webkit-details-marker { display:none; }
+        .la-comp-badge { display:inline-flex; align-items:center; gap:.25rem; padding:.16rem .56rem; border-radius:999px; font-size:.69rem; font-weight:800; white-space:nowrap; }
+        .la-comp-success { background:var(--cbm-status-success-bg, rgba(16,185,129,.16)); color:var(--cbm-status-success-text, #065f46); }
+        .la-comp-warning { background:var(--cbm-status-warning-bg, rgba(245,158,11,.16)); color:var(--cbm-status-warning-text, #92400e); }
+        .la-comp-danger { background:var(--cbm-status-danger-bg, rgba(239,68,68,.16)); color:var(--cbm-status-danger-text, #991b1b); }
+        .la-comp-row { cursor:pointer; transition:background .12s; }
+        .la-comp-row:hover { background:var(--cbm-nav-hover, rgba(148,163,184,.08)); }
+        .la-comp-row.is-selected { background:var(--cbm-status-info-bg, rgba(59,130,246,.12)); }
+        .la-comp-bar { width:72px; height:6px; border-radius:999px; background:var(--cbm-card-border); overflow:hidden; display:inline-block; vertical-align:middle; margin-right:.4rem; }
+        .la-comp-bar > span { display:block; height:100%; border-radius:999px; }
+        .la-export-btn { background:#107c41; color:#fff; border:1px solid #107c41; border-radius:.65rem; padding:.48rem .9rem; font-size:.8rem; font-weight:700; cursor:pointer; transition:filter .15s; white-space:nowrap; }
+        .la-export-btn:hover { filter:brightness(1.06); }
+        .la-export-btn:disabled { opacity:.6; cursor:not-allowed; }
+        @media (max-width: 768px) {
+            .la-desktop-table { display:none; }
+            .la-mobile-cards { display:grid; gap:.65rem; padding:.75rem; }
+            .la-mcard { border:1px solid var(--cbm-card-border); border-radius:.85rem; padding:.85rem; background:var(--cbm-card-bg-subtle, var(--cbm-card-bg)); display:grid; gap:.6rem; }
+            .la-radios { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:.3rem; width:100%; }
+            .la-radio { min-width:0; padding:.48rem .2rem; font-size:.74rem; }
+            .la-toolbar { padding:.7rem; }
+            .la-filter-group { width:100%; }
+            .la-filter-group input, .la-filter-group select { flex:1 1 8rem; min-width:0; }
+        }
+    </style>
+
+    <div class="mod-header">
+        <div class="mod-title-block">
+            <div class="mod-title-accent mod-title-accent-blue">{{ $scopeUnitLabel }} &bull; {{ $scopeStaLabel }}</div>
+            <div class="mod-title">Daily Attendance</div>
+            <div class="mod-subtitle">
+                {{ $dateDisplay }} &mdash; showing only staff scheduled to work on the roster (<strong>OFF / Leave / Sick</strong> entries are excluded).
+            </div>
+        </div>
+        <div class="mod-actions" style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+            @if($rows->isNotEmpty())
+                <button
+                    type="button"
+                    wire:click="exportExcel"
+                    wire:loading.attr="disabled"
+                    wire:target="exportExcel"
+                    class="la-export-btn"
+                >
+                    <span wire:loading.remove wire:target="exportExcel">Export Excel</span>
+                    <span wire:loading wire:target="exportExcel">Exporting...</span>
+                </button>
+            @endif
+            @if($summary['unfilled'] > 0)
+                <button
+                    type="button"
+                    wire:click="markVisiblePresent"
+                    wire:loading.attr="disabled"
+                    wire:target="markVisiblePresent"
+                    class="mod-btn-primary"
+                >
+                    <span wire:loading.remove wire:target="markVisiblePresent">Mark All Present ({{ $summary['unfilled'] }})</span>
+                    <span wire:loading wire:target="markVisiblePresent">Saving...</span>
+                </button>
+            @endif
+        </div>
+    </div>
+
+    {{-- Summary Strip --}}
+    <div class="la-summary">
+        <div class="la-stat">
+            <div class="la-stat-label">Scheduled</div>
+            <div class="la-stat-val">{{ $summary['scheduled'] }}</div>
+        </div>
+        <div class="la-stat">
+            <div class="la-stat-label">Recorded</div>
+            <div class="la-stat-val" style="color:var(--cbm-blue, #365CF5);">{{ $summary['filled'] }} / {{ $summary['scheduled'] }}</div>
+        </div>
+        <div class="la-stat">
+            <div class="la-stat-label">Pending</div>
+            <div class="la-stat-val" style="color:{{ $summary['unfilled'] > 0 ? 'var(--cbm-status-warning-text, #f59e0b)' : 'var(--cbm-status-success-text, #10b981)' }};">{{ $summary['unfilled'] }}</div>
+        </div>
+        <div class="la-stat">
+            <div class="la-stat-label">H · Present</div>
+            <div class="la-stat-val" style="color:var(--cbm-status-success-text, #10b981);">{{ $summary['H'] }}</div>
+        </div>
+        <div class="la-stat">
+            <div class="la-stat-label">S · Sick</div>
+            <div class="la-stat-val" style="color:var(--cbm-status-warning-text, #f59e0b);">{{ $summary['S'] }}</div>
+        </div>
+        <div class="la-stat">
+            <div class="la-stat-label">SPD</div>
+            <div class="la-stat-val" style="color:var(--cbm-status-info-text, #3b82f6);">{{ $summary['SPD'] }}</div>
+        </div>
+        <div class="la-stat">
+            <div class="la-stat-label">ASM · Assess</div>
+            <div class="la-stat-val" style="color:var(--cbm-lavender-text, #8b5cf6);">{{ $summary['ASM'] }}</div>
+        </div>
+        <div class="la-stat">
+            <div class="la-stat-label">C · Leave</div>
+            <div class="la-stat-val" style="color:var(--cbm-status-danger-text, #ef4444);">{{ $summary['C'] }}</div>
+        </div>
+    </div>
+
+    {{-- Station & Unit Compliance Monitoring --}}
+    @if($showCompliancePanel && count($complianceRows) > 0)
+        @php
+            $compComplete = collect($complianceRows)->where('status_label', 'Complete')->count();
+            $compPastCutoff = collect($complianceRows)->where('status_label', 'Past Cutoff')->count();
+        @endphp
+        <details class="la-compliance" open>
+            <summary>
+                <div style="display:flex; align-items:center; gap:.55rem; flex-wrap:wrap;">
+                    <span>Station &amp; Unit Compliance</span>
+                    <span class="la-comp-badge la-comp-success">{{ $compComplete }}/{{ count($complianceRows) }} Complete</span>
+                    @if($compPastCutoff > 0)
+                        <span class="la-comp-badge la-comp-danger">{{ $compPastCutoff }} Past Cutoff</span>
+                    @endif
+                </div>
+                <span style="font-size:.72rem; font-weight:600; color:var(--cbm-text-muted);">
+                    Cutoffs: Morning 09:00 &middot; Afternoon 15:00 &middot; Night 21:00 (click row to filter)
+                </span>
+            </summary>
+            <div style="overflow-x:auto; border-top:1px solid var(--cbm-card-border);">
+                <table class="mod-table" style="width:100%; border-collapse:collapse; font-size:.79rem;">
+                    <thead>
+                        <tr>
+                            <th>Station</th>
+                            <th>Unit</th>
+                            <th style="text-align:right;">Scheduled</th>
+                            <th style="text-align:right;">Recorded</th>
+                            <th style="text-align:right;">Pending</th>
+                            <th>Completion</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($complianceRows as $comp)
+                            @php
+                                $isSelectedRow = strtoupper($stationFilter) === $comp['station'] && strtolower($divisionFilter) === $comp['unit'];
+                                $barColor = $comp['status_tone'] === 'success' ? '#10b981' : ($comp['status_tone'] === 'danger' ? '#ef4444' : '#f59e0b');
+                            @endphp
+                            <tr
+                                wire:key="la-comp-{{ $comp['station'] }}-{{ $comp['unit'] }}"
+                                wire:click="filterByStationAndUnit('{{ $comp['station'] }}', '{{ $comp['unit'] }}')"
+                                class="la-comp-row {{ $isSelectedRow ? 'is-selected' : '' }}"
+                            >
+                                <td style="font-weight:800;">{{ $comp['station'] }}</td>
+                                <td><span class="la-unit-badge">{{ $comp['unit_label'] }}</span></td>
+                                <td style="text-align:right; font-weight:700;">{{ $comp['scheduled'] }}</td>
+                                <td style="text-align:right; color:var(--cbm-blue, #365CF5); font-weight:700;">{{ $comp['recorded'] }}</td>
+                                <td style="text-align:right; font-weight:800; color:{{ $comp['pending'] > 0 ? 'var(--cbm-status-warning-text, #f59e0b)' : 'var(--cbm-status-success-text, #10b981)' }};">{{ $comp['pending'] }}</td>
+                                <td style="white-space:nowrap;">
+                                    <span class="la-comp-bar"><span style="width:{{ min(100, max(0, $comp['completion_pct'])) }}%; background:{{ $barColor }};"></span></span>
+                                    <span style="font-weight:700;">{{ number_format($comp['completion_pct'], 1) }}%</span>
+                                </td>
+                                <td>
+                                    <span class="la-comp-badge la-comp-{{ $comp['status_tone'] }}">{{ $comp['status_label'] }}</span>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    @endif
+
+    {{-- Filter Toolbar --}}
+    <div class="la-toolbar">
+        <div class="la-filter-group">
+            <input type="date" wire:model.live="workDate" class="mod-input" aria-label="Select Date" style="font-size:.82rem; padding:.4rem .65rem;">
+
+            @if($allowedStations === null || count($allowedStations) > 1)
+                <select wire:model.live="stationFilter" class="mod-input" aria-label="Filter Station" style="font-size:.82rem; padding:.4rem .65rem;">
+                    <option value="">All Stations</option>
+                    @foreach($stationOptions as $staOpt)
+                        <option value="{{ $staOpt }}">{{ $staOpt }}</option>
+                    @endforeach
+                </select>
+            @else
+                <span class="la-unit-badge">{{ $scopeStaLabel }}</span>
+            @endif
+
+            @if(count($allowedDivisions) > 1)
+                <div style="display:inline-flex; gap:.3rem; flex-wrap:wrap;">
+                    <button type="button" wire:click="$set('divisionFilter', '')" class="la-pill {{ $divisionFilter === '' ? 'on' : '' }}">All Units</button>
+                    @foreach($allowedDivisions as $divKey)
+                        <button type="button" wire:click="$set('divisionFilter', '{{ $divKey }}')" class="la-pill {{ $divisionFilter === $divKey ? 'on' : '' }}">{{ $divisionLabels[$divKey] ?? strtoupper($divKey) }}</button>
+                    @endforeach
+                </div>
+            @else
+                <span class="la-unit-badge">{{ $scopeUnitLabel }}</span>
+            @endif
+        </div>
+
+        <div class="la-filter-group">
+            <div style="display:inline-flex; gap:.25rem; flex-wrap:wrap;">
+                @foreach(['' => 'All Shifts', 'PAGI' => 'Morning', 'SIANG' => 'Afternoon', 'MALAM' => 'Night'] as $shVal => $shLbl)
+                    <button type="button" wire:click="$set('shiftFilter', '{{ $shVal }}')" class="la-pill {{ $shiftFilter === $shVal ? 'on' : '' }}">{{ $shLbl }}</button>
+                @endforeach
+            </div>
+            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Search name, ID, shift code..." class="mod-input" style="font-size:.82rem; padding:.4rem .7rem; min-width:190px;">
+        </div>
+    </div>
+
+    {{-- Legend --}}
+    <div style="display:flex; flex-wrap:wrap; gap:.5rem 1rem; font-size:.73rem; color:var(--cbm-text-muted); margin-bottom:.75rem; padding:0 .2rem;">
+        <span><strong>H</strong> = Present</span>
+        <span><strong>S</strong> = Sick</span>
+        <span><strong>SPD</strong> = Business Trip</span>
+        <span><strong>ASM</strong> = Assessment</span>
+        <span><strong>C</strong> = Leave</span>
+    </div>
+
+    {{-- Main Roster Check-in Card --}}
+    <div class="mod-card" style="overflow:hidden;">
+        @if($rows->isEmpty())
+            <div style="padding:2.5rem 1.5rem; text-align:center;">
+                <div style="font-size:1rem; font-weight:800; color:var(--cbm-text); margin-bottom:.35rem;">
+                    @if(is_array($allowedStations) && $allowedStations === [])
+                        Account station is not assigned
+                    @else
+                        No scheduled working staff found
+                    @endif
+                </div>
+                <div style="font-size:.82rem; color:var(--cbm-text-muted);">
+                    @if(is_array($allowedStations) && $allowedStations === [])
+                        Contact an Administrator to assign a Station (STA) code to your account so your roster list can load.
+                    @else
+                        Ensure roster data for <strong>{{ $workDate }}</strong> has been imported, or adjust the shift / unit filter.
+                    @endif
+                </div>
+            </div>
+        @else
+            {{-- Desktop Table --}}
+            <div class="la-desktop-table" style="overflow-x:auto;">
+                <table class="mod-table" style="width:100%; border-collapse:collapse;">
+                    <thead>
+                        <tr>
+                            <th style="width:44px; text-align:center;">No</th>
+                            <th>Employee</th>
+                            <th style="width:118px;">Unit / STA</th>
+                            <th style="width:195px;">Shift &amp; Code</th>
+                            <th style="width:310px;">Attendance Status</th>
+                            <th style="min-width:210px;">Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($rows as $idx => $row)
+                            <tr wire:key="la-row-{{ $row['id'] }}">
+                                <td style="text-align:center; color:var(--cbm-text-muted); font-size:.78rem;">{{ $idx + 1 }}</td>
+                                <td>
+                                    <div style="font-weight:700; font-size:.86rem; color:var(--cbm-text);">{{ $row['name'] }}</div>
+                                    <div style="font-size:.73rem; color:var(--cbm-text-muted);">{{ $row['nik'] }} &middot; {{ $row['position'] }}</div>
+                                </td>
+                                <td>
+                                    <div style="display:flex; flex-direction:column; gap:.2rem; align-items:flex-start;">
+                                        <span class="la-unit-badge">{{ $row['unit_label'] }}</span>
+                                        <span style="font-size:.72rem; font-weight:700; color:var(--cbm-text-muted);">{{ $row['station'] }}</span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="la-shift-badge la-shift-{{ $row['shift'] }}">{{ $row['shift'] }}</span>
+                                    <span style="font-weight:800; font-size:.82rem; margin-left:.3rem;">{{ $row['shift_code'] }}</span>
+                                    @if($row['time_range'] !== '')
+                                        <div style="font-size:.71rem; color:var(--cbm-text-muted); margin-top:.18rem;">{{ $row['time_range'] }}</div>
+                                    @endif
+                                </td>
+                                <td>
+                                    <div class="la-radios" role="radiogroup" aria-label="Attendance status {{ $row['name'] }}">
+                                        @foreach($statusOptions as $code => $meta)
+                                            <label
+                                                class="la-radio {{ $row['status_code'] === $code ? 'is-active-'.$code : '' }}"
+                                                title="{{ $meta['full'] }}"
+                                            >
+                                                <input
+                                                    type="radio"
+                                                    name="att-{{ $row['id'] }}"
+                                                    value="{{ $code }}"
+                                                    @checked($row['status_code'] === $code)
+                                                    wire:click="setAttendance({{ $row['id'] }}, '{{ $code }}')"
+                                                >
+                                                <span>{{ $meta['label'] }}</span>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                </td>
+                                <td>
+                                    <div style="display:flex; gap:.35rem; align-items:center;">
+                                        <input
+                                            type="text"
+                                            wire:model.defer="notes.{{ $row['id'] }}"
+                                            wire:keydown.enter="saveNote({{ $row['id'] }})"
+                                            placeholder="Optional notes..."
+                                            class="mod-input"
+                                            style="font-size:.78rem; padding:.3rem .55rem; width:100%;"
+                                        >
+                                        <button
+                                            type="button"
+                                            wire:click="saveNote({{ $row['id'] }})"
+                                            class="mod-btn-outline"
+                                            style="padding:.28rem .55rem; font-size:.72rem; white-space:nowrap;"
+                                            title="Save Notes"
+                                        >Save</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            {{-- Mobile Cards --}}
+            <div class="la-mobile-cards">
+                @foreach($rows as $idx => $row)
+                    <div class="la-mcard" wire:key="la-mcard-{{ $row['id'] }}">
+                        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:.5rem;">
+                            <div>
+                                <div style="font-weight:800; font-size:.9rem; color:var(--cbm-text);">{{ $idx + 1 }}. {{ $row['name'] }}</div>
+                                <div style="font-size:.74rem; color:var(--cbm-text-muted);">{{ $row['nik'] }} &middot; {{ $row['unit_label'] }} &middot; {{ $row['station'] }}</div>
+                            </div>
+                            <div style="text-align:right; flex-shrink:0;">
+                                <span class="la-shift-badge la-shift-{{ $row['shift'] }}">{{ $row['shift'] }}</span>
+                                <div style="font-size:.72rem; font-weight:800; margin-top:.15rem;">{{ $row['shift_code'] }} {{ $row['time_range'] ? '· '.$row['time_range'] : '' }}</div>
+                            </div>
+                        </div>
+
+                        <div class="la-radios" role="radiogroup" aria-label="Attendance status {{ $row['name'] }}">
+                            @foreach($statusOptions as $code => $meta)
+                                <label
+                                    class="la-radio {{ $row['status_code'] === $code ? 'is-active-'.$code : '' }}"
+                                    title="{{ $meta['full'] }}"
+                                >
+                                    <input
+                                        type="radio"
+                                        name="att-m-{{ $row['id'] }}"
+                                        value="{{ $code }}"
+                                        @checked($row['status_code'] === $code)
+                                        wire:click="setAttendance({{ $row['id'] }}, '{{ $code }}')"
+                                    >
+                                    <span>{{ $meta['label'] }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+
+                        <div style="display:flex; gap:.35rem; align-items:center;">
+                            <input
+                                type="text"
+                                wire:model.defer="notes.{{ $row['id'] }}"
+                                wire:keydown.enter="saveNote({{ $row['id'] }})"
+                                placeholder="Optional notes..."
+                                class="mod-input"
+                                style="font-size:.78rem; padding:.35rem .55rem; width:100%;"
+                            >
+                            <button
+                                type="button"
+                                wire:click="saveNote({{ $row['id'] }})"
+                                class="mod-btn-outline"
+                                style="padding:.34rem .6rem; font-size:.72rem; white-space:nowrap;"
+                            >Save</button>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </div>
+</div>

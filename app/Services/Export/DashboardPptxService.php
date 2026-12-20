@@ -28,6 +28,24 @@ class DashboardPptxService
 
     private const MONTH_LABELS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
+    private const UPGRO_COLORS = [
+        'UP' => 'F59E0B',
+        'PR' => '10B981',
+        'GR' => '06B6D4',
+        'RK' => 'EF4444',
+        'OR' => '8B5CF6',
+    ];
+
+    /** @var array<int, array{name: string, bytes: string, x: int, y: int, w: int, h: int, rId: string}> */
+    private array $slideCharts = [];
+
+    private ExecutiveChartImageService $chartService;
+
+    public function __construct(?ExecutiveChartImageService $chartService = null)
+    {
+        $this->chartService = $chartService ?? app(ExecutiveChartImageService::class);
+    }
+
     /**
      * Generate a .pptx file in storage/app/tmp and return its absolute file path.
      *
@@ -37,10 +55,10 @@ class DashboardPptxService
     {
         $theme ??= PptTheme::active();
 
-        $primaryHex = $this->normalizeHex($theme?->primary_color ?? '#0F172A', '0F172A');
+        $primaryHex = $this->normalizeHex($theme?->primary_color ?? '#17161B', '17161B');
         $accentHex = $this->normalizeHex($theme?->accent_color ?? '#DC2626', 'DC2626');
         $textHex = $this->normalizeHex($theme?->text_color ?? '#FFFFFF', 'FFFFFF');
-        $themeName = $theme?->name ?? 'Corporate Default Theme';
+        $themeName = $theme?->name ?? 'CBM Monthly Corporate Dark';
 
         $palette = $this->buildPalette($primaryHex, $accentHex, $textHex);
 
@@ -103,19 +121,27 @@ class DashboardPptxService
 
         $bgRelId = $hasBg ? 'rId2' : null;
         $logoRelId = $hasLogo ? ($hasBg ? 'rId3' : 'rId2') : null;
+        $baseNextRelId = 2 + ($hasBg ? 1 : 0) + ($hasLogo ? 1 : 0);
 
         foreach ($slides as $idx => $slide) {
             $num = $idx + 1;
-            $zip->addFromString(
-                "ppt/slides/slide{$num}.xml",
-                $this->renderSlideXml($slide, $num, $slideCount, $palette, $hasBg, $bgRelId, $logoRelId, $logoRatio)
-            );
+            $this->slideCharts = [];
+            $slideXml = $this->renderSlideXml($slide, $num, $slideCount, $palette, $hasBg, $bgRelId, $logoRelId, $logoRatio, $baseNextRelId);
+            $chartRels = [];
+            foreach ($this->slideCharts as $chart) {
+                $zip->addFromString("ppt/media/{$chart['name']}", $chart['bytes']);
+                $chartRels[] = ['rId' => $chart['rId'], 'target' => "../media/{$chart['name']}"];
+                $mediaTypes['png'] = 'image/png';
+            }
+            $zip->addFromString("ppt/slides/slide{$num}.xml", $slideXml);
             $zip->addFromString(
                 "ppt/slides/_rels/slide{$num}.xml.rels",
-                $this->slideRelsXml($hasBg ? $bgExt : null, $hasLogo ? $logoExt : null)
+                $this->slideRelsXml($hasBg ? $bgExt : null, $hasLogo ? $logoExt : null, $chartRels)
             );
         }
 
+        // Rewrite [Content_Types].xml after all charts are registered so png is listed exactly once
+        $zip->addFromString('[Content_Types].xml', $this->contentTypesXml($slideCount, $mediaTypes));
         $zip->close();
 
         return $path;
@@ -343,14 +369,30 @@ class DashboardPptxService
             'summary' => $summary,
         ];
 
+        // 1b. UPGRO Table of Contents (full monthly pack)
+        if ($pack !== null) {
+            $slides[] = [
+                'type' => 'toc_upgro',
+                'eyebrow' => 'TABLE OF CONTENT  |  UPGRO FRAMEWORK',
+                'title' => "Report Structure UPGRO — {$periodLabel}",
+                'subtitle' => 'Safe Cabin · Reliable Operation · Excellent Passenger Experience',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'UP',
+                'month' => $activeMonth,
+                'report' => $report,
+                'pack' => $pack,
+            ];
+        }
+
         // 2. Production Output Summary
         if ($pack !== null || ! empty($report['division_summary'])) {
             $slides[] = [
                 'type' => 'production_summary',
-                'eyebrow' => '01  |  PRODUCTION OUTPUT SUMMARY',
+                'eyebrow' => 'PRODUCTION  |  TASK SUMMARY',
                 'title' => "Production Output Overview — {$periodLabel}",
                 'subtitle' => 'Target, Actual, Achievement & Quantitative Gap Across Operational Outputs',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
                 'periodMode' => $periodMode,
                 'month' => $activeMonth,
                 'report' => $report,
@@ -365,10 +407,11 @@ class DashboardPptxService
             $partLabel = count($overviewChunks) > 1 ? sprintf(' — Part %d of %d', $chunkIdx + 1, count($overviewChunks)) : '';
             $slides[] = [
                 'type' => 'kpi_overview',
-                'eyebrow' => '02  |  EXECUTIVE KPI OVERVIEW',
+                'eyebrow' => 'PRODUCTION  |  EXECUTIVE KPI OVERVIEW',
                 'title' => "KPI Performance Overview — {$periodLabel}{$partLabel}",
                 'subtitle' => "Target Achievement Across Cabin Maintenance Sections • {$scopeText}",
                 'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
                 'sections' => $chunk,
                 'summary' => $summary,
                 'offset' => $chunkIdx * 10,
@@ -376,16 +419,32 @@ class DashboardPptxService
             ];
         }
 
-        // Full Monthly Pack Slides
+        // Full Monthly Pack Slides (Official CBM Monthly Reported UPGRO Sequence)
         if ($pack !== null) {
-            // 4. Work Order Production
+            // 4a. Work Order AOC & Quarterly Visual Chart
+            $slides[] = [
+                'type' => 'aoc_quarterly_visual',
+                'kind' => 'wo',
+                'eyebrow' => 'PRODUCTION  |  WORK ORDER ACHIEVEMENT',
+                'title' => "Work Order Production AOC & Quarterly — {$periodLabel}",
+                'subtitle' => 'Target Closure Rate >= 95%  |  Airline AOC Monthly & Q1–Q4 Comparison',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
+                'month' => $activeMonth,
+                'targetPct' => 95.0,
+                'metricTitle' => 'Work Order',
+                'data' => $pack['wo_monthly'] ?? [],
+            ];
+
+            // 4b. Work Order Production 12-Month Matrix
             $slides[] = [
                 'type' => 'monthly_production_matrix',
                 'kind' => 'wo',
-                'eyebrow' => '03  |  PRODUCTION • WORK ORDER',
+                'eyebrow' => 'PRODUCTION  |  WORK ORDER MATRIX',
                 'title' => "Work Order Production — {$periodLabel}",
                 'subtitle' => 'Target Closure Rate > 95%  |  Q1–Q4 Rollup & Monthly Trend JAN–DEC',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
                 'month' => $activeMonth,
                 'data' => $pack['wo_monthly'] ?? [],
             ];
@@ -398,10 +457,11 @@ class DashboardPptxService
                     $slides[] = [
                         'type' => 'station_dja_table',
                         'kind' => 'wo',
-                        'eyebrow' => '03  |  PRODUCTION • WO STATIONS',
+                        'eyebrow' => 'PRODUCTION  |  WO STATIONS',
                         'title' => "WO Stations Production — {$periodLabel}{$part}",
                         'subtitle' => 'DJA R01 Deploy, Closed & Open vs Unplanned Breakdown by Station',
                         'footerTitle' => $reportTitle,
+                        'pillar' => 'PR',
                         'rows' => $chunk,
                         'allRows' => $woStations,
                         'isLast' => ($idx + 1) * 11 >= count($woStations),
@@ -409,14 +469,30 @@ class DashboardPptxService
                 }
             }
 
-            // 6. NSRDI Production
+            // 6a. NSRDI AOC & Quarterly Visual Chart
+            $slides[] = [
+                'type' => 'aoc_quarterly_visual',
+                'kind' => 'nsrdi',
+                'eyebrow' => 'PRODUCTION  |  NSRDI CABIN ACHIEVEMENT',
+                'title' => "NSRDI Production AOC & Quarterly — {$periodLabel}",
+                'subtitle' => 'Monthly Capacity JT 480 · IW 210 · ID 480 · IU 480  |  Total Target 1,650',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
+                'month' => $activeMonth,
+                'targetPct' => 100.0,
+                'metricTitle' => 'NSRDI Cabin',
+                'data' => $pack['nsrdi_monthly'] ?? [],
+            ];
+
+            // 6b. NSRDI Production 12-Month Matrix
             $slides[] = [
                 'type' => 'monthly_production_matrix',
                 'kind' => 'nsrdi',
-                'eyebrow' => '04  |  PRODUCTION • NSRDI CABIN',
+                'eyebrow' => 'PRODUCTION  |  NSRDI CABIN MATRIX',
                 'title' => "NSRDI Production — {$periodLabel}",
                 'subtitle' => 'Target >= 1,650 / Month  |  Q1–Q4 Rollup & Monthly Trend JAN–DEC',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
                 'month' => $activeMonth,
                 'data' => $pack['nsrdi_monthly'] ?? [],
             ];
@@ -429,10 +505,11 @@ class DashboardPptxService
                     $slides[] = [
                         'type' => 'station_dja_table',
                         'kind' => 'nsrdi',
-                        'eyebrow' => '04  |  PRODUCTION • NSRDI STATIONS',
+                        'eyebrow' => 'PRODUCTION  |  NSRDI STATIONS',
                         'title' => "NSRDI Stations Production — {$periodLabel}{$part}",
                         'subtitle' => 'DJA R01 Deploy, Closed & Open vs Unplanned Breakdown by Station',
                         'footerTitle' => $reportTitle,
+                        'pillar' => 'PR',
                         'rows' => $chunk,
                         'allRows' => $nsrdiStations,
                         'isLast' => ($idx + 1) * 11 >= count($nsrdiStations),
@@ -452,23 +529,40 @@ class DashboardPptxService
         if ($agingTotal > 0 || ! empty($reasons)) {
             $slides[] = [
                 'type' => 'operational_insights',
-                'eyebrow' => '05  |  BACKLOG & NSRDI HOLD REASONS',
+                'eyebrow' => 'PRODUCTION  |  BACKLOG & HOLD REASONS',
                 'title' => "Open Backlog Aging & Hold Reason Analysis — {$periodLabel}",
                 'subtitle' => 'Pending WO, DMI & NSRDI Aging Buckets, Hold Reason Drivers & Planned Ratio',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
                 'operational' => $operational,
             ];
         }
 
         if ($pack !== null) {
-            // 9. DMI Production
+            // 9a. DMI AOC & Quarterly Visual Chart
+            $slides[] = [
+                'type' => 'aoc_quarterly_visual',
+                'kind' => 'dmi',
+                'eyebrow' => 'PRODUCTION  |  DMI ACHIEVEMENT',
+                'title' => "DMI Production AOC & Quarterly — {$periodLabel}",
+                'subtitle' => 'Target Closure Rate >= 95%  |  Airline AOC Monthly & Q1–Q4 Comparison',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
+                'month' => $activeMonth,
+                'targetPct' => 95.0,
+                'metricTitle' => 'DMI',
+                'data' => $pack['dmi_monthly'] ?? [],
+            ];
+
+            // 9b. DMI Production 12-Month Matrix
             $slides[] = [
                 'type' => 'monthly_production_matrix',
                 'kind' => 'dmi',
-                'eyebrow' => '06  |  PRODUCTION • DMI',
+                'eyebrow' => 'PRODUCTION  |  DMI MATRIX',
                 'title' => "DMI Production — {$periodLabel}",
                 'subtitle' => 'Target Closure Rate > 95%  |  Q1–Q4 Rollup & Remaining DJA JAN–DEC',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
                 'month' => $activeMonth,
                 'data' => $pack['dmi_monthly'] ?? [],
             ];
@@ -476,10 +570,11 @@ class DashboardPptxService
             // 10. ICT Finding Closure Production
             $slides[] = [
                 'type' => 'ict_production',
-                'eyebrow' => '07  |  PRODUCTION • ICT FINDING CLOSURE',
+                'eyebrow' => 'PRODUCTION  |  ICT FINDING CLOSURE',
                 'title' => "ICT Finding Closure Production — {$periodLabel}",
                 'subtitle' => 'Target Closure Rate > 98%  |  Q1–Q4 & AOC Distribution JT / IW / ID / IU / SL / OD',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
                 'month' => $activeMonth,
                 'data' => $pack['ict_monthly'] ?? [],
             ];
@@ -487,23 +582,25 @@ class DashboardPptxService
             // 11. PPO Finding Closure & Stretcher Case
             $slides[] = [
                 'type' => 'ppo_stretcher',
-                'eyebrow' => '08  |  PRODUCTION • PPO & STRETCHER CASE',
+                'eyebrow' => 'PRODUCTION  |  PPO & STRETCHER CASE',
                 'title' => "PPO Finding Closure & Stretcher Case — {$periodLabel}",
                 'subtitle' => 'PPO Achievement per AOC Target 100 A/C/Mo & Stretcher Handling Compliance >= 90%',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
                 'month' => $activeMonth,
                 'ppoMonthly' => $pack['ppo_monthly'] ?? [],
                 'ppoByAoc' => $pack['ppo_by_aoc'] ?? [],
                 'stretcherMonthly' => $pack['stretcher_monthly'] ?? [],
             ];
 
-            // 12. General Cleaning Interior Production & AOC x Station Matrix
+            // 12. General Cleaning Interior Production & AOC x Station Matrix (+ 12-Mo Chart)
             $slides[] = [
                 'type' => 'gci_production',
-                'eyebrow' => '09  |  PRODUCTION • GENERAL CLEANING AIEC',
+                'eyebrow' => 'PRODUCTION  |  GENERAL CLEANING AIEC',
                 'title' => "General Cleaning Interior GCI — {$periodLabel}",
                 'subtitle' => 'Target 3,000 A/C / Month  |  12-Month Trend & Active AOC × Station Matrix',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
                 'month' => $activeMonth,
                 'gciMonthly' => $pack['gci_monthly'] ?? [],
                 'gciMatrix' => $pack['gci_matrix'] ?? [],
@@ -512,61 +609,136 @@ class DashboardPptxService
             // 13. DCI & DCE Cleaning Production by AOC
             $slides[] = [
                 'type' => 'dcie_production',
-                'eyebrow' => '10  |  PRODUCTION • DCI & DCE AIEC',
+                'eyebrow' => 'PRODUCTION  |  DCI & DCE AIEC',
                 'title' => "DCI & DCE Production by AOC — {$periodLabel}",
                 'subtitle' => 'Target Closure Rate >= 93% Across Airlines JT, IW, ID, IU, SL, OD',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
                 'rows' => $pack['dcie_by_aoc'] ?? [],
             ];
 
-            // 14. Aircraft Painting KORHUB 7 & LGT Production
+            // 14. Cabin Daily Check & Finding Rectification by Station
+            $slides[] = [
+                'type' => 'daily_check_stations',
+                'eyebrow' => 'PRODUCTION  |  CABIN DAILY CHECK',
+                'title' => "Cabin Daily Check & Finding Rectification — {$periodLabel}",
+                'subtitle' => 'CML, DBI Beautification Check & NSRDI Findings Breakdown by Station',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'PR',
+                'rows' => $pack['daily_check_stations'] ?? [],
+            ];
+
+            // 15. Growth & Improvement Summary
+            $slides[] = [
+                'type' => 'growth_summary',
+                'eyebrow' => 'GROWTH  |  IMPROVEMENT & PROJECT SUMMARY',
+                'title' => "Growth & Improvement Summary — {$periodLabel}",
+                'subtitle' => 'Key Reliability, Refurbishment, Quality & Fleet Care Initiatives',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'GR',
+                'month' => $activeMonth,
+                'pack' => $pack,
+            ];
+
+            // 16. Aircraft Painting KORHUB 7 & LGT Production
             $slides[] = [
                 'type' => 'painting_lgt',
-                'eyebrow' => '11  |  PRODUCTION • PAINTING KORHUB 7 & LGT',
+                'eyebrow' => 'GROWTH  |  PAINTING KORHUB 7 & LGT',
                 'title' => "Aircraft Painting KORHUB 7 & LGT Monitoring — {$periodLabel}",
                 'subtitle' => 'Painting Schedule vs Unschedule Closure & Long Ground Time Target 97%',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'GR',
                 'month' => $activeMonth,
                 'paintingMonthly' => $pack['painting_monthly'] ?? [],
                 'lgtMonthly' => $pack['lgt_monthly'] ?? [],
             ];
 
-            // 15. Growth & Quality: PN Investigation & Routine Surveillance
+            // 17. Aircraft Healthy & ACSC Defects
+            $slides[] = [
+                'type' => 'aircraft_healthy',
+                'eyebrow' => 'GROWTH  |  AIRCRAFT HEALTHY',
+                'title' => "Aircraft Healthy & ACSC Findings — {$periodLabel}",
+                'subtitle' => '12-Month Inspection Trend, Cabin Health Scores & Defect Count by AOC',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'GR',
+                'month' => $activeMonth,
+                'data' => $pack['aircraft_healthy'] ?? [],
+            ];
+
+            // 18. Growth & Quality: PN Investigation & Routine Surveillance
             $slides[] = [
                 'type' => 'growth_pn_surv',
-                'eyebrow' => '12  |  GROWTH & QUALITY CONTROL',
+                'eyebrow' => 'GROWTH  |  QUALITY CONTROL',
                 'title' => "PN Investigation & Routine Surveillance — {$periodLabel}",
                 'subtitle' => 'NSRDI Part Number Resolution SLA < 3 Days & ACSC Surveillance Compliance',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'GR',
                 'month' => $activeMonth,
                 'pnData' => $pack['pn_investigation'] ?? [],
                 'survMonthly' => $pack['surveillance_monthly'] ?? [],
             ];
 
-            // 16. Growth & Quality: DBI & Document Accuracy
+            // 19. Growth & Quality: DBI & Document Accuracy
             $slides[] = [
                 'type' => 'growth_dbi_doc',
-                'eyebrow' => '13  |  QUALITY & DOCUMENTATION ACCURACY',
+                'eyebrow' => 'GROWTH  |  DOCUMENTATION ACCURACY',
                 'title' => "DBI Inspection & Document Accuracy — {$periodLabel}",
                 'subtitle' => 'Aircraft Beautification Inspection Target 65/Mo & CML/NSRDI Accuracy >= 90%',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'GR',
                 'month' => $activeMonth,
                 'dbiMonthly' => $pack['dbi_monthly'] ?? [],
                 'docStations' => $pack['document_accuracy_stations'] ?? [],
             ];
 
-            // 17. Organization: Mandatory Training & CBM Type Rating
+            // 20. Aircraft Fumigation Monitoring
+            $slides[] = [
+                'type' => 'fumigation_monitoring',
+                'eyebrow' => 'GROWTH  |  AIRCRAFT FUMIGATION',
+                'title' => "Aircraft Fumigation Monitoring — {$periodLabel}",
+                'subtitle' => 'Fleet Fumigation Intervals ID 1M · JT 3M · IU 3M · SL 3M · IW 6M',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'GR',
+                'month' => $activeMonth,
+                'fumigationMonthly' => $pack['fumigation_monthly'] ?? [],
+                'fumigationByAoc' => $pack['fumigation_by_aoc'] ?? [],
+            ];
+
+            // 21. Risk & Operational Mitigation
+            $slides[] = [
+                'type' => 'risk_mitigation',
+                'eyebrow' => 'RISK  |  ISSUE & MITIGATION',
+                'title' => "Risk & Operational Mitigation — {$periodLabel}",
+                'subtitle' => 'Active Backlog Exposure, SLA Thresholds & Recovery Controls',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'RK',
+                'risks' => $pack['risk_register'] ?? [],
+            ];
+
+            // 22. Current Organization & Manpower Distribution
+            $slides[] = [
+                'type' => 'org_manpower_roster',
+                'eyebrow' => 'ORGANIZATION  |  CURRENT MANPOWER',
+                'title' => "Current Organization & Manpower — {$periodLabel}",
+                'subtitle' => 'Active Personnel Distribution Across KORHUB 1–7 & Operational Stations',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'OR',
+                'data' => $pack['organization_manpower'] ?? [],
+            ];
+
+            // 23. Organization: Mandatory Training & CBM Type Rating (+ Chart)
             $slides[] = [
                 'type' => 'org_training',
-                'eyebrow' => '14  |  ORGANIZATION & TRAINING COMPLIANCE',
+                'eyebrow' => 'ORGANIZATION  |  TRAINING COMPLIANCE',
                 'title' => "Mandatory Training & Type Rating — {$periodLabel}",
                 'subtitle' => 'Recurrent SMS & Human Factor Target 20/Mo & Level II Type Rating Target 15/Mo',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'OR',
                 'month' => $activeMonth,
                 'trainingMonthly' => $pack['training_monthly'] ?? [],
             ];
 
-            // 18. Personnel KPI 12-Month Matrix
+            // 24. Personnel KPI 12-Month Matrix
             $personnelRows = [];
             foreach ($report['scorecard'] ?? [] as $sec) {
                 $secName = (string) ($sec['name'] ?? '-');
@@ -583,27 +755,40 @@ class DashboardPptxService
                     $partSuffix = count($pChunks) > 1 ? sprintf(' — Part %d of %d', $pIdx + 1, count($pChunks)) : '';
                     $slides[] = [
                         'type' => 'personnel_kpi_matrix',
-                        'eyebrow' => '15  |  PERSONNEL KPI SCORECARD MATRIX',
+                        'eyebrow' => 'ORGANIZATION  |  PERSONNEL KPI MATRIX',
                         'title' => "Personnel KPI Matrix JAN–DEC — {$periodLabel}{$partSuffix}",
                         'subtitle' => '12-Month Achievement Tracking Across All 8 Operational Sections',
                         'footerTitle' => $reportTitle,
+                        'pillar' => 'OR',
                         'month' => $activeMonth,
                         'rows' => $pChunk,
                     ];
                 }
             }
 
-            // 19. Manpower Utilization & Korhub 1-7 Closure Performance
+            // 25. Manpower Utilization & Korhub 1-7 Closure Performance (+ Chart)
             $korhubRows = ! empty($report['station_breakdown']) ? $this->aggregateKorhubRows($report['station_breakdown']) : [];
             $slides[] = [
                 'type' => 'manpower_korhub',
-                'eyebrow' => '16  |  MANPOWER UTILIZATION & KORHUB 1–7',
+                'eyebrow' => 'ORGANIZATION  |  MANPOWER UTILIZATION',
                 'title' => "Manpower Utilization & Korhub Closure — {$periodLabel}",
                 'subtitle' => 'Productive vs Available MHRS Target > 80% & Closure Rate Across KORHUB 1–7',
                 'footerTitle' => $reportTitle,
+                'pillar' => 'OR',
                 'month' => $activeMonth,
                 'manpowerMonthly' => $pack['manpower_monthly'] ?? [],
                 'korhubRows' => $korhubRows,
+            ];
+
+            // 26. 5R & Shift Compliance by Station
+            $slides[] = [
+                'type' => 'org_compliance_5r',
+                'eyebrow' => 'ORGANIZATION  |  5R COMPLIANCE',
+                'title' => "5R & Shift Compliance by Station — {$periodLabel}",
+                'subtitle' => '5R Area Housekeeping, Daily Attendance & Shift Briefing Submission Rate',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'OR',
+                'data' => $pack['compliance_5r_stations'] ?? [],
             ];
         } else {
             // Minimal fallback path when called with lightweight arrays (no monthly_pack)
@@ -864,9 +1049,11 @@ class DashboardPptxService
         bool $hasBg,
         ?string $bgRelId,
         ?string $logoRelId,
-        float $logoRatio
+        float $logoRatio,
+        int $baseNextRelId = 4
     ): string {
         $shapeId = 2; // ID 1 reserved for nvGrpSpPr root
+        $nextRelId = $baseNextRelId;
         $shapes = [];
 
         if ($hasBg && $bgRelId !== null) {
@@ -884,21 +1071,30 @@ class DashboardPptxService
         } else {
             $shapes = array_merge($shapes, $this->renderChromeHeaderFooter($shapeId, $slide, $slideNum, $totalSlides, $palette, $logoRelId, $logoRatio));
             $shapes = array_merge($shapes, match ($slide['type']) {
+                'toc_upgro' => $this->renderTocUpgroBody($shapeId, $slide, $palette),
                 'production_summary' => $this->renderProductionSummaryBody($shapeId, $slide, $palette),
                 'kpi_overview' => $this->renderOverviewBody($shapeId, $slide, $palette),
+                'aoc_quarterly_visual' => $this->renderAocQuarterlyVisualBody($shapeId, $nextRelId, $slideNum, $slide, $palette),
                 'monthly_production_matrix' => $this->renderMonthlyProductionMatrixBody($shapeId, $slide, $palette),
                 'station_dja_table' => $this->renderStationDjaTableBody($shapeId, $slide, $palette),
                 'operational_insights' => $this->renderOperationalInsightsBody($shapeId, $slide, $palette),
                 'ict_production' => $this->renderIctProductionBody($shapeId, $slide, $palette),
                 'ppo_stretcher' => $this->renderPpoStretcherBody($shapeId, $slide, $palette),
-                'gci_production' => $this->renderGciProductionBody($shapeId, $slide, $palette),
+                'gci_production' => $this->renderGciProductionBody($shapeId, $nextRelId, $slideNum, $slide, $palette),
                 'dcie_production' => $this->renderDcieProductionBody($shapeId, $slide, $palette),
+                'daily_check_stations' => $this->renderDailyCheckStationsBody($shapeId, $slide, $palette),
+                'growth_summary' => $this->renderGrowthSummaryBody($shapeId, $slide, $palette),
                 'painting_lgt' => $this->renderPaintingLgtBody($shapeId, $slide, $palette),
+                'aircraft_healthy' => $this->renderAircraftHealthyBody($shapeId, $nextRelId, $slideNum, $slide, $palette),
                 'growth_pn_surv' => $this->renderGrowthPnSurvBody($shapeId, $slide, $palette),
                 'growth_dbi_doc' => $this->renderGrowthDbiDocBody($shapeId, $slide, $palette),
-                'org_training' => $this->renderOrgTrainingBody($shapeId, $slide, $palette),
+                'fumigation_monitoring' => $this->renderFumigationMonitoringBody($shapeId, $nextRelId, $slideNum, $slide, $palette),
+                'risk_mitigation' => $this->renderRiskMitigationBody($shapeId, $slide, $palette),
+                'org_manpower_roster' => $this->renderOrgManpowerRosterBody($shapeId, $nextRelId, $slideNum, $slide, $palette),
+                'org_training' => $this->renderOrgTrainingBody($shapeId, $nextRelId, $slideNum, $slide, $palette),
                 'personnel_kpi_matrix' => $this->renderPersonnelKpiMatrixBody($shapeId, $slide, $palette),
-                'manpower_korhub' => $this->renderManpowerKorhubBody($shapeId, $slide, $palette),
+                'manpower_korhub' => $this->renderManpowerKorhubBody($shapeId, $nextRelId, $slideNum, $slide, $palette),
+                'org_compliance_5r' => $this->renderOrgCompliance5rBody($shapeId, $slide, $palette),
                 'kpi_section' => $this->renderKpiSectionBody($shapeId, $slide, $palette),
                 'korhub_breakdown' => $this->renderKorhubBreakdownBody($shapeId, $slide, $palette),
                 'action_taken' => $this->renderActionTakenBody($shapeId, $slide, $palette),
@@ -1022,7 +1218,11 @@ class DashboardPptxService
         float $logoRatio
     ): array {
         $shapes = [];
-        $shapes[] = $this->rectShapeXml($id, 'TopAccentBar', 0, 0, self::SLIDE_W, 100000, $palette['accent']);
+        $pillarKey = (string) ($slide['pillar'] ?? '');
+        $pillarHex = self::UPGRO_COLORS[$pillarKey] ?? $palette['accent'];
+
+        $shapes[] = $this->rectShapeXml($id, 'TopAccentBar', 0, 0, self::SLIDE_W, 95000, $pillarHex);
+        $shapes[] = $this->rectShapeXml($id, 'LeftPillarRail', 0, 95000, 145000, self::SLIDE_H - 95000, $pillarHex);
 
         $titleW = self::USABLE_W;
         if ($logoRelId !== null) {
@@ -1032,7 +1232,7 @@ class DashboardPptxService
         }
 
         $shapes[] = $this->textBoxXml($id, 'SlideHeader', self::MARGIN_X, 180000, $titleW, 880000, [
-            ['text' => (string) ($slide['eyebrow'] ?? ''), 'size' => 1000, 'bold' => true, 'color' => $palette['accent'], 'spaceAfter' => 2],
+            ['text' => (string) ($slide['eyebrow'] ?? ''), 'size' => 1000, 'bold' => true, 'color' => $pillarHex, 'spaceAfter' => 2],
             ['text' => (string) ($slide['title'] ?? ''), 'size' => 2100, 'bold' => true, 'color' => $palette['text'], 'spaceAfter' => 2],
             ['text' => (string) ($slide['subtitle'] ?? ''), 'size' => 1050, 'color' => $palette['muted']],
         ]);
@@ -1100,8 +1300,10 @@ class DashboardPptxService
             $rows[] = $this->prodSummaryRow('General Cleaning Interior GCI', '3,000 A/C', number_format((int) ($gciM['total'] ?? 0)), (float) ($gciM['achv_pct'] ?? 0), 100.0, 'count', $palette, (int) ($gciM['total'] ?? 0) - 3000);
             $rows[] = $this->prodSummaryRow('Deep Cleaning Interior DCI', '>= 93%', "{$dciCls}/{$dciTot}", $dciRate, 93.0, '%', $palette);
             $rows[] = $this->prodSummaryRow('Deep Cleaning Exterior DCE', '>= 93%', "{$dceCls}/{$dceTot}", $dceRate, 93.0, '%', $palette);
+            $dbiM = $pack['dbi_monthly'][$m] ?? [];
             $rows[] = $this->prodSummaryRow('Aircraft Painting KORHUB 7', '> 95%', (int) ($paintM['closed'] ?? 0).'/'.(int) ($paintM['total'] ?? 0), (float) ($paintM['rate'] ?? 0), 95.0, '%', $palette);
             $rows[] = $this->prodSummaryRow('Long Ground Time LGT', '>= 97%', (int) ($lgtM['closed'] ?? 0).'/'.(int) ($lgtM['total'] ?? 0), (float) ($lgtM['rate'] ?? 0), 97.0, '%', $palette);
+            $rows[] = $this->prodSummaryRow('Daily Cabin Check DBI', '65 A/C', (int) ($dbiM['aircraft'] ?? 0).' A/C', (float) ($dbiM['rate'] ?? 0), 100.0, 'count', $palette, (int) ($dbiM['aircraft'] ?? 0) - 65);
         } else {
             // Period-accurate division summary (Quarterly, Yearly, or lightweight fallback)
             foreach ([
@@ -1684,54 +1886,32 @@ class DashboardPptxService
     }
 
     /**
-     * Oct PDF Slide 14: General Cleaning Interior (JAN-DEC + AOC x Station Matrix).
+     * Oct PDF Slide 14: General Cleaning Interior (JAN-DEC + Chart + AOC x Station Matrix).
      *
      * @return array<int, string>
      */
-    private function renderGciProductionBody(int &$id, array $slide, array $palette): array
+    private function renderGciProductionBody(int &$id, int &$nextRelId, int $slideNum, array $slide, array $palette): array
     {
         $shapes = [];
         $activeMonth = (int) ($slide['month'] ?? 12);
         $gciMonthly = $slide['gciMonthly'] ?? [];
         $gciMatrix = $slide['gciMatrix'] ?? [];
 
-        // 1. JAN-DEC Achievement Strip
-        $achvRow = ['GCI ACHIEVEMENT A/C'];
-        $pctRow = ['TARGET % 3,000/MO'];
-        $totGci = 0;
+        // 1. Embedded 12-Month GCI Vertical Bar Chart
+        $gciValues = [];
         foreach (range(1, 12) as $m) {
-            if ($m > $activeMonth) {
-                $achvRow[] = '';
-                $pctRow[] = '';
-
-                continue;
-            }
-            $cnt = (int) ($gciMonthly[$m]['total'] ?? 0);
-            $pct = (float) ($gciMonthly[$m]['achv_pct'] ?? 0.0);
-            $totGci += $cnt;
-            $achvRow[] = number_format($cnt);
-            $pctRow[] = $cnt > 0 ? $this->thresholdCell($pct, 100.0, $palette) : ['text' => '-', 'fg' => $palette['muted']];
+            $gciValues[] = $m <= $activeMonth ? (int) ($gciMonthly[$m]['total'] ?? 0) : 0;
         }
-        $achvRow[] = ['text' => number_format($totGci), 'bold' => true];
-        $pctRow[] = round(($totGci / max(1, $activeMonth * 3000)) * 100, 1).'%';
-
-        $shapes[] = $this->tableXml(
-            $id,
-            'GciMonthlyTable',
-            self::MARGIN_X,
-            1220000,
-            self::USABLE_W,
-            1150000,
-            $this->janDecColWidths(),
-            array_merge(['GENERAL CLEANING'], self::MONTH_LABELS, ['TOTAL']),
-            [$achvRow, $pctRow],
-            null,
-            array_merge(['l'], array_fill(0, 13, 'r')),
-            $palette,
-            850,
-            340000,
-            350000
+        $gciPng = $this->chartService->renderVerticalBarChart(
+            'General Cleaning Interior — JAN–DEC Achievement',
+            self::MONTH_LABELS,
+            $gciValues,
+            3000.0,
+            '',
+            '10B981',
+            $this->chartPalette($palette)
         );
+        $shapes[] = $this->embedChartXml($id, $nextRelId, "chart_s{$slideNum}_gci.png", $gciPng, self::MARGIN_X, 1200000, self::USABLE_W, 2000000);
 
         // 2. AOC x Station Matrix
         $stations = $gciMatrix['stations'] ?? [];
@@ -1781,18 +1961,18 @@ class DashboardPptxService
             $id,
             'GciAocStationMatrix',
             self::MARGIN_X,
-            2550000,
+            3340000,
             self::USABLE_W,
-            3600000,
+            2860000,
             $colW,
             $headers,
             $matrixRows,
             $footer,
             array_merge(['l'], array_fill(0, count($headers) - 1, 'r')),
             $palette,
-            900,
-            340000,
-            330000
+            880,
+            310000,
+            290000
         );
 
         return $shapes;
@@ -2082,62 +2262,60 @@ class DashboardPptxService
     }
 
     /**
-     * Oct PDF Slides 36-37: Mandatory Training & Type Rating (JAN-DEC).
+     * Oct PDF Slides 36-37: Mandatory Training & Type Rating (Chart + JAN-DEC).
      *
      * @return array<int, string>
      */
-    private function renderOrgTrainingBody(int &$id, array $slide, array $palette): array
+    private function renderOrgTrainingBody(int &$id, int &$nextRelId, int $slideNum, array $slide, array $palette): array
     {
         $shapes = [];
         $activeMonth = (int) ($slide['month'] ?? 12);
         $tr = $slide['trainingMonthly'] ?? [];
+
+        $sSms = $sHf = $sTr = $sOth = 0;
+        foreach (range(1, $activeMonth) as $m) {
+            $sSms += (int) ($tr[$m]['sms'] ?? 0);
+            $sHf += (int) ($tr[$m]['hf'] ?? 0);
+            $sTr += (int) ($tr[$m]['type_rating'] ?? 0);
+            $sOth += (int) ($tr[$m]['other'] ?? 0);
+        }
+
+        $trPng = $this->chartService->renderVerticalBarChart(
+            'Training Attendance by Category YTD',
+            ['Recurrent SMS', 'Human Factor', 'Type Rating Lv II', 'Other Courses'],
+            [$sSms, $sHf, $sTr, $sOth],
+            null,
+            '',
+            '8B5CF6',
+            $this->chartPalette($palette)
+        );
+        $shapes[] = $this->embedChartXml($id, $nextRelId, "chart_s{$slideNum}_training.png", $trPng, self::MARGIN_X, 1200000, self::USABLE_W, 1950000);
 
         $mandatoryRows = $this->buildJanDecRows($tr, $activeMonth, [
             ['sms', 'RECURRENT SMS', 'int', false],
             ['hf', 'RECURRENT HF', 'int', false],
             ['mandatory_total', 'MANDATORY TOTAL', 'int', true],
             ['mandatory_pct', 'ACHV % 20/MO', 'pct', true, 100.0, 'mandatory_total'],
+            ['type_rating', 'TYPE RATING LV II', 'int', true],
+            ['type_rating_pct', 'TR % 15/MO', 'pct', true, 100.0, 'type_rating'],
         ], $palette);
 
         $shapes[] = $this->tableXml(
             $id,
             'MandatoryTrainingTable',
             self::MARGIN_X,
-            1240000,
+            3320000,
             self::USABLE_W,
-            2150000,
+            2800000,
             $this->janDecColWidths(),
-            array_merge(['MANDATORY TRAINING'], self::MONTH_LABELS, ['TOTAL']),
+            array_merge(['TRAINING METRIC'], self::MONTH_LABELS, ['TOTAL']),
             $mandatoryRows,
             null,
             array_merge(['l'], array_fill(0, 13, 'r')),
             $palette,
-            850,
-            340000,
-            370000
-        );
-
-        $typeRows = $this->buildJanDecRows($tr, $activeMonth, [
-            ['type_rating', 'TYPE RATING LEVEL II', 'int', true],
-            ['type_rating_pct', 'ACHV % 15/MO', 'pct', true, 100.0, 'type_rating'],
-        ], $palette);
-
-        $shapes[] = $this->tableXml(
-            $id,
-            'TypeRatingTable',
-            self::MARGIN_X,
-            3750000,
-            self::USABLE_W,
-            1500000,
-            $this->janDecColWidths(),
-            array_merge(['CBM TYPE RATING'], self::MONTH_LABELS, ['TOTAL']),
-            $typeRows,
-            null,
-            array_merge(['l'], array_fill(0, 13, 'r')),
-            $palette,
-            850,
-            340000,
-            390000
+            820,
+            320000,
+            350000
         );
 
         return $shapes;
@@ -2219,18 +2397,34 @@ class DashboardPptxService
     }
 
     /**
-     * Oct PDF Slide 42 + Korhub 1-7: Manpower Utilization (JAN-DEC) & Korhub Closure Rate.
+     * Oct PDF Slide 42 + Korhub 1-7: Manpower Utilization (Chart + JAN-DEC) & Korhub Closure Rate.
      *
      * @return array<int, string>
      */
-    private function renderManpowerKorhubBody(int &$id, array $slide, array $palette): array
+    private function renderManpowerKorhubBody(int &$id, int &$nextRelId, int $slideNum, array $slide, array $palette): array
     {
         $shapes = [];
         $activeMonth = (int) ($slide['month'] ?? 12);
         $mp = $slide['manpowerMonthly'] ?? [];
         $korhubRows = $slide['korhubRows'] ?? [];
 
-        // Top: Manpower Utilization JAN-DEC
+        // Top: Embedded Utilization Chart
+        $mpVals = [];
+        foreach (range(1, 12) as $m) {
+            $mpVals[] = $m <= $activeMonth ? (float) ($mp[$m]['pct'] ?? 0.0) : 0.0;
+        }
+        $mpPng = $this->chartService->renderVerticalBarChart(
+            'Manpower Utilization Rate % — Target > 80%',
+            self::MONTH_LABELS,
+            $mpVals,
+            80.0,
+            '%',
+            '8B5CF6',
+            $this->chartPalette($palette)
+        );
+        $shapes[] = $this->embedChartXml($id, $nextRelId, "chart_s{$slideNum}_manpower.png", $mpPng, self::MARGIN_X, 1200000, self::USABLE_W, 1750000);
+
+        // Middle: Manpower Utilization compact table
         $availRow = ['MHRS AVAILABLE'];
         $usedRow = ['MHRS USED'];
         $pctRow = ['UTILIZATION % >80%'];
@@ -2261,18 +2455,18 @@ class DashboardPptxService
             $id,
             'ManpowerMonthlyTable',
             self::MARGIN_X,
-            1220000,
+            3060000,
             self::USABLE_W,
-            1650000,
+            1120000,
             $this->janDecColWidths(),
             array_merge(['MANPOWER UTILIZATION'], self::MONTH_LABELS, ['TOTAL']),
             [$availRow, $usedRow, $pctRow],
             null,
             array_merge(['l'], array_fill(0, 13, 'r')),
             $palette,
-            850,
-            320000,
-            350000
+            780,
+            260000,
+            260000
         );
 
         // Bottom: Korhub 1-7 Closure Table + Bar Chart
@@ -2319,26 +2513,26 @@ class DashboardPptxService
                 $id,
                 'KorhubClosureTable',
                 self::MARGIN_X,
-                3040000,
+                4320000,
                 7050000,
-                3120000,
+                1900000,
                 $colW,
                 ['KORHUB / AREA', 'WO CLS/TOT', 'WO %', 'NSRDI CLS/TOT', 'NSRDI %', 'OVERALL %'],
                 $tableRows,
                 $footer,
                 ['l', 'ctr', 'r', 'ctr', 'r', 'ctr'],
                 $palette,
-                900,
-                320000,
-                300000
+                820,
+                250000,
+                220000
             );
 
             $shapes = array_merge($shapes, $this->horizontalBarChartXml(
                 $id,
                 self::MARGIN_X + 7292000,
-                3040000,
+                4320000,
                 3800000,
-                3120000,
+                1900000,
                 'Korhub Closure %',
                 $barItems,
                 $palette
@@ -2870,6 +3064,10 @@ class DashboardPptxService
         $rowStep = min(440000, (int) floor($availH / $maxItems));
         $barMaxW = $cx - 380000;
         $startY = $y + 520000;
+        $lblH = $rowStep < 260000 ? 130000 : 200000;
+        $barOffset = $rowStep < 260000 ? 135000 : 210000;
+        $barH = $rowStep < 260000 ? 60000 : 115000;
+        $lblSize = $rowStep < 260000 ? 750 : 900;
 
         for ($i = 0; $i < $maxItems; $i++) {
             $item = $items[$i];
@@ -2878,15 +3076,14 @@ class DashboardPptxService
             $fillW = max(35000, (int) round(($pct / 100.0) * $barMaxW));
             $barColor = $pct >= 95.0 ? '10B981' : ($pct >= 80.0 ? 'F59E0B' : 'EF4444');
 
-            $shapes[] = $this->textBoxXml($id, 'BarLbl'.$i, $x + 180000, $ry, $barMaxW - 650000, 200000, [
-                ['text' => (string) $item['label'], 'size' => 900, 'bold' => true, 'color' => $palette['text']],
+            $shapes[] = $this->textBoxXml($id, 'BarLbl'.$i, $x + 180000, $ry, $barMaxW - 650000, $lblH, [
+                ['text' => (string) $item['label'], 'size' => $lblSize, 'bold' => true, 'color' => $palette['text']],
             ]);
-            $shapes[] = $this->textBoxXml($id, 'BarVal'.$i, $x + 180000 + $barMaxW - 650000, $ry, 650000, 200000, [
-                ['text' => (string) $item['display'], 'size' => 900, 'bold' => true, 'color' => $barColor, 'align' => 'r'],
+            $shapes[] = $this->textBoxXml($id, 'BarVal'.$i, $x + 180000 + $barMaxW - 650000, $ry, 650000, $lblH, [
+                ['text' => (string) $item['display'], 'size' => $lblSize, 'bold' => true, 'color' => $barColor, 'align' => 'r'],
             ]);
 
-            $barY = $ry + 210000;
-            $barH = 115000;
+            $barY = $ry + $barOffset;
             $shapes[] = $this->rectShapeXml($id, 'Track'.$i, $x + 180000, $barY, $barMaxW, $barH, $palette['trackBg'], null, 0, null, true);
             if ($pct > 0.0) {
                 $shapes[] = $this->rectShapeXml($id, 'Fill'.$i, $x + 180000, $barY, $fillW, $barH, $barColor, null, 0, null, true);
@@ -3072,6 +3269,736 @@ class DashboardPptxService
             ."<p:spPr><a:xfrm><a:off x=\"{$x}\" y=\"{$y}\"/><a:ext cx=\"{$cx}\" cy=\"{$cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>"
             ."<p:txBody><a:bodyPr wrap=\"square\" anchor=\"{$anchor}\"/><a:lstStyle/>{$pXml}</p:txBody>"
             .'</p:sp>';
+    }
+
+    /**
+     * Table of Content — UPGRO 5-pillar overview matching official CBM Monthly Reported structure.
+     *
+     * @return array<int, string>
+     */
+    private function renderTocUpgroBody(int &$id, array $slide, array $palette): array
+    {
+        $shapes = [];
+        $m = (int) ($slide['month'] ?? 1);
+        $pack = $slide['pack'] ?? [];
+        $report = $slide['report'] ?? [];
+        $summary = $report['summary'] ?? [];
+
+        $woM = $pack['wo_monthly']['months'][$m] ?? [];
+        $nsM = $pack['nsrdi_monthly']['months'][$m] ?? [];
+        $fumM = $pack['fumigation_monthly']['months'][$m] ?? [];
+        $riskCnt = count($pack['risk_register'] ?? []);
+        $orgTotal = (int) ($pack['organization_manpower']['active_employees'] ?? 0);
+        $ahMonitored = (int) ($pack['aircraft_healthy']['summary']['aircraft_monitored'] ?? 0);
+
+        $pillars = [
+            [
+                'code' => 'U',
+                'name' => 'follow-Up',
+                'color' => self::UPGRO_COLORS['UP'],
+                'desc' => 'Action Taken & Recovery Plan',
+                'metric' => ((int) ($summary['misses'] ?? 0)).' KPI items below target',
+                'topics' => 'MOM Follow-Up · Shortfall Review · Escalation Items',
+            ],
+            [
+                'code' => 'P',
+                'name' => 'Production',
+                'color' => self::UPGRO_COLORS['PR'],
+                'desc' => 'Core Cabin Maintenance Output',
+                'metric' => number_format((int) ($woM['total_closed'] ?? 0)).' WO  ·  '.number_format((int) ($nsM['total_closed'] ?? 0)).' NSRDI',
+                'topics' => 'WO · NSRDI · DMI · ICT · PPO · Stretcher · GCI · DCI/DCE · Daily Check',
+            ],
+            [
+                'code' => 'G',
+                'name' => 'Growth',
+                'color' => self::UPGRO_COLORS['GR'],
+                'desc' => 'Improvement, Quality & Fleet Care',
+                'metric' => number_format($ahMonitored).' A/C monitored  ·  '.number_format((int) ($fumM['closed'] ?? 0)).' Fumigation',
+                'topics' => 'Painting KORHUB 7 · LGT · Aircraft Healthy · PN Inv · DBI · Doc Accuracy · Fumigation',
+            ],
+            [
+                'code' => 'R',
+                'name' => 'Risk',
+                'color' => self::UPGRO_COLORS['RK'],
+                'desc' => 'Operational Issue & Mitigation',
+                'metric' => $riskCnt.' active risk items tracked',
+                'topics' => 'NSRDI Overdue · Aging >14d · Fumigation Interval · SLA Exposure',
+            ],
+            [
+                'code' => 'O',
+                'name' => 'Organization',
+                'color' => self::UPGRO_COLORS['OR'],
+                'desc' => 'People, Training, KPI & 5R',
+                'metric' => number_format($orgTotal).' active personnel',
+                'topics' => 'KORHUB 1–7 Manpower · Training Compliance · Personnel KPI · Utilization · 5R',
+            ],
+        ];
+
+        $startY = 1320000;
+        $rowH = 840000;
+        $gap = 120000;
+
+        foreach ($pillars as $idx => $p) {
+            $ry = $startY + ($idx * ($rowH + $gap));
+            $shapes[] = $this->rectShapeXml($id, 'PillarRow'.$idx, self::MARGIN_X, $ry, self::USABLE_W, $rowH, $palette['surface'], $palette['border'], 9525, null, true);
+            $shapes[] = $this->rectShapeXml($id, 'PillarBadge'.$idx, self::MARGIN_X, $ry, 780000, $rowH, $p['color'], null, 0, null, true);
+            $shapes[] = $this->textBoxXml($id, 'PillarCode'.$idx, self::MARGIN_X, $ry, 780000, $rowH, [
+                ['text' => $p['code'], 'size' => 2800, 'bold' => true, 'color' => 'FFFFFF', 'align' => 'ctr'],
+            ], 'ctr');
+            $shapes[] = $this->textBoxXml($id, 'PillarInfo'.$idx, self::MARGIN_X + 980000, $ry + 100000, 6200000, $rowH - 180000, [
+                ['text' => $p['name'].'  —  '.$p['desc'], 'size' => 1550, 'bold' => true, 'color' => $palette['text'], 'spaceAfter' => 4],
+                ['text' => $p['topics'], 'size' => 1000, 'color' => $palette['muted']],
+            ], 'ctr');
+            $shapes[] = $this->textBoxXml($id, 'PillarStat'.$idx, self::MARGIN_X + 7350000, $ry + 120000, 3500000, $rowH - 220000, [
+                ['text' => $p['metric'], 'size' => 1250, 'bold' => true, 'color' => $p['color'], 'align' => 'r'],
+            ], 'ctr');
+        }
+
+        return $shapes;
+    }
+
+    /**
+     * AOC Monthly Achievement & Quarterly Comparison visual chart slide (WO, NSRDI, DMI).
+     *
+     * @return array<int, string>
+     */
+    private function renderAocQuarterlyVisualBody(int &$id, int &$nextRelId, int $slideNum, array $slide, array $palette): array
+    {
+        $shapes = [];
+        $kind = (string) ($slide['kind'] ?? 'wo');
+        $metricTitle = (string) ($slide['metricTitle'] ?? strtoupper($kind));
+        $targetPct = (float) ($slide['targetPct'] ?? 95.0);
+        $data = $slide['data'] ?? [];
+        $byAoc = $data['by_aoc'] ?? [];
+        $quarters = $data['quarters'] ?? [];
+
+        $png = $this->chartService->renderAocQuarterlyPairChart(
+            $metricTitle,
+            $byAoc,
+            $quarters,
+            $targetPct,
+            $this->chartPalette($palette)
+        );
+        $shapes[] = $this->embedChartXml($id, $nextRelId, "chart_s{$slideNum}_{$kind}_aoc.png", $png, self::MARGIN_X, 1220000, self::USABLE_W, 3150000);
+
+        $rows = [];
+        $sumTarget = $sumDep = $sumCls = $sumRem = 0;
+        $hasTargetCol = $kind === 'nsrdi';
+        foreach ($byAoc as $r) {
+            $dep = (int) ($r['deploy'] ?? 0);
+            $cls = (int) ($r['closed'] ?? 0);
+            $rem = (int) ($r['remaining'] ?? ($r['open'] ?? 0));
+            $tgt = (int) ($r['target'] ?? 0);
+            $rate = (float) ($r['rate'] ?? 0.0);
+
+            $sumTarget += $tgt;
+            $sumDep += $dep;
+            $sumCls += $cls;
+            $sumRem += $rem;
+
+            if ($hasTargetCol) {
+                $rows[] = [
+                    (string) $r['aoc'],
+                    $tgt > 0 ? number_format($tgt) : '-',
+                    number_format($dep),
+                    number_format($cls),
+                    $rem > 0 ? ['text' => number_format($rem), 'bg' => $palette['missBg'], 'fg' => $palette['missFg'], 'bold' => true] : '0',
+                    ($tgt > 0 || $dep > 0) ? $this->thresholdCell($rate, $targetPct, $palette) : ['text' => '-', 'fg' => $palette['muted']],
+                ];
+            } else {
+                $rows[] = [
+                    (string) $r['aoc'],
+                    number_format($dep),
+                    number_format($cls),
+                    $rem > 0 ? ['text' => number_format($rem), 'bg' => $palette['missBg'], 'fg' => $palette['missFg'], 'bold' => true] : '0',
+                    $dep > 0 ? $this->thresholdCell($rate, $targetPct, $palette) : ['text' => '-', 'fg' => $palette['muted']],
+                ];
+            }
+        }
+
+        if ($hasTargetCol) {
+            $totRate = $sumTarget > 0 ? round(($sumCls / $sumTarget) * 100, 1).'%' : '-';
+            $shapes[] = $this->tableXml(
+                $id,
+                'AocVisualTable',
+                self::MARGIN_X,
+                4480000,
+                self::USABLE_W,
+                1720000,
+                [1500000, 1800000, 1850000, 1850000, 1850000, 2242000],
+                ['AIRLINE AOC', 'CAPACITY TARGET', 'DEPLOY', 'CLOSED', 'OPEN', 'ACHIEVEMENT %'],
+                $rows,
+                ['TOTAL', number_format($sumTarget), number_format($sumDep), number_format($sumCls), number_format($sumRem), $totRate],
+                ['ctr', 'r', 'r', 'r', 'r', 'ctr'],
+                $palette,
+                840,
+                250000,
+                215000
+            );
+        } else {
+            $totRate = $sumDep > 0 ? round(($sumCls / $sumDep) * 100, 1).'%' : '-';
+            $shapes[] = $this->tableXml(
+                $id,
+                'AocVisualTable',
+                self::MARGIN_X,
+                4480000,
+                self::USABLE_W,
+                1720000,
+                [1800000, 2250000, 2250000, 2250000, 2542000],
+                ['AIRLINE AOC', 'DEPLOY', 'CLOSED', 'REMAINING', 'ACHIEVEMENT %'],
+                $rows,
+                ['TOTAL', number_format($sumDep), number_format($sumCls), number_format($sumRem), $totRate],
+                ['ctr', 'r', 'r', 'r', 'ctr'],
+                $palette,
+                850,
+                250000,
+                215000
+            );
+        }
+
+        return $shapes;
+    }
+
+    /**
+     * Cabin Daily Check & Finding Rectification by Station.
+     *
+     * @return array<int, string>
+     */
+    private function renderDailyCheckStationsBody(int &$id, array $slide, array $palette): array
+    {
+        $raw = $slide['rows'] ?? [];
+        $rows = [];
+        $sDbi = $sCml = $sNsC = $sNsO = $sTot = 0;
+        $sMhrs = 0.0;
+
+        foreach (array_slice($raw, 0, 14) as $r) {
+            $sDbi += (int) ($r['dbi_count'] ?? 0);
+            $sCml += (int) ($r['cml_count'] ?? 0);
+            $sNsC += (int) ($r['nsrdi_closed'] ?? 0);
+            $sNsO += (int) ($r['nsrdi_open'] ?? 0);
+            $sTot += (int) ($r['total_findings'] ?? 0);
+            $sMhrs += (float) ($r['mhrs'] ?? 0.0);
+
+            $rows[] = [
+                (string) ($r['station'] ?? '-'),
+                (string) ($r['korhub'] ?? '-'),
+                number_format((int) ($r['dbi_count'] ?? 0)),
+                number_format((int) ($r['cml_count'] ?? 0)),
+                number_format((int) ($r['nsrdi_closed'] ?? 0)),
+                (int) ($r['nsrdi_open'] ?? 0) > 0
+                    ? ['text' => number_format((int) $r['nsrdi_open']), 'bg' => $palette['missBg'], 'fg' => $palette['missFg'], 'bold' => true]
+                    : '0',
+                number_format((int) ($r['total_findings'] ?? 0)),
+                number_format((float) ($r['mhrs'] ?? 0), 1),
+            ];
+        }
+
+        if ($rows === []) {
+            $rows[] = ['No Daily Check logs', '-', '0', '0', '0', '0', '0', '0.0'];
+        }
+
+        $colW = [1100000, 1900000, 1250000, 1250000, 1400000, 1300000, 1450000, 1442000];
+
+        return [
+            $this->tableXml(
+                $id,
+                'DailyCheckStationsTable',
+                self::MARGIN_X,
+                1260000,
+                self::USABLE_W,
+                4920000,
+                $colW,
+                ['STATION', 'KORHUB', 'DBI CHECK', 'CML LOGS', 'NSRDI CLOSED', 'NSRDI OPEN', 'TOT FINDINGS', 'ACTUAL MHRS'],
+                $rows,
+                ['TOTAL SHOWN', 'ALL ACTIVE', number_format($sDbi), number_format($sCml), number_format($sNsC), number_format($sNsO), number_format($sTot), number_format($sMhrs, 1)],
+                ['ctr', 'l', 'r', 'r', 'r', 'r', 'r', 'r'],
+                $palette,
+                880,
+                340000,
+                285000
+            ),
+        ];
+    }
+
+    /**
+     * Growth & Improvement Master Summary table.
+     *
+     * @return array<int, string>
+     */
+    private function renderGrowthSummaryBody(int &$id, array $slide, array $palette): array
+    {
+        $m = (int) ($slide['month'] ?? 1);
+        $pack = $slide['pack'] ?? [];
+
+        $ahM = $pack['aircraft_healthy']['months'][$m] ?? [];
+        $survM = $pack['surveillance_monthly'][$m] ?? [];
+        $pnM = $pack['pn_investigation']['months'][$m] ?? [];
+        $lgtM = $pack['lgt_monthly'][$m] ?? [];
+        $paintM = $pack['painting_monthly'][$m] ?? [];
+        $dbiM = $pack['dbi_monthly'][$m] ?? [];
+        $fumM = $pack['fumigation_monthly']['months'][$m] ?? [];
+        $docStations = $pack['document_accuracy_stations'] ?? [];
+        $docTot = $docMiss = 0;
+        foreach ($docStations as $ds) {
+            $docTot += (int) ($ds['total_reported'] ?? 0);
+            $docMiss += (int) ($ds['total_missed'] ?? 0);
+        }
+        $docRate = $docTot > 0 ? round((($docTot - $docMiss) / $docTot) * 100, 1) : 0.0;
+
+        $rows = [
+            ['1', 'Aircraft Healthy Monitoring', '100% Active Fleet', ((int) ($ahM['inspections'] ?? 0)).' insp / '.((int) ($ahM['defects'] ?? 0)).' def', ((int) ($ahM['inspections'] ?? 0)) > 0 ? ['text' => 'Score '.((float) ($ahM['avg_score'] ?? 0)), 'bg' => $palette['hitBg'], 'fg' => $palette['hitFg'], 'bold' => true] : ['text' => 'Pending', 'fg' => $palette['muted']]],
+            ['2', 'Routine Surveillance ACSC', '2 / Month', (int) ($survM['count'] ?? 0).' events', $this->statusPctCell((float) ($survM['progress_pct'] ?? 0), 100.0, (int) ($survM['count'] ?? 0) > 0, $palette)],
+            ['3', 'NSRDI PN Investigation SLA', '< 3 Days', (int) ($pnM['resolved'] ?? 0).'/'.(int) ($pnM['total'] ?? 0), $this->statusPctCell((float) ($pnM['rate'] ?? 0), 85.0, (int) ($pnM['total'] ?? 0) > 0, $palette)],
+            ['4', 'Long Ground Time LGT Activity', '>= 97%', (int) ($lgtM['closed'] ?? 0).'/'.(int) ($lgtM['total'] ?? 0), $this->statusPctCell((float) ($lgtM['rate'] ?? 0), 97.0, (int) ($lgtM['total'] ?? 0) > 0, $palette)],
+            ['5', 'Aircraft Painting KORHUB 7', '>= 95%', (int) ($paintM['closed'] ?? 0).'/'.(int) ($paintM['total'] ?? 0), $this->statusPctCell((float) ($paintM['rate'] ?? 0), 95.0, (int) ($paintM['total'] ?? 0) > 0, $palette)],
+            ['6', 'Aircraft Beautification DBI', '65 A/C / Month', (int) ($dbiM['aircraft'] ?? 0).' A/C', $this->statusPctCell((float) ($dbiM['rate'] ?? 0), 100.0, (int) ($dbiM['aircraft'] ?? 0) > 0, $palette)],
+            ['7', 'Document Accuracy CML / NSRDI', '>= 90%', number_format($docTot - $docMiss).'/'.number_format($docTot), $this->statusPctCell($docRate, 90.0, $docTot > 0, $palette)],
+            ['8', 'Aircraft Fumigation Compliance', '>= 90%', (int) ($fumM['closed'] ?? 0).'/'.(int) ($fumM['total'] ?? 0), $this->statusPctCell((float) ($fumM['rate'] ?? 0), 90.0, (int) ($fumM['total'] ?? 0) > 0, $palette)],
+        ];
+
+        $colW = [600000, 3850000, 2000000, 2350000, 2292000];
+
+        return [
+            $this->tableXml(
+                $id,
+                'GrowthSummaryTable',
+                self::MARGIN_X,
+                1320000,
+                self::USABLE_W,
+                4650000,
+                $colW,
+                ['NO', 'GROWTH / PROJECT INITIATIVE', 'TARGET', 'ACTUAL', 'STATUS'],
+                $rows,
+                null,
+                ['ctr', 'l', 'ctr', 'ctr', 'ctr'],
+                $palette,
+                980,
+                390000,
+                480000
+            ),
+        ];
+    }
+
+    /**
+     * Aircraft Healthy & ACSC Defects (Chart + AOC Score Table).
+     *
+     * @return array<int, string>
+     */
+    private function renderAircraftHealthyBody(int &$id, int &$nextRelId, int $slideNum, array $slide, array $palette): array
+    {
+        $shapes = [];
+        $activeMonth = (int) ($slide['month'] ?? 12);
+        $data = $slide['data'] ?? [];
+        $months = $data['months'] ?? [];
+        $byAoc = $data['by_aoc'] ?? [];
+
+        $inspVals = [];
+        foreach (range(1, 12) as $m) {
+            $inspVals[] = $m <= $activeMonth ? (int) ($months[$m]['inspections'] ?? 0) : 0;
+        }
+        $png = $this->chartService->renderVerticalBarChart(
+            'Aircraft Healthy Inspections — JAN–DEC Trend',
+            self::MONTH_LABELS,
+            $inspVals,
+            null,
+            '',
+            '06B6D4',
+            $this->chartPalette($palette)
+        );
+        $shapes[] = $this->embedChartXml($id, $nextRelId, "chart_s{$slideNum}_healthy.png", $png, self::MARGIN_X, 1220000, self::USABLE_W, 2350000);
+
+        $rows = [];
+        $sInsp = $sDef = 0;
+        foreach ($byAoc as $r) {
+            $insp = (int) ($r['inspections'] ?? 0);
+            $def = (int) ($r['defects'] ?? 0);
+            $avg = (float) ($r['avg_score'] ?? 0.0);
+            $sInsp += $insp;
+            $sDef += $def;
+            $rows[] = [
+                (string) ($r['aoc'] ?? '-'),
+                number_format($insp),
+                number_format($def),
+                $insp > 0 ? $this->thresholdCell($avg, 85.0, $palette) : ['text' => '-', 'fg' => $palette['muted']],
+            ];
+        }
+
+        $sumInfo = $data['summary'] ?? [];
+        $shapes[] = $this->tableXml(
+            $id,
+            'AircraftHealthyAocTable',
+            self::MARGIN_X,
+            3780000,
+            self::USABLE_W,
+            2320000,
+            [2400000, 2900000, 2900000, 2892000],
+            ['AIRLINE AOC', 'INSPECTIONS', 'DEFECTS LOGGED', 'AVG HEALTH SCORE'],
+            $rows,
+            ['TOTAL / FLEET: '.number_format((int) ($sumInfo['aircraft_monitored'] ?? 0)), number_format($sInsp), number_format($sDef), ((float) ($sumInfo['avg_score'] ?? 0)).'%'],
+            ['ctr', 'r', 'r', 'ctr'],
+            $palette,
+            920,
+            310000,
+            270000
+        );
+
+        return $shapes;
+    }
+
+    /**
+     * Aircraft Fumigation Monitoring (Chart + AOC Interval x JAN-DEC Matrix).
+     *
+     * @return array<int, string>
+     */
+    private function renderFumigationMonitoringBody(int &$id, int &$nextRelId, int $slideNum, array $slide, array $palette): array
+    {
+        $shapes = [];
+        $activeMonth = (int) ($slide['month'] ?? 12);
+        $fumMonthly = $slide['fumigationMonthly'] ?? [];
+        $months = $fumMonthly['months'] ?? [];
+        $byAoc = $slide['fumigationByAoc'] ?? [];
+
+        $fumVals = [];
+        foreach (range(1, 12) as $m) {
+            $fumVals[] = $m <= $activeMonth ? (int) ($months[$m]['closed'] ?? 0) : 0;
+        }
+        $png = $this->chartService->renderVerticalBarChart(
+            'Aircraft Fumigation Closed WO — JAN–DEC',
+            self::MONTH_LABELS,
+            $fumVals,
+            null,
+            '',
+            '06B6D4',
+            $this->chartPalette($palette)
+        );
+        $shapes[] = $this->embedChartXml($id, $nextRelId, "chart_s{$slideNum}_fumigation.png", $png, self::MARGIN_X, 1200000, self::USABLE_W, 2000000);
+
+        $matrixRows = [];
+        foreach ($byAoc as $r) {
+            $code = (string) ($r['aoc'] ?? '-');
+            $interval = (string) ($r['interval'] ?? '-');
+            $row = [$code.' · '.$interval];
+            $ytd = 0;
+            foreach (range(1, 12) as $m) {
+                if ($m > $activeMonth) {
+                    $row[] = '';
+
+                    continue;
+                }
+                $cnt = (int) ($months[$m]['aocs'][$code] ?? 0);
+                $ytd += $cnt;
+                $row[] = $cnt > 0 ? number_format($cnt) : '-';
+            }
+            $row[] = ['text' => number_format($ytd), 'bold' => true];
+            $matrixRows[] = $row;
+        }
+
+        $totRow = ['TOTAL CLOSED'];
+        $gTot = 0;
+        foreach (range(1, 12) as $m) {
+            if ($m > $activeMonth) {
+                $totRow[] = '';
+
+                continue;
+            }
+            $cls = (int) ($months[$m]['closed'] ?? 0);
+            $gTot += $cls;
+            $totRow[] = number_format($cls);
+        }
+        $totRow[] = number_format($gTot);
+
+        $shapes[] = $this->tableXml(
+            $id,
+            'FumigationAocMatrix',
+            self::MARGIN_X,
+            3360000,
+            self::USABLE_W,
+            2780000,
+            $this->janDecColWidths(),
+            array_merge(['AOC · INTERVAL'], self::MONTH_LABELS, ['YTD']),
+            $matrixRows,
+            $totRow,
+            array_merge(['l'], array_fill(0, 13, 'r')),
+            $palette,
+            820,
+            310000,
+            320000
+        );
+
+        return $shapes;
+    }
+
+    /**
+     * Risk & Operational Mitigation table.
+     *
+     * @return array<int, string>
+     */
+    private function renderRiskMitigationBody(int &$id, array $slide, array $palette): array
+    {
+        $risks = $slide['risks'] ?? [];
+        $rows = [];
+        foreach ($risks as $r) {
+            $st = strtoupper((string) ($r['status'] ?? 'MEDIUM'));
+            $stCell = match ($st) {
+                'HIGH' => ['text' => 'HIGH', 'bg' => $palette['missBg'], 'fg' => $palette['missFg'], 'bold' => true],
+                'MEDIUM' => ['text' => 'MEDIUM', 'bg' => $palette['warnBg'], 'fg' => $palette['warnFg'], 'bold' => true],
+                default => ['text' => $st, 'bg' => $palette['hitBg'], 'fg' => $palette['hitFg'], 'bold' => true],
+            };
+            $rows[] = [
+                (string) ($r['category'] ?? '-'),
+                (string) ($r['issue'] ?? '-'),
+                (string) ($r['impact'] ?? '-'),
+                $stCell,
+                (string) ($r['mitigation'] ?? '-'),
+                (string) ($r['pic'] ?? '-'),
+            ];
+        }
+
+        if ($rows === []) {
+            $rows[] = ['Operational', 'No active risks recorded', '-', ['text' => 'CONTROLLED', 'bg' => $palette['hitBg'], 'fg' => $palette['hitFg'], 'bold' => true], 'Maintain routine monitoring', 'Deputy CBM'];
+        }
+
+        $colW = [1650000, 2650000, 1850000, 1020000, 2550000, 1372000];
+
+        return [
+            $this->tableXml(
+                $id,
+                'RiskMitigationTable',
+                self::MARGIN_X,
+                1300000,
+                self::USABLE_W,
+                4750000,
+                $colW,
+                ['RISK CATEGORY', 'ISSUE / EXPOSURE', 'IMPACT', 'STATUS', 'MITIGATION / ACTION', 'PIC'],
+                $rows,
+                null,
+                ['l', 'l', 'l', 'ctr', 'l', 'l'],
+                $palette,
+                880,
+                370000,
+                680000
+            ),
+        ];
+    }
+
+    /**
+     * Current Organization & Manpower distribution by KORHUB & Stations.
+     *
+     * @return array<int, string>
+     */
+    private function renderOrgManpowerRosterBody(int &$id, int &$nextRelId, int $slideNum, array $slide, array $palette): array
+    {
+        $shapes = [];
+        $data = $slide['data'] ?? [];
+        $khRows = $data['korhub_rows'] ?? [];
+        $staRows = $data['station_rows'] ?? [];
+
+        $khLabels = [];
+        $khVals = [];
+        foreach ($khRows as $kr) {
+            $khLabels[] = $this->truncate((string) ($kr['korhub'] ?? '-'), 14);
+            $khVals[] = (int) ($kr['active'] ?? 0);
+        }
+
+        $png = $this->chartService->renderVerticalBarChart(
+            'Active Personnel Distribution by KORHUB',
+            $khLabels,
+            $khVals,
+            null,
+            '',
+            '8B5CF6',
+            $this->chartPalette($palette)
+        );
+        $shapes[] = $this->embedChartXml($id, $nextRelId, "chart_s{$slideNum}_org_mp.png", $png, self::MARGIN_X, 1200000, self::USABLE_W, 2000000);
+
+        $rows = [];
+        foreach (array_slice($staRows, 0, 10) as $sr) {
+            $rows[] = [
+                (string) ($sr['station'] ?? '-'),
+                (string) ($sr['korhub'] ?? '-'),
+                number_format((int) ($sr['active'] ?? 0)),
+                number_format((int) ($sr['total'] ?? 0)),
+            ];
+        }
+        if ($rows === []) {
+            $rows[] = ['No employee records', '-', '0', '0'];
+        }
+
+        $totAct = (int) ($data['active_employees'] ?? 0);
+        $totAll = (int) ($data['total_employees'] ?? 0);
+
+        $shapes[] = $this->tableXml(
+            $id,
+            'OrgManpowerStationTable',
+            self::MARGIN_X,
+            3360000,
+            self::USABLE_W,
+            2800000,
+            [2000000, 3900000, 2600000, 2592000],
+            ['STATION', 'KORHUB AREA', 'ACTIVE PERSONNEL', 'TOTAL REGISTERED'],
+            $rows,
+            ['TOTAL ALL STATIONS', count($khRows).' KORHUB', number_format($totAct), number_format($totAll)],
+            ['ctr', 'l', 'r', 'r'],
+            $palette,
+            880,
+            280000,
+            235000
+        );
+
+        return $shapes;
+    }
+
+    /**
+     * 5R & Shift Compliance by Station.
+     *
+     * @return array<int, string>
+     */
+    private function renderOrgCompliance5rBody(int &$id, array $slide, array $palette): array
+    {
+        $data = $slide['data'] ?? [];
+        $staRows = $data['stations'] ?? [];
+
+        $rows = [];
+        $sEnt = $s5r = $sAtt = $sBrf = 0;
+        foreach (array_slice($staRows, 0, 14) as $r) {
+            $sEnt += (int) ($r['total_entries'] ?? 0);
+            $s5r += (int) ($r['count_5r'] ?? 0);
+            $sAtt += (int) ($r['count_att'] ?? 0);
+            $sBrf += (int) ($r['count_brf'] ?? 0);
+
+            $rows[] = [
+                (string) ($r['station'] ?? '-'),
+                (string) ($r['korhub'] ?? '-'),
+                number_format((int) ($r['total_entries'] ?? 0)),
+                number_format((int) ($r['count_5r'] ?? 0)),
+                number_format((int) ($r['count_att'] ?? 0)),
+                number_format((int) ($r['count_brf'] ?? 0)),
+                $this->thresholdCell((float) ($r['compliance_rate'] ?? 0.0), 90.0, $palette),
+            ];
+        }
+
+        if ($rows === []) {
+            $rows[] = ['No 5R compliance entries', '-', '0', '0', '0', '0', ['text' => '-', 'fg' => $palette['muted']]];
+        }
+
+        $expTot = $sEnt * 3;
+        $totPct = $expTot > 0 ? round((($s5r + $sAtt + $sBrf) / $expTot) * 100, 1).'%' : '-';
+        $colW = [1200000, 2250000, 1500000, 1450000, 1450000, 1450000, 1792000];
+
+        return [
+            $this->tableXml(
+                $id,
+                'Compliance5rTable',
+                self::MARGIN_X,
+                1260000,
+                self::USABLE_W,
+                4920000,
+                $colW,
+                ['STATION', 'KORHUB', 'ENTRIES', '5R SUBMITTED', 'ATTENDANCE', 'BRIEFING', 'COMPLIANCE %'],
+                $rows,
+                ['TOTAL SHOWN', 'ALL ACTIVE', number_format($sEnt), number_format($s5r), number_format($sAtt), number_format($sBrf), $totPct],
+                ['ctr', 'l', 'r', 'r', 'r', 'r', 'ctr'],
+                $palette,
+                880,
+                340000,
+                285000
+            ),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function statusPctCell(float $pct, float $threshold, bool $hasData, array $palette): array
+    {
+        if (! $hasData) {
+            return ['text' => 'Pending Data', 'fg' => $palette['muted']];
+        }
+
+        return $this->thresholdCell($pct, $threshold, $palette);
+    }
+
+    /**
+     * Build GD chart color palette matching the active PPTX theme palette.
+     *
+     * @param  array<string, mixed>  $palette
+     * @return array<string, string>
+     */
+    private function chartPalette(array $palette): array
+    {
+        if (! empty($palette['isLight'])) {
+            return [
+                'cardBg' => 'FFFFFF',
+                'text' => '0F172A',
+                'muted' => '475569',
+                'grid' => 'CBD5E1',
+            ];
+        }
+
+        return [
+            'cardBg' => (string) ($palette['surface'] ?? '1E293B'),
+            'text' => 'FFFFFF',
+            'muted' => 'CBD5E1',
+            'grid' => '334155',
+        ];
+    }
+
+    /**
+     * Register a PNG chart image for the current slide and return its aspect-ratio-preserved <p:pic> XML.
+     */
+    private function embedChartXml(
+        int &$id,
+        int &$nextRelId,
+        string $filename,
+        string $pngBytes,
+        int $boxX,
+        int $boxY,
+        int $boxW,
+        int $boxH
+    ): string {
+        $rId = 'rId'.$nextRelId++;
+        $size = @getimagesizefromstring($pngBytes);
+        $natW = is_array($size) && $size[0] > 0 ? (float) $size[0] : 1280.0;
+        $natH = is_array($size) && $size[1] > 0 ? (float) $size[1] : 400.0;
+
+        [$picX, $picY, $picW, $picH] = $this->fitImageBox($boxX, $boxY, $boxW, $boxH, $natW, $natH);
+
+        $this->slideCharts[] = [
+            'name' => $filename,
+            'bytes' => $pngBytes,
+            'x' => $picX,
+            'y' => $picY,
+            'w' => $picW,
+            'h' => $picH,
+            'rId' => $rId,
+        ];
+
+        $shapeId = $id++;
+        $safeName = $this->esc(pathinfo($filename, PATHINFO_FILENAME));
+
+        return '<p:pic>'
+            ."<p:nvPicPr><p:cNvPr id=\"{$shapeId}\" name=\"{$safeName}\"/><p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>"
+            ."<p:blipFill><a:blip r:embed=\"{$rId}\"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>"
+            ."<p:spPr><a:xfrm><a:off x=\"{$picX}\" y=\"{$picY}\"/><a:ext cx=\"{$picW}\" cy=\"{$picH}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr>"
+            .'</p:pic>';
+    }
+
+    /** @return array{0: int, 1: int, 2: int, 3: int} */
+    private function fitImageBox(int $boxX, int $boxY, int $boxW, int $boxH, float $natW, float $natH): array
+    {
+        $natRatio = max(0.1, $natW / max(1.0, $natH));
+        $boxRatio = $boxW / max(1, $boxH);
+
+        if ($natRatio >= $boxRatio) {
+            $w = $boxW;
+            $h = (int) round($boxW / $natRatio);
+        } else {
+            $h = $boxH;
+            $w = (int) round($boxH * $natRatio);
+        }
+
+        $x = $boxX + (int) floor(($boxW - $w) / 2);
+        $y = $boxY + (int) floor(($boxH - $h) / 2);
+
+        return [$x, $y, max(100000, $w), max(100000, $h)];
     }
 
     private function logoPicXml(int &$id, string $rId, int $x, int $y, int $cx, int $cy): string
@@ -3356,7 +4283,8 @@ class DashboardPptxService
             .'</a:theme>';
     }
 
-    private function slideRelsXml(?string $bgExt, ?string $logoExt): string
+    /** @param array<int, array{rId: string, target: string}> $chartRels */
+    private function slideRelsXml(?string $bgExt, ?string $logoExt, array $chartRels = []): string
     {
         $rels = '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>';
         $nextId = 2;
@@ -3367,6 +4295,9 @@ class DashboardPptxService
         }
         if ($logoExt !== null) {
             $rels .= "<Relationship Id=\"rId{$nextId}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/logo.{$logoExt}\"/>";
+        }
+        foreach ($chartRels as $chart) {
+            $rels .= "<Relationship Id=\"{$chart['rId']}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"{$chart['target']}\"/>";
         }
 
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'

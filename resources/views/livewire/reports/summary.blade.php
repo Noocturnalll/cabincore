@@ -68,29 +68,26 @@
             letter-spacing: 0.02em;
         }
         .badge-chip-green {
-            background: rgba(34, 197, 94, 0.15);
-            color: #4ade80;
-            border: 1px solid rgba(34, 197, 94, 0.3);
+            background: var(--cbm-status-success-bg, rgba(16, 185, 129, 0.12));
+            color: var(--cbm-status-success-text, #10b981);
+            border: 1px solid transparent;
         }
         .badge-chip-red {
-            background: rgba(239, 68, 68, 0.15);
-            color: #f87171;
-            border: 1px solid rgba(239, 68, 68, 0.3);
+            background: var(--cbm-status-danger-bg, rgba(239, 68, 68, 0.12));
+            color: var(--cbm-status-danger-text, #ef4444);
+            border: 1px solid transparent;
         }
-        .badge-chip-blue {
-            background: rgba(59, 130, 246, 0.15);
-            color: #60a5fa;
-            border: 1px solid rgba(59, 130, 246, 0.3);
+        .badge-chip-blue,
+        .badge-chip-purple,
+        .badge-chip-pink {
+            background: var(--cbm-bg-subtle, rgba(148, 163, 184, 0.12));
+            color: var(--cbm-text-muted, #94a3b8);
+            border: 1px solid var(--cbm-card-border, rgba(148, 163, 184, 0.2));
         }
         .badge-chip-amber {
-            background: rgba(245, 158, 11, 0.15);
-            color: #fbbf24;
-            border: 1px solid rgba(245, 158, 11, 0.3);
-        }
-        .badge-chip-purple {
-            background: rgba(168, 85, 247, 0.15);
-            color: #c084fc;
-            border: 1px solid rgba(168, 85, 247, 0.3);
+            background: var(--cbm-status-warning-bg, rgba(245, 158, 11, 0.12));
+            color: var(--cbm-status-warning-text, #d97706);
+            border: 1px solid transparent;
         }
 
         .data-table-v2 {
@@ -115,6 +112,7 @@
             border-bottom: 1px solid var(--cbm-card-border, rgba(255, 255, 255, 0.05));
             color: var(--cbm-text, #f8fafc);
             vertical-align: middle;
+            font-variant-numeric: tabular-nums;
         }
         .data-table-v2 tbody tr:hover td {
             background: rgba(255, 255, 255, 0.02);
@@ -240,49 +238,49 @@
             <div style="display:inline-flex; gap:0.4rem; background:var(--cbm-card-bg, #222127); padding:0.35rem; border-radius:0.75rem; border:1px solid var(--cbm-card-border, rgba(255,255,255,0.08));">
                 <button type="button" wire:click="setTab('all')" class="summary-tab-btn {{ $activeTab === 'all' ? 'active' : '' }}">
                     <span>Ringkasan Gabungan</span>
-                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:rgba(255,255,255,0.1); color:var(--cbm-text, #f8fafc);">
+                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
                         {{ number_format($summary['consolidated']['total_work']) }}
                     </span>
                 </button>
                 <button type="button" wire:click="setTab('wo')" class="summary-tab-btn {{ $activeTab === 'wo' ? 'active' : '' }}">
                     <span>WO</span>
-                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:rgba(59,130,246,0.15); color:#60a5fa;">
+                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
                         {{ $summary['streams']['wo']['closed'] }}/{{ $summary['streams']['wo']['total'] }}
                     </span>
                 </button>
                 <button type="button" wire:click="setTab('dmi')" class="summary-tab-btn {{ $activeTab === 'dmi' ? 'active' : '' }}">
                     <span>DMI</span>
-                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:rgba(245,158,11,0.15); color:#fbbf24;">
+                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
                         {{ $summary['streams']['dmi']['closed'] }}/{{ $summary['streams']['dmi']['total'] }}
                     </span>
                 </button>
                 <button type="button" wire:click="setTab('nsrdi')" class="summary-tab-btn {{ $activeTab === 'nsrdi' ? 'active' : '' }}">
                     <span>NSRDI</span>
-                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:rgba(34,197,94,0.15); color:#4ade80;">
+                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
                         {{ $summary['streams']['nsrdi']['closed'] }}/{{ $summary['streams']['nsrdi']['total'] }}
                     </span>
                 </button>
                 <button type="button" wire:click="setTab('cml')" class="summary-tab-btn {{ $activeTab === 'cml' ? 'active' : '' }}">
                     <span>CML</span>
-                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:rgba(168,85,247,0.15); color:#c084fc;">
+                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
                         {{ $summary['streams']['cml']['total'] }}
                     </span>
                 </button>
                 <button type="button" wire:click="setTab('dbi')" class="summary-tab-btn {{ $activeTab === 'dbi' ? 'active' : '' }}">
                     <span>DBI</span>
-                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:rgba(236,72,153,0.15); color:var(--cbm-blue, #5B7FFF);">
+                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
                         {{ $summary['streams']['dbi']['total'] }} ({{ $summary['streams']['dbi']['station_count'] }} STA)
                     </span>
                 </button>
                 <button type="button" wire:click="setTab('manhours')" class="summary-tab-btn {{ $activeTab === 'manhours' ? 'active' : '' }}">
                     <span>Man Hours</span>
-                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:rgba(255,255,255,0.1); color:var(--cbm-text, #f8fafc);">
+                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
                         {{ number_format($summary['consolidated']['total_man_hours'], 1) }}h
                     </span>
                 </button>
                 <button type="button" wire:click="setTab('capacity')" class="summary-tab-btn {{ $activeTab === 'capacity' ? 'active' : '' }}">
                     <span>Kapasitas &amp; Matching</span>
-                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:rgba(34,197,94,0.15); color:#4ade80;">
+                    <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
                         {{ $summary['consolidated']['matching_rate'] }}% Match
                     </span>
                 </button>
@@ -306,22 +304,18 @@
                                 {{ number_format($summary['consolidated']['total_work']) }}
                             </div>
                         </div>
-                        <div style="width:2.75rem; height:2.75rem; border-radius:0.65rem; background:rgba(59,130,246,0.12); display:flex; align-items:center; justify-content:center; color:#60a5fa;">
+                        <div style="width:2.75rem; height:2.75rem; border-radius:0.65rem; background:var(--cbm-bg-subtle, rgba(148,163,184,0.12)); display:flex; align-items:center; justify-content:center; color:var(--cbm-text-muted);">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" style="width:1.5rem; height:1.5rem;">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
                             </svg>
                         </div>
                     </div>
-                    <div style="display:flex; gap:0.5rem; margin-top:0.75rem; font-size:0.75rem;">
-                        <span class="badge-chip badge-chip-green">
-                            Closed: {{ number_format($summary['consolidated']['total_closed']) }}
-                        </span>
-                        <span class="badge-chip badge-chip-amber">
-                            Open: {{ number_format($summary['consolidated']['total_open']) }}
-                        </span>
-                        <span class="badge-chip badge-chip-purple">
-                            DBI: {{ number_format($summary['consolidated']['total_dbi']) }}
-                        </span>
+                    <div style="display:flex; flex-wrap:wrap; gap:0.35rem 0.65rem; margin-top:0.75rem; font-size:0.75rem; color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
+                        <span>Closed: <strong style="color:var(--cbm-text);">{{ number_format($summary['consolidated']['total_closed']) }}</strong></span>
+                        <span>&middot;</span>
+                        <span>Open: <strong style="color:{{ $summary['consolidated']['total_open'] > 0 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-text)' }};">{{ number_format($summary['consolidated']['total_open']) }}</strong></span>
+                        <span>&middot;</span>
+                        <span>DBI: <strong style="color:var(--cbm-text);">{{ number_format($summary['consolidated']['total_dbi']) }}</strong></span>
                     </div>
                 </div>
 
@@ -332,18 +326,18 @@
                             <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8); letter-spacing:0.05em;">
                                 Status Achievement Rate
                             </span>
-                            <div style="font-size:2.2rem; font-weight:800; color:{{ $summary['consolidated']['achievement_rate'] >= 80 ? '#4ade80' : ($summary['consolidated']['achievement_rate'] >= 50 ? '#fbbf24' : '#f87171') }}; margin-top:0.25rem; line-height:1.1;">
+                            <div style="font-size:2.2rem; font-weight:800; color:var(--cbm-text, #f8fafc); margin-top:0.25rem; line-height:1.1; font-variant-numeric:tabular-nums;">
                                 {{ $summary['consolidated']['achievement_rate'] }}%
                             </div>
                         </div>
-                        <div style="width:2.75rem; height:2.75rem; border-radius:0.65rem; background:rgba(34,197,94,0.12); display:flex; align-items:center; justify-content:center; color:#4ade80;">
+                        <div style="width:2.75rem; height:2.75rem; border-radius:0.65rem; background:var(--cbm-bg-subtle, rgba(148,163,184,0.12)); display:flex; align-items:center; justify-content:center; color:var(--cbm-text-muted);">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" style="width:1.5rem; height:1.5rem;">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
                         </div>
                     </div>
-                    <div style="width:100%; height:0.4rem; background:rgba(255,255,255,0.06); border-radius:999px; margin-top:0.75rem; overflow:hidden;">
-                        <div style="width:{{ min(100, $summary['consolidated']['achievement_rate']) }}%; height:100%; background:{{ $summary['consolidated']['achievement_rate'] >= 80 ? '#22c55e' : ($summary['consolidated']['achievement_rate'] >= 50 ? '#f59e0b' : '#ef4444') }}; border-radius:999px;"></div>
+                    <div style="width:100%; height:0.4rem; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); border-radius:999px; margin-top:0.75rem; overflow:hidden;">
+                        <div style="width:{{ min(100, $summary['consolidated']['achievement_rate']) }}%; height:100%; background:var(--cbm-blue, #365CF5); border-radius:999px;"></div>
                     </div>
                     <div style="font-size:0.72rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.45rem;">
                         {{ $summary['consolidated']['achievement_rate'] >= 80 ? 'Target Achieved' : 'Masih ada open task' }} (Closed vs Total Task)
@@ -357,23 +351,20 @@
                             <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8); letter-spacing:0.05em;">
                                 DJA Matching Rate (Planned)
                             </span>
-                            <div style="font-size:2.2rem; font-weight:800; color:#60a5fa; margin-top:0.25rem; line-height:1.1;">
+                            <div style="font-size:2.2rem; font-weight:800; color:var(--cbm-text, #f8fafc); margin-top:0.25rem; line-height:1.1; font-variant-numeric:tabular-nums;">
                                 {{ $summary['consolidated']['matching_rate'] }}%
                             </div>
                         </div>
-                        <div style="width:2.75rem; height:2.75rem; border-radius:0.65rem; background:rgba(59,130,246,0.12); display:flex; align-items:center; justify-content:center; color:#60a5fa;">
+                        <div style="width:2.75rem; height:2.75rem; border-radius:0.65rem; background:var(--cbm-bg-subtle, rgba(148,163,184,0.12)); display:flex; align-items:center; justify-content:center; color:var(--cbm-text-muted);">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" style="width:1.5rem; height:1.5rem;">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m3.75 9v6m3-3H9m1.5-12H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
                             </svg>
                         </div>
                     </div>
-                    <div style="display:flex; gap:0.5rem; margin-top:0.75rem; font-size:0.75rem;">
-                        <span class="badge-chip badge-chip-blue">
-                            Planned (DJA): {{ number_format($summary['consolidated']['total_planned']) }}
-                        </span>
-                        <span class="badge-chip badge-chip-amber">
-                            Unplanned: {{ number_format($summary['consolidated']['total_unplanned']) }}
-                        </span>
+                    <div style="display:flex; flex-wrap:wrap; gap:0.35rem 0.65rem; margin-top:0.75rem; font-size:0.75rem; color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
+                        <span>Planned (DJA): <strong style="color:var(--cbm-text);">{{ number_format($summary['consolidated']['total_planned']) }}</strong></span>
+                        <span>&middot;</span>
+                        <span>Unplanned: <strong style="color:var(--cbm-text);">{{ number_format($summary['consolidated']['total_unplanned']) }}</strong></span>
                     </div>
                 </div>
 
@@ -384,23 +375,20 @@
                             <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8); letter-spacing:0.05em;">
                                 Total Man Hours &amp; DBI
                             </span>
-                            <div style="font-size:2.2rem; font-weight:800; color:var(--cbm-blue, #5B7FFF); margin-top:0.25rem; line-height:1.1;">
+                            <div style="font-size:2.2rem; font-weight:800; color:var(--cbm-text, #f8fafc); margin-top:0.25rem; line-height:1.1; font-variant-numeric:tabular-nums;">
                                 {{ number_format($summary['consolidated']['total_man_hours'], 1) }}h
                             </div>
                         </div>
-                        <div style="width:2.75rem; height:2.75rem; border-radius:0.65rem; background:rgba(236,72,153,0.12); display:flex; align-items:center; justify-content:center; color:var(--cbm-blue, #5B7FFF);">
+                        <div style="width:2.75rem; height:2.75rem; border-radius:0.65rem; background:var(--cbm-bg-subtle, rgba(148,163,184,0.12)); display:flex; align-items:center; justify-content:center; color:var(--cbm-text-muted);">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" style="width:1.5rem; height:1.5rem;">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
                         </div>
                     </div>
-                    <div style="display:flex; gap:0.5rem; margin-top:0.75rem; font-size:0.75rem;">
-                        <span class="badge-chip badge-chip-pink">
-                            {{ $summary['streams']['dbi']['total'] }} DBI ({{ $summary['streams']['dbi']['station_count'] }} STA)
-                        </span>
-                        <span class="badge-chip badge-chip-green">
-                            {{ $summary['consolidated']['stations_with_activity'] }} Station Aktif
-                        </span>
+                    <div style="display:flex; flex-wrap:wrap; gap:0.35rem 0.65rem; margin-top:0.75rem; font-size:0.75rem; color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
+                        <span><strong style="color:var(--cbm-text);">{{ $summary['streams']['dbi']['total'] }}</strong> DBI ({{ $summary['streams']['dbi']['station_count'] }} STA)</span>
+                        <span>&middot;</span>
+                        <span><strong style="color:var(--cbm-text);">{{ $summary['consolidated']['stations_with_activity'] }}</strong> Station Aktif</span>
                     </div>
                 </div>
             </div>
@@ -417,7 +405,7 @@
                     {{-- WO --}}
                     <div style="background:var(--cbm-card-bg, #222127); border:1px solid var(--cbm-card-border, rgba(255,255,255,0.08)); border-radius:0.75rem; padding:1rem; cursor:pointer;" wire:click="setTab('wo')">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:0.78rem; font-weight:800; color:#60a5fa;">WORK ORDER</span>
+                            <span style="font-size:0.78rem; font-weight:800; color:var(--cbm-text-muted);">WORK ORDER</span>
                             <span class="badge-chip {{ $summary['streams']['wo']['rate'] >= 80 ? 'badge-chip-green' : 'badge-chip-amber' }}">{{ $summary['streams']['wo']['rate'] }}% Achiev</span>
                         </div>
                         <div style="font-size:1.6rem; font-weight:800; color:var(--cbm-text, #f8fafc); margin-top:0.4rem;">
@@ -432,7 +420,7 @@
                     {{-- DMI --}}
                     <div style="background:var(--cbm-card-bg, #222127); border:1px solid var(--cbm-card-border, rgba(255,255,255,0.08)); border-radius:0.75rem; padding:1rem; cursor:pointer;" wire:click="setTab('dmi')">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:0.78rem; font-weight:800; color:#fbbf24;">DMI</span>
+                            <span style="font-size:0.78rem; font-weight:800; color:var(--cbm-text-muted);">DMI</span>
                             <span class="badge-chip {{ $summary['streams']['dmi']['rate'] >= 80 ? 'badge-chip-green' : 'badge-chip-amber' }}">{{ $summary['streams']['dmi']['rate'] }}% Achiev</span>
                         </div>
                         <div style="font-size:1.6rem; font-weight:800; color:var(--cbm-text, #f8fafc); margin-top:0.4rem;">
@@ -447,7 +435,7 @@
                     {{-- NSRDI --}}
                     <div style="background:var(--cbm-card-bg, #222127); border:1px solid var(--cbm-card-border, rgba(255,255,255,0.08)); border-radius:0.75rem; padding:1rem; cursor:pointer;" wire:click="setTab('nsrdi')">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:0.78rem; font-weight:800; color:#4ade80;">NSRDI</span>
+                            <span style="font-size:0.78rem; font-weight:800; color:var(--cbm-text-muted);">NSRDI</span>
                             <span class="badge-chip {{ $summary['streams']['nsrdi']['rate'] >= 80 ? 'badge-chip-green' : 'badge-chip-amber' }}">{{ $summary['streams']['nsrdi']['rate'] }}% Achiev</span>
                         </div>
                         <div style="font-size:1.6rem; font-weight:800; color:var(--cbm-text, #f8fafc); margin-top:0.4rem;">
@@ -462,7 +450,7 @@
                     {{-- CML --}}
                     <div style="background:var(--cbm-card-bg, #222127); border:1px solid var(--cbm-card-border, rgba(255,255,255,0.08)); border-radius:0.75rem; padding:1rem; cursor:pointer;" wire:click="setTab('cml')">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:0.78rem; font-weight:800; color:#c084fc;">CABIN LOG</span>
+                            <span style="font-size:0.78rem; font-weight:800; color:var(--cbm-text-muted);">CABIN LOG</span>
                             <span class="badge-chip {{ $summary['streams']['cml']['rate'] >= 80 ? 'badge-chip-green' : 'badge-chip-amber' }}">{{ $summary['streams']['cml']['rate'] }}% Closed</span>
                         </div>
                         <div style="font-size:1.6rem; font-weight:800; color:var(--cbm-text, #f8fafc); margin-top:0.4rem;">
@@ -477,7 +465,7 @@
                     {{-- DBI --}}
                     <div style="background:var(--cbm-card-bg, #222127); border:1px solid var(--cbm-card-border, rgba(255,255,255,0.08)); border-radius:0.75rem; padding:1rem; cursor:pointer;" wire:click="setTab('dbi')">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:0.78rem; font-weight:800; color:var(--cbm-blue, #5B7FFF);">DBI</span>
+                            <span style="font-size:0.78rem; font-weight:800; color:var(--cbm-text-muted);">DBI</span>
                             <span class="badge-chip badge-chip-pink">{{ $summary['streams']['dbi']['station_count'] }} Station</span>
                         </div>
                         <div style="font-size:1.6rem; font-weight:800; color:var(--cbm-text, #f8fafc); margin-top:0.4rem;">
@@ -561,10 +549,10 @@
                                     <td style="text-align:right; font-weight:800; color:var(--cbm-text, #f8fafc);">
                                         {{ number_format($row['total_work']) }}
                                     </td>
-                                    <td style="text-align:right; color:#4ade80; font-weight:700;">
+                                    <td style="text-align:right; color:var(--cbm-text); font-weight:700;">
                                         {{ number_format($row['closed']) }}
                                     </td>
-                                    <td style="text-align:right; color:{{ $row['open'] > 0 ? '#fbbf24' : 'var(--cbm-text-muted, #94a3b8)' }};">
+                                    <td style="text-align:right; color:{{ $row['open'] > 0 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-text-muted)' }};">
                                         {{ number_format($row['open']) }}
                                     </td>
                                     <td style="text-align:center;">
@@ -572,22 +560,20 @@
                                             {{ $row['achievement_rate'] }}%
                                         </span>
                                     </td>
-                                    <td style="text-align:right; color:#60a5fa;">
+                                    <td style="text-align:right; color:var(--cbm-text);">
                                         {{ number_format($row['planned']) }}
                                     </td>
-                                    <td style="text-align:right; color:{{ $row['unplanned'] > 0 ? '#fbbf24' : 'var(--cbm-text-muted, #94a3b8)' }};">
+                                    <td style="text-align:right; color:var(--cbm-text-muted);">
                                         {{ number_format($row['unplanned']) }}
                                     </td>
-                                    <td style="text-align:center;">
-                                        <span class="badge-chip {{ $row['matching_rate'] >= 80 ? 'badge-chip-blue' : 'badge-chip-amber' }}">
-                                            {{ $row['matching_rate'] }}%
-                                        </span>
+                                    <td style="text-align:center; color:var(--cbm-text); font-weight:600;">
+                                        {{ $row['matching_rate'] }}%
                                     </td>
                                     <td style="text-align:right;">{{ $row['wo_closed'] }}</td>
                                     <td style="text-align:right;">{{ $row['dmi_closed'] }}</td>
                                     <td style="text-align:right;">{{ $row['nsrdi_closed'] }}</td>
                                     <td style="text-align:right;">{{ $row['cml_closed'] }}</td>
-                                    <td style="text-align:right; font-weight:700; color:{{ $row['dbi_count'] > 0 ? 'var(--cbm-blue, #5B7FFF)' : 'inherit' }};">
+                                    <td style="text-align:right; font-weight:700; color:var(--cbm-text);">
                                         {{ $row['dbi_count'] }}
                                     </td>
                                     <td style="text-align:right; font-weight:700;">
@@ -616,22 +602,22 @@
                                 <tr>
                                     <td colspan="2" style="text-align:center;">TOTAL NASIONAL</td>
                                     <td style="text-align:right; color:var(--cbm-text); font-weight:800;">{{ number_format($totWork) }}</td>
-                                    <td style="text-align:right; color:#4ade80;">{{ number_format($totClosed) }}</td>
-                                    <td style="text-align:right; color:#fbbf24;">{{ number_format($totOpen) }}</td>
-                                    <td style="text-align:center; color:#4ade80;">
+                                    <td style="text-align:right; color:var(--cbm-text);">{{ number_format($totClosed) }}</td>
+                                    <td style="text-align:right; color:var(--cbm-text);">{{ number_format($totOpen) }}</td>
+                                    <td style="text-align:center; color:var(--cbm-text);">
                                         {{ $totWork > 0 ? round(($totClosed / $totWork) * 100) : 100 }}%
                                     </td>
-                                    <td style="text-align:right; color:#60a5fa;">{{ number_format($totPlan) }}</td>
-                                    <td style="text-align:right; color:#fbbf24;">{{ number_format($totUnplan) }}</td>
-                                    <td style="text-align:center; color:#60a5fa;">
+                                    <td style="text-align:right; color:var(--cbm-text);">{{ number_format($totPlan) }}</td>
+                                    <td style="text-align:right; color:var(--cbm-text);">{{ number_format($totUnplan) }}</td>
+                                    <td style="text-align:center; color:var(--cbm-text);">
                                         {{ ($totPlan + $totUnplan) > 0 ? round(($totPlan / ($totPlan + $totUnplan)) * 100) : 100 }}%
                                     </td>
                                     <td style="text-align:right;">{{ number_format($totWoCls) }}</td>
                                     <td style="text-align:right;">{{ number_format($totDmiCls) }}</td>
                                     <td style="text-align:right;">{{ number_format($totNsrdiCls) }}</td>
                                     <td style="text-align:right;">{{ number_format($totCmlCls) }}</td>
-                                    <td style="text-align:right; color:var(--cbm-blue, #5B7FFF);">{{ number_format($totDbi) }}</td>
-                                    <td style="text-align:right; color:var(--cbm-blue, #5B7FFF);">{{ number_format($totMh, 1) }}h</td>
+                                    <td style="text-align:right; color:var(--cbm-text);">{{ number_format($totDbi) }}</td>
+                                    <td style="text-align:right; color:var(--cbm-text);">{{ number_format($totMh, 1) }}h</td>
                                     <td style="text-align:center;">&bull;</td>
                                 </tr>
                             </tfoot>
@@ -649,7 +635,7 @@
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1.25rem; margin-bottom:1.5rem;">
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Total WO</span>
-                    <div style="font-size:2rem; font-weight:800; color:#60a5fa; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['wo']['total']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -658,7 +644,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">WO Closed (Achieved)</span>
-                    <div style="font-size:2rem; font-weight:800; color:#4ade80; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['wo']['closed']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -667,7 +653,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">WO Open (Pending)</span>
-                    <div style="font-size:2rem; font-weight:800; color:{{ $summary['streams']['wo']['open'] > 0 ? '#fbbf24' : '#94a3b8' }}; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:{{ $summary['streams']['wo']['open'] > 0 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-text-muted)' }}; margin-top:0.25rem;">
                         {{ number_format($summary['streams']['wo']['open']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -676,7 +662,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Matching DJA vs Unplanned</span>
-                    <div style="font-size:2rem; font-weight:800; color:#c084fc; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ $summary['streams']['wo']['matching_rate'] }}%
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -716,15 +702,15 @@
                                         <span style="font-size:0.72rem; color:var(--cbm-text-muted, #94a3b8);">{{ Str::limit($row['station_name'], 20) }}</span>
                                     </td>
                                     <td style="text-align:right; font-weight:800;">{{ $row['total'] }}</td>
-                                    <td style="text-align:right; color:#4ade80; font-weight:700;">{{ $row['closed'] }}</td>
-                                    <td style="text-align:right; color:{{ $row['open'] > 0 ? '#fbbf24' : 'inherit' }};">{{ $row['open'] }}</td>
+                                    <td style="text-align:right; color:var(--cbm-text); font-weight:700;">{{ $row['closed'] }}</td>
+                                    <td style="text-align:right; color:{{ $row['open'] > 0 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-text-muted)' }};">{{ $row['open'] }}</td>
                                     <td style="text-align:center;">
                                         <span class="badge-chip {{ $row['achievement_rate'] >= 80 ? 'badge-chip-green' : 'badge-chip-amber' }}">{{ $row['achievement_rate'] }}%</span>
                                     </td>
-                                    <td style="text-align:right; color:#60a5fa;">{{ $row['planned'] }}</td>
+                                    <td style="text-align:right; color:var(--cbm-text);">{{ $row['planned'] }}</td>
                                     <td style="text-align:right;">{{ $row['unplanned'] }}</td>
-                                    <td style="text-align:center;">
-                                        <span class="badge-chip badge-chip-blue">{{ $row['matching_rate'] }}%</span>
+                                    <td style="text-align:center; color:var(--cbm-text); font-weight:600;">
+                                        {{ $row['matching_rate'] }}%
                                     </td>
                                     <td style="text-align:right; font-weight:700;">{{ number_format($row['man_hours'], 1) }}h</td>
                                     <td style="text-align:center;">
@@ -768,7 +754,7 @@
                         <tbody>
                             @foreach($summary['drilldown']['wo'] as $item)
                                 <tr>
-                                    <td><strong style="color:#60a5fa;">{{ $item['task_id'] }}</strong></td>
+                                    <td><strong style="color:var(--cbm-text);">{{ $item['task_id'] }}</strong></td>
                                     <td><strong>{{ $item['reg'] }}</strong></td>
                                     <td>{{ $item['station'] }}</td>
                                     <td>{{ $item['date'] }}</td>
@@ -805,7 +791,7 @@
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1.25rem; margin-bottom:1.5rem;">
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Total DMI</span>
-                    <div style="font-size:2rem; font-weight:800; color:#fbbf24; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['dmi']['total']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -814,7 +800,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">DMI Closed (Achieved)</span>
-                    <div style="font-size:2rem; font-weight:800; color:#4ade80; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['dmi']['closed']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -823,7 +809,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">DMI Open (Holding)</span>
-                    <div style="font-size:2rem; font-weight:800; color:{{ $summary['streams']['dmi']['open'] > 0 ? '#ef4444' : '#94a3b8' }}; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:{{ $summary['streams']['dmi']['open'] > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-text-muted)' }}; margin-top:0.25rem;">
                         {{ number_format($summary['streams']['dmi']['open']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -832,7 +818,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Matching DJA vs Unplanned</span>
-                    <div style="font-size:2rem; font-weight:800; color:#60a5fa; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ $summary['streams']['dmi']['matching_rate'] }}%
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -871,15 +857,15 @@
                                         <span style="font-size:0.72rem; color:var(--cbm-text-muted, #94a3b8);">{{ Str::limit($row['station_name'], 20) }}</span>
                                     </td>
                                     <td style="text-align:right; font-weight:800;">{{ $row['total'] }}</td>
-                                    <td style="text-align:right; color:#4ade80; font-weight:700;">{{ $row['closed'] }}</td>
-                                    <td style="text-align:right; color:{{ $row['open'] > 0 ? '#fbbf24' : 'inherit' }};">{{ $row['open'] }}</td>
+                                    <td style="text-align:right; color:var(--cbm-text); font-weight:700;">{{ $row['closed'] }}</td>
+                                    <td style="text-align:right; color:{{ $row['open'] > 0 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-text-muted)' }};">{{ $row['open'] }}</td>
                                     <td style="text-align:center;">
                                         <span class="badge-chip {{ $row['achievement_rate'] >= 80 ? 'badge-chip-green' : 'badge-chip-amber' }}">{{ $row['achievement_rate'] }}%</span>
                                     </td>
-                                    <td style="text-align:right; color:#60a5fa;">{{ $row['planned'] }}</td>
+                                    <td style="text-align:right; color:var(--cbm-text);">{{ $row['planned'] }}</td>
                                     <td style="text-align:right;">{{ $row['unplanned'] }}</td>
-                                    <td style="text-align:center;">
-                                        <span class="badge-chip badge-chip-blue">{{ $row['matching_rate'] }}%</span>
+                                    <td style="text-align:center; color:var(--cbm-text); font-weight:600;">
+                                        {{ $row['matching_rate'] }}%
                                     </td>
                                     <td style="text-align:center;">
                                         @if($row['achievement_rate'] >= 80)
@@ -922,7 +908,7 @@
                         <tbody>
                             @foreach($summary['drilldown']['dmi'] as $item)
                                 <tr>
-                                    <td><strong style="color:#fbbf24;">{{ $item['task_id'] }}</strong></td>
+                                    <td><strong style="color:var(--cbm-text);">{{ $item['task_id'] }}</strong></td>
                                     <td><strong>{{ $item['reg'] }}</strong></td>
                                     <td>{{ $item['station'] }}</td>
                                     <td>{{ $item['date'] }}</td>
@@ -957,7 +943,7 @@
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1.25rem; margin-bottom:1.5rem;">
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Total NSRDI</span>
-                    <div style="font-size:2rem; font-weight:800; color:#4ade80; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['nsrdi']['total']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -966,7 +952,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">NSRDI Closed (Achieved)</span>
-                    <div style="font-size:2rem; font-weight:800; color:#4ade80; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['nsrdi']['closed']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -975,7 +961,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Target Achiev %</span>
-                    <div style="font-size:2rem; font-weight:800; color:{{ $summary['streams']['nsrdi']['target_achievement'] >= 80 ? '#4ade80' : '#fbbf24' }}; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ $summary['streams']['nsrdi']['target_achievement'] }}%
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -984,7 +970,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Matching DJA vs Unplanned</span>
-                    <div style="font-size:2rem; font-weight:800; color:#60a5fa; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ $summary['streams']['nsrdi']['matching_rate'] }}%
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1024,15 +1010,15 @@
                                         <span style="font-size:0.72rem; color:var(--cbm-text-muted, #94a3b8);">{{ Str::limit($row['station_name'], 20) }}</span>
                                     </td>
                                     <td style="text-align:right; font-weight:800;">{{ $row['total'] }}</td>
-                                    <td style="text-align:right; color:#4ade80; font-weight:700;">{{ $row['closed'] }}</td>
-                                    <td style="text-align:right; color:{{ $row['open'] > 0 ? '#fbbf24' : 'inherit' }};">{{ $row['open'] }}</td>
+                                    <td style="text-align:right; color:var(--cbm-text); font-weight:700;">{{ $row['closed'] }}</td>
+                                    <td style="text-align:right; color:{{ $row['open'] > 0 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-text-muted)' }};">{{ $row['open'] }}</td>
                                     <td style="text-align:center;">
                                         <span class="badge-chip {{ $row['achievement_rate'] >= 80 ? 'badge-chip-green' : 'badge-chip-amber' }}">{{ $row['achievement_rate'] }}%</span>
                                     </td>
-                                    <td style="text-align:right; color:#60a5fa;">{{ $row['planned'] }}</td>
+                                    <td style="text-align:right; color:var(--cbm-text);">{{ $row['planned'] }}</td>
                                     <td style="text-align:right;">{{ $row['unplanned'] }}</td>
-                                    <td style="text-align:center;">
-                                        <span class="badge-chip badge-chip-blue">{{ $row['matching_rate'] }}%</span>
+                                    <td style="text-align:center; color:var(--cbm-text); font-weight:600;">
+                                        {{ $row['matching_rate'] }}%
                                     </td>
                                     <td style="text-align:right;">{{ $row['target'] }}</td>
                                     <td style="text-align:center;">
@@ -1076,7 +1062,7 @@
                         <tbody>
                             @foreach($summary['drilldown']['nsrdi'] as $item)
                                 <tr>
-                                    <td><strong style="color:#4ade80;">{{ $item['task_id'] }}</strong></td>
+                                    <td><strong style="color:var(--cbm-text);">{{ $item['task_id'] }}</strong></td>
                                     <td><strong>{{ $item['reg'] }}</strong></td>
                                     <td>{{ $item['station'] }}</td>
                                     <td>{{ $item['date'] }}</td>
@@ -1110,7 +1096,7 @@
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1.25rem; margin-bottom:1.5rem;">
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Total CML</span>
-                    <div style="font-size:2rem; font-weight:800; color:#c084fc; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['cml']['total']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1119,7 +1105,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">CML Closed</span>
-                    <div style="font-size:2rem; font-weight:800; color:#4ade80; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['cml']['closed']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1128,7 +1114,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">CML Open</span>
-                    <div style="font-size:2rem; font-weight:800; color:{{ $summary['streams']['cml']['open'] > 0 ? '#fbbf24' : '#94a3b8' }}; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:{{ $summary['streams']['cml']['open'] > 0 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-text-muted)' }}; margin-top:0.25rem;">
                         {{ number_format($summary['streams']['cml']['open']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1137,7 +1123,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Total Man Hours CML</span>
-                    <div style="font-size:2rem; font-weight:800; color:#60a5fa; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['cml']['man_hours'], 1) }}h
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1173,8 +1159,8 @@
                                         <span style="font-size:0.72rem; color:var(--cbm-text-muted, #94a3b8);">{{ Str::limit($row['station_name'], 20) }}</span>
                                     </td>
                                     <td style="text-align:right; font-weight:800;">{{ $row['total'] }}</td>
-                                    <td style="text-align:right; color:#4ade80; font-weight:700;">{{ $row['closed'] }}</td>
-                                    <td style="text-align:right; color:{{ $row['open'] > 0 ? '#fbbf24' : 'inherit' }};">{{ $row['open'] }}</td>
+                                    <td style="text-align:right; color:var(--cbm-text); font-weight:700;">{{ $row['closed'] }}</td>
+                                    <td style="text-align:right; color:{{ $row['open'] > 0 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-text-muted)' }};">{{ $row['open'] }}</td>
                                     <td style="text-align:center;">
                                         <span class="badge-chip {{ $row['achievement_rate'] >= 80 ? 'badge-chip-green' : 'badge-chip-amber' }}">{{ $row['achievement_rate'] }}%</span>
                                     </td>
@@ -1200,10 +1186,10 @@
         {{-- TAB 6: DBI                                                --}}
         {{-- ======================================================== --}}
         @if($activeTab === 'dbi')
-            {{-- Prominent DBI Overview Banner --}}
-            <div style="background:linear-gradient(135deg, rgba(236,72,153,0.12), rgba(190,24,93,0.2)); border:1px solid rgba(236,72,153,0.3); border-radius:0.85rem; padding:1.25rem; margin-bottom:1.5rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+            {{-- DBI Overview Banner --}}
+            <div style="background:var(--cbm-card-bg, #222127); border:1px solid var(--cbm-card-border, rgba(255,255,255,0.08)); border-radius:0.85rem; padding:1.25rem; margin-bottom:1.5rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
                 <div>
-                    <span class="badge-chip badge-chip-pink" style="margin-bottom:0.35rem;">
+                    <span class="badge-chip badge-chip-blue" style="margin-bottom:0.35rem;">
                         DBI
                     </span>
                     <h2 style="font-size:1.5rem; font-weight:800; color:var(--cbm-text, #f8fafc); margin:0.25rem 0 0.2rem 0;">
@@ -1214,17 +1200,17 @@
                     </p>
                 </div>
                 <div style="display:flex; gap:0.75rem;">
-                    <div style="text-align:center; padding:0.5rem 1rem; background:rgba(0,0,0,0.25); border-radius:0.5rem;">
+                    <div style="text-align:center; padding:0.5rem 1rem; background:var(--cbm-bg-subtle, rgba(148,163,184,0.1)); border-radius:0.5rem;">
                         <span style="font-size:0.72rem; color:var(--cbm-text-muted, #94a3b8);">Total DBI</span>
-                        <div style="font-size:1.4rem; font-weight:800; color:var(--cbm-blue, #5B7FFF);">{{ number_format($summary['streams']['dbi']['total']) }}</div>
+                        <div style="font-size:1.4rem; font-weight:800; color:var(--cbm-text); font-variant-numeric:tabular-nums;">{{ number_format($summary['streams']['dbi']['total']) }}</div>
                     </div>
-                    <div style="text-align:center; padding:0.5rem 1rem; background:rgba(0,0,0,0.25); border-radius:0.5rem;">
+                    <div style="text-align:center; padding:0.5rem 1rem; background:var(--cbm-bg-subtle, rgba(148,163,184,0.1)); border-radius:0.5rem;">
                         <span style="font-size:0.72rem; color:var(--cbm-text-muted, #94a3b8);">Active Stations</span>
-                        <div style="font-size:1.4rem; font-weight:800; color:#4ade80;">{{ count($summary['matrices']['dbi']) }} STA</div>
+                        <div style="font-size:1.4rem; font-weight:800; color:var(--cbm-text); font-variant-numeric:tabular-nums;">{{ count($summary['matrices']['dbi']) }} STA</div>
                     </div>
-                    <div style="text-align:center; padding:0.5rem 1rem; background:rgba(0,0,0,0.25); border-radius:0.5rem;">
+                    <div style="text-align:center; padding:0.5rem 1rem; background:var(--cbm-bg-subtle, rgba(148,163,184,0.1)); border-radius:0.5rem;">
                         <span style="font-size:0.72rem; color:var(--cbm-text-muted, #94a3b8);">Closed Rate</span>
-                        <div style="font-size:1.4rem; font-weight:800; color:#60a5fa;">{{ $summary['streams']['dbi']['rate'] }}%</div>
+                        <div style="font-size:1.4rem; font-weight:800; color:var(--cbm-text); font-variant-numeric:tabular-nums;">{{ $summary['streams']['dbi']['rate'] }}%</div>
                     </div>
                 </div>
             </div>
@@ -1262,23 +1248,21 @@
                                     $pct = round(($row['total_dbi'] / $dbiNationalTotal) * 100, 1);
                                 @endphp
                                 <tr>
-                                    <td>
-                                        <span class="badge-chip {{ $loop->iteration <= 3 ? 'badge-chip-pink' : 'badge-chip-blue' }}">
-                                            #{{ $loop->iteration }}
-                                        </span>
+                                    <td style="font-weight:700; color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
+                                        #{{ $loop->iteration }}
                                     </td>
-                                    <td><strong style="font-size:0.95rem; color:var(--cbm-blue, #5B7FFF);">{{ $row['station'] }}</strong></td>
+                                    <td><strong style="font-size:0.95rem; color:var(--cbm-text);">{{ $row['station'] }}</strong></td>
                                     <td>{{ $row['station_name'] }}</td>
                                     <td style="text-align:right; font-weight:800; font-size:1rem; color:var(--cbm-text, #f8fafc);">
                                         {{ number_format($row['total_dbi']) }}
                                     </td>
-                                    <td style="text-align:right; color:#4ade80; font-weight:700;">
+                                    <td style="text-align:right; color:var(--cbm-text); font-weight:700;">
                                         {{ number_format($row['closed']) }}
                                     </td>
                                     <td style="text-align:center;">
                                         <div style="display:flex; align-items:center; justify-content:center; gap:0.4rem;">
-                                            <div style="width:60px; height:6px; background:rgba(255,255,255,0.06); border-radius:999px; overflow:hidden;">
-                                                <div style="width:{{ min(100, $pct * 2.5) }}%; height:100%; background:#ec4899; border-radius:999px;"></div>
+                                            <div style="width:60px; height:6px; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); border-radius:999px; overflow:hidden;">
+                                                <div style="width:{{ min(100, $pct * 2.5) }}%; height:100%; background:var(--cbm-blue, #365CF5); border-radius:999px;"></div>
                                             </div>
                                             <span style="font-size:0.75rem; font-weight:700;">{{ $pct }}%</span>
                                         </div>
@@ -1298,10 +1282,10 @@
                             <tfoot>
                                 <tr>
                                     <td colspan="3" style="text-align:center;">TOTAL NASIONAL DBI</td>
-                                    <td style="text-align:right; color:var(--cbm-blue, #5B7FFF); font-size:1rem;">{{ number_format($summary['streams']['dbi']['total']) }}</td>
-                                    <td style="text-align:right; color:#4ade80;">{{ number_format($summary['streams']['dbi']['closed']) }}</td>
-                                    <td style="text-align:center; color:var(--cbm-green, #10b981); font-weight:800;">100%</td>
-                                    <td style="text-align:right; color:var(--cbm-blue, #5B7FFF);">{{ number_format($summary['streams']['dbi']['man_hours'], 1) }}h</td>
+                                    <td style="text-align:right; color:var(--cbm-text); font-size:1rem;">{{ number_format($summary['streams']['dbi']['total']) }}</td>
+                                    <td style="text-align:right; color:var(--cbm-text);">{{ number_format($summary['streams']['dbi']['closed']) }}</td>
+                                    <td style="text-align:center; color:var(--cbm-text); font-weight:800;">100%</td>
+                                    <td style="text-align:right; color:var(--cbm-text);">{{ number_format($summary['streams']['dbi']['man_hours'], 1) }}h</td>
                                     <td style="text-align:center;">&bull;</td>
                                 </tr>
                             </tfoot>
@@ -1333,7 +1317,7 @@
                         <tbody>
                             @foreach($summary['drilldown']['dbi'] as $item)
                                 <tr>
-                                    <td><strong style="color:var(--cbm-blue, #5B7FFF);">{{ $item['task_id'] }}</strong></td>
+                                    <td><strong style="color:var(--cbm-text);">{{ $item['task_id'] }}</strong></td>
                                     <td><strong>{{ $item['reg'] }}</strong></td>
                                     <td>{{ $item['station'] }}</td>
                                     <td>{{ $item['date'] }}</td>
@@ -1359,7 +1343,7 @@
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1.25rem; margin-bottom:1.5rem;">
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Total Man Hours Produksi</span>
-                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-blue, #5B7FFF); margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['consolidated']['total_man_hours'], 1) }}h
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1368,7 +1352,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Man Hours WO</span>
-                    <div style="font-size:2rem; font-weight:800; color:#60a5fa; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['wo']['man_hours'], 1) }}h
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1377,7 +1361,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Man Hours CML</span>
-                    <div style="font-size:2rem; font-weight:800; color:#c084fc; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['cml']['man_hours'], 1) }}h
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1386,7 +1370,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Man Hours DBI</span>
-                    <div style="font-size:2rem; font-weight:800; color:#4ade80; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['dbi']['man_hours'], 1) }}h
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1423,7 +1407,7 @@
                                         <td style="text-align:right;">{{ number_format($row['wo_man_hours'], 1) }}h</td>
                                         <td style="text-align:right;">{{ number_format($row['cml_man_hours'], 1) }}h</td>
                                         <td style="text-align:right;">{{ number_format($row['dbi_man_hours'], 1) }}h</td>
-                                        <td style="text-align:right; font-weight:800; color:var(--cbm-blue, #5B7FFF);">{{ number_format($row['man_hours'], 1) }}h</td>
+                                        <td style="text-align:right; font-weight:800; color:var(--cbm-text);">{{ number_format($row['man_hours'], 1) }}h</td>
                                         <td style="text-align:center;">
                                             <span class="badge-chip badge-chip-green">Productive</span>
                                         </td>
@@ -1445,7 +1429,7 @@
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:1.25rem; margin-bottom:1.5rem;">
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Target Harian Nasional</span>
-                    <div style="font-size:2rem; font-weight:800; color:#60a5fa; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ $summary['capacity']['daily_target'] }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1454,7 +1438,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Target Periode ({{ $summary['meta']['days_count'] }} Hari)</span>
-                    <div style="font-size:2rem; font-weight:800; color:#c084fc; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['capacity']['target_period']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1463,7 +1447,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Target Achievement</span>
-                    <div style="font-size:2rem; font-weight:800; color:{{ $summary['capacity']['target_achievement'] >= 80 ? '#4ade80' : '#fbbf24' }}; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ $summary['capacity']['target_achievement'] }}%
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1472,7 +1456,7 @@
                 </div>
                 <div class="kpi-card-v2">
                     <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Overall Matching Rate</span>
-                    <div style="font-size:2rem; font-weight:800; color:#4ade80; margin-top:0.25rem;">
+                    <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ $summary['consolidated']['matching_rate'] }}%
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
@@ -1512,9 +1496,9 @@
                                     <td style="text-align:right;">{{ $row['tech_night'] }}</td>
                                     <td style="text-align:right; font-weight:700;">{{ $row['tech_total'] }}</td>
                                     <td style="text-align:right;">{{ $row['ron_capacity'] }}</td>
-                                    <td style="text-align:right; color:#4ade80; font-weight:700;">{{ $row['actual_closed'] }}</td>
-                                    <td style="text-align:center;">
-                                        <span class="badge-chip badge-chip-blue">{{ $row['matching_rate'] }}%</span>
+                                    <td style="text-align:right; color:var(--cbm-text); font-weight:700;">{{ $row['actual_closed'] }}</td>
+                                    <td style="text-align:center; color:var(--cbm-text); font-weight:600;">
+                                        {{ $row['matching_rate'] }}%
                                     </td>
                                 </tr>
                             @empty

@@ -14,6 +14,8 @@ use App\Services\Export\MonthlyReportDataBuilder;
 use App\Services\Kpi\KpiScorecard;
 use App\Support\DashboardScope;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -42,7 +44,7 @@ class DashboardHub extends Component
 
     public string $exportPeriod = 'monthly';
 
-    public string $exportFormat = 'pptx_executive';
+    public string $exportFormat = 'pptx_full';
 
     public string $exportDate = '';
 
@@ -172,8 +174,8 @@ class DashboardHub extends Component
                 );
                 $generatedPath = $fullPptx->generate($report, PptTheme::active(), $scopeLabel);
                 $filename = $legacyMode === 'year'
-                    ? sprintf('CBM-Full-KPI-%d-Yearly.pptx', $year)
-                    : sprintf('CBM-Full-KPI-%d-%02d.pptx', $year, $month);
+                    ? sprintf('CBM-Annual-Reported-%d.pptx', $year)
+                    : sprintf('CBM-Monthly-Reported-%d-%02d.pptx', $year, $month);
             } else {
                 $data = $builder->build($period, $refDate, $year, $month, null, $scope->stations, $scopeLabel);
                 $narrative = $narrativeService->build($data, $this->exportUseAi);
@@ -267,7 +269,24 @@ class DashboardHub extends Component
             'canExport' => $this->canExport(),
             'lastSyncedLabel' => $lastSynced ? $lastSynced->format('d M Y H:i') : null,
             'exportPeriodPreview' => $previewPeriod->label(),
+            'exportCoverage' => $this->showExportModal ? $this->computeExportCoverage($previewPeriod->from->toDateString(), $previewPeriod->to->toDateString()) : null,
             'geminiConfigured' => $narrativeService->isGeminiConfigured(),
         ])->layout('components.layouts.app', ['title' => 'Dashboard']);
+    }
+
+    /**
+     * Lightweight record-count snapshot for the selected export period.
+     *
+     * @return array<string, int>
+     */
+    private function computeExportCoverage(string $from, string $to): array
+    {
+        return [
+            'wo' => Schema::hasTable('wo_logs') ? (int) DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)->count() : 0,
+            'nsrdi' => Schema::hasTable('nsrdi_logs') ? (int) DB::table('nsrdi_logs')->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to])->count() : 0,
+            'dmi' => Schema::hasTable('dmi_logs') ? (int) DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)->count() : 0,
+            'cleaning' => Schema::hasTable('aircraft_cleanings') ? (int) DB::table('aircraft_cleanings')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)->count() : 0,
+            'fumigation' => Schema::hasTable('fumigation_wos') ? (int) DB::table('fumigation_wos')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)->count() : 0,
+        ];
     }
 }

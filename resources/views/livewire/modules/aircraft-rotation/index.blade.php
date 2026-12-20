@@ -53,12 +53,37 @@
         .rot-live-btn-group { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
         .rot-radar-zones { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin-top: .65rem; width: 100%; min-width: 0; }
         .rot-radar-shell { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(18.5rem, 1fr); gap: .9rem; padding: .25rem 1.25rem 1.25rem; min-width: 0; box-sizing: border-box; }
-        .rot-radar-map-card { position: relative; isolation: isolate; z-index: 1; border: 1px solid var(--cbm-card-border); border-radius: .9rem; overflow: hidden; background: var(--cbm-bg-subtle); min-height: 24rem; height: 390px; }
+        .rot-radar-map-card { position: relative; isolation: isolate; z-index: 1; border: 1px solid var(--cbm-card-border); border-radius: .9rem; overflow: hidden; background: var(--cbm-bg-subtle); min-height: 26rem; height: 460px; transition: height .2s ease; }
+        .rot-radar-map-card.is-expanded { position: fixed; inset: .75rem; z-index: 1200; height: auto !important; min-height: 0 !important; border-radius: 1rem; box-shadow: 0 24px 64px rgba(0,0,0,.55); }
         .rot-radar-map-canvas { width: 100%; height: 100%; position: relative; z-index: 1; }
+        .rot-radar-hud-top { position: absolute; top: .6rem; right: .6rem; z-index: 500; display: flex; align-items: center; gap: .32rem; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100% - 4rem); pointer-events: none; }
+        .rot-radar-hud-top > * { pointer-events: auto; }
+        .rot-radar-hud-group { display: inline-flex; align-items: center; background: rgba(23,22,27,.84); border: 1px solid rgba(255,255,255,.14); border-radius: .5rem; padding: 2px; backdrop-filter: blur(6px); }
+        .cbm-light .rot-radar-hud-group { background: rgba(255,255,255,.92); border-color: rgba(23,22,27,.14); }
+        .rot-radar-hud-btn { border: 0; background: transparent; color: rgba(255,255,255,.82); font-size: .66rem; font-weight: 700; padding: .22rem .48rem; border-radius: .38rem; cursor: pointer; font-family: inherit; white-space: nowrap; transition: background .14s, color .14s; }
+        .cbm-light .rot-radar-hud-btn { color: #334155; }
+        .rot-radar-hud-btn:hover { color: #fff; background: rgba(255,255,255,.12); }
+        .cbm-light .rot-radar-hud-btn:hover { color: #0f172a; background: rgba(15,23,42,.08); }
+        .rot-radar-hud-btn.on { background: #3F5FE0; color: #fff !important; }
+        .rot-radar-legend { position: absolute; bottom: .6rem; left: .6rem; z-index: 500; display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .65rem; background: rgba(23,22,27,.82); color: rgba(255,255,255,.86); border: 1px solid rgba(255,255,255,.12); border-radius: .5rem; padding: .28rem .58rem; font-size: .63rem; font-weight: 700; backdrop-filter: blur(6px); pointer-events: none; }
+        .cbm-light .rot-radar-legend { background: rgba(255,255,255,.9); color: #334155; border-color: rgba(23,22,27,.14); }
+        .rot-radar-legend-dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; margin-right: 3px; vertical-align: middle; }
+        .rot-live-dot { width: 7px; height: 7px; border-radius: 999px; background: #10b981; display: inline-block; margin-right: 4px; animation: rotPulse 1.4s ease-in-out infinite; }
+        @keyframes rotPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.82); } }
+        .rot-radar-filters { display: flex; align-items: center; flex-wrap: wrap; gap: .32rem; margin-top: .5rem; }
+        .rot-radar-chip { border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg); color: var(--cbm-text-muted); border-radius: 999px; padding: .18rem .56rem; font-size: .68rem; font-weight: 700; cursor: pointer; font-family: inherit; transition: all .14s; white-space: nowrap; }
+        .rot-radar-chip:hover { color: var(--cbm-text); border-color: var(--cbm-blue); }
+        .rot-radar-chip.on { background: var(--cbm-blue, #3F5FE0); color: #fff; border-color: transparent; }
+        .rot-radar-sched { border: 1px solid var(--cbm-card-border); border-radius: .7rem; background: var(--cbm-card-bg); padding: .55rem .7rem; display: flex; flex-direction: column; gap: .35rem; }
+        .rot-radar-sched-row { display: flex; align-items: center; justify-content: space-between; gap: .4rem; font-size: .7rem; padding: .24rem 0; border-bottom: 1px solid var(--cbm-divider); }
+        .rot-radar-sched-row:last-child { border-bottom: 0; padding-bottom: 0; }
+        .rot-radar-alert { padding: .48rem .68rem; border-radius: .6rem; background: var(--cbm-status-danger-bg); color: var(--cbm-status-danger-text); font-size: .74rem; font-weight: 800; }
+        .cbm-plane-reg-lbl { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: -2px; background: rgba(23,22,27,.84); color: #fff; padding: 1px 4px; border-radius: 3px; font-size: 8.5px; font-weight: 800; white-space: nowrap; line-height: 1.15; border: 1px solid rgba(255,255,255,.15); pointer-events: none; }
+        .cbm-light .cbm-plane-reg-lbl { background: rgba(255,255,255,.92); color: #0f172a; border-color: rgba(15,23,42,.18); }
         .leaflet-container .leaflet-tile { max-width: none !important; max-height: none !important; }
         .cbm-airport-tooltip { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
         .cbm-airport-tooltip::before { display: none !important; }
-        .rot-radar-side { border: 1px solid var(--cbm-card-border); border-radius: .9rem; background: var(--cbm-bg-subtle); padding: .9rem; display: flex; flex-direction: column; gap: .7rem; min-width: 0; max-height: 390px; overflow-y: auto; }
+        .rot-radar-side { border: 1px solid var(--cbm-card-border); border-radius: .9rem; background: var(--cbm-bg-subtle); padding: .9rem; display: flex; flex-direction: column; gap: .65rem; min-width: 0; max-height: 460px; overflow-y: auto; }
         .rot-radar-route-box { border: 1px solid var(--cbm-card-border); border-radius: .75rem; background: var(--cbm-card-bg); padding: .75rem .85rem; }
         .rot-radar-route-row { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
         .rot-radar-iata { font-size: 1.28rem; font-weight: 800; color: var(--cbm-text); line-height: 1.05; letter-spacing: .02em; }
@@ -171,23 +196,46 @@
     {{-- Flight Radar --}}
     @php
         $radarActiveJs = $liveRadarResult ? \Illuminate\Support\Arr::only($liveRadarResult, [
-            'lat', 'lon', 'heading_deg', 'status', 'origin_coords', 'destination_coords', 'origin', 'destination', 'registration', 'flight_number',
+            'lat', 'lon', 'heading_deg', 'status', 'altitude_band', 'altitude_ft', 'flight_level',
+            'ground_speed_kt', 'vertical_rate_fpm', 'aircraft_type', 'airline_code',
+            'origin_coords', 'destination_coords', 'origin', 'destination', 'registration',
+            'flight_number', 'nearest_airport',
         ]) : null;
-        $radarZoneJs = $radarZoneData ? \Illuminate\Support\Arr::only($radarZoneData, [
-            'center', 'aircraft',
-        ]) : null;
+        $radarZoneJs = $radarZoneData ? [
+            'center' => $radarZoneData['center'] ?? null,
+            'aircraft' => $filteredRadarAircraft,
+        ] : null;
+        $radarTotalShown = (int) ($radarSummary['shown'] ?? 0);
+        $radarAirborneShown = (int) ($radarSummary['airborne'] ?? 0);
+        $radarGroundShown = (int) ($radarSummary['on_ground'] ?? 0);
     @endphp
-    <div class="mod-card" style="margin-bottom:1.25rem;">
+    <div class="mod-card" style="margin-bottom:1.25rem;" @if($radarAutoRefresh) wire:poll.30s="refreshActiveRadar" @endif>
         <div class="mod-card-header" style="flex-wrap:wrap;gap:.75rem;">
             <div>
-                <h3 class="mod-card-title" style="margin:0;">Flight Radar</h3>
+                <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                    <h3 class="mod-card-title" style="margin:0;">Flight Radar</h3>
+                    @if($radarZoneData !== null)
+                        <span class="mod-badge-info" style="font-size:.66rem;">{{ $radarAirborneShown }} Airborne</span>
+                        <span class="mod-badge-warning" style="font-size:.66rem;">{{ $radarGroundShown }} On Ground</span>
+                    @endif
+                    @if($radarAutoRefresh)
+                        <span class="mod-badge-green" style="font-size:.66rem;"><span class="rot-live-dot"></span>Live 30s</span>
+                    @endif
+                </div>
                 <p class="mod-card-subtitle">
-                    Peta posisi pesawat, rute penerbangan, ketinggian, dan kecepatan secara langsung.
+                    Live aircraft positions, curved route arcs, altitude telemetry, and rotation schedules across Indonesia.
                 </p>
             </div>
             <div style="display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;">
+                <button type="button"
+                        wire:click="toggleRadarAutoRefresh"
+                        class="rot-radar-chip {{ $radarAutoRefresh ? 'on' : '' }}"
+                        title="Auto-refresh radar every 30 seconds">
+                    @if($radarAutoRefresh)<span class="rot-live-dot" style="background:#fff;"></span>@endif
+                    Auto 30s
+                </button>
                 <button type="button" wire:click="setRadarLionOnly(true)" class="cbm-tab {{ $radarLionOnly ? 'active' : '' }}" style="padding:.28rem .68rem;font-size:.72rem;">Lion Group</button>
-                <button type="button" wire:click="setRadarLionOnly(false)" class="cbm-tab {{ ! $radarLionOnly ? 'active' : '' }}" style="padding:.28rem .68rem;font-size:.72rem;">Semua</button>
+                <button type="button" wire:click="setRadarLionOnly(false)" class="cbm-tab {{ ! $radarLionOnly ? 'active' : '' }}" style="padding:.28rem .68rem;font-size:.72rem;">All Traffic</button>
             </div>
         </div>
 
@@ -201,20 +249,20 @@
                            type="search"
                            enterkeyhint="search"
                            @keydown.enter.prevent="$wire.checkLiveRadar()"
-                           placeholder="Cari PK-LQP, JT610, atau ID6510..."
-                           aria-label="Cari posisi pesawat">
+                           placeholder="Track PK-LQP, JT610, or ID6510..."
+                           aria-label="Track aircraft position">
                 </div>
                 <div class="rot-live-btn-group">
                     <button type="button" wire:click="checkLiveRadar" wire:loading.attr="disabled" wire:target="checkLiveRadar" class="mod-btn-primary" style="padding:.42rem .92rem;font-size:.78rem;">
-                        <span wire:loading.remove wire:target="checkLiveRadar">Lacak</span>
-                        <span wire:loading wire:target="checkLiveRadar"><span class="cbm-spinner"></span> Melacak...</span>
+                        <span wire:loading.remove wire:target="checkLiveRadar">Track</span>
+                        <span wire:loading wire:target="checkLiveRadar"><span class="cbm-spinner"></span> Tracking...</span>
                     </button>
                     <button type="button" wire:click="loadRadarZone(null, true)" wire:loading.attr="disabled" wire:target="loadRadarZone" class="mod-btn-outline" style="padding:.4rem .82rem;font-size:.76rem;">
                         <span wire:loading.remove wire:target="loadRadarZone">Scan Area</span>
-                        <span wire:loading wire:target="loadRadarZone"><span class="cbm-spinner"></span> Memindai...</span>
+                        <span wire:loading wire:target="loadRadarZone"><span class="cbm-spinner"></span> Scanning...</span>
                     </button>
-                    @if($liveRadarResult !== null)
-                        <button type="button" wire:click="checkLiveRadar(true)" wire:loading.attr="disabled" wire:target="checkLiveRadar" class="mod-btn-outline" style="padding:.4rem .8rem;font-size:.76rem;">Refresh</button>
+                    @if($liveRadarResult !== null || $radarZoneData !== null)
+                        <button type="button" wire:click="refreshActiveRadar" wire:loading.attr="disabled" wire:target="refreshActiveRadar" class="mod-btn-outline" style="padding:.4rem .8rem;font-size:.76rem;">Refresh</button>
                         <button type="button" wire:click="clearLiveRadar" class="mod-btn-outline" style="padding:.4rem .8rem;font-size:.76rem;">Reset</button>
                     @endif
                 </div>
@@ -230,6 +278,27 @@
                     </button>
                 @endforeach
             </div>
+
+            @if($radarZoneData !== null)
+                <div class="rot-radar-filters">
+                    <button type="button" wire:click="setRadarStatusFilter('')" class="rot-radar-chip {{ $radarStatusFilter === '' ? 'on' : '' }}">All Status ({{ $radarSummary['total'] ?? 0 }})</button>
+                    <button type="button" wire:click="setRadarStatusFilter('airborne')" class="rot-radar-chip {{ $radarStatusFilter === 'airborne' ? 'on' : '' }}">Airborne</button>
+                    <button type="button" wire:click="setRadarStatusFilter('on_ground')" class="rot-radar-chip {{ $radarStatusFilter === 'on_ground' ? 'on' : '' }}">On Ground</button>
+                    @if(! empty($radarSummary['by_airline']))
+                        <span style="width:1px;height:14px;background:var(--cbm-card-border);margin:0 .15rem;"></span>
+                        @foreach(array_slice($radarSummary['by_airline'], 0, 7, true) as $alCode => $alCnt)
+                            <button type="button" wire:click="setRadarAirlineFilter('{{ $alCode }}')" class="rot-radar-chip {{ $radarAirlineFilter === $alCode ? 'on' : '' }}">
+                                {{ $alCode }} ({{ $alCnt }})
+                            </button>
+                        @endforeach
+                    @endif
+                    @if($radarStationFocus !== '')
+                        <button type="button" wire:click="clearRadarStationFocus" class="rot-radar-chip on" title="Clear airport filter">
+                            Near {{ $radarStationFocus }} &times;
+                        </button>
+                    @endif
+                </div>
+            @endif
         </div>
 
         <div class="rot-radar-shell">
@@ -237,10 +306,33 @@
             <div class="rot-radar-map-card"
                  wire:ignore
                  x-data="cbmFlightRadar()"
+                 :class="{ 'is-expanded': expanded }"
+                 @keydown.escape.window="if (expanded) toggleExpand()"
                  data-airports="{{ e(json_encode($radarAirports)) }}"
                  data-active="{{ e(json_encode($radarActiveJs)) }}"
-                 data-zone="{{ e(json_encode($radarZoneJs)) }}">
+                 data-zone="{{ e(json_encode($radarZoneJs)) }}"
+                 data-trail="{{ e(json_encode($liveRadarTrail)) }}"
+                 data-station-focus="{{ e($radarStationFocus) }}">
+                <div class="rot-radar-hud-top">
+                    <div class="rot-radar-hud-group" role="group" aria-label="Map style">
+                        <button type="button" class="rot-radar-hud-btn" :class="{ on: mapStyle === 'dark' }" @click="setMapStyle('dark')">Dark</button>
+                        <button type="button" class="rot-radar-hud-btn" :class="{ on: mapStyle === 'street' }" @click="setMapStyle('street')">Street</button>
+                        <button type="button" class="rot-radar-hud-btn" :class="{ on: mapStyle === 'satellite' }" @click="setMapStyle('satellite')">Satellite</button>
+                    </div>
+                    <div class="rot-radar-hud-group">
+                        <button type="button" class="rot-radar-hud-btn" :class="{ on: showLabels }" @click="toggleLabels()" title="Toggle aircraft registration labels">Reg</button>
+                        <button type="button" class="rot-radar-hud-btn" @click="resetView()" title="Reset Indonesia overview">Center</button>
+                        <button type="button" class="rot-radar-hud-btn" :class="{ on: expanded }" @click="toggleExpand()" x-text="expanded ? 'Close' : 'Expand'"></button>
+                    </div>
+                </div>
                 <div id="cbmFlightRadarMap" class="rot-radar-map-canvas"></div>
+                <div class="rot-radar-legend">
+                    <span><i class="rot-radar-legend-dot" style="background:#f59e0b;"></i>Ground</span>
+                    <span><i class="rot-radar-legend-dot" style="background:#38bdf8;"></i>&lt;FL200</span>
+                    <span><i class="rot-radar-legend-dot" style="background:#3F5FE0;"></i>FL200–340</span>
+                    <span><i class="rot-radar-legend-dot" style="background:#a78bfa;"></i>&ge;FL350</span>
+                    <span><i class="rot-radar-legend-dot" style="background:#D2FC59;"></i>Selected</span>
+                </div>
             </div>
 
             {{-- Right Panel: Tracked Aircraft / Zone Traffic / Quick Start --}}
@@ -255,14 +347,20 @@
                             default => 'mod-badge-neutral',
                         };
                     @endphp
+                    @if(! empty($lr['emergency_alert']))
+                        <div class="rot-radar-alert">Emergency Squawk Detected: {{ $lr['squawk'] ?? 'ALERT' }}</div>
+                    @endif
                     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.4rem;">
-                        <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+                        <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
                             <span class="{{ $lrBadge }}" style="font-size:.7rem;">{{ $lr['status_label'] ?? '-' }}</span>
                             @if(! empty($lr['registration']))
                                 <span class="mod-aircraft-name">{{ $lr['registration'] }}</span>
                             @endif
                             @if(! empty($lr['aircraft_type']))
                                 <span class="mod-badge-neutral" style="font-size:.64rem;">{{ $lr['aircraft_type'] }}</span>
+                            @endif
+                            @if(! empty($lr['airline_code']))
+                                <span class="mod-badge-neutral" style="font-size:.64rem;">{{ $lr['airline_code'] }}</span>
                             @endif
                         </div>
                         @if(! empty($lr['flight_number']))
@@ -274,11 +372,11 @@
                         <div class="rot-radar-route-box">
                             <div class="rot-radar-route-row">
                                 <div>
-                                    <div class="rot-radar-iata">{{ $lr['origin'] ?: '?' }}</div>
-                                    <div class="rot-radar-city">{{ $lr['origin_name'] ?? 'Asal' }}</div>
+                                    <div class="rot-radar-iata">{{ ! empty($lr['origin']) ? $lr['origin'] : '?' }}</div>
+                                    <div class="rot-radar-city">{{ $lr['origin_name'] ?? 'Origin' }}</div>
                                 </div>
                                 <div class="rot-radar-line">
-                                    @if($lr['route_progress_pct'] !== null)
+                                    @if(($lr['route_progress_pct'] ?? null) !== null)
                                         <div class="rot-radar-line-fill" style="width:{{ $lr['route_progress_pct'] }}%;"></div>
                                         <span class="rot-radar-line-plane" style="left:{{ $lr['route_progress_pct'] }}%;">
                                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>
@@ -291,15 +389,16 @@
                                     @endif
                                 </div>
                                 <div style="text-align:right;">
-                                    <div class="rot-radar-iata">{{ $lr['destination'] ?: '?' }}</div>
-                                    <div class="rot-radar-city">{{ $lr['destination_name'] ?? 'Tujuan' }}</div>
+                                    <div class="rot-radar-iata">{{ ! empty($lr['destination']) ? $lr['destination'] : '?' }}</div>
+                                    <div class="rot-radar-city">{{ $lr['destination_name'] ?? 'Destination' }}</div>
                                 </div>
                             </div>
                             <div class="rot-radar-route-meta">
-                                <span>{{ $lr['route_progress_pct'] !== null ? 'Progress '.$lr['route_progress_pct'].'%' : 'Rute aktif' }}</span>
+                                <span>{{ ($lr['route_progress_pct'] ?? null) !== null ? 'Progress '.$lr['route_progress_pct'].'%' : 'Active Route' }}</span>
                                 <span>
-                                    @if($lr['distance_to_dest_km'] !== null) Sisa {{ number_format($lr['distance_to_dest_km'], 0) }} km @endif
-                                    @if($lr['eta_minutes'] !== null) &middot; Est. {{ $lr['eta_minutes'] }} mnt @endif
+                                    @if(($lr['distance_to_dest_km'] ?? null) !== null) {{ number_format($lr['distance_to_dest_km'], 0) }} km left @endif
+                                    @if(($lr['eta_minutes'] ?? null) !== null) &middot; {{ $lr['eta_minutes'] }} min @endif
+                                    @if(! empty($lr['eta_local_time'])) &middot; <strong>ETA {{ $lr['eta_local_time'] }}</strong> @endif
                                 </span>
                             </div>
                         </div>
@@ -308,7 +407,7 @@
                     @if(in_array($lr['status'] ?? '', ['airborne', 'on_ground'], true))
                         <div class="rot-live-grid">
                             <div class="rot-live-stat">
-                                <div class="rot-live-stat-lbl">Lokasi Terdekat</div>
+                                <div class="rot-live-stat-lbl">Nearest Airport</div>
                                 <div class="rot-live-stat-val">
                                     @if(! empty($lr['nearest_airport']))
                                         {{ $lr['nearest_airport']['code'] }} &middot; {{ $lr['nearest_airport']['distance_km'] }} km
@@ -316,111 +415,181 @@
                                         -
                                     @endif
                                 </div>
-                                <div class="rot-live-stat-sub">
-                                    @if($lr['lat'] !== null && $lr['lon'] !== null)
-                                        {{ number_format($lr['lat'], 3) }}, {{ number_format($lr['lon'], 3) }}
-                                    @else
-                                        {{ $lr['nearest_airport']['name'] ?? '-' }}
-                                    @endif
-                                </div>
+                                <div class="rot-live-stat-sub">{{ $lr['nearest_airport']['name'] ?? '-' }}</div>
                             </div>
                             <div class="rot-live-stat">
-                                <div class="rot-live-stat-lbl">Ketinggian</div>
+                                <div class="rot-live-stat-lbl">Altitude / FL</div>
                                 <div class="rot-live-stat-val">
                                     @if(($lr['status'] ?? '') === 'on_ground')
-                                        Di Darat
-                                    @elseif($lr['altitude_ft'] !== null)
+                                        On Ground
+                                    @elseif(($lr['altitude_ft'] ?? null) !== null)
                                         {{ number_format($lr['altitude_ft']) }} ft @if(! empty($lr['flight_level'])) ({{ $lr['flight_level'] }}) @endif
                                     @else
                                         -
                                     @endif
                                 </div>
                                 <div class="rot-live-stat-sub">
-                                    @if(! empty($lr['vertical_trend'])) {{ $lr['vertical_trend'] }} ({{ $lr['vertical_rate_fpm'] }} fpm) @else Posisi aktual @endif
+                                    @if(! empty($lr['selected_altitude_ft'])) MCP {{ number_format($lr['selected_altitude_ft']) }} ft @elseif(! empty($lr['vertical_trend'])) {{ $lr['vertical_trend'] }}@if(($lr['vertical_rate_fpm'] ?? null) !== null) ({{ $lr['vertical_rate_fpm'] }} fpm)@endif @else Live barometric @endif
                                 </div>
                             </div>
                             <div class="rot-live-stat">
-                                <div class="rot-live-stat-lbl">Kecepatan</div>
-                                <div class="rot-live-stat-val">{{ $lr['ground_speed_kt'] !== null ? $lr['ground_speed_kt'].' kt' : '-' }}</div>
-                                <div class="rot-live-stat-sub">{{ $lr['ground_speed_kmh'] !== null ? $lr['ground_speed_kmh'].' km/jam' : '-' }}</div>
-                            </div>
-                            <div class="rot-live-stat">
-                                <div class="rot-live-stat-lbl">Arah &amp; Squawk</div>
-                                <div class="rot-live-stat-val">{{ $lr['heading_deg'] !== null ? $lr['heading_deg'].'° '.($lr['heading_compass'] ?? '') : '-' }}</div>
+                                <div class="rot-live-stat-lbl">Speed</div>
+                                <div class="rot-live-stat-val">{{ ($lr['ground_speed_kt'] ?? null) !== null ? $lr['ground_speed_kt'].' kt' : '-' }}</div>
                                 <div class="rot-live-stat-sub">
-                                    Squawk {{ $lr['squawk'] ?? '-' }}
-                                    @if($lr['seen_seconds'] !== null) &middot; {{ $lr['seen_seconds'] }}d lalu @endif
+                                    {{ ($lr['ground_speed_kmh'] ?? null) !== null ? $lr['ground_speed_kmh'].' km/h' : '-' }}
+                                    @if(! empty($lr['mach'])) &middot; M{{ number_format($lr['mach'], 2) }} @elseif(! empty($lr['ias_kt'])) &middot; IAS {{ $lr['ias_kt'] }} kt @endif
                                 </div>
+                            </div>
+                            <div class="rot-live-stat">
+                                <div class="rot-live-stat-lbl">Heading &amp; V/S</div>
+                                <div class="rot-live-stat-val">{{ ($lr['heading_deg'] ?? null) !== null ? $lr['heading_deg'].'° '.($lr['heading_compass'] ?? '') : '-' }}</div>
+                                <div class="rot-live-stat-sub">
+                                    @php $lrVr = $lr['vertical_rate_fpm'] ?? null; @endphp
+                                    @if($lrVr !== null)
+                                        {{ $lrVr > 0 ? '↗ +' : ($lrVr < 0 ? '↘ ' : '→ ') }}{{ $lrVr }} fpm
+                                    @else
+                                        Level / Unknown
+                                    @endif
+                                </div>
+                            </div>
+                            <div class="rot-live-stat">
+                                <div class="rot-live-stat-lbl">Squawk &amp; Signal</div>
+                                <div class="rot-live-stat-val">{{ $lr['squawk'] ?? '-' }}</div>
+                                <div class="rot-live-stat-sub">
+                                    @if(($lr['seen_seconds'] ?? null) !== null) {{ $lr['seen_seconds'] }}s ago @else Live @endif
+                                    @if(count($liveRadarTrail) > 1) &middot; {{ count($liveRadarTrail) }} trail pts @endif
+                                </div>
+                            </div>
+                            <div class="rot-live-stat">
+                                <div class="rot-live-stat-lbl">Coordinates</div>
+                                <div class="rot-live-stat-val" style="font-size:.78rem;">
+                                    @if(($lr['lat'] ?? null) !== null && ($lr['lon'] ?? null) !== null)
+                                        {{ number_format($lr['lat'], 3) }}, {{ number_format($lr['lon'], 3) }}
+                                    @else
+                                        -
+                                    @endif
+                                </div>
+                                <div class="rot-live-stat-sub">{{ $lr['airline_name'] ?? 'Aircraft' }}</div>
                             </div>
                         </div>
                     @endif
 
-                    <div style="font-size:.75rem;color:var(--cbm-text-muted);line-height:1.45;">
+                    @if(! empty($lr['rotation_legs']))
+                        <div class="rot-radar-sched">
+                            <div style="font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--cbm-text-muted);">
+                                Scheduled Rotation Legs
+                            </div>
+                            @foreach($lr['rotation_legs'] as $rLeg)
+                                <div class="rot-radar-sched-row">
+                                    <div>
+                                        <strong style="color:var(--cbm-text);">{{ $rLeg['full_flight_no'] }}</strong>
+                                        <span style="color:var(--cbm-text-muted);margin-left:.25rem;">{{ $rLeg['origin'] }} &rarr; {{ $rLeg['destination'] }}</span>
+                                    </div>
+                                    <div style="text-align:right;color:var(--cbm-text-muted);white-space:nowrap;">
+                                        {{ $rLeg['etd'] }}–{{ $rLeg['eta'] }}
+                                        @if($rLeg['next_ground_label'] !== '')
+                                            <span style="display:block;font-size:.62rem;">GT {{ $rLeg['next_ground_label'] }} @ {{ $rLeg['next_ground_station'] }}</span>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <div style="font-size:.74rem;color:var(--cbm-text-muted);line-height:1.4;">
                         {{ $lr['message'] ?? '' }}
                     </div>
 
                     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;margin-top:auto;padding-top:.45rem;border-top:1px solid var(--cbm-card-border);">
-                        <span style="font-size:.68rem;color:var(--cbm-text-muted);">Update {{ $lr['checked_at'] ?? '-' }}</span>
-                        @if(! empty($lr['map_url']))
-                            <a href="{{ $lr['map_url'] }}" target="_blank" rel="noopener noreferrer" class="mod-btn-outline rot-live-map-btn" style="padding:.28rem .65rem;font-size:.72rem;">Buka Peta Penuh</a>
-                        @endif
+                        <span style="font-size:.67rem;color:var(--cbm-text-muted);">Updated {{ $lr['checked_at'] ?? '-' }}</span>
+                        <div style="display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;">
+                            @if($radarZoneData !== null)
+                                <button type="button" wire:click="backToRadarZone" class="mod-btn-outline" style="padding:.26rem .58rem;font-size:.7rem;">Zone List</button>
+                            @endif
+                            @if($rotations->isNotEmpty() && (! empty($lr['registration']) || ! empty($lr['flight_number'])))
+                                @php $jumpQuery = $lr['registration'] ?: $lr['flight_number']; @endphp
+                                <button type="button" wire:click="syncSearchFromRadar('{{ $jumpQuery }}')" class="mod-btn-outline" style="padding:.26rem .58rem;font-size:.7rem;">
+                                    Find in Rotation
+                                </button>
+                            @endif
+                            @if(! empty($lr['map_url']))
+                                <a href="{{ $lr['map_url'] }}" target="_blank" rel="noopener noreferrer" class="mod-btn-outline rot-live-map-btn" style="padding:.26rem .58rem;font-size:.7rem;">Full Map</a>
+                            @endif
+                        </div>
                     </div>
                 @elseif($radarZoneData !== null)
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;">
                         <div>
-                            <strong style="font-size:.86rem;color:var(--cbm-text);">{{ $radarZoneData['label'] ?? 'Area Radar' }}</strong>
+                            <strong style="font-size:.86rem;color:var(--cbm-text);">
+                                {{ $radarZoneData['label'] ?? 'Radar Zone' }}
+                                @if($radarStationFocus !== '') &middot; Near {{ $radarStationFocus }} @endif
+                            </strong>
                             <div style="font-size:.7rem;color:var(--cbm-text-muted);">
-                                {{ $radarZoneData['airborne_count'] ?? 0 }} mengudara &middot; {{ $radarZoneData['ground_count'] ?? 0 }} di darat
+                                {{ $radarTotalShown }} shown &middot; {{ $radarAirborneShown }} airborne &middot; {{ $radarGroundShown }} on ground
                             </div>
                         </div>
-                        <span style="font-size:.68rem;color:var(--cbm-text-muted);">{{ $radarZoneData['checked_at'] ?? '' }}</span>
+                        <span style="font-size:.66rem;color:var(--cbm-text-muted);">{{ $radarZoneData['checked_at'] ?? '' }}</span>
                     </div>
 
-                    @if(! empty($radarZoneData['aircraft']))
+                    <input type="search"
+                           wire:model.live.debounce.200ms="radarListSearch"
+                           placeholder="Filter reg, flight, type, or airport..."
+                           class="mod-search-input"
+                           style="width:100%;font-size:.75rem;padding:.34rem .62rem;border-radius:.55rem;"
+                           aria-label="Filter radar traffic list">
+
+                    @if(! empty($filteredRadarAircraft))
                         <div class="rot-radar-list">
-                            @foreach($radarZoneData['aircraft'] as $ac)
-                                @php $acId = $ac['identifier'] ?: ($ac['registration'] ?: $ac['callsign']); @endphp
-                                <button type="button" wire:click="selectRadarAircraft('{{ $acId }}')" class="rot-radar-row">
+                            @foreach($filteredRadarAircraft as $ac)
+                                @php
+                                    $acId = $ac['identifier'] ?: ($ac['registration'] ?: $ac['callsign']);
+                                    $vr = $ac['vertical_rate_fpm'] ?? null;
+                                    $vrArrow = $vr === null ? '' : ($vr > 150 ? '↗' : ($vr < -150 ? '↘' : '→'));
+                                @endphp
+                                <button type="button" wire:click="selectRadarAircraft('{{ $acId }}')" class="rot-radar-row" wire:key="zr-{{ $ac['icao_hex'] ?? $acId }}">
                                     <div style="min-width:0;">
-                                        <div style="display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;">
+                                        <div style="display:flex;align-items:center;gap:.32rem;flex-wrap:wrap;">
                                             <strong style="font-size:.8rem;color:var(--cbm-text);">{{ $ac['registration'] ?: ($ac['flight_number'] ?: '-') }}</strong>
                                             @if(! empty($ac['flight_number']) && ! empty($ac['registration']))
-                                                <span style="font-size:.72rem;color:var(--cbm-blue);font-weight:700;">{{ $ac['flight_number'] }}</span>
+                                                <span style="font-size:.71rem;color:var(--cbm-blue);font-weight:700;">{{ $ac['flight_number'] }}</span>
                                             @endif
                                             @if(! empty($ac['aircraft_type']))
-                                                <span class="mod-badge-neutral" style="font-size:.6rem;padding:.05rem .32rem;">{{ $ac['aircraft_type'] }}</span>
+                                                <span class="mod-badge-neutral" style="font-size:.59rem;padding:.04rem .3rem;">{{ $ac['aircraft_type'] }}</span>
                                             @endif
                                         </div>
-                                        <div style="font-size:.68rem;color:var(--cbm-text-muted);margin-top:.12rem;">
-                                            {{ $ac['nearest_code'] ? 'Dekat '.$ac['nearest_code'].' ('.$ac['nearest_km'].' km)' : 'Indonesia' }}
+                                        <div style="font-size:.67rem;color:var(--cbm-text-muted);margin-top:.12rem;">
+                                            {{ ! empty($ac['nearest_code']) ? 'Near '.$ac['nearest_code'].' ('.$ac['nearest_km'].' km)' : 'Indonesia' }}
+                                            @if(! empty($ac['airline_name'])) &middot; {{ $ac['airline_name'] }} @endif
                                         </div>
                                     </div>
                                     <div style="text-align:right;flex-shrink:0;">
                                         <span class="{{ $ac['status'] === 'airborne' ? 'mod-badge-info' : 'mod-badge-warning' }}" style="font-size:.62rem;">
                                             {{ $ac['status'] === 'airborne' ? ($ac['flight_level'] ?? number_format((int) $ac['altitude_ft']).' ft') : 'On Ground' }}
+                                            @if($vrArrow !== '') {{ $vrArrow }} @endif
                                         </span>
-                                        <div style="font-size:.66rem;color:var(--cbm-text-muted);margin-top:.12rem;">{{ $ac['ground_speed_kt'] !== null ? $ac['ground_speed_kt'].' kt' : '-' }}</div>
+                                        <div style="font-size:.65rem;color:var(--cbm-text-muted);margin-top:.12rem;">{{ ($ac['ground_speed_kt'] ?? null) !== null ? $ac['ground_speed_kt'].' kt' : '-' }}</div>
                                     </div>
                                 </button>
                             @endforeach
                         </div>
                     @else
                         <div class="rot-radar-empty">
-                            <span>Belum ada pesawat {{ $radarLionOnly ? 'Lion Group ' : '' }}terdeteksi di area {{ $radarZoneData['label'] ?? '' }} saat ini.</span>
+                            <span>No {{ $radarLionOnly ? 'Lion Group ' : '' }}aircraft match the current filter in {{ $radarZoneData['label'] ?? '' }}.</span>
                             @if($radarLionOnly && ($radarZoneData['total_regional'] ?? 0) > 0)
                                 <button type="button" wire:click="setRadarLionOnly(false)" class="mod-btn-outline" style="width:fit-content;padding:.34rem .72rem;font-size:.74rem;">
-                                    Tampilkan Semua ({{ $radarZoneData['total_regional'] }})
+                                    Show All Traffic ({{ $radarZoneData['total_regional'] }})
                                 </button>
                             @endif
                         </div>
                     @endif
                 @else
                     <div class="rot-radar-empty" style="margin:auto 0;">
-                        <strong style="font-size:.9rem;color:var(--cbm-text);">Pilih area atau lacak pesawat</strong>
-                        <span>Klik tombol wilayah untuk memindai pesawat aktif di peta Indonesia, atau masukkan registrasi / nomor penerbangan di atas.</span>
+                        <strong style="font-size:.9rem;color:var(--cbm-text);">Select a region or track an aircraft</strong>
+                        <span>Scan live Indonesia-wide traffic or click a region pill to plot aircraft positions, curved route arcs, and schedules.</span>
                         <div class="rot-radar-chips">
-                            <button type="button" wire:click="loadRadarZone('java')" class="rot-radar-btn" style="padding:.36rem .72rem;font-size:.74rem;">Scan Jawa</button>
-                            <button type="button" wire:click="loadRadarZone('sumatra')" class="rot-radar-btn" style="padding:.36rem .72rem;font-size:.74rem;">Scan Sumatera</button>
+                            <button type="button" wire:click="loadRadarZone('all')" class="rot-radar-btn" style="padding:.36rem .72rem;font-size:.74rem;">All Indonesia</button>
+                            <button type="button" wire:click="loadRadarZone('java')" class="rot-radar-btn" style="padding:.36rem .72rem;font-size:.74rem;">Scan Java</button>
+                            <button type="button" wire:click="loadRadarZone('sumatra')" class="rot-radar-btn" style="padding:.36rem .72rem;font-size:.74rem;">Scan Sumatra</button>
                             <button type="button" wire:click="loadRadarZone('bali')" class="rot-radar-btn" style="padding:.36rem .72rem;font-size:.74rem;">Scan Bali &amp; NT</button>
                             <button type="button" wire:click="loadRadarZone('sulawesi')" class="rot-radar-btn" style="padding:.36rem .72rem;font-size:.74rem;">Scan Sulawesi</button>
                         </div>
@@ -501,7 +670,8 @@
             </div>
 
             @if($searchResult !== null)
-                <div x-data="rotationTracker(@js($searchResult['work_date'] ?? $batikLgtDate))"
+                <div wire:key="rot-tracker-{{ $selectedRotation?->id ?? 0 }}-{{ $searchResult['work_date'] ?? $batikLgtDate }}"
+                     x-data="rotationTracker(@js($searchResult['work_date'] ?? $batikLgtDate))"
                      x-effect="workDate = @js($searchResult['work_date'] ?? $batikLgtDate)"
                      style="min-width:0;width:100%;max-width:100%;">
                     <div class="rot-clock-bar">
@@ -525,7 +695,7 @@
                                     $tlRegNorm = app(\App\Services\FlightTracking\LiveAircraftTrackerService::class)->extractRegistrationToken((string) $tl['registration']);
                                     $tlLive = $liveAircraftSnapshots[$tlRegNorm] ?? null;
                                 @endphp
-                                <div class="rot-tl-card" wire:key="rot-tl-{{ md5($tl['row_key']) }}" x-data="{ legs: {{ $tlLegsJson }} }">
+                                <div class="rot-tl-card" wire:key="rot-tl-{{ $selectedRotation?->id ?? 0 }}-{{ md5($tl['row_key'].'|'.json_encode($tl['legs'])) }}" x-data="{ legs: {{ $tlLegsJson }} }">
                                     <div class="rot-tl-head">
                                         <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
                                             <span class="mod-aircraft-name">{{ $tl['registration'] }}</span>
@@ -542,7 +712,7 @@
                                                 <span wire:loading.remove wire:target="checkLiveAircraft('{{ $tlRegNorm }}')">Lacak</span>
                                                 <span wire:loading wire:target="checkLiveAircraft('{{ $tlRegNorm }}')">Melacak...</span>
                                             </button>
-                                            <span :class="statusBadgeClass(aircraftLiveState(legs).tone)" style="font-size:.7rem;" x-text="aircraftLiveState(legs).text"></span>
+                                            <span :class="statusBadgeClass(aircraftLiveState(legs).tone)" style="font-size:.7rem;" x-text="'Jadwal · ' + aircraftLiveState(legs).text"></span>
                                             <div class="rot-tl-scroll-btns" title="Geser timeline rotasi ke kiri / kanan">
                                                 <button type="button" class="rot-tl-scroll-btn" @click="$refs.strip.scrollBy({ left: -280, behavior: 'smooth' })" aria-label="Geser kiri">&lsaquo;</button>
                                                 <button type="button" class="rot-tl-scroll-btn" @click="$refs.strip.scrollBy({ left: 280, behavior: 'smooth' })" aria-label="Geser kanan">&rsaquo;</button>
@@ -609,7 +779,8 @@
                                                     || str_contains(strtoupper((string) ($tLeg['full_flight_no'] ?? '')), $needleSearch)
                                                 );
                                             @endphp
-                                            <div class="rot-tl-leg {{ $isMatchedStation ? 'is-matched' : '' }}" :class="{ 'is-flying': isInFlight(@js($depTs), @js($arrTs)) }">
+                                            <div wire:key="rot-tl-leg-{{ $selectedRotation?->id ?? 0 }}-{{ md5($tl['row_key'].'|'.$tIdx.'|'.($tLeg['full_flight_no'] ?? '').'|'.($tLeg['dep_ts'] ?? '').'|'.($tLeg['arr_ts'] ?? '')) }}"
+                                                 class="rot-tl-leg {{ $isMatchedStation ? 'is-matched' : '' }}" :class="{ 'is-flying': isInFlight(@js($depTs), @js($arrTs)) }">
                                                 <div style="display:flex;justify-content:space-between;align-items:center;gap:.4rem;font-size:.72rem;margin-bottom:.25rem;">
                                                     <strong style="color:var(--cbm-blue);">{{ $tLeg['full_flight_no'] }}</strong>
                                                     @if(! empty($tLeg['flight_duration_label']))
@@ -632,7 +803,8 @@
                                                 </div>
                                             </div>
                                             @if(! empty($tLeg['next_ground_label']))
-                                                <div class="rot-gt-chip" :class="{ 'is-ground-now': isOnGround(@js($gtStartTs), @js($gtEndTs)) }">
+                                                <div wire:key="rot-gt-{{ $selectedRotation?->id ?? 0 }}-{{ md5($tl['row_key'].'|'.$tIdx.'|'.($tLeg['next_ground_station'] ?? '').'|'.($gtStartTs ?? '').'|'.($gtEndTs ?? '')) }}"
+                                                     class="rot-gt-chip" :class="{ 'is-ground-now': isOnGround(@js($gtStartTs), @js($gtEndTs)) }">
                                                     <strong style="color:var(--cbm-text);">{{ $tLeg['next_ground_station'] }} ({{ $tLeg['dest_tz'] ?? '' }}) &middot; {{ $tLeg['next_ground_label'] }}</strong>
                                                     <span>STA {{ $tLeg['eta'] ?? '-' }} &rarr; STD {{ $tLeg['next_etd'] ?? '-' }} {{ $tLeg['dest_tz'] ?? '' }}</span>
                                                 </div>
@@ -661,9 +833,9 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                @forelse($searchResult['legs'] as $leg)
+                                @forelse($searchResult['legs'] as $lIdx => $leg)
                                     @php $isStatusRow = ($leg['entry_type'] ?? 'flight') === 'status'; @endphp
-                                    <tr>
+                                    <tr wire:key="rot-leg-{{ $selectedRotation?->id ?? 0 }}-{{ md5(($leg['row_key'] ?? '').'|'.($leg['entry_type'] ?? '').'|'.($leg['full_flight_no'] ?? '').'|'.($leg['origin'] ?? '').'|'.($leg['destination'] ?? '').'|'.($leg['etd'] ?? '').'|'.($leg['eta'] ?? '').'|'.$lIdx) }}">
                                         <td>
                                             @if($isStatusRow)
                                                 @php
@@ -1012,12 +1184,22 @@
                     simTime: '',
                     tick: Date.now(),
                     timer: null,
+                    morphHandler: null,
                     init() {
                         if (this.timer) clearInterval(this.timer);
-                        this.timer = setInterval(() => { this.tick = Date.now(); }, 15000);
+                        this.tick = Date.now();
+                        this.timer = setInterval(() => { this.tick = Date.now(); }, 5000);
+                        this.morphHandler = () => { this.tick = Date.now(); };
+                        document.addEventListener('livewire:morphed', this.morphHandler);
+                        window.addEventListener('rotation-tick-sync', this.morphHandler);
                     },
                     destroy() {
                         if (this.timer) { clearInterval(this.timer); this.timer = null; }
+                        if (this.morphHandler) {
+                            document.removeEventListener('livewire:morphed', this.morphHandler);
+                            window.removeEventListener('rotation-tick-sync', this.morphHandler);
+                            this.morphHandler = null;
+                        }
                     },
                     fmtTz(ms, tz) {
                         try {
@@ -1200,19 +1382,58 @@
         }
 
         if (!window.cbmPlaneDivIcon) {
-            window.cbmPlaneDivIcon = function(L, headingDeg, status, isActive) {
-                const color = status === 'on_ground' ? '#f59e0b' : (isActive ? '#D2FC59' : '#3F5FE0');
-                const stroke = status === 'on_ground' ? '#17161B' : (isActive ? '#17161B' : '#ffffff');
+            window.cbmPlaneDivIcon = function(L, headingDeg, status, isActive, altBand, labelText) {
+                let color = '#3F5FE0';
+                if (isActive) {
+                    color = '#D2FC59';
+                } else if (status === 'on_ground' || altBand === 'ground') {
+                    color = '#f59e0b';
+                } else if (altBand === 'low') {
+                    color = '#38bdf8';
+                } else if (altBand === 'high') {
+                    color = '#a78bfa';
+                }
+                const stroke = (status === 'on_ground' || isActive) ? '#17161B' : '#ffffff';
                 const sz = isActive ? 38 : 26;
                 const rot = Number(headingDeg || 0);
                 const svg = '<svg viewBox="0 0 24 24" width="' + (isActive ? 28 : 20) + '" height="' + (isActive ? 28 : 20) + '" style="transform:rotate(' + rot + 'deg);display:block;" fill="' + color + '" stroke="' + stroke + '" stroke-width="1.2">'
                     + '<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 00-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>';
+                const lblHtml = labelText ? '<span class="cbm-plane-reg-lbl">' + labelText + '</span>' : '';
                 return L.divIcon({
                     className: 'cbm-plane-icon',
-                    html: '<div class="cbm-plane-wrap ' + (isActive ? 'is-active' : '') + '">' + svg + '</div>',
+                    html: '<div class="cbm-plane-wrap ' + (isActive ? 'is-active' : '') + '" style="position:relative;">' + svg + lblHtml + '</div>',
                     iconSize: [sz, sz],
                     iconAnchor: [sz / 2, sz / 2]
                 });
+            };
+        }
+
+        if (!window.cbmGreatCirclePoints) {
+            window.cbmGreatCirclePoints = function(a, b, steps) {
+                const n = steps || 32;
+                const toRad = (d) => d * Math.PI / 180;
+                const toDeg = (r) => r * 180 / Math.PI;
+                const lat1 = toRad(a[0]), lon1 = toRad(a[1]);
+                const lat2 = toRad(b[0]), lon2 = toRad(b[1]);
+                const sinD = Math.sin(Math.sqrt(
+                    Math.pow(Math.sin((lat2 - lat1) / 2), 2) +
+                    Math.cos(lat1) * Math.cos(lat2) * Math.pow(Math.sin((lon2 - lon1) / 2), 2)
+                ));
+                const d = 2 * Math.asin(Math.min(1, sinD));
+                if (!d || d < 0.0005) return [a, b];
+                const pts = [];
+                for (let i = 0; i <= n; i++) {
+                    const f = i / n;
+                    const A = Math.sin((1 - f) * d) / Math.sin(d);
+                    const B = Math.sin(f * d) / Math.sin(d);
+                    const x = A * Math.cos(lat1) * Math.cos(lon1) + B * Math.cos(lat2) * Math.cos(lon2);
+                    const y = A * Math.cos(lat1) * Math.sin(lon1) + B * Math.cos(lat2) * Math.sin(lon2);
+                    const z = A * Math.sin(lat1) + B * Math.sin(lat2);
+                    const lat = toDeg(Math.atan2(z, Math.sqrt(x * x + y * y)));
+                    const lon = toDeg(Math.atan2(y, x));
+                    pts.push([lat, lon]);
+                }
+                return pts;
             };
         }
 
@@ -1232,7 +1453,12 @@
                     airports: [],
                     active: null,
                     zone: null,
+                    trail: [],
+                    stationFocus: '',
                     wire: null,
+                    style: document.documentElement.classList.contains('cbm-light') ? 'street' : 'dark',
+                    showLabels: false,
+                    userPickedStyle: false,
                 };
 
                 const parseJson = (raw, fallback) => {
@@ -1240,27 +1466,77 @@
                     try { return JSON.parse(raw); } catch (e) { return fallback; }
                 };
                 const isLightMode = () => document.documentElement.classList.contains('cbm-light');
-                const tileUrl = () => isLightMode()
-                    ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
-                    : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+                const tileUrlFor = (mode) => {
+                    if (mode === 'satellite') {
+                        return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+                    }
+                    if (mode === 'street') {
+                        return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+                    }
+                    return 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
+                };
+
+                const escHtml = (val) => String(val ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+
+                const formatTooltip = (ac) => {
+                    const head = escHtml((ac.registration || ac.flight_number || '-') + (ac.flight_number && ac.registration ? ' · ' + ac.flight_number : '') + (ac.aircraft_type ? ' (' + ac.aircraft_type + ')' : ''));
+                    const parts = [];
+                    if (ac.status === 'on_ground') {
+                        parts.push('On Ground');
+                    } else if (ac.flight_level) {
+                        parts.push(escHtml(ac.flight_level));
+                    } else if (ac.altitude_ft != null) {
+                        parts.push(Number(ac.altitude_ft).toLocaleString() + ' ft');
+                    }
+                    if (ac.ground_speed_kt != null) parts.push(ac.ground_speed_kt + ' kt');
+                    if (ac.vertical_rate_fpm != null) {
+                        const vr = Number(ac.vertical_rate_fpm);
+                        parts.push((vr > 150 ? '↗ +' : (vr < -150 ? '↘ ' : '→ ')) + vr + ' fpm');
+                    }
+                    const near = ac.nearest_code ? ('Near ' + escHtml(ac.nearest_code) + (ac.nearest_km != null ? ' (' + ac.nearest_km + ' km)' : '')) : (ac.nearest_airport && ac.nearest_airport.code ? ('Near ' + escHtml(ac.nearest_airport.code)) : '');
+                    if (near) parts.push(near);
+                    return '<div style="font-size:11px;line-height:1.3;"><strong>' + head + '</strong>' + (parts.length ? '<br><span style="opacity:.85;">' + parts.join(' · ') + '</span>' : '') + '</div>';
+                };
 
                 const syncThemeTiles = (L) => {
                     if (!state.map) return;
                     if (state.tileLayer) {
-                        state.tileLayer.setUrl(tileUrl());
+                        state.tileLayer.setUrl(tileUrlFor(state.style));
                     }
-                    if (isLightMode()) {
-                        if (state.refLayer && state.map.hasLayer(state.refLayer)) {
-                            state.map.removeLayer(state.refLayer);
-                        }
-                    } else {
+                    if (state.style === 'dark') {
                         if (!state.refLayer) {
                             state.refLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 });
                         }
                         if (!state.map.hasLayer(state.refLayer)) {
                             state.refLayer.addTo(state.map);
                         }
+                    } else if (state.refLayer && state.map.hasLayer(state.refLayer)) {
+                        state.map.removeLayer(state.refLayer);
                     }
+                };
+
+                const renderAirports = (L) => {
+                    if (!state.airportLayer) return;
+                    state.airportLayer.clearLayers();
+                    state.airports.forEach((ap) => {
+                        const isFocused = state.stationFocus && state.stationFocus === ap.code;
+                        const pin = L.circleMarker([ap.lat, ap.lon], {
+                            radius: isFocused ? 6 : 3.8,
+                            color: isFocused ? '#D2FC59' : '#3F5FE0',
+                            fillColor: isFocused ? '#D2FC59' : '#3F5FE0',
+                            fillOpacity: isFocused ? 0.95 : 0.85,
+                            weight: isFocused ? 2 : 1
+                        });
+                        pin.bindTooltip('<span class="cbm-airport-label">' + escHtml(ap.code) + '</span>', { permanent: true, direction: 'top', offset: [0, -4], className: 'cbm-airport-tooltip' });
+                        pin.on('click', () => {
+                            if (state.wire) state.wire.focusRadarAirport(ap.code);
+                        });
+                        pin.addTo(state.airportLayer);
+                    });
                 };
 
                 const renderLayers = (L, shouldPan) => {
@@ -1274,9 +1550,11 @@
                         state.zone.aircraft.forEach((ac) => {
                             if (ac.lat == null || ac.lon == null) return;
                             const isSel = state.active && state.active.registration && ac.registration === state.active.registration;
-                            const marker = L.marker([ac.lat, ac.lon], { icon: window.cbmPlaneDivIcon(L, ac.heading_deg, ac.status, isSel) });
-                            const lbl = (ac.registration || ac.flight_number || '') + (ac.flight_number && ac.registration ? ' · ' + ac.flight_number : '');
-                            marker.bindTooltip(lbl, { direction: 'top', offset: [0, -10] });
+                            const lblText = state.showLabels ? escHtml(ac.registration || ac.flight_number || '') : '';
+                            const marker = L.marker([ac.lat, ac.lon], {
+                                icon: window.cbmPlaneDivIcon(L, ac.heading_deg, ac.status, isSel, ac.altitude_band, lblText)
+                            });
+                            marker.bindTooltip(formatTooltip(ac), { direction: 'top', offset: [0, -10] });
                             marker.on('click', () => {
                                 const id = ac.identifier || ac.registration || ac.callsign;
                                 if (id && state.wire) state.wire.selectRadarAircraft(id);
@@ -1288,33 +1566,48 @@
                         }
                     }
 
+                    if (Array.isArray(state.trail) && state.trail.length >= 2) {
+                        const trailPts = state.trail.filter((p) => p && p.lat != null && p.lon != null).map((p) => [p.lat, p.lon]);
+                        if (trailPts.length >= 2) {
+                            L.polyline(trailPts, { color: '#D2FC59', weight: 2.5, opacity: 0.9 }).addTo(state.routeLayer);
+                        }
+                    }
+
                     if (state.active && state.active.lat != null && state.active.lon != null) {
                         const pt = [state.active.lat, state.active.lon];
                         bounds.push(pt);
                         if (state.active.origin_coords) {
                             const oPt = [state.active.origin_coords.lat, state.active.origin_coords.lon];
                             bounds.push(oPt);
-                            L.polyline([oPt, pt], { color: '#3F5FE0', weight: 2.5, opacity: 0.9 }).addTo(state.routeLayer);
-                            L.circleMarker(oPt, { radius: 5, color: '#10B981', fillColor: '#10B981', fillOpacity: 1, weight: 2 }).bindTooltip(state.active.origin || 'ORG').addTo(state.routeLayer);
+                            const flownArc = window.cbmGreatCirclePoints(oPt, pt, 28);
+                            L.polyline(flownArc, { color: '#3F5FE0', weight: 2.5, opacity: 0.95 }).addTo(state.routeLayer);
+                            L.circleMarker(oPt, { radius: 5, color: '#10B981', fillColor: '#10B981', fillOpacity: 1, weight: 2 }).bindTooltip(escHtml(state.active.origin || 'ORG')).addTo(state.routeLayer);
                         }
                         if (state.active.destination_coords) {
                             const dPt = [state.active.destination_coords.lat, state.active.destination_coords.lon];
                             bounds.push(dPt);
-                            L.polyline([pt, dPt], { color: '#94A3B8', weight: 2, dashArray: '6, 6', opacity: 0.85 }).addTo(state.routeLayer);
-                            L.circleMarker(dPt, { radius: 5, color: '#F59E0B', fillColor: '#F59E0B', fillOpacity: 1, weight: 2 }).bindTooltip(state.active.destination || 'DST').addTo(state.routeLayer);
+                            const remArc = window.cbmGreatCirclePoints(pt, dPt, 28);
+                            L.polyline(remArc, { color: '#94A3B8', weight: 2, dashArray: '6, 6', opacity: 0.85 }).addTo(state.routeLayer);
+                            L.circleMarker(dPt, { radius: 5, color: '#F59E0B', fillColor: '#F59E0B', fillOpacity: 1, weight: 2 }).bindTooltip(escHtml(state.active.destination || 'DST')).addTo(state.routeLayer);
                         }
-                        L.marker(pt, { icon: window.cbmPlaneDivIcon(L, state.active.heading_deg, state.active.status, true), zIndexOffset: 1000 })
-                            .bindTooltip((state.active.registration || '') + (state.active.flight_number ? ' · ' + state.active.flight_number : ''), { direction: 'top', offset: [0, -14] })
+                        const activeLbl = state.showLabels ? escHtml(state.active.registration || state.active.flight_number || '') : '';
+                        L.marker(pt, {
+                            icon: window.cbmPlaneDivIcon(L, state.active.heading_deg, state.active.status, true, state.active.altitude_band, activeLbl),
+                            zIndexOffset: 1000
+                        })
+                            .bindTooltip(formatTooltip(state.active), { direction: 'top', offset: [0, -14] })
                             .addTo(state.aircraftLayer);
 
                         if (shouldPan) {
                             if (bounds.length >= 2) {
-                                state.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 9 });
+                                state.map.fitBounds(bounds, { padding: [38, 38], maxZoom: 9 });
                             } else {
                                 state.map.setView(pt, 8, { animate: true });
                             }
                         }
                     }
+
+                    renderAirports(L);
                 };
 
                 const mountMap = (L) => {
@@ -1330,20 +1623,21 @@
                     }
 
                     state.map = L.map(el, { zoomControl: true, attributionControl: false }).setView([-2.5, 114.5], 5);
-                    state.tileLayer = L.tileLayer(tileUrl(), { maxZoom: 16 }).addTo(state.map);
+                    state.tileLayer = L.tileLayer(tileUrlFor(state.style), { maxZoom: 16 }).addTo(state.map);
                     state.refLayer = null;
                     syncThemeTiles(L);
                     state.airportLayer = L.layerGroup().addTo(state.map);
                     state.routeLayer = L.layerGroup().addTo(state.map);
                     state.aircraftLayer = L.layerGroup().addTo(state.map);
 
-                    state.airports.forEach((ap) => {
-                        L.circleMarker([ap.lat, ap.lon], { radius: 3.5, color: '#3F5FE0', fillColor: '#3F5FE0', fillOpacity: 0.85, weight: 1 })
-                            .bindTooltip('<span class="cbm-airport-label">' + ap.code + '</span>', { permanent: true, direction: 'top', offset: [0, -4], className: 'cbm-airport-tooltip' })
-                            .addTo(state.airportLayer);
-                    });
+                    renderAirports(L);
 
-                    state.observer = new MutationObserver(() => syncThemeTiles(L));
+                    state.observer = new MutationObserver(() => {
+                        if (!state.userPickedStyle) {
+                            state.style = isLightMode() ? 'street' : 'dark';
+                            syncThemeTiles(L);
+                        }
+                    });
                     state.observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
                     if (typeof ResizeObserver === 'function') {
@@ -1359,16 +1653,41 @@
                 };
 
                 return {
+                    mapStyle: document.documentElement.classList.contains('cbm-light') ? 'street' : 'dark',
+                    showLabels: false,
+                    expanded: false,
+                    setMapStyle(mode) {
+                        this.mapStyle = mode;
+                        state.style = mode;
+                        state.userPickedStyle = true;
+                        window.ensureCbmLeaflet((L) => syncThemeTiles(L));
+                    },
+                    toggleLabels() {
+                        this.showLabels = !this.showLabels;
+                        state.showLabels = this.showLabels;
+                        window.ensureCbmLeaflet((L) => renderLayers(L, false));
+                    },
+                    resetView() {
+                        if (state.map) state.map.setView([-2.5, 114.5], 5, { animate: true });
+                    },
+                    toggleExpand() {
+                        this.expanded = !this.expanded;
+                        setTimeout(() => { if (state.map) state.map.invalidateSize({ animate: false }); }, 220);
+                    },
                     init() {
                         state.wire = this.$wire;
                         state.airports = parseJson(this.$el.dataset.airports, []);
                         state.active = parseJson(this.$el.dataset.active, null);
                         state.zone = parseJson(this.$el.dataset.zone, null);
+                        state.trail = parseJson(this.$el.dataset.trail, []);
+                        state.stationFocus = this.$el.dataset.stationFocus || '';
 
                         state.eventHandler = (e) => {
                             const p = e.detail && e.detail.payload ? e.detail.payload : (e.detail || {});
                             state.active = p.active || null;
                             state.zone = p.zone || null;
+                            state.trail = Array.isArray(p.trail) ? p.trail : [];
+                            state.stationFocus = p.station_focus || '';
                             window.ensureCbmLeaflet((L) => renderLayers(L, true));
                         };
                         window.addEventListener('radar-map-updated', state.eventHandler);

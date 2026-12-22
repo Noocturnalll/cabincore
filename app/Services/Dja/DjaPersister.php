@@ -126,6 +126,10 @@ class DjaPersister
      */
     public function store(array $mapped, ?string $spreadsheetId, ?string $targetDate = null): array
     {
+        if (! empty($mapped['is_unplanned'])) {
+            return app(UnplannedSheetPuller::class)->storeMappedUnplanned($mapped, $targetDate);
+        }
+
         return DB::transaction(function () use ($mapped, $spreadsheetId, $targetDate) {
             $kind = $mapped['kind'];
             $taskId = self::taskIdFor($mapped);
@@ -218,9 +222,12 @@ class DjaPersister
             }
 
             if (! $log) {
+                $isExcelImport = is_string($spreadsheetId) && str_starts_with($spreadsheetId, 'excel:');
                 $createPayload = ['dja_id' => $dja->id] + $attrs;
                 if ($kind === 'nsrdi' && empty($createPayload['import_source'])) {
                     $createPayload['import_source'] = 'dja';
+                } elseif (in_array($kind, ['wo', 'dmi'], true) && $isExcelImport && empty($createPayload['import_source'])) {
+                    $createPayload['import_source'] = 'excel_dja';
                 }
                 $modelTable = (new $logClass)->getTable();
                 if (! Schema::hasColumn($modelTable, 'code_open')) {

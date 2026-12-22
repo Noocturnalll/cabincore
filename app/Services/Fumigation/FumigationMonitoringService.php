@@ -86,7 +86,7 @@ class FumigationMonitoringService
     /**
      * Build per-aircraft fumigation interval monitoring rows, airline counts, and summary KPIs.
      *
-     * @param  array{airline?: string, status?: string, ac_status?: string, search?: string}  $filters
+     * @param  array{airline?: string, status?: string, ac_status?: string, search?: string, date_from?: string, date_to?: string, date_field?: string}  $filters
      * @return array{
      *     rows: Collection<int, array<string, mixed>>,
      *     summary: array{total: int, compliant: int, due_soon: int, overdue: int, no_record: int},
@@ -101,6 +101,12 @@ class FumigationMonitoringService
         $statusFilter = strtoupper(trim((string) ($filters['status'] ?? '')));
         $acStatusFilter = trim((string) ($filters['ac_status'] ?? 'Aktif'));
         $search = mb_strtolower(trim((string) ($filters['search'] ?? '')));
+        $dateFrom = trim((string) ($filters['date_from'] ?? ''));
+        $dateTo = trim((string) ($filters['date_to'] ?? ''));
+        if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) {
+            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+        }
+        $dateField = ($filters['date_field'] ?? 'next_due') === 'last_date' ? 'last_date' : 'next_due_date';
 
         $fleet = [];
         $aircraftRows = Aircraft::query()->with('aoc')->get();
@@ -212,6 +218,19 @@ class FumigationMonitoringService
 
             if ($search !== '' && ! $this->matchesSearch($row, $search)) {
                 continue;
+            }
+
+            if ($dateFrom !== '' || $dateTo !== '') {
+                $targetDate = $row[$dateField] ?? null;
+                if (! is_string($targetDate) || $targetDate === '') {
+                    continue;
+                }
+                if ($dateFrom !== '' && $targetDate < $dateFrom) {
+                    continue;
+                }
+                if ($dateTo !== '' && $targetDate > $dateTo) {
+                    continue;
+                }
             }
 
             $rows->push($row);

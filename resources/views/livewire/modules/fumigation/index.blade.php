@@ -215,6 +215,84 @@
             gap: .85rem;
             margin-bottom: .85rem;
         }
+        .fum-filter-card {
+            padding: 1rem 1.25rem;
+            margin-bottom: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            gap: .85rem;
+        }
+        .fum-filter-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: .7rem;
+        }
+        .fum-filter-search-group {
+            display: flex;
+            align-items: center;
+            gap: .65rem;
+            flex: 1 1 300px;
+            min-width: 0;
+            flex-wrap: wrap;
+        }
+        .fum-search-input {
+            flex: 1 1 280px;
+            min-width: 220px;
+            height: 2.6rem;
+            font-size: .86rem;
+            padding: .5rem .85rem;
+            border-radius: .65rem;
+        }
+        .fum-filter-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: .75rem;
+            align-items: end;
+        }
+        .fum-filter-field {
+            display: flex;
+            flex-direction: column;
+            gap: .3rem;
+            min-width: 0;
+        }
+        .fum-filter-label {
+            font-size: .69rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            color: var(--cbm-text-muted);
+        }
+        .fum-filter-control {
+            width: 100%;
+            min-width: 0;
+            height: 2.6rem;
+            font-size: .85rem;
+            padding: .48rem .8rem;
+            border-radius: .65rem;
+            box-sizing: border-box;
+        }
+        .fum-reset-btn {
+            height: 2.6rem;
+            padding: 0 1rem;
+            font-size: .83rem;
+            border-radius: .65rem;
+            white-space: nowrap;
+        }
+        .fum-pill-btn {
+            padding: .42rem .92rem;
+            font-size: .8rem;
+            border-radius: 9999px;
+            font-weight: 700;
+            line-height: 1.25;
+            white-space: nowrap;
+        }
+        @media (max-width: 1120px) {
+            .fum-filter-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
         @media (max-width: 1024px) {
             .fum-cal-shell {
                 grid-template-columns: 1fr;
@@ -240,6 +318,10 @@
             .fum-search-input {
                 font-size: 16px !important;
                 width: 100% !important;
+                min-width: 0 !important;
+            }
+            .fum-filter-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
             }
             .fum-modal-grid-2,
             .fum-modal-grid-3 {
@@ -348,35 +430,61 @@
     </div>
 
     {{-- Filters & Search --}}
-    <div class="mod-card" style="padding:.85rem 1.15rem; margin-bottom:1.25rem;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.75rem;">
-            <div style="display:flex; align-items:center; gap:.65rem; flex-wrap:wrap; flex:1 1 auto;">
-                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search WO No., Reg AC, Description, Chemical..." class="cbm-input-control fum-search-input" style="width:280px; max-width:100%; font-size:.82rem; padding:.38rem .75rem;">
+    <div class="mod-card fum-filter-card">
+        <div class="fum-filter-top">
+            <div class="fum-filter-search-group">
+                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search WO No., Reg AC, Description, Chemical..." class="cbm-input-control fum-search-input">
+                @if($search !== '' || $stationFilter !== '' || $sourceFilter !== '' || $statusFilter !== '' || $dateFrom !== '' || $dateTo !== '')
+                    <button type="button" wire:click="resetWoFilters" class="mod-btn-outline fum-reset-btn">
+                        Reset
+                    </button>
+                @endif
+            </div>
+            <div style="font-size:.82rem; font-weight:700; color:var(--cbm-text-muted); white-space:nowrap;">
+                Total: {{ $records->total() }} Records
+            </div>
+        </div>
 
-                <select wire:model.live="stationFilter" class="cbm-input-control" style="width:145px; font-size:.82rem; padding:.38rem .65rem;" aria-label="Filter Station">
+        <div class="fum-filter-grid">
+            <div class="fum-filter-field">
+                <label class="fum-filter-label">Station</label>
+                <select wire:model.live="stationFilter" class="cbm-select-control fum-filter-control" aria-label="Filter Station">
                     <option value="">All Stations</option>
                     @foreach($stations as $st)
                         <option value="{{ $st->kode }}">{{ $st->kode }}</option>
                     @endforeach
                 </select>
+            </div>
 
-                <select wire:model.live="sourceFilter" class="cbm-input-control" style="width:155px; font-size:.82rem; padding:.38rem .65rem;" aria-label="Filter Source">
+            <div class="fum-filter-field">
+                <label class="fum-filter-label">Source</label>
+                <select wire:model.live="sourceFilter" class="cbm-select-control fum-filter-control" aria-label="Filter Source">
                     <option value="">All Sources</option>
                     <option value="DJA WO">DJA WO</option>
                     <option value="Unplanned WO">Unplanned WO</option>
                     <option value="Manual Record">Manual Record</option>
                     <option value="Daily Report">Daily Report</option>
                 </select>
+            </div>
 
-                <select wire:model.live="statusFilter" class="cbm-input-control" style="width:145px; font-size:.82rem; padding:.38rem .65rem;" aria-label="Filter Status">
+            <div class="fum-filter-field">
+                <label class="fum-filter-label">Status</label>
+                <select wire:model.live="statusFilter" class="cbm-select-control fum-filter-control" aria-label="Filter Status">
                     <option value="">All Status</option>
                     <option value="Open">Open</option>
                     <option value="In Progress">In Progress</option>
                     <option value="Closed">Closed</option>
                 </select>
             </div>
-            <div style="font-size:.8rem; font-weight:700; color:var(--cbm-text-muted);">
-                Total: {{ $records->total() }} Records
+
+            <div class="fum-filter-field">
+                <label class="fum-filter-label">Dari Tanggal</label>
+                <input type="date" wire:model.live="dateFrom" class="cbm-input-control fum-filter-control" aria-label="Dari Tanggal" title="Dari Tanggal">
+            </div>
+
+            <div class="fum-filter-field">
+                <label class="fum-filter-label">Sampai Tanggal</label>
+                <input type="date" wire:model.live="dateTo" class="cbm-input-control fum-filter-control" aria-label="Sampai Tanggal" title="Sampai Tanggal">
             </div>
         </div>
     </div>
@@ -475,25 +583,23 @@
     </div>
     @elseif($activeTab === 'monitoring')
     {{-- Airline Interval Filter Pills --}}
-    <div class="mod-card" style="padding:.85rem 1.1rem; margin-bottom:1rem;">
-        <div style="display:flex; align-items:center; gap:.45rem; flex-wrap:wrap;">
-            <span style="font-size:.72rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--cbm-text-muted); margin-right:.2rem;">
+    <div class="mod-card" style="padding:.95rem 1.25rem; margin-bottom:1rem;">
+        <div style="display:flex; align-items:center; gap:.55rem; flex-wrap:wrap;">
+            <span style="font-size:.74rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--cbm-text-muted); margin-right:.25rem;">
                 Airline Interval:
             </span>
             <button type="button"
                 wire:click="setAirlineFilter('')"
-                class="mod-btn-outline"
-                style="padding:.28rem .72rem; font-size:.74rem; border-radius:9999px; font-weight:700; {{ $airlineFilter === '' ? 'background:var(--cbm-blue,#3F5FE0); color:#fff; border-color:transparent;' : '' }}">
-                All ({{ number_format(array_sum($airlineCounts)) }})
+                class="mod-btn-outline fum-pill-btn"
+                style="{{ $airlineFilter === '' ? 'background:var(--cbm-blue,#3F5FE0); color:#fff; border-color:transparent;' : '' }}">
+                All &middot; {{ number_format(array_sum($airlineCounts)) }}
             </button>
             @foreach($airlineIntervals as $code => $info)
                 <button type="button"
                     wire:click="setAirlineFilter('{{ $code }}')"
-                    class="mod-btn-outline"
-                    style="padding:.28rem .72rem; font-size:.74rem; border-radius:9999px; font-weight:700; {{ $airlineFilter === $code ? 'background:var(--cbm-blue,#3F5FE0); color:#fff; border-color:transparent;' : '' }}">
-                    <strong>{{ $code }}</strong> &middot; {{ $info['name'] }}
-                    <span style="opacity:.8;">({{ $info['months'] }} Mo)</span>
-                    <span style="opacity:.7; margin-left:.2rem;">[{{ number_format($airlineCounts[$code] ?? 0) }}]</span>
+                    class="mod-btn-outline fum-pill-btn"
+                    style="{{ $airlineFilter === $code ? 'background:var(--cbm-blue,#3F5FE0); color:#fff; border-color:transparent;' : '' }}">
+                    <strong>{{ $code }}</strong> &middot; {{ $info['name'] }} &middot; {{ $info['months'] }} Mo &middot; {{ number_format($airlineCounts[$code] ?? 0) }}
                 </button>
             @endforeach
         </div>
@@ -524,27 +630,58 @@
     </div>
 
     {{-- Monitoring Filters --}}
-    <div class="mod-card" style="padding:.85rem 1.15rem; margin-bottom:1.25rem;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.75rem;">
-            <div style="display:flex; align-items:center; gap:.65rem; flex-wrap:wrap; flex:1 1 auto;">
-                <input type="text" wire:model.live.debounce.300ms="monitoringSearch" placeholder="Search Reg AC, Type, Airline, WO No..." class="cbm-input-control fum-search-input" style="width:280px; max-width:100%; font-size:.82rem; padding:.38rem .75rem;">
+    <div class="mod-card fum-filter-card">
+        <div class="fum-filter-top">
+            <div class="fum-filter-search-group">
+                <input type="text" wire:model.live.debounce.300ms="monitoringSearch" placeholder="Search Reg AC, Type, Airline, WO No..." class="cbm-input-control fum-search-input">
+                @if($monitoringSearch !== '' || $monitoringStatusFilter !== '' || $monitoringAcStatusFilter !== 'Aktif' || $airlineFilter !== '' || $monitoringDateFrom !== '' || $monitoringDateTo !== '')
+                    <button type="button" wire:click="resetMonitoringFilters" class="mod-btn-outline fum-reset-btn">
+                        Reset
+                    </button>
+                @endif
+            </div>
+            <div style="font-size:.82rem; font-weight:700; color:var(--cbm-text-muted); white-space:nowrap;">
+                Showing: {{ number_format($monitoringRows->total()) }} AC
+            </div>
+        </div>
 
-                <select wire:model.live="monitoringStatusFilter" class="cbm-input-control" style="width:165px; font-size:.82rem; padding:.38rem .65rem;" aria-label="Filter Monitoring Status">
+        <div class="fum-filter-grid">
+            <div class="fum-filter-field">
+                <label class="fum-filter-label">Status</label>
+                <select wire:model.live="monitoringStatusFilter" class="cbm-select-control fum-filter-control" aria-label="Filter Monitoring Status">
                     <option value="">All Status</option>
                     <option value="OVERDUE">Overdue</option>
                     <option value="DUE_SOON">Due Soon</option>
                     <option value="COMPLIANT">Compliant</option>
                     <option value="NO_RECORD">No Record</option>
                 </select>
+            </div>
 
-                <select wire:model.live="monitoringAcStatusFilter" class="cbm-input-control" style="width:140px; font-size:.82rem; padding:.38rem .65rem;" aria-label="Filter AC Status">
+            <div class="fum-filter-field">
+                <label class="fum-filter-label">Status A/C</label>
+                <select wire:model.live="monitoringAcStatusFilter" class="cbm-select-control fum-filter-control" aria-label="Filter AC Status">
                     <option value="Aktif">A/C Aktif</option>
                     <option value="">All A/C</option>
                     <option value="AOG">AOG Only</option>
                 </select>
             </div>
-            <div style="font-size:.8rem; font-weight:700; color:var(--cbm-text-muted);">
-                Showing: {{ number_format($monitoringRows->total()) }} AC
+
+            <div class="fum-filter-field">
+                <label class="fum-filter-label">Basis Tanggal</label>
+                <select wire:model.live="monitoringDateField" class="cbm-select-control fum-filter-control" aria-label="Jenis Tanggal Monitoring">
+                    <option value="next_due">Next Due</option>
+                    <option value="last_date">Last Fumigation</option>
+                </select>
+            </div>
+
+            <div class="fum-filter-field">
+                <label class="fum-filter-label">Dari Tanggal</label>
+                <input type="date" wire:model.live="monitoringDateFrom" class="cbm-input-control fum-filter-control" aria-label="Dari Tanggal Monitoring" title="Dari Tanggal">
+            </div>
+
+            <div class="fum-filter-field">
+                <label class="fum-filter-label">Sampai Tanggal</label>
+                <input type="date" wire:model.live="monitoringDateTo" class="cbm-input-control fum-filter-control" aria-label="Sampai Tanggal Monitoring" title="Sampai Tanggal">
             </div>
         </div>
     </div>
@@ -667,29 +804,29 @@
     </div>
     @else
     {{-- Schedule Calendar Tab --}}
-    <div class="mod-card" style="padding:.85rem 1.1rem; margin-bottom:1rem;">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:.65rem; flex-wrap:wrap;">
-            <div style="display:flex; align-items:center; gap:.45rem; flex-wrap:wrap;">
-                <span style="font-size:.72rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--cbm-text-muted); margin-right:.2rem;">
+    <div class="mod-card" style="padding:.95rem 1.25rem; margin-bottom:1rem;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:.55rem; flex-wrap:wrap;">
+                <span style="font-size:.74rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:var(--cbm-text-muted); margin-right:.25rem;">
                     Airline:
                 </span>
                 <button type="button"
                     wire:click="setAirlineFilter('')"
-                    class="mod-btn-outline"
-                    style="padding:.28rem .7rem; font-size:.74rem; border-radius:9999px; font-weight:700; {{ $airlineFilter === '' ? 'background:var(--cbm-blue,#3F5FE0); color:#fff; border-color:transparent;' : '' }}">
+                    class="mod-btn-outline fum-pill-btn"
+                    style="{{ $airlineFilter === '' ? 'background:var(--cbm-blue,#3F5FE0); color:#fff; border-color:transparent;' : '' }}">
                     All
                 </button>
                 @foreach($airlineIntervals as $code => $info)
                     <button type="button"
                         wire:click="setAirlineFilter('{{ $code }}')"
-                        class="mod-btn-outline"
-                        style="padding:.28rem .7rem; font-size:.74rem; border-radius:9999px; font-weight:700; {{ $airlineFilter === $code ? 'background:var(--cbm-blue,#3F5FE0); color:#fff; border-color:transparent;' : '' }}">
-                        <strong>{{ $code }}</strong> ({{ $info['months'] }} Mo)
+                        class="mod-btn-outline fum-pill-btn"
+                        style="{{ $airlineFilter === $code ? 'background:var(--cbm-blue,#3F5FE0); color:#fff; border-color:transparent;' : '' }}">
+                        <strong>{{ $code }}</strong> &middot; {{ $info['months'] }} Mo
                     </button>
                 @endforeach
             </div>
 
-            <select wire:model.live="monitoringAcStatusFilter" class="cbm-input-control" style="width:140px; font-size:.82rem; padding:.34rem .6rem;" aria-label="Filter AC Status">
+            <select wire:model.live="monitoringAcStatusFilter" class="cbm-select-control" style="min-width:160px; height:2.5rem; font-size:.84rem; padding:.45rem 2.2rem .45rem .8rem;" aria-label="Filter AC Status">
                 <option value="Aktif">A/C Aktif</option>
                 <option value="">All A/C</option>
                 <option value="AOG">AOG Only</option>

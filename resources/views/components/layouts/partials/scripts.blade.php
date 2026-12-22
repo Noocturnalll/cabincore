@@ -1074,6 +1074,7 @@
                 var totalMatched = 0;
                 var totalReview = 0;
                 var totalRejected = 0;
+                var totalUnplanned = 0;
                 var totalRonStations = 0;
 
                 try {
@@ -1110,6 +1111,7 @@
                                 totalMatched += Number(res.matched_total || 0);
                                 totalReview += Number(res.review || 0);
                                 totalRejected += Number(res.rejected || 0);
+                                totalUnplanned += Number(res.unplanned_created || 0) + Number(res.unplanned_updated || 0);
                                 totalRonStations += Number(res.ron_stations || 0);
                             } else {
                                 item.status = 'error';
@@ -1134,7 +1136,8 @@
                         totalMatched,
                         totalReview,
                         totalRejected,
-                        totalRonStations
+                        totalRonStations,
+                        totalUnplanned
                     );
 
                     if (failedFiles === 0) {

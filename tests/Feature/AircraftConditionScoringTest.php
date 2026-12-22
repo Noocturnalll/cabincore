@@ -18,6 +18,7 @@ use App\Models\SelfAudit;
 use App\Models\SelfAuditDefect;
 use App\Models\User;
 use App\Services\Inspection\AircraftConditionScoringService;
+use App\Support\AircraftCountryResolver;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -596,5 +597,98 @@ class AircraftConditionScoringTest extends TestCase
             ->assertSee('Awaiting material from SUB store')
             ->assertDontSee('DMI-CLOSED-88')
             ->assertDontSee('NSR-CLOSED-66');
+    }
+
+    public function test_country_resolver_and_ac_condition_country_filter_by_registration_prefix(): void
+    {
+        // Verify ICAO Annex 7 nationality prefix mapping (Indonesia = PK, Malaysia = 9M, Thailand = HS, etc.)
+        $this->assertSame('ID', AircraftCountryResolver::resolve('PK-LQP')['code']);
+        $this->assertSame('Indonesia', AircraftCountryResolver::resolve('PK-LQP')['name']);
+        $this->assertSame('Indonesia · PK', AircraftCountryResolver::resolve('PKLQP')['label']);
+        $this->assertSame('MY', AircraftCountryResolver::resolve('9M-LRP')['code']);
+        $this->assertSame('Malaysia', AircraftCountryResolver::resolve('9M-LRP')['name']);
+        $this->assertSame('TH', AircraftCountryResolver::resolve('HS-LGI')['code']);
+        $this->assertSame('Thailand', AircraftCountryResolver::resolve('HS-LGI')['name']);
+        $this->assertSame('SG', AircraftCountryResolver::resolve('9V-SQA')['code']);
+        $this->assertSame('VN', AircraftCountryResolver::resolve('VN-A321')['code']);
+        $this->assertSame('PH', AircraftCountryResolver::resolve('RP-C3210')['code']);
+        $this->assertSame('US', AircraftCountryResolver::resolve('N737BA')['code']);
+        $this->assertSame('IE', AircraftCountryResolver::resolve('EI-ABC')['code']);
+        $this->assertSame('HK', AircraftCountryResolver::resolve('B-HLA')['code']);
+        $this->assertSame('TW', AircraftCountryResolver::resolve('B-18201')['code']);
+        $this->assertSame('CN', AircraftCountryResolver::resolve('B-1234')['code']);
+
+        $today = now()->toDateString();
+
+        Aircraft::create(['registration' => 'PK-IND1', 'tipe' => 'A320', 'maskapai' => 'BATIK AIR', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'PK-IND2', 'tipe' => 'B739', 'maskapai' => 'LION AIR', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => '9M-MLY1', 'tipe' => 'B738', 'maskapai' => 'BATIK AIR MALAYSIA', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'HS-THA1', 'tipe' => 'B738', 'maskapai' => 'THAI LION AIR', 'status' => 'Aktif']);
+
+        foreach ([
+            'PK-IND1' => ['BATIK AIR', 96.0],
+            'PK-IND2' => ['LION AIR', 88.0],
+            '9M-MLY1' => ['BATIK AIR MALAYSIA', 94.0],
+            'HS-THA1' => ['THAI LION AIR', 91.0],
+        ] as $reg => [$op, $score]) {
+            AcscInspection::create([
+                'ac_reg' => $reg,
+                'operator' => $op,
+                'date' => $today,
+                'score_total' => $score,
+                'grade' => $score >= 90 ? 'A' : 'B',
+            ]);
+        }
+
+        $service = app(AircraftConditionScoringService::class);
+
+        $allEval = $service->evaluateFleet(AircraftConditionScoringService::PERIOD_ALL_TIME);
+        $this->assertSame(['ID', 'MY', 'TH'], array_column($allEval['countries'], 'code'));
+        $this->assertSame([2, 1, 1], array_column($allEval['countries'], 'count'));
+
+        $idEval = $service->evaluateFleet(AircraftConditionScoringService::PERIOD_ALL_TIME, null, null, null, '', '', 'ID');
+        $this->assertCount(2, $idEval['rows']);
+        $this->assertEqualsCanonicalizing(['PK-IND1', 'PK-IND2'], array_column($idEval['rows'], 'reg'));
+        $this->assertSame('PK-IND1', $idEval['summary']['leader']['reg']);
+
+        $myEval = $service->evaluateFleet(AircraftConditionScoringService::PERIOD_ALL_TIME, null, null, null, '', '', 'MY');
+        $this->assertCount(1, $myEval['rows']);
+        $this->assertSame('9M-MLY1', $myEval['rows'][0]['reg']);
+        $this->assertSame('Malaysia', $myEval['rows'][0]['country_name']);
+
+        $thEval = $service->evaluateFleet(AircraftConditionScoringService::PERIOD_ALL_TIME, null, null, null, '', '', 'TH');
+        $this->assertCount(1, $thEval['rows']);
+        $this->assertSame('HS-THA1', $thEval['rows'][0]['reg']);
+
+        Livewire::actingAs($this->user)
+            ->test(AircraftCondition::class)
+            ->assertOk()
+            ->assertSee('Semua Negara')
+            ->assertSee('Indonesia · PK &middot; 2', false)
+            ->assertSee('Malaysia · 9M &middot; 1', false)
+            ->assertSee('Thailand · HS &middot; 1', false)
+            ->assertDontSee('Indonesia (PK)')
+            ->set('countryFilter', 'ID')
+            ->assertViewHas('fleetRows', fn ($paginator): bool => $paginator->total() === 2)
+            ->assertSee('PK-IND1')
+            ->assertSee('PK-IND2')
+            ->assertDontSee('9M-MLY1')
+            ->assertDontSee('HS-THA1')
+            ->set('aocFilter', 'LION AIR')
+            ->assertViewHas('fleetRows', fn ($paginator): bool => $paginator->total() === 1 && ($paginator->items()[0]['reg'] ?? '') === 'PK-IND2')
+            // Switching country resets dependent AOC and Type filters cleanly
+            ->set('countryFilter', 'MY')
+            ->assertSet('aocFilter', '')
+            ->assertSet('typeFilter', '')
+            ->assertViewHas('fleetRows', fn ($paginator): bool => $paginator->total() === 1 && ($paginator->items()[0]['reg'] ?? '') === '9M-MLY1')
+            ->assertSee('9M-MLY1')
+            ->assertDontSee('PK-IND1')
+            ->set('countryFilter', 'TH')
+            ->assertViewHas('fleetRows', fn ($paginator): bool => $paginator->total() === 1 && ($paginator->items()[0]['reg'] ?? '') === 'HS-THA1')
+            ->call('exportExcel')
+            ->assertFileDownloaded()
+            ->call('resetFilters')
+            ->assertSet('countryFilter', '')
+            ->assertViewHas('fleetRows', fn ($paginator): bool => $paginator->total() === 4);
     }
 }

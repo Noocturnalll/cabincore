@@ -43,11 +43,26 @@ class Index extends Component
     #[Url]
     public string $statusFilter = '';
 
+    #[Url(as: 'from')]
+    public string $dateFrom = '';
+
+    #[Url(as: 'to')]
+    public string $dateTo = '';
+
     #[Url(as: 'airline')]
     public string $airlineFilter = '';
 
     #[Url(as: 'mstat')]
     public string $monitoringStatusFilter = '';
+
+    #[Url(as: 'mfrom')]
+    public string $monitoringDateFrom = '';
+
+    #[Url(as: 'mto')]
+    public string $monitoringDateTo = '';
+
+    #[Url(as: 'mdatefield')]
+    public string $monitoringDateField = 'next_due';
 
     public string $monitoringAcStatusFilter = 'Aktif';
 
@@ -169,6 +184,21 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatingMonitoringDateFrom(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingMonitoringDateTo(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatingMonitoringDateField(): void
+    {
+        $this->resetPage();
+    }
+
     public function updatingMonitoringAcStatusFilter(): void
     {
         $this->resetPage();
@@ -197,6 +227,55 @@ class Index extends Component
     public function updatedStatusFilter(): void
     {
         $this->resetPage();
+    }
+
+    public function updatedDateFrom(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedDateTo(): void
+    {
+        $this->resetPage();
+    }
+
+    public function resetWoFilters(): void
+    {
+        $this->search = '';
+        $this->stationFilter = '';
+        $this->sourceFilter = '';
+        $this->statusFilter = '';
+        $this->dateFrom = '';
+        $this->dateTo = '';
+        $this->resetPage();
+    }
+
+    public function resetMonitoringFilters(): void
+    {
+        $this->monitoringSearch = '';
+        $this->monitoringStatusFilter = '';
+        $this->monitoringAcStatusFilter = 'Aktif';
+        $this->airlineFilter = '';
+        $this->monitoringDateFrom = '';
+        $this->monitoringDateTo = '';
+        $this->monitoringDateField = 'next_due';
+        $this->resetPage();
+    }
+
+    private function normalizeDateFilter(string $value): ?string
+    {
+        $clean = trim($value);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $clean) !== 1) {
+            return null;
+        }
+
+        try {
+            $parsed = Carbon::createFromFormat('Y-m-d', $clean);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return ($parsed && $parsed->toDateString() === $clean) ? $clean : null;
     }
 
     public function syncFromWoLogs(FumigationWoSyncService $syncService): void
@@ -338,8 +417,16 @@ class Index extends Component
     {
         $user = auth()->user();
 
+        $validDateFrom = $this->normalizeDateFilter($this->dateFrom);
+        $validDateTo = $this->normalizeDateFilter($this->dateTo);
+        if ($validDateFrom !== null && $validDateTo !== null && $validDateFrom > $validDateTo) {
+            [$validDateFrom, $validDateTo] = [$validDateTo, $validDateFrom];
+        }
+
         $summaryBase = FumigationWo::query()
-            ->when($this->stationFilter !== '', fn ($q) => $q->where('station', $this->stationFilter));
+            ->when($this->stationFilter !== '', fn ($q) => $q->where('station', $this->stationFilter))
+            ->when($validDateFrom !== null, fn ($q) => $q->whereDate('date', '>=', $validDateFrom))
+            ->when($validDateTo !== null, fn ($q) => $q->whereDate('date', '<=', $validDateTo));
         CbmStation::applyOperationalStationScope($summaryBase, $user, 'station');
 
         $summaryRows = $summaryBase
@@ -378,6 +465,8 @@ class Index extends Component
             ->when($this->stationFilter !== '', fn ($q) => $q->where('station', $this->stationFilter))
             ->when($this->sourceFilter !== '', fn ($q) => $q->where('source', $this->sourceFilter))
             ->when($this->statusFilter !== '', fn ($q) => $q->whereRaw("LOWER(COALESCE(status, 'open')) = ?", [strtolower($this->statusFilter)]))
+            ->when($validDateFrom !== null, fn ($q) => $q->whereDate('date', '>=', $validDateFrom))
+            ->when($validDateTo !== null, fn ($q) => $q->whereDate('date', '<=', $validDateTo))
             ->when(trim($this->search) !== '', function ($q): void {
                 $term = '%'.trim($this->search).'%';
                 $q->where(function ($sq) use ($term): void {
@@ -402,16 +491,36 @@ class Index extends Component
         $chemicals = app(MasterSettings::class)->labels('fumigation_chemical', ['Permethrin 10%']);
         $canManage = ModulePermissionService::canManage($user, 'fumigation');
 
-        $monitoring = app(FumigationMonitoringService::class)->buildMonitoring([
+        $monitoringService = app(FumigationMonitoringService::class);
+        $validMonDateFrom = $this->normalizeDateFilter($this->monitoringDateFrom);
+        $validMonDateTo = $this->normalizeDateFilter($this->monitoringDateTo);
+        if ($validMonDateFrom !== null && $validMonDateTo !== null && $validMonDateFrom > $validMonDateTo) {
+            [$validMonDateFrom, $validMonDateTo] = [$validMonDateTo, $validMonDateFrom];
+        }
+        $monDateField = in_array($this->monitoringDateField, ['next_due', 'last_date'], true)
+            ? $this->monitoringDateField
+            : 'next_due';
+
+        $monitoring = $monitoringService->buildMonitoring([
             'airline' => $this->airlineFilter,
             'status' => $this->monitoringStatusFilter,
             'ac_status' => $this->monitoringAcStatusFilter,
             'search' => $this->monitoringSearch,
+            'date_from' => $validMonDateFrom ?? '',
+            'date_to' => $validMonDateTo ?? '',
+            'date_field' => $monDateField,
         ]);
 
         $monitoringRows = ScrollPaginator::fromCollection($monitoring['rows'], 25);
 
-        $calendarData = $this->buildCalendarData($monitoring['rows']);
+        $calendarSource = ($validMonDateFrom !== null || $validMonDateTo !== null)
+            ? $monitoringService->buildMonitoring([
+                'airline' => $this->airlineFilter,
+                'ac_status' => $this->monitoringAcStatusFilter,
+            ])['rows']
+            : $monitoring['rows'];
+
+        $calendarData = $this->buildCalendarData($calendarSource);
 
         return view('livewire.modules.fumigation.index', [
             'records' => $records,

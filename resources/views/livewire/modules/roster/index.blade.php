@@ -100,7 +100,7 @@
         .ros-cat-SAKIT { background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text); border:1px solid rgba(255,107,107,.32); }
         .ros-cat-MISMATCH { background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text); border:1px solid var(--cbm-status-danger); }
 
-        /* Monthly Matrix Scroll & Dual Kehadiran Styling */
+        /* Monthly Matrix Scroll & Dual Kehadiran Styling (aligned with DESEMBER 2026 Roster CBM header) */
         .ros-monthly-scroll {
             max-height: 72vh;
             overflow-y: auto;
@@ -117,140 +117,140 @@
             border-spacing: 0;
             width: 100%;
         }
-        .ros-monthly-scroll thead th {
-            position: sticky;
-            top: 0;
-            z-index: 20;
-            background: var(--cbm-card-bg-elevated, #2C2B33);
-            box-shadow: inset 0 -2px 0 var(--cbm-divider);
-        }
+        /* Header Row 1: Weekday strip (SEL, RAB, KAM, JUM, SAB, MIN, SEN) */
         .ros-monthly-scroll thead tr.ros-th-row-1 th {
             position: sticky;
-            top: 0;
-            z-index: 22;
-            height: 28px;
+            top: 0 !important;
+            z-index: 22 !important;
+            height: 24px;
+            line-height: 1;
+            padding: .2rem .22rem !important;
+            font-size: .64rem;
+            font-weight: 800;
+            text-align: center;
+            text-transform: uppercase;
+            letter-spacing: .02em;
             box-sizing: border-box;
-            background: var(--cbm-card-bg-elevated, #2C2B33);
-            border-bottom: 1px solid var(--cbm-card-border);
+            box-shadow: none !important;
         }
+        .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-th-day-blank {
+            background: var(--cbm-card-bg) !important;
+            border-bottom: 1px solid var(--cbm-divider);
+            border-left: none;
+            border-right: none;
+        }
+        .cbm-light .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-th-day-blank {
+            background: #FFFFFF !important;
+            border-bottom-color: #CBD5E1;
+        }
+        .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-th-day {
+            background: #232530 !important;
+            color: #E2E8F0 !important;
+            border-top: 1px solid rgba(148, 163, 184, .28);
+            border-bottom: 1px solid rgba(148, 163, 184, .28);
+            border-left: 1px solid rgba(148, 163, 184, .28);
+        }
+        .cbm-light .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-th-day {
+            background: #FFFFFF !important;
+            color: #0F172A !important;
+            border-top: 1px solid #CBD5E1;
+            border-bottom: 1px solid #CBD5E1;
+            border-left: 1px solid #CBD5E1;
+        }
+        .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-th-day-weekend,
+        .cbm-light .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-th-day-weekend {
+            background: #FF0000 !important;
+            color: #FFFFFF !important;
+            border-color: rgba(255, 255, 255, .28) !important;
+        }
+
+        /* Header Row 2: Main Header Bar (No, Nama, No. Id, Sta, Jabatan, Under, R.1, 1, ...) */
         .ros-monthly-scroll thead tr.ros-th-row-2 th {
             position: sticky;
-            top: 27px;
-            z-index: 21;
-            height: 24px;
-            box-sizing: border-box;
-            border-bottom: 2px solid var(--cbm-divider);
-            box-shadow: inset 0 -2px 0 var(--cbm-divider);
-        }
-        .cbm-light .ros-monthly-scroll thead th,
-        .cbm-light .ros-monthly-scroll thead tr.ros-th-row-1 th,
-        .cbm-light .ros-monthly-scroll thead tr.ros-th-row-2 th {
-            background: #F4F5FB;
-            color: #5E6484;
-            border-bottom-color: #cbd5e1;
-        }
-        .ros-monthly-scroll thead th.ros-sticky-col,
-        .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-sticky-col {
-            position: sticky;
-            left: 0;
-            top: 0;
-            z-index: 40 !important;
-            background: var(--cbm-card-bg-elevated, #2C2B33);
-        }
-        .cbm-light .ros-monthly-scroll thead th.ros-sticky-col,
-        .cbm-light .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-sticky-col {
-            background: #F4F5FB;
-        }
-        .ros-monthly-scroll thead th.ros-sticky-col-2,
-        .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-sticky-col-2 {
-            position: sticky;
-            left: 6.5rem;
-            top: 0;
-            z-index: 40 !important;
-            background: var(--cbm-card-bg-elevated, #2C2B33);
-            box-shadow: 4px 0 10px -4px rgba(23, 22, 27, .45);
-        }
-        .cbm-light .ros-monthly-scroll thead th.ros-sticky-col-2,
-        .cbm-light .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-sticky-col-2 {
-            background: #F4F5FB;
-        }
-
-        /* 100% Solid Opaque Subheader Styling for Dual Mode (No transparency / no tembus) */
-        .ros-th-sub {
-            padding: .15rem .2rem !important;
-            font-size: .66rem;
+            top: 23px !important;
+            z-index: 21 !important;
+            height: 29px;
+            padding: .28rem .42rem !important;
+            font-size: .72rem;
             font-weight: 800;
-            min-width: 2.4rem;
-            text-align: center;
+            text-transform: none;
+            letter-spacing: .01em;
             box-sizing: border-box;
+            background: #1F3864 !important;
+            color: #FFFFFF !important;
+            border-top: 1px solid rgba(255, 255, 255, .22);
+            border-bottom: 2px solid #0F172A;
+            border-left: 1px solid rgba(255, 255, 255, .18);
+            box-shadow: inset 0 -1px 0 rgba(15, 23, 42, .4) !important;
         }
-        /* Dark Theme */
-        .ros-th-sub-r {
-            background: #1e293b !important;
-            color: #cbd5e1 !important;
-            border-left: 1px solid var(--cbm-card-border);
+        .cbm-light .ros-monthly-scroll thead tr.ros-th-row-2 th {
+            background: #1F3864 !important;
+            color: #FFFFFF !important;
+            border-bottom-color: #0F172A;
         }
-        .ros-th-sub-h {
-            background: #064e3b !important;
-            color: #34d399 !important;
-            border-left: 1px solid rgba(255,255,255,.08);
+        .ros-monthly-scroll thead tr.ros-th-row-2 th.ros-th-sub {
+            padding: .22rem .18rem !important;
+            font-size: .7rem;
+            min-width: 2.55rem;
+            text-align: center;
         }
-        .ros-th-sub-r.ros-th-sub-weekend {
-            background: #3b2d07 !important;
-            color: #fde047 !important;
-        }
-        .ros-th-sub-h.ros-th-sub-weekend {
-            background: #1e3a24 !important;
-            color: #86efac !important;
-        }
-
-        /* Light Theme (.cbm-light) */
-        .cbm-light .ros-th-sub-r {
-            background: #F1F5F9 !important;
-            color: #475569 !important;
-            border-left: 1px solid #cbd5e1;
-        }
-        .cbm-light .ros-th-sub-h {
-            background: #E8F8F0 !important;
-            color: #047857 !important;
-            border-left: 1px solid #d1fae5;
-        }
-        .cbm-light .ros-th-sub-r.ros-th-sub-weekend {
-            background: #FEF3C7 !important;
-            color: #92400E !important;
-            border-left: 1px solid #fde68a;
-        }
-        .cbm-light .ros-th-sub-h.ros-th-sub-weekend {
-            background: #D1FAE5 !important;
-            color: #065F46 !important;
-            border-left: 1px solid #a7f3d0;
+        .ros-monthly-scroll thead tr.ros-th-row-2 th.ros-th-weekend,
+        .cbm-light .ros-monthly-scroll thead tr.ros-th-row-2 th.ros-th-weekend {
+            background: #FF0000 !important;
+            color: #FFFFFF !important;
+            border-left-color: rgba(255, 255, 255, .28);
         }
 
-        .ros-th-weekend {
-            background: #3b2d07 !important;
-            color: #fde047 !important;
-        }
-        .cbm-light .ros-th-weekend {
-            background: #FEF3C7 !important;
-            color: #92400E !important;
-        }
-        .ros-monthly-scroll tbody td.ros-sticky-col {
+        /* Sticky Leading Columns (No & Nama) */
+        .ros-sticky-col,
+        .ros-sticky-col-2 { box-sizing: border-box; }
+        .ros-sticky-col {
             position: sticky;
             left: 0;
-            z-index: 10;
-            background: var(--cbm-card-bg);
+            width: 3.2rem;
+            min-width: 3.2rem;
+            max-width: 3.2rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
-        .cbm-light .ros-monthly-scroll tbody td.ros-sticky-col {
-            background: #ffffff;
-        }
-        .ros-monthly-scroll tbody td.ros-sticky-col-2 {
+        .ros-sticky-col-2 {
             position: sticky;
-            left: 6.5rem;
-            z-index: 10;
-            background: var(--cbm-card-bg);
+            left: 3.2rem;
+            width: 13.5rem;
+            min-width: 13.5rem;
+            max-width: 13.5rem;
+            white-space: normal;
+            overflow-wrap: anywhere;
             box-shadow: 4px 0 10px -4px rgba(15, 23, 42, .45);
         }
-        .cbm-light .ros-monthly-scroll tbody td.ros-sticky-col-2 {
+        .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-sticky-col,
+        .ros-monthly-scroll thead tr.ros-th-row-1 th.ros-sticky-col-2 {
+            z-index: 42 !important;
+        }
+        .ros-monthly-scroll thead tr.ros-th-row-2 th.ros-sticky-col,
+        .ros-monthly-scroll thead tr.ros-th-row-2 th.ros-sticky-col-2 {
+            z-index: 41 !important;
+            background: #1F3864 !important;
+            color: #FFFFFF !important;
+        }
+        .ros-monthly-scroll thead tr.ros-th-row-2 th.ros-sticky-col-2 {
+            box-shadow: 4px 0 10px -4px rgba(15, 23, 42, .55) !important;
+        }
+        .ros-monthly-scroll tbody td.ros-sticky-col,
+        .ros-monthly-scroll tfoot td.ros-sticky-col {
+            z-index: 10;
+            background: var(--cbm-card-bg);
+        }
+        .ros-monthly-scroll tbody td.ros-sticky-col-2,
+        .ros-monthly-scroll tfoot td.ros-sticky-col-2 {
+            z-index: 10;
+            background: var(--cbm-card-bg);
+        }
+        .cbm-light .ros-monthly-scroll tbody td.ros-sticky-col,
+        .cbm-light .ros-monthly-scroll tbody td.ros-sticky-col-2,
+        .cbm-light .ros-monthly-scroll tfoot td.ros-sticky-col,
+        .cbm-light .ros-monthly-scroll tfoot td.ros-sticky-col-2 {
             background: #ffffff;
         }
         .ros-monthly-scroll tbody tr:hover td.ros-sticky-col,
@@ -264,7 +264,9 @@
 
         .ros-cell-r { padding:.18rem .12rem !important; text-align:center; border-left:1px solid var(--cbm-card-border); }
         .ros-cell-h { padding:.18rem .12rem !important; text-align:center; background:rgba(0,0,0,.02); }
-        .ros-cell-single { padding:.18rem .12rem !important; text-align:center; }
+        .ros-cell-single { padding:.18rem .12rem !important; text-align:center; border-left:1px solid var(--cbm-card-border); }
+        .ros-cell-weekend { background: rgba(239, 68, 68, .12) !important; }
+        .cbm-light .ros-cell-weekend { background: #F5D5D5 !important; }
         .ros-cell-mismatch { border-color:#ef4444 !important; }
         .ros-matrix-cell { width:100%; min-width:2.3rem; text-align:center; padding:.2rem .1rem !important; font-size:.72rem; font-weight:700; cursor:pointer; border-radius:5px; transition:all .12s; border:1px solid transparent; }
         .ros-matrix-cell:hover { outline:2px solid #3A4EFB; }
@@ -282,21 +284,6 @@
         .ros-h-tr { background:rgba(99,102,241,.18); color:#6366f1; }
         .ros-h-asm { background:rgba(139,92,246,.18); color:#8b5cf6; }
         .ros-h-none { color:var(--cbm-text-muted); font-size:.62rem; opacity:.4; }
-
-        .ros-sticky-col,
-        .ros-sticky-col-2 { box-sizing: border-box; }
-        .ros-sticky-col { position:sticky; left:0; width:6.5rem; min-width:6.5rem; max-width:6.5rem; z-index:3; background:var(--cbm-card-bg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-        .ros-sticky-col-2 { position:sticky; left:6.5rem; width:12rem; min-width:12rem; max-width:12rem; white-space:normal; overflow-wrap:anywhere; z-index:3; background:var(--cbm-card-bg); box-shadow: 4px 0 10px -4px rgba(15, 23, 42, .45); }
-        thead th.ros-sticky-col,
-        thead th.ros-sticky-col-2 { z-index:5 !important; background:var(--cbm-card-bg); }
-        tbody tr:hover td.ros-sticky-col,
-        tbody tr:hover td.ros-sticky-col-2 { background:var(--cbm-row-hover) !important; }
-        .cbm-light thead th.ros-sticky-col,
-        .cbm-light thead th.ros-sticky-col-2 { background:#f1f5f9; }
-        .cbm-light tbody td.ros-sticky-col,
-        .cbm-light tbody td.ros-sticky-col-2,
-        .cbm-light tfoot td.ros-sticky-col,
-        .cbm-light tfoot td.ros-sticky-col-2 { background:#ffffff; }
         .ros-modal-backdrop { position:fixed; inset:0; background:rgba(2,6,23,.72); z-index:60; display:flex; align-items:center; justify-content:center; padding:1rem; }
         .ros-modal { width:100%; max-width:34rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:14px; padding:1.25rem; box-shadow:0 20px 50px rgba(0,0,0,.45); max-height:90vh; overflow-y:auto; }
         .ros-modal-lg { max-width:56rem; }
@@ -402,7 +389,7 @@
                     Daily Attendance (Roster)
                 </a>
             @endif
-            <button type="button" wire:click="exportMonthlyDual" class="ros-btn" style="background:#107c41;color:#fff;border-color:#107c41;" title="Export Excel format Dual (R1 & 1, R2 & 2...)">
+            <button type="button" wire:click="exportMonthlyDual" class="ros-btn" style="background:#107c41;color:#fff;border-color:#107c41;" title="Export Excel format Dual (R.1 & 1, R.2 & 2...)">
                     Export Dual Matrix (Excel)
                 </button>
             @endif
@@ -1139,7 +1126,7 @@
             <div class="mod-toolbar">
                 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.65rem;width:100%;">
                     <div>
-                        <strong>Monthly Roster Matrix ({{ $monthly['month'] }})</strong>
+                        <strong style="letter-spacing:.01em;">ROSTER KERJA {{ $monthly['month_label_id'] ?? strtoupper($monthly['month']) }} - CLUSTER CABIN MAINTENANCE</strong>
                         <span class="mod-subtitle" style="display:block;margin-top:.15rem;">
                             @if($canManage) Klik sel untuk edit jadwal shift, TR, SPD, ASM, OFF, Cuti, Sakit. @endif
                             Tanda merah (!) = Catatan mismatch Daily Report.
@@ -1156,74 +1143,78 @@
                         <button type="button" wire:click="setMatrixViewMode('kehadiran')" class="ros-btn {{ $matrixViewMode === 'kehadiran' ? 'ros-btn-primary' : '' }}" style="padding:.22rem .65rem;font-size:.74rem;">
                             Kehadiran (H)
                         </button>
-                        <button type="button" wire:click="exportMonthlyDual" class="ros-btn" style="padding:.22rem .65rem;font-size:.74rem;background:#107c41;color:#fff;border-color:#107c41;" title="Export Excel Format Dual (R1 & 1, R2 & 2...)">
+                        <button type="button" wire:click="exportMonthlyDual" class="ros-btn" style="padding:.22rem .65rem;font-size:.74rem;background:#107c41;color:#fff;border-color:#107c41;" title="Export Excel Format Dual (R.1 & 1, R.2 & 2...)">
                             Export Dual (Excel)
                         </button>
                     </div>
                 </div>
             </div>
+            @php
+                $matrixTotalCols = 6 + ($matrixViewMode === 'dual' ? count($monthly['days']) * 2 : count($monthly['days'])) + 9;
+            @endphp
             <div class="ros-monthly-scroll" tabindex="0" role="region" aria-label="Monthly roster matrix table">
                 <table class="mod-table mod-table-nosticky" style="font-size:.76rem;">
                     <thead>
+                        {{-- Row 1: Indonesian Weekday Strip (matches DESEMBER 2026 Row 3: SEL, RAB, KAM, JUM, SAB, MIN, SEN) --}}
                         <tr class="ros-th-row-1">
-                            <th class="ros-sticky-col" @if($matrixViewMode === 'dual') rowspan="2" @endif>ID</th>
-                            <th class="ros-sticky-col-2" @if($matrixViewMode === 'dual') rowspan="2" @endif>NAME</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif>DIVISION</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif>STATION</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif>TEAM</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif>POSITION</th>
+                            <th class="ros-sticky-col ros-th-day-blank" aria-hidden="true"></th>
+                            <th class="ros-sticky-col-2 ros-th-day-blank" aria-hidden="true"></th>
+                            <th colspan="4" class="ros-th-day-blank" aria-hidden="true"></th>
                             @foreach($monthly['days'] as $d)
+                                @php $dayLabelId = $d['weekday_id'] ?? strtoupper($d['weekday']); @endphp
                                 @if($matrixViewMode === 'dual')
-                                    <th colspan="2" class="{{ $d['is_weekend'] ? 'ros-th-weekend' : '' }}" style="text-align:center;padding:.2rem .2rem;border-left:1px solid var(--cbm-card-border);">
-                                        <div style="font-weight:800;font-size:.76rem;">{{ str_pad((string) $d['day'], 2, '0', STR_PAD_LEFT) }} {{ $d['weekday'] }}</div>
-                                    </th>
-                                @elseif($matrixViewMode === 'kehadiran')
-                                    <th class="{{ $d['is_weekend'] ? 'ros-th-weekend' : '' }}" style="text-align:center;min-width:3rem;">
-                                        <div style="font-weight:800;font-size:.78rem;">{{ $d['day'] }}</div>
-                                        <div style="font-size:.62rem;opacity:.75;">{{ $d['weekday'] }}</div>
-                                        <div style="font-size:.56rem;font-weight:800;color:#10b981;">HADIR</div>
-                                    </th>
+                                    <th class="ros-th-day {{ $d['is_weekend'] ? 'ros-th-day-weekend' : '' }}">{{ $dayLabelId }}</th>
+                                    <th class="ros-th-day {{ $d['is_weekend'] ? 'ros-th-day-weekend' : '' }}">{{ $dayLabelId }}</th>
                                 @else
-                                    <th class="{{ $d['is_weekend'] ? 'ros-th-weekend' : '' }}" style="text-align:center;min-width:3rem;">
-                                        <div style="font-weight:800;font-size:.78rem;">R{{ $d['day'] }}</div>
-                                        <div style="font-size:.62rem;opacity:.75;">{{ $d['weekday'] }}</div>
-                                        <div style="font-size:.56rem;font-weight:800;opacity:.7;">SHIFT</div>
-                                    </th>
+                                    <th class="ros-th-day {{ $d['is_weekend'] ? 'ros-th-day-weekend' : '' }}">{{ $dayLabelId }}</th>
                                 @endif
                             @endforeach
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif style="text-align:right;">WORK</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif style="text-align:right;">TR</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif style="text-align:right;">SPD</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif style="text-align:right;">ASM</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif style="text-align:right;">OFF/C/S</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif style="text-align:right;">CBM</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif style="text-align:right;">PAINT</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif style="text-align:right;">AIEC</th>
-                            <th @if($matrixViewMode === 'dual') rowspan="2" @endif style="text-align:right;">MISM</th>
+                            <th colspan="9" class="ros-th-day-blank" aria-hidden="true"></th>
                         </tr>
-                        @if($matrixViewMode === 'dual')
-                            <tr class="ros-th-row-2">
-                                @foreach($monthly['days'] as $d)
-                                    <th class="ros-th-sub ros-th-sub-r {{ $d['is_weekend'] ? 'ros-th-sub-weekend' : '' }}" title="Roster Shift Tanggal {{ $d['day'] }}">R{{ $d['day'] }}</th>
-                                    <th class="ros-th-sub ros-th-sub-h {{ $d['is_weekend'] ? 'ros-th-sub-weekend' : '' }}" title="Kehadiran Tanggal {{ $d['day'] }}">{{ $d['day'] }}</th>
-                                @endforeach
-                            </tr>
-                        @endif
+                        {{-- Row 2: Main Header Bar (matches DESEMBER 2026 Row 4: No, Nama, No. Id, Sta, Jabatan, Under, R.1, 1, ...) --}}
+                        <tr class="ros-th-row-2">
+                            <th class="ros-sticky-col" style="text-align:center;">No</th>
+                            <th class="ros-sticky-col-2" style="text-align:center;">Nama</th>
+                            <th style="text-align:center;">No. Id</th>
+                            <th style="text-align:center;">Sta</th>
+                            <th style="text-align:center;">Jabatan</th>
+                            <th style="text-align:center;">Under</th>
+                            @foreach($monthly['days'] as $d)
+                                @if($matrixViewMode === 'dual')
+                                    <th class="ros-th-sub {{ $d['is_weekend'] ? 'ros-th-weekend' : '' }}" title="Roster Shift Tanggal {{ $d['day'] }}">R.{{ $d['day'] }}</th>
+                                    <th class="ros-th-sub {{ $d['is_weekend'] ? 'ros-th-weekend' : '' }}" title="Kehadiran Tanggal {{ $d['day'] }}">{{ $d['day'] }}</th>
+                                @elseif($matrixViewMode === 'kehadiran')
+                                    <th class="ros-th-sub {{ $d['is_weekend'] ? 'ros-th-weekend' : '' }}" title="Kehadiran Tanggal {{ $d['day'] }}">{{ $d['day'] }}</th>
+                                @else
+                                    <th class="ros-th-sub {{ $d['is_weekend'] ? 'ros-th-weekend' : '' }}" title="Roster Shift Tanggal {{ $d['day'] }}">R.{{ $d['day'] }}</th>
+                                @endif
+                            @endforeach
+                            <th style="text-align:right;">WORK</th>
+                            <th style="text-align:right;">TR</th>
+                            <th style="text-align:right;">SPD</th>
+                            <th style="text-align:right;">ASM</th>
+                            <th style="text-align:right;">OFF/C/S</th>
+                            <th style="text-align:right;">CBM</th>
+                            <th style="text-align:right;">PAINT</th>
+                            <th style="text-align:right;">AIEC</th>
+                            <th style="text-align:right;">MISM</th>
+                        </tr>
                     </thead>
                     <tbody>
                         @forelse($monthly['rows'] as $row)
+                            @php
+                                $underName = (string) ($row['supervisor'] ?? '');
+                                $underDisplay = $underName !== '' && $underName !== 'TANPA ATASAN' ? $underName : '-';
+                            @endphp
                             <tr wire:key="mx-{{ $row['station'] }}-{{ $row['employee_id'] }}">
-                                <td class="ros-sticky-col"><code>{{ $row['employee_id'] }}</code></td>
+                                <td class="ros-sticky-col" style="text-align:center;">{{ $loop->iteration }}</td>
                                 <td class="ros-sticky-col-2">
                                     <div style="font-weight:700;">{{ $row['employee_name'] }}</div>
-                                    @if(!empty($row['supervisor']))
-                                        <div style="font-size:.66rem;color:var(--cbm-text-muted);font-weight:600;line-height:1.2;">Spv: {{ $row['supervisor'] }}</div>
-                                    @endif
                                 </td>
-                                <td>{{ $row['division'] ?? '-' }}</td>
-                                <td><strong>{{ $row['station'] }}</strong></td>
-                                <td>{{ $row['team'] }}</td>
+                                <td style="text-align:center;white-space:nowrap;"><code>{{ $row['employee_id'] }}</code></td>
+                                <td style="text-align:center;white-space:nowrap;"><strong>{{ $row['station'] }}</strong></td>
                                 <td class="mod-subtitle">{{ $row['position'] }}</td>
+                                <td style="white-space:nowrap;">{{ $underDisplay }}</td>
                                 @foreach($monthly['days'] as $d)
                                     @php
                                         $cell = $row['cells'][$d['date']] ?? null;
@@ -1232,10 +1223,11 @@
                                         $attCode = $cell['att_code'] ?? null;
                                         $attNotes = $cell['att_notes'] ?? null;
                                         $cls = $cell ? ($cell['shift'] ? 'ros-cat-'.$cell['shift'] : 'ros-cat-'.$cell['category']) : '';
+                                        $wkCellCls = $d['is_weekend'] ? 'ros-cell-weekend' : '';
                                     @endphp
                                     @if($matrixViewMode === 'dual')
-                                        {{-- Column 1: R{d} (Roster Shift Code) --}}
-                                        <td class="ros-cell-r">
+                                        {{-- Column 1: R.{d} (Roster Shift Code) --}}
+                                        <td class="ros-cell-r {{ $wkCellCls }}">
                                             @if($canManage)
                                                 <button type="button"
                                                     wire:click="openEditCell('{{ $row['employee_id'] }}', '{{ $row['station'] }}', '{{ $d['date'] }}', '{{ $code ?? 'OFF' }}')"
@@ -1248,7 +1240,7 @@
                                             @endif
                                         </td>
                                         {{-- Column 2: {d} (Kehadiran Status) --}}
-                                        <td class="ros-cell-h">
+                                        <td class="ros-cell-h {{ $wkCellCls }}">
                                             @if(!empty($attCode))
                                                 <span class="ros-h-badge ros-h-{{ strtolower($attCode) }}" title="{{ $attCode }}{{ !empty($attNotes) ? ' ('.$attNotes.')' : '' }}">
                                                     {{ $attCode }}
@@ -1258,7 +1250,7 @@
                                             @endif
                                         </td>
                                     @elseif($matrixViewMode === 'kehadiran')
-                                        <td class="ros-cell-single">
+                                        <td class="ros-cell-single {{ $wkCellCls }}">
                                             @if(!empty($attCode))
                                                 <span class="ros-h-badge ros-h-{{ strtolower($attCode) }}">{{ $attCode }}</span>
                                             @else
@@ -1266,7 +1258,7 @@
                                             @endif
                                         </td>
                                     @else
-                                        <td class="ros-cell-single">
+                                        <td class="ros-cell-single {{ $wkCellCls }}">
                                             @if($canManage)
                                                 <button type="button"
                                                     wire:click="openEditCell('{{ $row['employee_id'] }}', '{{ $row['station'] }}', '{{ $d['date'] }}', '{{ $code ?? 'OFF' }}')"
@@ -1291,22 +1283,22 @@
                                 <td style="text-align:right;{{ $row['dr']['mismatch_days'] > 0 ? 'color:#ef4444;font-weight:800;' : 'opacity:.4;' }}">{{ $row['dr']['mismatch_days'] }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="75"><div class="mod-empty"><div class="mod-empty-title">No roster entries found for this month</div></div></td></tr>
+                            <tr><td colspan="{{ $matrixTotalCols }}"><div class="mod-empty"><div class="mod-empty-title">No roster entries found for this month</div></div></td></tr>
                         @endforelse
                     </tbody>
                     @if(count($monthly['rows']) > 0)
                         <tfoot>
                             <tr style="font-weight:700;">
-                                <td class="ros-sticky-col">TOTAL WORKING MP</td>
-                                <td class="ros-sticky-col-2">{{ count($monthly['rows']) }} employees</td>
+                                <td class="ros-sticky-col" style="text-align:center;">Σ</td>
+                                <td class="ros-sticky-col-2">TOTAL WORKING MP ({{ count($monthly['rows']) }} MP)</td>
                                 <td colspan="4"></td>
                                 @foreach($monthly['days'] as $d)
                                     @php $t = $monthly['daily_totals'][$d['date']] ?? ['working' => 0]; @endphp
                                     @if($matrixViewMode === 'dual')
-                                        <td style="text-align:center;font-size:.7rem;border-left:1px solid var(--cbm-card-border);" title="Total Shift R{{ $d['day'] }}">{{ $t['working'] }}</td>
-                                        <td style="text-align:center;font-size:.7rem;color:#10b981;" title="Total Hadir Tgl {{ $d['day'] }}">{{ $monthly['att_daily_counts'][$d['date']]['H'] ?? '-' }}</td>
+                                        <td class="{{ $d['is_weekend'] ? 'ros-cell-weekend' : '' }}" style="text-align:center;font-size:.7rem;border-left:1px solid var(--cbm-card-border);" title="Total Shift R.{{ $d['day'] }}">{{ $t['working'] }}</td>
+                                        <td class="{{ $d['is_weekend'] ? 'ros-cell-weekend' : '' }}" style="text-align:center;font-size:.7rem;color:#10b981;" title="Total Hadir Tgl {{ $d['day'] }}">{{ $monthly['att_daily_counts'][$d['date']]['H'] ?? '-' }}</td>
                                     @else
-                                        <td style="text-align:center;">{{ $matrixViewMode === 'kehadiran' ? ($monthly['att_daily_counts'][$d['date']]['H'] ?? '-') : $t['working'] }}</td>
+                                        <td class="{{ $d['is_weekend'] ? 'ros-cell-weekend' : '' }}" style="text-align:center;">{{ $matrixViewMode === 'kehadiran' ? ($monthly['att_daily_counts'][$d['date']]['H'] ?? '-') : $t['working'] }}</td>
                                     @endif
                                 @endforeach
                                 <td colspan="9"></td>

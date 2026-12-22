@@ -113,13 +113,18 @@ class WeeklyProduction
         [$table, $dateCol, $aocCol] = self::SOURCES[$doc];
         $sta = "UPPER(COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), NULLIF(TRIM(d.station), '')))";
 
+        $dateExpr = $doc === 'NSRDI'
+            ? "DATE(COALESCE({$table}.plan_date, {$table}.report_date))"
+            : "DATE({$table}.{$dateCol})";
+
         $rows = DB::table($table)
             ->leftJoin('daily_job_assignments as d', 'd.id', '=', "{$table}.dja_id")
-            ->whereDate("{$table}.{$dateCol}", '>=', $days[0])->whereDate("{$table}.{$dateCol}", '<=', $days[6])
+            ->where(fn ($q) => $q->whereNull("{$table}.dja_id")->orWhereNull('d.deleted_at'))
+            ->whereRaw("{$dateExpr} >= ? AND {$dateExpr} <= ?", [$days[0], $days[6]])
             ->where(fn ($q) => $q->whereNull("{$table}.hold_reason_category")->orWhereRaw("UPPER(TRIM({$table}.hold_reason_category)) <> 'IRR'"))
             ->when($doc !== 'DMI', fn ($q) => $q->where(fn ($sq) => $sq->whereNull("{$table}.code_open")->orWhereRaw("UPPER(TRIM({$table}.code_open)) <> 'IRR'")))
             ->whereIn(DB::raw($sta), $allowedStations)
-            ->selectRaw("{$sta} as sta, {$table}.{$dateCol} as d, {$table}.{$aocCol} as aoc_text, {$table}.aircraft_registration as reg, LOWER({$table}.status) as st".($doc === 'NSRDI' ? ", {$table}.category" : ''))
+            ->selectRaw("{$sta} as sta, {$dateExpr} as d, {$table}.{$aocCol} as aoc_text, {$table}.aircraft_registration as reg, LOWER({$table}.status) as st".($doc === 'NSRDI' ? ", {$table}.category" : ''))
             ->get();
 
         $grid = [];

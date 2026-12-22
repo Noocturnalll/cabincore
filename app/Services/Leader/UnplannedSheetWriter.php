@@ -27,15 +27,15 @@ class UnplannedSheetWriter
 {
     /** type => tab names to look for (first match wins; case and spacing are ignored) */
     public const TABS = [
-        'WO' => ['UNPLANNED WO', 'UNPLANED WO', 'WO UNPLANNED'],
-        'DMI' => ['UNPLANNED DMI', 'UNPLANED DMI', 'DMI UNPLANNED'],
-        'NSRDI' => ['UNPLANNED NSRD', 'UNPLANED NSRD', 'UNPLANNED NSRDI', 'UNPLANED NSRDI', 'NSRDI UNPLANNED'],
+        'WO' => ['UNPLANNED WO', 'UNPLANED WO', 'UNPLAN WO', 'WO UNPLANNED'],
+        'DMI' => ['UNPLANNED DMI', 'UNPLANED DMI', 'UNPLAN DMI', 'DMI UNPLANNED'],
+        'NSRDI' => ['UNPLANNED NSRD', 'UNPLANED NSRD', 'UNPLAN NSRD', 'UNPLANNED NSRDI', 'UNPLANED NSRDI', 'UNPLAN NSRDI', 'NSRDI UNPLANNED'],
     ];
 
     /** field => header names (compared without punctuation) */
     private const HEADERS = [
         'date' => ['REFRESH DATE', 'INPUT DATE', 'DATE', 'TANGGAL'],
-        'doc_no' => ['NO DOC', 'DOC NO', 'NO DOKUMEN', 'WO', 'WO NO', 'WO NUMBER', 'DMI NO', 'DMI NUMBER', 'NSRDI', 'NSRDI NO', 'NSRDI NUMBER', 'TASK ID'],
+        'doc_no' => ['NO DOC', 'DOC NO', 'NO DOKUMEN', 'WO', 'WO NO', 'WO NUMBER', 'DMI NO/NO AFML FOR AOG', 'DMI NO / NO AFML FOR AOG', 'DMI NO', 'DMI NUMBER', 'NSRDI', 'NSRDI NO', 'NSRDI NUMBER', 'TASK ID'],
         'doc_type' => ['DOC TYPE'],
         'wg' => ['WG', 'WORK GROUP'],
         'reg' => ['AC REG', 'A/C REG', 'REG', 'AIRCRAFT REG', 'AIRCRAFT REGISTRATION'],
@@ -45,14 +45,14 @@ class UnplannedSheetWriter
         'type' => ['TYPE'],
         'description' => ['WO DESCRIPTION', 'FINDING DESCRIPTION', 'DMI DESCRIPTION', 'DESCRIPTION', 'DEFFECT DESCRIPTION', 'DEFECT DESCRIPTION'],
         'ata' => ['ATA CHAPTER', 'ATA'],
-        'category' => ['CATEGORY'],
+        'category' => ['WO CAT', 'CATEGORY'],
         'man_power' => ['MP', 'MAN POWER', 'MANPOWER'],
         'man_hour' => ['MAN HOURS', 'MAN HOUR', 'MH'],
         'close_date' => ['CLOSE DATE'],
         'reason_open' => ['REASON OPEN'],
         'code_open' => ['CODE OPEN'],
         'pn_required' => ['PN REQUIRED', 'PN'],
-        'remarks' => ['REMARK', 'REMARKS'],
+        'remarks' => ['REMARK', 'REMARKS', 'REMARKS FOR 1. RESOLUTION DMI 2. PROGRESS TS AOG OR RESOLUTION AOG'],
     ];
 
     /** The status column is named per tab: STATUS WO, STATUS DMI, STATUS. */
@@ -230,13 +230,26 @@ class UnplannedSheetWriter
 
         $headers = self::HEADERS + ['status' => self::STATUS_HEADERS[$type] ?? ['STATUS']];
         // the document column is the one named for this tab's own document type (a DMI tab also has a WO column)
-        $own = ['WO' => ['WO', 'WO NO', 'WO NUMBER'], 'DMI' => ['DMI NO', 'DMI NUMBER'], 'NSRDI' => ['NSRDI', 'NSRDI NO', 'NSRDI NUMBER']][$type] ?? [];
+        $own = [
+            'WO' => ['WO', 'WO NO', 'WO NUMBER'],
+            'DMI' => ['DMI NO/NO AFML FOR AOG', 'DMI NO / NO AFML FOR AOG', 'DMI NO', 'DMI NUMBER'],
+            'NSRDI' => ['NSRDI', 'NSRDI NO', 'NSRDI NUMBER'],
+        ][$type] ?? [];
         $headers['doc_no'] = array_values(array_unique(array_merge($own, $headers['doc_no'])));
         $cols = [];
         foreach ($headers as $field => $names) {
             foreach ($names as $name) {
                 if (isset($byClean[$this->clean($name)])) {
                     $cols[$field] = $byClean[$this->clean($name)];
+                    break;
+                }
+            }
+        }
+
+        if (! isset($cols['remarks'])) {
+            foreach ($byClean as $cleanName => $index) {
+                if (str_starts_with($cleanName, 'REMARKSFOR')) {
+                    $cols['remarks'] = $index;
                     break;
                 }
             }

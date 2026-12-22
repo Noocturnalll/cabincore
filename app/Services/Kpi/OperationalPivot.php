@@ -59,7 +59,15 @@ class OperationalPivot
             }
             try {
                 $q = DB::table("$table as l")->join('daily_job_assignments as d', 'd.id', '=', 'l.dja_id')
+                    ->whereNull('d.deleted_at')
                     ->whereDate('d.date', '>=', $from)->whereDate('d.date', '<=', $to);
+                if ($table === 'nsrdi_logs') {
+                    if ($can('menu.production')) {
+                        $q->whereRaw("UPPER(TRIM(COALESCE(l.category, 'CBM'))) <> 'PAINTING'");
+                    } else {
+                        $q->where('l.category', 'PAINTING');
+                    }
+                }
                 $q = PlannedLogs::latestInPeriod($q, $table, $from, $to);
                 $q = $stationFilter($q, TaskStation::plannedSql('l', 'd'));
                 $put($key, $q->selectRaw(TaskStation::plannedSql('l', 'd')." as st, DATE(d.date) as day, COUNT(*) as total, {$closedSum('l.status')} as closed")->groupBy('st', 'day')->get());
@@ -74,9 +82,21 @@ class OperationalPivot
             try {
                 $sources = $can('menu.production') ? [['wo_logs', 'date'], ['dmi_logs', 'date'], ['nsrdi_logs', 'plan_date']] : [['nsrdi_logs', 'plan_date']];
                 foreach ($sources as [$table, $dateCol]) {
-                    $q = DB::table($table)->whereNull('dja_id')->whereDate($dateCol, '>=', $from)->whereDate($dateCol, '<=', $to);
+                    $q = DB::table($table)->whereNull('dja_id');
+                    if ($table === 'nsrdi_logs') {
+                        if ($can('menu.production')) {
+                            $q->whereRaw("UPPER(TRIM(COALESCE(category, 'CBM'))) <> 'PAINTING'");
+                        } else {
+                            $q->where('category', 'PAINTING');
+                        }
+                        $dayExpr = 'DATE(COALESCE(plan_date, report_date))';
+                        $q->whereRaw("{$dayExpr} >= ? AND {$dayExpr} <= ?", [$from, $to]);
+                    } else {
+                        $dayExpr = "DATE($dateCol)";
+                        $q->whereDate($dateCol, '>=', $from)->whereDate($dateCol, '<=', $to);
+                    }
                     $q = $stationFilter($q, TaskStation::unplannedSql());
-                    $put('unplanned', $q->selectRaw(TaskStation::unplannedSql()." as st, DATE($dateCol) as day, COUNT(*) as total, {$closedSum('status')} as closed")->groupBy('st', 'day')->get());
+                    $put('unplanned', $q->selectRaw(TaskStation::unplannedSql()." as st, {$dayExpr} as day, COUNT(*) as total, {$closedSum('status')} as closed")->groupBy('st', 'day')->get());
                 }
                 $blocks['unplanned'] = 'Unplanned';
             } catch (\Throwable $e) {

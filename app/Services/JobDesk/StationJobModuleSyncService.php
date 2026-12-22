@@ -311,6 +311,8 @@ class StationJobModuleSyncService
             'status' => $status,
             'closed_date' => $status === 'Closed' ? now() : null,
             'closed_sta' => $status === 'Closed' ? $station : null,
+            'deployed_to_job_at' => now(),
+            'deployed_to_job_by' => $user->id,
         ]);
 
         app(IctFindingMatcher::class)->run(collect([$finding]));

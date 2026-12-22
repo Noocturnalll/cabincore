@@ -204,7 +204,7 @@ class DailyReport extends Component
                 })
                 ->where(function (Builder $q): void {
                     $q->whereNull('import_source')
-                        ->orWhereIn('import_source', ['unplanned', 'reporting', 'painting_report']);
+                        ->orWhereIn('import_source', ['unplanned', 'reporting', 'painting_report', 'dja_unplanned', 'gss_unplanned', 'web_unplanned']);
                 });
         }
 

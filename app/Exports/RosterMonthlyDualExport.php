@@ -43,7 +43,7 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
 
     public function title(): string
     {
-        return 'KEHADIRAN '.substr($this->monthYm, 0, 7);
+        return substr((string) ($this->matrix['month_label_id'] ?? ('ROSTER '.substr($this->monthYm, 0, 7))), 0, 31);
     }
 
     /** @return array<int, array<int, mixed>> */
@@ -53,47 +53,57 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
         $rows = $this->matrix['rows'];
         $dailyTotals = $this->matrix['daily_totals'];
         $attDailyCounts = $this->matrix['att_daily_counts'] ?? [];
+        $monthLabelId = (string) ($this->matrix['month_label_id'] ?? strtoupper($this->monthYm));
         $isDual = $this->viewMode === 'dual';
+        $trailingHeaders = ['WORK', 'TR', 'SPD', 'ASM', 'OFF/C/S', 'CBM', 'PAINT', 'AIEC', 'MISM'];
 
         $sheet = [];
 
-        // Row 1: Main Header
-        $h1 = ['No. ID', 'Nama Karyawan', 'Atasan Langsung', 'Division', 'Station', 'Team', 'Jabatan'];
+        // Row 1: Title Banner (matches DESEMBER 2026 A1:F1)
+        $sheet[] = ["ROSTER KERJA {$monthLabelId} - CLUSTER CABIN MAINTENANCE"];
+
+        // Row 2: Blank spacer row
+        $sheet[] = [''];
+
+        // Row 3: Indonesian weekday header row above date columns (SEL, RAB, KAM, JUM, SAB, MIN, SEN)
+        $hDay = ['', '', '', '', '', ''];
         foreach ($days as $d) {
-            $tglLabel = sprintf('Tgl %02d (%s)', $d['day'], $d['weekday']);
+            $weekdayId = (string) ($d['weekday_id'] ?? strtoupper((string) $d['weekday']));
             if ($isDual) {
-                $h1[] = $tglLabel;
-                $h1[] = $tglLabel;
-            } elseif ($this->viewMode === 'kehadiran') {
-                $h1[] = sprintf('Tgl %02d', $d['day']);
+                $hDay[] = $weekdayId;
+                $hDay[] = $weekdayId;
             } else {
-                $h1[] = sprintf('R%d', $d['day']);
+                $hDay[] = $weekdayId;
             }
         }
-        $h1 = array_merge($h1, ['WORK', 'TR', 'SPD', 'ASM', 'OFF/C/S', 'CBM', 'PAINT', 'AIEC', 'MISM']);
-        $sheet[] = $h1;
+        $hDay = array_merge($hDay, array_fill(0, count($trailingHeaders), ''));
+        $sheet[] = $hDay;
 
-        // Row 2: Sub-Header
-        if ($isDual) {
-            $h2 = ['No. ID', 'Nama Karyawan', 'Atasan Langsung', 'Division', 'Station', 'Team', 'Jabatan'];
-            foreach ($days as $d) {
-                $h2[] = 'R'.$d['day'];
-                $h2[] = (string) $d['day'];
+        // Row 4: Main Table Header (matches DESEMBER 2026 Row 4: No, Nama, No. Id, Sta, Jabatan, Under, R.1, 1, ...)
+        $hMain = ['No', 'Nama', 'No. Id', 'Sta', 'Jabatan', 'Under'];
+        foreach ($days as $d) {
+            if ($isDual) {
+                $hMain[] = 'R.'.$d['day'];
+                $hMain[] = (int) $d['day'];
+            } elseif ($this->viewMode === 'kehadiran') {
+                $hMain[] = (int) $d['day'];
+            } else {
+                $hMain[] = 'R.'.$d['day'];
             }
-            $h2 = array_merge($h2, ['WORK', 'TR', 'SPD', 'ASM', 'OFF/C/S', 'CBM', 'PAINT', 'AIEC', 'MISM']);
-            $sheet[] = $h2;
         }
+        $hMain = array_merge($hMain, $trailingHeaders);
+        $sheet[] = $hMain;
 
-        // Data Rows
-        foreach ($rows as $row) {
+        // Row 5+: Employee Data Rows
+        foreach (array_values($rows) as $idx => $row) {
+            $supervisor = (string) ($row['supervisor'] ?? '');
             $rData = [
-                $row['employee_id'],
+                $idx + 1,
                 $row['employee_name'],
-                $row['supervisor'] ?? '-',
-                $row['division'] ?? '-',
+                $row['employee_id'],
                 $row['station'],
-                $row['team'],
                 $row['position'],
+                $supervisor !== '' && $supervisor !== 'TANPA ATASAN' ? $supervisor : '-',
             ];
 
             foreach ($days as $d) {
@@ -126,10 +136,9 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
 
         // Footer Row: Totals
         $foot = [
+            '',
             'TOTAL WORKING MP',
             count($rows).' employees',
-            '',
-            '',
             '',
             '',
             '',
@@ -147,7 +156,7 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
                 $foot[] = $t['working'];
             }
         }
-        $foot = array_merge($foot, ['', '', '', '', '', '', '', '', '']);
+        $foot = array_merge($foot, array_fill(0, count($trailingHeaders), ''));
         $sheet[] = $foot;
 
         return $sheet;
@@ -158,75 +167,129 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
         return [
             AfterSheet::class => function (AfterSheet $event): void {
                 $ws = $event->sheet->getDelegate();
-                $highestCol = Coordinate::columnIndexFromString($ws->getHighestDataColumn());
-                $highestRow = $ws->getHighestDataRow();
+                $days = $this->matrix['days'];
                 $isDual = $this->viewMode === 'dual';
+                $dateColCount = $isDual ? count($days) * 2 : count($days);
+                $firstDateColIdx = 7; // Col G
+                $lastDateColIdx = $firstDateColIdx + $dateColCount - 1;
+                $highestCol = Coordinate::columnIndexFromString($ws->getHighestDataColumn());
+                $highestColLetter = Coordinate::stringFromColumnIndex($highestCol);
+                $highestRow = $ws->getHighestDataRow();
+                $lastDataRow = max(4, $highestRow - 1);
 
-                if ($isDual) {
-                    // Merge leading columns across rows 1 and 2
-                    for ($c = 1; $c <= 7; $c++) {
-                        $colLetter = Coordinate::stringFromColumnIndex($c);
-                        $ws->mergeCells("{$colLetter}1:{$colLetter}2");
-                    }
+                $thinBorders = [
+                    'allBorders' => [
+                        'borderStyle' => Border::BORDER_THIN,
+                        'color' => ['rgb' => '000000'],
+                    ],
+                ];
 
-                    // Merge date columns on row 1
-                    $colIdx = 8;
-                    foreach ($this->matrix['days'] as $d) {
-                        $c1 = Coordinate::stringFromColumnIndex($colIdx);
-                        $c2 = Coordinate::stringFromColumnIndex($colIdx + 1);
-                        $ws->mergeCells("{$c1}1:{$c2}1");
-                        $colIdx += 2;
-                    }
+                // Row 1: Title Banner merged A1:F1
+                $ws->mergeCells('A1:F1');
+                $ws->getStyle('A1:F1')->applyFromArray([
+                    'font' => ['name' => 'Calibri', 'bold' => true, 'size' => 14, 'color' => ['rgb' => '000000']],
+                    'alignment' => [
+                        'horizontal' => Alignment::HORIZONTAL_LEFT,
+                        'vertical' => Alignment::VERTICAL_CENTER,
+                    ],
+                ]);
+                $ws->getRowDimension(1)->setRowHeight(22);
 
-                    // Merge trailing summary columns across rows 1 and 2
-                    for ($c = $colIdx; $c <= $highestCol; $c++) {
-                        $colLetter = Coordinate::stringFromColumnIndex($c);
-                        $ws->mergeCells("{$colLetter}1:{$colLetter}2");
-                    }
+                // Row 3: Weekday header bar (G3..lastDateCol3)
+                if ($dateColCount > 0) {
+                    $firstDateCol = Coordinate::stringFromColumnIndex($firstDateColIdx);
+                    $lastDateCol = Coordinate::stringFromColumnIndex($lastDateColIdx);
+                    $ws->getStyle("{$firstDateCol}3:{$lastDateCol}3")->applyFromArray([
+                        'font' => ['name' => 'Calibri', 'bold' => true, 'size' => 9, 'color' => ['rgb' => '000000']],
+                        'alignment' => [
+                            'horizontal' => Alignment::HORIZONTAL_CENTER,
+                            'vertical' => Alignment::VERTICAL_CENTER,
+                        ],
+                        'borders' => $thinBorders,
+                    ]);
                 }
 
-                $headerRange = 'A1:'.Coordinate::stringFromColumnIndex($highestCol).($isDual ? '2' : '1');
-                $ws->getStyle($headerRange)->applyFromArray([
-                    'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1E293B']],
+                // Row 4: Main Header Bar (A4..highestCol4) — Dark Navy #1F3864, White Bold 11pt
+                $ws->getStyle("A4:{$highestColLetter}4")->applyFromArray([
+                    'font' => ['name' => 'Calibri', 'bold' => true, 'size' => 11, 'color' => ['rgb' => 'FFFFFF']],
+                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '1F3864']],
                     'alignment' => [
                         'horizontal' => Alignment::HORIZONTAL_CENTER,
                         'vertical' => Alignment::VERTICAL_CENTER,
                     ],
+                    'borders' => $thinBorders,
                 ]);
+                $ws->getRowDimension(4)->setRowHeight(20);
 
-                if ($isDual) {
-                    // Highlight Sub-Headers
-                    $colIdx = 8;
-                    foreach ($this->matrix['days'] as $d) {
-                        $rCol = Coordinate::stringFromColumnIndex($colIdx);
-                        $hCol = Coordinate::stringFromColumnIndex($colIdx + 1);
-
-                        $ws->getStyle("{$rCol}2")->applyFromArray([
-                            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '334155']],
-                            'font' => ['bold' => true, 'color' => ['rgb' => 'E2E8F0']],
-                        ]);
-
-                        $ws->getStyle("{$hCol}2")->applyFromArray([
-                            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '065F46']],
-                            'font' => ['bold' => true, 'color' => ['rgb' => 'A7F3D0']],
-                        ]);
-
-                        $colIdx += 2;
+                // Data Rows styling (Rows 5..$lastDataRow)
+                if ($lastDataRow >= 5) {
+                    $ws->getStyle("A5:{$highestColLetter}{$lastDataRow}")->applyFromArray([
+                        'font' => ['name' => 'Calibri', 'size' => 11, 'color' => ['rgb' => '000000']],
+                        'borders' => $thinBorders,
+                    ]);
+                    $ws->getStyle("A5:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $ws->getStyle("C5:D{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    if ($dateColCount > 0) {
+                        $firstDateCol = Coordinate::stringFromColumnIndex($firstDateColIdx);
+                        $lastDateCol = Coordinate::stringFromColumnIndex($lastDateColIdx);
+                        $ws->getStyle("{$firstDateCol}5:{$lastDateCol}{$lastDataRow}")
+                            ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     }
                 }
 
+                // Highlight Weekend columns (SAB & MIN): Red #FF0000 on Rows 3-4, Rose #E6B8B7 on data rows
+                $colIdx = $firstDateColIdx;
+                foreach ($days as $d) {
+                    $span = $isDual ? 2 : 1;
+                    $c1 = Coordinate::stringFromColumnIndex($colIdx);
+                    $c2 = Coordinate::stringFromColumnIndex($colIdx + $span - 1);
+
+                    // Compact column widths matching DESEMBER 2026
+                    $ws->getColumnDimension($c1)->setAutoSize(false);
+                    $ws->getColumnDimension($c1)->setWidth($isDual || $this->viewMode === 'roster' ? 7.5 : 5.5);
+                    if ($isDual) {
+                        $ws->getColumnDimension($c2)->setAutoSize(false);
+                        $ws->getColumnDimension($c2)->setWidth(5.5);
+                    }
+
+                    if (! empty($d['is_weekend'])) {
+                        $ws->getStyle("{$c1}3:{$c2}4")->applyFromArray([
+                            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FF0000']],
+                            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+                        ]);
+                        if ($lastDataRow >= 5) {
+                            $ws->getStyle("{$c1}5:{$c2}{$lastDataRow}")->applyFromArray([
+                                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E6B8B7']],
+                            ]);
+                        }
+                    }
+
+                    $colIdx += $span;
+                }
+
+                // Compact fixed widths for No & Sta
+                $ws->getColumnDimension('A')->setAutoSize(false);
+                $ws->getColumnDimension('A')->setWidth(6);
+                $ws->getColumnDimension('D')->setAutoSize(false);
+                $ws->getColumnDimension('D')->setWidth(6.5);
+
                 // Total Row styling
-                $ws->getStyle("A{$highestRow}:".Coordinate::stringFromColumnIndex($highestCol).$highestRow)->applyFromArray([
-                    'font' => ['bold' => true],
+                $ws->getStyle("A{$highestRow}:{$highestColLetter}{$highestRow}")->applyFromArray([
+                    'font' => ['name' => 'Calibri', 'bold' => true, 'size' => 11],
                     'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F1F5F9']],
                     'borders' => [
                         'top' => ['borderStyle' => Border::BORDER_THIN],
                         'bottom' => ['borderStyle' => Border::BORDER_DOUBLE],
                     ],
                 ]);
+                if ($dateColCount > 0) {
+                    $firstDateCol = Coordinate::stringFromColumnIndex($firstDateColIdx);
+                    $lastDateCol = Coordinate::stringFromColumnIndex($lastDateColIdx);
+                    $ws->getStyle("{$firstDateCol}{$highestRow}:{$lastDateCol}{$highestRow}")
+                        ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                }
 
-                $ws->freezePane($isDual ? 'H3' : 'H2');
+                $ws->freezePane('G5');
             },
         ];
     }

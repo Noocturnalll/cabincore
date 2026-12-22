@@ -60,6 +60,8 @@ class IctFinding extends Model
         'own_finding_id',
         'own_finding_score',
         'own_finding_lead_days',
+        'deployed_to_job_at',
+        'deployed_to_job_by',
     ];
 
     protected function casts(): array
@@ -71,8 +73,14 @@ class IctFinding extends Model
             'closed_date' => 'date',
             'closed_date_doc' => 'date',
             'matched_at' => 'datetime',
+            'deployed_to_job_at' => 'datetime',
             'photos' => 'array',
         ];
+    }
+
+    public function isDeployedToJob(): bool
+    {
+        return $this->deployed_to_job_at !== null;
     }
 
     /**

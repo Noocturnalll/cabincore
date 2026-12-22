@@ -154,12 +154,14 @@ class Dashboard extends Component
     {
         $scope = $this->scope();
         $opsVersion = app(DashboardSummarySyncService::class)->opsCacheVersion();
+        $opsDate = (now()->hour >= 18 ? now() : now()->subDay())->format('Y-m-d');
         $cacheKey = "cbm_dash_stats_v{$opsVersion}_".md5(json_encode([
             'u' => auth()->id(),
             'st' => $scope->stations,
             'p' => $this->period,
             'sel_st' => $this->selectedStation,
             'sel_ar' => $this->selectedArea,
+            'd' => $opsDate,
         ]));
         Cache::forget($cacheKey.'_bundle');
         Cache::forget($cacheKey);
@@ -207,6 +209,23 @@ class Dashboard extends Component
 
             $query->whereIn(DB::raw($staExpr), $allowedStations);
 
+            if ($djaJoinTable) {
+                $query->where(function ($q) use ($table, $djaJoinTable): void {
+                    $q->whereNull("{$table}.dja_id")
+                        ->orWhereNull("{$djaJoinTable}.deleted_at");
+                });
+            } else {
+                $query->where(function ($q) use ($table): void {
+                    $q->whereNull("{$table}.dja_id")
+                        ->orWhereExists(function ($sub) use ($table): void {
+                            $sub->select(DB::raw(1))
+                                ->from('daily_job_assignments as _dja')
+                                ->whereColumn('_dja.id', "{$table}.dja_id")
+                                ->whereNull('_dja.deleted_at');
+                        });
+                });
+            }
+
             if ($excludeIrr) {
                 $query->where(function ($q) use ($table) {
                     $q->whereNull("{$table}.hold_reason_category")
@@ -242,6 +261,11 @@ class Dashboard extends Component
         return $query;
     }
 
+    private function applyCbmNsrdiFilter($query, string $table = 'nsrdi_logs')
+    {
+        return $query->whereRaw("UPPER(TRIM(COALESCE({$table}.category, 'CBM'))) <> 'PAINTING'");
+    }
+
     private function getDashboardStats(): array
     {
         $scope = $this->scope();
@@ -249,12 +273,12 @@ class Dashboard extends Component
         $activeCarbon = now()->hour >= 18 ? now() : now()->subDays(1);
         $targetDate = $activeCarbon->format('Y-m-d');
 
-        // â”€â”€â”€ 1. WO (Planned & Unplanned) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ─── 1. WO (Planned & Unplanned) ────────────────────────────────────
         $woAgg = $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')
             ->whereBetween('date', $this->dateWindow($from, $to))
             ->selectRaw("
                 SUM(CASE WHEN dja_id IS NOT NULL THEN 1 ELSE 0 END) as dja_total,
-                SUM(CASE WHEN dja_id IS NOT NULL AND LOWER(TRIM(COALESCE(status, ''))) = 'open' THEN 1 ELSE 0 END) as dja_open,
+                SUM(CASE WHEN dja_id IS NOT NULL AND LOWER(TRIM(COALESCE(status, ''))) <> 'closed' THEN 1 ELSE 0 END) as dja_open,
                 SUM(CASE WHEN dja_id IS NOT NULL AND LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as dja_closed,
                 SUM(CASE WHEN dja_id IS NULL THEN 1 ELSE 0 END) as unplanned_total
             ")->first();
@@ -267,12 +291,12 @@ class Dashboard extends Component
         $wo_unplanned_open = 0;
         $wo_unplanned_closed = $wo_unplanned_total;
 
-        // â”€â”€â”€ 2. DMI (Planned & Unplanned) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ─── 2. DMI (Planned & Unplanned) ───────────────────────────────────
         $dmiAgg = $this->applyStationFilter(DB::table('dmi_logs'), 'dmi_logs')
             ->whereBetween('date', $this->dateWindow($from, $to))
             ->selectRaw("
                 SUM(CASE WHEN dja_id IS NOT NULL THEN 1 ELSE 0 END) as dja_total,
-                SUM(CASE WHEN dja_id IS NOT NULL AND LOWER(TRIM(COALESCE(status, ''))) = 'open' THEN 1 ELSE 0 END) as dja_open,
+                SUM(CASE WHEN dja_id IS NOT NULL AND LOWER(TRIM(COALESCE(status, ''))) <> 'closed' THEN 1 ELSE 0 END) as dja_open,
                 SUM(CASE WHEN dja_id IS NOT NULL AND LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as dja_closed,
                 SUM(CASE WHEN dja_id IS NULL THEN 1 ELSE 0 END) as unplanned_total
             ")->first();
@@ -284,13 +308,15 @@ class Dashboard extends Component
         $dmi_unplanned_open = 0;
         $dmi_unplanned_closed = $dmi_unplanned_total;
 
-        // â”€â”€â”€ 3. NSRDI Planned (plan_date) & Unplanned (report_date) â”€â”€â”€â”€â”€â”€â”€â”€â”€
-        $nsrdiDjaAgg = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        // ─── 3. NSRDI CBM Planned (plan_date) & Unplanned (COALESCE plan_date/report_date) ───
+        $nsrdiDjaAgg = $this->applyCbmNsrdiFilter(
+            $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        )
             ->whereBetween('plan_date', $this->dateWindow($from, $to))
             ->whereNotNull('dja_id')
             ->selectRaw("
                 COUNT(*) as total,
-                SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'open' THEN 1 ELSE 0 END) as open_count,
+                SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) <> 'closed' THEN 1 ELSE 0 END) as open_count,
                 SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count
             ")->first();
 
@@ -298,8 +324,10 @@ class Dashboard extends Component
         $nsrdi_dja_open = (int) ($nsrdiDjaAgg->open_count ?? 0);
         $nsrdi_dja_closed = (int) ($nsrdiDjaAgg->closed_count ?? 0);
 
-        $nsrdiUnplannedAgg = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
-            ->whereBetween('report_date', $this->dateWindow($from, $to))
+        $nsrdiUnplannedAgg = $this->applyCbmNsrdiFilter(
+            $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        )
+            ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to])
             ->whereNull('dja_id')
             ->selectRaw('COUNT(*) as total')->first();
 
@@ -307,12 +335,12 @@ class Dashboard extends Component
         $nsrdi_unplanned_open = 0;
         $nsrdi_unplanned_closed = $nsrdi_unplanned_total;
 
-        // â”€â”€â”€ 4. CML (All CML sub-types: CML Defect, Transit Check CBM, DBI, Other) â”€â”€â”€
+        // ─── 4. CML (All CML sub-types: CML Defect, Transit Check CBM, DBI, Other) ───
         $cmlAgg = $this->applyStationFilter(DB::table('cml_logs'), 'cml_logs')
             ->whereBetween('date', $this->dateWindow($from, $to))
             ->selectRaw("
                 COUNT(*) as total,
-                SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'open' THEN 1 ELSE 0 END) as open_count,
+                SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) <> 'closed' THEN 1 ELSE 0 END) as open_count,
                 SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count
             ")->first();
 
@@ -320,13 +348,13 @@ class Dashboard extends Component
         $cml_open = (int) ($cmlAgg->open_count ?? 0);
         $cml_closed = (int) ($cmlAgg->closed_count ?? 0);
 
-        // â”€â”€â”€ 5. ICT Findings â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+        // ─── 5. ICT Findings ────────────────────────────────────────────────
         $hasIct = $this->has('ict');
         $ictAgg = $hasIct ? DB::table('ict_findings')
             ->whereBetween('date', $this->dateWindow($from, $to))
             ->selectRaw("
                 COUNT(*) as total,
-                SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'open' THEN 1 ELSE 0 END) as open_count,
+                SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) <> 'closed' THEN 1 ELSE 0 END) as open_count,
                 SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count
             ")->first() : null;
 
@@ -338,7 +366,7 @@ class Dashboard extends Component
         $ict_breakdown_raw = DB::table('ict_findings')
             ->select(
                 'operator',
-                DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'open' THEN 1 ELSE 0 END) as open_count"),
+                DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) <> 'closed' THEN 1 ELSE 0 END) as open_count"),
                 DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count"),
                 DB::raw('COUNT(*) as total_count')
             )
@@ -364,7 +392,7 @@ class Dashboard extends Component
         $ict_monthly_raw = DB::table('ict_findings')
             ->select(
                 'operator',
-                DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'open' THEN 1 ELSE 0 END) as open_count"),
+                DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) <> 'closed' THEN 1 ELSE 0 END) as open_count"),
                 DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count")
             )
             ->whereBetween('date', $this->dateWindow($monthStart, $monthEnd))
@@ -534,18 +562,22 @@ class Dashboard extends Component
         foreach ($djaLogTables as $table => $dateCol) {
             $type = str_replace('_logs', '', $table);
 
-            $djaData = $this->applyStationFilter(
+            $djaQuery = $this->applyStationFilter(
                 DB::table($table)
                     ->join('daily_job_assignments', "{$table}.dja_id", '=', 'daily_job_assignments.id')
                     ->whereNull('daily_job_assignments.deleted_at'),
                 $table,
                 'daily_job_assignments'
-            )
+            );
+            if ($table === 'nsrdi_logs') {
+                $this->applyCbmNsrdiFilter($djaQuery, 'nsrdi_logs');
+            }
+            $djaData = $djaQuery
                 ->select(
                     DB::raw("COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), daily_job_assignments.station) as station"),
                     DB::raw('COUNT(*) as total'),
                     DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE({$table}.status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count"),
-                    DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE({$table}.status, ''))) = 'open' THEN 1 ELSE 0 END) as open_count")
+                    DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE({$table}.status, ''))) <> 'closed' THEN 1 ELSE 0 END) as open_count")
                 )
                 ->whereBetween("{$table}.{$dateCol}", $this->dateWindow($from, $to))
                 ->groupBy(DB::raw("COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), daily_job_assignments.station)"))
@@ -598,14 +630,23 @@ class Dashboard extends Component
             $tbl = $cfg['table'];
             $dCol = $cfg['dateCol'];
 
-            $unpData = $this->applyStationFilter(DB::table($tbl), $tbl)
-                ->whereNull('dja_id')
-                ->whereBetween($dCol, $this->dateWindow($from, $to))
+            $unpQuery = $this->applyStationFilter(DB::table($tbl), $tbl)
+                ->whereNull('dja_id');
+
+            if ($type === 'nsrdi') {
+                $this->applyCbmNsrdiFilter($unpQuery, 'nsrdi_logs');
+                $unpQuery->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]);
+            } else {
+                $unpQuery->whereBetween($dCol, $this->dateWindow($from, $to));
+            }
+
+            $unpStationExpr = "UPPER(COALESCE(NULLIF(TRIM(act_station), ''), NULLIF(TRIM(plan_station), '')))";
+            $unpData = $unpQuery
                 ->select(
-                    DB::raw('COALESCE(act_station, plan_station) as station'),
+                    DB::raw("{$unpStationExpr} as station"),
                     DB::raw('COUNT(*) as total')
                 )
-                ->groupBy(DB::raw('COALESCE(act_station, plan_station)'))
+                ->groupBy(DB::raw($unpStationExpr))
                 ->get();
 
             foreach ($unpData as $row) {
@@ -630,7 +671,7 @@ class Dashboard extends Component
                 'type',
                 DB::raw('COUNT(*) as total'),
                 DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count"),
-                DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'open' THEN 1 ELSE 0 END) as open_count")
+                DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) <> 'closed' THEN 1 ELSE 0 END) as open_count")
             )
             ->whereBetween('date', $this->dateWindow($from, $to))
             ->groupBy('station', 'type')
@@ -757,8 +798,10 @@ class Dashboard extends Component
             }
         }
 
-        // NSRDI trend: DJA uses plan_date; unplanned uses report_date
-        $nsrdiDja = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        // NSRDI trend: DJA uses plan_date; unplanned uses COALESCE(plan_date, report_date) (CBM only)
+        $nsrdiDja = $this->applyCbmNsrdiFilter(
+            $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        )
             ->whereNotNull('dja_id')
             ->whereBetween('plan_date', $this->dateWindow($startDateStr, $endDateStr))
             ->select('plan_date as the_date', DB::raw('COUNT(*) as total'), DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count"))
@@ -773,11 +816,13 @@ class Dashboard extends Component
             }
         }
 
-        $nsrdiUnplanned = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        $nsrdiUnplanned = $this->applyCbmNsrdiFilter(
+            $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        )
             ->whereNull('dja_id')
-            ->whereBetween('report_date', $this->dateWindow($startDateStr, $endDateStr))
-            ->select('report_date as the_date', DB::raw('COUNT(*) as total'), DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count"))
-            ->groupBy('report_date')
+            ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$startDateStr, $endDateStr])
+            ->select(DB::raw('DATE(COALESCE(plan_date, report_date)) as the_date'), DB::raw('COUNT(*) as total'), DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count"))
+            ->groupBy(DB::raw('DATE(COALESCE(plan_date, report_date))'))
             ->get();
 
         foreach ($nsrdiUnplanned as $row) {
@@ -795,7 +840,7 @@ class Dashboard extends Component
                 'type',
                 DB::raw('COUNT(*) as total'),
                 DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count"),
-                DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'open' THEN 1 ELSE 0 END) as open_count")
+                DB::raw("SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) <> 'closed' THEN 1 ELSE 0 END) as open_count")
             )
             ->groupBy('type')
             ->get()
@@ -864,12 +909,13 @@ class Dashboard extends Component
             'Wings Air' => 0,
         ];
 
-        $nsrdiOverdueRaw = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
-            ->select('aoc', DB::raw('COUNT(*) as overdue_count'))
-            ->whereRaw("LOWER(COALESCE(status, 'open')) != ?", ['closed'])
+        $nsrdiOverdueRaw = $this->applyCbmNsrdiFilter(
+            $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        )
+            ->select('nsrdi_number', 'aoc')
+            ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) <> ?", ['closed'])
             ->whereDate('due_date', '<', now()->format('Y-m-d'))
             ->whereNotNull('aoc')
-            ->groupBy('aoc')
             ->get();
 
         $mapOverdueOperator = static function (?string $rawOperator): ?string {
@@ -893,25 +939,39 @@ class Dashboard extends Component
             return null;
         };
 
+        $seenOverdueDocs = [];
         foreach ($nsrdiOverdueRaw as $row) {
             $mappedOp = $mapOverdueOperator($row->aoc);
             if ($mappedOp !== null) {
-                $nsrdiOverdueMap[$mappedOp] += $row->overdue_count;
+                $docKey = strtoupper(trim((string) ($row->nsrdi_number ?? '')));
+                if ($docKey !== '') {
+                    if (isset($seenOverdueDocs[$docKey])) {
+                        continue;
+                    }
+                    $seenOverdueDocs[$docKey] = true;
+                }
+                $nsrdiOverdueMap[$mappedOp]++;
             }
         }
 
         if ($this->tableExists('nsrdi_overdues')) {
             // the overdue table keeps the airline in `operator` (it has no `aoc` column)
             $dedicatedOverdues = DB::table('nsrdi_overdues')
-                ->whereRaw("LOWER(COALESCE(status, 'open')) != ?", ['closed'])
-                ->select('operator', DB::raw('COUNT(*) as overdue_count'))
+                ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) <> ?", ['closed'])
+                ->select('nsrdi_number', 'operator')
                 ->whereNotNull('operator')
-                ->groupBy('operator')
                 ->get();
             foreach ($dedicatedOverdues as $row) {
+                $docKey = strtoupper(trim((string) ($row->nsrdi_number ?? '')));
+                if ($docKey !== '' && isset($seenOverdueDocs[$docKey])) {
+                    continue;
+                }
                 $mappedOp = $mapOverdueOperator($row->operator);
                 if ($mappedOp !== null) {
-                    $nsrdiOverdueMap[$mappedOp] += $row->overdue_count;
+                    if ($docKey !== '') {
+                        $seenOverdueDocs[$docKey] = true;
+                    }
+                    $nsrdiOverdueMap[$mappedOp]++;
                 }
             }
         }
@@ -928,7 +988,7 @@ class Dashboard extends Component
                 'wo' => $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')->count(),
                 'cml' => $this->applyStationFilter(DB::table('cml_logs'), 'cml_logs')->count(),
                 'dmi' => $this->applyStationFilter(DB::table('dmi_logs'), 'dmi_logs')->count(),
-                'nsrdi' => $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')->count(),
+                'nsrdi' => $this->applyCbmNsrdiFilter($this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs'))->count(),
                 'nsrdi_overdues' => $this->tableExists('nsrdi_overdues') ? DB::table('nsrdi_overdues')->whereRaw("LOWER(COALESCE(status, 'open')) != ?", ['closed'])->count() : 0,
                 'stretcher' => $this->tableExists('stretchers') ? DB::table('stretchers')->count() : 0,
                 'stretcher_in_use' => $this->tableExists('stretchers') ? DB::table('stretchers')->where('status', 'IN_USE')->count() : 0,
@@ -944,11 +1004,12 @@ class Dashboard extends Component
         // â”€â”€â”€ 12. Recurring "No Spare" NSRDI â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         $thirtyDaysAgo = $activeCarbon->copy()->subDays(30)->format('Y-m-d');
 
-        $activeNsrdisToday = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
-            ->where(function ($q) use ($targetDate, $from, $to) {
-                $q->whereBetween('plan_date', $this->dateWindow($from, $to))
-                    ->orWhereDate('report_date', $targetDate)
-                    ->orWhereRaw("LOWER(TRIM(COALESCE(status, ''))) = ?", ['open']);
+        $activeNsrdisToday = $this->applyCbmNsrdiFilter(
+            $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        )
+            ->where(function ($q) use ($from, $to) {
+                $q->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to])
+                    ->orWhereRaw("LOWER(TRIM(COALESCE(status, ''))) <> ?", ['closed']);
             })
             ->get();
 
@@ -960,7 +1021,9 @@ class Dashboard extends Component
         $pastNsGrouped = collect();
         if (! empty($nsrdiNumbers)) {
             $maxId = $activeNsrdisToday->max('id');
-            $pastNsGrouped = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+            $pastNsGrouped = $this->applyCbmNsrdiFilter(
+                $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+            )
                 ->whereIn('nsrdi_number', $nsrdiNumbers)
                 ->where('id', '<', $maxId)
                 ->where(function ($q) {
@@ -969,10 +1032,7 @@ class Dashboard extends Component
                         ->orWhere('reason_open', 'like', '%NO SPARE%')
                         ->orWhere('reason_open', 'like', '%NS%');
                 })
-                ->where(function ($q) use ($thirtyDaysAgo, $targetDate) {
-                    $q->whereBetween('plan_date', $this->dateWindow($thirtyDaysAgo, $targetDate))
-                        ->orWhereBetween('report_date', $this->dateWindow($thirtyDaysAgo, $targetDate));
-                })
+                ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$thirtyDaysAgo, $targetDate])
                 ->orderBy('id', 'desc')
                 ->get()
                 ->groupBy('nsrdi_number');
@@ -1000,19 +1060,18 @@ class Dashboard extends Component
             ->where('type', 'DBI')
             ->count();
 
-        // â”€â”€â”€ 14. Open Codes & Reasons Analysis (WO & NSRDI Only, DMI excluded) â”€â”€
+        // ─── 14. Open Codes & Reasons Analysis (WO & NSRDI Only, DMI excluded) ──
         $openWos = $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')
-            ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = ?", ['open'])
+            ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) <> ?", ['closed'])
             ->whereBetween('date', $this->dateWindow($from, $to))
             ->select('wo_number as doc_no', 'aircraft_registration', 'act_station', 'plan_station', 'code_open', 'hold_reason_category', 'reason_open', 'hold_remarks', DB::raw("'WO' as doc_type"))
             ->get();
 
-        $openNsrdis = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
-            ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = ?", ['open'])
-            ->where(function ($q) use ($from, $to) {
-                $q->whereBetween('plan_date', $this->dateWindow($from, $to))
-                    ->orWhereBetween('report_date', $this->dateWindow($from, $to));
-            })
+        $openNsrdis = $this->applyCbmNsrdiFilter(
+            $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        )
+            ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) <> ?", ['closed'])
+            ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to])
             ->select('nsrdi_number as doc_no', 'aircraft_registration', 'act_station', 'plan_station', 'code_open', 'hold_reason_category', 'reason_open', 'hold_remarks', DB::raw("'NSRDI' as doc_type"))
             ->get();
 
@@ -1332,10 +1391,7 @@ class Dashboard extends Component
                 'd',
                 false
             )
-                ->where(function ($q) use ($from, $to) {
-                    $q->whereBetween('nsrdi_logs.plan_date', $this->dateWindow($from, $to))
-                        ->orWhereBetween('nsrdi_logs.report_date', $this->dateWindow($from, $to));
-                })
+                ->whereRaw('DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) >= ? AND DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) <= ?', [$from, $to])
                 ->select('nsrdi_logs.aoc as operator', 'nsrdi_logs.aircraft_registration', 'nsrdi_logs.act_station', 'nsrdi_logs.plan_station', 'd.station as dja_station', 'nsrdi_logs.status', 'nsrdi_logs.category', 'nsrdi_logs.code_open', 'nsrdi_logs.hold_reason_category')
                 ->get(),
         };
@@ -1413,7 +1469,7 @@ class Dashboard extends Component
         }
         $dateIndex = array_flip($dates);
 
-        $nsrdiDateExpr = 'DATE(CASE WHEN dja_id IS NOT NULL THEN plan_date ELSE report_date END)';
+        $nsrdiDateExpr = 'DATE(COALESCE(plan_date, report_date))';
         $sources = [
             'WO' => ['table' => 'wo_logs', 'date' => 'DATE(date)', 'col' => 'date'],
             'DMI' => ['table' => 'dmi_logs', 'date' => 'DATE(date)', 'col' => 'date'],
@@ -1422,6 +1478,10 @@ class Dashboard extends Component
             'AC' => ['table' => 'aircraft_cleanings', 'date' => 'DATE(date)', 'col' => 'date'],
             'ICT' => ['table' => 'ict_findings', 'date' => 'DATE(date)', 'col' => 'date'],
         ];
+
+        if (! $this->has('ict')) {
+            unset($sources['ICT']);
+        }
 
         $dailyBySource = [];
         $dailyTotal = array_fill(0, 30, 0);
@@ -1436,10 +1496,8 @@ class Dashboard extends Component
             if ($source['col']) {
                 $query->whereBetween($source['col'], $this->dateWindow($startDate, $endDate));
             } else {
-                $query->where(function ($q) use ($startDate, $endDate) {
-                    $q->where(fn ($sq) => $sq->whereNotNull('dja_id')->whereBetween('plan_date', $this->dateWindow($startDate, $endDate)))
-                        ->orWhere(fn ($sq) => $sq->whereNull('dja_id')->whereBetween('report_date', $this->dateWindow($startDate, $endDate)));
-                });
+                $this->applyCbmNsrdiFilter($query, 'nsrdi_logs');
+                $query->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$startDate, $endDate]);
             }
 
             $rows = $query->groupBy('d')->get();
@@ -1493,15 +1551,22 @@ class Dashboard extends Component
         $stationPerf = array_fill_keys($stationCodes, ['total' => 0, 'closed' => 0]);
 
         foreach (['wo_logs' => 'date', 'dmi_logs' => 'date', 'nsrdi_logs' => 'plan_date'] as $table => $dateCol) {
-            $rows = $this->applyStationFilter(
+            $perfQuery = $this->applyStationFilter(
                 DB::table($table)
-                    ->join('daily_job_assignments', "{$table}.dja_id", '=', 'daily_job_assignments.id')
-                    ->whereNull('daily_job_assignments.deleted_at'),
+                    ->leftJoin('daily_job_assignments', "{$table}.dja_id", '=', 'daily_job_assignments.id'),
                 $table,
                 'daily_job_assignments'
-            )
+            );
+
+            if ($table === 'nsrdi_logs') {
+                $this->applyCbmNsrdiFilter($perfQuery, 'nsrdi_logs');
+                $perfQuery->whereRaw('DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) >= ? AND DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) <= ?', [$monthStart, $endDate]);
+            } else {
+                $perfQuery->whereBetween("{$table}.{$dateCol}", $this->dateWindow($monthStart, $endDate));
+            }
+
+            $rows = $perfQuery
                 ->selectRaw("UPPER(COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), daily_job_assignments.station)) as station, COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE({$table}.status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count")
-                ->whereBetween("{$table}.{$dateCol}", $this->dateWindow($monthStart, $endDate))
                 ->groupBy(DB::raw("UPPER(COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), daily_job_assignments.station))"))
                 ->get();
 
@@ -1521,9 +1586,10 @@ class Dashboard extends Component
             ->get();
 
         foreach ($acRows as $row) {
-            if (isset($stationPerf[$row->station])) {
-                $stationPerf[$row->station]['total'] += (int) $row->total;
-                $stationPerf[$row->station]['closed'] += (int) $row->closed_count;
+            $staKey = strtoupper(trim((string) $row->station));
+            if (isset($stationPerf[$staKey])) {
+                $stationPerf[$staKey]['total'] += (int) $row->total;
+                $stationPerf[$staKey]['closed'] += (int) $row->closed_count;
             }
         }
 
@@ -1545,8 +1611,10 @@ class Dashboard extends Component
 
         // NSRDI open aging buckets
         $aging = ['0-7 hari' => 0, '8-14 hari' => 0, '15-30 hari' => 0, '> 30 hari' => 0];
-        $openNsrdi = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
-            ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) = ?", ['open'])
+        $openNsrdi = $this->applyCbmNsrdiFilter(
+            $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        )
+            ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) <> ?", ['closed'])
             ->selectRaw('COALESCE(report_date, plan_date) as start_date')
             ->get();
 
@@ -1581,12 +1649,11 @@ class Dashboard extends Component
         $dmiTotal = (int) ($dmiRow->total ?? 0);
         $dmiClosed = (int) ($dmiRow->closed_count ?? 0);
 
-        $nsrdiRow = $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        $nsrdiRow = $this->applyCbmNsrdiFilter(
+            $this->applyStationFilter(DB::table('nsrdi_logs'), 'nsrdi_logs')
+        )
             ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed_count")
-            ->where(function ($q) use ($monthStart, $endDate) {
-                $q->where(fn ($sq) => $sq->whereNotNull('dja_id')->whereBetween('plan_date', $this->dateWindow($monthStart, $endDate)))
-                    ->orWhere(fn ($sq) => $sq->whereNull('dja_id')->whereBetween('report_date', $this->dateWindow($monthStart, $endDate)));
-            })
+            ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$monthStart, $endDate])
             ->first();
         $nsrdiTotal = (int) ($nsrdiRow->total ?? 0);
         $nsrdiClosed = (int) ($nsrdiRow->closed_count ?? 0);
@@ -1615,7 +1682,7 @@ class Dashboard extends Component
 
         return [
             'target' => $targetPercent,
-            'period' => now()->copy()->startOfMonth()->translatedFormat('d M').' – '.now()->translatedFormat('d M Y'),
+            'period' => Carbon::parse($startDate)->translatedFormat('d M').' – '.Carbon::parse($endDate)->translatedFormat('d M Y'),
             'labels' => $labels,
             'daily_total' => $dailyTotal,
             'daily_closed' => $dailyClosed,
@@ -1630,7 +1697,7 @@ class Dashboard extends Component
                 'month_total' => $monthTotals['total'],
                 'month_closed' => $monthTotals['closed'],
                 'month_open' => $monthTotals['open'],
-                'close_rate' => $gauges['Total'],
+                'close_rate' => $rate($monthTotals['total'], $monthTotals['closed']),
                 'man_hours' => round($manHoursMonth, 1),
                 'avg_daily' => $activeDays > 0 ? round(array_sum($dailyTotal) / $activeDays, 1) : 0,
                 'busiest_day' => max($dailyTotal) > 0 ? $labels[$busiestIdx] : '-',
@@ -1984,12 +2051,14 @@ class Dashboard extends Component
             ? CbmStation::stationsForAreaOrKorhub($this->selectedArea)
             : null;
         $availableAreas = array_keys($availableKorhubs);
+        $opsDate = (now()->hour >= 18 ? now() : now()->subDay())->format('Y-m-d');
         $cacheKey = "cbm_dash_stats_v{$opsVersion}_".md5(json_encode([
             'u' => auth()->id(),
             'st' => $scope->stations,
             'p' => $this->period,
             'sel_st' => $this->selectedStation,
             'sel_ar' => $this->selectedArea,
+            'd' => $opsDate,
         ]));
 
         $primaryBundle = $this->rememberCacheSafely($cacheKey.'_bundle', $ttl, function (): array {
@@ -2634,7 +2703,7 @@ class Dashboard extends Component
         $runCl = 0;
         foreach ($labels as $idx => $lbl) {
             $inThisDay = ($trendDja[$idx] ?? 0) + ($trendUnplanned[$idx] ?? 0);
-            $clThisDay = ($trendClosed[$idx] ?? 0) + ($trendCml[$idx] ?? 0);
+            $clThisDay = ($trendClosed[$idx] ?? 0);
             $runIn += $inThisDay;
             $runCl += $clThisDay;
             $cumInbound[] = $runIn;
@@ -2647,12 +2716,12 @@ class Dashboard extends Component
 
         $stationAgingMap = [];
         try {
+            $agingStaExpr = "UPPER(COALESCE(NULLIF(TRIM(act_station), ''), NULLIF(TRIM(plan_station), '')))";
             $stationAgingMap = $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')
-                ->where('status', 'Open')
-                ->whereNotNull('act_station')
-                ->where('act_station', '!=', '')
-                ->select('act_station as station', DB::raw("AVG({$dateDiffExpr}) as avg_days"))
-                ->groupBy('act_station')
+                ->whereRaw("LOWER(TRIM(COALESCE(status, ''))) <> ?", ['closed'])
+                ->whereRaw("{$agingStaExpr} <> ''")
+                ->select(DB::raw("{$agingStaExpr} as station"), DB::raw("AVG({$dateDiffExpr}) as avg_days"))
+                ->groupBy(DB::raw($agingStaExpr))
                 ->pluck('avg_days', 'station')
                 ->all();
         } catch (\Throwable $e) {
@@ -2693,10 +2762,16 @@ class Dashboard extends Component
         // Part readiness (proportion of open items NOT held for spare parts)
         $openReasons = (array) ($stats['dja_open_reasons'] ?? []);
         $nsHoldCount = 0;
-        foreach ($openReasons as $reasonItem) {
-            $rText = is_array($reasonItem) ? strtolower((string) ($reasonItem['reason'] ?? '')) : strtolower((string) $reasonItem);
-            if (str_contains($rText, 'spare') || str_contains($rText, 'part') || str_contains($rText, 'ns')) {
-                $nsHoldCount += is_array($reasonItem) ? (int) ($reasonItem['count'] ?? 1) : 1;
+        foreach ($openReasons as $reasonCode => $reasonItem) {
+            if (is_array($reasonItem)) {
+                $rText = strtolower((string) ($reasonItem['reason'] ?? ($reasonItem['code'] ?? $reasonCode)));
+                $cnt = (int) ($reasonItem['count'] ?? 1);
+            } else {
+                $rText = strtolower((string) $reasonCode);
+                $cnt = is_numeric($reasonItem) ? (int) $reasonItem : 1;
+            }
+            if ($rText === 'ns' || str_contains($rText, 'spare') || str_contains($rText, 'part')) {
+                $nsHoldCount += $cnt;
             }
         }
         $totalOpenTasks = (int) ($stats['totalOpen'] ?? 0);
@@ -2710,7 +2785,8 @@ class Dashboard extends Component
             $curYear = (int) now()->year;
             $curMonth = (int) now()->month;
             $stationHash = md5(json_encode($this->scope()->stations ?? []));
-            $cacheKey = "dash_kpi_scorecard_{$user?->id}_{$curYear}_{$curMonth}_{$stationHash}";
+            $opsVer = app(DashboardSummarySyncService::class)->opsCacheVersion();
+            $cacheKey = "dash_kpi_scorecard_v{$opsVer}_{$user?->id}_{$curYear}_{$curMonth}_{$stationHash}";
 
             $kpiChart = Cache::remember($cacheKey, 60, function () use ($user, $curYear, $curMonth) {
                 $card = app(KpiScorecard::class)->build(
@@ -2792,7 +2868,7 @@ class Dashboard extends Component
         $timeline = [];
         try {
             // Latest CML
-            $latestCml = DB::table('cml_logs')
+            $latestCml = $this->applyStationFilter(DB::table('cml_logs'), 'cml_logs')
                 ->whereNotNull('no_doc')
                 ->select('no_doc', 'station', 'status', 'date', 'created_at')
                 ->orderByDesc('id')
@@ -2814,7 +2890,7 @@ class Dashboard extends Component
             }
 
             // Latest WO
-            $latestWo = DB::table('wo_logs')
+            $latestWo = $this->applyStationFilter(DB::table('wo_logs'), 'wo_logs')
                 ->whereNotNull('wo_number')
                 ->select('wo_number', 'wo_category', 'act_station', 'status', 'date', 'created_at')
                 ->orderByDesc('id')
@@ -2837,7 +2913,7 @@ class Dashboard extends Component
             }
 
             // Latest Aircraft Cleaning
-            $latestAc = DB::table('aircraft_cleanings')
+            $latestAc = $this->applyStationFilter(DB::table('aircraft_cleanings'), 'aircraft_cleanings')
                 ->select('aircraft_registration', 'type', 'station', 'shift', 'status', 'date', 'created_at')
                 ->orderByDesc('id')
                 ->take(2)

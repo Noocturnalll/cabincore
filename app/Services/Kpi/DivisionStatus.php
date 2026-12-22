@@ -105,7 +105,15 @@ class DivisionStatus
     private function document(string $doc, array $range, ?array $stations, bool $paintingOnly): array
     {
         [$table, $dateCol, $docCol, $aocCol] = self::DOCS[$doc];
-        $paint = fn ($q) => $paintingOnly ? $q->where('l.category', 'PAINTING') : $q;
+        $paint = function ($q) use ($doc, $paintingOnly) {
+            if ($doc !== 'NSRDI') {
+                return $q;
+            }
+
+            return $paintingOnly
+                ? $q->where('l.category', 'PAINTING')
+                : $q->whereRaw("UPPER(TRIM(COALESCE(l.category, 'CBM'))) <> 'PAINTING'");
+        };
         $irr = fn ($reason) => strtoupper(trim((string) $reason)) === 'IRR';
 
         // DJA: by the date of the task, last row of a document in the period, plan station
@@ -120,8 +128,12 @@ class DivisionStatus
 
         // Unplanned: by the date of the log, actual station, one row per document
         $usta = TaskStation::unplannedSql('l');
-        $u = $paint(DB::table("{$table} as l")->whereNull('l.dja_id')
-            ->whereDate("l.{$dateCol}", '>=', $range[0])->whereDate("l.{$dateCol}", '<=', $range[1]));
+        $u = $paint(DB::table("{$table} as l")->whereNull('l.dja_id'));
+        if ($doc === 'NSRDI') {
+            $u->whereRaw('DATE(COALESCE(l.plan_date, l.report_date)) >= ? AND DATE(COALESCE(l.plan_date, l.report_date)) <= ?', [$range[0], $range[1]]);
+        } else {
+            $u->whereDate("l.{$dateCol}", '>=', $range[0])->whereDate("l.{$dateCol}", '<=', $range[1]);
+        }
         if ($stations !== null) {
             $u->whereIn(DB::raw("UPPER({$usta})"), $stations);
         }

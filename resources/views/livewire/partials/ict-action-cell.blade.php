@@ -1,5 +1,21 @@
 <td style="text-align:right; white-space:nowrap;">
     <div style="display:inline-flex; align-items:center; gap:0.35rem; justify-content:flex-end;">
+        @if($finding->isDeployedToJob())
+            <button type="button"
+                    wire:click="undeployFromJob({{ $finding->id }})"
+                    wire:confirm="Tarik finding {{ $finding->no_finding }} dari Modul Job?"
+                    style="padding:0.32rem 0.55rem; font-size:0.72rem; font-weight:700; border-radius:6px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.12); color:#10b981; cursor:pointer;"
+                    title="Sudah di-deploy ke Modul Job — klik untuk tarik">
+                Deployed ✓
+            </button>
+        @else
+            <button type="button"
+                    wire:click="deployToJob({{ $finding->id }})"
+                    style="padding:0.32rem 0.55rem; font-size:0.72rem; font-weight:700; border-radius:6px; border:1px solid rgba(13,148,136,0.45); background:rgba(13,148,136,0.08); color:#0d9488; cursor:pointer;"
+                    title="Deploy finding ini ke Modul Job">
+                Deploy Job
+            </button>
+        @endif
         <button type="button"
                 wire:click="editFinding({{ $finding->id }})"
                 class="mod-action-btn"

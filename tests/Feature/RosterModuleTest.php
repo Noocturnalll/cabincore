@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exports\RosterMonthlyDualExport;
 use App\Exports\RosterWorkbookExport;
 use App\Helpers\RoleHelper;
 use App\Imports\Sheets\AircraftCleaningSheetImport;
@@ -23,6 +24,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
@@ -271,5 +273,95 @@ class RosterModuleTest extends TestCase
             ->test(RosterIndex::class)
             ->call('openEditCell', '83064072', 'CGK', '2026-10-01', 'P40')
             ->assertForbidden();
+    }
+
+    public function test_monthly_matrix_ui_and_dual_export_headers_match_december_roster_cbm_template(): void
+    {
+        $manager = $this->managerUser();
+
+        Employee::create([
+            'nik' => '53030503',
+            'name' => "NU'MAN ERIANDA",
+            'station' => 'CGK',
+            'job_title' => 'PEMBINA CABIN MAINTENANCE',
+            'supervisor_name' => 'DENNIS FEBRIAN KIRANA',
+            'status' => 'Aktif',
+        ]);
+
+        RosterEntry::create([
+            'work_date' => '2026-12-01',
+            'station' => 'CGK',
+            'employee_id' => '53030503',
+            'employee_name' => "NU'MAN ERIANDA",
+            'position' => 'PEMBINA CABIN MAINTENANCE',
+            'team' => 'CBM',
+            'shift_code' => 'P40',
+            'shift' => 'PAGI',
+        ]);
+
+        $matrix = app(RosterManpowerService::class)->monthlyMatrix('2026-12', 'CGK');
+        $this->assertSame('DESEMBER 2026', $matrix['month_label_id']);
+        $this->assertSame('SEL', $matrix['days'][0]['weekday_id']); // 2026-12-01 = Tuesday
+        $this->assertSame('SAB', $matrix['days'][4]['weekday_id']); // 2026-12-05 = Saturday
+        $this->assertSame('MIN', $matrix['days'][5]['weekday_id']); // 2026-12-06 = Sunday
+        $this->assertSame('SEN', $matrix['days'][6]['weekday_id']); // 2026-12-07 = Monday
+
+        Livewire::actingAs($manager)
+            ->test(RosterIndex::class)
+            ->set('tab', 'monthly')
+            ->set('month', '2026-12')
+            ->assertSee('ROSTER KERJA DESEMBER 2026 - CLUSTER CABIN MAINTENANCE')
+            ->assertSeeInOrder(['No', 'Nama', 'No. Id', 'Sta', 'Jabatan', 'Under', 'R.1', '1', 'R.31', '31'])
+            ->assertSee('SEL')
+            ->assertSee('SAB')
+            ->assertSee('MIN')
+            ->assertSee('DENNIS FEBRIAN KIRANA');
+
+        $binary = Excel::raw(new RosterMonthlyDualExport('2026-12', 'CGK'), \Maatwebsite\Excel\Excel::XLSX);
+        $tmpPath = tempnam(sys_get_temp_dir(), 'rmd').'.xlsx';
+        file_put_contents($tmpPath, $binary);
+
+        try {
+            $book = IOFactory::load($tmpPath);
+            $ws = $book->getActiveSheet();
+
+            $this->assertSame('DESEMBER 2026', $ws->getTitle());
+            $this->assertSame('ROSTER KERJA DESEMBER 2026 - CLUSTER CABIN MAINTENANCE', $ws->getCell('A1')->getValue());
+            $this->assertSame('SEL', $ws->getCell('G3')->getValue());
+            $this->assertSame('SEL', $ws->getCell('H3')->getValue());
+            $this->assertSame('SAB', $ws->getCell('O3')->getValue());
+            $this->assertSame('MIN', $ws->getCell('Q3')->getValue());
+
+            $this->assertSame(['No', 'Nama', 'No. Id', 'Sta', 'Jabatan', 'Under', 'R.1', 1], [
+                $ws->getCell('A4')->getValue(),
+                $ws->getCell('B4')->getValue(),
+                $ws->getCell('C4')->getValue(),
+                $ws->getCell('D4')->getValue(),
+                $ws->getCell('E4')->getValue(),
+                $ws->getCell('F4')->getValue(),
+                $ws->getCell('G4')->getValue(),
+                $ws->getCell('H4')->getValue(),
+            ]);
+            $this->assertSame('R.31', $ws->getCell('BO4')->getValue());
+            $this->assertSame(31, $ws->getCell('BP4')->getValue());
+
+            // Colors match DESEMBER 2026 template: Navy #1F3864 on weekdays, Red #FF0000 on weekends, Rose #E6B8B7 on weekend data
+            $this->assertSame('1F3864', $ws->getStyle('A4')->getFill()->getStartColor()->getRGB());
+            $this->assertSame('1F3864', $ws->getStyle('G4')->getFill()->getStartColor()->getRGB());
+            $this->assertSame('FF0000', $ws->getStyle('O3')->getFill()->getStartColor()->getRGB());
+            $this->assertSame('FF0000', $ws->getStyle('O4')->getFill()->getStartColor()->getRGB());
+            $this->assertSame('E6B8B7', $ws->getStyle('O5')->getFill()->getStartColor()->getRGB());
+
+            // Data row 5 leading values
+            $this->assertSame(1, $ws->getCell('A5')->getValue());
+            $this->assertSame("NU'MAN ERIANDA", $ws->getCell('B5')->getValue());
+            $this->assertSame('53030503', (string) $ws->getCell('C5')->getValue());
+            $this->assertSame('CGK', $ws->getCell('D5')->getValue());
+            $this->assertSame('PEMBINA CABIN MAINTENANCE', $ws->getCell('E5')->getValue());
+            $this->assertSame('DENNIS FEBRIAN KIRANA', $ws->getCell('F5')->getValue());
+            $this->assertSame('P40', $ws->getCell('G5')->getValue());
+        } finally {
+            @unlink($tmpPath);
+        }
     }
 }

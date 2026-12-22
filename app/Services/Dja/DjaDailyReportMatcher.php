@@ -270,6 +270,10 @@ class DjaDailyReportMatcher
             ->orderByDesc('id')
             ->get()
             ->each(function (DjaSyncReview $review) use (&$reviewExact, &$reviewCompact, &$reviewByLen): void {
+                if (! empty($review->payload['is_unplanned']) || str_contains(strtoupper((string) $review->tab), 'UNPLAN')) {
+                    return;
+                }
+
                 $this->registerIndexEntry(
                     $review,
                     (string) $review->task_id,

@@ -662,4 +662,104 @@ class FumigationWoSyncTest extends TestCase
             Carbon::setTestNow();
         }
     }
+
+    public function test_fumigation_wo_and_monitoring_date_filters_work_accurately(): void
+    {
+        Carbon::setTestNow('2026-12-22 10:00:00');
+        try {
+            $user = $this->admin();
+
+            Aircraft::create(['registration' => 'PK-DT01', 'tipe' => 'A320', 'maskapai' => 'Batik Air', 'status' => 'Aktif']);
+            Aircraft::create(['registration' => 'PK-DT02', 'tipe' => 'B738', 'maskapai' => 'Lion Air', 'status' => 'Aktif']);
+            Aircraft::create(['registration' => 'PK-DT03', 'tipe' => 'A320', 'maskapai' => 'Super Air Jet', 'status' => 'Aktif']);
+
+            // Batik (1 mo): last 2026-10-10 -> next due 2026-11-10
+            FumigationWo::create([
+                'wo_number' => 'WO-OCT-01',
+                'aircraft_registration' => 'PK-DT01',
+                'date' => '2026-10-10',
+                'station' => 'CGK',
+                'operator' => 'ID',
+                'description' => 'AIRCRAFT FUMIGATION OCT',
+                'status' => 'Closed',
+                'source' => 'Manual Record',
+            ]);
+
+            // Lion (3 mo): last 2026-11-15 -> next due 2027-02-15
+            FumigationWo::create([
+                'wo_number' => 'WO-NOV-01',
+                'aircraft_registration' => 'PK-DT02',
+                'date' => '2026-11-15',
+                'station' => 'CGK',
+                'operator' => 'JT',
+                'description' => 'AIRCRAFT FUMIGATION NOV',
+                'status' => 'Open',
+                'source' => 'DJA WO',
+            ]);
+
+            // SAJ (3 mo): last 2026-12-20 -> next due 2027-03-20
+            FumigationWo::create([
+                'wo_number' => 'WO-DEC-01',
+                'aircraft_registration' => 'PK-DT03',
+                'date' => '2026-12-20',
+                'station' => 'SUB',
+                'operator' => 'IU',
+                'description' => 'AIRCRAFT FUMIGATION DEC',
+                'status' => 'Closed',
+                'source' => 'Manual Record',
+            ]);
+
+            Livewire::actingAs($user)
+                ->test(Index::class)
+                ->assertSee('WO-OCT-01')
+                ->assertSee('WO-NOV-01')
+                ->assertSee('WO-DEC-01')
+                // Filter date range November..December
+                ->set('dateFrom', '2026-11-01')
+                ->set('dateTo', '2026-12-31')
+                ->assertDontSee('WO-OCT-01')
+                ->assertSee('WO-NOV-01')
+                ->assertSee('WO-DEC-01')
+                ->assertViewHas('summary', fn (array $s): bool => $s['total'] === 2 && $s['open'] === 1 && $s['closed'] === 1)
+                // Single exact day
+                ->set('dateFrom', '2026-12-20')
+                ->set('dateTo', '2026-12-20')
+                ->assertSee('WO-DEC-01')
+                ->assertDontSee('WO-NOV-01')
+                ->assertDontSee('WO-OCT-01')
+                // Reversed range still normalizes gracefully
+                ->set('dateFrom', '2026-11-30')
+                ->set('dateTo', '2026-11-01')
+                ->assertSee('WO-NOV-01')
+                ->assertDontSee('WO-OCT-01')
+                ->assertDontSee('WO-DEC-01')
+                // Reset restores all records
+                ->call('resetWoFilters')
+                ->assertSet('dateFrom', '')
+                ->assertSet('dateTo', '')
+                ->assertSee('WO-OCT-01')
+                ->assertSee('WO-NOV-01')
+                ->assertSee('WO-DEC-01')
+                // Monitoring tab Next Due date filter (PK-DT01 next due 2026-11-10, PK-DT03 next due 2027-03-20)
+                ->call('setTab', 'monitoring')
+                ->set('monitoringDateField', 'next_due')
+                ->set('monitoringDateFrom', '2027-03-01')
+                ->set('monitoringDateTo', '2027-03-31')
+                ->assertSee('PK-DT03')
+                ->assertDontSee('PK-DT01')
+                // Switch monitoring date filter to Last Fumigation date
+                ->set('monitoringDateField', 'last_date')
+                ->set('monitoringDateFrom', '2026-10-01')
+                ->set('monitoringDateTo', '2026-10-31')
+                ->assertSee('PK-DT01')
+                ->assertDontSee('PK-DT03')
+                ->call('resetMonitoringFilters')
+                ->assertSet('monitoringDateFrom', '')
+                ->assertSet('monitoringDateTo', '')
+                ->assertSee('PK-DT01')
+                ->assertSee('PK-DT03');
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }

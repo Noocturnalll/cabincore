@@ -22,7 +22,7 @@ use ZipArchive;
  */
 class DjaWorkbookImporter
 {
-    private const SKIP_SHEET_PATTERN = '/^(BANK\b|DASHBOARD\b|PIVOT\b|SUMMARY\b|REPORT\s+DJA|CW\+?MHP|QUERY\s+CLOSED|DMI\s+QUERY|UNPLANN?ED\b|REKAP\b|HISTORY\b|ARCHIVE\b)|\b(R00|OVERDUE)\b/i';
+    private const SKIP_SHEET_PATTERN = '/^(BANK\b|DASHBOARD\b|PIVOT\b|SUMMARY\b|REPORT\s+DJA|CW\+?MHP|QUERY\s+CLOSED|DMI\s+QUERY|REKAP\b|HISTORY\b|ARCHIVE\b)|\b(R00|OVERDUE)\b/i';
 
     private const RON_SHEET_PATTERN = '/^LIST[\s_-]*AC$/i';
 
@@ -32,6 +32,7 @@ class DjaWorkbookImporter
         private DjaDailyReportMatcher $matcher,
         private DjaRonSyncService $ronSync,
         private GoogleSheetsReader $reader,
+        private UnplannedSheetPuller $unplannedPuller,
     ) {}
 
     /**
@@ -49,6 +50,9 @@ class DjaWorkbookImporter
      *     matched_nsrdi: int,
      *     matched_cml: int,
      *     remaining_unplanned: int,
+     *     unplanned_created: int,
+     *     unplanned_updated: int,
+     *     unplanned_skipped: int,
      *     ron_stations: int,
      *     ron_aircraft: int
      * }
@@ -82,6 +86,11 @@ class DjaWorkbookImporter
             'matched_nsrdi' => 0,
             'matched_cml' => 0,
             'remaining_unplanned' => 0,
+            'unplanned_created' => 0,
+            'unplanned_updated' => 0,
+            'unplanned_skipped' => 0,
+            'unplanned_review' => 0,
+            'unplanned_rejected' => 0,
             'ron_stations' => 0,
             'ron_aircraft' => 0,
         ];
@@ -96,8 +105,8 @@ class DjaWorkbookImporter
         $summary['created'] = $ingestorStats['created'];
         $summary['updated'] = $ingestorStats['updated'];
         $summary['unchanged'] = $ingestorStats['unchanged'];
-        $summary['review'] = $ingestorStats['review'];
-        $summary['rejected'] = $ingestorStats['rejected'];
+        $summary['review'] = $ingestorStats['review'] + (int) ($summary['unplanned_review'] ?? 0);
+        $summary['rejected'] = $ingestorStats['rejected'] + (int) ($summary['unplanned_rejected'] ?? 0);
 
         $matchStats = $this->matcher->reconcile();
         $summary = array_merge($summary, $matchStats);
@@ -133,6 +142,8 @@ class DjaWorkbookImporter
             }
 
             $sharedStrings = $this->readSharedStrings($zip);
+            $deferredUnplanned = [];
+            $workbookRow1Date = null;
 
             foreach ($sheets as $sheetInfo) {
                 $sheetName = $sheetInfo['name'];
@@ -146,6 +157,17 @@ class DjaWorkbookImporter
 
                 if ($zip->locateName($entryPath) === false) {
                     $summary['sheets_skipped'][] = $sheetName;
+
+                    continue;
+                }
+
+                $unplannedType = $this->resolveUnplannedType($sheetName);
+                if ($unplannedType !== null) {
+                    $deferredUnplanned[] = [
+                        'name' => $sheetName,
+                        'target' => $entryPath,
+                        'type' => $unplannedType,
+                    ];
 
                     continue;
                 }
@@ -178,8 +200,38 @@ class DjaWorkbookImporter
                     $fileDate,
                     $spreadsheetTag,
                     $existingDailyDocs,
-                    $summary
+                    $summary,
+                    $workbookRow1Date
                 );
+            }
+
+            // Process Unplanned sheets after Planned sheets so planned jobs are never duplicated
+            foreach ($deferredUnplanned as $uSheet) {
+                $rows = [];
+                $this->streamWorksheetXml($zip, $uSheet['target'], $sharedStrings, static function (array $rowCells) use (&$rows): void {
+                    if ($rowCells !== []) {
+                        $rows[] = self::denseRow($rowCells);
+                    }
+                });
+                $res = $this->unplannedPuller->ingestSheetRows(
+                    $uSheet['type'],
+                    $rows,
+                    $workbookRow1Date ?? $fileDate,
+                    'unplanned',
+                    true,
+                    $spreadsheetTag,
+                    $uSheet['name']
+                );
+                $summary['unplanned_created'] += $res['created'];
+                $summary['unplanned_updated'] += $res['updated'];
+                $summary['unplanned_skipped'] += $res['skipped'];
+                $summary['unplanned_review'] += $res['review'];
+                $summary['unplanned_rejected'] += $res['rejected'];
+                if ($res['processed'] > 0 || $res['review'] > 0 || $res['rejected'] > 0) {
+                    $summary['sheets_imported'][] = $uSheet['name'];
+                } else {
+                    $summary['sheets_skipped'][] = $uSheet['name'];
+                }
             }
         } finally {
             $zip->close();
@@ -199,7 +251,8 @@ class DjaWorkbookImporter
         ?string $fileDate,
         string $spreadsheetTag,
         array $existingDailyDocs,
-        array &$summary
+        array &$summary,
+        ?string &$workbookRow1Date = null
     ): void {
         $knownHeaders = DjaRowMapper::knownHeaders();
         $headBuffer = [];
@@ -214,6 +267,7 @@ class DjaWorkbookImporter
             &$effectiveTab,
             &$sheetDate,
             &$sheetProcessedRows,
+            &$workbookRow1Date,
             $sheetName,
             $fileDate,
             $knownHeaders,
@@ -233,7 +287,11 @@ class DjaWorkbookImporter
                     if ($detected !== null) {
                         $headerInfo = $detected;
                         $effectiveTab = $this->resolveEffectiveTabName($sheetName, $headerInfo['map']);
-                        $sheetDate = $this->detectPreHeaderDate($headBuffer, $headerInfo['index']) ?? $fileDate;
+                        $detectedRow1Date = $this->detectPreHeaderDate($headBuffer, $headerInfo['index']);
+                        if ($detectedRow1Date !== null && $workbookRow1Date === null) {
+                            $workbookRow1Date = $detectedRow1Date;
+                        }
+                        $sheetDate = $detectedRow1Date ?? $workbookRow1Date ?? $fileDate;
 
                         foreach ($headBuffer as $bufRowNum => $bufRow) {
                             if ($bufRowNum > $headerInfo['index'] && $effectiveTab !== null) {
@@ -307,10 +365,24 @@ class DjaWorkbookImporter
         $knownHeaders = DjaRowMapper::knownHeaders();
 
         try {
+            $deferredUnplanned = [];
+            $workbookRow1Date = null;
+
             foreach ($book->getAllSheets() as $ws) {
                 $sheetName = $ws->getTitle();
                 if (preg_match(self::SKIP_SHEET_PATTERN, trim($sheetName)) === 1) {
                     $summary['sheets_skipped'][] = $sheetName;
+
+                    continue;
+                }
+
+                $unplannedType = $this->resolveUnplannedType($sheetName);
+                if ($unplannedType !== null) {
+                    $deferredUnplanned[] = [
+                        'name' => $sheetName,
+                        'type' => $unplannedType,
+                        'sheet' => $ws,
+                    ];
 
                     continue;
                 }
@@ -344,7 +416,11 @@ class DjaWorkbookImporter
                     continue;
                 }
 
-                $sheetDate = $this->detectPreHeaderDate($rows, $headerInfo['index']) ?? $fileDate;
+                $detectedRow1Date = $this->detectPreHeaderDate($rows, $headerInfo['index']);
+                if ($detectedRow1Date !== null && $workbookRow1Date === null) {
+                    $workbookRow1Date = $detectedRow1Date;
+                }
+                $sheetDate = $detectedRow1Date ?? $workbookRow1Date ?? $fileDate;
                 $sheetProcessedRows = 0;
 
                 foreach ($rows as $rowIdx => $row) {
@@ -360,6 +436,29 @@ class DjaWorkbookImporter
                     $summary['sheets_imported'][] = $sheetName;
                 } else {
                     $summary['sheets_skipped'][] = $sheetName;
+                }
+            }
+
+            foreach ($deferredUnplanned as $uSheet) {
+                $rows = $uSheet['sheet']->toArray(null, true, false, false);
+                $res = $this->unplannedPuller->ingestSheetRows(
+                    $uSheet['type'],
+                    $rows,
+                    $workbookRow1Date ?? $fileDate,
+                    'unplanned',
+                    true,
+                    $spreadsheetTag,
+                    $uSheet['name']
+                );
+                $summary['unplanned_created'] += $res['created'];
+                $summary['unplanned_updated'] += $res['updated'];
+                $summary['unplanned_skipped'] += $res['skipped'];
+                $summary['unplanned_review'] += $res['review'];
+                $summary['unplanned_rejected'] += $res['rejected'];
+                if ($res['processed'] > 0 || $res['review'] > 0 || $res['rejected'] > 0) {
+                    $summary['sheets_imported'][] = $uSheet['name'];
+                } else {
+                    $summary['sheets_skipped'][] = $uSheet['name'];
                 }
             }
         } finally {
@@ -409,6 +508,25 @@ class DjaWorkbookImporter
 
         if (isset($headerMap['WO']) || isset($headerMap['WO NUMBER']) || isset($headerMap['NO WO']) || isset($headerMap['WO CAT'])) {
             return 'DJA';
+        }
+
+        return null;
+    }
+
+    private function resolveUnplannedType(string $sheetName): ?string
+    {
+        $upper = strtoupper(trim((string) preg_replace('/\s+/', ' ', $sheetName)));
+        if (! str_contains($upper, 'UNPLAN')) {
+            return null;
+        }
+        if (str_contains($upper, 'NSRD')) {
+            return 'NSRDI';
+        }
+        if (str_contains($upper, 'DMI')) {
+            return 'DMI';
+        }
+        if (str_contains($upper, 'WO')) {
+            return 'WO';
         }
 
         return null;

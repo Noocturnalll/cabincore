@@ -588,7 +588,9 @@ class StationJobAggregator
      */
     private function collectWoItems(?array $allowedStations, array $allowedWoDivisions, string $stationFilter, string $dateFilter, string $recentFloor, string $activeDate, string $today): Collection
     {
-        $query = WoLog::query()->with('dailyJobAssignment');
+        $query = WoLog::query()->with('dailyJobAssignment')
+            ->whereDoesntHave('dailyJobAssignment', static fn ($d) => $d->where('source_spreadsheet_id', 'like', 'excel:%'))
+            ->where(static fn ($q) => $q->whereNull('import_source')->orWhereNotIn('import_source', ['excel_dja', 'excel_unplanned']));
         $this->applySqlStationPrefilter($query, $allowedStations, $stationFilter, ['plan_station', 'act_station'], true);
 
         $onlyAiec = $allowedWoDivisions === ['aiec'];
@@ -713,7 +715,9 @@ class StationJobAggregator
      */
     private function collectDmiItems(?array $allowedStations, string $stationFilter, string $dateFilter, string $recentFloor, string $activeDate, string $today): Collection
     {
-        $query = DmiLog::query()->with('dailyJobAssignment');
+        $query = DmiLog::query()->with('dailyJobAssignment')
+            ->whereDoesntHave('dailyJobAssignment', static fn ($d) => $d->where('source_spreadsheet_id', 'like', 'excel:%'))
+            ->where(static fn ($q) => $q->whereNull('import_source')->orWhereNotIn('import_source', ['excel_dja', 'excel_unplanned']));
         $this->applySqlStationPrefilter($query, $allowedStations, $stationFilter, ['plan_station', 'act_station'], true);
         if ($dateFilter !== '') {
             $query->where(function ($q) use ($dateFilter): void {
@@ -805,7 +809,10 @@ class StationJobAggregator
      */
     private function collectNsrdiItems(?array $allowedStations, string $stationFilter, string $dateFilter, string $recentFloor, bool $paintingOnly, string $activeDate, string $today): Collection
     {
-        $query = NsrdiLog::query()->with('dailyJobAssignment');
+        $query = NsrdiLog::query()->with('dailyJobAssignment')
+            ->whereDoesntHave('dailyJobAssignment', static fn ($d) => $d->where('source_spreadsheet_id', 'like', 'excel:%'))
+            ->where(static fn ($q) => $q->whereNull('external_row_id')->orWhere('external_row_id', 'not like', 'excel:%'))
+            ->where(static fn ($q) => $q->whereNull('import_source')->orWhereNotIn('import_source', ['excel_dja', 'excel_unplanned']));
         $this->applySqlStationPrefilter($query, $allowedStations, $stationFilter, ['plan_station', 'act_station'], true);
         if ($paintingOnly) {
             $query->where('category', 'PAINTING');
@@ -907,7 +914,8 @@ class StationJobAggregator
             ->doesntHave('woLogs')
             ->doesntHave('dmiLogs')
             ->doesntHave('nsrdiLogs')
-            ->doesntHave('cmlLogs');
+            ->doesntHave('cmlLogs')
+            ->where(static fn ($q) => $q->whereNull('source_spreadsheet_id')->orWhere('source_spreadsheet_id', 'not like', 'excel:%'));
 
         $this->applySqlStationPrefilter($query, $allowedStations, $stationFilter, ['station'], false);
 
@@ -1402,6 +1410,9 @@ class StationJobAggregator
     private function collectIctItems(?array $allowedStations, string $dateFilter, string $recentFloor): Collection
     {
         $query = IctFinding::query()->whereNotNull('station')->where('station', '!=', '');
+        if (Schema::hasColumn('ict_findings', 'deployed_to_job_at')) {
+            $query->whereNotNull('deployed_to_job_at');
+        }
         if ($dateFilter !== '') {
             $query->where(function ($q) use ($dateFilter): void {
                 $q->whereDate('perform_date', $dateFilter)->orWhereDate('date', $dateFilter);

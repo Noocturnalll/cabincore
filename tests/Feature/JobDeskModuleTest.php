@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
+use App\Livewire\Modules\DailyJobAssigment\Index as DjaIndex;
+use App\Livewire\Modules\Inspection\IctFindings;
 use App\Livewire\Modules\JobDesk\Index;
 use App\Livewire\Modules\Lgt\Index as LgtIndex;
 use App\Models\AcscDefect;
@@ -10,6 +12,7 @@ use App\Models\AcscInspection;
 use App\Models\AircraftCleaning;
 use App\Models\CmlLog;
 use App\Models\DailyJobAssignment;
+use App\Models\DjaDescriptionFilter;
 use App\Models\DjaNsrdiR00;
 use App\Models\DmiLog;
 use App\Models\FumigationWo;
@@ -23,13 +26,17 @@ use App\Models\Stretcher;
 use App\Models\StretcherTransaction;
 use App\Models\User;
 use App\Models\WoLog;
+use App\Services\Dja\DjaWorkbookImporter;
 use App\Services\Dja\UnplannedSheetPusher;
 use App\Services\GoogleSheetsSyncService;
+use App\Services\JobDesk\StationJobAggregator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Mockery;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -240,6 +247,7 @@ class JobDeskModuleTest extends TestCase
             'station' => 'CGK',
             'defect_description' => 'Carpet edge frayed row 5',
             'status' => 'Open',
+            'deployed_to_job_at' => now(),
         ]);
         $acsc = AcscInspection::create([
             'ac_reg' => 'PK-ASC1',
@@ -1070,6 +1078,7 @@ class JobDeskModuleTest extends TestCase
             'area_dept' => 'CABIN',
             'defect_description' => 'Loose lavatory latch',
             'status' => 'Open',
+            'deployed_to_job_at' => now(),
         ]);
 
         $inspection = AcscInspection::create([
@@ -1897,5 +1906,181 @@ class JobDeskModuleTest extends TestCase
             ->test(Index::class)
             ->call('openEvidenceModal', 'wo', $woCbmec->id)
             ->assertForbidden();
+    }
+
+    public function test_excel_dja_import_never_enters_job_desk_while_sync_dja_and_deployed_ict_do(): void
+    {
+        $admin = $this->admin();
+        $today = now()->toDateString();
+
+        // Pre-register Quick Filters for Planned WO/DMI and Unplanned DMI
+        DjaDescriptionFilter::register('wo', 'TC-EXCEL-PL-WO', $admin->id);
+        DjaDescriptionFilter::register('dmi', 'EXCEL PLANNED DMI DESC', $admin->id);
+        DjaDescriptionFilter::register('dmi', 'EXCEL UNPLANNED DMI DESC', $admin->id);
+
+        $spreadsheet = new Spreadsheet;
+
+        $woSheet = $spreadsheet->getActiveSheet();
+        $woSheet->setTitle('DJA');
+        $woSheet->fromArray([
+            ['DATE', $today],
+            ['NO', 'WG', 'AC REG', 'WO', 'WO CAT', 'TASK CARD', 'TASK CARD DESCRIPTION', 'WO DESCRIPTION', 'PLAN STA', 'PLAN DATE', 'STATUS'],
+            ['1', 'CABIN', 'PK-EX1', 'WO-EX-PL-01', 'CBM', 'TC-EXCEL-PL-WO', 'EXCEL PLANNED WO', 'EXCEL PLANNED WO', 'CGK', $today, 'Open'],
+        ]);
+
+        $dmiSheet = $spreadsheet->createSheet();
+        $dmiSheet->setTitle('DJA DMI');
+        $dmiSheet->fromArray([
+            ['DATE', $today],
+            ['NO', 'WG', 'AC REG', 'DMI NO', 'DMI CAT', 'DMI DESCRIPTION', 'ATA', 'PLAN STA', 'PLAN DATE', 'STATUS'],
+            ['1', 'CABIN', 'PK-EX2', 'DMI-EX-PL-01', 'B', 'EXCEL PLANNED DMI DESC', '25-20', 'CGK', $today, 'Open'],
+        ]);
+
+        $nsrdiSheet = $spreadsheet->createSheet();
+        $nsrdiSheet->setTitle('DJA NSRD');
+        $nsrdiSheet->fromArray([
+            ['DATE', $today],
+            ['NO', 'WG', 'AC REG', 'NSRDI', 'FINDING DESCRIPTION', 'CATEGORY', 'PLAN STA', 'PLAN DATE', 'STATUS'],
+            ['1', 'CABIN', 'PK-EX3', 'NSR-EX-PL-01', 'EXCEL PLANNED NSRDI', 'CBM', 'CGK', $today, 'Open'],
+        ]);
+
+        $uWoSheet = $spreadsheet->createSheet();
+        $uWoSheet->setTitle('Unplanned WO');
+        $uWoSheet->fromArray([
+            ['DATE', $today],
+            ['NO', 'WG', 'AC REG', 'WO NO', 'WO CAT', 'TASK CARD', 'TASK CARD DESCRIPTION', 'WO DESCRIPTION', 'PLAN STA', 'ACT STA', 'PLAN DATE', 'CLOSE DATE', 'STATUS'],
+            ['1', 'CABIN', 'PK-EX4', 'WO-EX-UNP-01', 'CBM', 'TC-EXCEL-UNP-WO', 'EXCEL UNPLANNED WO', 'EXCEL UNPLANNED WO', 'CGK', 'CGK', $today, $today, 'Closed'],
+        ]);
+
+        $uDmiSheet = $spreadsheet->createSheet();
+        $uDmiSheet->setTitle('Unplaned DMI');
+        $uDmiSheet->fromArray([
+            ['DATE', $today],
+            ['NO', 'WG', 'AC REG', 'DMI NO', 'DMI CAT', 'DMI DESCRIPTION', 'ATA', 'PLAN STA', 'ACT STA', 'PLAN DATE', 'CLOSE DATE', 'STATUS'],
+            ['1', 'CABIN', 'PK-EX5', 'DMI-EX-UNP-01', 'B', 'EXCEL UNPLANNED DMI DESC', '25-20', 'CGK', 'CGK', $today, $today, 'Closed'],
+        ]);
+
+        $uNsrdiSheet = $spreadsheet->createSheet();
+        $uNsrdiSheet->setTitle('Unplaned NSRD');
+        $uNsrdiSheet->fromArray([
+            ['DATE', $today],
+            ['NO', 'WG', 'AC REG', 'NSRDI', 'FINDING DESCRIPTION', 'CATEGORY', 'PLAN STA', 'ACT STA', 'PLAN DATE', 'CLOSE DATE', 'STATUS'],
+            ['1', 'CABIN', 'PK-EX6', 'NSR-EX-UNP-01', 'EXCEL UNPLANNED NSRDI', 'CBM', 'CGK', 'CGK', $today, $today, 'Closed'],
+        ]);
+
+        $tmpPath = tempnam(sys_get_temp_dir(), 'dja_job_clean_').'.xlsx';
+        (new Xlsx($spreadsheet))->save($tmpPath);
+
+        try {
+            app(DjaWorkbookImporter::class)->import($tmpPath, 'R01 DJA TEST.xlsx');
+
+            // Accept the Unplanned WO via Quick Filter — must still be tagged as excel_unplanned and excluded from JobDesk
+            $unpWoKey = DjaDescriptionFilter::normalizeKey('TC-EXCEL-UNP-WO');
+            Livewire::actingAs($admin)
+                ->test(DjaIndex::class)
+                ->call('openQuickFilterModal', 'wo')
+                ->set('quickFilterCheckedKeys', [
+                    DjaDescriptionFilter::normalizeKey('TC-EXCEL-PL-WO'),
+                    $unpWoKey,
+                ])
+                ->call('applyQuickFilter', false);
+
+            $this->assertTrue(WoLog::where('wo_number', 'WO-EX-PL-01')->exists());
+            $this->assertTrue(WoLog::where('wo_number', 'WO-EX-UNP-01')->exists());
+            $this->assertTrue(DmiLog::where('dmi_number', 'DMI-EX-PL-01')->exists());
+            $this->assertTrue(DmiLog::where('dmi_number', 'DMI-EX-UNP-01')->exists());
+            $this->assertTrue(NsrdiLog::where('nsrdi_number', 'NSR-EX-PL-01')->exists());
+            $this->assertTrue(NsrdiLog::where('nsrdi_number', 'NSR-EX-UNP-01')->exists());
+
+            // Live synced DJA Planned WO (from Google Sheets) — MUST appear in JobDesk and stay unsubmitted
+            $liveDja = DailyJobAssignment::create([
+                'task_id' => 'WO-LIVE-GSS-01',
+                'job_type' => 'R01/WO',
+                'aircraft_registration' => 'PK-LIVE1',
+                'station' => 'CGK',
+                'date' => $today,
+                'last_dja_date' => $today,
+                'description' => 'LIVE SYNCED DJA WORK ORDER',
+                'source_spreadsheet_id' => '1LiveGssSheetId',
+            ]);
+            $liveWo = WoLog::create([
+                'dja_id' => $liveDja->id,
+                'wo_number' => 'WO-LIVE-GSS-01',
+                'aircraft_registration' => 'PK-LIVE1',
+                'description' => 'LIVE SYNCED DJA WORK ORDER',
+                'plan_station' => 'CGK',
+                'date' => $today,
+                'plan_date' => $today,
+                'status' => 'Open',
+                'is_submitted' => false,
+            ]);
+
+            // ICT Findings: 1 undeployed (hidden from JobDesk), 1 deployed via action (visible in JobDesk)
+            IctFinding::create([
+                'category' => 'PI',
+                'no_finding' => 'ICT-HIDDEN-01',
+                'date' => $today,
+                'perform_date' => $today,
+                'operator' => 'JT',
+                'aircraft_registration' => 'PK-ICT-H',
+                'station' => 'CGK',
+                'defect_description' => 'Undeployed ICT finding',
+                'status' => 'Open',
+            ]);
+
+            $deployedIct = IctFinding::create([
+                'category' => 'PI',
+                'no_finding' => 'ICT-DEPLOYED-01',
+                'date' => $today,
+                'perform_date' => $today,
+                'operator' => 'JT',
+                'aircraft_registration' => 'PK-ICT-D',
+                'station' => 'CGK',
+                'defect_description' => 'Deployed ICT finding',
+                'status' => 'Open',
+            ]);
+
+            Livewire::actingAs($admin)
+                ->test(IctFindings::class)
+                ->call('deployToJob', $deployedIct->id)
+                ->assertDispatched('notify');
+
+            $this->assertNotNull($deployedIct->fresh()->deployed_to_job_at);
+
+            $result = app(StationJobAggregator::class)->collect($admin, ['tab' => 'all']);
+            $docNos = $result['items']->pluck('doc_no')->all();
+
+            // Excel-imported items must NEVER enter JobDesk
+            foreach ([
+                'WO-EX-PL-01',
+                'WO-EX-UNP-01',
+                'DMI-EX-PL-01',
+                'DMI-EX-UNP-01',
+                'NSR-EX-PL-01',
+                'NSR-EX-UNP-01',
+            ] as $excelDoc) {
+                $this->assertNotContains($excelDoc, $docNos, "{$excelDoc} from Excel import must not enter Modul Job");
+            }
+
+            // Live Sync DJA WO enters JobDesk and stays held (is_submitted = false)
+            $this->assertContains('WO-LIVE-GSS-01', $docNos);
+            $this->assertFalse((bool) $liveWo->fresh()->is_submitted);
+
+            // Only deployed ICT finding enters JobDesk
+            $this->assertNotContains('ICT-HIDDEN-01', $docNos);
+            $this->assertContains('ICT-DEPLOYED-01', $docNos);
+
+            // Undeploying ICT finding removes it from JobDesk
+            Livewire::actingAs($admin)
+                ->test(IctFindings::class)
+                ->call('undeployFromJob', $deployedIct->id)
+                ->assertDispatched('notify');
+
+            $this->assertNull($deployedIct->fresh()->deployed_to_job_at);
+            $afterUndeploy = app(StationJobAggregator::class)->collect($admin, ['tab' => 'all']);
+            $this->assertNotContains('ICT-DEPLOYED-01', $afterUndeploy['items']->pluck('doc_no')->all());
+        } finally {
+            @unlink($tmpPath);
+        }
     }
 }

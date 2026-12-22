@@ -369,6 +369,7 @@
                                     $tcCode = $sRow->payload['log']['task_card'] ?? ($sRow->payload['task_card'] ?? null);
                                     $planSta = $sRow->payload['log']['plan_station'] ?? ($sRow->payload['station'] ?? '-');
                                     $planDateRaw = $sRow->payload['log']['plan_date'] ?? ($sRow->payload['date'] ?? null);
+                                    $isUnplannedSort = ! empty($sRow->payload['is_unplanned']) || stripos((string) $sRow->tab, 'UNPLAN') !== false;
                                 @endphp
                                 <tr wire:key="sortir-{{ $sRow->id }}">
                                     @if($canReview)
@@ -376,7 +377,12 @@
                                             <input type="checkbox" wire:model.live="selectedSortIds" value="{{ $sRow->id }}" style="width:1.15rem;height:1.15rem;accent-color:#0d9488;cursor:pointer;border-radius:.25rem;">
                                         </td>
                                     @endif
-                                    <td style="vertical-align:top;font-weight:700;white-space:nowrap;">{{ $sRow->task_id ?: '-' }}</td>
+                                    <td style="vertical-align:top;font-weight:700;white-space:nowrap;">
+                                        {{ $sRow->task_id ?: '-' }}
+                                        @if($isUnplannedSort)
+                                            <div style="margin-top:.2rem;"><span class="mod-badge-progress" style="font-size:.62rem;background:rgba(245,158,11,.15);color:#f59e0b;">UNPLANNED</span></div>
+                                        @endif
+                                    </td>
                                     <td style="vertical-align:top;"><div class="mod-aircraft-name">{{ $sRow->aircraft_registration ?: '-' }}</div></td>
                                     <td style="vertical-align:top;font-weight:700;white-space:nowrap;">{{ $planSta ?: '-' }}</td>
                                     <td style="vertical-align:top;white-space:nowrap;font-size:.8rem;color:var(--cbm-text-muted);">{{ $planDateRaw ? \Carbon\Carbon::parse($planDateRaw)->format('d M Y') : '-' }}</td>
@@ -397,7 +403,7 @@
                                     </td>
                                     <td style="vertical-align:top;">
                                         @if($sRow->decision === 'accepted')
-                                            <span class="mod-badge-closed">CBM (DJA)</span>
+                                            <span class="mod-badge-closed">{{ $isUnplannedSort ? 'CBM (Unplanned)' : 'CBM (DJA)' }}</span>
                                         @elseif($sRow->decision === 'rejected')
                                             <span class="mod-badge-open">Bukan CBM</span>
                                         @else
@@ -513,7 +519,15 @@
                                         <input type="checkbox" wire:model.live="selectedReviews" value="{{ $r->id }}" style="width:1.05rem;height:1.05rem;accent-color:var(--cbm-blue,#3b82f6);cursor:pointer;border-radius:.25rem;">
                                     </td>
                                 @endif
-                                <td><span class="mod-badge-progress" style="text-transform:uppercase;">{{ $r->kind }}</span></td>
+                                @php
+                                    $isUnplannedReview = ! empty($r->payload['is_unplanned']) || stripos((string) $r->tab, 'UNPLAN') !== false;
+                                @endphp
+                                <td>
+                                    <span class="mod-badge-progress" style="text-transform:uppercase;">{{ $r->kind }}</span>
+                                    @if($isUnplannedReview)
+                                        <span class="mod-badge-progress" style="font-size:.62rem;margin-left:.25rem;background:rgba(245,158,11,.15);color:#f59e0b;">UNPLANNED</span>
+                                    @endif
+                                </td>
                                 <td>{{ $r->task_id ?: '-' }}</td>
                                 <td><div class="mod-aircraft-name">{{ $r->aircraft_registration ?: '-' }}</div></td>
                                 <td style="max-width:22rem;white-space:normal;"><x-text-popup :text="$r->description ?: '-'" title="Deskripsi" /></td>
@@ -823,6 +837,7 @@
                             var totalMatched = 0;
                             var totalReview = 0;
                             var totalRejected = 0;
+                            var totalUnplanned = 0;
                             var totalRonStations = 0;
 
                             try {
@@ -859,6 +874,7 @@
                                             totalMatched += Number(res.matched_total || 0);
                                             totalReview += Number(res.review || 0);
                                             totalRejected += Number(res.rejected || 0);
+                                            totalUnplanned += Number(res.unplanned_created || 0) + Number(res.unplanned_updated || 0);
                                             totalRonStations += Number(res.ron_stations || 0);
                                         } else {
                                             item.status = 'error';
@@ -883,7 +899,8 @@
                                     totalMatched,
                                     totalReview,
                                     totalRejected,
-                                    totalRonStations
+                                    totalRonStations,
+                                    totalUnplanned
                                 );
 
                                 if (failedFiles === 0) {
@@ -980,6 +997,8 @@
             $qfSaved = $quickFilterData['saved_filters'];
             $qfQueue = $quickFilterData['queue_groups'];
             $qfTotalRows = (int) ($quickFilterData['total_queue_rows'] ?? 0);
+            $qfTotalPlanned = (int) ($quickFilterData['total_planned_queue_rows'] ?? 0);
+            $qfTotalUnplanned = (int) ($quickFilterData['total_unplanned_queue_rows'] ?? 0);
             $qfTotalImported = (int) ($quickFilterData['total_imported_rows'] ?? 0);
             $qfTotalProtected = (int) ($quickFilterData['total_protected_rows'] ?? 0);
         @endphp
@@ -989,7 +1008,7 @@
                     <div>
                         <h3 id="qf-modal-title" class="cbm-modal-title" style="margin:0;">Quick Filter Pekerjaan CBM (WO Task Card &amp; DMI)</h3>
                         <div class="cbm-modal-subtitle">
-                            Menyaring <strong>antrian baru</strong> sekaligus <strong>data DJA {{ strtoupper($quickFilterKind) }} yang sudah terimport</strong>. Centang yang dibutuhkan sebagai CBM; item yang tidak dicentang otomatis terbuang (data yang sudah disubmit ke Daily Report tetap dilindungi).
+                            Menyaring <strong>antrian baru (Planned &amp; Unplanned)</strong> sekaligus <strong>data DJA {{ strtoupper($quickFilterKind) }} yang sudah terimport</strong>. Centang yang dibutuhkan sebagai CBM — item Unplanned yang dicentang langsung masuk sebagai Unplanned CBM (tanpa membuat Planned DJA); item yang tidak dicentang otomatis terbuang (data yang sudah disubmit ke Daily Report tetap dilindungi).
                         </div>
                     </div>
                     <button type="button" class="cbm-modal-close" wire:click="closeQuickFilterModal" aria-label="Tutup">
@@ -1035,7 +1054,11 @@
                     <div style="border:1px solid var(--cbm-card-border);border-radius:.75rem;overflow:hidden;">
                         <div style="display:flex;align-items:center;justify-content:space-between;padding:.65rem .9rem;background:var(--cbm-bg-subtle);border-bottom:1px solid var(--cbm-divider);flex-wrap:wrap;gap:.4rem;">
                             <strong style="font-size:.82rem;">
-                                Daftar {{ strtoupper($quickFilterKind) }} ({{ $qfTotalRows }} antrian + {{ $qfTotalImported }} DJA terimport{{ $qfTotalProtected > 0 ? ' + '.$qfTotalProtected.' terkunci DR' : '' }} / {{ count($qfQueue) }} {{ $quickFilterKind === 'wo' ? 'Task Card' : 'deskripsi' }} unik)
+                                @if($qfTotalUnplanned > 0)
+                                    Daftar {{ strtoupper($quickFilterKind) }} ({{ $qfTotalPlanned }} antrian Planned · {{ $qfTotalUnplanned }} antrian Unplanned + {{ $qfTotalImported }} DJA terimport{{ $qfTotalProtected > 0 ? ' + '.$qfTotalProtected.' terkunci DR' : '' }} / {{ count($qfQueue) }} {{ $quickFilterKind === 'wo' ? 'Task Card' : 'deskripsi' }} unik)
+                                @else
+                                    Daftar {{ strtoupper($quickFilterKind) }} ({{ $qfTotalRows }} antrian + {{ $qfTotalImported }} DJA terimport{{ $qfTotalProtected > 0 ? ' + '.$qfTotalProtected.' terkunci DR' : '' }} / {{ count($qfQueue) }} {{ $quickFilterKind === 'wo' ? 'Task Card' : 'deskripsi' }} unik)
+                                @endif
                             </strong>
                             <span style="font-size:.73rem;color:var(--cbm-text-muted);">
                                 Yang tidak dicentang otomatis terbuang dari antrian &amp; DJA/WO/DMI saat Terapkan Filter
@@ -1070,9 +1093,14 @@
                                                         {{ $group['primary_description'] }}
                                                     </span>
                                                 @endif
-                                                @if(($group['queue_count'] ?? 0) > 0)
+                                                @if(($group['planned_queue_count'] ?? 0) > 0)
                                                     <span class="mod-badge-progress" style="font-size:.66rem;">
-                                                        {{ $group['queue_count'] }} antrian
+                                                        {{ $group['planned_queue_count'] }} antrian Planned
+                                                    </span>
+                                                @endif
+                                                @if(($group['unplanned_queue_count'] ?? 0) > 0)
+                                                    <span class="mod-badge-progress" style="font-size:.66rem;background:rgba(245,158,11,.15);color:#f59e0b;">
+                                                        {{ $group['unplanned_queue_count'] }} antrian Unplanned
                                                     </span>
                                                 @endif
                                                 @if(($group['imported_count'] ?? 0) > 0)

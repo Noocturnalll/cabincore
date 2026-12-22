@@ -179,7 +179,7 @@ class PaintingDailyReportExport implements Export, FromCollection, WithHeadings,
                     $q->where('task_type', 'UNSCHEDULE')->orWhereNull('task_type');
                 })
                 ->where(function (Builder $q): void {
-                    $q->whereNull('import_source')->orWhereIn('import_source', ['unplanned', 'reporting', 'painting_report']);
+                    $q->whereNull('import_source')->orWhereIn('import_source', ['unplanned', 'reporting', 'painting_report', 'dja_unplanned', 'gss_unplanned', 'web_unplanned']);
                 });
         }
 

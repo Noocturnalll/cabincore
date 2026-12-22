@@ -295,7 +295,7 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
                     });
                 } elseif ($this->activeTab === 'unplanned-nsrdi') {
                     $query->whereNull('dja_id')
-                        ->where(fn ($q) => $q->whereNull('import_source')->orWhereIn('import_source', ['unplanned', 'reporting']));
+                        ->where(fn ($q) => $q->whereNull('import_source')->orWhereIn('import_source', ['unplanned', 'reporting', 'dja_unplanned', 'gss_unplanned', 'web_unplanned']));
                     if ($this->dateFilter !== '') {
                         $query->whereRaw('DATE(COALESCE(plan_date, report_date)) = ?', [$this->dateFilter]);
                     } else {

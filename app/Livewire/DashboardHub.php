@@ -281,10 +281,22 @@ class DashboardHub extends Component
      */
     private function computeExportCoverage(string $from, string $to): array
     {
+        $activeDja = static function (string $table) {
+            return DB::table($table)->where(function ($q) use ($table): void {
+                $q->whereNull("{$table}.dja_id")
+                    ->orWhereExists(function ($sub) use ($table): void {
+                        $sub->select(DB::raw(1))
+                            ->from('daily_job_assignments as _dja')
+                            ->whereColumn('_dja.id', "{$table}.dja_id")
+                            ->whereNull('_dja.deleted_at');
+                    });
+            });
+        };
+
         return [
-            'wo' => Schema::hasTable('wo_logs') ? (int) DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)->count() : 0,
-            'nsrdi' => Schema::hasTable('nsrdi_logs') ? (int) DB::table('nsrdi_logs')->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to])->count() : 0,
-            'dmi' => Schema::hasTable('dmi_logs') ? (int) DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)->count() : 0,
+            'wo' => Schema::hasTable('wo_logs') ? (int) $activeDja('wo_logs')->whereDate('wo_logs.date', '>=', $from)->whereDate('wo_logs.date', '<=', $to)->count() : 0,
+            'nsrdi' => Schema::hasTable('nsrdi_logs') ? (int) $activeDja('nsrdi_logs')->whereRaw("UPPER(TRIM(COALESCE(nsrdi_logs.category, 'CBM'))) <> 'PAINTING'")->whereRaw('DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) >= ? AND DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) <= ?', [$from, $to])->count() : 0,
+            'dmi' => Schema::hasTable('dmi_logs') ? (int) $activeDja('dmi_logs')->whereDate('dmi_logs.date', '>=', $from)->whereDate('dmi_logs.date', '<=', $to)->count() : 0,
             'cleaning' => Schema::hasTable('aircraft_cleanings') ? (int) DB::table('aircraft_cleanings')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)->count() : 0,
             'fumigation' => Schema::hasTable('fumigation_wos') ? (int) DB::table('fumigation_wos')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)->count() : 0,
         ];

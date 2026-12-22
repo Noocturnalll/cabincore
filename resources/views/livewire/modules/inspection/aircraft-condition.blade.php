@@ -48,24 +48,48 @@
 
         /* ── Filter Bar Card ── */
         .acc-filter-card {
-            padding: 0.9rem 1.15rem;
-            margin-bottom: 1.05rem;
+            padding: 1.05rem 1.25rem;
+            margin-bottom: 1.15rem;
         }
         .acc-filter-top {
             display: flex;
             align-items: center;
             justify-content: space-between;
             flex-wrap: wrap;
-            gap: 0.65rem;
-            padding-bottom: 0.75rem;
+            gap: 0.75rem;
+            padding-bottom: 0.85rem;
             border-bottom: 1px solid var(--cbm-divider);
         }
         .acc-filter-controls {
             display: flex;
+            flex-direction: column;
+            gap: 0.85rem;
+            padding-top: 0.9rem;
+        }
+        .acc-filter-search-row {
+            display: flex;
             align-items: center;
             flex-wrap: wrap;
-            gap: 0.55rem;
-            padding-top: 0.75rem;
+            gap: 0.7rem;
+        }
+        .acc-filter-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.75rem;
+            align-items: end;
+        }
+        .acc-filter-field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.3rem;
+            min-width: 0;
+        }
+        .acc-filter-label {
+            font-size: 0.69rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--cbm-text-muted);
         }
         .acc-seg-group {
             display: inline-flex;
@@ -79,10 +103,10 @@
             overflow-x: auto;
         }
         .acc-seg-btn {
-            padding: 0.36rem 0.8rem;
-            font-size: 0.76rem;
+            padding: 0.44rem 0.9rem;
+            font-size: 0.8rem;
             font-weight: 700;
-            border-radius: 0.45rem;
+            border-radius: 0.48rem;
             border: 1px solid transparent;
             background: transparent;
             color: var(--cbm-text-muted);
@@ -103,20 +127,20 @@
         .acc-week-stepper {
             display: inline-flex;
             align-items: center;
-            gap: 0.25rem;
+            gap: 0.3rem;
         }
         .acc-step-btn {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            width: 2.1rem;
-            height: 2.15rem;
+            width: 2.35rem;
+            height: 2.45rem;
             border-radius: 0.6rem;
             border: 1px solid var(--cbm-input-border);
             background: var(--cbm-input-bg);
             color: var(--cbm-text);
             cursor: pointer;
-            font-size: 0.95rem;
+            font-size: 1rem;
             font-weight: 700;
             transition: all 0.15s ease;
         }
@@ -125,41 +149,49 @@
             color: var(--cbm-blue);
         }
         .acc-period-pill {
-            font-size: 0.73rem;
+            font-size: 0.78rem;
             font-weight: 600;
             color: var(--cbm-text-muted);
             background: var(--cbm-input-bg);
             border: 1px solid var(--cbm-input-border);
-            padding: 0.32rem 0.7rem;
+            padding: 0.4rem 0.85rem;
             border-radius: 999px;
             white-space: nowrap;
         }
         .acc-search-wrap {
-            flex: 1 1 200px;
-            min-width: 180px;
+            flex: 1 1 280px;
+            min-width: 220px;
         }
         .acc-search-wrap .acc-search-input {
             width: 100% !important;
-            height: 2.22rem;
-            font-size: 0.8125rem;
-            border-radius: 0.65rem;
+            height: 2.65rem;
+            font-size: 0.875rem;
+            border-radius: 0.68rem;
         }
         .acc-filter-select {
-            height: 2.22rem;
-            padding-top: 0.36rem;
-            padding-bottom: 0.36rem;
+            height: 2.45rem;
+            font-size: 0.84rem;
+            padding: 0.45rem 2.35rem 0.45rem 0.85rem;
+            border-radius: 0.68rem;
+        }
+        .acc-filter-field .acc-filter-select {
+            width: 100%;
+            min-width: 0;
+            height: 2.65rem;
+            font-size: 0.86rem;
+            padding: 0.5rem 2.45rem 0.5rem 0.9rem;
         }
         .acc-vip-toggle {
             display: inline-flex;
             align-items: center;
-            gap: 0.4rem;
-            height: 2.22rem;
-            padding: 0 0.8rem;
-            border-radius: 0.65rem;
+            gap: 0.45rem;
+            height: 2.65rem;
+            padding: 0 1.05rem;
+            border-radius: 0.68rem;
             border: 1px solid var(--cbm-input-border);
             background: var(--cbm-input-bg);
             color: var(--cbm-text-muted);
-            font-size: 0.77rem;
+            font-size: 0.84rem;
             font-weight: 700;
             font-family: inherit;
             cursor: pointer;
@@ -178,6 +210,28 @@
         .cbm-light .acc-vip-toggle.is-active {
             color: #047857;
             background: rgba(16, 185, 129, 0.12);
+        }
+        .acc-reset-btn {
+            height: 2.65rem;
+            padding: 0 1.05rem;
+            font-size: 0.84rem;
+            border-radius: 0.68rem;
+            white-space: nowrap;
+        }
+        @media (max-width: 1024px) {
+            .acc-filter-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 560px) {
+            .acc-filter-grid {
+                grid-template-columns: 1fr;
+            }
+            .acc-vip-toggle,
+            .acc-reset-btn {
+                flex: 1 1 auto;
+                justify-content: center;
+            }
         }
 
         /* ── Weekly Strip ── */
@@ -658,41 +712,64 @@
         </div>
 
         <div class="acc-filter-controls">
-            <div class="mod-search-wrap acc-search-wrap">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari registrasi..." class="mod-search-input acc-search-input" />
+            <div class="acc-filter-search-row">
+                <div class="mod-search-wrap acc-search-wrap">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari registrasi, negara, AOC, atau tipe..." class="mod-search-input acc-search-input" />
+                </div>
+
+                <button type="button" wire:click="$toggle('vipOnly')" class="acc-vip-toggle {{ $vipOnly ? 'is-active' : '' }}">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width: 0.9rem; height: 0.9rem;"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span>Hanya VIP &middot; Grade A</span>
+                </button>
+
+                <button type="button" wire:click="resetFilters" class="mod-btn-outline acc-reset-btn">
+                    Reset
+                </button>
             </div>
 
-            <select wire:model.live="aocFilter" class="cbm-select-control acc-filter-select" aria-label="Filter AOC">
-                <option value="">Semua AOC</option>
-                @foreach($eval['aocs'] as $aocOpt)
-                    <option value="{{ $aocOpt }}">{{ $aocOpt }}</option>
-                @endforeach
-            </select>
+            <div class="acc-filter-grid">
+                <div class="acc-filter-field">
+                    <label class="acc-filter-label">Negara</label>
+                    <select wire:model.live="countryFilter" class="cbm-select-control acc-filter-select" aria-label="Filter Negara">
+                        <option value="">Semua Negara</option>
+                        @foreach($eval['countries'] ?? [] as $countryOpt)
+                            <option value="{{ $countryOpt['code'] }}">{{ $countryOpt['label'] }} &middot; {{ $countryOpt['count'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-            <select wire:model.live="typeFilter" wire:key="ac-type-filter-{{ md5($aocFilter) }}" class="cbm-select-control acc-filter-select" aria-label="Filter Tipe">
-                <option value="">Semua Tipe</option>
-                @foreach($eval['types'] as $typeOpt)
-                    <option value="{{ $typeOpt }}">{{ $typeOpt }}</option>
-                @endforeach
-            </select>
+                <div class="acc-filter-field">
+                    <label class="acc-filter-label">AOC</label>
+                    <select wire:model.live="aocFilter" wire:key="ac-aoc-filter-{{ md5($countryFilter) }}" class="cbm-select-control acc-filter-select" aria-label="Filter AOC">
+                        <option value="">Semua AOC</option>
+                        @foreach($eval['aocs'] as $aocOpt)
+                            <option value="{{ $aocOpt }}">{{ $aocOpt }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-            <select wire:model.live="gradeFilter" class="cbm-select-control acc-filter-select" aria-label="Filter Grade">
-                <option value="">Semua Grade</option>
-                <option value="A">Grade A (&ge;90)</option>
-                <option value="B">Grade B (80-89)</option>
-                <option value="C">Grade C (60-79)</option>
-                <option value="D">Grade D (&lt;60)</option>
-            </select>
+                <div class="acc-filter-field">
+                    <label class="acc-filter-label">Tipe Pesawat</label>
+                    <select wire:model.live="typeFilter" wire:key="ac-type-filter-{{ md5($countryFilter.'|'.$aocFilter) }}" class="cbm-select-control acc-filter-select" aria-label="Filter Tipe">
+                        <option value="">Semua Tipe</option>
+                        @foreach($eval['types'] as $typeOpt)
+                            <option value="{{ $typeOpt }}">{{ $typeOpt }}</option>
+                        @endforeach
+                    </select>
+                </div>
 
-            <button type="button" wire:click="$toggle('vipOnly')" class="acc-vip-toggle {{ $vipOnly ? 'is-active' : '' }}">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width: 0.85rem; height: 0.85rem;"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>Hanya VIP (Grade A)</span>
-            </button>
-
-            <button type="button" wire:click="resetFilters" class="mod-btn-outline" style="height: 2.22rem; padding: 0 0.8rem;">
-                Reset
-            </button>
+                <div class="acc-filter-field">
+                    <label class="acc-filter-label">Grade</label>
+                    <select wire:model.live="gradeFilter" class="cbm-select-control acc-filter-select" aria-label="Filter Grade">
+                        <option value="">Semua Grade</option>
+                        <option value="A">Grade A &middot; &ge;90</option>
+                        <option value="B">Grade B &middot; 80-89</option>
+                        <option value="C">Grade C &middot; 60-79</option>
+                        <option value="D">Grade D &middot; &lt;60</option>
+                    </select>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -976,7 +1053,12 @@
                                         <span class="acc-zero-muted">-</span>
                                     @endif
                                 </td>
-                                <td><strong style="color: var(--cbm-blue);">{{ $row['reg'] }}</strong></td>
+                                <td>
+                                    <strong style="color: var(--cbm-blue);">{{ $row['reg'] }}</strong>
+                                    @if(! empty($row['country_name']))
+                                        <div style="font-size: 0.67rem; color: var(--cbm-text-muted); font-weight: 600;">{{ $row['country_name'] }}</div>
+                                    @endif
+                                </td>
                                 <td>{{ $row['aoc'] }}</td>
                                 <td>{{ $row['type'] ?: '-' }}</td>
                                 <td>{{ $row['acsc_score'] !== null ? number_format($row['acsc_score'], 1) : '-' }}</td>
@@ -1055,7 +1137,7 @@
                                 <strong style="font-size: 0.92rem; color: var(--cbm-blue);">{{ $row['reg'] }}</strong>
                             </div>
                             <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.1rem;">
-                                {{ $row['aoc'] }} &middot; {{ $row['type'] ?: '-' }}
+                                {{ ! empty($row['country_name']) ? $row['country_name'].' · ' : '' }}{{ $row['aoc'] }} &middot; {{ $row['type'] ?: '-' }}
                             </div>
                         </div>
                         <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; justify-content: flex-end;">
@@ -1114,6 +1196,9 @@
                         </div>
                         <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.2rem;">
                             <h3 style="margin: 0; font-size: 1.25rem; font-weight: 800; color: var(--cbm-text);">{{ $dAc['reg'] }}</h3>
+                            @if(! empty($dAc['country_label']))
+                                <span class="acc-badge acc-vip-non">{{ $dAc['country_label'] }}</span>
+                            @endif
                             <span class="acc-badge acc-grade-{{ $dAc['grade'] }}">Grade {{ $dAc['grade'] }}</span>
                             <span class="acc-badge {{ $dAc['is_grounded'] ? 'acc-vip-aog' : ($dAc['vip_ready'] ? 'acc-vip-ready' : 'acc-vip-non') }}">
                                 {{ $dAc['vip_label'] }}

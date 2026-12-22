@@ -18,6 +18,7 @@ use App\Services\Acsc\AcscFleetService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Ict\IctFindingMatcher;
 use App\Services\Master\MasterSettings;
+use App\Support\AircraftCountryResolver;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -263,6 +264,7 @@ class AircraftConditionScoringService
      *     top10: array<int, array<string, mixed>>,
      *     worst10: array<int, array<string, mixed>>,
      *     summary: array<string, mixed>,
+     *     countries: array<int, array{code: string, name: string, prefix: string, label: string, count: int}>,
      *     aocs: array<int, string>,
      *     types: array<int, string>
      * }
@@ -274,6 +276,7 @@ class AircraftConditionScoringService
         ?int $weekNo = null,
         string $aocFilter = '',
         string $typeFilter = '',
+        string $countryFilter = '',
     ): array {
         $currentSlot = $this->currentWeekInMonth();
         $y = $year ?? $currentSlot['year'];
@@ -285,7 +288,26 @@ class AircraftConditionScoringService
 
         $current = $this->scoreDataset($period['from'], $period['as_of'], $formula);
 
-        $aocRows = $this->filterRawRows($current['rows'], $aocFilter, '');
+        $countryRows = $this->filterRawRows($current['rows'], '', '', $countryFilter);
+        $aocSet = [];
+        foreach ($countryRows as $r) {
+            $a = trim((string) ($r['aoc'] ?? ''));
+            if ($a !== '') {
+                $aocSet[$a] = true;
+            }
+        }
+        $availableAocs = array_keys($aocSet);
+        sort($availableAocs);
+
+        $effectiveAocFilter = trim($aocFilter);
+        if ($effectiveAocFilter !== '') {
+            $upperAocs = array_map('strtoupper', $availableAocs);
+            if (! in_array(strtoupper($effectiveAocFilter), $upperAocs, true)) {
+                $effectiveAocFilter = '';
+            }
+        }
+
+        $aocRows = $this->filterRawRows($countryRows, $effectiveAocFilter, '');
         $typeSet = [];
         foreach ($aocRows as $r) {
             $t = trim((string) ($r['type'] ?? ''));
@@ -307,7 +329,7 @@ class AircraftConditionScoringService
         $prevByReg = [];
         if ($period['prev'] !== null) {
             $prevData = $this->scoreDataset($period['prev']['from'], $period['prev']['as_of'], $formula);
-            $prevRanked = $this->rankRows($this->filterRawRows($prevData['rows'], $aocFilter, $effectiveTypeFilter));
+            $prevRanked = $this->rankRows($this->filterRawRows($prevData['rows'], $effectiveAocFilter, $effectiveTypeFilter, $countryFilter));
             foreach ($prevRanked as $pRow) {
                 $prevByReg[$pRow['reg_norm']] = [
                     'rank' => $pRow['rank'],
@@ -397,7 +419,8 @@ class AircraftConditionScoringService
                 'open_total' => $openTotal,
                 'leader' => $top10[0] ?? null,
             ],
-            'aocs' => $current['aocs'],
+            'countries' => $current['countries'],
+            'aocs' => $availableAocs,
             'types' => $availableTypes,
         ];
     }
@@ -451,17 +474,18 @@ class AircraftConditionScoringService
      *     active_count: int
      * }>
      */
-    public function getMonthlyWeeklyChampions(int $year, int $month, string $aocFilter = '', string $typeFilter = ''): array
+    public function getMonthlyWeeklyChampions(int $year, int $month, string $aocFilter = '', string $typeFilter = '', string $countryFilter = ''): array
     {
         $opsVersion = app(DashboardSummarySyncService::class)->opsCacheVersion();
         $cacheKey = "cbm_ac_cond_weekly_v{$opsVersion}_".md5(json_encode([
             'y' => $year,
             'm' => $month,
+            'country' => strtoupper(trim($countryFilter)),
             'aoc' => strtoupper(trim($aocFilter)),
             'type' => strtoupper(trim($typeFilter)),
         ]));
 
-        return Cache::remember($cacheKey, 600, function () use ($year, $month, $aocFilter, $typeFilter): array {
+        return Cache::remember($cacheKey, 600, function () use ($year, $month, $aocFilter, $typeFilter, $countryFilter): array {
             $weeks = $this->weeksInMonth($year, $month);
             $out = [];
 
@@ -484,7 +508,8 @@ class AircraftConditionScoringService
                     $month,
                     $w['week_no'],
                     $aocFilter,
-                    $typeFilter
+                    $typeFilter,
+                    $countryFilter
                 );
 
                 $podium = [];
@@ -571,12 +596,18 @@ class AircraftConditionScoringService
      * Batch-compute raw scores for every aircraft up to $asOf and closure rates over [$from, $asOf].
      *
      * @param  array<string, mixed>  $formula
-     * @return array{rows: array<int, array<string, mixed>>, aocs: array<int, string>, types: array<int, string>}
+     * @return array{
+     *     rows: array<int, array<string, mixed>>,
+     *     countries: array<int, array{code: string, name: string, prefix: string, label: string, count: int}>,
+     *     aocs: array<int, string>,
+     *     types: array<int, string>
+     * }
      */
     private function scoreDataset(?string $from, string $asOf, array $formula): array
     {
         $aircraftList = Aircraft::query()->orderBy('registration')->get();
         $fleetMeta = [];
+        $countrySet = [];
         $aocSet = [];
         $typeSet = [];
 
@@ -593,16 +624,29 @@ class AircraftConditionScoringService
             }
             $type = trim((string) ($ac->tipe ?? $ac->type_raw ?? ''));
             $isGrounded = $this->fleetService->isGrounded($ac->status);
+            $country = AircraftCountryResolver::resolve($ac->registration);
 
             $fleetMeta[$regNorm] = [
                 'reg' => trim((string) $ac->registration),
                 'reg_norm' => $regNorm,
+                'country_code' => $country['code'],
+                'country_name' => $country['name'],
+                'country_prefix' => $country['prefix'],
+                'country_label' => $country['label'],
                 'aoc' => $aoc,
                 'operator' => trim((string) $ac->maskapai),
                 'type' => $type,
                 'status' => trim((string) ($ac->status ?: 'Aktif')),
                 'is_grounded' => $isGrounded,
             ];
+
+            if (! isset($countrySet[$country['code']])) {
+                $countrySet[$country['code']] = [
+                    ...$country,
+                    'count' => 0,
+                ];
+            }
+            $countrySet[$country['code']]['count']++;
 
             $aocSet[$aoc] = true;
             if ($type !== '') {
@@ -1086,6 +1130,7 @@ class AircraftConditionScoringService
             ];
         }
 
+        $countries = AircraftCountryResolver::sortCountryOptions(array_values($countrySet));
         $aocs = array_keys($aocSet);
         sort($aocs);
         $types = array_keys($typeSet);
@@ -1093,6 +1138,7 @@ class AircraftConditionScoringService
 
         return [
             'rows' => $rows,
+            'countries' => $countries,
             'aocs' => $aocs,
             'types' => $types,
         ];
@@ -1465,16 +1511,20 @@ class AircraftConditionScoringService
      * @param  array<int, array<string, mixed>>  $rows
      * @return array<int, array<string, mixed>>
      */
-    private function filterRawRows(array $rows, string $aocFilter, string $typeFilter): array
+    private function filterRawRows(array $rows, string $aocFilter, string $typeFilter, string $countryFilter = ''): array
     {
+        $countryTarget = strtoupper(trim($countryFilter));
         $aocTarget = strtoupper(trim($aocFilter));
         $typeTarget = strtoupper(trim($typeFilter));
 
-        if ($aocTarget === '' && $typeTarget === '') {
+        if ($countryTarget === '' && $aocTarget === '' && $typeTarget === '') {
             return $rows;
         }
 
-        return array_values(array_filter($rows, static function (array $r) use ($aocTarget, $typeTarget): bool {
+        return array_values(array_filter($rows, static function (array $r) use ($countryTarget, $aocTarget, $typeTarget): bool {
+            if ($countryTarget !== '' && strtoupper((string) ($r['country_code'] ?? '')) !== $countryTarget) {
+                return false;
+            }
             if ($aocTarget !== '' && strtoupper((string) $r['aoc']) !== $aocTarget) {
                 return false;
             }

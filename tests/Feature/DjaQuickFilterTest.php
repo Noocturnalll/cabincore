@@ -656,4 +656,88 @@ class DjaQuickFilterTest extends TestCase
         $this->assertSame(0, DjaSyncReview::count());
         $this->assertSame(4, $resync['stats']['ignored']);
     }
+
+    public function test_quick_filter_filters_unplanned_wo_and_dmi_with_unplanned_badge_and_stores_without_planned_dja(): void
+    {
+        $admin = $this->admin();
+
+        $spreadsheet = new Spreadsheet;
+        $woSheet = $spreadsheet->getActiveSheet();
+        $woSheet->setTitle('Unplanned WO');
+        $woSheet->fromArray([
+            ['DATE', '2026-12-10'],
+            ['NO', 'WG', 'AC REG', 'WO NO', 'WO CAT', 'TASK CARD', 'TASK CARD DESCRIPTION', 'WO DESCRIPTION', 'PLAN STA', 'ACT STA', 'PLAN DATE', 'CLOSE DATE', 'STATUS'],
+            ['1', 'CABIN', 'PK-GQA', 'WO-UNP-CBM', 'CBM', 'TC-25-UNP-SEAT', 'REPLACE SEAT COVER UNPLANNED', 'REPLACE SEAT COVER UNPLANNED', 'CGK', 'CGK', '2026-12-08', '2026-12-09', 'Closed'],
+            ['2', 'LINE', 'PK-GQB', 'WO-UNP-ENG', 'HT', 'TC-72-UNP-ENG', 'ENGINE OIL SERVICING UNPLANNED', 'ENGINE OIL SERVICING UNPLANNED', 'SUB', 'SUB', '2026-11-29', '2026-11-29', 'Closed'],
+        ]);
+
+        $dmiSheet = $spreadsheet->createSheet();
+        $dmiSheet->setTitle('Unplaned DMI');
+        $dmiSheet->fromArray([
+            ['DATE', '2026-12-10'],
+            ['NO', 'WG', 'AC REG', 'DMI NO', 'DMI CAT', 'DMI DESCRIPTION', 'ATA', 'PLAN STA', 'ACT STA', 'PLAN DATE', 'CLOSE DATE', 'STATUS'],
+            ['1', 'CABIN', 'PK-GQC', 'DMI-UNP-CBM', 'B', 'CABIN CARPET TEAR UNPLANNED', '25-20', 'CGK', 'CGK', '2026-12-07', '2026-12-09', 'Closed'],
+            ['2', 'LINE', 'PK-GQD', 'DMI-UNP-HYD', 'C', 'HYDRAULIC SENSOR UNPLANNED', '29-10', 'SUB', 'SUB', '2026-11-28', '2026-11-28', 'Closed'],
+        ]);
+
+        $tmpPath = tempnam(sys_get_temp_dir(), 'dja_qf_unp_').'.xlsx';
+        (new Xlsx($spreadsheet))->save($tmpPath);
+
+        try {
+            app(DjaWorkbookImporter::class)->import($tmpPath, 'R01 DJA 10 DESEMBER 2026.xlsx');
+
+            $this->assertSame(0, WoLog::count());
+            $this->assertSame(0, DmiLog::count());
+            $this->assertSame(0, DailyJobAssignment::count());
+            $this->assertSame(4, DjaSyncReview::whereNull('decision')->count());
+            $this->assertSame(
+                4,
+                DjaSyncReview::whereNull('decision')->get()->filter(fn (DjaSyncReview $r): bool => ! empty($r->payload['is_unplanned']))->count()
+            );
+
+            $seatCardKey = DjaDescriptionFilter::normalizeKey('TC-25-UNP-SEAT');
+            $woModal = Livewire::actingAs($admin)
+                ->test(Index::class)
+                ->call('openQuickFilterModal', 'wo');
+
+            $woHtml = $woModal->html();
+            $this->assertStringContainsString('antrian Unplanned', $woHtml);
+            $this->assertStringContainsString('TC-25-UNP-SEAT', $woHtml);
+
+            $woModal->set('quickFilterCheckedKeys', [$seatCardKey])
+                ->call('applyQuickFilter', false)
+                ->assertSet('isQuickFilterOpen', false);
+
+            $this->assertSame(1, WoLog::count());
+            $savedWo = WoLog::where('wo_number', 'WO-UNP-CBM')->firstOrFail();
+            $this->assertNull($savedWo->dja_id);
+            $this->assertSame('2026-12-10', $savedWo->date?->toDateString());
+            $this->assertSame('2026-12-10', $savedWo->plan_date?->toDateString());
+            $this->assertSame(0, DailyJobAssignment::count());
+            $this->assertSame(1, DjaFilterIgnore::where('kind', 'wo')->count());
+
+            $carpetKey = DjaDescriptionFilter::normalizeKey('CABIN CARPET TEAR UNPLANNED');
+            $dmiModal = Livewire::actingAs($admin)
+                ->test(Index::class)
+                ->call('openQuickFilterModal', 'dmi');
+
+            $dmiHtml = $dmiModal->html();
+            $this->assertStringContainsString('antrian Unplanned', $dmiHtml);
+            $this->assertStringContainsString('CABIN CARPET TEAR UNPLANNED', $dmiHtml);
+
+            $dmiModal->set('quickFilterCheckedKeys', [$carpetKey])
+                ->call('applyQuickFilter', false)
+                ->assertSet('isQuickFilterOpen', false);
+
+            $this->assertSame(1, DmiLog::count());
+            $savedDmi = DmiLog::where('dmi_number', 'DMI-UNP-CBM')->firstOrFail();
+            $this->assertNull($savedDmi->dja_id);
+            $this->assertSame('2026-12-10', $savedDmi->date?->toDateString());
+            $this->assertSame('2026-12-10', $savedDmi->plan_date?->toDateString());
+            $this->assertSame(0, DailyJobAssignment::count());
+            $this->assertSame(1, DjaFilterIgnore::where('kind', 'dmi')->count());
+        } finally {
+            @unlink($tmpPath);
+        }
+    }
 }

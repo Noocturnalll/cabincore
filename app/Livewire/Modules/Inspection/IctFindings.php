@@ -296,6 +296,54 @@ class IctFindings extends Component
         $this->dispatch('notify', ['icon' => 'success', 'message' => "Finding {$noFinding} deleted."]);
     }
 
+    public function deployToJob(int $id): void
+    {
+        $finding = IctFinding::find($id);
+        if (! $finding) {
+            return;
+        }
+        $this->authorizeIctWrite($finding->station);
+
+        $station = strtoupper(trim((string) $finding->station));
+        if ($station === '') {
+            $this->dispatch('notify', [
+                'icon' => 'error',
+                'message' => 'Station temuan ICT masih kosong, isi station terlebih dahulu sebelum deploy ke Modul Job.',
+            ]);
+
+            return;
+        }
+
+        $finding->update([
+            'deployed_to_job_at' => now(),
+            'deployed_to_job_by' => auth()->id(),
+        ]);
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "Finding {$finding->no_finding} berhasil di-deploy ke Modul Job (STA: {$station}).",
+        ]);
+    }
+
+    public function undeployFromJob(int $id): void
+    {
+        $finding = IctFinding::find($id);
+        if (! $finding) {
+            return;
+        }
+        $this->authorizeIctWrite($finding->station);
+
+        $finding->update([
+            'deployed_to_job_at' => null,
+            'deployed_to_job_by' => null,
+        ]);
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "Finding {$finding->no_finding} ditarik dari Modul Job.",
+        ]);
+    }
+
     public function openPhotoPreview(string $url, string $title): void
     {
         $this->previewPhotoUrl = $url;

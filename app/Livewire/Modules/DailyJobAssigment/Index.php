@@ -202,6 +202,7 @@ class Index extends Component
             $totalReview = 0;
             $totalRejected = 0;
             $totalRonStations = 0;
+            $totalUnplanned = 0;
 
             foreach ($this->djaChunkItems as $item) {
                 $token = (string) ($item['token'] ?? '');
@@ -218,6 +219,7 @@ class Index extends Component
                     $totalReview += (int) ($res['review'] ?? 0);
                     $totalRejected += (int) ($res['rejected'] ?? 0);
                     $totalRonStations += (int) ($res['ron_stations'] ?? 0);
+                    $totalUnplanned += (int) ($res['unplanned_created'] ?? 0) + (int) ($res['unplanned_updated'] ?? 0);
                 } else {
                     $failedFiles++;
                 }
@@ -235,6 +237,7 @@ class Index extends Component
                 $totalReview,
                 $totalRejected,
                 $totalRonStations,
+                $totalUnplanned,
             );
 
             return;
@@ -272,15 +275,21 @@ class Index extends Component
 
             $s = $importer->import($resolved['path'], $originalName, $ext);
             $stored = $s['created'] + $s['updated'] + $s['unchanged'];
+            $unplannedCreated = (int) ($s['unplanned_created'] ?? 0);
+            $unplannedUpdated = (int) ($s['unplanned_updated'] ?? 0);
+            $unplannedImported = $unplannedCreated + $unplannedUpdated;
             $sheetCount = count($s['sheets_imported']);
 
-            if ($stored === 0 && $s['review'] === 0 && $s['ron_stations'] === 0) {
+            if ($stored === 0 && $s['review'] === 0 && $s['ron_stations'] === 0 && $unplannedImported === 0) {
                 $this->notifyUser('error', 'Tidak ada data DJA yang terbaca dari sheet Excel. Pastikan sheet memiliki kolom AC REG serta WO, DMI NO, NSRDI, atau TASK ID.');
 
                 return;
             }
 
             $message = "Import all sheets selesai dari {$sheetCount} sheet: {$stored} task masuk DJA, baru {$s['created']}, diperbarui {$s['updated']}";
+            if ($unplannedImported > 0) {
+                $message .= ", {$unplannedImported} unplanned ({$unplannedCreated} baru, {$unplannedUpdated} diperbarui)";
+            }
             if ($s['matched_total'] > 0) {
                 $message .= ", {$s['matched_total']} dokumen Daily Report cocok menjadi Planned";
             }
@@ -366,6 +375,7 @@ class Index extends Component
         int $totalReview,
         int $totalRejected,
         int $totalRonStations,
+        int $totalUnplanned = 0,
     ): void {
         RbacTierService::authorizeWrite();
 
@@ -381,6 +391,9 @@ class Index extends Component
             : "Import all sheets selesai dari {$totalSheets} sheet";
 
         $message = "{$prefix}: {$totalStored} task masuk DJA, baru {$totalCreated}, diperbarui {$totalUpdated}";
+        if ($totalUnplanned > 0) {
+            $message .= ", {$totalUnplanned} unplanned masuk log";
+        }
         if ($totalMatched > 0) {
             $message .= ", {$totalMatched} dokumen Daily Report cocok menjadi Planned";
         }
@@ -424,9 +437,12 @@ class Index extends Component
     {
         $s = $importer->import($filePath, $originalName, $ext);
         $stored = $s['created'] + $s['updated'] + $s['unchanged'];
+        $unplannedCreated = (int) ($s['unplanned_created'] ?? 0);
+        $unplannedUpdated = (int) ($s['unplanned_updated'] ?? 0);
+        $unplannedImported = $unplannedCreated + $unplannedUpdated;
         $sheetCount = count($s['sheets_imported']);
 
-        if ($stored === 0 && $s['review'] === 0 && $s['ron_stations'] === 0) {
+        if ($stored === 0 && $s['review'] === 0 && $s['ron_stations'] === 0 && $unplannedImported === 0) {
             return [
                 'ok' => false,
                 'filename' => $originalName,
@@ -438,16 +454,23 @@ class Index extends Component
                 'unchanged' => 0,
                 'matched_total' => 0,
                 'remaining_unplanned' => (int) ($s['remaining_unplanned'] ?? 0),
+                'unplanned_created' => 0,
+                'unplanned_updated' => 0,
                 'review' => 0,
                 'rejected' => (int) ($s['rejected'] ?? 0),
                 'ron_stations' => 0,
             ];
         }
 
+        $chunkMsg = "{$sheetCount} sheet, {$stored} task ({$s['created']} baru, {$s['updated']} diperbarui)";
+        if ($unplannedImported > 0) {
+            $chunkMsg .= ", {$unplannedImported} unplanned ({$unplannedCreated} baru, {$unplannedUpdated} diperbarui)";
+        }
+
         return [
             'ok' => true,
             'filename' => $originalName,
-            'message' => "{$sheetCount} sheet, {$stored} task ({$s['created']} baru, {$s['updated']} diperbarui)",
+            'message' => $chunkMsg,
             'sheets' => $sheetCount,
             'stored' => $stored,
             'created' => (int) $s['created'],
@@ -455,6 +478,8 @@ class Index extends Component
             'unchanged' => (int) $s['unchanged'],
             'matched_total' => (int) $s['matched_total'],
             'remaining_unplanned' => (int) $s['remaining_unplanned'],
+            'unplanned_created' => $unplannedCreated,
+            'unplanned_updated' => $unplannedUpdated,
             'review' => (int) $s['review'],
             'rejected' => (int) $s['rejected'],
             'ron_stations' => (int) $s['ron_stations'],
@@ -491,6 +516,8 @@ class Index extends Component
             'unchanged' => 0,
             'matched_total' => 0,
             'remaining_unplanned' => 0,
+            'unplanned_created' => 0,
+            'unplanned_updated' => 0,
             'review' => 0,
             'rejected' => 0,
             'ron_stations' => 0,
@@ -1050,16 +1077,25 @@ class Index extends Component
 
         $allReviews = $this->expandSelectedSortReviews($selected);
         $count = 0;
+        $plannedCount = 0;
+        $unplannedCount = 0;
         $stationCounts = [];
         $targetDate = $this->dateFilter !== '' ? trim((string) $this->dateFilter) : null;
 
-        DB::transaction(function () use ($allReviews, $persister, $targetDate, &$count, &$stationCounts) {
+        DB::transaction(function () use ($allReviews, $persister, $targetDate, &$count, &$plannedCount, &$unplannedCount, &$stationCounts) {
             foreach ($allReviews as $review) {
                 if (! empty($review->payload) && is_array($review->payload)) {
                     $persister->store($review->payload, $review->spreadsheet_id, $targetDate);
-                    foreach ($this->extractStationsFromPayload($review->payload) as $sta) {
-                        $stationCounts[$sta] = ($stationCounts[$sta] ?? 0) + 1;
+                    if (! str_starts_with((string) $review->spreadsheet_id, 'excel:')) {
+                        foreach ($this->extractStationsFromPayload($review->payload) as $sta) {
+                            $stationCounts[$sta] = ($stationCounts[$sta] ?? 0) + 1;
+                        }
                     }
+                }
+                if ($this->isUnplannedReview($review)) {
+                    $unplannedCount++;
+                } else {
+                    $plannedCount++;
                 }
                 $review->update([
                     'decision' => 'accepted',
@@ -1089,9 +1125,15 @@ class Index extends Component
         app(DashboardSummarySyncService::class)->invalidateAll();
         $this->resetSelection();
         $staSummary = $this->formatStationSummary($stationCounts);
+        $kindLabel = strtoupper($this->sortirKind);
+        $destination = match (true) {
+            $plannedCount > 0 && $unplannedCount > 0 => "{$plannedCount} baris masuk DJA Planned {$kindLabel} & {$unplannedCount} baris masuk Unplanned CBM {$kindLabel}",
+            $unplannedCount > 0 => "{$unplannedCount} baris masuk Unplanned CBM {$kindLabel}",
+            default => "{$count} baris pekerjaan CBM berhasil disortir dan masuk ke DJA {$kindLabel}",
+        };
         $this->dispatch('notify', [
             'icon' => 'success',
-            'message' => "{$count} baris pekerjaan CBM berhasil disortir dan masuk ke DJA ".strtoupper($this->sortirKind).($staSummary !== '' ? " serta Modul Job (Plan STA: {$staSummary})." : '.'),
+            'message' => $destination.($staSummary !== '' ? " serta Modul Job (Plan STA: {$staSummary})." : '.'),
         ]);
     }
 
@@ -1428,6 +1470,8 @@ class Index extends Component
         }
 
         $acceptedCount = 0;
+        $acceptedPlannedCount = 0;
+        $acceptedUnplannedCount = 0;
         $deletedCount = 0;
         $purgedDjaCount = 0;
         $protectedCount = 0;
@@ -1444,6 +1488,8 @@ class Index extends Component
             $persister,
             $targetDate,
             &$acceptedCount,
+            &$acceptedPlannedCount,
+            &$acceptedUnplannedCount,
             &$deletedCount,
             &$purgedDjaCount,
             &$protectedCount,
@@ -1517,12 +1563,19 @@ class Index extends Component
                 if ($isMatched) {
                     if (! empty($review->payload) && is_array($review->payload)) {
                         $persister->store($review->payload, $review->spreadsheet_id, $targetDate);
-                        foreach ($this->extractStationsFromPayload($review->payload) as $sta) {
-                            $stationCounts[$sta] = ($stationCounts[$sta] ?? 0) + 1;
+                        if (! str_starts_with((string) $review->spreadsheet_id, 'excel:')) {
+                            foreach ($this->extractStationsFromPayload($review->payload) as $sta) {
+                                $stationCounts[$sta] = ($stationCounts[$sta] ?? 0) + 1;
+                            }
                         }
                     }
                     $canonicalRowKey = DjaSyncReview::keyFor($canonicalTab, $review->task_id, $review->aircraft_registration, $review->description);
                     DjaFilterIgnore::whereIn('row_key', array_values(array_unique([$review->row_key, $canonicalRowKey])))->delete();
+                    if ($this->isUnplannedReview($review)) {
+                        $acceptedUnplannedCount++;
+                    } else {
+                        $acceptedPlannedCount++;
+                    }
                     $review->delete();
                     $acceptedCount++;
                 } elseif (! $matchesActiveSearch) {
@@ -1660,7 +1713,12 @@ class Index extends Component
         $this->resetPage();
 
         $staSummary = $this->formatStationSummary($stationCounts);
-        $msg = 'Filter '.strtoupper($kind)." diterapkan: {$acceptedCount} antrian masuk DJA CBM".($staSummary !== '' ? " (Modul Job Plan STA: {$staSummary})" : '').", {$deletedCount} antrian non-CBM terhapus, {$purgedDjaCount} data ".strtoupper($kind).' terimport yang tidak dipilih otomatis terbuang.';
+        $acceptedSummary = match (true) {
+            $acceptedPlannedCount > 0 && $acceptedUnplannedCount > 0 => "{$acceptedPlannedCount} antrian masuk DJA Planned & {$acceptedUnplannedCount} antrian masuk Unplanned CBM",
+            $acceptedUnplannedCount > 0 => "{$acceptedUnplannedCount} antrian masuk Unplanned CBM",
+            default => "{$acceptedCount} antrian masuk DJA CBM",
+        };
+        $msg = 'Filter '.strtoupper($kind)." diterapkan: {$acceptedSummary}".($staSummary !== '' ? " (Modul Job Plan STA: {$staSummary})" : '').", {$deletedCount} antrian non-CBM terhapus, {$purgedDjaCount} data ".strtoupper($kind).' terimport yang tidak dipilih otomatis terbuang.';
         if ($protectedCount > 0) {
             $msg .= " ({$protectedCount} data sudah disubmit ke Daily Report tetap dilindungi).";
         }
@@ -1759,11 +1817,18 @@ class Index extends Component
         }
     }
 
+    private function isUnplannedReview(DjaSyncReview $review): bool
+    {
+        return ! empty($review->payload['is_unplanned']) || stripos((string) $review->tab, 'UNPLAN') !== false;
+    }
+
     /**
      * @return array{
      *     saved_filters: \Illuminate\Support\Collection<int, DjaDescriptionFilter>,
-     *     queue_groups: array<int, array{normalized_key: string, primary_description: string, is_task_card: bool, secondary_descriptions: array<int, string>, sample_tasks: array<int, string>, queue_count: int, imported_count: int, protected_count: int, total_count: int, is_saved: bool}>,
+     *     queue_groups: array<int, array{normalized_key: string, primary_description: string, is_task_card: bool, secondary_descriptions: array<int, string>, sample_tasks: array<int, string>, queue_count: int, planned_queue_count: int, unplanned_queue_count: int, imported_count: int, protected_count: int, total_count: int, is_saved: bool}>,
      *     total_queue_rows: int,
+     *     total_planned_queue_rows: int,
+     *     total_unplanned_queue_rows: int,
      *     total_imported_rows: int,
      *     total_protected_rows: int
      * }
@@ -1804,6 +1869,8 @@ class Index extends Component
                     'secondary_descriptions' => [],
                     'sample_tasks' => [],
                     'queue_count' => 0,
+                    'planned_queue_count' => 0,
+                    'unplanned_queue_count' => 0,
                     'imported_count' => 0,
                     'protected_count' => 0,
                     'total_count' => 0,
@@ -1834,6 +1901,9 @@ class Index extends Component
             }
         };
 
+        $totalPlannedQueueRows = 0;
+        $totalUnplannedQueueRows = 0;
+
         foreach ($pendingRows as $row) {
             $taskCard = $row->payload['log']['task_card'] ?? ($row->payload['task_card'] ?? null);
             $tcDesc = $row->payload['log']['task_card_description'] ?? ($row->payload['task_card_description'] ?? null);
@@ -1849,6 +1919,13 @@ class Index extends Component
             $isTaskCard = $kind === 'wo' && trim((string) $taskCard) !== '' && trim((string) $taskCard) !== '-';
             $ensureGroup($normKey, $primary, $isTaskCard);
             $groups[$normKey]['queue_count']++;
+            if ($this->isUnplannedReview($row)) {
+                $groups[$normKey]['unplanned_queue_count']++;
+                $totalUnplannedQueueRows++;
+            } else {
+                $groups[$normKey]['planned_queue_count']++;
+                $totalPlannedQueueRows++;
+            }
             $groups[$normKey]['total_count']++;
             $appendDetails($normKey, $primary, [$tcDesc, $row->description], $row->task_id, $row->aircraft_registration);
         }
@@ -1905,6 +1982,8 @@ class Index extends Component
             'saved_filters' => $savedFilters,
             'queue_groups' => $queueGroups,
             'total_queue_rows' => $pendingRows->count(),
+            'total_planned_queue_rows' => $totalPlannedQueueRows,
+            'total_unplanned_queue_rows' => $totalUnplannedQueueRows,
             'total_imported_rows' => $totalImportedRows,
             'total_protected_rows' => $totalProtectedRows,
         ];

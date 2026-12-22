@@ -29,6 +29,9 @@ class AircraftCondition extends Component
     #[Url(as: 'wk')]
     public int $weekNo = 0;
 
+    #[Url(as: 'country')]
+    public string $countryFilter = '';
+
     #[Url(as: 'aoc')]
     public string $aocFilter = '';
 
@@ -106,6 +109,13 @@ class AircraftCondition extends Component
         $this->resetPage();
     }
 
+    public function updatedCountryFilter(): void
+    {
+        $this->aocFilter = '';
+        $this->typeFilter = '';
+        $this->resetPage();
+    }
+
     public function updatedAocFilter(): void
     {
         $this->typeFilter = '';
@@ -177,6 +187,7 @@ class AircraftCondition extends Component
         $this->year = $slot['year'];
         $this->month = $slot['month'];
         $this->weekNo = $slot['week_no'];
+        $this->countryFilter = '';
         $this->aocFilter = '';
         $this->typeFilter = '';
         $this->gradeFilter = '';
@@ -205,9 +216,13 @@ class AircraftCondition extends Component
             $this->month,
             $this->weekNo,
             $this->aocFilter,
-            $this->typeFilter
+            $this->typeFilter,
+            $this->countryFilter
         );
 
+        if ($this->aocFilter !== '' && ! in_array(strtoupper(trim($this->aocFilter)), array_map('strtoupper', $eval['aocs']), true)) {
+            $this->aocFilter = '';
+        }
         if ($this->typeFilter !== '' && ! in_array(strtoupper(trim($this->typeFilter)), array_map('strtoupper', $eval['types']), true)) {
             $this->typeFilter = '';
         }
@@ -217,7 +232,8 @@ class AircraftCondition extends Component
             $this->year,
             $this->month,
             $this->aocFilter,
-            $this->typeFilter
+            $this->typeFilter,
+            $this->countryFilter
         );
 
         $filename = 'AircraftCondition_'.$eval['period']['as_of'].'.xlsx';
@@ -236,9 +252,13 @@ class AircraftCondition extends Component
             $this->month,
             $this->weekNo,
             $this->aocFilter,
-            $this->typeFilter
+            $this->typeFilter,
+            $this->countryFilter
         );
 
+        if ($this->aocFilter !== '' && ! in_array(strtoupper(trim($this->aocFilter)), array_map('strtoupper', $eval['aocs']), true)) {
+            $this->aocFilter = '';
+        }
         if ($this->typeFilter !== '' && ! in_array(strtoupper(trim($this->typeFilter)), array_map('strtoupper', $eval['types']), true)) {
             $this->typeFilter = '';
         }
@@ -248,7 +268,8 @@ class AircraftCondition extends Component
             $this->year,
             $this->month,
             $this->aocFilter,
-            $this->typeFilter
+            $this->typeFilter,
+            $this->countryFilter
         );
 
         $filteredRows = $this->applyTableFilters($eval['rows']);
@@ -304,7 +325,9 @@ class AircraftCondition extends Component
                 return false;
             }
             if ($searchTarget !== '') {
-                $haystack = strtoupper($row['reg'].' '.$row['aoc'].' '.$row['type']);
+                $haystack = strtoupper(
+                    $row['reg'].' '.$row['aoc'].' '.$row['type'].' '.($row['country_name'] ?? '').' '.($row['country_prefix'] ?? '')
+                );
                 if (! str_contains($haystack, $searchTarget)) {
                     return false;
                 }

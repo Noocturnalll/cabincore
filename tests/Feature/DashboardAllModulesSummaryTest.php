@@ -10,9 +10,12 @@ use App\Models\CmlLog;
 use App\Models\DailyJobAssignment;
 use App\Models\DmiLog;
 use App\Models\NsrdiLog;
+use App\Models\NsrdiOverdue;
 use App\Models\User;
 use App\Models\WoLog;
 use App\Services\Dashboard\DashboardSummarySyncService;
+use App\Services\Kpi\DivisionStatus;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -259,6 +262,181 @@ class DashboardAllModulesSummaryTest extends TestCase
                 });
         } finally {
             \Carbon\Carbon::setTestNow();
+        }
+    }
+
+    public function test_dashboard_audit_fixes_exclude_painting_deleted_dja_double_overdue_and_align_metrics(): void
+    {
+        $this->actingAs($this->user);
+        Carbon::setTestNow('2026-12-20 13:00:00');
+        $activeDate = '2026-12-19';
+
+        try {
+            // 1. Valid CBM DJA WO with blank status must count in dja_open so closed + open === total
+            $activeWoDja = DailyJobAssignment::create([
+                'aircraft_registration' => 'PK-AUD',
+                'date' => $activeDate,
+                'task_id' => 'TASK-AUD-WO1',
+                'job_type' => 'R01/WO',
+                'description' => 'Blank status DJA WO',
+                'station' => 'CGK',
+            ]);
+            DB::table('wo_logs')->insert([
+                'dja_id' => $activeWoDja->id,
+                'date' => $activeDate,
+                'wo_number' => 'WO-PENDING-STATUS',
+                'aircraft_registration' => 'PK-AUD',
+                'operator' => 'JT',
+                'plan_station' => 'CGK',
+                'act_station' => 'CGK',
+                'status' => 'Pending',
+                'code_open' => 'NS',
+                'hold_reason_category' => 'NS',
+                'description' => 'Waiting spare part',
+                'is_submitted' => false,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // 2. Soft-deleted DJA linked WO must be excluded from KPI & Station Grid
+            $deletedDja = DailyJobAssignment::create([
+                'aircraft_registration' => 'PK-DEL',
+                'date' => $activeDate,
+                'task_id' => 'TASK-AUD-DEL',
+                'job_type' => 'R01/WO',
+                'description' => 'Deleted DJA WO',
+                'station' => 'CGK',
+            ]);
+            DB::table('wo_logs')->insert([
+                'dja_id' => $deletedDja->id,
+                'date' => $activeDate,
+                'wo_number' => 'WO-DELETED-DJA',
+                'aircraft_registration' => 'PK-DEL',
+                'operator' => 'JT',
+                'plan_station' => 'CGK',
+                'act_station' => 'CGK',
+                'status' => 'Closed',
+                'description' => 'Should be excluded',
+                'is_submitted' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $deletedDja->delete();
+
+            // 3. PAINTING unplanned NSRDI must NOT inflate CBM NSRDI stats, overall, or station grid
+            NsrdiLog::create([
+                'dja_id' => null,
+                'nsrdi_number' => 'NSR-PAINT-01',
+                'aircraft_registration' => 'PK-PNT',
+                'aoc' => 'JT',
+                'plan_station' => 'CGK',
+                'act_station' => 'CGK',
+                'status' => 'Closed',
+                'plan_date' => $activeDate,
+                'report_date' => $activeDate,
+                'category' => 'PAINTING',
+                'import_source' => 'painting_report',
+                'is_submitted' => true,
+            ]);
+
+            // 4. Unplanned CBM NSRDI with plan_date=null and report_date=activeDate must count in both Dashboard and DivisionStatus
+            DB::table('nsrdi_logs')->insert([
+                'dja_id' => null,
+                'nsrdi_number' => 'NSR-CBM-UNP',
+                'aircraft_registration' => 'PK-CBM',
+                'aoc' => 'JT',
+                'plan_station' => 'CGK',
+                'act_station' => 'CGK',
+                'status' => 'Closed',
+                'plan_date' => null,
+                'report_date' => $activeDate,
+                'category' => 'CBM',
+                'import_source' => 'unplanned',
+                'is_submitted' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // 5. Same overdue doc in BOTH nsrdi_logs (open past due) and nsrdi_overdues (open) must count ONCE
+            $overdueDja = DailyJobAssignment::create([
+                'aircraft_registration' => 'PK-OVD',
+                'date' => '2026-12-10',
+                'task_id' => 'TASK-AUD-OVD',
+                'job_type' => 'AOC/NSRDI',
+                'description' => 'Overdue CBM NSRDI',
+                'station' => 'CGK',
+            ]);
+            NsrdiLog::create([
+                'dja_id' => $overdueDja->id,
+                'nsrdi_number' => 'NSR-DUP-OVD',
+                'aircraft_registration' => 'PK-OVD',
+                'aoc' => 'JT',
+                'plan_station' => 'CGK',
+                'act_station' => 'CGK',
+                'status' => 'Open',
+                'plan_date' => '2026-12-10',
+                'due_date' => '2026-12-12',
+                'category' => 'CBM',
+                'is_submitted' => false,
+            ]);
+            NsrdiOverdue::create([
+                'operator' => 'Lion Air',
+                'aircraft_registration' => 'PK-OVD',
+                'nsrdi_number' => 'NSR-DUP-OVD',
+                'status' => 'Open',
+                'due_date' => '2026-12-12',
+            ]);
+
+            // 6. CML closed record must NOT push stepped area cumulative closed above cumulative inbound
+            CmlLog::create([
+                'date' => $activeDate,
+                'aircraft_registration' => 'PK-CML',
+                'station' => 'CGK',
+                'description' => 'CML closed',
+                'status' => 'Closed',
+                'operator' => 'JT',
+            ]);
+
+            app(DashboardSummarySyncService::class)->invalidateAll();
+
+            $component = Livewire::test(Dashboard::class)->assertOk();
+            $stats = $component->viewData('stats');
+            $advanced = $component->viewData('advancedAnalytics');
+
+            // Blank status counted in open; deleted DJA excluded
+            $this->assertSame(1, $stats['dja']['wo_total']);
+            $this->assertSame(0, $stats['dja']['wo_closed']);
+            $this->assertSame(1, $stats['dja']['wo_open']);
+            $this->assertSame(1, $stats['station_grid']['dja']['wo']['CGK']['deploy']);
+
+            // PAINTING excluded; CBM unplanned with plan_date=null included
+            $this->assertSame(1, $stats['unplanned']['nsrdi_total']);
+            $this->assertSame(2, $stats['overall']['nsrdi'], 'only NSR-CBM-UNP and NSR-DUP-OVD');
+            $this->assertSame(1, $stats['station_grid']['consolidated']['nsrdi']['CGK']['deploy']);
+
+            // Overdue deduplicated across nsrdi_logs + nsrdi_overdues
+            $this->assertSame(1, $stats['nsrdi_overdue']['Lion Air']);
+
+            // Stepped area closed <= inbound
+            $cumInbound = $advanced['steppedArea']['inbound'] ?? $advanced['stepped_area']['inbound'] ?? [];
+            $cumClosed = $advanced['steppedArea']['closed'] ?? $advanced['stepped_area']['closed'] ?? [];
+            foreach ($cumInbound as $i => $inVal) {
+                $this->assertLessThanOrEqual($inVal, $cumClosed[$i] ?? 0, 'stepped closed must not exceed inbound');
+            }
+
+            // Radar partReadiness drops below 100% when open item has code_open = NS
+            $radarScores = $advanced['radar']['data'] ?? $advanced['radar']['scores'] ?? null;
+            if (is_array($radarScores) && isset($radarScores[4])) {
+                $this->assertLessThan(100.0, (float) $radarScores[4]);
+            }
+
+            // DivisionStatus production excludes PAINTING and includes CBM unplanned with plan_date=null
+            $prod = app(DivisionStatus::class)->build('production', 'day', Carbon::parse($activeDate));
+            $this->assertSame(1, $prod['docs']['NSRDI']['combined']['unplanned']);
+            $paint = app(DivisionStatus::class)->build('painting', 'day', Carbon::parse($activeDate));
+            $this->assertSame(1, $paint['docs']['NSRDI']['combined']['unplanned']);
+        } finally {
+            Carbon::setTestNow();
         }
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exports\DailyReportExport;
 use App\Helpers\RoleHelper;
 use App\Imports\Sheets\DailyReportSheetImport;
 use App\Livewire\Modules\DailyJobAssigment\Index as DjaIndex;
@@ -10,11 +11,15 @@ use App\Models\DailyJobAssignment;
 use App\Models\DjaDescriptionFilter;
 use App\Models\DjaSyncReview;
 use App\Models\DmiLog;
+use App\Models\FumigationWo;
 use App\Models\NsrdiLog;
 use App\Models\User;
 use App\Models\WoLog;
 use App\Services\Dja\DjaDailyReportMatcher;
+use App\Services\Dja\DjaPersister;
 use App\Services\Dja\DjaWorkbookImporter;
+use App\Services\Export\DashboardPeriodReportBuilder;
+use App\Services\Export\MonthlyReportDataBuilder;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -164,7 +169,14 @@ class DjaImportAllSheetsAndMatchTest extends TestCase
         $this->assertContains('DJA NSRD', $stats['sheets_imported']);
         $this->assertContains('Bank WO Open', $stats['sheets_skipped']);
         $this->assertContains('Dashboard DJA', $stats['sheets_skipped']);
-        $this->assertContains('Unplanned WO', $stats['sheets_skipped']);
+        $this->assertContains('Unplanned WO', $stats['sheets_imported']);
+        $this->assertNull(DailyJobAssignment::where('task_id', 'WO-SKIP-UNP')->first());
+        $this->assertNull(WoLog::where('wo_number', 'WO-SKIP-UNP')->first());
+        $this->assertDatabaseHas('dja_sync_reviews', [
+            'task_id' => 'WO-SKIP-UNP',
+            'tab' => 'Unplanned WO',
+            'rule' => 'unplanned.unfiltered',
+        ]);
 
         $matchedWo->refresh();
         $unplannedWo->refresh();
@@ -443,5 +455,215 @@ class DjaImportAllSheetsAndMatchTest extends TestCase
         $this->assertTrue(DailyJobAssignment::where('task_id', 'NSR-R01-ACTIVE')->exists());
         $this->assertFalse(DailyJobAssignment::where('task_id', 'NSR-R00-CANDIDATE')->exists());
         $this->assertFalse(DailyJobAssignment::where('task_id', 'NSR-OVERDUE-HIST')->exists());
+    }
+
+    public function test_import_workbook_pulls_unplanned_wo_dmi_and_nsrdi_tabs_without_duplicating_planned_and_syncs_fumigation(): void
+    {
+        DjaDescriptionFilter::register('wo', 'PLANNED SEAT CHECK');
+        DjaDescriptionFilter::register('wo', 'TC-25-101');
+        DjaDescriptionFilter::register('wo', 'GEN-EA-25-002-IDN');
+        DjaDescriptionFilter::register('dmi', 'ARMREST BROKEN 08A');
+
+        $book = new Spreadsheet;
+
+        // Planned DJA WO sheet
+        $dja = $book->getActiveSheet()->setTitle('DJA');
+        $dja->fromArray([
+            ['DATE', 46367],
+            ['REFRESH DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'WO DESCRIPTION', 'PLAN STA', 'PLAN DATE', 'STATUS'],
+            [46367, 'WG 10', 'PK-BKF', 'WO-PLANNED-01', 'CBM', 'PLANNED SEAT CHECK', 'CGK', 46367, 'OPEN'],
+        ], null, 'A1');
+
+        // Unplanned WO sheet mirroring real R01 structure (Excel serial 46367 = 2026-12-11)
+        $uWo = $book->createSheet()->setTitle('Unplanned WO');
+        $uWo->fromArray([
+            ['DATE', 46367],
+            ['REFRESH DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'WO DESCRIPTION', 'TASK CARD', 'TASK CARD DESCRIPTION', 'MAN HOURS', 'SITE', 'DUE DATE WO', 'CLASS WO', 'OPERATOR', 'TYPE', 'PLAN STA', 'PLAN DATE', 'STATUS WO', 'CLOSE DATE', 'ACT STA', 'COUNTIF'],
+            [46367, 'WG 10', 'PK-BKF', 'WO-PLANNED-01', 'CBM', 'PLANNED SEAT CHECK', '', '', 1.5, 'CGK', 46370, 'R01', 'ID', 'A320', 'CGK', 46367, 'CLOSED', 46367, 'CGK', '0'],
+            [46367, 'WG 11', 'PK-LGP', 'WO-UNP-101', 'CBM', 'REPLACE TRAY TABLE 14C', 'TC-25-101', 'TRAY TABLE REPLACE', 2.0, 'SUB', 46372, 'R01', 'JT', 'B738', 'SUB', 46367, 'CLOSED', 46367, 'SUB', '0'],
+            [46367, 'WG 12', 'PK-LAF', 'WO-UNP-FUM', 'CBM', 'AIRCRAFT FUMIGATION FOR A320', 'GEN-EA-25-002-IDN', 'AIRCRAFT FUMIGATION FOR A320', 1.5, 'CGK', 46372, 'R01', 'ID', 'A320', 'CGK', 46367, 'CLOSED', 46367, 'CGK', '0'],
+            [46367, 'WG 08', 'PK-SAT', 'WO-UNP-ENG', 'RB', 'REMOVE ADIRU FROM ENGINE', 'N/R-00001', 'REMOVE ADIRU FROM ENGINE', 1.0, 'KNO', 46372, 'R01', 'IU', 'A320', 'KNO', 46367, 'CLOSED', 46367, 'KNO', '0'],
+            [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, '0'],
+        ], null, 'A1');
+
+        // Unplaned DMI sheet mirroring real R01 spelling & multi-line headers
+        $uDmi = $book->createSheet()->setTitle('Unplaned DMI');
+        $uDmi->fromArray([
+            ['DATE', 46367],
+            ['INPUT DATE', 'WG', 'REG', "DMI NO/\nNO AFML FOR AOG", "CAT FOR DMI /\nTS FOR AOG", 'DEFER TYPE', 'STATUS DMI', 'WO', 'DESCRIPTION', 'ATA', 'DUE DATE WO', 'PN REQUIRED', 'PICKLIST NUMBER', 'AOC', 'TYPE', 'PLAN STA', 'PLAN DATE', "REMARKS FOR\n1. RESOLUTION DMI\n2. PROGRESS TS AOG OR RESOLUTION AOG", 'STATUS WO', 'CLOSE DATE', 'ACT STA', 'HIHLIGHT'],
+            [46367, 'WG 10', 'PK-SJV', 'DMI-UNP-201', 'CAT C', 'MEL', 'CLOSED', 'WO-DMI-201', 'ARMREST BROKEN 08A', '2520', 46375, 'PN-ARM-08A', 'PL-998', 'IU', 'A320', 'CGK', 46367, 'REPLACED ARMREST ASSY', 'CLOSED', 46367, 'CGK', 'Unplaned DMI'],
+            [46367, 'WG 10', 'PK-WHR', 'DMI-UNP-ELC', 'CAT C', 'INVESTIG', 'CLOSED', '2351560', 'EXT POWER DISCONNECT', '24', 46375, '', '', 'IW', 'ATR72', 'DPS', 46367, 'CHECK GCU', 'CLOSED', 46367, 'DPS', 'Unplaned DMI'],
+            [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 'Unplaned DMI'],
+        ], null, 'A1');
+
+        // Unplaned NSRD sheet mirroring real R01 spelling (only CATEGORY = CBM allowed)
+        $uNsr = $book->createSheet()->setTitle('Unplaned NSRD');
+        $uNsr->fromArray([
+            ['DATE', 46367],
+            ['REFRESH DATE', 'WG', 'AC REG', 'NSRDI', 'FINDING DESCRIPTION', 'CATEGORY', 'REPORT DATE', 'DUE DATE', 'PART NUMBER', 'PART DESCRIPTION', 'DEFER', 'AOC', 'TYPE', 'PLAN STA', 'PLAN DATE', 'REMARKS', 'STATUS', 'CLOSE DATE', 'ACT STA'],
+            [46367, 'WG 10', 'PK-WFT', 'NSR-UNP-301', 'WINDOW SHADE STUCK 12F', 'CBM', 46365, 46374, 'PN-SHADE-12', 'WINDOW SHADE ASSY', 'D', 'IW', 'ATR72', 'DPS', 46367, 'CLOSED AT NIGHT STOP', 'CLOSED', 46367, 'DPS'],
+            [46367, 'WG 10', 'PK-WFT', 'NSR-UNP-PAINT', 'REPAINT NOSE CONE', 'PAINTING', 46365, 46374, '', '', 'D', 'IW', 'ATR72', 'DPS', 46367, 'PAINTING ONLY', 'CLOSED', 46367, 'DPS'],
+        ], null, 'A1');
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'dja_unp_').'.xlsx';
+        (new Xlsx($book))->save($tmpFile);
+
+        try {
+            $stats = app(DjaWorkbookImporter::class)->import($tmpFile, 'R01 DJA 11 DESEMBER 2026.xlsx', 'xlsx');
+            // Re-import must be idempotent (no duplicate Unplanned rows)
+            $reimportStats = app(DjaWorkbookImporter::class)->import($tmpFile, 'R01 DJA 11 DESEMBER 2026.xlsx', 'xlsx');
+        } finally {
+            @unlink($tmpFile);
+        }
+
+        $this->assertContains('DJA', $stats['sheets_imported']);
+        $this->assertContains('Unplanned WO', $stats['sheets_imported']);
+        $this->assertContains('Unplaned DMI', $stats['sheets_imported']);
+        $this->assertContains('Unplaned NSRD', $stats['sheets_imported']);
+        $this->assertSame(4, $stats['unplanned_created']);
+        $this->assertSame(2, $stats['unplanned_review']);
+        $this->assertSame(1, $stats['unplanned_rejected']);
+        $this->assertSame(0, $reimportStats['unplanned_created']);
+
+        // Planned WO-PLANNED-01 must NOT be duplicated by Unplanned WO tab
+        $this->assertSame(1, WoLog::where('wo_number', 'WO-PLANNED-01')->count());
+        $this->assertNotNull(WoLog::where('wo_number', 'WO-PLANNED-01')->first()?->dja_id);
+
+        // Non-CBM PAINTING Unplanned NSRDI must be rejected
+        $this->assertNull(NsrdiLog::where('nsrdi_number', 'NSR-UNP-PAINT')->first());
+
+        // Unfiltered Unplanned WO & DMI must park in DjaSyncReview with is_unplanned=true instead of entering logs
+        $this->assertNull(WoLog::where('wo_number', 'WO-UNP-ENG')->first());
+        $this->assertNull(DmiLog::where('dmi_number', 'DMI-UNP-ELC')->first());
+        $engReview = DjaSyncReview::where('task_id', 'WO-UNP-ENG')->firstOrFail();
+        $this->assertTrue((bool) ($engReview->payload['is_unplanned'] ?? false));
+        $this->assertSame('unplanned.unfiltered', $engReview->rule);
+        $this->assertNotNull(DjaSyncReview::where('task_id', 'DMI-UNP-ELC')->first());
+
+        // Accepting a parked Unplanned review stores it directly with dja_id = null (never creating a Planned DJA)
+        app(DjaPersister::class)->store($engReview->payload, $engReview->spreadsheet_id);
+        $acceptedEng = WoLog::where('wo_number', 'WO-UNP-ENG')->firstOrFail();
+        $this->assertNull($acceptedEng->dja_id);
+        $this->assertSame('2026-12-11', $acceptedEng->date?->toDateString());
+        $this->assertNull(DailyJobAssignment::where('task_id', 'WO-UNP-ENG')->first());
+
+        // Genuine Unplanned WO, DMI, NSRDI exist with dja_id = null and NOT inside daily_job_assignments
+        $unpWo = WoLog::where('wo_number', 'WO-UNP-101')->firstOrFail();
+        $this->assertNull($unpWo->dja_id);
+        $this->assertSame('TC-25-101', $unpWo->task_card);
+        $this->assertSame('TRAY TABLE REPLACE', $unpWo->task_card_description);
+        $this->assertSame('2026-12-11', $unpWo->date?->toDateString());
+        $this->assertNull(DailyJobAssignment::where('task_id', 'WO-UNP-101')->first());
+
+        $unpDmi = DmiLog::where('dmi_number', 'DMI-UNP-201')->firstOrFail();
+        $this->assertNull($unpDmi->dja_id);
+        $this->assertSame('CAT C', $unpDmi->dmi_category);
+        $this->assertSame('MEL', $unpDmi->defer_type);
+        $this->assertSame('WO-DMI-201', $unpDmi->wo_number);
+        $this->assertSame('REPLACED ARMREST ASSY', $unpDmi->remarks);
+        $this->assertSame('2026-12-11', $unpDmi->date?->toDateString());
+        $this->assertNull(DailyJobAssignment::where('task_id', 'DMI-UNP-201')->first());
+
+        $unpNsrdi = NsrdiLog::where('nsrdi_number', 'NSR-UNP-301')->firstOrFail();
+        $this->assertNull($unpNsrdi->dja_id);
+        $this->assertSame('PN-SHADE-12', $unpNsrdi->part_number);
+        $this->assertSame('2026-12-09', $unpNsrdi->report_date?->toDateString());
+        $this->assertSame('2026-12-18', $unpNsrdi->due_date?->toDateString());
+        $this->assertNull(DailyJobAssignment::where('task_id', 'NSR-UNP-301')->first());
+
+        // Unplanned Fumigation WO automatically syncs into fumigation_wos
+        $this->assertDatabaseHas('fumigation_wos', [
+            'wo_number' => 'WO-UNP-FUM',
+            'aircraft_registration' => 'PK-LAF',
+            'source' => 'Unplanned WO',
+            'status' => 'Closed',
+        ]);
+        $this->assertSame(1, FumigationWo::where('wo_number', 'WO-UNP-FUM')->count());
+    }
+
+    public function test_unplanned_real_r01_dates_categories_normalization_and_meeting_reports_align(): void
+    {
+        DjaDescriptionFilter::register('wo', 'DEEP CLEANING EXTERIOR');
+        DjaDescriptionFilter::register('dmi', 'EXT POWER CHECK');
+        DjaDescriptionFilter::register('dmi', 'WINDOW LIGHT 7DEF');
+
+        $book = new Spreadsheet;
+        $book->getActiveSheet()->setTitle('DJA');
+        $book->getActiveSheet()->fromArray([
+            ['REFRESH DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'WO DESCRIPTION', 'PLAN STA', 'PLAN DATE', 'STATUS'],
+        ], null, 'A1');
+
+        // 46350 = 2026-11-24, 46352 = 2026-11-26, 46356 = 2026-11-30, 46357 = 2026-12-01, 46310 = 2026-10-15
+        $uWo = $book->createSheet()->setTitle('Unplanned WO');
+        $uWo->fromArray([
+            ['DATE', 46357],
+            ['REFRESH DATE', 'WG', 'AC REG', 'WO', 'WO CAT', 'WO DESCRIPTION', 'MAN HOURS', 'OPERATOR', 'TYPE', 'PLAN STA', 'PLAN DATE', 'STATUS WO', 'CLOSE DATE', 'ACT STA'],
+            [46356, 'WG 02', 'PK-LOI', '2337902.0', 'CBMEC', 'DEEP CLEANING EXTERIOR', 4.0, 'JT', 'B737', 'KNO', 46352, 'CLOSED', 46350, 'KNO'],
+        ], null, 'A1');
+
+        $uDmi = $book->createSheet()->setTitle('Unplaned DMI');
+        $uDmi->fromArray([
+            ['DATE', 46357],
+            ['INPUT DATE', 'WG', 'REG', 'DMI NO', 'DMI CAT', 'DEFER TYPE', 'STATUS DMI', 'WO', 'WO DESCRIPTION', 'AOC', 'TYPE', 'PLAN STA', 'PLAN DATE', 'STATUS WO', 'CLOSE DATE', 'ACT STA'],
+            [46357, 'WG 10', 'PK-WHR', 'WA-021155', 'C', 'INVESTIG', 'CLOSED', '2351560.0', 'EXT POWER CHECK', 'IW', 'ATR72', 'DPS', 46357, 'CLOSED', 46357, 'DPS'],
+            [46357, 'WG 09', 'PK-STH', 'SAJ039864', 'C', 'NOPARTS', 'CLOSED', 'NIL', 'WINDOW LIGHT 7DEF', 'IU', 'A320', 'PLM', 46357, 'CLOSED', 46357, 'PLM'],
+        ], null, 'A1');
+
+        $uNsr = $book->createSheet()->setTitle('Unplaned NSRD');
+        $uNsr->fromArray([
+            ['DATE', 46357],
+            ['REFRESH DATE', 'WG', 'AC REG', 'NSRDI', 'FINDING DESCRIPTION', 'CATEGORY', 'REPORT DATE', 'AOC', 'TYPE', 'PLAN STA', 'PLAN DATE', 'STATUS', 'CLOSE DATE', 'ACT STA'],
+            [46357, 'WG 06', 'PK-BLA', 'NSR-UNP-DEC01', 'SEAT POCKET MAGAZINE', 'CBM', 46310, 'IU', 'A320', 'SOC', null, 'CLOSED', 46357, 'SOC'],
+        ], null, 'A1');
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'dja_unp_dec_').'.xlsx';
+        (new Xlsx($book))->save($tmpFile);
+
+        try {
+            $stats = app(DjaWorkbookImporter::class)->import($tmpFile, 'R01 DJA 01 DESEMBER 2026.xlsx', 'xlsx');
+        } finally {
+            @unlink($tmpFile);
+        }
+
+        $this->assertSame(4, $stats['unplanned_created']);
+
+        // Unplanned WO keeps refresh_date=H-1 while operational date/plan_date/close_date=Dec 1 & wo_category=CBMEC
+        $wo = WoLog::where('wo_number', '2337902')->firstOrFail();
+        $this->assertSame('2026-12-01', $wo->date?->toDateString());
+        $this->assertSame('2026-11-30', $wo->refresh_date?->toDateString());
+        $this->assertSame('2026-12-01', $wo->plan_date?->toDateString());
+        $this->assertSame('2026-12-01', $wo->close_date?->toDateString());
+        $this->assertSame('CBMEC', $wo->wo_category);
+
+        // Unplanned DMI normalizes float ".0" WO number and turns "NIL" into null
+        $dmi1 = DmiLog::where('dmi_number', 'WA-021155')->firstOrFail();
+        $this->assertSame('2351560', $dmi1->wo_number);
+        $dmi2 = DmiLog::where('dmi_number', 'SAJ039864')->firstOrFail();
+        $this->assertNull($dmi2->wo_number);
+
+        // Unplanned NSRDI uses import_source=unplanned and Dec 1 plan_date/close_date even with older report_date
+        $nsr = NsrdiLog::where('nsrdi_number', 'NSR-UNP-DEC01')->firstOrFail();
+        $this->assertSame('unplanned', $nsr->import_source);
+        $this->assertSame('2026-12-01', $nsr->plan_date?->toDateString());
+        $this->assertSame('2026-12-01', $nsr->close_date?->toDateString());
+        $this->assertSame('2026-10-15', $nsr->report_date?->toDateString());
+
+        // DailyReportExport unplanned-nsrdi query includes it on 2026-12-01
+        $this->actingAs($this->admin);
+        $exportRows = (new DailyReportExport('', '2026-12-01', 'unplanned-nsrdi'))->collection();
+        $this->assertTrue($exportRows->contains('nsrdi', 'NSR-UNP-DEC01'));
+
+        // MonthlyReportDataBuilder counts WO, DMI, NSRDI unplanned closures in December 2026
+        $monthly = app(MonthlyReportDataBuilder::class)->build(2026, 12);
+        $this->assertSame(1, $monthly['wo_monthly']['months'][12]['closed_unplanned']);
+        $this->assertSame(2, $monthly['dmi_monthly']['months'][12]['closed_unplanned']);
+        $this->assertSame(1, $monthly['nsrdi_monthly']['months'][12]['closed_unplanned']);
+
+        // DashboardPeriodReportBuilder includes all three in December 2026 headline totals
+        $period = app(DashboardPeriodReportBuilder::class)->build('monthly', null, 2026, 12);
+        $divisions = collect($period['divisions'])->keyBy('key');
+        $this->assertSame(1, $divisions['wo']['total']);
+        $this->assertSame(2, $divisions['dmi']['total']);
+        $this->assertSame(1, $divisions['nsrdi_cbm']['total']);
     }
 }

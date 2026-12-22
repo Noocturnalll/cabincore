@@ -77,10 +77,18 @@ class ModuleTiles
 
         // ── Production: planned work of the DJA (deployed in the period) ──
         foreach (['wo' => ['WO', 'wo_logs', 'modules.wo'], 'dmi' => ['DMI', 'dmi_logs', 'modules.dmi'], 'nsrdi' => ['NSRDI', 'nsrdi_logs', 'modules.nsrdi']] as $key => [$label, $table, $route]) {
-            $add('production', $key, function () use ($table, $label, $route, $period, $station, $pct, $tone) {
-                $rate = function (ReportPeriod $p) use ($table, $station) {
+            $add('production', $key, function () use ($table, $label, $route, $period, $station, $pct, $tone, $user) {
+                $rate = function (ReportPeriod $p) use ($table, $station, $user) {
                     $q = DB::table("$table as l")->join('daily_job_assignments as d', 'd.id', '=', 'l.dja_id')
+                        ->whereNull('d.deleted_at')
                         ->whereDate('d.date', '>=', $p->from->toDateString())->whereDate('d.date', '<=', $p->to->toDateString());
+                    if ($table === 'nsrdi_logs') {
+                        if ($user->can('menu.production')) {
+                            $q->whereRaw("UPPER(TRIM(COALESCE(l.category, 'CBM'))) <> 'PAINTING'");
+                        } else {
+                            $q->where('l.category', 'PAINTING');
+                        }
+                    }
                     $q = PlannedLogs::latestInPeriod($q, $table, $p->from->toDateString(), $p->to->toDateString());
                     $q = $station($q, TaskStation::plannedSql('l', 'd'));
 
@@ -105,7 +113,14 @@ class ModuleTiles
         $add('production', 'unplanned', function () use ($from, $to, $station) {
             $n = $total = 0;
             foreach ([['wo_logs', 'date'], ['dmi_logs', 'date'], ['nsrdi_logs', 'plan_date']] as [$t, $c]) {
-                $q = $station(DB::table($t)->whereNull('dja_id')->whereDate($c, '>=', $from)->whereDate($c, '<=', $to), TaskStation::unplannedSql());
+                $q = DB::table($t)->whereNull('dja_id');
+                if ($t === 'nsrdi_logs') {
+                    $q->whereRaw("UPPER(TRIM(COALESCE(category, 'CBM'))) <> 'PAINTING'")
+                        ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]);
+                } else {
+                    $q->whereDate($c, '>=', $from)->whereDate($c, '<=', $to);
+                }
+                $q = $station($q, TaskStation::unplannedSql());
                 $total += (clone $q)->count();
                 $n += (clone $q)->whereRaw("LOWER(status) = 'closed'")->count();
             }
@@ -113,7 +128,7 @@ class ModuleTiles
             return ['title' => 'Unplanned', 'value' => "$n / $total", 'sub' => 'Non-DJA WO, DMI, NSRDI', 'tone' => 'blue', 'route' => 'modules.dja'];
         }, 'menu.production');
         $add('production', 'dja', function () use ($from, $to, $station) {
-            $q = $station(DB::table('daily_job_assignments')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'station');
+            $q = $station(DB::table('daily_job_assignments')->whereNull('deleted_at')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'station');
             $review = DB::table('dja_sync_reviews')->whereNull('decision')->where('bucket', 'review')->count();
 
             return ['title' => 'DJA Review', 'value' => number_format($review), 'sub' => number_format((clone $q)->count()).' tasks in period', 'tone' => $review ? 'yellow' : 'green', 'route' => 'modules.dja'];
@@ -165,7 +180,7 @@ class ModuleTiles
             return ['title' => 'Daily Report (Bank)', 'value' => number_format($banked), 'sub' => $held ? number_format($held).' unsubmitted logs' : 'All logs submitted', 'tone' => $held ? 'yellow' : 'green', 'route' => 'modules.daily-report'];
         }, 'menu.production|menu.painting');
         $add('production', 'painting', function () use ($from, $to, $station, $pct, $tone) {
-            $q = $station(DB::table('nsrdi_logs')->where('category', 'PAINTING')->whereDate('plan_date', '>=', $from)->whereDate('plan_date', '<=', $to), TaskStation::unplannedSql());
+            $q = $station(DB::table('nsrdi_logs')->where('category', 'PAINTING')->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]), TaskStation::unplannedSql());
             $total = (clone $q)->count();
             $done = (clone $q)->whereRaw("LOWER(status) = 'closed'")->count();
             $p = $pct($done, $total);

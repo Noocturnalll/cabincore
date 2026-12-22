@@ -1182,9 +1182,10 @@ class RosterManpowerService
      *
      * @return array{
      *   month: string,
+     *   month_label_id: string,
      *   from: string,
      *   to: string,
-     *   days: array<int, array{date: string, day: int, weekday: string}>,
+     *   days: array<int, array{date: string, day: int, weekday: string, weekday_id: string, is_weekend: bool}>,
      *   daily_totals: array<string, array<string, int>>,
      *   kpis: array<string, mixed>,
      *   rows: array<int, array<string, mixed>>,
@@ -1238,6 +1239,31 @@ class RosterManpowerService
             $attDailyCounts[$ads][$acode] = ($attDailyCounts[$ads][$acode] ?? 0) + 1;
         }
 
+        $indonesianWeekdays = [
+            1 => 'SEN',
+            2 => 'SEL',
+            3 => 'RAB',
+            4 => 'KAM',
+            5 => 'JUM',
+            6 => 'SAB',
+            7 => 'MIN',
+        ];
+        $indonesianMonths = [
+            1 => 'JANUARI',
+            2 => 'FEBRUARI',
+            3 => 'MARET',
+            4 => 'APRIL',
+            5 => 'MEI',
+            6 => 'JUNI',
+            7 => 'JULI',
+            8 => 'AGUSTUS',
+            9 => 'SEPTEMBER',
+            10 => 'OKTOBER',
+            11 => 'NOVEMBER',
+            12 => 'DESEMBER',
+        ];
+        $monthLabelId = ($indonesianMonths[(int) $start->month] ?? strtoupper($start->format('F'))).' '.$start->year;
+
         $days = [];
         $dailyTotals = [];
         foreach (CarbonPeriod::create($from, $to) as $dt) {
@@ -1246,6 +1272,7 @@ class RosterManpowerService
                 'date' => $ds,
                 'day' => (int) $dt->day,
                 'weekday' => $dt->format('D'),
+                'weekday_id' => $indonesianWeekdays[$dt->dayOfWeekIso] ?? strtoupper($dt->format('D')),
                 'is_weekend' => $dt->isWeekend(),
             ];
             $dailyTotals[$ds] = $this->emptyCounters();
@@ -1466,6 +1493,7 @@ class RosterManpowerService
 
         return [
             'month' => $start->format('Y-m'),
+            'month_label_id' => $monthLabelId,
             'from' => $from,
             'to' => $to,
             'days' => $days,

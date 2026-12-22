@@ -220,10 +220,12 @@ class KpiScorecard
         $stationBreakdown = [];
         if (Schema::hasTable('wo_logs') && Schema::hasTable('nsrdi_logs')) {
             $woRows = DB::table('wo_logs')
-                ->whereDate('date', '>=', $from)
-                ->whereDate('date', '<=', $to)
-                ->when($stations !== null, fn ($q) => $q->whereIn(DB::raw("UPPER(COALESCE(NULLIF(TRIM(act_station), ''), NULLIF(TRIM(plan_station), '')))"), $stations))
-                ->selectRaw("UPPER(COALESCE(NULLIF(TRIM(act_station), ''), NULLIF(TRIM(plan_station), ''))) as sta, COUNT(DISTINCT wo_number) as total, COUNT(DISTINCT CASE WHEN LOWER(status) = 'closed' THEN wo_number END) as closed")
+                ->leftJoin('daily_job_assignments as _d', '_d.id', '=', 'wo_logs.dja_id')
+                ->where(fn ($q) => $q->whereNull('wo_logs.dja_id')->orWhereNull('_d.deleted_at'))
+                ->whereDate('wo_logs.date', '>=', $from)
+                ->whereDate('wo_logs.date', '<=', $to)
+                ->when($stations !== null, fn ($q) => $q->whereIn(DB::raw("UPPER(COALESCE(NULLIF(TRIM(wo_logs.act_station), ''), NULLIF(TRIM(wo_logs.plan_station), '')))"), $stations))
+                ->selectRaw("UPPER(COALESCE(NULLIF(TRIM(wo_logs.act_station), ''), NULLIF(TRIM(wo_logs.plan_station), ''))) as sta, COUNT(DISTINCT wo_logs.wo_number) as total, COUNT(DISTINCT CASE WHEN LOWER(wo_logs.status) = 'closed' THEN wo_logs.wo_number END) as closed")
                 ->groupBy('sta')
                 ->get();
 
@@ -244,10 +246,12 @@ class KpiScorecard
             }
 
             $nsrdiRows = DB::table('nsrdi_logs')
-                ->whereDate('plan_date', '>=', $from)
-                ->whereDate('plan_date', '<=', $to)
-                ->when($stations !== null, fn ($q) => $q->whereIn(DB::raw("UPPER(COALESCE(NULLIF(TRIM(act_station), ''), NULLIF(TRIM(plan_station), '')))"), $stations))
-                ->selectRaw("UPPER(COALESCE(NULLIF(TRIM(act_station), ''), NULLIF(TRIM(plan_station), ''))) as sta, COUNT(DISTINCT nsrdi_number) as total, COUNT(DISTINCT CASE WHEN LOWER(status) = 'closed' THEN nsrdi_number END) as closed")
+                ->leftJoin('daily_job_assignments as _d', '_d.id', '=', 'nsrdi_logs.dja_id')
+                ->where(fn ($q) => $q->whereNull('nsrdi_logs.dja_id')->orWhereNull('_d.deleted_at'))
+                ->whereRaw("UPPER(TRIM(COALESCE(nsrdi_logs.category, 'CBM'))) <> 'PAINTING'")
+                ->whereRaw('DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) >= ? AND DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) <= ?', [$from, $to])
+                ->when($stations !== null, fn ($q) => $q->whereIn(DB::raw("UPPER(COALESCE(NULLIF(TRIM(nsrdi_logs.act_station), ''), NULLIF(TRIM(nsrdi_logs.plan_station), '')))"), $stations))
+                ->selectRaw("UPPER(COALESCE(NULLIF(TRIM(nsrdi_logs.act_station), ''), NULLIF(TRIM(nsrdi_logs.plan_station), ''))) as sta, COUNT(DISTINCT nsrdi_logs.nsrdi_number) as total, COUNT(DISTINCT CASE WHEN LOWER(nsrdi_logs.status) = 'closed' THEN nsrdi_logs.nsrdi_number END) as closed")
                 ->groupBy('sta')
                 ->get();
 
@@ -341,8 +345,15 @@ class KpiScorecard
         ];
 
         if (Schema::hasTable('wo_logs')) {
-            $r = $scope(DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), $logStation)
-                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'closed' THEN 1 ELSE 0 END) as closed")
+            $r = $scope(
+                DB::table('wo_logs')
+                    ->leftJoin('daily_job_assignments as _d', '_d.id', '=', 'wo_logs.dja_id')
+                    ->where(fn ($q) => $q->whereNull('wo_logs.dja_id')->orWhereNull('_d.deleted_at'))
+                    ->whereDate('wo_logs.date', '>=', $from)
+                    ->whereDate('wo_logs.date', '<=', $to),
+                "UPPER(COALESCE(NULLIF(TRIM(wo_logs.act_station), ''), NULLIF(TRIM(wo_logs.plan_station), '')))"
+            )
+                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(wo_logs.status, '')) = 'closed' THEN 1 ELSE 0 END) as closed")
                 ->first();
             $tot = (int) ($r->total ?? 0);
             $cls = (int) ($r->closed ?? 0);
@@ -355,8 +366,15 @@ class KpiScorecard
         }
 
         if (Schema::hasTable('dmi_logs')) {
-            $r = $scope(DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), $logStation)
-                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'closed' THEN 1 ELSE 0 END) as closed")
+            $r = $scope(
+                DB::table('dmi_logs')
+                    ->leftJoin('daily_job_assignments as _d', '_d.id', '=', 'dmi_logs.dja_id')
+                    ->where(fn ($q) => $q->whereNull('dmi_logs.dja_id')->orWhereNull('_d.deleted_at'))
+                    ->whereDate('dmi_logs.date', '>=', $from)
+                    ->whereDate('dmi_logs.date', '<=', $to),
+                "UPPER(COALESCE(NULLIF(TRIM(dmi_logs.act_station), ''), NULLIF(TRIM(dmi_logs.plan_station), '')))"
+            )
+                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(dmi_logs.status, '')) = 'closed' THEN 1 ELSE 0 END) as closed")
                 ->first();
             $tot = (int) ($r->total ?? 0);
             $cls = (int) ($r->closed ?? 0);
@@ -371,11 +389,13 @@ class KpiScorecard
         if (Schema::hasTable('nsrdi_logs')) {
             $rCbm = $scope(
                 DB::table('nsrdi_logs')
-                    ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'))
-                    ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
-                $logStation
+                    ->leftJoin('daily_job_assignments as _d', '_d.id', '=', 'nsrdi_logs.dja_id')
+                    ->where(fn ($q) => $q->whereNull('nsrdi_logs.dja_id')->orWhereNull('_d.deleted_at'))
+                    ->whereRaw("UPPER(TRIM(COALESCE(nsrdi_logs.category, 'CBM'))) <> 'PAINTING'")
+                    ->whereRaw('DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) >= ? AND DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) <= ?', [$from, $to]),
+                "UPPER(COALESCE(NULLIF(TRIM(nsrdi_logs.act_station), ''), NULLIF(TRIM(nsrdi_logs.plan_station), '')))"
             )
-                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'closed' THEN 1 ELSE 0 END) as closed")
+                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(nsrdi_logs.status, '')) = 'closed' THEN 1 ELSE 0 END) as closed")
                 ->first();
             $tot = (int) ($rCbm->total ?? 0);
             $cls = (int) ($rCbm->closed ?? 0);
@@ -388,11 +408,13 @@ class KpiScorecard
 
             $rPaint = $scope(
                 DB::table('nsrdi_logs')
-                    ->where('category', 'PAINTING')
-                    ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
-                $logStation
+                    ->leftJoin('daily_job_assignments as _d', '_d.id', '=', 'nsrdi_logs.dja_id')
+                    ->where(fn ($q) => $q->whereNull('nsrdi_logs.dja_id')->orWhereNull('_d.deleted_at'))
+                    ->where('nsrdi_logs.category', 'PAINTING')
+                    ->whereRaw('DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) >= ? AND DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) <= ?', [$from, $to]),
+                "UPPER(COALESCE(NULLIF(TRIM(nsrdi_logs.act_station), ''), NULLIF(TRIM(nsrdi_logs.plan_station), '')))"
             )
-                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'closed' THEN 1 ELSE 0 END) as closed, SUM(CASE WHEN dja_id IS NOT NULL OR UPPER(COALESCE(task_type, '')) = 'SCHEDULE' THEN 1 ELSE 0 END) as sch")
+                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(COALESCE(nsrdi_logs.status, '')) = 'closed' THEN 1 ELSE 0 END) as closed, SUM(CASE WHEN nsrdi_logs.dja_id IS NOT NULL OR UPPER(COALESCE(nsrdi_logs.task_type, '')) = 'SCHEDULE' THEN 1 ELSE 0 END) as sch")
                 ->first();
             $pTot = (int) ($rPaint->total ?? 0);
             $pCls = (int) ($rPaint->closed ?? 0);

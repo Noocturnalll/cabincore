@@ -70,10 +70,16 @@ class AcscDefectPhotoService
         $clean = [];
         foreach ($photos as $photo) {
             $id = (string) ($photo['id'] ?? '');
-            if (! $this->hasPrintCopy($id)) {
+            if ($this->hasPrintCopy($id)) {
+                $clean[] = ['id' => $id, 'drive_id' => $knownDriveIds[$id] ?? null, 'size' => (int) ($photo['size'] ?? 0)];
+
                 continue;
             }
-            $clean[] = ['id' => $id, 'drive_id' => $knownDriveIds[$id] ?? null, 'size' => (int) ($photo['size'] ?? 0)];
+
+            $knownDriveId = isset($knownDriveIds[$id]) ? (string) $knownDriveIds[$id] : '';
+            if ($id !== '' && $knownDriveId !== '' && preg_match('/^[A-Za-z0-9_-]{10,}$/', $knownDriveId)) {
+                $clean[] = ['id' => $id, 'drive_id' => $knownDriveId, 'size' => (int) ($photo['size'] ?? 0)];
+            }
         }
 
         return array_slice($clean, 0, (int) config('acsc.max_photos_per_defect', 3));

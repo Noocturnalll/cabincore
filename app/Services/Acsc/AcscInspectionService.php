@@ -89,12 +89,18 @@ class AcscInspectionService
             $insp->defects()->delete();
             $defectsData = [];
             foreach ($defects as $df) {
+                $status = $df['status'];
+                $closedAt = $status === AcscDefect::STATUS_CLOSED
+                    ? (! empty($df['closedAt']) ? date('Y-m-d H:i:s', strtotime((string) $df['closedAt'])) : now())
+                    : null;
+
                 $defectsData[] = [
                     'inspection_id' => $insp->id,
                     'area' => $df['area'] ?? 'CABIN',
                     'doc_type' => $df['docType'] ?? 'CML',
                     'no_doc' => trim($df['noDoc'] ?? ''),
-                    'status' => $df['status'],
+                    'status' => $status,
+                    'closed_at' => $closedAt,
                     'description' => $df['description'] ?? '',
                     'photos' => json_encode($df['photos']),
                     'created_at' => now(),
@@ -115,6 +121,59 @@ class AcscInspectionService
         $this->photoService->deletePhotos(array_filter($previousPhotos, fn (array $photo) => ! in_array($photo['id'] ?? null, $keptIds, true)));
 
         return $saved;
+    }
+
+    /**
+     * Toggle (or set) a single ACSC defect's OPEN/CLOSED status, set closed_at,
+     * re-score its parent inspection, and rebuild its aircraft summary.
+     */
+    public function toggleDefectStatus(int $defectId, ?string $forcedStatus = null): AcscDefect
+    {
+        $defect = AcscDefect::with(['inspection.items', 'inspection.defects'])->findOrFail($defectId);
+        $current = AcscDefectStatusResolver::normalizeStatus($defect->status);
+        $next = $forcedStatus !== null
+            ? AcscDefectStatusResolver::normalizeStatus($forcedStatus)
+            : ($current === AcscDefect::STATUS_CLOSED ? AcscDefect::STATUS_OPEN : AcscDefect::STATUS_CLOSED);
+
+        DB::transaction(function () use ($defect, $next): void {
+            $defect->status = $next;
+            $defect->closed_at = $next === AcscDefect::STATUS_CLOSED ? now() : null;
+            $defect->save();
+
+            $inspection = $defect->inspection;
+            if ($inspection !== null) {
+                $inspection->load(['items', 'defects']);
+                if ($inspection->items->isNotEmpty()) {
+                    $directDefects = $inspection->defects->map(fn (AcscDefect $d) => [
+                        'area' => $d->area,
+                        'noDoc' => $d->no_doc,
+                        'status' => $d->status,
+                    ])->all();
+
+                    $ictDefects = $this->activeIctDefectsForScoring($inspection->ac_reg, $directDefects);
+
+                    $scoring = $this->scoreCalculator->computeScore(
+                        $inspection->items->map(fn (AcscInspectionItem $item) => [
+                            'area' => $item->area,
+                            'item' => $item->item,
+                            'func' => $item->func,
+                            'appearance' => $item->appearance,
+                        ])->all(),
+                        array_merge($directDefects, $ictDefects)
+                    );
+
+                    $inspection->update([
+                        'score_total' => $scoring['finalScore'],
+                        'grade' => $scoring['grade'],
+                        'area_scores' => $scoring['areaScores'],
+                    ]);
+                }
+
+                $this->rebuildAircraftSummary($inspection->ac_reg);
+            }
+        });
+
+        return $defect->fresh();
     }
 
     public function deleteInspection(int $id): bool
@@ -335,6 +394,19 @@ class AcscInspectionService
         $avg3 = count($last3Scores) > 0 ? round(array_sum($last3Scores) / count($last3Scores), 2) : 0.0;
         $totalInspections = AcscInspection::where('ac_reg', $reg)->count();
 
+        $lastInspectionDate = $latest->date->toDateString();
+        $maxClosedDate = AcscDefect::query()
+            ->whereIn('inspection_id', $recent->pluck('id'))
+            ->where('status', AcscDefect::STATUS_CLOSED)
+            ->whereNotNull('closed_at')
+            ->max('closed_at');
+        if ($maxClosedDate !== null) {
+            $closedDay = substr((string) $maxClosedDate, 0, 10);
+            if ($closedDay > $lastInspectionDate) {
+                $lastInspectionDate = $closedDay;
+            }
+        }
+
         $directDefects = $latest->defects()->get(['area', 'no_doc', 'status']);
         $knownDocKeys = [];
         foreach ($directDefects as $df) {
@@ -362,6 +434,7 @@ class AcscInspectionService
                 'last_score' => $latest->score_total,
                 'last_grade' => $latest->grade,
                 'last_date' => $latest->date->toDateString(),
+                'last_inspection_date' => $lastInspectionDate,
                 'last3_scores' => $last3Scores,
                 'avg_score3' => $avg3,
                 'inspection_count' => $totalInspections,

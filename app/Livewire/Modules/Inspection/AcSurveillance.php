@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\Inspection;
 
+use App\Exports\AcscExport;
 use App\Helpers\RoleHelper;
 use App\Models\AcscCalendarOverride;
 use App\Models\AcscDefect;
@@ -14,8 +15,11 @@ use App\Services\Acsc\AcscCalendarPlanner;
 use App\Services\Acsc\AcscDefectAttachmentService;
 use App\Services\Acsc\AcscDefectPhotoService;
 use App\Services\Acsc\AcscDefectStatusResolver;
+use App\Services\Acsc\AcscFindingAnalyticsService;
 use App\Services\Acsc\AcscFleetService;
+use App\Services\Acsc\AcscIctReconciliationService;
 use App\Services\Acsc\AcscInspectionService;
+use App\Services\Acsc\AcscPersonnelKpiService;
 use App\Services\Acsc\AcscScoreCalculator;
 use App\Services\Acsc\AcscSummaryService;
 use App\Services\Auth\RbacTierService;
@@ -30,6 +34,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
+use Maatwebsite\Excel\Facades\Excel;
 use Spatie\Permission\Models\Role;
 
 class AcSurveillance extends Component
@@ -62,7 +67,13 @@ class AcSurveillance extends Component
 
     public string $historyAoc = '';
 
+    public string $historyDateFrom = '';
+
+    public string $historyDateTo = '';
+
     // Filters for ICT Tab
+    public string $ictSubTab = 'database'; // database | reconcile
+
     public string $ictSearch = '';
 
     public string $ictCategory = '';
@@ -70,6 +81,67 @@ class AcSurveillance extends Component
     public string $ictOperator = '';
 
     public string $ictPhysicalStatus = '';
+
+    // Filters for ICT Cross-Check (Reconciliation) Sub-Tab
+    public string $recPreset = 'a'; // m | q | y | a
+
+    public string $recDateFrom = '';
+
+    public string $recDateTo = '';
+
+    public string $recStatusFilter = ''; // '' | done | similar | missing | out
+
+    public string $recIctStatusFilter = ''; // '' | OPEN | CLOSED
+
+    public string $recSearch = '';
+
+    public int $recPage = 1;
+
+    public int $recOnlyPage = 1;
+
+    public $ictUploadFile = null;
+
+    // Filters for Findings Tab (A/C Finding & Item Findings)
+    public string $findingsSubTab = 'ac'; // ac | item
+
+    public string $findingAoc = '';
+
+    public string $findingArea = '';
+
+    public string $findingStatus = '';
+
+    public string $findingSearch = '';
+
+    public int $findingPage = 1;
+
+    public string $itemPreset = 'a'; // a | m | w
+
+    public string $itemDateFrom = '';
+
+    public string $itemDateTo = '';
+
+    public string $itemAoc = '';
+
+    public string $itemStatus = '';
+
+    public string $itemSurveyor = '';
+
+    public string $itemCategory = '';
+
+    public string $itemSearch = '';
+
+    public int $itemPage = 1;
+
+    // Filters & Modal for KPI Personel Tab
+    public string $kpiPreset = 'q'; // m | q | y | a
+
+    public string $kpiDateFrom = '';
+
+    public string $kpiDateTo = '';
+
+    public bool $showKpiPersonModal = false;
+
+    public ?string $selectedKpiPerson = null;
 
     // Input Form state
     public string $f_acreg = '';
@@ -136,6 +208,9 @@ class AcSurveillance extends Component
 
         $this->f_date = $now->toDateString();
         $this->f_surveyor = 'Deni';
+
+        $this->kpiDateFrom = $now->copy()->startOfQuarter()->toDateString();
+        $this->kpiDateTo = $now->toDateString();
     }
 
     public function updatedFACreg(string $val): void
@@ -216,6 +291,18 @@ class AcSurveillance extends Component
 
     public function addDefect(): void
     {
+        foreach ($this->defects as $existing) {
+            if (trim((string) ($existing['area'] ?? '')) === '') {
+                $this->dispatch('swal:modal', [
+                    'title' => 'Area Belum Dipilih',
+                    'text' => 'Pilih Area pada finding sebelumnya terlebih dahulu sebelum menambah finding baru.',
+                    'icon' => 'warning',
+                ]);
+
+                return;
+            }
+        }
+
         $this->defectIdSeq++;
         $this->defects[] = [
             'id' => $this->defectIdSeq,
@@ -697,6 +784,301 @@ class AcSurveillance extends Component
         $this->resetPage('ictPage');
     }
 
+    public function updatedHistorySearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedHistoryAoc(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedHistoryDateFrom(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedHistoryDateTo(): void
+    {
+        $this->resetPage();
+    }
+
+    public function exportExcel()
+    {
+        $allowedStations = CbmStation::operationalStationsForUser(auth()->user());
+        $from = trim($this->historyDateFrom);
+        $to = trim($this->historyDateTo);
+
+        $fromLabel = $from !== '' ? Carbon::parse($from)->format('d-M-y') : '';
+        $toLabel = $to !== '' ? Carbon::parse($to)->format('d-M-y') : '';
+
+        if ($fromLabel === '' || $toLabel === '') {
+            $minDate = AcscInspection::min('date');
+            $maxDate = AcscInspection::max('date');
+            $fromLabel = $fromLabel !== '' ? $fromLabel : ($minDate ? Carbon::parse($minDate)->format('d-M-y') : now()->startOfMonth()->format('d-M-y'));
+            $toLabel = $toLabel !== '' ? $toLabel : ($maxDate ? Carbon::parse($maxDate)->format('d-M-y') : now()->format('d-M-y'));
+        }
+
+        $filename = "ACSC_Export_{$fromLabel}_to_{$toLabel}.xlsx";
+
+        return Excel::download(
+            new AcscExport(
+                search: $this->historySearch,
+                aoc: $this->historyAoc,
+                dateFrom: $from !== '' ? $from : null,
+                dateTo: $to !== '' ? $to : null,
+                allowedStations: $allowedStations
+            ),
+            $filename
+        );
+    }
+
+    public function setFindingsSubTab(string $tab): void
+    {
+        $this->findingsSubTab = $tab === 'item' ? 'item' : 'ac';
+        $this->findingPage = 1;
+        $this->itemPage = 1;
+    }
+
+    public function selectFindingArea(string $area): void
+    {
+        $this->findingArea = ($this->findingArea === $area) ? '' : $area;
+        $this->findingPage = 1;
+    }
+
+    public function selectItemCategory(string $category): void
+    {
+        $this->itemCategory = ($this->itemCategory === $category) ? '' : $category;
+        $this->itemPage = 1;
+    }
+
+    public function setItemPreset(string $preset): void
+    {
+        $this->itemPreset = $preset;
+        $now = now();
+        if ($preset === 'w') {
+            $this->itemDateFrom = $now->copy()->startOfWeek()->toDateString();
+            $this->itemDateTo = $now->toDateString();
+        } elseif ($preset === 'm') {
+            $this->itemDateFrom = $now->copy()->startOfMonth()->toDateString();
+            $this->itemDateTo = $now->toDateString();
+        } else {
+            $this->itemDateFrom = '';
+            $this->itemDateTo = '';
+        }
+        $this->itemPage = 1;
+    }
+
+    public function updatedFindingAoc(): void
+    {
+        $this->findingPage = 1;
+    }
+
+    public function updatedFindingStatus(): void
+    {
+        $this->findingPage = 1;
+    }
+
+    public function updatedFindingSearch(): void
+    {
+        $this->findingPage = 1;
+    }
+
+    public function updatedItemDateFrom(): void
+    {
+        $this->itemPreset = '';
+        $this->itemPage = 1;
+    }
+
+    public function updatedItemDateTo(): void
+    {
+        $this->itemPreset = '';
+        $this->itemPage = 1;
+    }
+
+    public function updatedItemAoc(): void
+    {
+        $this->itemPage = 1;
+    }
+
+    public function updatedItemStatus(): void
+    {
+        $this->itemPage = 1;
+    }
+
+    public function updatedItemSurveyor(): void
+    {
+        $this->itemPage = 1;
+    }
+
+    public function updatedItemSearch(): void
+    {
+        $this->itemPage = 1;
+    }
+
+    public function toggleDefectStatus(int $defectId, AcscInspectionService $inspectionService): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+
+        $defect = AcscDefect::with('inspection:id,ac_reg,sta_sector')->findOrFail($defectId);
+        $allowedStations = CbmStation::operationalStationsForUser($user);
+        if ($allowedStations !== null && $defect->inspection !== null) {
+            $sta = strtoupper(trim((string) $defect->inspection->sta_sector));
+            abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403);
+        }
+
+        $updated = $inspectionService->toggleDefectStatus($defectId);
+        $reg = $defect->inspection?->ac_reg ?? '';
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => trim("{$reg} -> ".strtoupper($updated->status)),
+        ]);
+    }
+
+    public function setKpiPreset(string $preset): void
+    {
+        $this->kpiPreset = $preset;
+        $now = now();
+        $this->kpiDateFrom = match ($preset) {
+            'm' => $now->copy()->startOfMonth()->toDateString(),
+            'q' => $now->copy()->startOfQuarter()->toDateString(),
+            'y' => $now->copy()->startOfYear()->toDateString(),
+            default => '2020-01-01',
+        };
+        $this->kpiDateTo = $now->toDateString();
+    }
+
+    public function updatedKpiDateFrom(): void
+    {
+        $this->kpiPreset = '';
+    }
+
+    public function updatedKpiDateTo(): void
+    {
+        $this->kpiPreset = '';
+    }
+
+    public function openKpiPersonDetail(string $name): void
+    {
+        $this->selectedKpiPerson = $name;
+        $this->showKpiPersonModal = true;
+    }
+
+    public function closeKpiPersonDetail(): void
+    {
+        $this->showKpiPersonModal = false;
+        $this->selectedKpiPerson = null;
+    }
+
+    public function setIctSubTab(string $tab): void
+    {
+        $this->ictSubTab = $tab === 'reconcile' ? 'reconcile' : 'database';
+        $this->recPage = 1;
+        $this->recOnlyPage = 1;
+    }
+
+    public function setRecPreset(string $preset): void
+    {
+        $this->recPreset = $preset;
+        $now = now();
+        if ($preset === 'm') {
+            $this->recDateFrom = $now->copy()->startOfMonth()->toDateString();
+            $this->recDateTo = $now->toDateString();
+        } elseif ($preset === 'q') {
+            $this->recDateFrom = $now->copy()->startOfQuarter()->toDateString();
+            $this->recDateTo = $now->toDateString();
+        } elseif ($preset === 'y') {
+            $this->recDateFrom = $now->copy()->startOfYear()->toDateString();
+            $this->recDateTo = $now->toDateString();
+        } else {
+            $this->recDateFrom = '';
+            $this->recDateTo = '';
+        }
+        $this->recPage = 1;
+        $this->recOnlyPage = 1;
+    }
+
+    public function selectRecStatus(string $status): void
+    {
+        $this->recStatusFilter = ($this->recStatusFilter === $status) ? '' : $status;
+        $this->recPage = 1;
+    }
+
+    public function updatedRecDateFrom(): void
+    {
+        $this->recPreset = '';
+        $this->recPage = 1;
+        $this->recOnlyPage = 1;
+    }
+
+    public function updatedRecDateTo(): void
+    {
+        $this->recPreset = '';
+        $this->recPage = 1;
+        $this->recOnlyPage = 1;
+    }
+
+    public function updatedRecIctStatusFilter(): void
+    {
+        $this->recPage = 1;
+        $this->recOnlyPage = 1;
+    }
+
+    public function updatedRecSearch(): void
+    {
+        $this->recPage = 1;
+    }
+
+    public function batchCloseFromIct(AcscIctReconciliationService $reconciler): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+
+        $allowedStations = CbmStation::operationalStationsForUser($user);
+        $result = $reconciler->batchCloseMatchedDefects($allowedStations);
+
+        $this->dispatch('swal:modal', [
+            'title' => 'Sinkronisasi Selesai',
+            'text' => "{$result['closed_count']} finding ACSC otomatis diubah menjadi CLOSED ({$result['inspections_updated']} inspeksi dihitung ulang).",
+            'icon' => 'success',
+        ]);
+    }
+
+    public function uploadIctMonitorExcel(AcscIctReconciliationService $reconciler): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+
+        $this->validate([
+            'ictUploadFile' => ['required', 'file', 'mimes:xlsx,xls', 'max:20480'],
+        ]);
+
+        $path = $this->ictUploadFile->getRealPath();
+        try {
+            $importStats = $reconciler->importIctMonitorExcel($path);
+            $allowedStations = CbmStation::operationalStationsForUser($user);
+            $closeStats = $reconciler->batchCloseMatchedDefects($allowedStations);
+            $this->ictUploadFile = null;
+            $this->ictSubTab = 'reconcile';
+            $this->recPage = 1;
+            $this->recOnlyPage = 1;
+
+            $this->dispatch('swal:modal', [
+                'title' => 'ICT Monitor Berhasil Diproses',
+                'text' => "Baris dipindai: {$importStats['total_rows']} | Baru: {$importStats['added']}, Diperbarui: {$importStats['updated']}, Tetap: {$importStats['unchanged']}. Auto-closed ACSC: {$closeStats['closed_count']} finding.",
+                'icon' => 'success',
+            ]);
+        } catch (\Throwable $e) {
+            $this->dispatch('swal:modal', [
+                'title' => 'Gagal Membaca File ICT',
+                'text' => $e->getMessage(),
+                'icon' => 'error',
+            ]);
+        }
+    }
+
     public function syncIctDocs(): void
     {
         $matcher = app(IctFindingMatcher::class);
@@ -738,6 +1120,8 @@ class AcSurveillance extends Component
                     ->orWhere('sta_sector', 'like', "%{$s}%"));
             })
             ->when($this->historyAoc !== '', fn ($q) => $q->where('aoc', $this->historyAoc))
+            ->when($this->historyDateFrom !== '', fn ($q) => $q->whereDate('date', '>=', $this->historyDateFrom))
+            ->when($this->historyDateTo !== '', fn ($q) => $q->whereDate('date', '<=', $this->historyDateTo))
             ->orderByDesc('date')
             ->orderByDesc('id');
 
@@ -763,12 +1147,14 @@ class AcSurveillance extends Component
                         $knownDocKeys[$docKey] = true;
                     }
                     $defectsWithStatus[] = [
+                        'defect_id' => $df->id,
                         'area' => $df->area,
                         'doc_type' => $df->doc_type,
                         'no_doc' => $df->no_doc,
                         'description' => $df->description,
                         'photos' => $attachments[$index] ?? [],
                         'status' => $df->status,
+                        'closed_at' => $df->closed_at?->format('d M Y'),
                         'is_ict' => false,
                     ];
                 }
@@ -803,9 +1189,11 @@ class AcSurveillance extends Component
                     ];
                 }
 
+                $aircraftRecord = Aircraft::where('registration', $insp->ac_reg)->first(['status']);
                 $detailData = [
                     'inspection' => $insp,
                     'defects' => $defectsWithStatus,
+                    'aircraft_status' => $aircraftRecord?->status ?? 'Aktif',
                 ];
             }
         }
@@ -883,6 +1271,70 @@ class AcSurveillance extends Component
                 ->scrollPaginate(25, ['*'], 'ictPage');
         }
 
+        $allowedStations = CbmStation::operationalStationsForUser(auth()->user());
+        $canWrite = ! RbacTierService::isViewOnly(auth()->user());
+
+        // Lazy-load Findings tab datasets (A/C Finding & Item Findings)
+        $acFindingData = null;
+        $itemFindingData = null;
+        $findingTotalCount = AcscDefect::count();
+
+        if ($this->activeTab === 'findings') {
+            $analytics = app(AcscFindingAnalyticsService::class);
+            $allFindings = $analytics->getFindings($allowedStations);
+
+            $acFindingData = $analytics->buildAcFindingData(
+                $allFindings,
+                $this->findingAoc,
+                $this->findingArea,
+                $this->findingStatus,
+                $this->findingSearch
+            );
+
+            $itemFindingData = $analytics->buildItemFindingData(
+                $allFindings,
+                $this->itemDateFrom,
+                $this->itemDateTo,
+                $this->itemAoc,
+                $this->itemStatus,
+                $this->itemSurveyor,
+                $this->itemCategory,
+                $this->itemSearch
+            );
+        }
+
+        // Lazy-load KPI Personel tab dataset
+        $kpiData = null;
+        $selectedKpiPersonData = null;
+        if ($this->activeTab === 'kpi') {
+            $kpiData = app(AcscPersonnelKpiService::class)->getPersonnelKpi(
+                $this->kpiDateFrom,
+                $this->kpiDateTo,
+                $allowedStations
+            );
+
+            if ($this->showKpiPersonModal && $this->selectedKpiPerson !== null) {
+                foreach ($kpiData['people'] as $personRow) {
+                    if ($personRow['name'] === $this->selectedKpiPerson) {
+                        $selectedKpiPersonData = $personRow;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Lazy-load ICT Reconciliation sub-tab dataset
+        $reconcileData = null;
+        if ($this->activeTab === 'ict' && $this->ictSubTab === 'reconcile') {
+            $reconcileData = app(AcscIctReconciliationService::class)->reconcile(
+                $this->recDateFrom,
+                $this->recDateTo,
+                $allowedStations
+            );
+        }
+
+        $lastDataUpdate = AcscInspection::max('updated_at');
+
         return view('livewire.modules.inspection.ac-surveillance', [
             'checklistStructure' => $checklistStructure,
             'surveyorsList' => $surveyorsList,
@@ -899,6 +1351,14 @@ class AcSurveillance extends Component
             'aircraftOptions' => Aircraft::orderBy('registration')->pluck('registration')->all(),
             'ictList' => $ictList,
             'ictStats' => $ictStats,
+            'canWrite' => $canWrite,
+            'findingTotalCount' => $findingTotalCount,
+            'acFindingData' => $acFindingData,
+            'itemFindingData' => $itemFindingData,
+            'kpiData' => $kpiData,
+            'selectedKpiPersonData' => $selectedKpiPersonData,
+            'reconcileData' => $reconcileData,
+            'lastDataUpdate' => $lastDataUpdate ? Carbon::parse($lastDataUpdate)->timezone('Asia/Jakarta')->format('d-M-y H:i') : null,
         ])->layout('components.layouts.app', ['title' => 'AC Surveillance']);
     }
 }

@@ -235,16 +235,25 @@ class AcscCalendarPlanner
                 ];
             }
 
+            $aogDoneCount = 0;
+            $aogPendingCount = 0;
             foreach ($groundedList as $g) {
+                $isDone = isset($doneMap[$g['reg']]);
+                if ($isDone) {
+                    $doneCount++;
+                    $aogDoneCount++;
+                } else {
+                    $aogPendingCount++;
+                }
                 $acList[] = [
                     'reg' => $g['reg'],
                     'operator' => $g['operator'] ?? '',
                     'type' => $g['type'] ?? '',
-                    'status' => 'aog',
-                    'doneDate' => null,
-                    'score' => null,
-                    'grade' => null,
-                    'inspection_id' => null,
+                    'status' => $isDone ? 'aogdone' : 'aog',
+                    'doneDate' => $doneMap[$g['reg']]['date'] ?? null,
+                    'score' => $doneMap[$g['reg']]['score'] ?? null,
+                    'grade' => $doneMap[$g['reg']]['grade'] ?? null,
+                    'inspection_id' => $doneMap[$g['reg']]['inspection_id'] ?? null,
                 ];
             }
 
@@ -254,8 +263,9 @@ class AcscCalendarPlanner
                 'aoc' => $aoc,
                 'label' => $aoc,
                 'doneCount' => $doneCount,
-                'activeCount' => count($activeList),
-                'aogCount' => count($groundedList),
+                'activeCount' => count($activeList) + $aogDoneCount,
+                'aogCount' => $aogPendingCount,
+                'aogDoneCount' => $aogDoneCount,
                 'aircraft' => $acList,
             ];
         }

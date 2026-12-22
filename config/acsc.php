@@ -20,6 +20,31 @@ return [
     /** Grade thresholds: final score at or above the value gets the grade, else D. */
     'grades' => ['A' => 90, 'B' => 80, 'C' => 60],
 
+    /** Quarterly KPI targets per surveyor carried over from the Apps Script version. */
+    'kpi_target_label' => 'Q4',
+    'kpi_targets' => [
+        ['name' => 'Dina', 'target' => 27],
+        ['name' => 'Dila', 'target' => 27],
+        ['name' => 'Jihan', 'target' => 4],
+        ['name' => 'Deni', 'target' => 28],
+        ['name' => 'Dodi', 'target' => 28],
+        ['name' => 'Fajar', 'target' => 27],
+        ['name' => 'Iqbal', 'target' => 27],
+        ['name' => 'Arfi', 'target' => 27],
+    ],
+
+    /** Map full ICT FINDING_MONITOR inspector names to ACSC surveyor short names. */
+    'ict_surveyor_map' => [
+        'FAJAR HARAHAP' => 'Fajar',
+        'DINA RACHMAWATI' => 'Dina',
+        'RM IQBAL' => 'Iqbal',
+        'DENI ANDREANUS' => 'Deni',
+        'MUHAMMAD ARFI ABDILLAH' => 'Arfi',
+        'DODY WIRMAN' => 'Dodi',
+        'JIHAN DWI TAMIRA' => 'Jihan',
+        'KHUSNUL PADILA' => 'Dila',
+    ],
+
     /** Area name, weight (%), and groups of items. A group with a null label has no sub-header. */
     'checklist' => [
 
@@ -309,7 +334,7 @@ return [
                     'items' => [
                         'RADOME',
                         'FUSELAGE',
-                        'BALLY',
+                        'BELLY',
                         'WINGS UPPERS',
                         'WINGS LOWERS',
                         'WINGLETS',

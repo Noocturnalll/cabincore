@@ -19,6 +19,7 @@ class AcscAircraftSummary extends Model
         'last_score',
         'last_grade',
         'last_date',
+        'last_inspection_date',
         'last3_scores',
         'avg_score3',
         'inspection_count',
@@ -32,6 +33,7 @@ class AcscAircraftSummary extends Model
         return [
             'last_score' => 'decimal:2',
             'last_date' => 'date',
+            'last_inspection_date' => 'date',
             'last3_scores' => 'array',
             'avg_score3' => 'decimal:2',
             'inspection_count' => 'integer',

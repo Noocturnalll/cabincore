@@ -798,6 +798,11 @@
             color: var(--cbm-text-muted, #A09FAB);
             border: 1px solid var(--cbm-border, #34333C);
         }
+        .cbm-aoc-ac-badge.is-aogdone {
+            background: #7c3aed !important;
+            color: #ffffff !important;
+            border: 1px solid #6d28d9 !important;
+        }
         .cbm-aoc-ac-badge:hover {
             transform: scale(1.06);
             filter: brightness(1.2);
@@ -879,6 +884,11 @@
             <a href="{{ route('modules.inspection.aircraft-condition') }}" wire:navigate class="mod-btn-outline" style="display: inline-flex; align-items: center; gap: 0.35rem;">
                 AC Condition
             </a>
+            <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel" class="mod-btn-outline" style="display: inline-flex; align-items: center; gap: 0.35rem; color: #10b981; border-color: rgba(16, 185, 129, 0.45);">
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span wire:loading.remove wire:target="exportExcel">Export Excel</span>
+                <span wire:loading wire:target="exportExcel">Exporting...</span>
+            </button>
             <button type="button" wire:click="openNewInspection" class="mod-btn-primary" style="background: #0284c7; border-color: #0369a1; display: inline-flex; align-items: center; gap: 0.4rem;">
                 + New Inspection
             </button>
@@ -940,6 +950,17 @@
         </button>
 
         <button type="button" 
+                @click="setTab('findings')"
+                :class="{ 'is-active': tab === 'findings' }"
+                class="cbm-fluid-tab-btn {{ $activeTab === 'findings' ? 'is-active-init' : '' }}">
+            <svg class="cbm-tab-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+            <span>Findings</span>
+            <span class="cbm-tab-count-badge">{{ $findingTotalCount }}</span>
+        </button>
+
+        <button type="button" 
                 @click="setTab('ict')"
                 :class="{ 'is-active': tab === 'ict' }"
                 class="cbm-fluid-tab-btn {{ $activeTab === 'ict' ? 'is-active-init' : '' }}">
@@ -947,6 +968,16 @@
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/>
             </svg>
             <span>ICT Findings</span>
+        </button>
+
+        <button type="button" 
+                @click="setTab('kpi')"
+                :class="{ 'is-active': tab === 'kpi' }"
+                class="cbm-fluid-tab-btn {{ $activeTab === 'kpi' ? 'is-active-init' : '' }}">
+            <svg class="cbm-tab-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>
+            </svg>
+            <span>KPI Personel</span>
         </button>
     </div>
 
@@ -979,7 +1010,47 @@
                     </div>
                 </div>
                 <div style="background:var(--cbm-input-bg, #1e2a40); border:1px solid var(--cbm-input-border, rgba(99,130,180,.25)); padding:0.35rem 0.85rem; border-radius:9999px; font-size:0.75rem; font-weight:600; color:var(--cbm-text-muted);">
-                    Data sourced from ACSC cabin surveillance &bull; <strong style="color:var(--cbm-text);">{{ $inspectionsList->total() }}</strong> total inspections
+                    ACSC Cabin Surveillance &bull; <strong style="color:var(--cbm-text);">{{ $inspectionsList->total() }}</strong> total inspections
+                    @if($lastDataUpdate)
+                        &bull; Last Update: <strong style="color:#10b981;">{{ $lastDataUpdate }}</strong>
+                    @endif
+                </div>
+            </div>
+        </div>
+
+        {{-- Aircraft Score Grade Scale Legend --}}
+        <div class="cbm-panel-card" style="padding: 0.9rem 1.15rem; margin-bottom: 1.25rem;">
+            <div style="font-size:0.72rem; font-weight:800; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.65rem;">
+                Aircraft Score Grade Scale (0 - 100)
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:0.75rem;">
+                <div class="cbm-sub-card" style="padding:0.65rem 0.8rem; display:flex; align-items:center; gap:0.75rem;">
+                    <span style="width:34px; height:34px; border-radius:8px; background:#10b981; color:#fff; font-weight:800; font-size:1.05rem; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">A</span>
+                    <div style="min-width:0;">
+                        <div style="font-size:0.78rem; font-weight:800; color:var(--cbm-text);">Excellent <span style="font-weight:600; color:var(--cbm-text-muted); font-size:0.7rem;">(90-100)</span></div>
+                        <div style="font-size:0.68rem; color:var(--cbm-text-muted); line-height:1.3;">The Best Ones, all Flights</div>
+                    </div>
+                </div>
+                <div class="cbm-sub-card" style="padding:0.65rem 0.8rem; display:flex; align-items:center; gap:0.75rem;">
+                    <span style="width:34px; height:34px; border-radius:8px; background:#d97706; color:#fff; font-weight:800; font-size:1.05rem; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">B</span>
+                    <div style="min-width:0;">
+                        <div style="font-size:0.78rem; font-weight:800; color:var(--cbm-text);">Good <span style="font-weight:600; color:var(--cbm-text-muted); font-size:0.7rem;">(80-90)</span></div>
+                        <div style="font-size:0.68rem; color:var(--cbm-text-muted); line-height:1.3;">CIP, VVIP, VIP &amp; International</div>
+                    </div>
+                </div>
+                <div class="cbm-sub-card" style="padding:0.65rem 0.8rem; display:flex; align-items:center; gap:0.75rem;">
+                    <span style="width:34px; height:34px; border-radius:8px; background:#ef4444; color:#fff; font-weight:800; font-size:1.05rem; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">C</span>
+                    <div style="min-width:0;">
+                        <div style="font-size:0.78rem; font-weight:800; color:var(--cbm-text);">Medium <span style="font-weight:600; color:var(--cbm-text-muted); font-size:0.7rem;">(60-80)</span></div>
+                        <div style="font-size:0.68rem; color:var(--cbm-text-muted); line-height:1.3;">Acceptable, Regulatory &amp; Intl.</div>
+                    </div>
+                </div>
+                <div class="cbm-sub-card" style="padding:0.65rem 0.8rem; display:flex; align-items:center; gap:0.75rem;">
+                    <span style="width:34px; height:34px; border-radius:8px; background:#991b1b; color:#fff; font-weight:800; font-size:1.05rem; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">D</span>
+                    <div style="min-width:0;">
+                        <div style="font-size:0.78rem; font-weight:800; color:var(--cbm-text);">Poor <span style="font-weight:600; color:var(--cbm-text-muted); font-size:0.7rem;">(&lt; 60)</span></div>
+                        <div style="font-size:0.68rem; color:var(--cbm-text-muted); line-height:1.3;">Domestic Only &amp; No VIP Flights</div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1178,10 +1249,11 @@
                             <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); text-align:left;">
                                 <th style="padding:0.4rem;">#</th>
                                 <th style="padding:0.4rem;">Regn</th>
-                                <th style="padding:0.4rem;">Type</th>
+                                <th style="padding:0.4rem;">Last Surv.</th>
                                 <th style="padding:0.4rem; text-align:center;">Score</th>
                                 <th style="padding:0.4rem; text-align:center;">Grade</th>
                                 <th style="padding:0.4rem; text-align:center;">Defect</th>
+                                <th style="padding:0.4rem;">Last Insp.</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1191,15 +1263,16 @@
                                 <td style="padding:0.45rem 0.4rem; font-weight:800;">
                                     <span class="cbm-regn-link">{{ $r['reg'] }}</span>
                                 </td>
-                                <td style="padding:0.45rem 0.4rem; color:var(--cbm-text-muted);">{{ $r['type'] }}</td>
+                                <td style="padding:0.45rem 0.4rem; color:var(--cbm-text-muted); white-space:nowrap;">{{ $r['lastDate'] ? \Carbon\Carbon::parse($r['lastDate'])->format('d-M-y') : '-' }}</td>
                                 <td style="padding:0.45rem 0.4rem; text-align:center; font-weight:800; color:#10b981;">{{ $r['score'] }}</td>
                                 <td style="padding:0.45rem 0.4rem; text-align:center;">
                                     <span style="font-weight:700; font-size:0.65rem; padding:0.1rem 0.35rem; border-radius:3px; background:rgba(16,185,129,0.2); color:#10b981;">{{ $r['grade'] }}</span>
                                 </td>
                                 <td style="padding:0.45rem 0.4rem; text-align:center; color:var(--cbm-text-muted);">{{ $r['defectCount'] }}</td>
+                                <td style="padding:0.45rem 0.4rem; color:var(--cbm-text-muted); white-space:nowrap;">{{ !empty($r['lastInspectionDate']) ? \Carbon\Carbon::parse($r['lastInspectionDate'])->format('d-M-y') : '-' }}</td>
                             </tr>
                             @empty
-                            <tr><td colspan="6" style="padding:1rem; text-align:center; color:var(--cbm-text-muted);">No inspection data for this period.</td></tr>
+                            <tr><td colspan="7" style="padding:1rem; text-align:center; color:var(--cbm-text-muted);">No inspection data for this period.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -1214,10 +1287,11 @@
                         <thead>
                             <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); text-align:left;">
                                 <th style="padding:0.4rem;">Regn</th>
-                                <th style="padding:0.4rem;">Type</th>
+                                <th style="padding:0.4rem;">Last Surv.</th>
                                 <th style="padding:0.4rem; text-align:center;">Score</th>
                                 <th style="padding:0.4rem; text-align:center;">Grade</th>
                                 <th style="padding:0.4rem; text-align:center;">Defect</th>
+                                <th style="padding:0.4rem;">Last Insp.</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1226,15 +1300,16 @@
                                 <td style="padding:0.45rem 0.4rem; font-weight:800;">
                                     <span class="cbm-regn-link">{{ $r['reg'] }}</span>
                                 </td>
-                                <td style="padding:0.45rem 0.4rem; color:var(--cbm-text-muted);">{{ $r['type'] }}</td>
+                                <td style="padding:0.45rem 0.4rem; color:var(--cbm-text-muted); white-space:nowrap;">{{ $r['lastDate'] ? \Carbon\Carbon::parse($r['lastDate'])->format('d-M-y') : '-' }}</td>
                                 <td style="padding:0.45rem 0.4rem; text-align:center; font-weight:800; color:#ef4444;">{{ $r['score'] }}</td>
                                 <td style="padding:0.45rem 0.4rem; text-align:center;">
                                     <span style="font-weight:700; font-size:0.65rem; padding:0.1rem 0.35rem; border-radius:3px; background:rgba(239,68,68,0.2); color:#ef4444;">{{ $r['grade'] }}</span>
                                 </td>
                                 <td style="padding:0.45rem 0.4rem; text-align:center; font-weight:700; color:#f59e0b;">{{ $r['defectCount'] }}</td>
+                                <td style="padding:0.45rem 0.4rem; color:var(--cbm-text-muted); white-space:nowrap;">{{ !empty($r['lastInspectionDate']) ? \Carbon\Carbon::parse($r['lastInspectionDate'])->format('d-M-y') : '-' }}</td>
                             </tr>
                             @empty
-                            <tr><td colspan="5" style="padding:1rem; text-align:center; color:var(--cbm-text-muted);">-</td></tr>
+                            <tr><td colspan="6" style="padding:1rem; text-align:center; color:var(--cbm-text-muted);">-</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -1614,10 +1689,20 @@
                         <label style="font-size:0.7rem; font-weight:700; color:var(--cbm-text-muted); display:block; margin-bottom:0.25rem;">FOTO DEFECT (MAKS. {{ config('acsc.max_photos_per_defect', 3) }})</label>
                         <div style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;">
                             @foreach($def['photos'] ?? [] as $photo)
-                            <div wire:key="defect-photo-{{ $photo['id'] }}" style="position:relative; width:72px; height:72px;">
-                                <img src="{{ route('modules.inspection.acsc.photo', $photo['id']) }}" alt="Foto defect" style="width:100%; height:100%; object-fit:cover; border-radius:0.375rem; border:1px solid var(--cbm-card-border);">
-                                <button type="button" wire:click="removeDefectPhoto({{ $def['id'] }}, '{{ $photo['id'] }}')" title="Hapus foto" style="position:absolute; top:2px; right:2px; width:18px; height:18px; line-height:16px; padding:0; border:none; border-radius:9999px; background:rgba(15,23,42,0.75); color:#fff; font-size:0.65rem; cursor:pointer;">✕</button>
+                            @php
+                                $photoId = (string) ($photo['id'] ?? '');
+                                $photoThumbUrl = \Illuminate\Support\Str::isUuid($photoId)
+                                    ? route('modules.inspection.acsc.photo', $photoId)
+                                    : (! empty($photo['drive_id'])
+                                        ? 'https://drive.google.com/thumbnail?id='.rawurlencode((string) $photo['drive_id']).'&sz=w400'
+                                        : '');
+                            @endphp
+                            @if($photoThumbUrl !== '')
+                            <div wire:key="defect-photo-{{ $photoId }}" style="position:relative; width:72px; height:72px;">
+                                <img src="{{ $photoThumbUrl }}" alt="Foto defect" style="width:100%; height:100%; object-fit:cover; border-radius:0.375rem; border:1px solid var(--cbm-card-border);">
+                                <button type="button" wire:click="removeDefectPhoto({{ $def['id'] }}, '{{ $photoId }}')" title="Hapus foto" style="position:absolute; top:2px; right:2px; width:18px; height:18px; line-height:16px; padding:0; border:none; border-radius:9999px; background:rgba(15,23,42,0.75); color:#fff; font-size:0.65rem; cursor:pointer;">✕</button>
                             </div>
+                            @endif
                             @endforeach
                             @if(count($def['photos'] ?? []) < config('acsc.max_photos_per_defect', 3))
                             <input type="file" wire:model="photoUploads.{{ $def['id'] }}" accept="image/jpeg,image/png,image/webp" multiple style="font-size:0.72rem; color:var(--cbm-text-muted);">
@@ -1660,16 +1745,24 @@
         {{-- Toolbar Filters --}}
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
             <div style="display:flex; gap:0.65rem; flex-wrap:wrap; align-items:center;">
-                <input type="text" wire:model.live.debounce.300ms="historySearch" placeholder="Search regn, surveyor, STA..." class="cbm-input-control" style="min-width:220px;">
+                <input type="text" wire:model.live.debounce.300ms="historySearch" placeholder="Search regn, surveyor, STA..." class="cbm-input-control" style="min-width:200px;">
                 <select wire:model.live="historyAoc" class="cbm-select-control">
                     <option value="">All Operators (AOC)</option>
                     @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
                         <option value="{{ strtoupper($aocName) }}">{{ $aocName }}</option>
                     @endforeach
                 </select>
+                <input type="date" wire:model.live="historyDateFrom" class="cbm-input-control" title="Start Date" aria-label="Start Date">
+                <input type="date" wire:model.live="historyDateTo" class="cbm-input-control" title="End Date" aria-label="End Date">
             </div>
-            <div style="font-size:0.75rem; color:var(--cbm-text-muted);">
-                Showing total <strong style="color:var(--cbm-text);">{{ $inspectionsList->total() }}</strong> cabin inspections
+            <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                <div style="font-size:0.75rem; color:var(--cbm-text-muted);">
+                    Showing total <strong style="color:var(--cbm-text);">{{ $inspectionsList->total() }}</strong> cabin inspections
+                </div>
+                <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel" class="mod-btn-outline" style="padding:0.4rem 0.75rem; font-size:0.78rem; display:inline-flex; align-items:center; gap:0.35rem; color:#10b981; border-color:rgba(16,185,129,0.45);">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span>Export Excel</span>
+                </button>
             </div>
         </div>
 
@@ -1824,6 +1917,10 @@
                     <span style="display:inline-flex; align-items:center; gap:0.45rem; color:var(--cbm-text);">
                         <span style="width:12px; height:12px; border-radius:3px; background:var(--cbm-card-bg-elevated, #2C2B33); border:1px solid var(--cbm-border, #34333C); display:inline-block;"></span>
                         <span>AOG / Maintenance</span>
+                    </span>
+                    <span style="display:inline-flex; align-items:center; gap:0.45rem; color:var(--cbm-text);">
+                        <span style="width:12px; height:12px; border-radius:3px; background:#7c3aed; display:inline-block;"></span>
+                        <span>AOG / Maintenance (disurvei)</span>
                     </span>
                 </div>
             </div>
@@ -2062,10 +2159,365 @@
     @endif
 
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
-    {{-- TAB 4: ICT FINDINGS DATABASE (AFFECTING FLEET SCORE RATE)                --}}
+    {{-- TAB 5: FINDINGS (A/C FINDING & ITEM FINDINGS)                            --}}
+    {{-- ════════════════════════════════════════════════════════════════════════ --}}
+    @if($activeTab === 'findings' && $acFindingData && $itemFindingData)
+    @php
+        $fdSummary = $findingsSubTab === 'item' ? $itemFindingData['summary'] : $acFindingData['summary'];
+    @endphp
+    <div class="cbm-tab-pane-animated" x-data="{ fdPhoto: null }" @keydown.escape.window="fdPhoto = null">
+        {{-- Sub-Tab Toggle & Summary KPIs --}}
+        <div class="cbm-panel-card" style="margin-bottom:1.25rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+                <div>
+                    <div style="font-size:0.98rem; font-weight:800; color:var(--cbm-text);">
+                        {{ $findingsSubTab === 'item' ? 'Item Findings (24 Categories)' : 'A/C Findings by Area' }}
+                    </div>
+                    <div style="font-size:0.74rem; color:var(--cbm-text-muted);">
+                        Click OPEN/CLOSED status badge to toggle directly (recalculates inspection score automatically).
+                    </div>
+                </div>
+                <div class="cbm-pill-toggle">
+                    <button type="button" wire:click="setFindingsSubTab('ac')" class="cbm-pill-toggle-btn {{ $findingsSubTab === 'ac' ? 'is-active' : '' }}">A/C Finding</button>
+                    <button type="button" wire:click="setFindingsSubTab('item')" class="cbm-pill-toggle-btn {{ $findingsSubTab === 'item' ? 'is-active' : '' }}">Item Findings</button>
+                </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:0.75rem;">
+                <div class="cbm-sub-card" style="padding:0.85rem; text-align:center;">
+                    <div style="font-size:1.5rem; font-weight:800; color:var(--cbm-blue);">{{ $fdSummary['total'] }}</div>
+                    <div style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase;">Total Finding</div>
+                </div>
+                <div class="cbm-sub-card" style="padding:0.85rem; text-align:center;">
+                    <div style="font-size:1.5rem; font-weight:800; color:#ef4444;">{{ $fdSummary['open'] }}</div>
+                    <div style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase;">Open</div>
+                </div>
+                <div class="cbm-sub-card" style="padding:0.85rem; text-align:center;">
+                    <div style="font-size:1.5rem; font-weight:800; color:#10b981;">{{ $fdSummary['closed'] }}</div>
+                    <div style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase;">Closed</div>
+                </div>
+                <div class="cbm-sub-card" style="padding:0.85rem; text-align:center;">
+                    <div style="font-size:1.5rem; font-weight:800; color:var(--cbm-text);">{{ $fdSummary['closed_pct'] }}%</div>
+                    <div style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase;">% Closed</div>
+                </div>
+            </div>
+        </div>
+
+        @if($findingsSubTab === 'ac')
+            {{-- A/C Finding Area Cards --}}
+            <div class="cbm-panel-card" style="margin-bottom:1.25rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.85rem;">
+                    <div style="font-size:0.88rem; font-weight:800; color:var(--cbm-text);">Finding Dashboard per Area</div>
+                    <div class="cbm-aoc-switcher" style="margin-bottom:0;">
+                        <button type="button" wire:click="$set('findingAoc', '')" class="cbm-aoc-btn {{ $findingAoc === '' ? 'is-active' : '' }}" style="{{ $findingAoc === '' ? 'background:rgba(2,132,199,0.2); border-color:#0284c7; color:var(--cbm-text);' : '' }}">All AOC</button>
+                        @foreach(['LION AIR', 'BATIK AIR', 'SUPER AIR JET', 'WINGS AIR'] as $fAoc)
+                            <button type="button" wire:click="$set('findingAoc', '{{ $fAoc }}')" class="cbm-aoc-btn {{ $findingAoc === $fAoc ? 'is-active' : '' }}" style="{{ $findingAoc === $fAoc ? 'background:rgba(2,132,199,0.2); border-color:#0284c7; color:var(--cbm-text);' : '' }}">{{ $fAoc }}</button>
+                        @endforeach
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:0.65rem;">
+                    @foreach($acFindingData['area_boxes'] as $box)
+                    @php $isSelectedBox = ($findingArea === $box['key'] && $box['key'] !== ''); @endphp
+                    <button type="button"
+                            wire:click="selectFindingArea('{{ $box['key'] }}')"
+                            class="cbm-sub-card"
+                            style="text-align:left; padding:0.75rem 0.85rem; cursor:pointer; {{ $box['is_total'] ? 'border-color:rgba(2,132,199,0.5); background:rgba(2,132,199,0.12);' : ($isSelectedBox ? 'border-color:#f59e0b; box-shadow:0 0 0 1px #f59e0b;' : '') }}">
+                        <div style="font-size:0.68rem; font-weight:800; color:var(--cbm-text-muted); margin-bottom:0.25rem;">{{ $box['label'] }}</div>
+                        <div style="font-size:1.45rem; font-weight:800; color:var(--cbm-text); line-height:1.1;">{{ $box['count'] }}</div>
+                        <div style="font-size:0.65rem; color:var(--cbm-text-muted); margin-top:0.3rem;">CML {{ $box['cml'] }} &bull; NSRDI {{ $box['nsrdi'] }} &bull; Add {{ $box['additional'] }}</div>
+                    </button>
+                    @endforeach
+                </div>
+            </div>
+
+            {{-- A/C Finding Table --}}
+            @php
+                $fdPerPage = 25;
+                $fdTotal = count($acFindingData['items']);
+                $fdLastPage = max(1, (int) ceil($fdTotal / $fdPerPage));
+                $fdCurPage = min(max(1, $findingPage), $fdLastPage);
+                $fdSlice = array_slice($acFindingData['items'], ($fdCurPage - 1) * $fdPerPage, $fdPerPage);
+            @endphp
+            <div class="cbm-panel-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.85rem;">
+                    <div style="font-size:0.88rem; font-weight:800; color:var(--cbm-text);">
+                        Findings List <span style="font-weight:600; color:var(--cbm-text-muted);">({{ $fdTotal }}{{ $findingArea ? ' &bull; '.$findingArea : '' }})</span>
+                    </div>
+                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                        <select wire:model.live="findingStatus" class="cbm-select-control">
+                            <option value="">All Status</option>
+                            <option value="Open">OPEN</option>
+                            <option value="Closed">CLOSED</option>
+                        </select>
+                        <input type="text" wire:model.live.debounce.300ms="findingSearch" placeholder="Search reg, doc, desc, surveyor..." class="cbm-input-control" style="min-width:240px;">
+                    </div>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:0.76rem; text-align:left; min-width:980px;">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); font-size:0.68rem; text-transform:uppercase;">
+                                <th style="padding:0.5rem;">Date</th>
+                                <th style="padding:0.5rem;">A/C Reg</th>
+                                <th style="padding:0.5rem;">AOC</th>
+                                <th style="padding:0.5rem;">Area</th>
+                                <th style="padding:0.5rem;">Type</th>
+                                <th style="padding:0.5rem;">No. Doc</th>
+                                <th style="padding:0.5rem;">Surveyor</th>
+                                <th style="padding:0.5rem;">Description</th>
+                                <th style="padding:0.5rem; text-align:center;">Photo</th>
+                                <th style="padding:0.5rem; text-align:center;">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($fdSlice as $fdRow)
+                            <tr wire:key="ac-finding-{{ $fdRow['defect_id'] }}" class="cbm-table-row">
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap; color:var(--cbm-text-muted);">{{ $fdRow['date'] }}</td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap;">
+                                    <button type="button" wire:click="openDetail({{ $fdRow['inspection_id'] }})" style="background:none; border:none; padding:0; color:#38bdf8; font-weight:800; cursor:pointer; text-decoration:underline;">{{ $fdRow['ac_reg'] }}</button>
+                                </td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap; color:var(--cbm-text-muted);">{{ $fdRow['aoc'] }}</td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap; font-weight:700;">{{ $fdRow['area'] }}</td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap;">
+                                    <span style="font-size:0.66rem; font-weight:700; padding:0.12rem 0.4rem; border-radius:4px; background:var(--cbm-input-bg); border:1px solid var(--cbm-card-border);">{{ $fdRow['doc_type'] }}</span>
+                                </td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap; font-weight:600;">{{ $fdRow['no_doc'] ?: '-' }}</td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap;">{{ $fdRow['surveyor'] ?: '-' }}</td>
+                                <td style="padding:0.45rem 0.5rem; max-width:340px; line-height:1.35;">{{ $fdRow['description'] ?: '-' }}</td>
+                                <td style="padding:0.45rem 0.5rem; text-align:center; white-space:nowrap;">
+                                    @if(count($fdRow['photos']) > 0)
+                                        <button type="button" @click="fdPhoto = {{ \Illuminate\Support\Js::from(['url' => $fdRow['photos'][0]['url'], 'title' => $fdRow['ac_reg'].' - '.$fdRow['area'], 'drive' => $fdRow['photos'][0]['drive_url']]) }}" style="background:none; border:none; padding:0; color:#38bdf8; font-weight:700; cursor:pointer; text-decoration:underline;">{{ count($fdRow['photos']) }} Foto</button>
+                                    @else
+                                        <span style="color:var(--cbm-text-muted);">-</span>
+                                    @endif
+                                </td>
+                                <td style="padding:0.45rem 0.5rem; text-align:center; white-space:nowrap;">
+                                    @if($canWrite)
+                                        <button type="button" wire:click="toggleDefectStatus({{ $fdRow['defect_id'] }})" title="Click to toggle OPEN / CLOSED" style="border:none; cursor:pointer; font-size:0.66rem; font-weight:800; padding:0.18rem 0.55rem; border-radius:4px; background:{{ $fdRow['status'] === 'Closed' ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $fdRow['status'] === 'Closed' ? '#10b981' : '#ef4444' }};">
+                                            {{ strtoupper($fdRow['status']) }}
+                                        </button>
+                                    @else
+                                        <span style="font-size:0.66rem; font-weight:800; padding:0.18rem 0.55rem; border-radius:4px; background:{{ $fdRow['status'] === 'Closed' ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $fdRow['status'] === 'Closed' ? '#10b981' : '#ef4444' }};">
+                                            {{ strtoupper($fdRow['status']) }}
+                                        </span>
+                                    @endif
+                                </td>
+                            </tr>
+                            @empty
+                            <tr><td colspan="10" style="padding:1.5rem; text-align:center; color:var(--cbm-text-muted);">No findings match the current filter.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+                @if($fdLastPage > 1)
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.85rem; font-size:0.75rem; color:var(--cbm-text-muted);">
+                    <span>Page {{ $fdCurPage }} of {{ $fdLastPage }} ({{ $fdTotal }} items)</span>
+                    <div style="display:flex; gap:0.4rem;">
+                        <button type="button" wire:click="$set('findingPage', {{ max(1, $fdCurPage - 1) }})" @disabled($fdCurPage <= 1) class="mod-btn-outline" style="padding:0.25rem 0.65rem; font-size:0.72rem;">Prev</button>
+                        <button type="button" wire:click="$set('findingPage', {{ min($fdLastPage, $fdCurPage + 1) }})" @disabled($fdCurPage >= $fdLastPage) class="mod-btn-outline" style="padding:0.25rem 0.65rem; font-size:0.72rem;">Next</button>
+                    </div>
+                </div>
+                @endif
+            </div>
+        @else
+            {{-- Item Findings Sub-Tab --}}
+            <div class="cbm-panel-card" style="margin-bottom:1.25rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.65rem; margin-bottom:0.9rem;">
+                    <div class="cbm-pill-toggle">
+                        <button type="button" wire:click="setItemPreset('a')" class="cbm-pill-toggle-btn {{ $itemPreset === 'a' ? 'is-active' : '' }}">All</button>
+                        <button type="button" wire:click="setItemPreset('m')" class="cbm-pill-toggle-btn {{ $itemPreset === 'm' ? 'is-active' : '' }}">This Month</button>
+                        <button type="button" wire:click="setItemPreset('w')" class="cbm-pill-toggle-btn {{ $itemPreset === 'w' ? 'is-active' : '' }}">This Week</button>
+                    </div>
+                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                        <input type="date" wire:model.live="itemDateFrom" class="cbm-input-control">
+                        <input type="date" wire:model.live="itemDateTo" class="cbm-input-control">
+                        <select wire:model.live="itemAoc" class="cbm-select-control">
+                            <option value="">All AOC</option>
+                            <option value="LION AIR">LION AIR</option>
+                            <option value="BATIK AIR">BATIK AIR</option>
+                            <option value="SUPER AIR JET">SUPER AIR JET</option>
+                            <option value="WINGS AIR">WINGS AIR</option>
+                        </select>
+                        <select wire:model.live="itemStatus" class="cbm-select-control">
+                            <option value="">All Status</option>
+                            <option value="Open">OPEN</option>
+                            <option value="Closed">CLOSED</option>
+                        </select>
+                        <select wire:model.live="itemSurveyor" class="cbm-select-control">
+                            <option value="">All Surveyors</option>
+                            @foreach($itemFindingData['surveyors'] as $svName)
+                                <option value="{{ $svName }}">{{ $svName }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:0.55rem;">
+                    <button type="button" wire:click="selectItemCategory('')" class="cbm-sub-card" style="text-align:left; padding:0.65rem 0.75rem; cursor:pointer; border-color:rgba(2,132,199,0.5); background:rgba(2,132,199,0.12);">
+                        <div style="font-size:0.63rem; font-weight:800; color:var(--cbm-text-muted);">ALL CATEGORIES</div>
+                        <div style="font-size:1.3rem; font-weight:800; color:var(--cbm-text);">{{ $itemFindingData['grand_total'] }}</div>
+                        <div style="font-size:0.64rem; color:var(--cbm-text-muted);">Open {{ $itemFindingData['total_open'] }} &bull; Closed {{ $itemFindingData['total_closed'] }}</div>
+                    </button>
+                    @foreach($itemFindingData['category_boxes'] as $catBox)
+                    <button type="button" wire:click="selectItemCategory('{{ $catBox['name'] }}')" class="cbm-sub-card" style="text-align:left; padding:0.65rem 0.75rem; cursor:pointer; {{ $itemCategory === $catBox['name'] ? 'border-color:#f59e0b; box-shadow:0 0 0 1px #f59e0b;' : '' }}">
+                        <div style="font-size:0.63rem; font-weight:800; color:var(--cbm-text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ $catBox['name'] }}">{{ $catBox['name'] }}</div>
+                        <div style="font-size:1.3rem; font-weight:800; color:var(--cbm-text);">{{ $catBox['total'] }}</div>
+                        <div style="font-size:0.64rem; color:var(--cbm-text-muted);">Open {{ $catBox['open'] }} &bull; Closed {{ $catBox['closed'] }}</div>
+                    </button>
+                    @endforeach
+                </div>
+            </div>
+
+            {{-- Summary Matrix Table (Description Part x AOC) --}}
+            <div class="cbm-panel-card" style="margin-bottom:1.25rem;">
+                <div style="font-size:0.88rem; font-weight:800; color:var(--cbm-text); margin-bottom:0.75rem;">
+                    Summary Finding Self Audit Cabin Maintenance
+                    <span style="font-weight:500; font-size:0.72rem; color:var(--cbm-text-muted);">(Click a row to filter findings list below)</span>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:0.76rem; text-align:center;">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--cbm-card-border); background:var(--cbm-input-bg); color:var(--cbm-text);">
+                                <th rowspan="2" style="padding:0.5rem 0.75rem; text-align:left; min-width:260px;">DESCRIPTION PART</th>
+                                <th colspan="4" style="padding:0.35rem; border-bottom:1px solid var(--cbm-card-border);">AOC</th>
+                                <th rowspan="2" style="padding:0.5rem 0.75rem;">GRAND TOTAL</th>
+                            </tr>
+                            <tr style="border-bottom:1px solid var(--cbm-card-border); background:var(--cbm-input-bg); color:var(--cbm-text-muted); font-size:0.7rem;">
+                                <th style="padding:0.35rem;">JT</th>
+                                <th style="padding:0.35rem;">ID</th>
+                                <th style="padding:0.35rem;">IU</th>
+                                <th style="padding:0.35rem;">IW</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($itemFindingData['matrix'] as $mRow)
+                            <tr wire:click="selectItemCategory('{{ $mRow['name'] }}')" class="cbm-table-row cbm-clickable-row" style="{{ $itemCategory === $mRow['name'] ? 'background:rgba(2,132,199,0.16);' : '' }}">
+                                <td style="padding:0.4rem 0.75rem; text-align:left; font-weight:700;">{{ $mRow['name'] }}</td>
+                                <td style="padding:0.4rem; color:{{ $mRow['JT'] > 0 ? 'var(--cbm-text)' : 'var(--cbm-text-muted)' }}; font-weight:{{ $mRow['JT'] > 0 ? '700' : '400' }};">{{ $mRow['JT'] }}</td>
+                                <td style="padding:0.4rem; color:{{ $mRow['ID'] > 0 ? 'var(--cbm-text)' : 'var(--cbm-text-muted)' }}; font-weight:{{ $mRow['ID'] > 0 ? '700' : '400' }};">{{ $mRow['ID'] }}</td>
+                                <td style="padding:0.4rem; color:{{ $mRow['IU'] > 0 ? 'var(--cbm-text)' : 'var(--cbm-text-muted)' }}; font-weight:{{ $mRow['IU'] > 0 ? '700' : '400' }};">{{ $mRow['IU'] }}</td>
+                                <td style="padding:0.4rem; color:{{ $mRow['IW'] > 0 ? 'var(--cbm-text)' : 'var(--cbm-text-muted)' }}; font-weight:{{ $mRow['IW'] > 0 ? '700' : '400' }};">{{ $mRow['IW'] }}</td>
+                                <td style="padding:0.4rem; font-weight:800; color:var(--cbm-blue);">{{ $mRow['total'] }}</td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot>
+                            <tr style="border-top:2px solid var(--cbm-card-border); background:var(--cbm-input-bg); font-weight:800;">
+                                <td style="padding:0.5rem 0.75rem; text-align:left;">GRAND TOTAL</td>
+                                <td style="padding:0.5rem;">{{ $itemFindingData['col_totals']['JT'] }}</td>
+                                <td style="padding:0.5rem;">{{ $itemFindingData['col_totals']['ID'] }}</td>
+                                <td style="padding:0.5rem;">{{ $itemFindingData['col_totals']['IU'] }}</td>
+                                <td style="padding:0.5rem;">{{ $itemFindingData['col_totals']['IW'] }}</td>
+                                <td style="padding:0.5rem; color:var(--cbm-blue);">{{ $itemFindingData['grand_total'] }}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+
+            {{-- Filtered Item Findings List --}}
+            @php
+                $itPerPage = 30;
+                $itTotal = count($itemFindingData['items']);
+                $itLastPage = max(1, (int) ceil($itTotal / $itPerPage));
+                $itCurPage = min(max(1, $itemPage), $itLastPage);
+                $itSlice = array_slice($itemFindingData['items'], ($itCurPage - 1) * $itPerPage, $itPerPage);
+            @endphp
+            <div class="cbm-panel-card">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.85rem;">
+                    <div style="font-size:0.88rem; font-weight:800; color:var(--cbm-text);">
+                        Findings by Category <span style="font-weight:600; color:var(--cbm-text-muted);">({{ $itTotal }}{{ $itemCategory ? ' &bull; '.$itemCategory : '' }})</span>
+                    </div>
+                    <input type="text" wire:model.live.debounce.300ms="itemSearch" placeholder="Search reg, doc, desc, surveyor..." class="cbm-input-control" style="min-width:240px;">
+                </div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:0.75rem; text-align:left; min-width:960px;">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); font-size:0.68rem; text-transform:uppercase;">
+                                <th style="padding:0.5rem;">Category</th>
+                                <th style="padding:0.5rem;">Date</th>
+                                <th style="padding:0.5rem;">A/C Reg</th>
+                                <th style="padding:0.5rem;">AOC</th>
+                                <th style="padding:0.5rem;">Surveyor</th>
+                                <th style="padding:0.5rem;">Description</th>
+                                <th style="padding:0.5rem; text-align:center;">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($itSlice as $itRow)
+                            <tr wire:key="item-finding-{{ $itRow['defect_id'] }}" class="cbm-table-row">
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap; font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted);">{{ $itRow['item_category'] }}</td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap;">{{ $itRow['date'] }}</td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap;">
+                                    <button type="button" wire:click="openDetail({{ $itRow['inspection_id'] }})" style="background:none; border:none; padding:0; color:#38bdf8; font-weight:800; cursor:pointer; text-decoration:underline;">{{ $itRow['ac_reg'] }}</button>
+                                </td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap;">{{ $itRow['aoc_code'] }}</td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap;">{{ $itRow['surveyor'] ?: '-' }}</td>
+                                <td style="padding:0.45rem 0.5rem; max-width:360px;">{{ $itRow['description'] ?: '-' }}</td>
+                                <td style="padding:0.45rem 0.5rem; text-align:center; white-space:nowrap;">
+                                    @if($canWrite)
+                                        <button type="button" wire:click="toggleDefectStatus({{ $itRow['defect_id'] }})" style="border:none; cursor:pointer; font-size:0.66rem; font-weight:800; padding:0.18rem 0.55rem; border-radius:4px; background:{{ $itRow['status'] === 'Closed' ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $itRow['status'] === 'Closed' ? '#10b981' : '#ef4444' }};">
+                                            {{ strtoupper($itRow['status']) }}
+                                        </button>
+                                    @else
+                                        <span style="font-size:0.66rem; font-weight:800; padding:0.18rem 0.55rem; border-radius:4px; background:{{ $itRow['status'] === 'Closed' ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $itRow['status'] === 'Closed' ? '#10b981' : '#ef4444' }};">
+                                            {{ strtoupper($itRow['status']) }}
+                                        </span>
+                                    @endif
+                                </td>
+                            </tr>
+                            @empty
+                            <tr><td colspan="7" style="padding:1.5rem; text-align:center; color:var(--cbm-text-muted);">No findings match the current filter.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+                @if($itLastPage > 1)
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.85rem; font-size:0.75rem; color:var(--cbm-text-muted);">
+                    <span>Page {{ $itCurPage }} of {{ $itLastPage }} ({{ $itTotal }} items)</span>
+                    <div style="display:flex; gap:0.4rem;">
+                        <button type="button" wire:click="$set('itemPage', {{ max(1, $itCurPage - 1) }})" @disabled($itCurPage <= 1) class="mod-btn-outline" style="padding:0.25rem 0.65rem; font-size:0.72rem;">Prev</button>
+                        <button type="button" wire:click="$set('itemPage', {{ min($itLastPage, $itCurPage + 1) }})" @disabled($itCurPage >= $itLastPage) class="mod-btn-outline" style="padding:0.25rem 0.65rem; font-size:0.72rem;">Next</button>
+                    </div>
+                </div>
+                @endif
+            </div>
+        @endif
+
+        {{-- Photo Preview Lightbox inside Findings tab --}}
+        <div x-show="fdPhoto" x-cloak x-transition.opacity @click.self="fdPhoto = null"
+             style="position:fixed; inset:0; z-index:10002; background:rgba(4,8,20,.85); display:flex; align-items:center; justify-content:center; padding:1.5rem;">
+            <div style="max-width:min(900px, 100%); max-height:100%; display:flex; flex-direction:column; gap:0.6rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; color:#fff; font-size:0.85rem; font-weight:700;">
+                    <span x-text="fdPhoto?.title"></span>
+                    <span style="display:flex; align-items:center; gap:0.9rem;">
+                        <a x-show="fdPhoto?.drive" :href="fdPhoto?.drive" target="_blank" rel="noopener" style="color:#38bdf8; font-size:0.78rem; text-decoration:underline;">Buka di Google Drive</a>
+                        <button type="button" @click="fdPhoto = null" title="Close" style="background:none; border:none; color:#fff; cursor:pointer; display:inline-flex; align-items:center;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
+                    </span>
+                </div>
+                <img :src="fdPhoto?.url" :alt="fdPhoto?.title" style="max-width:100%; max-height:calc(100vh - 7rem); object-fit:contain; border-radius:0.5rem; background:#17161B;">
+            </div>
+        </div>
+    </div>
+    @endif
+
+    {{-- ════════════════════════════════════════════════════════════════════════ --}}
+    {{-- TAB 6: ICT FINDINGS DATABASE & ACSC CROSS-CHECK                          --}}
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
     @if($activeTab === 'ict')
     <div class="cbm-tab-pane-animated">
+        {{-- Sub-Tab Toggle --}}
+        <div class="cbm-panel-card" style="padding:0.8rem 1.15rem; margin-bottom:1.15rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+            <div style="font-size:0.88rem; font-weight:800; color:var(--cbm-text);">
+                ICT Findings Integration
+            </div>
+            <div class="cbm-pill-toggle">
+                <button type="button" wire:click="setIctSubTab('database')" class="cbm-pill-toggle-btn {{ $ictSubTab === 'database' ? 'is-active' : '' }}">ICT Database (CBM)</button>
+                <button type="button" wire:click="setIctSubTab('reconcile')" class="cbm-pill-toggle-btn {{ $ictSubTab === 'reconcile' ? 'is-active' : '' }}">ACSC vs ICT Cross-Check</button>
+            </div>
+        </div>
+
+        @if($ictSubTab === 'database')
         {{-- Stats Bar --}}
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
             <div class="cbm-card cbm-stat-card-blue" style="padding: 1.15rem;">
@@ -2241,6 +2693,409 @@
                 <div class="mod-pagination">{{ $ictList->links('pagination::tailwind') }}</div>
             @endif
         </div>
+        @else
+        {{-- ACSC vs ICT Cross-Check (Reconciliation) Sub-Tab --}}
+        <div class="cbm-panel-card" style="margin-bottom:1.15rem;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
+                <div>
+                    <div style="font-size:0.95rem; font-weight:800; color:var(--cbm-text);">ACSC vs ICT Cross-Check</div>
+                    <div style="font-size:0.74rem; color:var(--cbm-text-muted); margin-top:0.2rem;">
+                        Matches ACSC findings against CBM ICT Findings (exact + Dice similarity &ge; 60%) and optionally imports Apps Script FINDING_MONITOR Excel files.
+                    </div>
+                </div>
+                @if($canWrite)
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+                    <input type="file" wire:model="ictUploadFile" accept=".xlsx,.xls" style="font-size:0.72rem; color:var(--cbm-text-muted); max-width:210px;">
+                    <button type="button" wire:click="uploadIctMonitorExcel" wire:loading.attr="disabled" class="mod-btn-primary" style="padding:0.4rem 0.85rem; font-size:0.76rem;" @disabled(!$ictUploadFile)>
+                        <span wire:loading.remove wire:target="uploadIctMonitorExcel">Upload &amp; Compare</span>
+                        <span wire:loading wire:target="uploadIctMonitorExcel">Processing...</span>
+                    </button>
+                    <button type="button" wire:click="batchCloseFromIct" wire:loading.attr="disabled" class="mod-btn-outline" style="padding:0.4rem 0.85rem; font-size:0.76rem; color:#10b981; border-color:rgba(16,185,129,0.45);">
+                        Sync Closed from ICT
+                    </button>
+                </div>
+                @endif
+            </div>
+        </div>
+
+        @if(!$reconcileData || !empty($reconcileData['empty']))
+            <div class="cbm-panel-card" style="text-align:center; padding:2rem; color:var(--cbm-text-muted);">
+                No ICT Findings stored in CBM yet. Upload a FINDING_MONITOR Excel file above or import via the ICT Findings module.
+            </div>
+        @else
+            @php
+                $rc = $reconcileData['counts'];
+                $rcTot = max(1, $rc['total']);
+                $rcPct = fn (int $n): float => round(($n / $rcTot) * 100, 1);
+            @endphp
+            <div class="cbm-panel-card" style="margin-bottom:1.15rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.65rem; margin-bottom:0.9rem;">
+                    <div class="cbm-pill-toggle">
+                        <button type="button" wire:click="setRecPreset('m')" class="cbm-pill-toggle-btn {{ $recPreset === 'm' ? 'is-active' : '' }}">This Month</button>
+                        <button type="button" wire:click="setRecPreset('q')" class="cbm-pill-toggle-btn {{ $recPreset === 'q' ? 'is-active' : '' }}">This Quarter</button>
+                        <button type="button" wire:click="setRecPreset('y')" class="cbm-pill-toggle-btn {{ $recPreset === 'y' ? 'is-active' : '' }}">This Year</button>
+                        <button type="button" wire:click="setRecPreset('a')" class="cbm-pill-toggle-btn {{ $recPreset === 'a' ? 'is-active' : '' }}">All</button>
+                    </div>
+                    <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                        <input type="date" wire:model.live="recDateFrom" class="cbm-input-control">
+                        <input type="date" wire:model.live="recDateTo" class="cbm-input-control">
+                        <span style="font-size:0.72rem; color:var(--cbm-text-muted);">
+                            ICT rows: <strong>{{ $reconcileData['ict_info']['rows'] }}</strong> ({{ $reconcileData['ict_info']['from'] }} .. {{ $reconcileData['ict_info']['to'] }})
+                        </span>
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:0.7rem;">
+                    <button type="button" wire:click="selectRecStatus('')" class="cbm-sub-card" style="text-align:left; padding:0.75rem 0.85rem; cursor:pointer; border-color:rgba(2,132,199,0.5); background:rgba(2,132,199,0.12);">
+                        <div style="font-size:0.65rem; font-weight:800; color:var(--cbm-text-muted);">TOTAL ACSC FINDINGS</div>
+                        <div style="font-size:1.4rem; font-weight:800; color:var(--cbm-text);">{{ $rc['total'] }}</div>
+                        <div style="font-size:0.65rem; color:var(--cbm-text-muted);">ICT Open {{ $rc['ict_open'] }} &bull; Closed {{ $rc['ict_closed'] }}</div>
+                    </button>
+                    <button type="button" wire:click="selectRecStatus('done')" class="cbm-sub-card" style="text-align:left; padding:0.75rem 0.85rem; cursor:pointer; {{ $recStatusFilter === 'done' ? 'border-color:#10b981; box-shadow:0 0 0 1px #10b981;' : '' }}">
+                        <div style="font-size:0.65rem; font-weight:800; color:var(--cbm-text-muted);">MATCHED IN ICT</div>
+                        <div style="font-size:1.4rem; font-weight:800; color:#10b981;">{{ $rc['done'] }} <span style="font-size:0.78rem; color:var(--cbm-text-muted);">{{ $rcPct($rc['done']) }}%</span></div>
+                        <div style="font-size:0.65rem; color:var(--cbm-text-muted);">Exact match found</div>
+                    </button>
+                    <button type="button" wire:click="selectRecStatus('similar')" class="cbm-sub-card" style="text-align:left; padding:0.75rem 0.85rem; cursor:pointer; {{ $recStatusFilter === 'similar' ? 'border-color:#f59e0b; box-shadow:0 0 0 1px #f59e0b;' : '' }}">
+                        <div style="font-size:0.65rem; font-weight:800; color:var(--cbm-text-muted);">SIMILAR (CHECK MANUAL)</div>
+                        <div style="font-size:1.4rem; font-weight:800; color:#f59e0b;">{{ $rc['similar'] }} <span style="font-size:0.78rem; color:var(--cbm-text-muted);">{{ $rcPct($rc['similar']) }}%</span></div>
+                        <div style="font-size:0.65rem; color:var(--cbm-text-muted);">Dice similarity &ge; 60%</div>
+                    </button>
+                    <button type="button" wire:click="selectRecStatus('missing')" class="cbm-sub-card" style="text-align:left; padding:0.75rem 0.85rem; cursor:pointer; {{ $recStatusFilter === 'missing' ? 'border-color:#ef4444; box-shadow:0 0 0 1px #ef4444;' : '' }}">
+                        <div style="font-size:0.65rem; font-weight:800; color:var(--cbm-text-muted);">NOT YET IN ICT</div>
+                        <div style="font-size:1.4rem; font-weight:800; color:#ef4444;">{{ $rc['missing'] }} <span style="font-size:0.78rem; color:var(--cbm-text-muted);">{{ $rcPct($rc['missing']) }}%</span></div>
+                        <div style="font-size:0.65rem; color:var(--cbm-text-muted);">Needs upload to ICT</div>
+                    </button>
+                    <button type="button" wire:click="selectRecStatus('out')" class="cbm-sub-card" style="text-align:left; padding:0.75rem 0.85rem; cursor:pointer; {{ $recStatusFilter === 'out' ? 'border-color:#64748b; box-shadow:0 0 0 1px #64748b;' : '' }}">
+                        <div style="font-size:0.65rem; font-weight:800; color:var(--cbm-text-muted);">OUTSIDE ICT PERIOD</div>
+                        <div style="font-size:1.4rem; font-weight:800; color:var(--cbm-text-muted);">{{ $rc['out'] }} <span style="font-size:0.78rem;">{{ $rcPct($rc['out']) }}%</span></div>
+                        <div style="font-size:0.65rem; color:var(--cbm-text-muted);">Outside ICT date range</div>
+                    </button>
+                </div>
+            </div>
+
+            @php
+                $recFiltered = array_values(array_filter($reconcileData['items'], function (array $it) use ($recStatusFilter, $recIctStatusFilter, $recSearch): bool {
+                    if ($recStatusFilter !== '' && $it['status'] !== $recStatusFilter) {
+                        return false;
+                    }
+                    if ($recIctStatusFilter !== '' && ($it['ict']['status'] ?? '') !== $recIctStatusFilter) {
+                        return false;
+                    }
+                    $q = strtoupper(trim($recSearch));
+                    if ($q !== '') {
+                        $hay = strtoupper($it['reg'].' '.$it['desc'].' '.$it['surveyor'].' '.$it['area'].' '.($it['ict']['finding_no'] ?? '').' '.($it['ict']['desc'] ?? ''));
+                        if (! str_contains($hay, $q)) {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                }));
+                $recOrder = ['missing' => 0, 'similar' => 1, 'done' => 2, 'out' => 3];
+                usort($recFiltered, fn ($a, $b) => ($recOrder[$a['status']] <=> $recOrder[$b['status']]) ?: strcmp($b['date'], $a['date']));
+                $recPerPage = 25;
+                $recTotal = count($recFiltered);
+                $recLastPage = max(1, (int) ceil($recTotal / $recPerPage));
+                $recCurPage = min(max(1, $recPage), $recLastPage);
+                $recSlice = array_slice($recFiltered, ($recCurPage - 1) * $recPerPage, $recPerPage);
+            @endphp
+            <div class="cbm-panel-card" style="margin-bottom:1.15rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:0.85rem;">
+                    <div style="font-size:0.88rem; font-weight:800; color:var(--cbm-text);">Comparison Result ({{ $recTotal }})</div>
+                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+                        <select wire:model.live="recIctStatusFilter" class="cbm-select-control">
+                            <option value="">All ICT Status</option>
+                            <option value="OPEN">OPEN</option>
+                            <option value="CLOSED">CLOSED</option>
+                        </select>
+                        <input type="text" wire:model.live.debounce.300ms="recSearch" placeholder="Search reg, desc, finding no..." class="cbm-input-control" style="min-width:220px;">
+                    </div>
+                </div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:0.74rem; text-align:left; min-width:1000px;">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); font-size:0.68rem; text-transform:uppercase;">
+                                <th style="padding:0.5rem;">Match Status</th>
+                                <th style="padding:0.5rem;">Date</th>
+                                <th style="padding:0.5rem;">A/C Reg</th>
+                                <th style="padding:0.5rem;">Surveyor</th>
+                                <th style="padding:0.5rem;">Finding (ACSC)</th>
+                                <th style="padding:0.5rem;">Finding (ICT)</th>
+                                <th style="padding:0.5rem;">ICT Info</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($recSlice as $rItem)
+                            @php
+                                $badgeMap = [
+                                    'done' => ['label' => 'Matched in ICT', 'bg' => 'rgba(16,185,129,0.2)', 'fg' => '#10b981'],
+                                    'similar' => ['label' => 'Similar (Check)', 'bg' => 'rgba(245,158,11,0.2)', 'fg' => '#f59e0b'],
+                                    'missing' => ['label' => 'Not Yet in ICT', 'bg' => 'rgba(239,68,68,0.2)', 'fg' => '#ef4444'],
+                                    'out' => ['label' => 'Outside Period', 'bg' => 'rgba(100,116,139,0.2)', 'fg' => '#94a3b8'],
+                                ];
+                                $bm = $badgeMap[$rItem['status']] ?? $badgeMap['out'];
+                            @endphp
+                            <tr class="cbm-table-row">
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap;">
+                                    <span style="font-size:0.65rem; font-weight:800; padding:0.15rem 0.45rem; border-radius:4px; background:{{ $bm['bg'] }}; color:{{ $bm['fg'] }};">{{ $bm['label'] }}</span>
+                                    @if($rItem['score'] !== null)
+                                        <div style="font-size:0.65rem; color:var(--cbm-text-muted); margin-top:2px;">{{ $rItem['score'] }}% match</div>
+                                    @endif
+                                </td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap;">{{ $rItem['date'] }}</td>
+                                <td style="padding:0.45rem 0.5rem; font-weight:800; white-space:nowrap;">{{ $rItem['reg'] }}</td>
+                                <td style="padding:0.45rem 0.5rem; white-space:nowrap;">{{ $rItem['surveyor'] ?: '-' }}</td>
+                                <td style="padding:0.45rem 0.5rem; max-width:260px;">{{ $rItem['desc'] }}</td>
+                                <td style="padding:0.45rem 0.5rem; max-width:260px;">{{ $rItem['ict']['desc'] ?? '-' }}</td>
+                                <td style="padding:0.45rem 0.5rem; font-size:0.7rem; color:var(--cbm-text-muted);">
+                                    @if($rItem['ict'])
+                                        <strong style="color:var(--cbm-text);">{{ $rItem['ict']['finding_no'] ?: '-' }}</strong><br>
+                                        {{ $rItem['ict']['inspector'] }} &bull; {{ $rItem['ict']['status'] }} &bull; {{ $rItem['ict']['station'] }}<br>
+                                        {{ $rItem['ict']['date'] }}@if($rItem['day_diff'] !== 0) ({{ abs($rItem['day_diff']) }}d diff)@endif
+                                    @else
+                                        -
+                                    @endif
+                                </td>
+                            </tr>
+                            @empty
+                            <tr><td colspan="7" style="padding:1.5rem; text-align:center; color:var(--cbm-text-muted);">No matching records.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+                @if($recLastPage > 1)
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.85rem; font-size:0.75rem; color:var(--cbm-text-muted);">
+                    <span>Page {{ $recCurPage }} of {{ $recLastPage }} ({{ $recTotal }} items)</span>
+                    <div style="display:flex; gap:0.4rem;">
+                        <button type="button" wire:click="$set('recPage', {{ max(1, $recCurPage - 1) }})" @disabled($recCurPage <= 1) class="mod-btn-outline" style="padding:0.25rem 0.65rem; font-size:0.72rem;">Prev</button>
+                        <button type="button" wire:click="$set('recPage', {{ min($recLastPage, $recCurPage + 1) }})" @disabled($recCurPage >= $recLastPage) class="mod-btn-outline" style="padding:0.25rem 0.65rem; font-size:0.72rem;">Next</button>
+                    </div>
+                </div>
+                @endif
+            </div>
+
+            {{-- In ICT, Not in ACSC --}}
+            @php
+                $onlyIctFiltered = array_values(array_filter($reconcileData['only_ict'], fn (array $r): bool => $recIctStatusFilter === '' || $r['status'] === $recIctStatusFilter));
+                $onlyPerPage = 25;
+                $onlyTotal = count($onlyIctFiltered);
+                $onlyLastPage = max(1, (int) ceil($onlyTotal / $onlyPerPage));
+                $onlyCurPage = min(max(1, $recOnlyPage), $onlyLastPage);
+                $onlySlice = array_slice($onlyIctFiltered, ($onlyCurPage - 1) * $onlyPerPage, $onlyPerPage);
+            @endphp
+            <div class="cbm-panel-card">
+                <div style="font-size:0.88rem; font-weight:800; color:var(--cbm-text); margin-bottom:0.25rem;">In ICT, Not in ACSC ({{ $onlyTotal }})</div>
+                <div style="font-size:0.72rem; color:var(--cbm-text-muted); margin-bottom:0.75rem;">CBM ICT records from the 8 ACSC surveyors with no matching finding in ACSC.</div>
+                <div style="overflow-x:auto;">
+                    <table style="width:100%; border-collapse:collapse; font-size:0.74rem; text-align:left; min-width:780px;">
+                        <thead>
+                            <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); font-size:0.68rem; text-transform:uppercase;">
+                                <th style="padding:0.45rem;">Date</th>
+                                <th style="padding:0.45rem;">Reg</th>
+                                <th style="padding:0.45rem;">Inspector</th>
+                                <th style="padding:0.45rem;">Finding No</th>
+                                <th style="padding:0.45rem;">Status</th>
+                                <th style="padding:0.45rem;">STA</th>
+                                <th style="padding:0.45rem;">Description</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($onlySlice as $oi)
+                            <tr class="cbm-table-row">
+                                <td style="padding:0.4rem 0.45rem; white-space:nowrap;">{{ $oi['date'] }}</td>
+                                <td style="padding:0.4rem 0.45rem; font-weight:800; white-space:nowrap;">{{ $oi['reg'] }}</td>
+                                <td style="padding:0.4rem 0.45rem; white-space:nowrap;">{{ $oi['inspector'] }}</td>
+                                <td style="padding:0.4rem 0.45rem; white-space:nowrap;">{{ $oi['finding_no'] ?: '-' }}</td>
+                                <td style="padding:0.4rem 0.45rem; white-space:nowrap;">{{ $oi['status'] }}</td>
+                                <td style="padding:0.4rem 0.45rem; white-space:nowrap;">{{ $oi['station'] ?: '-' }}</td>
+                                <td style="padding:0.4rem 0.45rem; max-width:340px;">{{ $oi['desc'] }}</td>
+                            </tr>
+                            @empty
+                            <tr><td colspan="7" style="padding:1.25rem; text-align:center; color:var(--cbm-text-muted);">None.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+                @if($onlyLastPage > 1)
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.85rem; font-size:0.75rem; color:var(--cbm-text-muted);">
+                    <span>Page {{ $onlyCurPage }} of {{ $onlyLastPage }} ({{ $onlyTotal }} items)</span>
+                    <div style="display:flex; gap:0.4rem;">
+                        <button type="button" wire:click="$set('recOnlyPage', {{ max(1, $onlyCurPage - 1) }})" @disabled($onlyCurPage <= 1) class="mod-btn-outline" style="padding:0.25rem 0.65rem; font-size:0.72rem;">Prev</button>
+                        <button type="button" wire:click="$set('recOnlyPage', {{ min($onlyLastPage, $onlyCurPage + 1) }})" @disabled($onlyCurPage >= $onlyLastPage) class="mod-btn-outline" style="padding:0.25rem 0.65rem; font-size:0.72rem;">Next</button>
+                    </div>
+                </div>
+                @endif
+            </div>
+        @endif
+        @endif
+    </div>
+    @endif
+
+    {{-- ════════════════════════════════════════════════════════════════════════ --}}
+    {{-- TAB 7: KPI PERSONEL SURVEYOR                                             --}}
+    {{-- ════════════════════════════════════════════════════════════════════════ --}}
+    @if($activeTab === 'kpi' && $kpiData)
+    <div class="cbm-tab-pane-animated">
+        <div class="cbm-panel-card" style="margin-bottom:1.25rem;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+                <div>
+                    <div style="font-size:0.98rem; font-weight:800; color:var(--cbm-text);">KPI Personel Surveyor</div>
+                    <div style="font-size:0.74rem; color:var(--cbm-text-muted);">Target {{ $kpiData['target_label'] }} scaled by {{ $kpiData['quarters'] }} quarter(s). Click a row for surveyor detail.</div>
+                </div>
+                <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+                    <div class="cbm-pill-toggle">
+                        <button type="button" wire:click="setKpiPreset('m')" class="cbm-pill-toggle-btn {{ $kpiPreset === 'm' ? 'is-active' : '' }}">This Month</button>
+                        <button type="button" wire:click="setKpiPreset('q')" class="cbm-pill-toggle-btn {{ $kpiPreset === 'q' ? 'is-active' : '' }}">This Quarter</button>
+                        <button type="button" wire:click="setKpiPreset('y')" class="cbm-pill-toggle-btn {{ $kpiPreset === 'y' ? 'is-active' : '' }}">This Year</button>
+                        <button type="button" wire:click="setKpiPreset('a')" class="cbm-pill-toggle-btn {{ $kpiPreset === 'a' ? 'is-active' : '' }}">All</button>
+                    </div>
+                    <input type="date" wire:model.live="kpiDateFrom" class="cbm-input-control">
+                    <input type="date" wire:model.live="kpiDateTo" class="cbm-input-control">
+                </div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:0.75rem;">
+                <div class="cbm-sub-card" style="padding:0.85rem; text-align:center;">
+                    <div style="font-size:1.5rem; font-weight:800; color:var(--cbm-blue);">{{ $kpiData['totals']['surveyors'] }}</div>
+                    <div style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase;">Active Surveyors</div>
+                </div>
+                <div class="cbm-sub-card" style="padding:0.85rem; text-align:center;">
+                    <div style="font-size:1.5rem; font-weight:800; color:#10b981;">{{ $kpiData['totals']['inspections'] }}</div>
+                    <div style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase;">Total Inspections</div>
+                </div>
+                <div class="cbm-sub-card" style="padding:0.85rem; text-align:center;">
+                    <div style="font-size:1.5rem; font-weight:800; color:var(--cbm-text);">{{ $kpiData['totals']['target'] }}</div>
+                    <div style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase;">Target {{ $kpiData['target_label'] }}{{ $kpiData['quarters'] > 1 ? ' x'.$kpiData['quarters'] : '' }}</div>
+                </div>
+                <div class="cbm-sub-card" style="padding:0.85rem; text-align:center;">
+                    <div style="font-size:1.5rem; font-weight:800; color:#f59e0b;">{{ $kpiData['totals']['defects'] }}</div>
+                    <div style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase;">Total Findings</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="cbm-panel-card">
+            <div style="overflow-x:auto;">
+                <table style="width:100%; border-collapse:collapse; font-size:0.78rem; text-align:center; min-width:860px;">
+                    <thead>
+                        <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); font-size:0.68rem; text-transform:uppercase;">
+                            <th style="padding:0.55rem;">#</th>
+                            <th style="padding:0.55rem; text-align:left;">Surveyor</th>
+                            <th style="padding:0.55rem;">Inspections</th>
+                            <th style="padding:0.55rem;">Target</th>
+                            <th style="padding:0.55rem;">Achievement</th>
+                            <th style="padding:0.55rem;">Findings</th>
+                            <th style="padding:0.55rem;">Find/Insp</th>
+                            <th style="padding:0.55rem;">Avg Score</th>
+                            <th style="padding:0.55rem;">CML</th>
+                            <th style="padding:0.55rem;">NSRDI</th>
+                            <th style="padding:0.55rem;">Add.</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($kpiData['people'] as $idx => $person)
+                        @php
+                            $achColor = $person['target_pct'] === null ? 'var(--cbm-text-muted)' : ($person['target_pct'] >= 100 ? '#10b981' : ($person['target_pct'] >= 70 ? '#f59e0b' : '#ef4444'));
+                        @endphp
+                        <tr wire:click="openKpiPersonDetail('{{ $person['name'] }}')" class="cbm-table-row cbm-clickable-row">
+                            <td style="padding:0.5rem; color:var(--cbm-text-muted); font-weight:700;">{{ $idx + 1 }}</td>
+                            <td style="padding:0.5rem; text-align:left; font-weight:800; color:var(--cbm-text);">{{ $person['name'] }}</td>
+                            <td style="padding:0.5rem; font-weight:800;">{{ $person['inspections'] }}</td>
+                            <td style="padding:0.5rem; color:var(--cbm-text-muted);">{{ $person['target'] ?? '-' }}</td>
+                            <td style="padding:0.5rem; font-weight:800; color:{{ $achColor }};">{{ $person['target_pct'] !== null ? $person['target_pct'].'%' : '-' }}</td>
+                            <td style="padding:0.5rem; font-weight:700; color:#f59e0b;">{{ $person['defects'] }}</td>
+                            <td style="padding:0.5rem;">{{ $person['defect_per_insp'] }}</td>
+                            <td style="padding:0.5rem; font-weight:700;">{{ $person['avg_score'] }}</td>
+                            <td style="padding:0.5rem;">{{ $person['doc_types']['CML'] }}</td>
+                            <td style="padding:0.5rem;">{{ $person['doc_types']['NSRDI'] }}</td>
+                            <td style="padding:0.5rem;">{{ $person['doc_types']['Additional'] }}</td>
+                        </tr>
+                        @empty
+                        <tr><td colspan="11" style="padding:1.5rem; text-align:center; color:var(--cbm-text-muted);">No inspection records in this period.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {{-- KPI Person Detail Modal --}}
+        @if($showKpiPersonModal && $selectedKpiPersonData)
+        <div style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.70)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10001; padding:1.5rem;" wire:click.self="closeKpiPersonDetail">
+            <div class="cbm-panel-card cbm-modal-card" style="max-width:860px; width:100%; max-height:90vh; display:flex; flex-direction:column;">
+                <div class="cbm-modal-header">
+                    <h2 style="font-size:1.1rem; font-weight:800; color:var(--cbm-text); margin:0;">
+                        Surveyor Detail &mdash; {{ $selectedKpiPersonData['name'] }}
+                    </h2>
+                    <button type="button" wire:click="closeKpiPersonDetail" class="cbm-modal-close-btn" title="Close">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+                <div class="cbm-modal-body" style="overflow-y:auto;">
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:0.65rem; margin-bottom:1.1rem;">
+                        <div class="cbm-sub-card" style="padding:0.65rem; text-align:center;">
+                            <div style="font-size:1.2rem; font-weight:800;">{{ $selectedKpiPersonData['inspections'] }}</div>
+                            <div style="font-size:0.64rem; color:var(--cbm-text-muted); font-weight:700;">INSPECTIONS</div>
+                        </div>
+                        <div class="cbm-sub-card" style="padding:0.65rem; text-align:center;">
+                            <div style="font-size:1.2rem; font-weight:800;">{{ $selectedKpiPersonData['aircraft_count'] }}</div>
+                            <div style="font-size:0.64rem; color:var(--cbm-text-muted); font-weight:700;">UNIQUE A/C</div>
+                        </div>
+                        <div class="cbm-sub-card" style="padding:0.65rem; text-align:center;">
+                            <div style="font-size:1.2rem; font-weight:800; color:#f59e0b;">{{ $selectedKpiPersonData['defects'] }}</div>
+                            <div style="font-size:0.64rem; color:var(--cbm-text-muted); font-weight:700;">FINDINGS</div>
+                        </div>
+                        <div class="cbm-sub-card" style="padding:0.65rem; text-align:center;">
+                            <div style="font-size:1.2rem; font-weight:800; color:#10b981;">{{ $selectedKpiPersonData['avg_score'] }}</div>
+                            <div style="font-size:0.64rem; color:var(--cbm-text-muted); font-weight:700;">AVG SCORE</div>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:1.1rem;">
+                        @foreach(['A' => '#10b981', 'B' => '#d97706', 'C' => '#ef4444', 'D' => '#991b1b'] as $gKey => $gCol)
+                            <span style="font-size:0.72rem; font-weight:800; padding:0.2rem 0.6rem; border-radius:4px; background:{{ $gCol }}25; color:{{ $gCol }};">Grade {{ $gKey }}: {{ $selectedKpiPersonData['grades'][$gKey] }}</span>
+                        @endforeach
+                    </div>
+
+                    <div style="font-size:0.82rem; font-weight:800; margin-bottom:0.5rem;">Aircraft Inspected ({{ count($selectedKpiPersonData['aircraft']) }})</div>
+                    <div style="overflow-x:auto; margin-bottom:1.1rem;">
+                        <table style="width:100%; border-collapse:collapse; font-size:0.74rem; text-align:left;">
+                            <thead>
+                                <tr style="border-bottom:1px solid var(--cbm-card-border); color:var(--cbm-text-muted); font-size:0.66rem; text-transform:uppercase;">
+                                    <th style="padding:0.4rem;">Reg</th>
+                                    <th style="padding:0.4rem;">Type</th>
+                                    <th style="padding:0.4rem; text-align:center;">Count</th>
+                                    <th style="padding:0.4rem; text-align:center;">Avg Score</th>
+                                    <th style="padding:0.4rem; text-align:center;">Defects</th>
+                                    <th style="padding:0.4rem;">Last Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach($selectedKpiPersonData['aircraft'] as $acRow)
+                                <tr class="cbm-table-row">
+                                    <td style="padding:0.35rem 0.4rem; font-weight:800;">{{ $acRow['reg'] }}</td>
+                                    <td style="padding:0.35rem 0.4rem; color:var(--cbm-text-muted);">{{ $acRow['type'] }}</td>
+                                    <td style="padding:0.35rem 0.4rem; text-align:center;">{{ $acRow['count'] }}</td>
+                                    <td style="padding:0.35rem 0.4rem; text-align:center; font-weight:700;">{{ $acRow['avg_score'] }}</td>
+                                    <td style="padding:0.35rem 0.4rem; text-align:center;">{{ $acRow['defects'] }}</td>
+                                    <td style="padding:0.35rem 0.4rem;">{{ $acRow['last_date'] }}</td>
+                                </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @if(!empty($selectedKpiPersonData['by_area']))
+                    <div style="font-size:0.82rem; font-weight:800; margin-bottom:0.5rem;">Findings by Area</div>
+                    <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-bottom:0.5rem;">
+                        @foreach($selectedKpiPersonData['by_area'] as $areaLabel => $areaCnt)
+                            <span style="font-size:0.7rem; font-weight:700; padding:0.2rem 0.55rem; border-radius:4px; background:var(--cbm-input-bg); border:1px solid var(--cbm-card-border);">{{ $areaLabel }}: {{ $areaCnt }}</span>
+                        @endforeach
+                    </div>
+                    @endif
+                </div>
+            </div>
+        </div>
+        @endif
     </div>
     @endif
 
@@ -2289,6 +3144,11 @@
                         <div style="font-size:0.875rem; font-weight:700; color:var(--cbm-text);">
                             {{ $insp->date->format('Y-m-d') }} &mdash; {{ $insp->surveyor }}
                         </div>
+                        <div style="margin-top:0.3rem;">
+                            <span style="font-size:0.65rem; font-weight:800; padding:0.12rem 0.5rem; border-radius:4px; background:rgba(2,132,199,0.18); color:#38bdf8;">
+                                Fleet Status: {{ strtoupper($detailData['aircraft_status'] ?? 'AKTIF') }}
+                            </span>
+                        </div>
                     </div>
                 </div>
 
@@ -2336,9 +3196,15 @@
                                         </span>
                                     @endif
                                 </div>
+                                @if(empty($df['is_ict']) && !empty($df['defect_id']) && $canWrite)
+                                <button type="button" wire:click="toggleDefectStatus({{ $df['defect_id'] }})" title="Click to toggle OPEN / CLOSED" style="border:none; cursor:pointer; font-size:0.68rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:3px; background:{{ $df['status'] === 'Closed' ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $df['status'] === 'Closed' ? '#10b981' : '#ef4444' }};">
+                                    {{ strtoupper($df['status']) }}@if(!empty($df['closed_at'])) ({{ $df['closed_at'] }})@endif
+                                </button>
+                                @else
                                 <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:3px; background:{{ $df['status'] === 'Closed' ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $df['status'] === 'Closed' ? '#10b981' : '#ef4444' }};">
                                     {{ strtoupper($df['status']) }}
                                 </span>
+                                @endif
                             </div>
                             <div style="font-size:0.78rem; color:var(--cbm-text); margin-bottom:0.4rem; line-height:1.45;">
                                 {{ $df['description'] ?: 'No description provided.' }}

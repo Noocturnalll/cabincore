@@ -7,6 +7,9 @@ use App\Models\AcscCalendarOverride;
 use App\Models\AcscDefect;
 use App\Models\AcscInspection;
 use App\Models\AcscInspectionItem;
+use App\Services\Acsc\AcscDefectStatusResolver;
+use App\Services\Acsc\AcscInspectionService;
+use App\Services\Acsc\AcscSummaryService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -20,7 +23,7 @@ class ImportAcscFromFirestore extends Command
 
     private string $apiKey = 'AIzaSyCwfGaq5xymvIzHbvjw8JYYw3EO6QX6LgQ';
 
-    public function handle(): int
+    public function handle(AcscSummaryService $summaryService, AcscInspectionService $inspectionService): int
     {
         $base = "https://firestore.googleapis.com/v1/projects/{$this->projectId}/databases/(default)/documents";
 
@@ -32,10 +35,15 @@ class ImportAcscFromFirestore extends Command
         try {
             foreach ($summaries as $d) {
                 $f = $d['fields'] ?? [];
-                $reg = $f['acReg']['stringValue'] ?? basename($d['name']);
+                $reg = strtoupper(trim($f['acReg']['stringValue'] ?? basename($d['name'])));
                 if (! $reg) {
                     continue;
                 }
+
+                $operator = $f['operator']['stringValue'] ?? null;
+                $aoc = $summaryService->normalizeAoc($f['aoc']['stringValue'] ?? null)
+                    ?? $summaryService->normalizeAoc($operator)
+                    ?? ($f['aoc']['stringValue'] ?? null);
 
                 $last3 = [];
                 foreach ($f['last3Scores']['arrayValue']['values'] ?? [] as $v) {
@@ -45,12 +53,13 @@ class ImportAcscFromFirestore extends Command
                 AcscAircraftSummary::updateOrCreate(
                     ['ac_reg' => $reg],
                     [
-                        'operator' => $f['operator']['stringValue'] ?? null,
+                        'operator' => $operator,
                         'type' => $f['type']['stringValue'] ?? null,
-                        'aoc' => $f['aoc']['stringValue'] ?? null,
+                        'aoc' => $aoc,
                         'last_score' => isset($f['lastScore']) ? (float) ($f['lastScore']['doubleValue'] ?? $f['lastScore']['integerValue'] ?? null) : null,
                         'last_grade' => $f['lastGrade']['stringValue'] ?? null,
                         'last_date' => $f['lastDate']['stringValue'] ?? null,
+                        'last_inspection_date' => $f['lastInspectionDate']['stringValue'] ?? $f['lastDate']['stringValue'] ?? null,
                         'last3_scores' => $last3,
                         'avg_score3' => isset($f['avgScore3']) ? (float) ($f['avgScore3']['doubleValue'] ?? $f['avgScore3']['integerValue'] ?? null) : null,
                         'inspection_count' => (int) ($f['inspectionCount']['integerValue'] ?? 0),
@@ -70,9 +79,18 @@ class ImportAcscFromFirestore extends Command
             foreach ($inspections as $d) {
                 $f = $d['fields'] ?? [];
                 $firestoreId = basename($d['name']);
-                $reg = $f['acReg']['stringValue'] ?? '';
+                $reg = strtoupper(trim($f['acReg']['stringValue'] ?? ''));
                 if (! $reg) {
                     continue;
+                }
+
+                $operator = $f['operator']['stringValue'] ?? null;
+                $aoc = $summaryService->normalizeAoc($f['aoc']['stringValue'] ?? null)
+                    ?? $summaryService->normalizeAoc($operator)
+                    ?? ($f['aoc']['stringValue'] ?? null);
+                $staSector = strtoupper(trim($f['staSector']['stringValue'] ?? ''));
+                if ($staSector === '') {
+                    $staSector = 'CGK';
                 }
 
                 $areaScores = [];
@@ -85,10 +103,10 @@ class ImportAcscFromFirestore extends Command
                     ['firestore_id' => $firestoreId],
                     [
                         'ac_reg' => $reg,
-                        'operator' => $f['operator']['stringValue'] ?? null,
+                        'operator' => $operator,
                         'type' => $f['type']['stringValue'] ?? null,
-                        'aoc' => $f['aoc']['stringValue'] ?? null,
-                        'sta_sector' => $f['staSector']['stringValue'] ?? null,
+                        'aoc' => $aoc,
+                        'sta_sector' => $staSector,
                         'date' => $f['date']['stringValue'] ?? now()->toDateString(),
                         'surveyor' => $f['surveyor']['stringValue'] ?? null,
                         'remarks' => $f['remarks']['stringValue'] ?? null,
@@ -129,17 +147,22 @@ class ImportAcscFromFirestore extends Command
                     $df = $defVal['mapValue']['fields'] ?? [];
                     $photos = [];
                     foreach ($df['photos']['arrayValue']['values'] ?? [] as $pVal) {
-                        $id = $pVal['mapValue']['fields']['id']['stringValue'] ?? '';
-                        if ($id) {
-                            $photos[] = ['id' => $id];
+                        $driveId = trim($pVal['mapValue']['fields']['id']['stringValue'] ?? '');
+                        if ($driveId !== '') {
+                            $photos[] = ['id' => $driveId, 'drive_id' => $driveId];
                         }
                     }
+
+                    $closedAtRaw = trim((string) ($df['closedAt']['stringValue'] ?? ''));
+                    $closedAt = $closedAtRaw !== '' ? date('Y-m-d H:i:s', strtotime($closedAtRaw)) : null;
 
                     $defectsBatch[] = [
                         'inspection_id' => $insp->id,
                         'area' => $df['area']['stringValue'] ?? 'GENERAL',
                         'doc_type' => $df['docType']['stringValue'] ?? 'CML',
                         'no_doc' => trim($df['noDoc']['stringValue'] ?? ''),
+                        'status' => AcscDefectStatusResolver::normalizeStatus($df['status']['stringValue'] ?? null),
+                        'closed_at' => $closedAt,
                         'description' => $df['description']['stringValue'] ?? null,
                         'photos' => json_encode($photos),
                         'created_at' => now(),
@@ -190,11 +213,20 @@ class ImportAcscFromFirestore extends Command
             }
 
             DB::commit();
+
+            $this->info('4. Syncing defect statuses against CBM and rebuilding aircraft summaries...');
+            $syncStats = $inspectionService->syncDefectStatuses();
+            $allRegs = AcscInspection::query()->distinct()->pluck('ac_reg');
+            foreach ($allRegs as $reg) {
+                $inspectionService->rebuildAircraftSummary($reg);
+            }
+
             $this->info('SUCCESS! Imported:');
-            $this->info('- '.count($summaries).' aircraft summaries');
             $this->info('- '.count($inspections).' inspections');
             $this->info("- {$totalItems} inspection items");
             $this->info("- {$totalDefects} defects");
+            $this->info('- '.AcscAircraftSummary::count().' aircraft summaries rebuilt');
+            $this->info("- {$syncStats['defects']} defect statuses synced across {$syncStats['inspections']} inspections");
             $this->info('- '.AcscCalendarOverride::count().' calendar overrides');
 
             return Command::SUCCESS;

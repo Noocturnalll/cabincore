@@ -101,6 +101,18 @@ class AcscSummaryService
                 $ictTotal = $regIct->count();
                 $ictOpen = $regIct->filter(fn (IctFinding $f) => $f->isPhysicallyOpenOnAircraft())->count();
 
+                $lastInspectionDate = $latest->date->toDateString();
+                foreach ($arr as $inspItem) {
+                    foreach ($inspItem->defects as $dfItem) {
+                        if ($dfItem->status === AcscDefect::STATUS_CLOSED && $dfItem->closed_at !== null) {
+                            $cd = $dfItem->closed_at->toDateString();
+                            if ($cd > $lastInspectionDate) {
+                                $lastInspectionDate = $cd;
+                            }
+                        }
+                    }
+                }
+
                 $out[] = [
                     'acReg' => $reg,
                     'operator' => $latest->operator ?? '',
@@ -109,6 +121,7 @@ class AcscSummaryService
                     'lastScore' => (float) $latest->score_total,
                     'lastGrade' => $latest->grade ?? 'D',
                     'lastDate' => $latest->date->toDateString(),
+                    'lastInspectionDate' => $lastInspectionDate,
                     'avgScore3' => $avg3,
                     'inspectionCount' => count($arr),
                     'lastDefectCount' => $latest->defects->count() + $ictTotal,
@@ -128,6 +141,7 @@ class AcscSummaryService
                 'lastScore' => (float) ($s->last_score ?? 0),
                 'lastGrade' => $s->last_grade ?? 'D',
                 'lastDate' => $s->last_date ? $s->last_date->toDateString() : '',
+                'lastInspectionDate' => $s->last_inspection_date ? $s->last_inspection_date->toDateString() : ($s->last_date ? $s->last_date->toDateString() : ''),
                 'avgScore3' => (float) ($s->avg_score3 ?? 0),
                 'inspectionCount' => (int) $s->inspection_count,
                 'lastDefectCount' => (int) $s->last_defect_count,
@@ -154,7 +168,21 @@ class AcscSummaryService
 
         $result = [];
         foreach (AcscFleetService::AOC_LIST as $aoc) {
-            $fleet = $fleetByAoc[$aoc] ?? [];
+            $activeFleet = $fleetByAoc[$aoc] ?? [];
+            $groundedFleet = $groundedByAoc[$aoc] ?? [];
+
+            $groundedDone = [];
+            $groundedPending = [];
+            foreach ($groundedFleet as $ga) {
+                if (isset($summaryRegSet[$ga['reg']])) {
+                    $groundedDone[] = $ga;
+                } else {
+                    $groundedPending[] = $ga;
+                }
+            }
+
+            // Include grounded aircraft that were already inspected in target & inspected counts (matches Apps Script).
+            $fleet = array_merge($activeFleet, $groundedDone);
             $total = count($fleet);
             $inspected = 0;
             $sumScore = 0.0;
@@ -176,7 +204,8 @@ class AcscSummaryService
 
             $result[$aoc] = [
                 'total' => $total,
-                'aog' => count($groundedByAoc[$aoc] ?? []),
+                'aog' => count($groundedPending),
+                'aogDone' => count($groundedDone),
                 'sudah' => $inspected,
                 'belum' => max(0, $total - $inspected),
                 'avgScore' => $inspected > 0 ? round($sumScore / $inspected, 2) : 0.0,
@@ -207,6 +236,7 @@ class AcscSummaryService
                     'score' => round((float) $score, 2),
                     'grade' => $a['lastGrade'],
                     'lastDate' => $a['lastDate'],
+                    'lastInspectionDate' => $a['lastInspectionDate'] ?? $a['lastDate'],
                     'inspectionCount' => $a['inspectionCount'],
                     'defectCount' => $a['lastDefectCount'],
                 ];

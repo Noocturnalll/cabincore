@@ -22,6 +22,7 @@ class AcscDefect extends Model
         'doc_type',
         'no_doc',
         'status',
+        'closed_at',
         'description',
         'photos',
     ];
@@ -30,6 +31,7 @@ class AcscDefect extends Model
     {
         return [
             'photos' => 'array',
+            'closed_at' => 'datetime',
         ];
     }
 

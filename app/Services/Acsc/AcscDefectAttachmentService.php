@@ -5,6 +5,7 @@ namespace App\Services\Acsc;
 use App\Models\AcscInspection;
 use App\Models\EvidenceSubmission;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class AcscDefectAttachmentService
 {
@@ -31,6 +32,20 @@ class AcscDefectAttachmentService
                         'url' => route('modules.inspection.acsc.photo', $id),
                         'label' => 'Foto Defect',
                         'drive_url' => ! empty($photo['drive_id']) ? 'https://drive.google.com/file/d/'.rawurlencode($photo['drive_id']).'/view' : null,
+                    ];
+
+                    continue;
+                }
+
+                $driveId = ! empty($photo['drive_id'])
+                    ? (string) $photo['drive_id']
+                    : (! Str::isUuid($id) && preg_match('/^[A-Za-z0-9_-]{10,}$/', $id) ? $id : '');
+
+                if ($driveId !== '') {
+                    $photos[] = [
+                        'url' => 'https://drive.google.com/thumbnail?id='.rawurlencode($driveId).'&sz=w1200',
+                        'label' => 'Foto Defect',
+                        'drive_url' => 'https://drive.google.com/file/d/'.rawurlencode($driveId).'/view',
                     ];
                 }
             }

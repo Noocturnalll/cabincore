@@ -297,13 +297,15 @@ class AiecStockService
                 $stockInQty = $log ? (float) $log->stock_in_qty : 0.0;
                 $available = round($openingQty + $stockInQty, 2);
 
-                if (array_key_exists('qty', $payload) && $payload['qty'] !== null && trim((string) $payload['qty']) !== '') {
-                    $closingQty = AiecMaterial::parseDecimal($payload['qty']);
+                if ($available <= 0.0) {
+                    $closingQty = 0.0;
                 } elseif (array_key_exists('usage_qty', $payload) && $payload['usage_qty'] !== null && trim((string) $payload['usage_qty']) !== '') {
-                    $usedInput = max(0.0, AiecMaterial::parseDecimal($payload['usage_qty']));
+                    $usedInput = min($available, max(0.0, AiecMaterial::parseDecimal($payload['usage_qty'])));
                     $closingQty = max(0.0, round($available - $usedInput, 2));
+                } elseif (array_key_exists('qty', $payload) && $payload['qty'] !== null && trim((string) $payload['qty']) !== '') {
+                    $closingQty = min($available, max(0.0, AiecMaterial::parseDecimal($payload['qty'])));
                 } else {
-                    $closingQty = (float) $stock->qty;
+                    $closingQty = $available;
                 }
 
                 $currentReference = $log && $log->closing_qty !== null

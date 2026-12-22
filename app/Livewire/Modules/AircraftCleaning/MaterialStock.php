@@ -222,6 +222,37 @@ class MaterialStock extends Component
         }
     }
 
+    public function goToStockInMode(?string $stationCode = null, ?AiecStockService $service = null): void
+    {
+        if ($stationCode !== null && trim($stationCode) !== '') {
+            $target = strtoupper(trim($stationCode));
+            $this->assertStationAllowed($target);
+            if ($target !== $this->station) {
+                $this->station = $target;
+                $this->resolveStation($service ?? app(AiecStockService::class));
+            }
+        }
+
+        $this->closeRowModal();
+        $this->activeTab = 'stock';
+        $this->updateMode = 'stock_in';
+        $this->loadStockEdits();
+        $this->resetAllPagination();
+    }
+
+    private function dispatchEmptyStockWarning(?string $itemName = null): void
+    {
+        $label = trim((string) ($itemName ?? ''));
+        $subject = $label !== '' ? "Item {$label}" : 'Item ini';
+
+        $this->dispatch('swal:modal', [
+            'icon' => 'warning',
+            'title' => 'Stok Belum Tersedia (Opening & Stock In = 0)',
+            'text' => "{$subject} memiliki Opening = 0 dan Stock In = 0. Silakan isi + Penambahan Stock In terlebih dahulu sebelum mengisi Kepake (Usage).",
+            'confirmButtonText' => 'Mengerti',
+        ]);
+    }
+
     public function updatedLogDate(): void
     {
         if ($this->logDate === '') {
@@ -339,24 +370,46 @@ class MaterialStock extends Component
             return;
         }
 
+        $avail = (float) ($this->stockEdits[$rowId]['available_qty'] ?? 0.0);
+
         if ($field === 'is_nil') {
+            if ($avail <= 0.0) {
+                $this->stockEdits[$rowId]['is_nil'] = false;
+                $this->stockEdits[$rowId]['qty'] = '0';
+                $this->stockEdits[$rowId]['usage_qty'] = '0';
+
+                return;
+            }
+
             $isNil = (bool) $value;
-            $avail = (float) ($this->stockEdits[$rowId]['available_qty'] ?? 0.0);
             $this->stockEdits[$rowId]['is_nil'] = $isNil;
             if ($isNil) {
+                $this->stockEdits[$rowId]['usage_qty'] = AiecMaterial::formatQty($avail);
                 $this->stockEdits[$rowId]['qty'] = '0';
-                $this->stockEdits[$rowId]['usage_qty'] = $avail <= 0.0 ? '0' : AiecMaterial::formatQty($avail);
-            } elseif (trim((string) ($this->stockEdits[$rowId]['qty'] ?? '')) === '0') {
-                $this->stockEdits[$rowId]['qty'] = '';
+            } else {
+                $this->stockEdits[$rowId]['usage_qty'] = '0';
+                $this->stockEdits[$rowId]['qty'] = AiecMaterial::formatQty($avail);
             }
 
             return;
         }
 
         if ($field === 'usage_qty') {
-            $avail = (float) ($this->stockEdits[$rowId]['available_qty'] ?? 0.0);
-            $used = max(0.0, AiecMaterial::parseDecimal($value));
+            $rawUsed = max(0.0, AiecMaterial::parseDecimal($value));
+            if ($avail <= 0.0) {
+                $this->stockEdits[$rowId]['usage_qty'] = '0';
+                $this->stockEdits[$rowId]['qty'] = '0';
+                $this->stockEdits[$rowId]['is_nil'] = false;
+                if ($rawUsed > 0.0) {
+                    $this->dispatchEmptyStockWarning();
+                }
+
+                return;
+            }
+
+            $used = min($avail, $rawUsed);
             $closing = max(0.0, round($avail - $used, 2));
+            $this->stockEdits[$rowId]['usage_qty'] = $used <= 0.0 ? '0' : AiecMaterial::formatQty($used);
             $this->stockEdits[$rowId]['qty'] = $closing <= 0.0 ? '0' : AiecMaterial::formatQty($closing);
             if ($closing > 0.0) {
                 $this->stockEdits[$rowId]['is_nil'] = false;
@@ -366,13 +419,12 @@ class MaterialStock extends Component
         }
 
         if ($field === 'qty') {
-            $avail = (float) ($this->stockEdits[$rowId]['available_qty'] ?? 0.0);
-            $closing = max(0.0, AiecMaterial::parseDecimal($value));
-            $used = $closing <= $avail ? max(0.0, round($avail - $closing, 2)) : 0.0;
+            $used = $avail <= 0.0
+                ? 0.0
+                : min($avail, max(0.0, AiecMaterial::parseDecimal($this->stockEdits[$rowId]['usage_qty'] ?? 0)));
+            $closing = max(0.0, round($avail - $used, 2));
             $this->stockEdits[$rowId]['usage_qty'] = $used <= 0.0 ? '0' : AiecMaterial::formatQty($used);
-            if ($closing > 0.0) {
-                $this->stockEdits[$rowId]['is_nil'] = false;
-            }
+            $this->stockEdits[$rowId]['qty'] = $closing <= 0.0 ? '0' : AiecMaterial::formatQty($closing);
         }
     }
 
@@ -390,6 +442,23 @@ class MaterialStock extends Component
                 ? "Penambahan Stock In berhasil disimpan untuk {$updated} item di STA {$this->station} tanggal {$dateStr}."
                 : "Tidak ada penambahan Stock In yang dicatat di STA {$this->station}.";
         } else {
+            $hasEmptyUsageAttempt = false;
+            foreach ($this->stockEdits as $rowId => $row) {
+                $avail = (float) ($row['available_qty'] ?? 0.0);
+                if ($avail <= 0.0 && AiecMaterial::parseDecimal($row['usage_qty'] ?? 0) > 0.0) {
+                    $this->stockEdits[$rowId]['usage_qty'] = '0';
+                    $this->stockEdits[$rowId]['qty'] = '0';
+                    $this->stockEdits[$rowId]['is_nil'] = false;
+                    $hasEmptyUsageAttempt = true;
+                }
+            }
+
+            if ($hasEmptyUsageAttempt) {
+                $this->dispatchEmptyStockWarning();
+
+                return;
+            }
+
             $updated = $service->recordDailyClosing(
                 $this->station,
                 $dateStr,
@@ -632,18 +701,40 @@ class MaterialStock extends Component
 
     public function updatedRowEditIsNil(bool $value): void
     {
-        if ($value) {
+        if ($this->rowEditAvailable <= 0.0) {
+            $this->rowEditIsNil = false;
+            $this->rowEditUsageQty = '0';
             $this->rowEditQty = '0';
-            $this->rowEditUsageQty = $this->rowEditAvailable <= 0.0 ? '0' : AiecMaterial::formatQty($this->rowEditAvailable);
-        } elseif (trim($this->rowEditQty) === '0') {
-            $this->rowEditQty = '';
+
+            return;
+        }
+
+        if ($value) {
+            $this->rowEditUsageQty = AiecMaterial::formatQty($this->rowEditAvailable);
+            $this->rowEditQty = '0';
+        } else {
+            $this->rowEditUsageQty = '0';
+            $this->rowEditQty = AiecMaterial::formatQty($this->rowEditAvailable);
         }
     }
 
     public function updatedRowEditUsageQty(string $value): void
     {
-        $used = max(0.0, AiecMaterial::parseDecimal($value));
+        $rawUsed = max(0.0, AiecMaterial::parseDecimal($value));
+        if ($this->rowEditAvailable <= 0.0) {
+            $this->rowEditUsageQty = '0';
+            $this->rowEditQty = '0';
+            $this->rowEditIsNil = false;
+            if ($rawUsed > 0.0) {
+                $this->dispatchEmptyStockWarning($this->rowEditName);
+            }
+
+            return;
+        }
+
+        $used = min($this->rowEditAvailable, $rawUsed);
         $closing = max(0.0, round($this->rowEditAvailable - $used, 2));
+        $this->rowEditUsageQty = $used <= 0.0 ? '0' : AiecMaterial::formatQty($used);
         $this->rowEditQty = $closing <= 0.0 ? '0' : AiecMaterial::formatQty($closing);
         if ($closing > 0.0) {
             $this->rowEditIsNil = false;
@@ -652,12 +743,12 @@ class MaterialStock extends Component
 
     public function updatedRowEditQty(string $value): void
     {
-        $closing = max(0.0, AiecMaterial::parseDecimal($value));
-        $used = $closing <= $this->rowEditAvailable ? max(0.0, round($this->rowEditAvailable - $closing, 2)) : 0.0;
+        $used = $this->rowEditAvailable <= 0.0
+            ? 0.0
+            : min($this->rowEditAvailable, max(0.0, AiecMaterial::parseDecimal($this->rowEditUsageQty)));
+        $closing = max(0.0, round($this->rowEditAvailable - $used, 2));
         $this->rowEditUsageQty = $used <= 0.0 ? '0' : AiecMaterial::formatQty($used);
-        if ($closing > 0.0) {
-            $this->rowEditIsNil = false;
-        }
+        $this->rowEditQty = $closing <= 0.0 ? '0' : AiecMaterial::formatQty($closing);
     }
 
     public function closeRowModal(): void
@@ -680,9 +771,19 @@ class MaterialStock extends Component
         $this->assertStationAllowed($targetStation);
 
         $this->validate([
-            'rowEditQty' => $this->rowEditIsNil ? ['nullable', 'string', 'max:30'] : ['required', 'string', 'max:30'],
+            'rowEditUsageQty' => ['nullable', 'string', 'max:30'],
             'rowEditNote' => ['nullable', 'string', 'max:255'],
         ]);
+
+        $rawUsed = max(0.0, AiecMaterial::parseDecimal($this->rowEditUsageQty));
+        if ($this->rowEditAvailable <= 0.0 && ($rawUsed > 0.0 || $this->rowEditIsNil)) {
+            $this->rowEditUsageQty = '0';
+            $this->rowEditQty = '0';
+            $this->rowEditIsNil = false;
+            $this->dispatchEmptyStockWarning($this->rowEditName);
+
+            return;
+        }
 
         $stockId = $this->editStockId;
         if ($stockId === null && $this->editRowMaterialId !== null) {
@@ -694,10 +795,19 @@ class MaterialStock extends Component
             return;
         }
 
+        if ($this->rowEditAvailable <= 0.0) {
+            $used = 0.0;
+            $closing = 0.0;
+        } else {
+            $used = $this->rowEditIsNil ? $this->rowEditAvailable : min($this->rowEditAvailable, $rawUsed);
+            $closing = max(0.0, round($this->rowEditAvailable - $used, 2));
+        }
+
         $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
         $service->recordDailyClosing($targetStation, $dateStr, [
             $stockId => [
-                'qty' => $this->rowEditIsNil ? '0' : $this->rowEditQty,
+                'usage_qty' => $used <= 0.0 ? '0' : AiecMaterial::formatQty($used),
+                'qty' => $closing <= 0.0 ? '0' : AiecMaterial::formatQty($closing),
                 'note' => $this->rowEditNote,
             ],
         ], auth()->id());
@@ -1463,18 +1573,20 @@ class MaterialStock extends Component
 
     /**
      * Normalize `stockEdits` before saving closing stocks:
-     * - If `is_nil` is ticked, forces closing qty = 0.
-     * - If `usage_qty` ("kepake berapa") was updated while `qty` was untouched, derives closing = max(0, available - usage).
+     * - Closing (`Sisa Stok`) is strictly read-only and derived from `(available - usage)`.
+     * - If `available <= 0`, both usage and closing are locked to 0.
+     * - If `is_nil` is ticked on an available item, forces usage = available and closing = 0.
      *
-     * @return array<int|string, array{qty: mixed, note: mixed}>
+     * @return array<int|string, array{usage_qty: string, qty: string, note: mixed}>
      */
     private function normalizedClosingRows(): array
     {
         $rows = [];
         foreach ($this->stockEdits as $id => $row) {
-            $isNil = ! empty($row['is_nil']);
-            if ($isNil) {
+            $avail = (float) ($row['available_qty'] ?? 0.0);
+            if ($avail <= 0.0) {
                 $rows[$id] = [
+                    'usage_qty' => '0',
                     'qty' => '0',
                     'note' => $row['note'] ?? null,
                 ];
@@ -1482,20 +1594,15 @@ class MaterialStock extends Component
                 continue;
             }
 
-            $qtyStr = trim((string) ($row['qty'] ?? ''));
-            $initialQtyStr = trim((string) ($row['initial_qty'] ?? ''));
-            $usageStr = trim((string) ($row['usage_qty'] ?? ''));
-            $initialUsageStr = trim((string) ($row['initial_usage_qty'] ?? ''));
-            $avail = (float) ($row['available_qty'] ?? 0.0);
-
-            if ($usageStr !== $initialUsageStr && $qtyStr === $initialQtyStr) {
-                $used = max(0.0, AiecMaterial::parseDecimal($usageStr));
-                $computedClosing = max(0.0, round($avail - $used, 2));
-                $qtyStr = $computedClosing <= 0.0 ? '0' : AiecMaterial::formatQty($computedClosing);
-            }
+            $isNil = ! empty($row['is_nil']);
+            $used = $isNil
+                ? $avail
+                : min($avail, max(0.0, AiecMaterial::parseDecimal($row['usage_qty'] ?? 0)));
+            $computedClosing = max(0.0, round($avail - $used, 2));
 
             $rows[$id] = [
-                'qty' => $qtyStr !== '' ? $qtyStr : '0',
+                'usage_qty' => $used <= 0.0 ? '0' : AiecMaterial::formatQty($used),
+                'qty' => $computedClosing <= 0.0 ? '0' : AiecMaterial::formatQty($computedClosing),
                 'note' => $row['note'] ?? null,
             ];
         }

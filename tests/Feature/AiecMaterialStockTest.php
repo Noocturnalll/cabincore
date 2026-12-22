@@ -99,12 +99,12 @@ class AiecMaterialStockTest extends TestCase
         $attendanceStock = AiecStationStock::where('station', 'MDC')->where('aiec_material_id', $attendance->id)->firstOrFail();
 
         $component
-            ->set("stockEdits.{$ceeBeeStock->id}.qty", '6,5')
-            ->set("stockEdits.{$aeroStock->id}.qty", '23')
-            ->set("stockEdits.{$safetyA330Stock->id}.qty", '0')
-            ->set("stockEdits.{$attendanceStock->id}.qty", '8')
+            ->call('setUpdateMode', 'stock_in')
+            ->set("stockEdits.{$ceeBeeStock->id}.add_qty", '6,5')
+            ->set("stockEdits.{$aeroStock->id}.add_qty", '23')
+            ->set("stockEdits.{$attendanceStock->id}.add_qty", '8')
             ->set("stockEdits.{$attendanceStock->id}.note", 'PRINT SENDIRI')
-            ->call('saveAllStocks');
+            ->call('saveDailyUpdate');
 
         $this->assertEquals(6.5, (float) $ceeBeeStock->fresh()->qty);
         $this->assertEquals(23.0, (float) $aeroStock->fresh()->qty);
@@ -340,13 +340,14 @@ class AiecMaterialStockTest extends TestCase
         $this->assertNull($log->closing_qty);
         $this->assertSame($leaderMorning->id, $log->stock_in_by);
 
-        // Night leader (or any leader) updates closing stock => system calculates 1-day usage = 10 + 5.5 - 12 = 3.5
+        // Night leader (or any leader) enters usage => system locks & auto-calculates closing = 10 + 5.5 - 3.5 = 12
         $nightComponent = Livewire::actingAs($leaderNight)
             ->test(MaterialStock::class, ['station' => 'MDC'])
             ->set('logDate', $date)
             ->call('setUpdateMode', 'closing')
             ->assertSet('updateMode', 'closing')
-            ->set("stockEdits.{$ardroxStock->id}.qty", '12')
+            ->set("stockEdits.{$ardroxStock->id}.usage_qty", '3,5')
+            ->assertSet("stockEdits.{$ardroxStock->id}.qty", '12')
             ->call('saveDailyUpdate')
             ->assertDispatched('notify');
 
@@ -356,9 +357,10 @@ class AiecMaterialStockTest extends TestCase
         $this->assertSame($leaderNight->id, $log->closing_by);
         $this->assertEquals(12.0, (float) $ardroxStock->fresh()->qty);
 
-        // Correcting closing to 11 updates usage to 4.5 without double-counting
+        // Correcting usage to 4.5 updates closing to 11 without double-counting
         $nightComponent
-            ->set("stockEdits.{$ardroxStock->id}.qty", '11')
+            ->set("stockEdits.{$ardroxStock->id}.usage_qty", '4,5')
+            ->assertSet("stockEdits.{$ardroxStock->id}.qty", '11')
             ->call('saveDailyUpdate');
 
         $log->refresh();
@@ -444,23 +446,26 @@ class AiecMaterialStockTest extends TestCase
         $this->assertEquals(8.0, (float) $log->usage_qty);
         $component->assertSet("stockEdits.{$ardroxStock->id}.is_nil", false);
 
-        // Typing '0' or clearing qty keeps NIL checkbox unchecked; unchecking NIL and entering '7,5' saves cleanly
+        // Direct qty edit is locked at avail - usage (8 - 8 = 0); setting usage_qty = '0.5' yields closing = 7.5 cleanly
         $component
-            ->set("stockEdits.{$ardroxStock->id}.qty", '0')
-            ->assertSet("stockEdits.{$ardroxStock->id}.is_nil", false)
-            ->set("stockEdits.{$ardroxStock->id}.qty", '')
-            ->assertSet("stockEdits.{$ardroxStock->id}.is_nil", false)
+            ->set("stockEdits.{$ardroxStock->id}.qty", '99')
+            ->assertSet("stockEdits.{$ardroxStock->id}.qty", '0')
             ->set("stockEdits.{$ardroxStock->id}.is_nil", false)
-            ->set("stockEdits.{$ardroxStock->id}.qty", '7,5')
+            ->set("stockEdits.{$ardroxStock->id}.usage_qty", '0.5')
+            ->assertSet("stockEdits.{$ardroxStock->id}.qty", '7.5')
             ->assertSet("stockEdits.{$ardroxStock->id}.is_nil", false)
             ->call('saveDailyUpdate');
 
         $this->assertEquals(7.5, (float) $ardroxStock->fresh()->qty);
 
-        // Quick row modal starts unchecked even on zero-stock items, and toggling NIL saves qty = 0
+        // Quick row modal starts unchecked on zero-stock items, rejects usage with SweetAlert warning,
+        // and toggling NIL on available stock saves qty = 0
         $component
             ->call('openRowModal', $zeroStock->id)
             ->assertSet('rowEditIsNil', false)
+            ->set('rowEditUsageQty', '2')
+            ->assertSet('rowEditUsageQty', '0')
+            ->assertDispatched('swal:modal')
             ->call('closeRowModal')
             ->call('openRowModal', $ardroxStock->id)
             ->assertSet('rowEditIsNil', false)
@@ -738,26 +743,36 @@ class AiecMaterialStockTest extends TestCase
         $this->assertNotNull($ardroxInRow);
         $this->assertEquals(5.0, $ardroxInRow['values']['CGK']);
 
-        // Switch back to stock & quick-edit existing cell (UPG MAJUN: 60 -> 75) and uninitialized station cell (KNO MAJUN: 0 -> 20)
+        // Switch back to stock & quick-edit existing cell via usage (UPG MAJUN: 60 - 15 = 45)
+        // and verify uninitialized station cell (KNO MAJUN: 0) warns on usage attempt and adds stock via Stock In mode
         $component
             ->call('setMatrixMetric', 'stock')
             ->call('openMatrixCellModal', 'UPG', $majun->id)
             ->assertSet('rowEditStation', 'UPG')
             ->assertSet('rowEditQty', '60')
-            ->set('rowEditQty', '75')
+            ->set('rowEditUsageQty', '15')
+            ->assertSet('rowEditQty', '45')
             ->call('saveRowEdit');
 
-        $this->assertEquals(75.0, (float) $upgMajun->fresh()->qty);
+        $this->assertEquals(45.0, (float) $upgMajun->fresh()->qty);
 
         $component
             ->call('openMatrixCellModal', 'KNO', $majun->id)
             ->assertSet('rowEditStation', 'KNO')
-            ->set('rowEditQty', '20')
-            ->call('saveRowEdit');
+            ->set('rowEditUsageQty', '5')
+            ->assertSet('rowEditUsageQty', '0')
+            ->assertDispatched('swal:modal')
+            ->call('goToStockInMode', 'KNO')
+            ->assertSet('activeTab', 'stock')
+            ->assertSet('updateMode', 'stock_in')
+            ->assertSet('station', 'KNO');
 
-        $knoMajun = AiecStationStock::where('station', 'KNO')->where('aiec_material_id', $majun->id)->first();
-        $this->assertNotNull($knoMajun);
-        $this->assertEquals(20.0, (float) $knoMajun->qty);
+        $knoMajun = AiecStationStock::where('station', 'KNO')->where('aiec_material_id', $majun->id)->firstOrFail();
+        $component
+            ->set("stockEdits.{$knoMajun->id}.add_qty", '20')
+            ->call('saveDailyUpdate');
+
+        $this->assertEquals(20.0, (float) $knoMajun->fresh()->qty);
 
         // Export Matrix Excel downloads workbook and contains horizontal STA columns + MAJUN row
         $component->call('exportMatrixExcel')->assertFileDownloaded();
@@ -784,9 +799,9 @@ class AiecMaterialStockTest extends TestCase
 
         $this->assertSame('MAJUN', $sheet->getCell('C2')->getValue());
         $this->assertEquals(50.0, (float) $sheet->getCell('F2')->getValue());
-        $this->assertEquals(75.0, (float) $sheet->getCell('G2')->getValue());
+        $this->assertEquals(45.0, (float) $sheet->getCell('G2')->getValue());
         $this->assertEquals(20.0, (float) $sheet->getCell('H2')->getValue());
-        $this->assertEquals(145.0, (float) $sheet->getCell('I2')->getValue());
+        $this->assertEquals(115.0, (float) $sheet->getCell('I2')->getValue());
 
         @unlink($tmpPath);
     }
@@ -823,9 +838,10 @@ class AiecMaterialStockTest extends TestCase
             ->call('setTab', 'matrix')
             ->call('openMatrixCellModal', 'AMQ', $majun->id)
             ->assertSet('rowEditStation', 'AMQ')
-            ->set('rowEditQty', '18')
+            ->set('rowEditUsageQty', '4')
+            ->assertSet('rowEditQty', '8')
             ->call('saveRowEdit');
-        $this->assertEquals(18.0, (float) AiecStationStock::where('station', 'AMQ')->where('aiec_material_id', $majun->id)->value('qty'));
+        $this->assertEquals(8.0, (float) AiecStationStock::where('station', 'AMQ')->where('aiec_material_id', $majun->id)->value('qty'));
 
         // Single-station Leader AIEC BPN (Dedy) & Admin CGK cannot open Matrix tab or export Matrix Excel
         $dedy = User::where('nik', '131240')->firstOrFail();
@@ -893,12 +909,12 @@ class AiecMaterialStockTest extends TestCase
         $this->assertEquals(15.0, (float) $logDay1->usage_qty);
         $this->assertEquals(35.0, (float) $majunStock->fresh()->qty);
 
-        // Day 2: User enters Sisa Stok (Closing) = 25 => Kepake auto-computes to 10 (35 - 25)
+        // Day 2: User enters Kepake (Usage) = 10 => Sisa Stok (Closing) auto-computes to 25 (35 - 10)
         $component
             ->set('logDate', $day2)
             ->assertSet("stockEdits.{$majunStock->id}.qty", '35')
-            ->set("stockEdits.{$majunStock->id}.qty", '25')
-            ->assertSet("stockEdits.{$majunStock->id}.usage_qty", '10')
+            ->set("stockEdits.{$majunStock->id}.usage_qty", '10')
+            ->assertSet("stockEdits.{$majunStock->id}.qty", '25')
             ->call('saveDailyUpdate');
 
         $logDay2 = AiecDailyStockLog::where('station', 'MDC')
@@ -1085,5 +1101,114 @@ class AiecMaterialStockTest extends TestCase
         } finally {
             Carbon::setTestNow();
         }
+    }
+
+    public function test_sisa_stok_is_read_only_and_empty_stock_warns_only_when_usage_attempted(): void
+    {
+        $pic = $this->user(RoleHelper::PIC_AIEC, ['station' => 'MDC']);
+        $service = app(AiecStockService::class);
+        $service->ensureStationInitialized('MDC', $pic->id);
+
+        $generalMat = AiecMaterial::where('criteria', 'GENERAL PART')->firstOrFail();
+        $chemicalMat = AiecMaterial::where('criteria', 'CHEMICAL')->firstOrFail();
+        $equipMat = AiecMaterial::where('criteria', 'EQUIPMENT & TOOLS')->firstOrFail();
+
+        $generalStock = AiecStationStock::where('station', 'MDC')->where('aiec_material_id', $generalMat->id)->firstOrFail();
+        $chemicalStock = AiecStationStock::where('station', 'MDC')->where('aiec_material_id', $chemicalMat->id)->firstOrFail();
+        $equipStock = AiecStationStock::where('station', 'MDC')->where('aiec_material_id', $equipMat->id)->firstOrFail();
+
+        $date = '2026-12-22';
+
+        $component = Livewire::actingAs($pic)
+            ->test(MaterialStock::class, ['station' => 'MDC'])
+            ->set('logDate', $date)
+            ->assertSet('updateMode', 'closing')
+            ->assertDontSee('+Adjust')
+            ->assertSeeHtml('warnEmptyStock');
+
+        // Zero-stock rows left untouched: submitting does NOT trigger SweetAlert modal and keeps qty = 0
+        $component
+            ->call('saveDailyUpdate')
+            ->assertNotDispatched('swal:modal');
+
+        $this->assertEquals(0.0, (float) $generalStock->fresh()->qty);
+        $this->assertEquals(0.0, (float) $chemicalStock->fresh()->qty);
+        $this->assertEquals(0.0, (float) $equipStock->fresh()->qty);
+
+        // Tampering Sisa Stok (qty) directly on zero-stock rows is ignored and reverted to 0
+        $component
+            ->set("stockEdits.{$generalStock->id}.qty", '50')
+            ->assertSet("stockEdits.{$generalStock->id}.qty", '0')
+            ->call('saveDailyUpdate')
+            ->assertNotDispatched('swal:modal');
+        $this->assertEquals(0.0, (float) $generalStock->fresh()->qty);
+
+        // Attempting to fill usage_qty on zero-stock rows across all criteria resets to 0 & dispatches SweetAlert warning
+        foreach ([$generalStock, $chemicalStock, $equipStock] as $zeroRow) {
+            $component
+                ->set("stockEdits.{$zeroRow->id}.usage_qty", '5')
+                ->assertSet("stockEdits.{$zeroRow->id}.usage_qty", '0')
+                ->assertSet("stockEdits.{$zeroRow->id}.qty", '0')
+                ->assertDispatched('swal:modal');
+        }
+
+        // Quick-Edit modal on zero-stock row: saving only note succeeds silently, attempting usage warns
+        $component
+            ->call('openRowModal', $generalStock->id)
+            ->set('rowEditNote', 'CEK FISIK KOSONG')
+            ->call('saveRowEdit')
+            ->assertNotDispatched('swal:modal');
+        $this->assertSame('CEK FISIK KOSONG', $generalStock->fresh()->note);
+        $this->assertEquals(0.0, (float) $generalStock->fresh()->qty);
+
+        $component
+            ->call('openRowModal', $generalStock->id)
+            ->set('rowEditUsageQty', '3')
+            ->assertSet('rowEditUsageQty', '0')
+            ->assertDispatched('swal:modal')
+            ->call('goToStockInMode')
+            ->assertSet('activeTab', 'stock')
+            ->assertSet('updateMode', 'stock_in');
+
+        // Stock In 10 to GENERAL PART item, then switch back to closing mode
+        $component
+            ->set("stockEdits.{$generalStock->id}.add_qty", '10')
+            ->call('saveDailyUpdate')
+            ->call('setUpdateMode', 'closing')
+            ->assertSet("stockEdits.{$generalStock->id}.qty", '10')
+            ->assertSet("stockEdits.{$generalStock->id}.usage_qty", '0');
+
+        // Valid usage (3) -> Sisa Stok auto = 7
+        $component
+            ->set("stockEdits.{$generalStock->id}.usage_qty", '3')
+            ->assertSet("stockEdits.{$generalStock->id}.qty", '7');
+
+        // Direct qty tamper (99) reverts strictly to avail - usage (7)
+        $component
+            ->set("stockEdits.{$generalStock->id}.qty", '99')
+            ->assertSet("stockEdits.{$generalStock->id}.qty", '7')
+            ->assertSet("stockEdits.{$generalStock->id}.usage_qty", '3');
+
+        // Excess usage (25) clamps to avail (10) and closing = 0
+        $component
+            ->set("stockEdits.{$generalStock->id}.usage_qty", '25')
+            ->assertSet("stockEdits.{$generalStock->id}.usage_qty", '10')
+            ->assertSet("stockEdits.{$generalStock->id}.qty", '0')
+            ->call('saveDailyUpdate');
+
+        $this->assertEquals(0.0, (float) $generalStock->fresh()->qty);
+
+        // Backend service safeguard: recordDailyClosing never inflates stock above available
+        $service->recordDailyClosing('MDC', $date, [
+            $chemicalStock->id => ['qty' => '50'],
+            $generalStock->id => ['qty' => '50'],
+        ], $pic->id);
+
+        $this->assertEquals(0.0, (float) $chemicalStock->fresh()->qty);
+        $this->assertEquals(10.0, (float) $generalStock->fresh()->qty);
+
+        $html = $component->html();
+        $this->assertStringContainsString('aria-label="Sisa Stok '.$generalMat->name.' (Otomatis)"', $html);
+        $this->assertStringContainsString('readonly', $html);
     }
 }

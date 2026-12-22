@@ -34,6 +34,9 @@ class ImportRoster extends Command
         foreach (['stations', 'entries', 'duplicates', 'from', 'to'] as $k) {
             $this->line("{$k}: {$stats[$k]}");
         }
+        if (($stats['attendance_entries'] ?? 0) > 0) {
+            $this->line("attendance_entries: {$stats['attendance_entries']}");
+        }
         if ($stats['unknown_codes']) {
             $this->warn('Kode shift tidak dikenali: '.json_encode(array_slice($stats['unknown_codes'], 0, 15)));
         }

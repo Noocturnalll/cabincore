@@ -1622,7 +1622,7 @@
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;">
                     <div>
                         <h3 style="margin:0;font-size:1.05rem;font-weight:800;">Import Monthly Roster (.xlsx)</h3>
-                        <div class="mod-subtitle">Supports standard ROSTER CLUSTER CBM workbooks as well as files exported from this page.</div>
+                        <div class="mod-subtitle">Supports Monthly Cluster Dual workbooks (<code>NOVEMBER 2026</code>, <code>DESEMBER 2026</code>, <code>R.1 / 1</code> headers, and Dual/Monthly Export files) as well as legacy per-station workbooks.</div>
                     </div>
                     <button type="button" wire:click="$set('showImportModal', false)" class="ros-btn">&times;</button>
                 </div>

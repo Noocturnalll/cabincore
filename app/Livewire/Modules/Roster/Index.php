@@ -518,9 +518,12 @@ class Index extends Component
             }
             $this->showImportModal = false;
             $this->importFile = null;
+            $attendancePart = ($stats['attendance_entries'] ?? 0) > 0
+                ? ", {$stats['attendance_entries']} attendance records"
+                : '';
             session()->flash(
                 'success',
-                "Roster import complete: {$stats['stations']} stations, {$stats['entries']} schedule entries ({$stats['from']} to {$stats['to']}), duplicates skipped: {$stats['duplicates']}."
+                "Roster import complete: {$stats['stations']} stations, {$stats['entries']} schedule entries{$attendancePart} ({$stats['from']} to {$stats['to']}), duplicates skipped: {$stats['duplicates']}."
             );
         } finally {
             @unlink($fullPath);

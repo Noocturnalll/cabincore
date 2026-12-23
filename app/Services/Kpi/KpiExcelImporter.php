@@ -141,6 +141,7 @@ class KpiExcelImporter
                 'aiec_mp' => $this->text($get('mp', $row, 1)),
                 'aiec_status' => $aiecStatus,
                 'reason' => $this->text($get('reason', $row, 0)) ?? $this->text($get('reason', $row, 1)),
+                'import_source' => 'excel_import',
             ];
             $batch[] = ['work_date' => $date, 'station' => $station, 'aircraft_registration' => $reg, 'sta_time' => $sta] + $rowData;
             $stats['saved']++;
@@ -490,12 +491,16 @@ class KpiExcelImporter
                     $cols[$key][] = (int) $c;
                 }
             }
-            // The first header cell is the date; the station is the column right after it when it has no title
+            // The first header cell is the date; the station is either the first of two "STA" columns
+            // (Station + Scheduled Time of Arrival) or the untitled column right after DATE.
             if (isset($cols['date'], $cols['reg'], $cols['status'])) {
-                if (! isset($cols['station']) && ! isset($rows[$row][$cols['date'][0] + 1])) {
-                    $cols['station'] = [$cols['date'][0] + 1];
+                if (! isset($cols['station'])) {
+                    if (isset($cols['sta']) && count($cols['sta']) >= 2) {
+                        $cols['station'] = [array_shift($cols['sta'])];
+                    } elseif (! isset($rows[$row][$cols['date'][0] + 1])) {
+                        $cols['station'] = [$cols['date'][0] + 1];
+                    }
                 }
-                // In the DATA sheet column "STA" is the arrival time and a second column holds the station name
                 if (isset($cols['station'])) {
                     return $cols;
                 }

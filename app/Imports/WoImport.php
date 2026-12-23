@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Models\FumigationWo;
 use App\Models\WoLog;
 use App\Services\Dja\DjaPersister;
 use App\Services\GoogleSheetsReader;
@@ -29,7 +30,7 @@ class WoImport implements ToModel, WithHeadingRow
             'date' => $date,
             'close_date' => $closeDate,
             'aircraft_registration' => $row['aircraft_registration'] ?? $row['ac_reg'] ?? null,
-            'wo_number' => $row['wo_number'] ?? $row['wo'] ?? null,
+            'wo_number' => FumigationWo::normalizeWoNumber($row['wo_number'] ?? $row['wo'] ?? null),
             'wo_category' => $rawCategory !== null && trim((string) $rawCategory) !== '' ? strtoupper(trim((string) $rawCategory)) : null,
             'description' => $row['description'] ?? $row['wo_description'] ?? null,
             'task_card' => $row['task_card'] ?? $row['taskcard'] ?? null,

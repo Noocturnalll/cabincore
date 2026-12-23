@@ -80,7 +80,7 @@ class DjaReconciliationService
         if (FumigationWoSyncService::isFumigationText($description)) {
             $fumi = FumigationWo::updateOrCreate(
                 [
-                    'wo_number' => $docNumber ?: 'FUMI-'.now()->timestamp,
+                    'wo_number' => FumigationWo::normalizeWoNumber($docNumber) ?: 'FUMI-'.now()->timestamp,
                     'date' => $dateStr,
                 ],
                 [

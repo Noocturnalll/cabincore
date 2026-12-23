@@ -78,7 +78,7 @@ class FumigationWoSyncService
             ? $wo->dailyJobAssignment
             : ($wo->dja_id ? $wo->dailyJobAssignment()->first() : null);
 
-        $woNumber = strtoupper(trim((string) ($wo->wo_number ?: 'WO-'.$wo->id)));
+        $woNumber = FumigationWo::normalizeWoNumber($wo->wo_number) ?: ('WO-'.$wo->id);
         $reg = strtoupper(trim((string) ($wo->aircraft_registration ?: 'PK-XXX')));
         $status = $this->normalizeStatus($wo->status, empty($wo->dja_id));
 
@@ -91,7 +91,8 @@ class FumigationWoSyncService
         $dateStr = $this->formatDate($rawDate) ?? now()->toDateString();
 
         $station = strtoupper(trim((string) ($wo->act_station ?: $wo->plan_station ?: $dja?->station ?: 'CGK')));
-        $operator = strtoupper(trim((string) ($wo->operator ?: ''))) ?: null;
+        $resolvedAoc = app(FumigationMonitoringService::class)->resolveAirlineCode($reg, $wo->operator);
+        $operator = $resolvedAoc ?? (strtoupper(trim((string) ($wo->operator ?: ''))) ?: null);
         $description = $this->resolveDescription($wo);
         $source = ! empty($wo->dja_id) ? 'DJA WO' : 'Unplanned WO';
 

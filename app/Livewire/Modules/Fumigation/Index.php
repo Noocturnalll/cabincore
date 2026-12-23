@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\Fumigation;
 
+use App\Models\Aircraft;
 use App\Models\Airport;
 use App\Models\CbmStation;
 use App\Models\FumigationWo;
@@ -40,8 +41,11 @@ class Index extends Component
     #[Url]
     public string $sourceFilter = '';
 
-    #[Url]
+    #[Url(as: 'status')]
     public string $statusFilter = '';
+
+    #[Url(as: 'aoc')]
+    public string $aocFilter = '';
 
     #[Url(as: 'from')]
     public string $dateFrom = '';
@@ -229,6 +233,18 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatedAocFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function setAocFilter(string $code): void
+    {
+        $clean = strtoupper(trim($code));
+        $this->aocFilter = ($this->aocFilter === $clean) ? '' : $clean;
+        $this->resetPage();
+    }
+
     public function updatedDateFrom(): void
     {
         $this->resetPage();
@@ -245,6 +261,7 @@ class Index extends Component
         $this->stationFilter = '';
         $this->sourceFilter = '';
         $this->statusFilter = '';
+        $this->aocFilter = '';
         $this->dateFrom = '';
         $this->dateTo = '';
         $this->resetPage();
@@ -371,9 +388,12 @@ class Index extends Component
             return;
         }
 
+        $cleanReg = strtoupper(trim($this->aircraft_registration));
+        $resolvedAoc = app(FumigationMonitoringService::class)->resolveAirlineCode($cleanReg, null);
+
         $payload = [
-            'wo_number' => strtoupper(trim($this->wo_number)),
-            'aircraft_registration' => strtoupper(trim($this->aircraft_registration)),
+            'wo_number' => FumigationWo::normalizeWoNumber($this->wo_number) ?? strtoupper(trim($this->wo_number)),
+            'aircraft_registration' => $cleanReg,
             'date' => $this->date,
             'station' => $cleanStation,
             'chemical_used' => trim($this->chemical_used) ?: null,
@@ -391,11 +411,19 @@ class Index extends Component
                 abort(403, 'Station berada di luar cakupan wilayah Anda.');
             }
 
+            if ($resolvedAoc !== null) {
+                $payload['operator'] = $resolvedAoc;
+            }
+
             $record->update($payload);
             $this->closeModal();
             session()->flash('message', 'Catatan WO Fumigasi berhasil diperbarui.');
 
             return;
+        }
+
+        if ($resolvedAoc !== null) {
+            $payload['operator'] = $resolvedAoc;
         }
 
         FumigationWo::create($payload + [
@@ -423,16 +451,60 @@ class Index extends Component
             [$validDateFrom, $validDateTo] = [$validDateTo, $validDateFrom];
         }
 
+        $monitoringService = app(FumigationMonitoringService::class);
+        $intervals = FumigationMonitoringService::AIRLINE_INTERVALS;
+
+        $aircraftAocMap = [];
+        foreach (Aircraft::query()->with('aoc')->get(['id', 'registration', 'maskapai', 'aoc_id']) as $ac) {
+            $regKey = strtoupper(trim((string) $ac->registration));
+            if ($regKey === '') {
+                continue;
+            }
+            $rawMask = trim((string) ($ac->aoc?->code ?: $ac->maskapai ?: ''));
+            $code = $monitoringService->resolveAirlineCode($regKey, $rawMask);
+            if ($code !== null) {
+                $aircraftAocMap[$regKey] = $code;
+            }
+        }
+
+        $resolveRowAoc = function (object $row) use ($aircraftAocMap, $monitoringService, $intervals): array {
+            $reg = strtoupper(trim((string) ($row->aircraft_registration ?? '')));
+            $rawOp = strtoupper(trim((string) ($row->operator ?? '')));
+            $code = $aircraftAocMap[$reg]
+                ?? $monitoringService->resolveAirlineCode($reg, $rawOp)
+                ?? ($rawOp !== '' ? $rawOp : 'OTHER');
+
+            $name = $intervals[$code]['name'] ?? ($code === 'OTHER' ? 'Lainnya' : $code);
+
+            return ['code' => $code, 'name' => $name];
+        };
+
         $summaryBase = FumigationWo::query()
             ->when($this->stationFilter !== '', fn ($q) => $q->where('station', $this->stationFilter))
             ->when($validDateFrom !== null, fn ($q) => $q->whereDate('date', '>=', $validDateFrom))
             ->when($validDateTo !== null, fn ($q) => $q->whereDate('date', '<=', $validDateTo));
         CbmStation::applyOperationalStationScope($summaryBase, $user, 'station');
 
-        $summaryRows = $summaryBase
-            ->selectRaw("COALESCE(source, '') as src, LOWER(COALESCE(status, 'open')) as st, COUNT(*) as cnt")
-            ->groupByRaw("COALESCE(source, ''), LOWER(COALESCE(status, 'open'))")
-            ->get();
+        $scopedWoRows = $summaryBase->get(['id', 'aircraft_registration', 'operator', 'source', 'status']);
+
+        $aocBreakdownMap = [];
+        foreach ($intervals as $code => $info) {
+            $aocBreakdownMap[$code] = [
+                'code' => $code,
+                'name' => $info['name'],
+                'total' => 0,
+                'dja_wo' => 0,
+                'unplanned_wo' => 0,
+                'manual' => 0,
+                'open' => 0,
+                'closed' => 0,
+                'closed_pct' => 0.0,
+            ];
+        }
+
+        $activeAocFilter = strtoupper(trim($this->aocFilter));
+        $rowAocMap = [];
+        $matchingAocIds = [];
 
         $summary = [
             'total' => 0,
@@ -443,23 +515,74 @@ class Index extends Component
             'closed' => 0,
         ];
 
-        foreach ($summaryRows as $row) {
-            $cnt = (int) $row->cnt;
-            $summary['total'] += $cnt;
-            if ($row->src === 'DJA WO') {
-                $summary['dja_wo'] += $cnt;
-            } elseif ($row->src === 'Unplanned WO') {
-                $summary['unplanned_wo'] += $cnt;
-            } elseif ($row->src === 'Manual Record') {
-                $summary['manual'] += $cnt;
+        foreach ($scopedWoRows as $row) {
+            $aocInfo = $resolveRowAoc($row);
+            $code = $aocInfo['code'];
+            $rowAocMap[(int) $row->id] = $aocInfo;
+
+            if (! isset($aocBreakdownMap[$code])) {
+                $aocBreakdownMap[$code] = [
+                    'code' => $code,
+                    'name' => $aocInfo['name'],
+                    'total' => 0,
+                    'dja_wo' => 0,
+                    'unplanned_wo' => 0,
+                    'manual' => 0,
+                    'open' => 0,
+                    'closed' => 0,
+                    'closed_pct' => 0.0,
+                ];
             }
 
-            if ($row->st === 'closed') {
-                $summary['closed'] += $cnt;
+            $src = (string) ($row->source ?? '');
+            $st = strtolower(trim((string) ($row->status ?: 'open')));
+
+            $aocBreakdownMap[$code]['total']++;
+            if ($src === 'DJA WO') {
+                $aocBreakdownMap[$code]['dja_wo']++;
+            } elseif ($src === 'Unplanned WO') {
+                $aocBreakdownMap[$code]['unplanned_wo']++;
+            } elseif ($src === 'Manual Record') {
+                $aocBreakdownMap[$code]['manual']++;
+            }
+
+            if ($st === 'closed') {
+                $aocBreakdownMap[$code]['closed']++;
             } else {
-                $summary['open'] += $cnt;
+                $aocBreakdownMap[$code]['open']++;
+            }
+
+            if ($activeAocFilter !== '' && $code !== $activeAocFilter) {
+                continue;
+            }
+
+            $matchingAocIds[] = (int) $row->id;
+            $summary['total']++;
+            if ($src === 'DJA WO') {
+                $summary['dja_wo']++;
+            } elseif ($src === 'Unplanned WO') {
+                $summary['unplanned_wo']++;
+            } elseif ($src === 'Manual Record') {
+                $summary['manual']++;
+            }
+
+            if ($st === 'closed') {
+                $summary['closed']++;
+            } else {
+                $summary['open']++;
             }
         }
+
+        foreach ($aocBreakdownMap as $code => $entry) {
+            $aocBreakdownMap[$code]['closed_pct'] = $entry['total'] > 0
+                ? round(($entry['closed'] / $entry['total']) * 100, 1)
+                : 0.0;
+        }
+
+        $aocBreakdown = collect($aocBreakdownMap)
+            ->sortByDesc('total')
+            ->values()
+            ->all();
 
         $query = FumigationWo::query()
             ->when($this->stationFilter !== '', fn ($q) => $q->where('station', $this->stationFilter))
@@ -467,11 +590,19 @@ class Index extends Component
             ->when($this->statusFilter !== '', fn ($q) => $q->whereRaw("LOWER(COALESCE(status, 'open')) = ?", [strtolower($this->statusFilter)]))
             ->when($validDateFrom !== null, fn ($q) => $q->whereDate('date', '>=', $validDateFrom))
             ->when($validDateTo !== null, fn ($q) => $q->whereDate('date', '<=', $validDateTo))
+            ->when($activeAocFilter !== '', function ($q) use ($matchingAocIds): void {
+                if ($matchingAocIds === []) {
+                    $q->whereRaw('1 = 0');
+                } else {
+                    $q->whereIn('id', $matchingAocIds);
+                }
+            })
             ->when(trim($this->search) !== '', function ($q): void {
                 $term = '%'.trim($this->search).'%';
                 $q->where(function ($sq) use ($term): void {
                     $sq->where('wo_number', 'like', $term)
                         ->orWhere('aircraft_registration', 'like', $term)
+                        ->orWhere('operator', 'like', $term)
                         ->orWhere('performed_by', 'like', $term)
                         ->orWhere('chemical_used', 'like', $term)
                         ->orWhere('description', 'like', $term)
@@ -490,8 +621,6 @@ class Index extends Component
         $stations = Airport::where('status', 'Aktif')->orderBy('kode')->get(['kode', 'kota']);
         $chemicals = app(MasterSettings::class)->labels('fumigation_chemical', ['Permethrin 10%']);
         $canManage = ModulePermissionService::canManage($user, 'fumigation');
-
-        $monitoringService = app(FumigationMonitoringService::class);
         $validMonDateFrom = $this->normalizeDateFilter($this->monitoringDateFrom);
         $validMonDateTo = $this->normalizeDateFilter($this->monitoringDateTo);
         if ($validMonDateFrom !== null && $validMonDateTo !== null && $validMonDateFrom > $validMonDateTo) {
@@ -531,7 +660,10 @@ class Index extends Component
             'monitoringRows' => $monitoringRows,
             'monitoringSummary' => $monitoring['summary'],
             'airlineCounts' => $monitoring['airline_counts'],
+            'monitoringAocBreakdown' => $monitoring['aoc_breakdown'] ?? [],
             'airlineIntervals' => $monitoring['intervals'],
+            'aocBreakdown' => $aocBreakdown,
+            'rowAocMap' => $rowAocMap,
             'calendarWeeks' => $calendarData['weeks'],
             'calendarMonthLabel' => $calendarData['month_label'],
             'activeSelectedDate' => $calendarData['selected_date'],

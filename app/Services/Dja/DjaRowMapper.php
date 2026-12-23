@@ -2,6 +2,7 @@
 
 namespace App\Services\Dja;
 
+use App\Models\FumigationWo;
 use App\Services\GoogleSheetsReader;
 
 /**
@@ -448,7 +449,7 @@ class DjaRowMapper
                 'date' => $date,
                 'work_group' => $text($f['work_group']),
                 'aircraft_registration' => $text($f['ac_reg']),
-                'wo_number' => $text($f['task_id']),
+                'wo_number' => FumigationWo::normalizeWoNumber($text($f['task_id'])),
                 'wo_category' => $text($f['wo_category']),
                 'description' => $f['description'],
                 'pn_picklist' => $text($f['pn_picklist']),
@@ -499,7 +500,7 @@ class DjaRowMapper
                 'work_group' => $text($f['work_group'] ?? null),
                 'defer_type' => $text($f['defer_type'] ?? null),
                 'status_wo' => $text($f['status_wo'] ?? null),
-                'wo_number' => $text($f['wo_number'] ?? null),
+                'wo_number' => FumigationWo::normalizeWoNumber($text($f['wo_number'] ?? null)),
                 'ata' => $text($f['ata'] ?? null),
                 'due_date_dmi' => GoogleSheetsReader::parseDate($f['due_date_dmi'] ?? null),
                 'picklist_number' => $text($f['picklist_number'] ?? null),

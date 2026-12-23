@@ -51,6 +51,10 @@ class WoLog extends Model
     protected static function booted(): void
     {
         static::saving(function (self $log) {
+            if ($log->wo_number !== null && trim((string) $log->wo_number) !== '') {
+                $log->wo_number = FumigationWo::normalizeWoNumber($log->wo_number) ?? $log->wo_number;
+            }
+
             if (empty($log->dja_id)) {
                 $log->status = 'Closed';
                 $log->is_submitted = true;

@@ -247,7 +247,7 @@
         }
         .fum-filter-grid {
             display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
+            grid-template-columns: repeat(6, minmax(0, 1fr));
             gap: .75rem;
             align-items: end;
         }
@@ -429,12 +429,66 @@
         </div>
     </div>
 
+    {{-- Rekap WO Berdasarkan AOC --}}
+    <div class="mod-card" style="overflow:hidden; margin-bottom:1rem;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; padding:.8rem 1.15rem; border-bottom:1px solid var(--cbm-card-border);">
+            <div>
+                <div style="font-size:.82rem; font-weight:800; color:var(--cbm-text);">Rekap WO per AOC</div>
+                <div class="mod-subtitle" style="font-size:.72rem;">Klik baris AOC untuk memfilter tabel WO di bawah.</div>
+            </div>
+            @if($aocFilter !== '')
+                <button type="button" wire:click="setAocFilter('')" class="mod-btn-outline" style="padding:.28rem .7rem; font-size:.74rem;">
+                    Tampilkan Semua AOC
+                </button>
+            @endif
+        </div>
+        <div class="mod-table-wrap">
+            <table class="mod-table" style="width:100%; text-align:left;">
+                <thead>
+                    <tr>
+                        <th>AOC</th>
+                        <th>Maskapai</th>
+                        <th style="text-align:right;">Total WO</th>
+                        <th style="text-align:right;">DJA WO</th>
+                        <th style="text-align:right;">Unplanned</th>
+                        <th style="text-align:right;">Manual</th>
+                        <th style="text-align:right;">Open</th>
+                        <th style="text-align:right;">Closed</th>
+                        <th style="text-align:right;">% Closed</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($aocBreakdown as $aocRow)
+                        @php
+                            $isAocActive = strtoupper($aocFilter) === $aocRow['code'];
+                        @endphp
+                        <tr wire:key="fum-aoc-sum-{{ $aocRow['code'] }}"
+                            wire:click="setAocFilter('{{ $aocRow['code'] }}')"
+                            style="cursor:pointer; {{ $isAocActive ? 'background:rgba(63,95,224,.14);' : '' }}">
+                            <td style="font-weight:900; color:{{ $isAocActive ? 'var(--cbm-blue,#3F5FE0)' : 'var(--cbm-text)' }};">
+                                {{ $aocRow['code'] }}
+                            </td>
+                            <td style="font-weight:600;">{{ $aocRow['name'] }}</td>
+                            <td style="text-align:right; font-weight:800;">{{ number_format($aocRow['total']) }}</td>
+                            <td style="text-align:right; color:#60a5fa; font-weight:700;">{{ number_format($aocRow['dja_wo']) }}</td>
+                            <td style="text-align:right; color:#a78bfa; font-weight:700;">{{ number_format($aocRow['unplanned_wo']) }}</td>
+                            <td style="text-align:right;">{{ number_format($aocRow['manual']) }}</td>
+                            <td style="text-align:right; color:{{ $aocRow['open'] > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }}; font-weight:700;">{{ number_format($aocRow['open']) }}</td>
+                            <td style="text-align:right; color:#10b981; font-weight:700;">{{ number_format($aocRow['closed']) }}</td>
+                            <td style="text-align:right; font-weight:800;">{{ number_format($aocRow['closed_pct'], 1) }}%</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     {{-- Filters & Search --}}
     <div class="mod-card fum-filter-card">
         <div class="fum-filter-top">
             <div class="fum-filter-search-group">
-                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search WO No., Reg AC, Description, Chemical..." class="cbm-input-control fum-search-input">
-                @if($search !== '' || $stationFilter !== '' || $sourceFilter !== '' || $statusFilter !== '' || $dateFrom !== '' || $dateTo !== '')
+                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Search WO No., Reg AC, AOC, Description, Chemical..." class="cbm-input-control fum-search-input">
+                @if($search !== '' || $stationFilter !== '' || $sourceFilter !== '' || $statusFilter !== '' || $aocFilter !== '' || $dateFrom !== '' || $dateTo !== '')
                     <button type="button" wire:click="resetWoFilters" class="mod-btn-outline fum-reset-btn">
                         Reset
                     </button>
@@ -446,6 +500,16 @@
         </div>
 
         <div class="fum-filter-grid">
+            <div class="fum-filter-field">
+                <label class="fum-filter-label">AOC</label>
+                <select wire:model.live="aocFilter" class="cbm-select-control fum-filter-control" aria-label="Filter AOC">
+                    <option value="">All AOC</option>
+                    @foreach($aocBreakdown as $aocOpt)
+                        <option value="{{ $aocOpt['code'] }}">{{ $aocOpt['code'] }} &mdash; {{ $aocOpt['name'] }} &middot; {{ $aocOpt['total'] }}</option>
+                    @endforeach
+                </select>
+            </div>
+
             <div class="fum-filter-field">
                 <label class="fum-filter-label">Station</label>
                 <select wire:model.live="stationFilter" class="cbm-select-control fum-filter-control" aria-label="Filter Station">
@@ -498,6 +562,7 @@
                         <th style="width:45px;">No</th>
                         <th>WO No.</th>
                         <th>Reg AC</th>
+                        <th>AOC</th>
                         <th>Date</th>
                         <th>Station</th>
                         <th>Description</th>
@@ -535,6 +600,14 @@
                                     {{ $r->aircraft_registration }}
                                 </span>
                             </td>
+                            @php
+                                $rAoc = $rowAocMap[$r->id] ?? ['code' => ($r->operator ?: '-'), 'name' => ($r->operator ?: '-')];
+                            @endphp
+                            <td style="white-space:nowrap;">
+                                <span title="{{ $rAoc['name'] }}" style="display:inline-block; padding:.14rem .46rem; border-radius:6px; font-size:.7rem; font-weight:800; background:rgba(63,95,224,.12); color:var(--cbm-blue,#3F5FE0); border:1px solid rgba(63,95,224,.28);">
+                                    {{ $rAoc['code'] }}
+                                </span>
+                            </td>
                             <td style="white-space:nowrap;">{{ $r->date?->format('d M Y') }}</td>
                             <td style="font-weight:700;">{{ $r->station }}</td>
                             <td style="max-width:280px; font-size:.78rem; line-height:1.35;">
@@ -566,7 +639,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $canManage ? 12 : 11 }}" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">
+                            <td colspan="{{ $canManage ? 13 : 12 }}" style="text-align:center; padding:2.5rem 1rem; color:var(--cbm-text-muted);">
                                 Belum ada catatan WO Fumigasi yang sesuai filter.
                             </td>
                         </tr>
@@ -602,6 +675,55 @@
                     <strong>{{ $code }}</strong> &middot; {{ $info['name'] }} &middot; {{ $info['months'] }} Mo &middot; {{ number_format($airlineCounts[$code] ?? 0) }}
                 </button>
             @endforeach
+        </div>
+    </div>
+
+    {{-- Rekap Monitoring Interval Berdasarkan AOC --}}
+    <div class="mod-card" style="overflow:hidden; margin-bottom:1rem;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; padding:.75rem 1.15rem; border-bottom:1px solid var(--cbm-card-border);">
+            <strong style="font-size:.82rem; color:var(--cbm-text);">Ringkasan Interval per AOC</strong>
+            @if($airlineFilter !== '')
+                <button type="button" wire:click="setAirlineFilter('')" class="mod-btn-outline" style="padding:.25rem .65rem; font-size:.72rem;">
+                    Tampilkan Semua AOC
+                </button>
+            @endif
+        </div>
+        <div class="mod-table-wrap">
+            <table class="mod-table" style="width:100%; text-align:left;">
+                <thead>
+                    <tr>
+                        <th>AOC</th>
+                        <th>Maskapai</th>
+                        <th>Interval</th>
+                        <th style="text-align:right;">Total Fleet</th>
+                        <th style="text-align:right;">Compliant</th>
+                        <th style="text-align:right;">Due Soon</th>
+                        <th style="text-align:right;">Overdue</th>
+                        <th style="text-align:right;">No Record</th>
+                        <th style="text-align:right;">% Compliant</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach($monitoringAocBreakdown as $mAoc)
+                        @php
+                            $isMonActive = $airlineFilter === $mAoc['code'];
+                        @endphp
+                        <tr wire:key="fum-mon-aoc-{{ $mAoc['code'] }}"
+                            wire:click="setAirlineFilter('{{ $mAoc['code'] }}')"
+                            style="cursor:pointer; {{ $isMonActive ? 'background:rgba(63,95,224,.14);' : '' }}">
+                            <td style="font-weight:900;">{{ $mAoc['code'] }}</td>
+                            <td style="font-weight:600;">{{ $mAoc['name'] }}</td>
+                            <td style="white-space:nowrap;">{{ $mAoc['interval_months'] }} Mo</td>
+                            <td style="text-align:right; font-weight:800;">{{ number_format($mAoc['total']) }}</td>
+                            <td style="text-align:right; color:#10b981; font-weight:700;">{{ number_format($mAoc['compliant']) }}</td>
+                            <td style="text-align:right; color:#f59e0b; font-weight:700;">{{ number_format($mAoc['due_soon']) }}</td>
+                            <td style="text-align:right; color:#ef4444; font-weight:700;">{{ number_format($mAoc['overdue']) }}</td>
+                            <td style="text-align:right; color:var(--cbm-text-muted);">{{ number_format($mAoc['no_record']) }}</td>
+                            <td style="text-align:right; font-weight:800;">{{ number_format($mAoc['compliant_pct'], 1) }}%</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
         </div>
     </div>
 

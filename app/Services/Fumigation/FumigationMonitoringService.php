@@ -91,6 +91,7 @@ class FumigationMonitoringService
      *     rows: Collection<int, array<string, mixed>>,
      *     summary: array{total: int, compliant: int, due_soon: int, overdue: int, no_record: int},
      *     airline_counts: array<string, int>,
+     *     aoc_breakdown: array<int, array{code: string, name: string, interval_months: int, total: int, compliant: int, due_soon: int, overdue: int, no_record: int, compliant_pct: float}>,
      *     intervals: array<string, array{code: string, name: string, months: int, warning_days: int}>
      * }
      */
@@ -237,12 +238,40 @@ class FumigationMonitoringService
         }
 
         $airlineCounts = [];
-        foreach (array_keys(self::AIRLINE_INTERVALS) as $code) {
+        $aocBreakdown = [];
+        foreach (self::AIRLINE_INTERVALS as $code => $info) {
             $airlineCounts[$code] = 0;
+            $aocBreakdown[$code] = [
+                'code' => $code,
+                'name' => $info['name'],
+                'interval_months' => $info['months'],
+                'total' => 0,
+                'compliant' => 0,
+                'due_soon' => 0,
+                'overdue' => 0,
+                'no_record' => 0,
+                'compliant_pct' => 0.0,
+            ];
         }
         foreach ($rows as $row) {
             $code = $row['airline_code'];
             $airlineCounts[$code] = ($airlineCounts[$code] ?? 0) + 1;
+            if (! isset($aocBreakdown[$code])) {
+                continue;
+            }
+            $aocBreakdown[$code]['total']++;
+            match ($row['monitoring_status']) {
+                'COMPLIANT' => $aocBreakdown[$code]['compliant']++,
+                'DUE_SOON' => $aocBreakdown[$code]['due_soon']++,
+                'OVERDUE' => $aocBreakdown[$code]['overdue']++,
+                default => $aocBreakdown[$code]['no_record']++,
+            };
+        }
+        foreach ($aocBreakdown as $code => $entry) {
+            $assessed = $entry['total'] - $entry['no_record'];
+            $aocBreakdown[$code]['compliant_pct'] = $assessed > 0
+                ? round(($entry['compliant'] / $assessed) * 100, 1)
+                : 0.0;
         }
 
         $airlineScoped = $airlineFilter !== '' && array_key_exists($airlineFilter, self::AIRLINE_INTERVALS)
@@ -288,6 +317,7 @@ class FumigationMonitoringService
             'rows' => $sorted,
             'summary' => $summary,
             'airline_counts' => $airlineCounts,
+            'aoc_breakdown' => array_values($aocBreakdown),
             'intervals' => self::AIRLINE_INTERVALS,
         ];
     }

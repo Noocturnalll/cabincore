@@ -762,4 +762,66 @@ class FumigationWoSyncTest extends TestCase
             Carbon::setTestNow();
         }
     }
+
+    public function test_decimal_wo_numbers_are_normalized_and_aoc_filter_and_breakdown_work(): void
+    {
+        $user = $this->admin();
+        $today = now()->toDateString();
+
+        $this->assertSame('2355478', FumigationWo::normalizeWoNumber('2355478.0'));
+        $this->assertSame('2355478', FumigationWo::normalizeWoNumber(2355478.0));
+        $this->assertSame('2355478', FumigationWo::normalizeWoNumber(' 2355478.00 '));
+        $this->assertSame('WO-ABC-1', FumigationWo::normalizeWoNumber("'wo-abc-1"));
+
+        $woLog = WoLog::create([
+            'dja_id' => null,
+            'wo_number' => '2355478.0',
+            'aircraft_registration' => 'PK-LBK',
+            'date' => $today,
+            'act_station' => 'CGK',
+            'operator' => 'ID',
+            'description' => 'AIRCRAFT FUMIGATION',
+        ]);
+
+        $this->assertSame('2355478', $woLog->fresh()->wo_number);
+        $this->assertDatabaseHas('fumigation_wos', [
+            'wo_log_id' => $woLog->id,
+            'wo_number' => '2355478',
+            'operator' => 'ID',
+        ]);
+
+        FumigationWo::create([
+            'wo_number' => '3344556.0',
+            'aircraft_registration' => 'PK-SJA',
+            'date' => $today,
+            'station' => 'SUB',
+            'operator' => 'IU',
+            'description' => 'AIRCRAFT FUMIGATION',
+            'status' => 'Open',
+            'source' => 'Manual Record',
+        ]);
+
+        $this->assertDatabaseHas('fumigation_wos', [
+            'wo_number' => '3344556',
+            'operator' => 'IU',
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->assertSee('2355478')
+            ->assertDontSee('2355478.0')
+            ->assertSee('3344556')
+            ->assertDontSee('3344556.0')
+            ->assertSee('Rekap WO per AOC')
+            ->call('setAocFilter', 'IU')
+            ->assertSet('aocFilter', 'IU')
+            ->assertSee('3344556')
+            ->assertDontSee('2355478')
+            ->call('setAocFilter', 'IU')
+            ->assertSet('aocFilter', '')
+            ->assertSee('2355478')
+            ->assertSee('3344556')
+            ->call('setTab', 'monitoring')
+            ->assertSee('Ringkasan Interval per AOC');
+    }
 }

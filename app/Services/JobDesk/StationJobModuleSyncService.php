@@ -377,7 +377,7 @@ class StationJobModuleSyncService
         };
 
         $payload = [
-            'wo_number' => strtoupper(trim((string) ($data['wo_number'] ?? ''))),
+            'wo_number' => FumigationWo::normalizeWoNumber($data['wo_number'] ?? '') ?? '',
             'aircraft_registration' => strtoupper(trim((string) ($data['aircraft_registration'] ?? ''))),
             'date' => (string) ($data['date'] ?? now()->toDateString()),
             'station' => $station,

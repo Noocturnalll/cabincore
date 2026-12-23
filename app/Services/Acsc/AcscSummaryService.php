@@ -202,6 +202,31 @@ class AcscSummaryService
                 }
             }
 
+            $statusBreakdown = [
+                'operate' => 0,
+                'standby' => 0,
+                'aog' => 0,
+                'maintenance' => 0,
+                'otherGrounded' => 0,
+                'masterActive' => 0,
+            ];
+            foreach (array_merge($activeFleet, $groundedFleet) as $item) {
+                $code = strtoupper((string) ($item['status_code'] ?? $item['status'] ?? ''));
+                if ($code === 'OPERATE') {
+                    $statusBreakdown['operate']++;
+                } elseif ($code === 'STBY' || $code === 'STANDBY') {
+                    $statusBreakdown['standby']++;
+                } elseif ($code === 'AOG') {
+                    $statusBreakdown['aog']++;
+                } elseif ($code === 'MAINTENANCE' || $code === 'MAINT') {
+                    $statusBreakdown['maintenance']++;
+                } elseif ($this->fleetService->isGrounded($code)) {
+                    $statusBreakdown['otherGrounded']++;
+                } else {
+                    $statusBreakdown['masterActive']++;
+                }
+            }
+
             $result[$aoc] = [
                 'total' => $total,
                 'aog' => count($groundedPending),
@@ -211,6 +236,7 @@ class AcscSummaryService
                 'avgScore' => $inspected > 0 ? round($sumScore / $inspected, 2) : 0.0,
                 'gradeCounts' => $gradeCounts,
                 'totalOpenDefects' => $defects,
+                'statusBreakdown' => $statusBreakdown,
             ];
         }
 
@@ -224,10 +250,14 @@ class AcscSummaryService
      */
     public function getLeaderboard(string $mode, string $aoc, int $year, ?int $quarter): array
     {
+        $statusMap = $this->fleetService->getResolvedStatusMap();
+
         $list = collect($this->getSummarySource($year, $quarter))
             ->filter(fn ($a) => $a['aoc'] === $aoc)
-            ->map(function ($a) use ($mode) {
+            ->map(function ($a) use ($mode, $statusMap) {
                 $score = $mode === 'avg' ? ($a['avgScore3'] ?? 0) : ($a['lastScore'] ?? 0);
+                $regKey = strtoupper(trim((string) $a['acReg']));
+                $st = $statusMap[$regKey] ?? $this->fleetService->resolveAircraftStatus($regKey);
 
                 return [
                     'reg' => $a['acReg'],
@@ -239,6 +269,13 @@ class AcscSummaryService
                     'lastInspectionDate' => $a['lastInspectionDate'] ?? $a['lastDate'],
                     'inspectionCount' => $a['inspectionCount'],
                     'defectCount' => $a['lastDefectCount'],
+                    'opStatus' => $st['status'],
+                    'opStatusCode' => $st['code'],
+                    'opSource' => $st['source'],
+                    'opStation' => $st['station'],
+                    'opRoute' => $st['route'],
+                    'opRemarks' => $st['remarks'],
+                    'opRotationDate' => $st['rotation_date'],
                 ];
             })
             ->sortByDesc('score')

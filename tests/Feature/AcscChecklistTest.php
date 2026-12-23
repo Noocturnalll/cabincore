@@ -270,4 +270,32 @@ class AcscChecklistTest extends TestCase
             ->call('resetCalendarOverrides')
             ->assertDispatched('swal:modal');
     }
+
+    public function test_input_form_renders_accessible_add_defect_controls_and_adds_defects_with_area(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = $this->getManagerUser();
+
+        Livewire::actingAs($user)
+            ->test(AcSurveillance::class)
+            ->call('openNewInspection')
+            ->assertSee('Defect Findings (0)')
+            ->assertSee('cbm-defect-sticky-bar', false)
+            ->assertSee('+ Add Defect')
+            ->assertSee('+ Add Defect (LAVATORIES)')
+            ->call('addDefect')
+            ->assertCount('defects', 1)
+            ->assertSet('defects.0.area', 'CABIN')
+            ->assertDispatched('acsc-defect-added', id: 1)
+            ->assertSee('DEFECT #1')
+            ->assertSee('cbm-add-defect-bottom-btn', false)
+            ->call('addDefect', 'LAVATORIES')
+            ->assertCount('defects', 2)
+            ->assertSet('defects.1.area', 'LAVATORIES')
+            ->assertDispatched('acsc-defect-added', id: 2)
+            ->assertSee('DEFECT #2')
+            ->call('addDefect', 'NON_EXISTENT_AREA')
+            ->assertCount('defects', 3)
+            ->assertSet('defects.2.area', 'CABIN');
+    }
 }

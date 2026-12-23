@@ -117,10 +117,15 @@ class AcscCalendarPlanner
                 $acInfo = $acByReg[$reg] ?? null;
                 if (! $acInfo) {
                     $acDb = Aircraft::where('registration', $reg)->first();
+                    $resolved = $this->fleetService->resolveAircraftStatus($reg, $acDb?->status);
                     $acInfo = [
                         'reg' => $reg,
                         'operator' => $acDb?->maskapai ?? '',
                         'type' => $acDb?->tipe ?? $acDb?->type_raw ?? '',
+                        'status' => $resolved['status'],
+                        'status_code' => $resolved['code'],
+                        'status_source' => $resolved['source'],
+                        'station' => $resolved['station'],
                     ];
                 }
                 $dayMap[$dIdx][] = [
@@ -130,6 +135,10 @@ class AcscCalendarPlanner
                     'status' => isset($doneDate[$reg]) ? 'done' : 'pending',
                     'doneDate' => $doneDate[$reg] ?? '',
                     'manual' => isset($overrideMap[$reg]),
+                    'opStatus' => $acInfo['status'] ?? 'Aktif',
+                    'opStatusCode' => $acInfo['status_code'] ?? 'AKTIF',
+                    'opStation' => $acInfo['station'] ?? '',
+                    'opSource' => $acInfo['status_source'] ?? 'master',
                 ];
             }
         }
@@ -232,6 +241,14 @@ class AcscCalendarPlanner
                     'score' => $doneMap[$a['reg']]['score'] ?? null,
                     'grade' => $doneMap[$a['reg']]['grade'] ?? null,
                     'inspection_id' => $doneMap[$a['reg']]['inspection_id'] ?? null,
+                    'opStatus' => $a['status'] ?? 'Aktif',
+                    'opStatusCode' => $a['status_code'] ?? strtoupper((string) ($a['status'] ?? 'AKTIF')),
+                    'opSource' => $a['status_source'] ?? 'master',
+                    'opStation' => $a['station'] ?? '',
+                    'opRoute' => $a['route'] ?? '',
+                    'opRemarks' => $a['remarks'] ?? '',
+                    'flightCount' => $a['flight_count'] ?? 0,
+                    'rotationDate' => $a['rotation_date'] ?? null,
                 ];
             }
 
@@ -254,6 +271,14 @@ class AcscCalendarPlanner
                     'score' => $doneMap[$g['reg']]['score'] ?? null,
                     'grade' => $doneMap[$g['reg']]['grade'] ?? null,
                     'inspection_id' => $doneMap[$g['reg']]['inspection_id'] ?? null,
+                    'opStatus' => $g['status'] ?? 'AOG',
+                    'opStatusCode' => $g['status_code'] ?? strtoupper((string) ($g['status'] ?? 'AOG')),
+                    'opSource' => $g['status_source'] ?? 'master',
+                    'opStation' => $g['station'] ?? '',
+                    'opRoute' => $g['route'] ?? '',
+                    'opRemarks' => $g['remarks'] ?? '',
+                    'flightCount' => $g['flight_count'] ?? 0,
+                    'rotationDate' => $g['rotation_date'] ?? null,
                 ];
             }
 

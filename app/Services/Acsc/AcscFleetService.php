@@ -8,7 +8,11 @@ class AcscFleetService
 {
     public const AOC_LIST = ['LION AIR', 'BATIK AIR', 'SUPER AIR JET', 'WINGS AIR'];
 
-    public const GROUNDED_STATUSES = ['AOG', 'MAINTENANCE'];
+    public const GROUNDED_STATUSES = ['AOG', 'MAINTENANCE', 'GROUNDED', 'DEREG', 'NON-AKTIF', 'PARKED', 'STORED'];
+
+    public function __construct(
+        protected AcscRotationStatusService $rotationStatusService,
+    ) {}
 
     /**
      * Map operator/maskapai string to one of the 4 core AOCs, or null if outside.
@@ -35,7 +39,7 @@ class AcscFleetService
         return null;
     }
 
-    public function isGrounded(?string $status): bool
+    public static function isGroundedStatus(?string $status): bool
     {
         if (! $status) {
             return false;
@@ -45,10 +49,86 @@ class AcscFleetService
         return in_array($st, self::GROUNDED_STATUSES, true);
     }
 
+    public function isGrounded(?string $status): bool
+    {
+        return self::isGroundedStatus($status);
+    }
+
     /**
-     * Get active fleet grouped by AOC.
+     * Return snapshot metadata and statuses from the latest AC Rotation workbook(s).
      *
-     * @return array<string, array<int, array{reg: string, operator: string, type: string, status: string}>>
+     * @return array{
+     *     has_rotation: bool,
+     *     latest_date: ?string,
+     *     rotations: array<int, array{id: int, title: string, scope: string, date: string}>,
+     *     statuses: array<string, array<string, mixed>>,
+     *     statuses_norm: array<string, string>,
+     *     tracked_count: int
+     * }
+     */
+    public function getRotationStatusSnapshot(): array
+    {
+        return $this->rotationStatusService->getSnapshot();
+    }
+
+    /**
+     * Resolve live operational status for a single registration with Master Fleet fallback.
+     *
+     * @return array{
+     *     status: string,
+     *     code: string,
+     *     is_grounded: bool,
+     *     station: string,
+     *     route: string,
+     *     remarks: string,
+     *     flight_count: int,
+     *     rotation_id: ?int,
+     *     rotation_date: ?string,
+     *     rotation_title: ?string,
+     *     source: string
+     * }
+     */
+    public function resolveAircraftStatus(string $registration, ?string $fallbackStatus = 'Aktif'): array
+    {
+        return $this->rotationStatusService->resolveForAircraft($registration, $fallbackStatus);
+    }
+
+    /**
+     * Return resolved status info for every aircraft in Master Fleet keyed by uppercase registration.
+     *
+     * @return array<string, array{
+     *     status: string,
+     *     code: string,
+     *     is_grounded: bool,
+     *     station: string,
+     *     route: string,
+     *     remarks: string,
+     *     flight_count: int,
+     *     rotation_id: ?int,
+     *     rotation_date: ?string,
+     *     rotation_title: ?string,
+     *     source: string
+     * }>
+     */
+    public function getResolvedStatusMap(): array
+    {
+        $map = [];
+        $aircrafts = Aircraft::all(['registration', 'status']);
+        foreach ($aircrafts as $a) {
+            $regKey = strtoupper(trim((string) $a->registration));
+            if ($regKey === '') {
+                continue;
+            }
+            $map[$regKey] = $this->rotationStatusService->resolveForAircraft($regKey, $a->status);
+        }
+
+        return $map;
+    }
+
+    /**
+     * Get active fleet (Operate, Standby, Aktif) grouped by AOC.
+     *
+     * @return array<string, array<int, array{reg: string, operator: string, type: string, status: string, status_code: string, status_source: string, station: string, route: string, remarks: string, flight_count: int, rotation_date: ?string}>>
      */
     public function getActiveFleetByAoc(): array
     {
@@ -59,7 +139,8 @@ class AcscFleetService
 
         $aircrafts = Aircraft::all();
         foreach ($aircrafts as $a) {
-            if ($this->isGrounded($a->status)) {
+            $resolved = $this->rotationStatusService->resolveForAircraft($a->registration, $a->status);
+            if ($this->isGrounded($resolved['status'])) {
                 continue;
             }
             $aoc = $this->getAocGroup($a->maskapai);
@@ -68,7 +149,14 @@ class AcscFleetService
                     'reg' => $a->registration,
                     'operator' => $a->maskapai,
                     'type' => $a->tipe ?? $a->type_raw ?? '',
-                    'status' => $a->status ?? 'Aktif',
+                    'status' => $resolved['status'],
+                    'status_code' => $resolved['code'],
+                    'status_source' => $resolved['source'],
+                    'station' => $resolved['station'],
+                    'route' => $resolved['route'],
+                    'remarks' => $resolved['remarks'],
+                    'flight_count' => $resolved['flight_count'],
+                    'rotation_date' => $resolved['rotation_date'],
                 ];
             }
         }
@@ -77,9 +165,9 @@ class AcscFleetService
     }
 
     /**
-     * Get grounded (AOG / Maintenance) fleet grouped by AOC.
+     * Get grounded (AOG / Maintenance / Grounded / Dereg / Non-Aktif / Parked / Stored) fleet grouped by AOC.
      *
-     * @return array<string, array<int, array{reg: string, operator: string, type: string, status: string}>>
+     * @return array<string, array<int, array{reg: string, operator: string, type: string, status: string, status_code: string, status_source: string, station: string, route: string, remarks: string, flight_count: int, rotation_date: ?string}>>
      */
     public function getGroundedFleetByAoc(): array
     {
@@ -90,7 +178,8 @@ class AcscFleetService
 
         $aircrafts = Aircraft::all();
         foreach ($aircrafts as $a) {
-            if (! $this->isGrounded($a->status)) {
+            $resolved = $this->rotationStatusService->resolveForAircraft($a->registration, $a->status);
+            if (! $this->isGrounded($resolved['status'])) {
                 continue;
             }
             $aoc = $this->getAocGroup($a->maskapai);
@@ -99,7 +188,14 @@ class AcscFleetService
                     'reg' => $a->registration,
                     'operator' => $a->maskapai,
                     'type' => $a->tipe ?? $a->type_raw ?? '',
-                    'status' => $a->status,
+                    'status' => $resolved['status'],
+                    'status_code' => $resolved['code'],
+                    'status_source' => $resolved['source'],
+                    'station' => $resolved['station'],
+                    'route' => $resolved['route'],
+                    'remarks' => $resolved['remarks'],
+                    'flight_count' => $resolved['flight_count'],
+                    'rotation_date' => $resolved['rotation_date'],
                 ];
             }
         }

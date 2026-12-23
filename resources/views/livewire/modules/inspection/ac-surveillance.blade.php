@@ -808,6 +808,48 @@
             filter: brightness(1.2);
             z-index: 2;
         }
+        .cbm-aoc-ac-sub {
+            display: block;
+            font-size: 0.5rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            opacity: 0.88;
+            line-height: 1.05;
+            margin-top: 1px;
+        }
+        .cbm-op-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            font-size: 0.58rem;
+            font-weight: 800;
+            line-height: 1.1;
+            padding: 0.1rem 0.34rem;
+            border-radius: 4px;
+            letter-spacing: 0.03em;
+            white-space: nowrap;
+            vertical-align: middle;
+        }
+        .cbm-op-filter-btn {
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 0.24rem 0.62rem;
+            border-radius: 9999px;
+            border: 1px solid var(--cbm-border, rgba(148,163,200,0.22));
+            background: transparent;
+            color: var(--cbm-text-muted);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .cbm-op-filter-btn:hover {
+            border-color: var(--cbm-blue, #38bdf8);
+            color: var(--cbm-text);
+        }
+        .cbm-op-filter-btn.is-active {
+            background: rgba(56,189,248,0.16);
+            border-color: rgba(56,189,248,0.55);
+            color: #38bdf8;
+        }
         .cbm-light .cbm-aoc-ac-badge.is-done {
             background: #16a34a;
             color: #ffffff;
@@ -855,6 +897,114 @@
             background: #ffffff !important;
             color: #475569 !important;
             border-color: #cbd5e1 !important;
+        }
+
+        /* ── Defect Findings Sticky Bar & Accessible Add Buttons ── */
+        .cbm-defect-sticky-bar {
+            position: sticky;
+            top: 4rem;
+            z-index: 30;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.75rem;
+            margin: -1.25rem -1.25rem 0.75rem -1.25rem;
+            padding: 0.85rem 1.25rem;
+            background: var(--cbm-card-bg, #222127);
+            border-bottom: 1px solid var(--cbm-divider, rgba(99, 130, 180, 0.16));
+            border-radius: 0.875rem 0.875rem 0 0;
+        }
+        @media (max-width: 639px) {
+            .cbm-defect-sticky-bar {
+                top: 3.5rem;
+                padding: 0.7rem 1rem;
+            }
+        }
+        .cbm-light .cbm-defect-sticky-bar {
+            background: #ffffff !important;
+            border-bottom-color: #e2e8f0 !important;
+        }
+        .cbm-add-defect-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.35rem;
+            background: rgba(56, 189, 248, 0.12);
+            border: 1px solid #38bdf8;
+            color: #38bdf8;
+            padding: 0.4rem 0.85rem;
+            border-radius: 0.45rem;
+            font-size: 0.76rem;
+            font-weight: 700;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .cbm-add-defect-btn:hover {
+            background: rgba(56, 189, 248, 0.22);
+        }
+        .cbm-add-defect-btn:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+        .cbm-light .cbm-add-defect-btn {
+            background: rgba(2, 132, 199, 0.08);
+            border-color: #0284c7;
+            color: #0284c7;
+        }
+        .cbm-light .cbm-add-defect-btn:hover {
+            background: rgba(2, 132, 199, 0.16);
+        }
+        .cbm-add-defect-bottom-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            width: 100%;
+            margin-top: 0.85rem;
+            padding: 0.7rem 1rem;
+            min-height: 2.75rem;
+            border-radius: 0.625rem;
+            border: 1.5px dashed rgba(56, 189, 248, 0.55);
+            background: rgba(56, 189, 248, 0.07);
+            color: #38bdf8;
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .cbm-add-defect-bottom-btn:hover {
+            background: rgba(56, 189, 248, 0.16);
+            border-color: #38bdf8;
+        }
+        .cbm-add-defect-bottom-btn:disabled {
+            opacity: 0.6;
+            cursor: wait;
+        }
+        .cbm-light .cbm-add-defect-bottom-btn {
+            background: rgba(2, 132, 199, 0.05);
+            border-color: rgba(2, 132, 199, 0.45);
+            color: #0284c7;
+        }
+        .cbm-light .cbm-add-defect-bottom-btn:hover {
+            background: rgba(2, 132, 199, 0.12);
+            border-color: #0284c7;
+        }
+        .cbm-defect-item-card {
+            scroll-margin-top: 8.5rem;
+            scroll-margin-bottom: 1.5rem;
+        }
+        .cbm-defect-item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.55rem;
+            padding-bottom: 0.4rem;
+            border-bottom: 1px solid var(--cbm-divider, rgba(99, 130, 180, 0.12));
+        }
+        .cbm-light .cbm-defect-item-header {
+            border-bottom-color: #e2e8f0;
         }
 
         @keyframes cbmTabContentFadeSlide {
@@ -1133,9 +1283,32 @@
 
         {{-- Fleet Dashboard per 4 AOC --}}
         <div class="cbm-panel-card" style="margin-bottom: 1.25rem;">
-            <div style="font-size:0.92rem; font-weight:800; color:var(--cbm-text); margin-bottom:0.85rem; display:flex; align-items:center; gap:0.4rem;">
-                <span style="display:inline-block; width:0.45rem; height:0.45rem; border-radius:9999px; background:var(--cbm-blue);"></span>
-                Fleet Surveillance Status (4 AOC)
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.85rem;">
+                <div style="font-size:0.92rem; font-weight:800; color:var(--cbm-text); display:flex; align-items:center; gap:0.4rem;">
+                    <span style="display:inline-block; width:0.45rem; height:0.45rem; border-radius:9999px; background:var(--cbm-blue);"></span>
+                    Fleet Surveillance Status (4 AOC)
+                </div>
+                @if(!empty($rotationSnapshot['has_rotation']))
+                    @php
+                        $rotTitles = collect($rotationSnapshot['rotations'] ?? [])->pluck('title')->implode(' + ');
+                        $rotDateLabel = !empty($rotationSnapshot['latest_date'])
+                            ? \Carbon\Carbon::parse($rotationSnapshot['latest_date'])->format('d M Y')
+                            : '-';
+                    @endphp
+                    <span class="cbm-op-pill"
+                          style="font-size:0.68rem; padding:0.2rem 0.55rem; background:rgba(16,185,129,0.14); color:#10b981; border:1px solid rgba(16,185,129,0.35);"
+                          title="Sumber: {{ $rotTitles }} ({{ $rotationSnapshot['tracked_count'] ?? 0 }} pesawat terlacak)">
+                        <span style="width:6px; height:6px; border-radius:9999px; background:#10b981; display:inline-block;"></span>
+                        <span>Sync AC Rotation: {{ $rotDateLabel }}</span>
+                    </span>
+                @else
+                    <span class="cbm-op-pill"
+                          style="font-size:0.68rem; padding:0.2rem 0.55rem; background:var(--cbm-bg-subtle); color:var(--cbm-text-muted); border:1px solid var(--cbm-card-border);"
+                          title="Belum ada file Excel AC Rotation aktif">
+                        <span style="width:6px; height:6px; border-radius:9999px; background:var(--cbm-text-muted); display:inline-block;"></span>
+                        <span>Status: Master Fleet</span>
+                    </span>
+                @endif
             </div>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:1rem;">
                 @foreach($dashboardData as $aocName => $d)
@@ -1180,6 +1353,28 @@
                             <div style="font-size:0.6rem; color:var(--cbm-text-muted); text-transform:uppercase; font-weight:700;">Defect Open</div>
                         </div>
                     </div>
+
+                    {{-- Live operational status breakdown from AC Rotation --}}
+                    @if(!empty($rotationSnapshot['has_rotation']) && !empty($d['statusBreakdown']))
+                    @php $sb = $d['statusBreakdown']; @endphp
+                    <div style="display:flex; flex-wrap:wrap; gap:0.3rem; margin-bottom:0.7rem;">
+                        @if(($sb['operate'] ?? 0) > 0)
+                        <span class="cbm-op-pill" style="background:rgba(16,185,129,0.14); color:#10b981; border:1px solid rgba(16,185,129,0.32);">OPR {{ $sb['operate'] }}</span>
+                        @endif
+                        @if(($sb['standby'] ?? 0) > 0)
+                        <span class="cbm-op-pill" style="background:rgba(14,165,233,0.14); color:#0ea5e9; border:1px solid rgba(14,165,233,0.32);">STBY {{ $sb['standby'] }}</span>
+                        @endif
+                        @if(($sb['aog'] ?? 0) > 0)
+                        <span class="cbm-op-pill" style="background:rgba(239,68,68,0.16); color:#ef4444; border:1px solid rgba(239,68,68,0.35);">AOG {{ $sb['aog'] }}</span>
+                        @endif
+                        @if(($sb['maintenance'] ?? 0) > 0)
+                        <span class="cbm-op-pill" style="background:rgba(245,158,11,0.16); color:#f59e0b; border:1px solid rgba(245,158,11,0.35);">MNT {{ $sb['maintenance'] }}</span>
+                        @endif
+                        @if(($sb['otherGrounded'] ?? 0) > 0)
+                        <span class="cbm-op-pill" style="background:rgba(100,116,139,0.2); color:#94a3b8; border:1px solid rgba(100,116,139,0.35);">GRD/DRG {{ $sb['otherGrounded'] }}</span>
+                        @endif
+                    </div>
+                    @endif
 
                     {{-- Grade bars --}}
                     <div>
@@ -1258,10 +1453,21 @@
                         </thead>
                         <tbody>
                             @forelse($leaderboardData['top'] as $idx => $r)
+                            @php
+                                $opMeta = \App\Services\Acsc\AcscRotationStatusService::badgeMeta($r['opStatus'] ?? 'Aktif');
+                                $opTip = ($r['opStatus'] ?? 'Aktif')
+                                    . (!empty($r['opStation']) ? ' @ '.$r['opStation'] : '')
+                                    . (!empty($r['opRoute']) ? ' | '.$r['opRoute'] : '')
+                                    . (!empty($r['opRemarks']) ? ' | '.$r['opRemarks'] : '')
+                                    . (($r['opSource'] ?? 'master') === 'rotation' ? ' (AC Rotation'.(!empty($r['opRotationDate']) ? ' '.$r['opRotationDate'] : '').')' : ' (Master Fleet)');
+                            @endphp
                             <tr class="cbm-table-row cbm-clickable-row" wire:click="openDetailByReg('{{ $r['reg'] }}')" title="Click to view detail for {{ $r['reg'] }}">
                                 <td style="padding:0.45rem 0.4rem; font-weight:700; color:var(--cbm-text-muted);">{{ $idx + 1 }}</td>
-                                <td style="padding:0.45rem 0.4rem; font-weight:800;">
+                                <td style="padding:0.45rem 0.4rem; font-weight:800; white-space:nowrap;">
                                     <span class="cbm-regn-link">{{ $r['reg'] }}</span>
+                                    @if(!empty($rotationSnapshot['has_rotation']) || ($r['opStatusCode'] ?? 'AKTIF') !== 'AKTIF')
+                                    <span class="cbm-op-pill" title="{{ $opTip }}" style="margin-left:0.25rem; background:{{ $opMeta['bg'] }}; color:{{ $opMeta['color'] }}; border:1px solid {{ $opMeta['border'] }};">{{ $opMeta['short'] }}</span>
+                                    @endif
                                 </td>
                                 <td style="padding:0.45rem 0.4rem; color:var(--cbm-text-muted); white-space:nowrap;">{{ $r['lastDate'] ? \Carbon\Carbon::parse($r['lastDate'])->format('d-M-y') : '-' }}</td>
                                 <td style="padding:0.45rem 0.4rem; text-align:center; font-weight:800; color:#10b981;">{{ $r['score'] }}</td>
@@ -1296,9 +1502,20 @@
                         </thead>
                         <tbody>
                             @forelse($leaderboardData['bottom'] as $r)
+                            @php
+                                $opMeta = \App\Services\Acsc\AcscRotationStatusService::badgeMeta($r['opStatus'] ?? 'Aktif');
+                                $opTip = ($r['opStatus'] ?? 'Aktif')
+                                    . (!empty($r['opStation']) ? ' @ '.$r['opStation'] : '')
+                                    . (!empty($r['opRoute']) ? ' | '.$r['opRoute'] : '')
+                                    . (!empty($r['opRemarks']) ? ' | '.$r['opRemarks'] : '')
+                                    . (($r['opSource'] ?? 'master') === 'rotation' ? ' (AC Rotation'.(!empty($r['opRotationDate']) ? ' '.$r['opRotationDate'] : '').')' : ' (Master Fleet)');
+                            @endphp
                             <tr class="cbm-table-row cbm-clickable-row" wire:click="openDetailByReg('{{ $r['reg'] }}')" title="Click to view detail for {{ $r['reg'] }}">
-                                <td style="padding:0.45rem 0.4rem; font-weight:800;">
+                                <td style="padding:0.45rem 0.4rem; font-weight:800; white-space:nowrap;">
                                     <span class="cbm-regn-link">{{ $r['reg'] }}</span>
+                                    @if(!empty($rotationSnapshot['has_rotation']) || ($r['opStatusCode'] ?? 'AKTIF') !== 'AKTIF')
+                                    <span class="cbm-op-pill" title="{{ $opTip }}" style="margin-left:0.25rem; background:{{ $opMeta['bg'] }}; color:{{ $opMeta['color'] }}; border:1px solid {{ $opMeta['border'] }};">{{ $opMeta['short'] }}</span>
+                                    @endif
                                 </td>
                                 <td style="padding:0.45rem 0.4rem; color:var(--cbm-text-muted); white-space:nowrap;">{{ $r['lastDate'] ? \Carbon\Carbon::parse($r['lastDate'])->format('d-M-y') : '-' }}</td>
                                 <td style="padding:0.45rem 0.4rem; text-align:center; font-weight:800; color:#ef4444;">{{ $r['score'] }}</td>
@@ -1522,6 +1739,22 @@
                         <option value="{{ $opt }}">{{ $opt }}</option>
                         @endforeach
                     </datalist>
+                    @if(!empty($selectedInputAircraftStatus))
+                    @php
+                        $inMeta = \App\Services\Acsc\AcscRotationStatusService::badgeMeta($selectedInputAircraftStatus['status'] ?? 'Aktif');
+                    @endphp
+                    <div style="margin-top:0.35rem; display:flex; align-items:center; flex-wrap:wrap; gap:0.35rem; font-size:0.68rem;">
+                        <span class="cbm-op-pill" style="font-size:0.62rem; background:{{ $inMeta['bg'] }}; color:{{ $inMeta['color'] }}; border:1px solid {{ $inMeta['border'] }};">
+                            Status AC: {{ $inMeta['label'] }}
+                        </span>
+                        @if(!empty($selectedInputAircraftStatus['station']))
+                        <span style="color:var(--cbm-text-muted); font-weight:600;">{{ $selectedInputAircraftStatus['station'] }}</span>
+                        @endif
+                        <span style="color:var(--cbm-text-muted);">
+                            {{ ($selectedInputAircraftStatus['source'] ?? 'master') === 'rotation' ? 'AC Rotation'.(!empty($selectedInputAircraftStatus['rotation_date']) ? ' '.$selectedInputAircraftStatus['rotation_date'] : '') : 'Master Fleet' }}
+                        </span>
+                    </div>
+                    @endif
                 </div>
                 <div>
                     <label style="font-size:0.75rem; font-weight:700; color:var(--cbm-text-muted); display:block; margin-bottom:0.35rem;">OPERATOR</label>
@@ -1628,29 +1861,71 @@
                         </div>
                     @endif
                     @endforeach
+                    <div style="display:flex; justify-content:flex-end; padding-top:0.55rem; margin-top:0.25rem; border-top:1px solid var(--cbm-divider, rgba(99, 130, 180, 0.12));">
+                        <button
+                            type="button"
+                            wire:click="addDefect('{{ $area['name'] }}')"
+                            wire:loading.attr="disabled"
+                            wire:target="addDefect"
+                            class="cbm-add-defect-btn"
+                        >
+                            + Add Defect ({{ $area['name'] }})
+                        </button>
+                    </div>
                 </div>
             </div>
             @endforeach
         </div>
 
         {{-- Defect Findings Card --}}
-        <div class="cbm-panel-card" style="margin-bottom:1.25rem;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <div
+            class="cbm-panel-card"
+            style="margin-bottom:1.25rem;"
+            x-data
+            @acsc-defect-added.window="
+                const targetId = $event.detail?.id ?? $event.detail?.[0]?.id;
+                if (!targetId) return;
+                $nextTick(() => {
+                    const el = $el.querySelector(`[data-defect-id='${targetId}']`);
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                });
+            "
+        >
+            <div class="cbm-defect-sticky-bar">
                 <div style="font-size:0.92rem; font-weight:800; color:var(--cbm-text);">
                     Defect Findings ({{ count($defects) }})
-                    <span style="font-size:0.72rem; font-weight:500; color:var(--cbm-text-muted); margin-left:0.35rem;">
-                        &bull; Each OPEN defect deducts {{ config('acsc.defect_penalty', 2) }} points from its area score; CLOSED defects deduct nothing
-                    </span>
                 </div>
-                <button type="button" wire:click="addDefect" style="background:transparent; border:1px solid #38bdf8; color:#38bdf8; padding:0.35rem 0.75rem; border-radius:0.375rem; font-size:0.75rem; font-weight:700; cursor:pointer;">
-                    + Add Defect
+                <button
+                    type="button"
+                    wire:click="addDefect"
+                    wire:loading.attr="disabled"
+                    wire:target="addDefect"
+                    class="cbm-add-defect-btn"
+                >
+                    <span wire:loading.remove wire:target="addDefect">+ Add Defect</span>
+                    <span wire:loading wire:target="addDefect">Adding...</span>
                 </button>
+            </div>
+            <div style="font-size:0.72rem; font-weight:500; color:var(--cbm-text-muted); margin-bottom:0.9rem;">
+                Each OPEN defect deducts {{ config('acsc.defect_penalty', 2) }} points from its area score; CLOSED defects deduct nothing
             </div>
 
             <div style="display:flex; flex-direction:column; gap:0.75rem;">
                 @forelse($defects as $idx => $def)
-                <div wire:key="defect-{{ $def['id'] }}" class="cbm-sub-card" style="border-left:3px solid #ef4444; padding:0.85rem 1rem; position:relative;">
-                    <button type="button" wire:click="removeDefect({{ $def['id'] }})" style="position:absolute; top:8px; right:8px; background:none; border:none; color:#ef4444; font-size:1rem; cursor:pointer;" title="Remove defect">✕</button>
+                <div wire:key="defect-{{ $def['id'] }}" data-defect-id="{{ $def['id'] }}" class="cbm-sub-card cbm-defect-item-card" style="border-left:3px solid #ef4444; padding:0.85rem 1rem;">
+                    <div class="cbm-defect-item-header">
+                        <span style="font-size:0.72rem; font-weight:800; letter-spacing:0.04em; color:var(--cbm-text-muted);">
+                            DEFECT #{{ $idx + 1 }}
+                        </span>
+                        <button
+                            type="button"
+                            wire:click="removeDefect({{ $def['id'] }})"
+                            style="background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:#ef4444; border-radius:4px; padding:0.2rem 0.55rem; font-size:0.72rem; font-weight:700; cursor:pointer;"
+                            title="Remove defect"
+                        >
+                            &times; Remove
+                        </button>
+                    </div>
                     
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:0.65rem; margin-bottom:0.5rem;">
                         <div>
@@ -1712,11 +1987,34 @@
                     </div>
                 </div>
                 @empty
-                <div style="padding:1.25rem; text-align:center; color:var(--cbm-text-muted); font-size:0.8rem;">
-                    No defects added yet. Click "+ Add Defect" above if defects are found.
+                <div style="padding:1.25rem; text-align:center; color:var(--cbm-text-muted); font-size:0.8rem; border:1px dashed var(--cbm-card-border, rgba(148,163,200,0.25)); border-radius:0.625rem; display:flex; flex-direction:column; align-items:center; gap:0.65rem;">
+                    <span>No defects added yet.</span>
+                    <button
+                        type="button"
+                        wire:click="addDefect"
+                        wire:loading.attr="disabled"
+                        wire:target="addDefect"
+                        class="cbm-add-defect-btn"
+                    >
+                        <span wire:loading.remove wire:target="addDefect">+ Add Defect</span>
+                        <span wire:loading wire:target="addDefect">Adding...</span>
+                    </button>
                 </div>
                 @endforelse
             </div>
+
+            @if(count($defects) > 0)
+            <button
+                type="button"
+                wire:click="addDefect"
+                wire:loading.attr="disabled"
+                wire:target="addDefect"
+                class="cbm-add-defect-bottom-btn"
+            >
+                <span wire:loading.remove wire:target="addDefect">+ Add Defect</span>
+                <span wire:loading wire:target="addDefect">Adding Defect...</span>
+            </button>
+            @endif
         </div>
 
         {{-- Remarks & Submit --}}
@@ -1794,8 +2092,24 @@
                         };
                     @endphp
                     <tr class="cbm-table-row">
+                        @php
+                            $histOp = $aircraftStatusMap[strtoupper(trim($insp->ac_reg))] ?? null;
+                            $histMeta = $histOp ? \App\Services\Acsc\AcscRotationStatusService::badgeMeta($histOp['status']) : null;
+                            $histTip = $histOp
+                                ? $histOp['status']
+                                    . (!empty($histOp['station']) ? ' @ '.$histOp['station'] : '')
+                                    . (!empty($histOp['route']) ? ' | '.$histOp['route'] : '')
+                                    . (!empty($histOp['remarks']) ? ' | '.$histOp['remarks'] : '')
+                                    . (($histOp['source'] ?? 'master') === 'rotation' ? ' (AC Rotation'.(!empty($histOp['rotation_date']) ? ' '.$histOp['rotation_date'] : '').')' : ' (Master Fleet)')
+                                : '';
+                        @endphp
                         <td style="padding:0.55rem 0.75rem; color:var(--cbm-text-muted);">{{ $insp->date->format('d M Y') }}</td>
-                        <td style="padding:0.55rem 0.75rem; font-weight:800; color:var(--cbm-text);">{{ $insp->ac_reg }}</td>
+                        <td style="padding:0.55rem 0.75rem; font-weight:800; color:var(--cbm-text); white-space:nowrap;">
+                            <span>{{ $insp->ac_reg }}</span>
+                            @if($histMeta && (!empty($rotationSnapshot['has_rotation']) || ($histOp['code'] ?? 'AKTIF') !== 'AKTIF'))
+                            <span class="cbm-op-pill" title="{{ $histTip }}" style="margin-left:0.25rem; background:{{ $histMeta['bg'] }}; color:{{ $histMeta['color'] }}; border:1px solid {{ $histMeta['border'] }};">{{ $histMeta['short'] }}</span>
+                            @endif
+                        </td>
                         <td style="padding:0.55rem 0.75rem; color:var(--cbm-text-muted);">{{ $insp->operator ?? $insp->aoc }}</td>
                         <td style="padding:0.55rem 0.75rem; font-weight:600; color:#38bdf8;">{{ $insp->sta_sector }}</td>
                         <td style="padding:0.55rem 0.75rem; color:var(--cbm-text);">{{ $insp->surveyor }}</td>
@@ -1845,6 +2159,7 @@
     <div class="cbm-tab-pane-animated"
          x-data="{
              statusSearch: '',
+             opFilter: 'ALL',
              draggedReg: null,
              draggedFromDate: null,
              dragOverDate: null,
@@ -1897,11 +2212,25 @@
         <div class="cbm-panel-card" style="padding:1.15rem 1.35rem; margin-bottom:1.35rem;">
             {{-- Header & Legend --}}
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
-                <div style="display:flex; align-items:center; gap:0.5rem;">
+                <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
                     <span style="display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border-radius:4px; background:#10b981; color:#ffffff;">
                         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                     </span>
                     <h3 style="font-size:0.98rem; font-weight:800; color:var(--cbm-text); margin:0;">Status Survei per AOC</h3>
+                    @if(!empty($rotationSnapshot['has_rotation']))
+                    @php
+                        $calRotDate = !empty($rotationSnapshot['latest_date'])
+                            ? \Carbon\Carbon::parse($rotationSnapshot['latest_date'])->format('d M Y')
+                            : '-';
+                        $calRotTitles = collect($rotationSnapshot['rotations'] ?? [])->pluck('title')->implode(' + ');
+                    @endphp
+                    <span class="cbm-op-pill"
+                          style="font-size:0.66rem; padding:0.18rem 0.5rem; background:rgba(16,185,129,0.14); color:#10b981; border:1px solid rgba(16,185,129,0.35);"
+                          title="Sumber: {{ $calRotTitles }} ({{ $rotationSnapshot['tracked_count'] ?? 0 }} pesawat terlacak)">
+                        <span style="width:6px; height:6px; border-radius:9999px; background:#10b981; display:inline-block;"></span>
+                        <span>Sync AC Rotation: {{ $calRotDate }}</span>
+                    </span>
+                    @endif
                 </div>
 
                 {{-- Status Legend --}}
@@ -1925,7 +2254,7 @@
                 </div>
             </div>
 
-            {{-- Real-Time Registration Search Input --}}
+            {{-- Real-Time Registration Search Input & Operational Status Filters --}}
             <div style="margin-bottom:1.15rem;">
                 <div style="position:relative; width:100%;">
                     <input type="text"
@@ -1936,6 +2265,15 @@
                     <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="position:absolute; left:0.8rem; top:50%; transform:translateY(-50%); color:var(--cbm-text-muted); pointer-events:none;">
                         <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                     </svg>
+                </div>
+                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:0.4rem; margin-top:0.65rem;">
+                    <span style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted); margin-right:0.2rem;">Filter Status AC:</span>
+                    <button type="button" @click="opFilter = 'ALL'" :class="{ 'is-active': opFilter === 'ALL' }" class="cbm-op-filter-btn">Semua</button>
+                    <button type="button" @click="opFilter = 'OPERATE'" :class="{ 'is-active': opFilter === 'OPERATE' }" class="cbm-op-filter-btn">Operate</button>
+                    <button type="button" @click="opFilter = 'STBY'" :class="{ 'is-active': opFilter === 'STBY' }" class="cbm-op-filter-btn">Standby</button>
+                    <button type="button" @click="opFilter = 'AOG'" :class="{ 'is-active': opFilter === 'AOG' }" class="cbm-op-filter-btn">AOG</button>
+                    <button type="button" @click="opFilter = 'MAINTENANCE'" :class="{ 'is-active': opFilter === 'MAINTENANCE' }" class="cbm-op-filter-btn">Maintenance</button>
+                    <button type="button" @click="opFilter = 'OTHER_GRD'" :class="{ 'is-active': opFilter === 'OTHER_GRD' }" class="cbm-op-filter-btn">Grounded / Dereg</button>
                 </div>
             </div>
 
@@ -1956,7 +2294,18 @@
                     {{-- 5-Col Grid of Aircraft Badges --}}
                     <div style="display:grid; grid-template-columns:repeat(5, 1fr); gap:4px;">
                         @foreach($aocData['aircraft'] as $ac)
-                        <div x-show="!statusSearch || '{{ $ac['reg'] }}'.toLowerCase().includes(statusSearch.toLowerCase())">
+                        @php
+                            $acOpCode = strtoupper((string) ($ac['opStatusCode'] ?? 'AKTIF'));
+                            $acOpFilterKey = in_array($acOpCode, ['GROUNDED', 'DEREG', 'NON-AKTIF', 'PARKED', 'STORED'], true) ? 'OTHER_GRD' : $acOpCode;
+                            $acOpMeta = \App\Services\Acsc\AcscRotationStatusService::badgeMeta($ac['opStatus'] ?? 'Aktif');
+                            $acOpDetail = ($ac['opStatus'] ?? 'Aktif')
+                                . (!empty($ac['opStation']) ? ' @ '.$ac['opStation'] : '')
+                                . (!empty($ac['opRoute']) ? ' | '.$ac['opRoute'] : '')
+                                . (!empty($ac['opRemarks']) ? ' | '.$ac['opRemarks'] : '')
+                                . (($ac['opSource'] ?? 'master') === 'rotation' ? ' [AC Rotation'.(!empty($ac['rotationDate']) ? ' '.$ac['rotationDate'] : '').']' : ' [Master Fleet]');
+                            $showSubCode = !empty($rotationSnapshot['has_rotation']) || $acOpCode !== 'AKTIF';
+                        @endphp
+                        <div x-show="(!statusSearch || '{{ $ac['reg'] }}'.toLowerCase().includes(statusSearch.toLowerCase())) && (opFilter === 'ALL' || opFilter === '{{ $acOpFilterKey }}')">
                             <button type="button"
                                     @if($editManual)
                                         draggable="true"
@@ -1966,8 +2315,11 @@
                                     @endif
                                     class="cbm-aoc-ac-badge is-{{ $ac['status'] }}"
                                     style="{{ $editManual ? 'cursor:grab;' : 'cursor:pointer;' }}"
-                                    title="{{ $ac['reg'] }} &bull; {{ $ac['type'] }} &bull; {{ strtoupper($ac['status']) }}{{ $ac['doneDate'] ? ' ('.$ac['doneDate'].')' : '' }}{{ $editManual ? ' - Drag ke kalender untuk menjadwalkan' : ' - Klik untuk lihat detail / ubah status' }}">
-                                {{ $ac['reg'] }}
+                                    title="{{ $ac['reg'] }} &bull; {{ $ac['type'] }} &bull; {{ strtoupper($ac['status']) }}{{ $ac['doneDate'] ? ' ('.$ac['doneDate'].')' : '' }} &bull; {{ $acOpDetail }}{{ $editManual ? ' - Drag ke kalender untuk menjadwalkan' : ' - Klik untuk lihat detail / ubah status' }}">
+                                <span>{{ $ac['reg'] }}</span>
+                                @if($showSubCode)
+                                <span class="cbm-aoc-ac-sub">{{ $acOpMeta['short'] }}</span>
+                                @endif
                             </button>
                         </div>
                         @endforeach
@@ -3144,10 +3496,25 @@
                         <div style="font-size:0.875rem; font-weight:700; color:var(--cbm-text);">
                             {{ $insp->date->format('Y-m-d') }} &mdash; {{ $insp->surveyor }}
                         </div>
+                        @php
+                            $dtStatusInfo = $detailData['aircraft_status_info'] ?? [];
+                            $dtStatusMeta = \App\Services\Acsc\AcscRotationStatusService::badgeMeta($detailData['aircraft_status'] ?? 'AKTIF');
+                            $dtIsRotation = ($dtStatusInfo['source'] ?? 'master') === 'rotation';
+                        @endphp
                         <div style="margin-top:0.3rem;">
-                            <span style="font-size:0.65rem; font-weight:800; padding:0.12rem 0.5rem; border-radius:4px; background:rgba(2,132,199,0.18); color:#38bdf8;">
+                            <span style="font-size:0.65rem; font-weight:800; padding:0.12rem 0.5rem; border-radius:4px; background:{{ $dtStatusMeta['bg'] }}; color:{{ $dtStatusMeta['color'] }}; border:1px solid {{ $dtStatusMeta['border'] }};">
                                 Fleet Status: {{ strtoupper($detailData['aircraft_status'] ?? 'AKTIF') }}
                             </span>
+                        </div>
+                        <div style="margin-top:0.25rem; font-size:0.66rem; color:var(--cbm-text-muted); max-width:260px; margin-left:auto; line-height:1.35;">
+                            @if($dtIsRotation)
+                                <strong>AC Rotation</strong>@if(!empty($dtStatusInfo['rotation_date'])) ({{ \Carbon\Carbon::parse($dtStatusInfo['rotation_date'])->format('d M Y') }})@endif
+                                @if(!empty($dtStatusInfo['station'])) &bull; {{ $dtStatusInfo['station'] }}@endif
+                                @if(!empty($dtStatusInfo['route']))<br>{{ $dtStatusInfo['route'] }}@endif
+                                @if(!empty($dtStatusInfo['remarks']))<br>{{ $dtStatusInfo['remarks'] }}@endif
+                            @else
+                                Sumber: Master Fleet
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -3334,6 +3701,36 @@
 
             {{-- Modal Body --}}
             <div style="padding:1.25rem;">
+                @if(!empty($fleetStatusLiveInfo) && ($fleetStatusLiveInfo['source'] ?? 'master') === 'rotation')
+                @php
+                    $fmMeta = \App\Services\Acsc\AcscRotationStatusService::badgeMeta($fleetStatusLiveInfo['status'] ?? 'Aktif');
+                @endphp
+                <div style="margin-bottom:1rem; padding:0.75rem 0.85rem; border-radius:8px; border:1px solid {{ $fmMeta['border'] }}; background:{{ $fmMeta['bg'] }};">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.25rem;">
+                        <span style="font-size:0.7rem; font-weight:800; color:{{ $fmMeta['color'] }}; text-transform:uppercase; letter-spacing:0.03em;">
+                            Live dari AC Rotation
+                        </span>
+                        <span class="cbm-op-pill" style="background:{{ $fmMeta['bg'] }}; color:{{ $fmMeta['color'] }}; border:1px solid {{ $fmMeta['border'] }};">
+                            {{ $fmMeta['label'] }}
+                        </span>
+                    </div>
+                    <div style="font-size:0.72rem; color:var(--cbm-text); line-height:1.4;">
+                        @if(!empty($fleetStatusLiveInfo['rotation_title']))
+                            <div><strong>{{ $fleetStatusLiveInfo['rotation_title'] }}</strong>@if(!empty($fleetStatusLiveInfo['rotation_date'])) ({{ \Carbon\Carbon::parse($fleetStatusLiveInfo['rotation_date'])->format('d M Y') }})@endif</div>
+                        @endif
+                        @if(!empty($fleetStatusLiveInfo['station']) || !empty($fleetStatusLiveInfo['route']))
+                            <div>{{ $fleetStatusLiveInfo['route'] ?: $fleetStatusLiveInfo['station'] }}</div>
+                        @endif
+                        @if(!empty($fleetStatusLiveInfo['remarks']))
+                            <div style="color:var(--cbm-text-muted); margin-top:0.15rem;">{{ $fleetStatusLiveInfo['remarks'] }}</div>
+                        @endif
+                    </div>
+                    <div style="font-size:0.66rem; color:var(--cbm-text-muted); margin-top:0.35rem;">
+                        Status live otomatis mengikuti file AC Rotation terbaru. Pilihan di bawah mengatur status cadangan (Master Fleet) bila pesawat tidak tercantum di rotasi.
+                    </div>
+                </div>
+                @endif
+
                 <label style="display:block; font-size:0.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.5rem;">Status Operasional Pesawat:</label>
                 
                 <div style="display:flex; flex-direction:column; gap:0.6rem;">

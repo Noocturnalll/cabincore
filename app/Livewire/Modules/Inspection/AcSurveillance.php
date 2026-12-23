@@ -197,6 +197,11 @@ class AcSurveillance extends Component
 
     public ?string $fleetStatusType = null;
 
+    /**
+     * @var array<string, mixed>|null
+     */
+    public ?array $fleetStatusLiveInfo = null;
+
     public function mount(): void
     {
         $now = now();
@@ -289,7 +294,7 @@ class AcSurveillance extends Component
         }
     }
 
-    public function addDefect(): void
+    public function addDefect(?string $area = null): void
     {
         foreach ($this->defects as $existing) {
             if (trim((string) ($existing['area'] ?? '')) === '') {
@@ -303,16 +308,27 @@ class AcSurveillance extends Component
             }
         }
 
+        $resolvedArea = 'CABIN';
+        if ($area !== null && trim($area) !== '') {
+            $candidate = trim($area);
+            $validAreas = array_column(InspectionChecklistItem::acscStructure(), 'name');
+            if (in_array($candidate, $validAreas, true)) {
+                $resolvedArea = $candidate;
+            }
+        }
+
         $this->defectIdSeq++;
         $this->defects[] = [
             'id' => $this->defectIdSeq,
-            'area' => 'CABIN',
+            'area' => $resolvedArea,
             'docType' => 'NSRDI',
             'noDoc' => '',
             'status' => AcscDefect::STATUS_OPEN,
             'description' => '',
             'photos' => [],
         ];
+
+        $this->dispatch('acsc-defect-added', id: $this->defectIdSeq);
     }
 
     public function removeDefect(int $id): void
@@ -630,6 +646,7 @@ class AcSurveillance extends Component
         $this->fleetStatusVal = $ac?->status ?? 'Aktif';
         $this->fleetStatusOperator = $ac?->maskapai ?? 'Unknown';
         $this->fleetStatusType = $ac?->tipe ?? $ac?->type_raw ?? '-';
+        $this->fleetStatusLiveInfo = app(AcscFleetService::class)->resolveAircraftStatus($reg, $ac?->status ?? 'Aktif');
         $this->showFleetStatusModal = true;
     }
 
@@ -637,6 +654,7 @@ class AcSurveillance extends Component
     {
         $this->showFleetStatusModal = false;
         $this->fleetStatusReg = null;
+        $this->fleetStatusLiveInfo = null;
     }
 
     public function saveFleetStatus(): void
@@ -1099,6 +1117,9 @@ class AcSurveillance extends Component
         $checklistStructure = InspectionChecklistItem::acscStructure();
         $surveyorsList = app(MasterSettings::class)->labels('surveyor', (array) config('acsc.surveyors', []));
 
+        $rotationSnapshot = $fleetService->getRotationStatusSnapshot();
+        $aircraftStatusMap = $fleetService->getResolvedStatusMap();
+
         // Data for Ringkasan
         $dashboardData = $summaryService->getDashboardData($this->year, $this->quarter);
         $leaderboardData = $summaryService->getLeaderboard($this->leaderboardMode, $this->leaderboardAoc, $this->year, $this->quarter);
@@ -1190,10 +1211,12 @@ class AcSurveillance extends Component
                 }
 
                 $aircraftRecord = Aircraft::where('registration', $insp->ac_reg)->first(['status']);
+                $liveStatus = $fleetService->resolveAircraftStatus($insp->ac_reg, $aircraftRecord?->status ?? 'Aktif');
                 $detailData = [
                     'inspection' => $insp,
                     'defects' => $defectsWithStatus,
-                    'aircraft_status' => $aircraftRecord?->status ?? 'Aktif',
+                    'aircraft_status' => $liveStatus['status'],
+                    'aircraft_status_info' => $liveStatus,
                 ];
             }
         }
@@ -1333,6 +1356,13 @@ class AcSurveillance extends Component
             );
         }
 
+        $selectedInputAircraftStatus = null;
+        if ($this->activeTab === 'input' && trim($this->f_acreg) !== '') {
+            $inputReg = strtoupper(trim($this->f_acreg));
+            $selectedInputAircraftStatus = $aircraftStatusMap[$inputReg]
+                ?? $fleetService->resolveAircraftStatus($inputReg, Aircraft::where('registration', $inputReg)->value('status') ?? 'Aktif');
+        }
+
         $lastDataUpdate = AcscInspection::max('updated_at');
 
         return view('livewire.modules.inspection.ac-surveillance', [
@@ -1345,6 +1375,9 @@ class AcSurveillance extends Component
             'calendarPlan' => $calendarPlan,
             'fleetSurveillanceStatus' => $fleetSurveillanceStatus,
             'aircraftStatus' => $aircraftStatus,
+            'rotationSnapshot' => $rotationSnapshot,
+            'aircraftStatusMap' => $aircraftStatusMap,
+            'selectedInputAircraftStatus' => $selectedInputAircraftStatus,
             'inspectionsList' => $inspectionsList,
             'detailData' => $detailData,
             'currentEstimateScore' => $currentEstimateScore,

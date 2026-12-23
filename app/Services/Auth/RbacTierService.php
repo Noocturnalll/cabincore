@@ -5,7 +5,8 @@ namespace App\Services\Auth;
 use App\Helpers\RoleHelper;
 use App\Models\RoleTier;
 use App\Models\User;
-use Illuminate\Support\Facades\Schema;
+use App\Support\SchemaCache;
+use Illuminate\Support\Facades\Cache;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -14,6 +15,19 @@ use Spatie\Permission\Models\Role;
  */
 class RbacTierService
 {
+    public const CACHE_KEY = 'rbac.active_role_tiers.v1';
+
+    /** @var array<int, array<string, mixed>>|null */
+    private static ?array $memoryTiers = null;
+
+    private static ?int $memoryRequestId = null;
+
+    public static function flushCache(): void
+    {
+        self::$memoryTiers = null;
+        self::$memoryRequestId = null;
+        Cache::forget(self::CACHE_KEY);
+    }
     /**
      * Catalog of selectable view-only module permissions managed from Master Data UI.
      *
@@ -38,23 +52,43 @@ class RbacTierService
 
     public static function activeTierFor(?User $user): ?RoleTier
     {
-        if (! $user || ! Schema::hasTable('role_tiers')) {
+        if (! $user || ! SchemaCache::hasTable('role_tiers')) {
             return null;
         }
         if ($user->hasRole(RoleHelper::SUPER_ADMIN)) {
             return null;
         }
 
-        $roleIds = $user->roles()->pluck('id')->all();
+        $roleIds = $user->roles->pluck('id')->map(static fn ($id): int => (int) $id)->all();
         if ($roleIds === []) {
             return null;
         }
 
-        return RoleTier::query()
-            ->whereIn('role_id', $roleIds)
-            ->where('is_active', true)
-            ->orderBy('tier_level')
-            ->first();
+        $reqId = app()->bound('request') ? spl_object_id(request()) : 0;
+        if (self::$memoryRequestId !== $reqId || self::$memoryTiers === null) {
+            self::$memoryRequestId = $reqId;
+            $cached = Cache::remember(self::CACHE_KEY, 300, static function (): array {
+                return RoleTier::query()
+                    ->where('is_active', true)
+                    ->orderBy('tier_level')
+                    ->get()
+                    ->map(static fn (RoleTier $t): array => $t->toArray())
+                    ->all();
+            });
+            self::$memoryTiers = is_array($cached) ? $cached : [];
+        }
+
+        foreach (self::$memoryTiers as $row) {
+            if (in_array((int) ($row['role_id'] ?? 0), $roleIds, true)) {
+                $tier = new RoleTier;
+                $tier->forceFill($row);
+                $tier->exists = true;
+
+                return $tier;
+            }
+        }
+
+        return null;
     }
 
     public static function isViewOnly(?User $user): bool
@@ -162,7 +196,7 @@ class RbacTierService
             $allowedStations
         ))));
 
-        return RoleTier::updateOrCreate(
+        $tier = RoleTier::updateOrCreate(
             ['role_id' => $role->id],
             [
                 'tier_level' => max(1, $tierLevel),
@@ -177,5 +211,9 @@ class RbacTierService
                 'is_active' => true,
             ]
         );
+
+        self::flushCache();
+
+        return $tier;
     }
 }

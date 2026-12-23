@@ -17,6 +17,17 @@ class DashboardScope
 {
     private const ALL_PERIODS = ['daily', 'weekly', 'monthly'];
 
+    /** @var array<string, self> */
+    private static array $memo = [];
+
+    private static ?int $memoRequestId = null;
+
+    public static function flushCache(): void
+    {
+        self::$memo = [];
+        self::$memoRequestId = null;
+    }
+
     public function __construct(
         public ?array $stations,   // null = semua station
         public array $modules,     // modul yang boleh tampil
@@ -24,6 +35,30 @@ class DashboardScope
     ) {}
 
     public static function for(User $user): self
+    {
+        $reqId = app()->bound('request') ? spl_object_id(request()) : 0;
+        if (self::$memoRequestId !== $reqId) {
+            self::$memoRequestId = $reqId;
+            self::$memo = [];
+        }
+
+        $rolesSig = $user->roles->pluck('id')->sort()->implode(',');
+        $memoKey = implode('|', [
+            (string) $user->id,
+            (string) ($user->station ?? ''),
+            (string) ($user->korhub ?? ''),
+            (string) ($user->supervisor_id ?? ''),
+            $rolesSig,
+        ]);
+
+        if (isset(self::$memo[$memoKey])) {
+            return self::$memo[$memoKey];
+        }
+
+        return self::$memo[$memoKey] = self::resolve($user);
+    }
+
+    private static function resolve(User $user): self
     {
         $allModules = ['dja', 'unplanned', 'cml', 'ict', 'ac', 'ims', 'nsrdi', 'kpi'];
 

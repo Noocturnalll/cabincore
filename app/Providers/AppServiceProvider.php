@@ -22,6 +22,8 @@ use App\Models\RoleTier;
 use App\Models\SelfAudit;
 use App\Models\User;
 use App\Observers\AuditObserver;
+use App\Services\Acsc\AcscFleetService;
+use App\Services\Acsc\AcscRotationStatusService;
 use App\Services\Dja\DjaIngestor;
 use App\Services\Roster\RosterManpowerService;
 use App\Support\ScrollPaginator;
@@ -53,6 +55,8 @@ class AppServiceProvider extends ServiceProvider
         // One ingestor per request/command so the Excel import and the caller share the same counters
         $this->app->singleton(DjaIngestor::class);
         $this->app->scoped(RosterManpowerService::class);
+        $this->app->scoped(AcscRotationStatusService::class);
+        $this->app->scoped(AcscFleetService::class);
 
         if ($this->app->environment('local') && class_exists(\Laravel\Telescope\TelescopeServiceProvider::class)) {
             $this->app->register(\Laravel\Telescope\TelescopeServiceProvider::class);

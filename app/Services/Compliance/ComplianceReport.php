@@ -7,11 +7,11 @@ use App\Models\ComplianceShiftOff;
 use App\Models\ComplianceStationConfig;
 use App\Models\RosterEntry;
 use App\Services\Master\MasterSettings;
+use App\Support\SchemaCache;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Compliance per station for a period and a unit: how many station-shift reports were expected, how many arrived,
@@ -416,7 +416,7 @@ class ComplianceReport
      */
     private function manualOffSet(string $unit, CarbonInterface $from, CarbonInterface $to, ?array $onlyStations = null): array
     {
-        if (! Schema::hasTable('compliance_shift_offs')) {
+        if (! SchemaCache::hasTable('compliance_shift_offs')) {
             return [];
         }
 

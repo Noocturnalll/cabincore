@@ -92,6 +92,10 @@ class AcscRotationStatusService
      */
     public function getSnapshot(): array
     {
+        if ($this->cachedSnapshot !== null) {
+            return $this->cachedSnapshot;
+        }
+
         $selected = $this->selectActiveRotations();
         if ($selected === []) {
             $empty = [

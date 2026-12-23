@@ -2,14 +2,19 @@
 
 namespace App\Models;
 
+use App\Support\SchemaCache;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 
 class ApprovalAssignment extends Model
 {
     public const CACHE_KEY = 'master.approval_assignments.v1';
+
+    /** @var array<string, array<int, array{user_id: int, stations: array<int, string>, level: int}>>|null */
+    private static ?array $memoryMatrix = null;
+
+    private static ?int $memoryRequestId = null;
 
     public const CAP_APPROVE_SPD = 'approve_spd';
 
@@ -110,6 +115,8 @@ class ApprovalAssignment extends Model
 
     public static function flushCache(): void
     {
+        self::$memoryMatrix = null;
+        self::$memoryRequestId = null;
         Cache::forget(self::CACHE_KEY);
     }
 
@@ -120,8 +127,13 @@ class ApprovalAssignment extends Model
      */
     public static function activeMatrix(): array
     {
-        if (! Schema::hasTable('approval_assignments')) {
+        if (! SchemaCache::hasTable('approval_assignments')) {
             return [];
+        }
+
+        $reqId = app()->bound('request') ? spl_object_id(request()) : 0;
+        if (self::$memoryRequestId === $reqId && self::$memoryMatrix !== null) {
+            return self::$memoryMatrix;
         }
 
         $cached = Cache::remember(self::CACHE_KEY, 300, function (): array {
@@ -148,7 +160,10 @@ class ApprovalAssignment extends Model
             return $matrix;
         });
 
-        return is_array($cached) ? $cached : [];
+        self::$memoryRequestId = $reqId;
+        self::$memoryMatrix = is_array($cached) ? $cached : [];
+
+        return self::$memoryMatrix;
     }
 
     public function user(): BelongsTo

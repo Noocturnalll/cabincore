@@ -10,9 +10,27 @@ class AcscFleetService
 
     public const GROUNDED_STATUSES = ['AOG', 'MAINTENANCE', 'GROUNDED', 'DEREG', 'NON-AKTIF', 'PARKED', 'STORED'];
 
+    /** @var \Illuminate\Database\Eloquent\Collection<int, Aircraft>|null */
+    private ?\Illuminate\Database\Eloquent\Collection $aircraftCache = null;
+
     public function __construct(
         protected AcscRotationStatusService $rotationStatusService,
     ) {}
+
+    public function clearMemoryCache(): void
+    {
+        $this->aircraftCache = null;
+        $this->rotationStatusService->clearMemoryCache();
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Collection<int, Aircraft>
+     */
+    private function allAircraft(): \Illuminate\Database\Eloquent\Collection
+    {
+        return $this->aircraftCache ??= Aircraft::query()
+            ->get(['registration', 'maskapai', 'tipe', 'type_raw', 'status']);
+    }
 
     /**
      * Map operator/maskapai string to one of the 4 core AOCs, or null if outside.
@@ -113,8 +131,7 @@ class AcscFleetService
     public function getResolvedStatusMap(): array
     {
         $map = [];
-        $aircrafts = Aircraft::all(['registration', 'status']);
-        foreach ($aircrafts as $a) {
+        foreach ($this->allAircraft() as $a) {
             $regKey = strtoupper(trim((string) $a->registration));
             if ($regKey === '') {
                 continue;
@@ -137,7 +154,7 @@ class AcscFleetService
             $byAoc[$aoc] = [];
         }
 
-        $aircrafts = Aircraft::all();
+        $aircrafts = $this->allAircraft();
         foreach ($aircrafts as $a) {
             $resolved = $this->rotationStatusService->resolveForAircraft($a->registration, $a->status);
             if ($this->isGrounded($resolved['status'])) {
@@ -176,7 +193,7 @@ class AcscFleetService
             $byAoc[$aoc] = [];
         }
 
-        $aircrafts = Aircraft::all();
+        $aircrafts = $this->allAircraft();
         foreach ($aircrafts as $a) {
             $resolved = $this->rotationStatusService->resolveForAircraft($a->registration, $a->status);
             if (! $this->isGrounded($resolved['status'])) {

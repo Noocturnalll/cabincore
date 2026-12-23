@@ -5,13 +5,13 @@ namespace App\Models;
 use App\Helpers\RoleHelper;
 use App\Services\Auth\RbacTierService;
 use App\Support\DashboardScope;
+use App\Support\SchemaCache;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 
 #[Fillable(['station_code', 'station_name', 'area', 'korhub', 'is_painting_hub', 'has_cbm', 'has_aiec', 'pic_role', 'pic_user_id', 'status', 'notes'])]
 class CbmStation extends Model
@@ -19,6 +19,11 @@ class CbmStation extends Model
     use SoftDeletes;
 
     private const CACHE_KEY_KORHUB = 'master.cbm_stations.korhub.v2';
+
+    /** @var array<string, array<int, string>>|null */
+    private static ?array $memoryKorhubMap = null;
+
+    private static ?int $memoryKorhubRequestId = null;
 
     protected function casts(): array
     {
@@ -84,7 +89,7 @@ class CbmStation extends Model
             )));
         }
 
-        if (Schema::hasTable('tool_pic_assignments')) {
+        if (SchemaCache::hasTable('tool_pic_assignments')) {
             $hubNames = ToolPicAssignment::query()
                 ->where('user_id', $user->id)
                 ->where('role_type', ToolPicAssignment::ROLE_KORHUB)
@@ -105,6 +110,8 @@ class CbmStation extends Model
 
     public static function flushCache(): void
     {
+        self::$memoryKorhubMap = null;
+        self::$memoryKorhubRequestId = null;
         Cache::forget(self::CACHE_KEY_KORHUB);
     }
 
@@ -116,12 +123,18 @@ class CbmStation extends Model
      */
     public static function korhubStationMap(): array
     {
-        if (! Schema::hasTable('cbm_stations') || ! Schema::hasColumn('cbm_stations', 'korhub')) {
+        if (! SchemaCache::hasTable('cbm_stations') || ! SchemaCache::hasColumn('cbm_stations', 'korhub')) {
             return RoleHelper::KORHUB_STATIONS;
         }
 
-        return Cache::remember(self::CACHE_KEY_KORHUB, 300, function (): array {
-            $hasPaintingCol = Schema::hasColumn('cbm_stations', 'is_painting_hub');
+        $reqId = app()->bound('request') ? spl_object_id(request()) : 0;
+        if (self::$memoryKorhubRequestId === $reqId && self::$memoryKorhubMap !== null) {
+            return self::$memoryKorhubMap;
+        }
+
+        self::$memoryKorhubRequestId = $reqId;
+        self::$memoryKorhubMap = Cache::remember(self::CACHE_KEY_KORHUB, 300, function (): array {
+            $hasPaintingCol = SchemaCache::hasColumn('cbm_stations', 'is_painting_hub');
             $cols = $hasPaintingCol ? ['station_code', 'korhub', 'is_painting_hub'] : ['station_code', 'korhub'];
 
             $rows = static::query()
@@ -177,6 +190,8 @@ class CbmStation extends Model
 
             return array_filter($map, fn ($codes, $kh) => $codes !== [] || array_key_exists($kh, RoleHelper::KORHUB_STATIONS), ARRAY_FILTER_USE_BOTH);
         });
+
+        return self::$memoryKorhubMap;
     }
 
     /**
@@ -222,23 +237,23 @@ class CbmStation extends Model
      */
     public static function syncFromKorhubDefaults(): array
     {
-        if (! Schema::hasTable('cbm_stations')) {
+        if (! SchemaCache::hasTable('cbm_stations')) {
             return ['created' => 0, 'updated' => 0];
         }
 
-        $hasKorhubCol = Schema::hasColumn('cbm_stations', 'korhub');
-        $hasPaintingCol = Schema::hasColumn('cbm_stations', 'is_painting_hub');
+        $hasKorhubCol = SchemaCache::hasColumn('cbm_stations', 'korhub');
+        $hasPaintingCol = SchemaCache::hasColumn('cbm_stations', 'is_painting_hub');
 
-        $airportNames = Schema::hasTable('airports')
+        $airportNames = SchemaCache::hasTable('airports')
             ? Airport::query()->pluck('nama', 'kode')->mapWithKeys(
                 static fn ($name, $code): array => [strtoupper(trim((string) $code)) => trim((string) $name)]
             )->all()
             : [];
         $fallbackNames = static::defaultKorhubStationNames();
         $paintingHubs = RoleHelper::KORHUB_STATIONS[RoleHelper::KORHUB_PAINTING] ?? [];
-        $hasCbmCol = Schema::hasColumn('cbm_stations', 'has_cbm');
-        $hasAiecCol = Schema::hasColumn('cbm_stations', 'has_aiec');
-        $aiecStations = Schema::hasTable('aiec_station_capacities')
+        $hasCbmCol = SchemaCache::hasColumn('cbm_stations', 'has_cbm');
+        $hasAiecCol = SchemaCache::hasColumn('cbm_stations', 'has_aiec');
+        $aiecStations = SchemaCache::hasTable('aiec_station_capacities')
             ? AiecStationCapacity::query()
                 ->whereNotNull('station')
                 ->pluck('station')
@@ -658,8 +673,8 @@ class CbmStation extends Model
         $activeStatuses = ['Aktif', 'aktif', 'Active', 'active', '1'];
         $byCode = [];
 
-        if (Schema::hasTable('cbm_stations')) {
-            $hasKorhub = Schema::hasColumn('cbm_stations', 'korhub');
+        if (SchemaCache::hasTable('cbm_stations')) {
+            $hasKorhub = SchemaCache::hasColumn('cbm_stations', 'korhub');
             $cols = $hasKorhub ? ['station_code', 'station_name', 'korhub'] : ['station_code', 'station_name'];
 
             $cbmStations = static::query()
@@ -685,7 +700,7 @@ class CbmStation extends Model
             }
         }
 
-        if (Schema::hasTable('airports')) {
+        if (SchemaCache::hasTable('airports')) {
             $airports = Airport::query()
                 ->whereIn('status', $activeStatuses)
                 ->orderBy('kode')
@@ -716,8 +731,8 @@ class CbmStation extends Model
         if ($selectedCode !== '' && ! isset($byCode[$selectedCode])) {
             $inactiveStation = null;
 
-            if (Schema::hasTable('cbm_stations')) {
-                $hasKorhub = Schema::hasColumn('cbm_stations', 'korhub');
+            if (SchemaCache::hasTable('cbm_stations')) {
+                $hasKorhub = SchemaCache::hasColumn('cbm_stations', 'korhub');
                 $cols = $hasKorhub ? ['station_code', 'station_name', 'korhub'] : ['station_code', 'station_name'];
                 $row = static::query()->where('station_code', $selectedCode)->first($cols);
                 if ($row) {
@@ -730,7 +745,7 @@ class CbmStation extends Model
                 }
             }
 
-            if ($inactiveStation === null && Schema::hasTable('airports')) {
+            if ($inactiveStation === null && SchemaCache::hasTable('airports')) {
                 $row = Airport::query()->where('kode', $selectedCode)->first(['kode', 'nama']);
                 if ($row) {
                     $inactiveStation = (object) [
@@ -761,7 +776,7 @@ class CbmStation extends Model
     {
         $codes = [];
 
-        if (Schema::hasTable('cbm_stations')) {
+        if (SchemaCache::hasTable('cbm_stations')) {
             foreach (static::query()->pluck('station_code') as $code) {
                 $normalized = strtoupper(trim((string) $code));
                 if ($normalized !== '') {
@@ -770,7 +785,7 @@ class CbmStation extends Model
             }
         }
 
-        if (Schema::hasTable('airports')) {
+        if (SchemaCache::hasTable('airports')) {
             foreach (Airport::query()->pluck('kode') as $code) {
                 $normalized = strtoupper(trim((string) $code));
                 if ($normalized !== '') {

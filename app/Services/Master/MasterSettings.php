@@ -5,8 +5,8 @@ namespace App\Services\Master;
 use App\Models\Division;
 use App\Models\MasterEntry;
 use App\Services\Kpi\StationKpiService;
+use App\Support\SchemaCache;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Reads the configuration that lives in Data Master. When a list has not been filled in yet (fresh install, tests)
@@ -16,20 +16,33 @@ class MasterSettings
 {
     private const CACHE_KEY = 'master.entries.v2';
 
+    /** @var array<string, array<string, array{label: string, attrs: array, active: bool}>>|null */
+    private static ?array $memoryCache = null;
+
+    private static ?int $memoryRequestId = null;
+
     /** Call after any change to master_entries so the next read sees it. */
     public static function flush(): void
     {
+        self::$memoryCache = null;
+        self::$memoryRequestId = null;
         Cache::forget(self::CACHE_KEY);
     }
 
     /** @return array<string, array<string, array{label: string, attrs: array, active: bool}>> type => code => entry */
     private function all(): array
     {
-        if (! Schema::hasTable('master_entries')) {
+        if (! SchemaCache::hasTable('master_entries')) {
             return [];
         }
 
-        return Cache::remember(self::CACHE_KEY, 300, function () {
+        $reqId = app()->bound('request') ? spl_object_id(request()) : 0;
+        if (self::$memoryRequestId === $reqId && self::$memoryCache !== null) {
+            return self::$memoryCache;
+        }
+
+        self::$memoryRequestId = $reqId;
+        self::$memoryCache = Cache::remember(self::CACHE_KEY, 300, function () {
             $out = [];
             foreach (MasterEntry::orderBy('sort_order')->orderBy('code')->get() as $e) {
                 $out[$e->type][$e->code] = ['label' => $e->label, 'attrs' => $e->attrs ?? [], 'active' => $e->is_active];
@@ -37,6 +50,8 @@ class MasterSettings
 
             return $out;
         });
+
+        return self::$memoryCache;
     }
 
     /** @return array<string, array{label: string, attrs: array, active: bool}> */

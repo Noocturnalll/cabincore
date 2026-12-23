@@ -6,8 +6,8 @@ use App\Helpers\RoleHelper;
 use App\Models\ApprovalAssignment;
 use App\Models\User;
 use App\Services\ApprovalMatrixService;
+use App\Support\SchemaCache;
 use App\Support\Security\ModuleAccessRegistry;
-use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -20,13 +20,18 @@ class ModulePermissionService
 {
     private static bool $permissionsEnsured = false;
 
+    /** @var array<string, \Illuminate\Support\Collection<int, string>> */
+    private static array $userPermCache = [];
+
+    private static ?int $userPermRequestId = null;
+
     public static function ensurePermissionsRegistered(bool $force = false): void
     {
         if (self::$permissionsEnsured && ! $force) {
             return;
         }
 
-        if (! Schema::hasTable('permissions')) {
+        if (! SchemaCache::hasTable('permissions')) {
             return;
         }
 
@@ -54,11 +59,13 @@ class ModulePermissionService
     public static function resetEnsureCache(): void
     {
         self::$permissionsEnsured = false;
+        self::$userPermCache = [];
+        self::$userPermRequestId = null;
     }
 
     public static function hasGranularMatrix(?User $user): bool
     {
-        if (! $user || ! Schema::hasTable('permissions')) {
+        if (! $user || ! SchemaCache::hasTable('permissions')) {
             return false;
         }
 
@@ -67,7 +74,7 @@ class ModulePermissionService
 
     public static function roleHasGranularMatrix(Role $role): bool
     {
-        if (! Schema::hasTable('permissions')) {
+        if (! SchemaCache::hasTable('permissions')) {
             return false;
         }
 
@@ -355,10 +362,28 @@ class ModulePermissionService
      */
     private static function userPermissionNames(User $user): \Illuminate\Support\Collection
     {
-        if (! Schema::hasTable('permissions')) {
+        if (! SchemaCache::hasTable('permissions')) {
             return collect();
         }
 
-        return $user->getAllPermissions()->pluck('name')->values();
+        $reqId = app()->bound('request') ? spl_object_id(request()) : 0;
+        if (self::$userPermRequestId !== $reqId) {
+            self::$userPermRequestId = $reqId;
+            self::$userPermCache = [];
+        }
+
+        $rolesSig = $user->relationLoaded('roles')
+            ? $user->roles->pluck('id')->sort()->implode(',')
+            : 'u';
+        $permsSig = $user->relationLoaded('permissions')
+            ? $user->permissions->pluck('id')->sort()->implode(',')
+            : 'u';
+        $key = $user->id.':'.$rolesSig.':'.$permsSig;
+
+        if (! isset(self::$userPermCache[$key])) {
+            self::$userPermCache[$key] = $user->getAllPermissions()->pluck('name')->values();
+        }
+
+        return self::$userPermCache[$key];
     }
 }

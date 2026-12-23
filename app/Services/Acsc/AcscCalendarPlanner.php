@@ -112,11 +112,21 @@ class AcscCalendarPlanner
             $acByReg[$a['reg']] = $a;
         }
 
+        $missingRegs = [];
+        foreach ($finalDay as $reg => $dIdx) {
+            if (isset($dayMap[$dIdx]) && ! isset($acByReg[$reg])) {
+                $missingRegs[] = $reg;
+            }
+        }
+        $missingAircraftMap = $missingRegs !== []
+            ? Aircraft::query()->whereIn('registration', array_values(array_unique($missingRegs)))->get()->keyBy('registration')
+            : collect();
+
         foreach ($finalDay as $reg => $dIdx) {
             if (isset($dayMap[$dIdx])) {
                 $acInfo = $acByReg[$reg] ?? null;
                 if (! $acInfo) {
-                    $acDb = Aircraft::where('registration', $reg)->first();
+                    $acDb = $missingAircraftMap->get($reg);
                     $resolved = $this->fleetService->resolveAircraftStatus($reg, $acDb?->status);
                     $acInfo = [
                         'reg' => $reg,

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Auth\RbacTierService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Permission\Models\Role;
@@ -13,6 +14,12 @@ class RoleTier extends Model
     public const SCOPE_CUSTOM_STAS = 'custom_stas';
 
     public const SCOPE_ALL = 'all';
+
+    protected static function booted(): void
+    {
+        static::saved(static fn () => RbacTierService::flushCache());
+        static::deleted(static fn () => RbacTierService::flushCache());
+    }
 
     protected $fillable = [
         'role_id',

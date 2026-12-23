@@ -232,12 +232,18 @@
         }
         .cp-grid thead tr:nth-child(2) th {
             top: 2rem;
+            left: auto;
             color: var(--cbm-text-muted);
             font-size: 0.68rem;
             font-weight: 700;
+            text-align: center;
+            padding: 0.35rem 0.3rem;
+            min-width: 2rem;
             z-index: 2;
         }
-        .cp-grid th:first-child, .cp-grid td:first-child {
+        .cp-grid thead tr:first-child th:first-child,
+        .cp-grid tbody td:first-child,
+        .cp-grid tfoot td:first-child {
             position: sticky;
             left: 0;
             z-index: 4;

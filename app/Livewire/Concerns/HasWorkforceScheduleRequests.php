@@ -854,10 +854,10 @@ trait HasWorkforceScheduleRequests
             default => 'WORKFORCE SCHEDULE REQUESTS (TR / SPD / ASM)',
         };
         $filePrefix = match ($mod) {
-            RosterScheduleRequest::MODULE_TRAINING => 'Training-Requests',
-            RosterScheduleRequest::MODULE_SPD => 'SPD-Requests',
-            RosterScheduleRequest::MODULE_ASSESSMENT => 'Assessment-Requests',
-            default => 'Workforce-Requests',
+            RosterScheduleRequest::MODULE_TRAINING => 'Training Requests',
+            RosterScheduleRequest::MODULE_SPD => 'SPD Requests',
+            RosterScheduleRequest::MODULE_ASSESSMENT => 'Assessment Requests',
+            default => 'Workforce Requests',
         };
         $staLabel = $staFilter ?: ($this->reqStationFilter !== '' ? strtoupper(trim($this->reqStationFilter)) : 'All Stations');
 
@@ -870,7 +870,7 @@ trait HasWorkforceScheduleRequests
 
         return Excel::download(
             new WorkforceRequestsExport($rows, $metadata, $moduleTitle, 'Request Detail'),
-            "{$filePrefix}-".now()->format('Y-m-d').'.xlsx'
+            "{$filePrefix} ".now()->format('Y-m-d').'.xlsx'
         );
     }
 

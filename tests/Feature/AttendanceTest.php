@@ -358,7 +358,7 @@ class AttendanceTest extends TestCase
             ->set('date', '2026-10-01')
             ->call('exportCsv');
 
-        $response->assertFileDownloaded('presensi_overview_20261001_20261031.csv');
+        $response->assertFileDownloaded('Presensi overview 20261001 20261031.csv');
     }
 
     public function test_import_modal_state_management(): void

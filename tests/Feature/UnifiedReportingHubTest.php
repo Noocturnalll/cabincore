@@ -508,11 +508,11 @@ class UnifiedReportingHubTest extends TestCase
             ->assertHasNoErrors()
             ->assertSet('errorMessage', '')
             ->call('downloadCbmTemplate')
-            ->assertFileDownloaded('Template_Daily_Report_CBM.xlsx')
+            ->assertFileDownloaded('Template Daily Report CBM.xlsx')
             ->call('downloadAiecTemplate')
-            ->assertFileDownloaded('Template_Daily_Report_AIEC.xlsx')
+            ->assertFileDownloaded('Template Daily Report AIEC.xlsx')
             ->call('downloadPaintingTemplate')
-            ->assertFileDownloaded('Template_Daily_Report_Painting.xlsx');
+            ->assertFileDownloaded('Template Daily Report Painting.xlsx');
 
         $cml = CmlLog::where('no_doc', '566863')->where('aircraft_registration', 'PK-SJV')->first();
         $this->assertNotNull($cml);

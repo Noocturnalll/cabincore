@@ -288,7 +288,7 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
             ->assertSee('Complete')
             ->assertSee('Export Excel')
             ->call('exportExcel')
-            ->assertFileDownloaded('Daily-Attendance-2026-12-20.xlsx');
+            ->assertFileDownloaded('Daily Attendance 2026-12-20.xlsx');
 
         // Verify compliance summary helper
         $summary = LeaderDailyCheckin::complianceSummaryForUser($admin, $this->date);

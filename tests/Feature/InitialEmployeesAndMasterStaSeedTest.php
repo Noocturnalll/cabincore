@@ -231,7 +231,7 @@ class InitialEmployeesAndMasterStaSeedTest extends TestCase
         Livewire::actingAs($admin)
             ->test(\App\Livewire\Modules\Hr\Employees::class)
             ->call('exportSql')
-            ->assertFileDownloaded('employees_data_mysql_'.now()->format('Y-m-d').'.sql');
+            ->assertFileDownloaded('Employees Data MySQL '.now()->format('Y-m-d').'.sql');
 
         // Fallback still produces full 645 rows from compressed dataset even when table is empty
         EmployeeTrainingHistory::query()->delete();

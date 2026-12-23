@@ -305,7 +305,7 @@ abstract class CleaningLog extends Component
     {
         return Excel::download(
             new AircraftCleaningExport($this->search, $this->dateFilter, $this->type()),
-            $this->type().'-Cleaning-Export-'.date('Y-m-d').'.xlsx'
+            $this->type().' Cleaning Export '.date('Y-m-d').'.xlsx'
         );
     }
 

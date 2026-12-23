@@ -528,7 +528,7 @@ class Index extends Component
 
         return Excel::download(
             new RegistryExport($moduleKey, $this->scoreSearch, $this->scoreDivisionFilter, false, $this->scoreStationFilter),
-            "Assessment-{$moduleKey}-".now()->format('Y-m-d').'.xlsx'
+            'Assessment '.str_replace('_', ' ', $moduleKey).' '.now()->format('Y-m-d').'.xlsx'
         );
     }
 

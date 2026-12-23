@@ -500,7 +500,7 @@ class DashboardPptxExecutiveTest extends TestCase
         $res = $this->actingAs($admin)->get(route('dashboard.export.pptx', ['year' => 2026, 'month' => 10]));
         $res->assertOk();
         $this->assertStringContainsString('presentationml.presentation', (string) $res->headers->get('content-type'));
-        $this->assertStringContainsString('CBM-Monthly-Reported-2026-10.pptx', (string) $res->headers->get('content-disposition'));
+        $this->assertStringContainsString('CBM Monthly Reported 2026-10.pptx', (string) $res->headers->get('content-disposition'));
     }
 
     public function test_auto_pagination_splits_large_section_and_selects_widescreen_bg_from_pptx_template(): void

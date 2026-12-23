@@ -12,9 +12,11 @@ use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\SheetSyncLog;
 use App\Models\WoLog;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dja\CodReportService;
 use App\Services\Dja\DailyReportArchiver;
+use App\Services\Dja\LocalLogDeletionService;
 use App\Services\TelegramService;
 use App\Services\WhatsAppService;
 use Livewire\Component;
@@ -32,6 +34,8 @@ class Index extends Component
     public string $cmlKindFilter = 'all';
 
     public string $anomalyFilter = 'all';
+
+    public array $selectedLogs = [];
 
     public $search = '';
 
@@ -119,19 +123,79 @@ class Index extends Component
             $this->activeTab = $tab;
         }
 
+        $this->selectedLogs = [];
         $this->resetPage();
     }
 
     public function setSourceFilter(string $source): void
     {
         $this->sourceFilter = in_array($source, ['all', 'dja', 'unplanned'], true) ? $source : 'all';
+        $this->selectedLogs = [];
         $this->resetPage();
     }
 
     public function setCmlKindFilter(string $kind): void
     {
         $this->cmlKindFilter = in_array($kind, ['all', 'CML', 'DBI'], true) ? $kind : 'all';
+        $this->selectedLogs = [];
         $this->resetPage();
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->selectedLogs = [];
+        $this->resetPage();
+    }
+
+    public function updatedDateFilter(): void
+    {
+        $this->selectedLogs = [];
+        $this->resetPage();
+    }
+
+    public function deleteLog(string $kind, int $id, LocalLogDeletionService $deletionService): void
+    {
+        $modelClass = match (strtolower(trim($kind))) {
+            'wo' => WoLog::class,
+            'dmi' => DmiLog::class,
+            'nsrdi' => NsrdiLog::class,
+            'cml' => CmlLog::class,
+            default => null,
+        };
+        abort_if($modelClass === null, 404);
+
+        $deleted = $deletionService->deleteLog($modelClass::findOrFail($id), 'daily_report_cbm', auth()->user());
+        $this->selectedLogs = array_values(array_filter(
+            $this->selectedLogs,
+            static fn ($selectedId): bool => (int) $selectedId !== $id
+        ));
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "{$deleted['kind']} {$deleted['doc_no']} dihapus dari database lokal (GSS R01 tidak berubah).",
+        ]);
+    }
+
+    public function deleteSelectedLogs(LocalLogDeletionService $deletionService): void
+    {
+        $modelClass = match ($this->activeTab) {
+            'wo', 'dja-wo', 'unplanned-wo' => WoLog::class,
+            'dmi', 'dja-dmi', 'unplanned-dmi' => DmiLog::class,
+            'nsrdi', 'dja-nsrdi', 'unplanned-nsrdi' => NsrdiLog::class,
+            'cml', 'dbi' => CmlLog::class,
+            default => null,
+        };
+        if ($modelClass === null || empty($this->selectedLogs)) {
+            return;
+        }
+
+        $count = $deletionService->deleteMany($modelClass, $this->selectedLogs, 'daily_report_cbm', auth()->user());
+        $this->selectedLogs = [];
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "{$count} data terpilih dihapus dari database lokal (GSS R01 tidak berubah).",
+        ]);
     }
 
     public function setAnomalyFilter(string $filter): void
@@ -327,7 +391,7 @@ class Index extends Component
         // the whole day in one workbook (DJA, Unplanned, CML, DBI, each with its pivot, plus the advanced pivots)
         $export = new DailyReportDayExport($dateFilter, $search);
 
-        return Excel::download($export, 'DailyReport-'.$export->date().'.xlsx');
+        return Excel::download($export, 'Daily Report '.$export->date().'.xlsx');
     }
 
     public function render()
@@ -746,12 +810,17 @@ class Index extends Component
             ->whereNull('resolved_at')
             ->count();
 
+        $canDelete = $user !== null
+            && ! RbacTierService::isViewOnly($user)
+            && ModulePermissionService::canManage($user, 'daily_report_cbm');
+
         return view('livewire.modules.daily-report.index', [
             'logs' => $logs,
             'cmlBreakdown' => $cmlBreakdown,
             'anomalyCount' => $anomalyCount,
             'cutoffDate' => $activeDate,
             'held' => app(DailyReportArchiver::class)->held(),
+            'canDelete' => $canDelete,
         ])->layout('components.layouts.app', ['title' => 'Daily Report']);
     }
 }

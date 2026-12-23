@@ -26,7 +26,7 @@ class AircraftHistoryExportController extends Controller
     {
         $payload = $this->resolvePayload($request);
         $safeReg = preg_replace('/[^A-Z0-9\-]/', '', (string) $payload['reg']) ?: 'AIRCRAFT';
-        $fileName = sprintf('Aircraft-History-%s-%s.xlsx', $safeReg, now()->format('Ymd'));
+        $fileName = sprintf('Aircraft History %s %s.xlsx', $safeReg, now()->format('Ymd'));
 
         return Excel::download(new AircraftHistoryExport($payload), $fileName);
     }

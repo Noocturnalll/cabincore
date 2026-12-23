@@ -655,7 +655,7 @@ class SelfAudit extends Component
 
         return response()->streamDownload(function () use ($csv): void {
             echo $csv;
-        }, 'Template_Self_Audit_Import.csv', [
+        }, 'Template Self Audit Import.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
@@ -1088,7 +1088,7 @@ class SelfAudit extends Component
 
     public function export()
     {
-        $fileName = 'Self_Audit_'.now()->format('Ymd_His').'.xlsx';
+        $fileName = 'Self Audit '.now()->format('Ymd His').'.xlsx';
 
         return (new SelfAuditExport(
             $this->search,

@@ -526,7 +526,7 @@ class Index extends Component
         $allowed = $this->allowedStations();
         $matrix = $report->buildMonthlyMatrix($this->year, $this->month, $allowed, $this->unit);
         $monthLabel = Carbon::create($this->year, $this->month, 1)->translatedFormat('F');
-        $filename = "{$this->unit}_Monitoring_{$monthLabel}_{$this->year}.csv";
+        $filename = "{$this->unit} Monitoring {$monthLabel} {$this->year}.csv";
 
         return response()->streamDownload(function () use ($matrix): void {
             $out = fopen('php://output', 'w');
@@ -743,13 +743,13 @@ class Index extends Component
         $minMonth = (int) config('compliance.min_month', 4);
         $canPrevMonth = ! ($this->year === $minYear && $this->month === $minMonth);
 
-        // Matrix grid for Input Laporan
-        $matrix = $this->unit !== 'EXTRA'
+        // Lazy-load Matrix grid (only needed on Input Laporan tab)
+        $needMatrix = $this->unit !== 'EXTRA' && $this->activeTab === 'input';
+        $matrix = $needMatrix
             ? $report->buildMonthlyMatrix($this->year, $this->month, $allowed, $this->unit)
             : ['stations' => [], 'days' => [], 'footer' => [], 'entries_count' => 0];
 
         // Station options for Upload Modal & Log filter
-        $stationMapKeys = array_keys($matrix['stations']);
         $extraEntries = collect();
         if ($this->unit === 'EXTRA') {
             $extraEntries = ComplianceEntry::query()
@@ -767,47 +767,69 @@ class Index extends Component
                 ->pluck('kode')
                 ->when($allowed !== null, fn ($c) => $c->intersect($allowed))
                 ->values();
+        } elseif ($needMatrix) {
+            $stationOptions = collect(array_keys($matrix['stations']));
         } else {
-            $stationOptions = collect($stationMapKeys);
+            $stationOptions = collect(array_keys($report->matrixStations($this->unit, $monthStart, $monthEnd, $allowed)));
         }
 
-        // Dashboard data
+        // Lazy-load Dashboard data (only needed on Dashboard tab)
         $fromDate = $this->reportFrom !== '' ? Carbon::parse($this->reportFrom) : $monthStart;
         $toDate = $this->reportTo !== '' ? Carbon::parse($this->reportTo) : $monthEnd;
         if ($fromDate->gt($toDate)) {
             [$fromDate, $toDate] = [$toDate, $fromDate];
         }
-        $dashboard = $report->buildDashboard($fromDate, $toDate, $allowed, $this->unit);
+        $dashboard = $this->activeTab === 'dashboard'
+            ? $report->buildDashboard($fromDate, $toDate, $allowed, $this->unit)
+            : [
+                'report' => ['stations' => [], 'total' => ['expected' => 0, 'submitted' => 0, 'complete' => 0, 'percent' => null], 'unit' => $this->unit],
+                'avg_compliance' => null,
+                'total_missing' => 0,
+                'total_incomplete' => 0,
+                'full_photo_pct' => null,
+                'last_day' => ['expected' => 0, 'submitted' => 0, 'complete' => 0, 'percent' => null],
+                'last_day_label' => '',
+                'top_stations' => [],
+                'low_stations' => [],
+                'shift_stats' => [],
+                'station_rows' => [],
+            ];
 
-        // Log entries (scoped to selected month, unit, and allowed stations)
-        $logEntries = ComplianceEntry::query()
-            ->with('uploader:id,name')
-            ->where('unit', $this->unit)
-            ->whereDate('work_date', '>=', $monthStart->toDateString())
-            ->whereDate('work_date', '<=', $monthEnd->toDateString())
-            ->when($allowed !== null, fn ($q) => $q->whereIn('station', $allowed))
-            ->when($this->logStation !== '', fn ($q) => $q->where('station', strtoupper($this->logStation)))
-            ->when($this->logShift !== '', fn ($q) => $q->where('shift', $this->logShift))
-            ->when(trim($this->logSearch) !== '', function ($q): void {
-                $term = trim($this->logSearch);
-                $q->where(function ($sub) use ($term): void {
-                    $sub->where('station', 'like', "%{$term}%")
-                        ->orWhere('work_date', 'like', "%{$term}%")
-                        ->orWhere('shift', 'like', "%{$term}%")
-                        ->orWhere('note', 'like', "%{$term}%");
-                });
-            })
-            ->orderByDesc('work_date')
-            ->orderBy('shift')
-            ->orderByDesc('id')
-            ->get();
+        // Lazy-load Log entries (only needed on Log tab)
+        $logEntries = $this->activeTab === 'log'
+            ? ComplianceEntry::query()
+                ->with('uploader:id,name')
+                ->where('unit', $this->unit)
+                ->whereDate('work_date', '>=', $monthStart->toDateString())
+                ->whereDate('work_date', '<=', $monthEnd->toDateString())
+                ->when($allowed !== null, fn ($q) => $q->whereIn('station', $allowed))
+                ->when($this->logStation !== '', fn ($q) => $q->where('station', strtoupper($this->logStation)))
+                ->when($this->logShift !== '', fn ($q) => $q->where('shift', $this->logShift))
+                ->when(trim($this->logSearch) !== '', function ($q): void {
+                    $term = trim($this->logSearch);
+                    $q->where(function ($sub) use ($term): void {
+                        $sub->where('station', 'like', "%{$term}%")
+                            ->orWhere('work_date', 'like', "%{$term}%")
+                            ->orWhere('shift', 'like', "%{$term}%")
+                            ->orWhere('note', 'like', "%{$term}%");
+                    });
+                })
+                ->orderByDesc('work_date')
+                ->orderBy('shift')
+                ->orderByDesc('id')
+                ->get()
+            : collect();
 
-        $totalMonthEntries = ComplianceEntry::query()
-            ->where('unit', $this->unit)
-            ->whereDate('work_date', '>=', $monthStart->toDateString())
-            ->whereDate('work_date', '<=', $monthEnd->toDateString())
-            ->when($allowed !== null, fn ($q) => $q->whereIn('station', $allowed))
-            ->count();
+        $totalMonthEntries = $needMatrix
+            ? (int) ($matrix['entries_count'] ?? 0)
+            : ($this->unit === 'EXTRA'
+                ? $extraEntries->count()
+                : ComplianceEntry::query()
+                    ->where('unit', $this->unit)
+                    ->whereDate('work_date', '>=', $monthStart->toDateString())
+                    ->whereDate('work_date', '<=', $monthEnd->toDateString())
+                    ->when($allowed !== null, fn ($q) => $q->whereIn('station', $allowed))
+                    ->count());
 
         // Viewer modal entry
         $viewerEntry = null;

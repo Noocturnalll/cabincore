@@ -103,7 +103,7 @@ class KpiScorecard extends Component
 
     public function exportExcel()
     {
-        return Excel::download(new KpiScorecardExport($this->data(), $this->year), "KPI-Scorecard-{$this->year}.xlsx");
+        return Excel::download(new KpiScorecardExport($this->data(), $this->year), "KPI Scorecard {$this->year}.xlsx");
     }
 
     public function render()

@@ -552,7 +552,7 @@ class Index extends Component
     {
         return Excel::download(
             new StretcherExport($this->search, $this->stretcherFilter, $this->stationFilter, $this->dateFilter),
-            'Stretcher-Tracking-'.date('Y-m-d').'.xlsx'
+            'Stretcher Tracking '.date('Y-m-d').'.xlsx'
         );
     }
 }

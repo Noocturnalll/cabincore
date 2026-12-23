@@ -348,7 +348,7 @@ class Index extends Component
     {
         return Excel::download(
             new RegistryExport($this->module, $this->search, $this->divisionFilter, $this->onlyDue, $this->stationFilter),
-            'Registry-'.$this->module.'-'.date('Y-m-d').'.xlsx'
+            'Registry '.str_replace(['_', '-'], ' ', $this->module).' '.date('Y-m-d').'.xlsx'
         );
     }
 

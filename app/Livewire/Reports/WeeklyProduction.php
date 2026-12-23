@@ -91,7 +91,7 @@ class WeeklyProduction extends Component
         }
         $from = $weeks['NSRDI']['from'];
 
-        return Excel::download(new WeeklyProductionExport($weeks), "Weekly-Production-{$from}.xlsx");
+        return Excel::download(new WeeklyProductionExport($weeks), "Weekly Production {$from}.xlsx");
     }
 
     public function render(WeeklyProductionReport $service)

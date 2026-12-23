@@ -498,7 +498,7 @@ class MaterialStock extends Component
         $this->assertStationAllowed($this->station);
         $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
         [$fromDate, $toDate] = $this->usagePeriodBounds();
-        $filename = 'AIEC-Stock-Material-'.$this->station.'-'.$dateStr.'.xlsx';
+        $filename = 'AIEC Stock Material '.$this->station.' '.$dateStr.'.xlsx';
 
         return Excel::download(
             new AiecStockMaterialExport(
@@ -521,7 +521,7 @@ class MaterialStock extends Component
         $stations = $this->availableStations($allowed);
         [$fromDate, $toDate] = $this->periodBoundsFor($this->comparePeriod);
         $matId = $this->compareMaterialId !== '' ? (int) $this->compareMaterialId : null;
-        $filename = "AIEC-Compare-All-STA-{$fromDate}-to-{$toDate}.xlsx";
+        $filename = "AIEC Compare All STA {$fromDate} to {$toDate}.xlsx";
 
         return Excel::download(
             new AiecStockAllStationCompareExport(
@@ -551,7 +551,7 @@ class MaterialStock extends Component
         $dateSuffix = $this->matrixMetric === 'stock'
             ? now()->toDateString()
             : "{$fromDate}-to-{$toDate}";
-        $filename = "AIEC-Matrix-{$metricSlug}-All-STA-{$dateSuffix}.xlsx";
+        $filename = 'AIEC Matrix '.str_replace(['_', '-'], ' ', $metricSlug).' All STA '.str_replace('-to-', ' to ', $dateSuffix).'.xlsx';
 
         return Excel::download(
             new AiecStockMatrixExport(

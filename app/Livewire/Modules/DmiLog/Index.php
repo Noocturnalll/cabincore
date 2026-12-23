@@ -82,7 +82,7 @@ class Index extends Component
         $dateFilter = property_exists($this, 'dateFilter') ? $this->dateFilter : '';
         $activeTab = property_exists($this, 'activeTab') ? $this->activeTab : '';
 
-        return Excel::download(new DmiExport($search, $dateFilter, $activeTab), 'DmiExport-'.date('Y-m-d').'.xlsx');
+        return Excel::download(new DmiExport($search, $dateFilter, $activeTab), 'DMI Export '.date('Y-m-d').'.xlsx');
     }
 
     public function render()

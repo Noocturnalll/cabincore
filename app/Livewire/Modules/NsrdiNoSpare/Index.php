@@ -72,7 +72,7 @@ class Index extends Component
         $dateFilter = property_exists($this, 'dateFilter') ? $this->dateFilter : '';
         $activeTab = property_exists($this, 'activeTab') ? $this->activeTab : '';
 
-        return Excel::download(new NsrdiExport($search, $dateFilter, $activeTab), 'NsrdiExport-'.date('Y-m-d').'.xlsx');
+        return Excel::download(new NsrdiExport($search, $dateFilter, $activeTab), 'NSRDI Export '.date('Y-m-d').'.xlsx');
     }
 
     public function render()

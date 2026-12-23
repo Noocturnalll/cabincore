@@ -382,7 +382,7 @@ class Index extends Component
         [$stations, $team] = $this->scope();
         $divId = $this->divisionFilter !== '' ? (int) $this->divisionFilter : null;
         $spv = $this->supervisorFilter !== '' ? $this->supervisorFilter : null;
-        $filename = sprintf('attendance_pivot_%s_%s_%s.xlsx', $this->tab, $from->format('Ymd'), $to->format('Ymd'));
+        $filename = sprintf('Attendance Pivot %s %s %s.xlsx', str_replace('_', ' ', $this->tab), $from->format('Ymd'), $to->format('Ymd'));
 
         return Excel::download(new AttendanceExport($from, $to, $stations, $team, $this->tab, $divId, $spv), $filename);
     }
@@ -411,7 +411,7 @@ class Index extends Component
             return $col->values();
         };
 
-        $filename = sprintf('presensi_%s_%s_%s.csv', $this->tab, $from->format('Ymd'), $to->format('Ymd'));
+        $filename = sprintf('Presensi %s %s %s.csv', str_replace('_', ' ', $this->tab), $from->format('Ymd'), $to->format('Ymd'));
 
         return response()->streamDownload(function () use ($result, $filterDiv) {
             $handle = fopen('php://output', 'w');

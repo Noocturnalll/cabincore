@@ -116,7 +116,7 @@ class Index extends Component
 
         return Excel::download(
             new CapacityExport($dataset),
-            "Station-Capacity-{$dayStr}.xlsx"
+            "Station Capacity {$dayStr}.xlsx"
         );
     }
 

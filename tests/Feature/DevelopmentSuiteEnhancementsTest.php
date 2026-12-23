@@ -330,7 +330,7 @@ class DevelopmentSuiteEnhancementsTest extends TestCase
             ->set('activeDate', '2026-10-01')
             ->set('month', '2026-10')
             ->call('exportSpdExcel')
-            ->assertFileDownloaded('SPD-Report-2026-10.xlsx');
+            ->assertFileDownloaded('SPD Report 2026-10.xlsx');
 
         $spdExportBook = $this->loadSpreadsheetFromExport(
             new WorkforceRequestsExport(
@@ -432,10 +432,10 @@ class DevelopmentSuiteEnhancementsTest extends TestCase
             ->call('setTab', 'daily_report')
             ->call('setDrPage', 2)
             ->call('exportActiveTab')
-            ->assertFileDownloaded('Roster-DR-Linkage-2026-10-01-to-2026-10-31.xlsx')
+            ->assertFileDownloaded('Roster DR Linkage 2026-10-01 to 2026-10-31.xlsx')
             ->call('setTab', 'daily')
             ->call('exportActiveTab')
-            ->assertFileDownloaded('Roster-Daily-2026-10-01.xlsx');
+            ->assertFileDownloaded('Roster Daily 2026-10-01.xlsx');
 
         $dailyBook = $this->loadSpreadsheetFromExport(new RosterDailyExport('2026-10-01', 'CGK'));
         $this->assertSame(['Summary Pivot', 'Daily Roster Detail', 'Unmatched DR Crew'], $dailyBook->getSheetNames());

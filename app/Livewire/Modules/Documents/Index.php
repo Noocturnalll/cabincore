@@ -471,7 +471,7 @@ class Index extends Component
                 $this->divisionFilter,
                 $this->stationFilter
             ),
-            'id_card_and_pas_template_'.date('Y-m-d').'.xlsx'
+            'ID Card and PAS Template '.date('Y-m-d').'.xlsx'
         );
     }
 
@@ -489,7 +489,7 @@ class Index extends Component
                 $this->urgencyFilter,
                 $this->allowedDivisionIds()
             ),
-            "dokumen_pas_{$this->tab}_".date('Y-m-d').'.xlsx'
+            'Dokumen PAS '.str_replace('_', ' ', $this->tab).' '.date('Y-m-d').'.xlsx'
         );
     }
 

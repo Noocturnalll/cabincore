@@ -236,7 +236,7 @@ class AircraftCondition extends Component
             $this->countryFilter
         );
 
-        $filename = 'AircraftCondition_'.$eval['period']['as_of'].'.xlsx';
+        $filename = 'Aircraft Condition '.$eval['period']['as_of'].'.xlsx';
 
         return Excel::download(
             new AircraftConditionExport($filtered, $eval['period']['label'], $weeklyChampions),

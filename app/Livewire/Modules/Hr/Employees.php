@@ -1568,7 +1568,7 @@ class Employees extends Component
         abort_unless(auth()->user()?->can('hr.view'), 403);
 
         $allowedDivisions = $this->allowedDivisionIds();
-        $filename = 'employee_database_4domain_'.date('Y-m-d').'.xlsx';
+        $filename = 'Employee Database 4Domain '.date('Y-m-d').'.xlsx';
 
         return Excel::download(
             new EmployeeExport(
@@ -1598,7 +1598,7 @@ class Employees extends Component
                 $this->stationFilter,
                 $this->allowedStations()
             ),
-            'id_card_and_pas_template_'.date('Y-m-d').'.xlsx'
+            'ID Card and PAS Template '.date('Y-m-d').'.xlsx'
         );
     }
 
@@ -1621,7 +1621,7 @@ class Employees extends Component
                 'Domain Filter' => $this->expiryFilter ?: 'All 5 Domains',
                 'Window Filter' => $this->quickWindowFilter ?: 'All Expiring <= 4 Mo',
             ]),
-            'expiring_monitor_4_2_1_mo_'.date('Y-m-d').'.xlsx'
+            'Expiring Monitor 4 2 1 Mo '.date('Y-m-d').'.xlsx'
         );
     }
 
@@ -1945,7 +1945,7 @@ class Employees extends Component
         abort_unless($this->canManage(), 403);
 
         $sql = $exporter->buildMysqlDump();
-        $filename = 'employees_data_mysql_'.now()->format('Y-m-d').'.sql';
+        $filename = 'Employees Data MySQL '.now()->format('Y-m-d').'.sql';
 
         return response()->streamDownload(function () use ($sql): void {
             echo $sql;

@@ -166,13 +166,13 @@ class DailyReport extends Component
                     docTypeFilter: $this->docTypeFilter,
                     statusFilter: $this->statusFilter,
                 ),
-                "Report-Aircraft-Painting-{$suffix}.xlsx"
+                "Report Aircraft Painting {$suffix}.xlsx"
             );
         }
 
         return Excel::download(
             new PaintingDailyReportDayExport($this->dateFilter ?: '', $this->search, $this->monthFilter, $this->korhubFilter, $this->stationFilter),
-            'DailyReport-AircraftPainting-'.($this->dateFilter ?: ($this->monthFilter ?: DjaPersister::activeDate())).'.xlsx'
+            'Daily Report Aircraft Painting '.($this->dateFilter ?: ($this->monthFilter ?: DjaPersister::activeDate())).'.xlsx'
         );
     }
 

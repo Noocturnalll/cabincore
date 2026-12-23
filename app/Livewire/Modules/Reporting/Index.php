@@ -674,7 +674,7 @@ class Index extends Component
             ],
         ];
 
-        return $this->streamSpreadsheet('DAILY REPORT', $headers, $sampleRows, 'Template_Daily_Report_CBM.xlsx');
+        return $this->streamSpreadsheet('DAILY REPORT', $headers, $sampleRows, 'Template Daily Report CBM.xlsx');
     }
 
     public function downloadAiecTemplate(): StreamedResponse
@@ -721,7 +721,7 @@ class Index extends Component
             ],
         ];
 
-        return $this->streamSpreadsheet('DAILY REPORT', $headers, $sampleRows, 'Template_Daily_Report_AIEC.xlsx', 29);
+        return $this->streamSpreadsheet('DAILY REPORT', $headers, $sampleRows, 'Template Daily Report AIEC.xlsx', 29);
     }
 
     public function downloadPaintingTemplate(): StreamedResponse
@@ -740,7 +740,7 @@ class Index extends Component
             ],
         ];
 
-        return $this->streamSpreadsheet('PAINTING REPORT', $headers, $sampleRows, 'Template_Daily_Report_Painting.xlsx', 21);
+        return $this->streamSpreadsheet('PAINTING REPORT', $headers, $sampleRows, 'Template Daily Report Painting.xlsx', 21);
     }
 
     /**

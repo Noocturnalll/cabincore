@@ -94,7 +94,7 @@ class Index extends Component
     {
         return Excel::download(
             new IctFindingExport($this->search, $this->dateFilter, $this->statusFilter, $this->category),
-            'ict-findings-'.strtolower($this->category).'.xlsx'
+            'ICT Findings '.strtoupper($this->category).'.xlsx'
         );
     }
 

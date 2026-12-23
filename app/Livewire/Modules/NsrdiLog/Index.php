@@ -147,11 +147,11 @@ class Index extends Component
 
             return Excel::download(
                 new PaintingDailyReportExport($search, $dateFilter, $paintTab),
-                'Report-Aircraft-Painting-'.date('Y-m-d').'.xlsx'
+                'Report Aircraft Painting '.date('Y-m-d').'.xlsx'
             );
         }
 
-        return Excel::download(new NsrdiExport($search, $dateFilter, $activeTab, $this->category), 'NsrdiExport-'.date('Y-m-d').'.xlsx');
+        return Excel::download(new NsrdiExport($search, $dateFilter, $activeTab, $this->category), 'NSRDI Export '.date('Y-m-d').'.xlsx');
     }
 
     protected function nsrdiCarryOverCount(): int

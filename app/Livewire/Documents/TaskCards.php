@@ -365,7 +365,7 @@ class TaskCards extends Component
 
         return Excel::download(
             new TaskCardsExport($records, $woCounts),
-            'Task-Cards-'.date('Y-m-d').'.xlsx'
+            'Task Cards '.date('Y-m-d').'.xlsx'
         );
     }
 

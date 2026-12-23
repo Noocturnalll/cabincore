@@ -146,9 +146,9 @@ class DashboardExportController extends Controller
             );
             $filePath = $fullPptx->generate($report, PptTheme::active(), $scopeLabel);
             $filename = match ($legacyPeriod) {
-                'quarter' => sprintf('CBM-Quarterly-Reported-%d-Q%d.pptx', $year, $quarter),
-                'year' => sprintf('CBM-Annual-Reported-%d.pptx', $year),
-                default => sprintf('CBM-Monthly-Reported-%d-%02d.pptx', $year, $month),
+                'quarter' => sprintf('CBM Quarterly Reported %d Q%d.pptx', $year, $quarter),
+                'year' => sprintf('CBM Annual Reported %d.pptx', $year),
+                default => sprintf('CBM Monthly Reported %d-%02d.pptx', $year, $month),
             };
         } else {
             $data = $builder->build($mode, $refDate, $year, $month, $quarter, $scope->stations, $scopeLabel);
@@ -206,12 +206,12 @@ class DashboardExportController extends Controller
         $quarter = (int) ($period['quarter'] ?? 1);
 
         return match ($mode) {
-            'daily' => "CBM-Executive-Daily-{$to}.pptx",
-            'weekly' => "CBM-Executive-Weekly-{$to}.pptx",
-            'biweekly' => "CBM-Executive-Biweekly-{$to}.pptx",
-            'quarter' => sprintf('CBM-Executive-Q%d-%d.pptx', $quarter, $year),
-            'yearly' => "CBM-Executive-Yearly-{$year}.pptx",
-            default => sprintf('CBM-Executive-%s-%d-%02d.pptx', $prefix, $year, $month),
+            'daily' => "CBM Executive Daily {$to}.pptx",
+            'weekly' => "CBM Executive Weekly {$to}.pptx",
+            'biweekly' => "CBM Executive Biweekly {$to}.pptx",
+            'quarter' => sprintf('CBM Executive Q%d %d.pptx', $quarter, $year),
+            'yearly' => "CBM Executive Yearly {$year}.pptx",
+            default => sprintf('CBM Executive %s %d-%02d.pptx', $prefix, $year, $month),
         };
     }
 

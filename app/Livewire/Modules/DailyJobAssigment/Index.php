@@ -949,7 +949,7 @@ class Index extends Component
 
     public function exportExcel()
     {
-        return Excel::download(new DjaExport($this->search, $this->dateFilter, $this->activeTab), 'DjaExport-'.date('Y-m-d').'.xlsx');
+        return Excel::download(new DjaExport($this->search, $this->dateFilter, $this->activeTab), 'DJA Export '.date('Y-m-d').'.xlsx');
     }
 
     /** DJA rows the user may see (same station rule as the dashboard), with the current filters. */

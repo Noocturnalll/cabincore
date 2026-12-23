@@ -324,7 +324,7 @@ class PnMaster extends Component
     {
         $headers = [
             'Content-type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename=PN_Master_Catalog_'.now()->format('Ymd_His').'.csv',
+            'Content-Disposition' => 'attachment; filename="PN Master Catalog '.now()->format('Ymd His').'.csv"',
             'Pragma' => 'no-cache',
             'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
             'Expires' => '0',

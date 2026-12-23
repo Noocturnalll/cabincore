@@ -174,8 +174,8 @@ class DashboardHub extends Component
                 );
                 $generatedPath = $fullPptx->generate($report, PptTheme::active(), $scopeLabel);
                 $filename = $legacyMode === 'year'
-                    ? sprintf('CBM-Annual-Reported-%d.pptx', $year)
-                    : sprintf('CBM-Monthly-Reported-%d-%02d.pptx', $year, $month);
+                    ? sprintf('CBM Annual Reported %d.pptx', $year)
+                    : sprintf('CBM Monthly Reported %d-%02d.pptx', $year, $month);
             } else {
                 $data = $builder->build($period, $refDate, $year, $month, null, $scope->stations, $scopeLabel);
                 $narrative = $narrativeService->build($data, $this->exportUseAi);

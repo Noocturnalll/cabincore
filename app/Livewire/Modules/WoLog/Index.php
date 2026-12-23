@@ -164,7 +164,7 @@ class Index extends Component
 
         return Excel::download(
             new WoExport($search, $dateFilter, $activeTab, $this->woCategoryFilter),
-            'WoExport-'.date('Y-m-d').'.xlsx'
+            'WO Export '.date('Y-m-d').'.xlsx'
         );
     }
 

@@ -416,7 +416,7 @@ class IctFindings extends Component
 
         return Excel::download(
             new IctFindingExport($this->search, $this->dateFilter, $this->statusFilter, $categoryParam),
-            'ict-findings-'.strtolower($this->activeCategory).'-'.now()->format('Ymd_His').'.xlsx'
+            'ICT Findings '.strtoupper($this->activeCategory).' '.now()->format('Ymd His').'.xlsx'
         );
     }
 

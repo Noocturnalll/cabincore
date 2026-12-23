@@ -231,7 +231,7 @@ class AcscExcelImportExportTest extends TestCase
             ->set('historyDateFrom', '2026-12-01')
             ->set('historyDateTo', '2026-12-21')
             ->call('exportExcel')
-            ->assertFileDownloaded('ACSC_Export_01-Dec-26_to_21-Dec-26.xlsx');
+            ->assertFileDownloaded('ACSC Export 01-Dec-26 to 21-Dec-26.xlsx');
     }
 
     public function test_drive_only_photo_is_visible_in_detail_and_preserved_on_edit(): void

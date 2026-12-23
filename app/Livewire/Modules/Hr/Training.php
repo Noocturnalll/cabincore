@@ -2102,7 +2102,7 @@ class Training extends Component
 
     public function exportExcel(): BinaryFileResponse
     {
-        $filename = 'Training_Database_All_Stations_'.now()->format('Ymd_His').'.xlsx';
+        $filename = 'Training Database All Stations '.now()->format('Ymd His').'.xlsx';
         $scopedDivId = $this->scopedDivisionId();
 
         return Excel::download(new TrainingExport(

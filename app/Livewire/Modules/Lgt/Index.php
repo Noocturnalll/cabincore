@@ -227,7 +227,7 @@ class Index extends Component
     {
         abort_unless(auth()->user()?->can('lgt.view'), 403);
         $allowed = $this->allowedStations();
-        $filename = 'lgt_monitoring_'.($this->date ?: 'all').'.xlsx';
+        $filename = 'LGT Monitoring '.($this->date ?: 'All').'.xlsx';
 
         return Excel::download(
             new LgtExport($this->date, $this->station, $this->statusFilter, $allowed, $this->search),

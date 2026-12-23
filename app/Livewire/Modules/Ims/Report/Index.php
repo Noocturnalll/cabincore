@@ -62,7 +62,7 @@ class Index extends Component
     {
         abort_unless(auth()->user()?->can('ims.report.export'), 403, 'Anda tidak memiliki akses untuk mengekspor laporan.');
 
-        $filename = 'mutasi_stok_pivot_'.date('Y-m-d').'.xlsx';
+        $filename = 'Mutasi Stok Pivot '.date('Y-m-d').'.xlsx';
 
         return Excel::download(
             new ImsReportExport($this->type, $this->startDate, $this->endDate),
@@ -98,7 +98,7 @@ class Index extends Component
                 }
             });
             fclose($out);
-        }, 'mutasi-stok-'.date('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }, 'Mutasi Stok '.date('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function render()

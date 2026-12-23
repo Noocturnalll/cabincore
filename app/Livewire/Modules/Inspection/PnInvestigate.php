@@ -357,7 +357,7 @@ class PnInvestigate extends Component
 
     public function export()
     {
-        $fileName = 'PN_Investigation_'.now()->format('Ymd_His').'.xlsx';
+        $fileName = 'PN Investigation '.now()->format('Ymd His').'.xlsx';
 
         return (new PnInvestigationExport(
             $this->search,

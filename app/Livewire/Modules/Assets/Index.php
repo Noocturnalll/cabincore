@@ -283,7 +283,7 @@ class Index extends Component
         abort_unless(auth()->user()->can('asset.manage'), 403);
 
         $sql = $exporter->buildAssetsMysqlDump();
-        $filename = 'assets_data_mysql_'.now()->format('Y-m-d').'.sql';
+        $filename = 'Assets Data MySQL '.now()->format('Y-m-d').'.sql';
 
         return response()->streamDownload(function () use ($sql): void {
             echo $sql;
@@ -617,7 +617,7 @@ class Index extends Component
 
     public function exportAssets()
     {
-        $filename = 'Database_Asset_CBM_'.date('Ymd_His').'.xlsx';
+        $filename = 'Database Asset CBM '.date('Ymd His').'.xlsx';
 
         return Excel::download(new AssetsExport(
             search: $this->search,
@@ -632,7 +632,7 @@ class Index extends Component
     public function downloadAssetTemplate()
     {
         abort_unless(auth()->user()->can('asset.manage'), 403);
-        $filename = 'Template_Import_Asset_CBM.xlsx';
+        $filename = 'Template Import Asset CBM.xlsx';
 
         return Excel::download(new AssetTemplateExport, $filename);
     }
@@ -640,7 +640,7 @@ class Index extends Component
     public function downloadRequestTemplate()
     {
         abort_unless(auth()->user()->can('asset.manage'), 403);
-        $filename = 'Template_Import_Pengajuan_Asset_General.xlsx';
+        $filename = 'Template Import Pengajuan Asset General.xlsx';
 
         return Excel::download(new AssetRequestTemplateExport, $filename);
     }
@@ -1087,7 +1087,7 @@ class Index extends Component
 
     public function exportRequests()
     {
-        $filename = 'Pengajuan_Asset_General_CBM_'.date('Ymd_His').'.xlsx';
+        $filename = 'Pengajuan Asset General CBM '.date('Ymd His').'.xlsx';
 
         return Excel::download(new AssetRequestsExport(
             search: $this->requestSearch,

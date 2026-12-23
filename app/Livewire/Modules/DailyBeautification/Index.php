@@ -133,7 +133,7 @@ class Index extends CleaningLog
 
         return Excel::download(
             new DbiExport($filtered),
-            'DBI-Export-'.date('Y-m-d').'.xlsx'
+            'DBI Export '.date('Y-m-d').'.xlsx'
         );
     }
 

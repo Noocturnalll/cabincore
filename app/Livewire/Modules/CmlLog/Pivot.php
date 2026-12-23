@@ -109,7 +109,7 @@ class Pivot extends Component
 
         return Excel::download(
             new CmlExport($this->search, $monthStart, '', $monthEnd, $this->filterStation),
-            'CML-Closed-Summary-'.$this->targetDate.'.xlsx'
+            'CML Closed Summary '.$this->targetDate.'.xlsx'
         );
     }
 

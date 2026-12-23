@@ -104,7 +104,7 @@ class DailyReport extends Component
                 $this->dailyStaEndDate,
                 true,
             ),
-            'AIEC_Report_Export_'.date('Y-m-d_His').'.xlsx'
+            'AIEC Report Export '.date('Y-m-d His').'.xlsx'
         );
     }
 

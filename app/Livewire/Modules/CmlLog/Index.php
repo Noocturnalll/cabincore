@@ -9,7 +9,10 @@ use App\Livewire\Traits\WithLogTable;
 use App\Models\CbmStation;
 use App\Models\CmlLog;
 use App\Notifications\SystemNotification;
+use App\Services\Auth\ModulePermissionService;
+use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
+use App\Services\Dja\LocalLogDeletionService;
 use App\Support\CmlKind;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -93,6 +96,39 @@ class Index extends Component
         ]);
     }
 
+    /** Delete single CML / DBI row strictly from local database. */
+    public function deleteLog(int $id, LocalLogDeletionService $deletionService): void
+    {
+        $log = CmlLog::findOrFail($id);
+        $deleted = $deletionService->deleteLog($log, 'cml', auth()->user());
+        $this->selectedLogs = array_values(array_filter(
+            $this->selectedLogs,
+            static fn ($selectedId): bool => (int) $selectedId !== $id
+        ));
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "{$deleted['kind']} {$deleted['doc_no']} dihapus dari database lokal (GSS R01 tidak berubah).",
+        ]);
+    }
+
+    /** Bulk delete selected CML / DBI rows strictly from local database. */
+    public function deleteSelectedLogs(LocalLogDeletionService $deletionService): void
+    {
+        if (empty($this->selectedLogs)) {
+            return;
+        }
+
+        $count = $deletionService->deleteMany(CmlLog::class, $this->selectedLogs, 'cml', auth()->user());
+        $this->selectedLogs = [];
+        $this->selectAllLogs = false;
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "{$count} data CML/DBI dihapus dari database lokal (GSS R01 tidak berubah).",
+        ]);
+    }
+
     public function openWaModal(): void
     {
         $startDate = $this->filters['start_date'] ?? now()->startOfMonth()->toDateString();
@@ -131,7 +167,7 @@ class Index extends Component
     {
         return Excel::download(
             new CmlExport($this->search, $this->dateStart, '', $this->dateEnd, $this->filterStation),
-            'CmlExport-'.date('Y-m-d').'.xlsx'
+            'CML Export '.date('Y-m-d').'.xlsx'
         );
     }
 
@@ -159,6 +195,11 @@ class Index extends Component
         $countBase = CmlLog::query();
         CbmStation::applyOperationalStationScope($countBase, auth()->user(), 'station');
 
+        $user = auth()->user();
+        $canDelete = $user !== null
+            && ! RbacTierService::isViewOnly($user)
+            && ModulePermissionService::canManage($user, 'cml');
+
         return view('livewire.modules.cml-log.index', [
             'logs' => $query->scrollPaginate($this->perPage),
             'cmlCount' => (clone $countBase)->where('kind', CmlKind::CML)->count(),
@@ -166,6 +207,7 @@ class Index extends Component
             'dbiCount' => (clone $countBase)->where('kind', CmlKind::DBI)->count(),
             'otherCount' => (clone $countBase)->where('kind', CmlKind::OTHER)->count(),
             'allCount' => (clone $countBase)->count(),
+            'canDelete' => $canDelete,
         ])->layout('components.layouts.app', ['title' => 'Cabin Maintenance Log (CML)']);
     }
 }

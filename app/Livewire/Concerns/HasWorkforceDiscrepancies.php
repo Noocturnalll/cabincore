@@ -284,7 +284,7 @@ trait HasWorkforceDiscrepancies
             'Search Filter' => $this->alertSearch !== '' ? $this->alertSearch : 'None',
         ];
 
-        $suffix = $staLimit ? "-{$staLimit}" : '';
+        $suffix = $staLimit ? " {$staLimit}" : '';
 
         return Excel::download(
             new WorkforceAlertsExport(
@@ -298,7 +298,7 @@ trait HasWorkforceDiscrepancies
                 $filtered['sakit_items'],
                 $metadata
             ),
-            "Workforce-Alerts-{$fromDate}-to-{$toDate}{$suffix}.xlsx"
+            "Workforce Alerts {$fromDate} to {$toDate}{$suffix}.xlsx"
         );
     }
 

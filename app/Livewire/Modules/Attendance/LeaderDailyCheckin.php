@@ -668,12 +668,12 @@ class LeaderDailyCheckin extends Component
         $selectedSta = strtoupper(trim($this->stationFilter));
         $allowedStations = self::allowedStationsFor($user);
         if ($selectedSta !== '') {
-            $staSuffix = '-'.$selectedSta;
+            $staSuffix = ' '.$selectedSta;
         } elseif (is_array($allowedStations) && count($allowedStations) === 1) {
-            $staSuffix = '-'.$allowedStations[0];
+            $staSuffix = ' '.$allowedStations[0];
         }
 
-        $filename = "Daily-Attendance-{$dateStr}{$staSuffix}.xlsx";
+        $filename = "Daily Attendance {$dateStr}{$staSuffix}.xlsx";
 
         return Excel::download(
             new LeaderDailyAttendanceExport($dateStr, $rows, $complianceRows),

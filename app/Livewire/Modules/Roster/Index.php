@@ -183,10 +183,10 @@ class Index extends Component
     private function stationSuffix(string|array|null $sta): string
     {
         if (is_array($sta)) {
-            return ! empty($sta) ? '-'.implode('-', array_slice($sta, 0, 3)) : '';
+            return ! empty($sta) ? ' '.implode(' ', array_slice($sta, 0, 3)) : '';
         }
 
-        return $sta ? "-{$sta}" : '';
+        return $sta ? " {$sta}" : '';
     }
 
     /** @param string|array<int, string>|null $sta */
@@ -541,7 +541,7 @@ class Index extends Component
 
         return Excel::download(
             new RosterWorkbookExport($month, $sta, $tm),
-            "Roster-Manpower-{$month}{$suffix}.xlsx"
+            "Roster Manpower {$month}{$suffix}.xlsx"
         );
     }
 
@@ -558,7 +558,7 @@ class Index extends Component
 
         return Excel::download(
             new RosterMonthlyDualExport($month, $sta, $tm, $cat, $this->search, $this->matrixViewMode, $spv),
-            "Roster-Kehadiran-Dual-{$month}{$suffix}.xlsx"
+            "Roster Kehadiran Dual {$month}{$suffix}.xlsx"
         );
     }
 
@@ -574,7 +574,7 @@ class Index extends Component
 
         return Excel::download(
             new RosterDailyExport($activeDate, $sta, $tm, $cat, $this->search),
-            "Roster-Daily-{$activeDate}{$suffix}.xlsx"
+            "Roster Daily {$activeDate}{$suffix}.xlsx"
         );
     }
 
@@ -589,7 +589,7 @@ class Index extends Component
 
         return Excel::download(
             new RosterWeeklyExport($activeDate, $sta, $tm),
-            "Roster-Weekly-{$activeDate}{$suffix}.xlsx"
+            "Roster Weekly {$activeDate}{$suffix}.xlsx"
         );
     }
 
@@ -611,7 +611,7 @@ class Index extends Component
 
         return Excel::download(
             new RosterDrLinkageExport($drView['from'], $drView['to'], $drView['rows'], $drView['unmatched'], $drView['stats'], $metadata),
-            "Roster-DR-Linkage-{$drView['from']}-to-{$drView['to']}{$suffix}.xlsx"
+            "Roster DR Linkage {$drView['from']} to {$drView['to']}{$suffix}.xlsx"
         );
     }
 

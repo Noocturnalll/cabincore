@@ -838,7 +838,7 @@ class AcSurveillance extends Component
             $toLabel = $toLabel !== '' ? $toLabel : ($maxDate ? Carbon::parse($maxDate)->format('d-M-y') : now()->format('d-M-y'));
         }
 
-        $filename = "ACSC_Export_{$fromLabel}_to_{$toLabel}.xlsx";
+        $filename = "ACSC Export {$fromLabel} to {$toLabel}.xlsx";
 
         return Excel::download(
             new AcscExport(
@@ -1118,35 +1118,68 @@ class AcSurveillance extends Component
         $surveyorsList = app(MasterSettings::class)->labels('surveyor', (array) config('acsc.surveyors', []));
 
         $rotationSnapshot = $fleetService->getRotationStatusSnapshot();
-        $aircraftStatusMap = $fleetService->getResolvedStatusMap();
 
-        // Data for Ringkasan
-        $dashboardData = $summaryService->getDashboardData($this->year, $this->quarter);
-        $leaderboardData = $summaryService->getLeaderboard($this->leaderboardMode, $this->leaderboardAoc, $this->year, $this->quarter);
-        $yearlyOverview = $summaryService->getYearlyOverview($this->year);
-        $insights = $summaryService->getInsights($this->year, $this->quarter);
+        $inspectionsTotalCount = AcscInspection::count();
 
-        // Data for Calendar
-        $calendarPlan = $calendarPlanner->getCalendarPlan($this->calYear, $this->calMonth);
-        $fleetSurveillanceStatus = $calendarPlanner->getFleetSurveillanceStatus($this->calYear, (int) ceil($this->calMonth / 3));
-        $aircraftStatus = $summaryService->getSummarySource($this->calYear, null);
+        // Lazy-load Overview / Ringkasan tab
+        $dashboardData = [];
+        $leaderboardData = ['top' => [], 'bottom' => [], 'total' => 0];
+        $yearlyOverview = [
+            'year' => $this->year,
+            'yearProgress' => ['target' => 0, 'done' => 0, 'pct' => 0.0],
+            'targetsByAoc' => [],
+            'quarters' => [],
+            'months' => [],
+        ];
+        $insights = [
+            'total_defects' => 0,
+            'nsrdi_defects_count' => 0,
+            'cbm_matched_nsrdi' => 0,
+            'cbm_open_nsrdi' => 0,
+            'cbm_closed_nsrdi' => 0,
+            'defects_by_area' => [],
+            'surveyor_stats' => collect(),
+            'area_averages' => collect(),
+        ];
+        if ($this->activeTab === 'ringkasan' || $this->activeTab === 'overview') {
+            $dashboardData = $summaryService->getDashboardData($this->year, $this->quarter);
+            $leaderboardData = $summaryService->getLeaderboard($this->leaderboardMode, $this->leaderboardAoc, $this->year, $this->quarter);
+            $yearlyOverview = $summaryService->getYearlyOverview($this->year);
+            $insights = $summaryService->getInsights($this->year, $this->quarter);
+        }
 
-        // Data for Riwayat
-        $historyQuery = AcscInspection::query()
-            ->with(['defects'])
-            ->when($this->historySearch !== '', function ($q) {
-                $s = $this->historySearch;
-                $q->where(fn ($sub) => $sub->where('ac_reg', 'like', "%{$s}%")
-                    ->orWhere('surveyor', 'like', "%{$s}%")
-                    ->orWhere('sta_sector', 'like', "%{$s}%"));
-            })
-            ->when($this->historyAoc !== '', fn ($q) => $q->where('aoc', $this->historyAoc))
-            ->when($this->historyDateFrom !== '', fn ($q) => $q->whereDate('date', '>=', $this->historyDateFrom))
-            ->when($this->historyDateTo !== '', fn ($q) => $q->whereDate('date', '<=', $this->historyDateTo))
-            ->orderByDesc('date')
-            ->orderByDesc('id');
+        // Lazy-load Calendar tab
+        $calendarPlan = ['quarter' => (int) ceil($this->calMonth / 3), 'summary' => ['target' => 0, 'done' => 0, 'pending' => 0], 'days' => [], 'overrideCount' => 0];
+        $fleetSurveillanceStatus = [];
+        $aircraftStatus = [];
+        if ($this->activeTab === 'calendar') {
+            $calendarPlan = $calendarPlanner->getCalendarPlan($this->calYear, $this->calMonth);
+            $fleetSurveillanceStatus = $calendarPlanner->getFleetSurveillanceStatus($this->calYear, (int) ceil($this->calMonth / 3));
+            $aircraftStatus = $summaryService->getSummarySource($this->calYear, null);
+        }
 
-        $inspectionsList = $historyQuery->scrollPaginate(25);
+        // Lazy-load Riwayat tab
+        $aircraftStatusMap = [];
+        if ($this->activeTab === 'riwayat') {
+            $aircraftStatusMap = $fleetService->getResolvedStatusMap();
+            $historyQuery = AcscInspection::query()
+                ->with(['defects'])
+                ->when($this->historySearch !== '', function ($q) {
+                    $s = $this->historySearch;
+                    $q->where(fn ($sub) => $sub->where('ac_reg', 'like', "%{$s}%")
+                        ->orWhere('surveyor', 'like', "%{$s}%")
+                        ->orWhere('sta_sector', 'like', "%{$s}%"));
+                })
+                ->when($this->historyAoc !== '', fn ($q) => $q->where('aoc', $this->historyAoc))
+                ->when($this->historyDateFrom !== '', fn ($q) => $q->whereDate('date', '>=', $this->historyDateFrom))
+                ->when($this->historyDateTo !== '', fn ($q) => $q->whereDate('date', '<=', $this->historyDateTo))
+                ->orderByDesc('date')
+                ->orderByDesc('id');
+
+            $inspectionsList = $historyQuery->scrollPaginate(25);
+        } else {
+            $inspectionsList = new \Illuminate\Pagination\LengthAwarePaginator([], $inspectionsTotalCount, 25);
+        }
 
         // Detail Inspection Data if open
         $detailData = null;
@@ -1365,6 +1398,10 @@ class AcSurveillance extends Component
 
         $lastDataUpdate = AcscInspection::max('updated_at');
 
+        $aircraftOptions = ($this->activeTab === 'input' || $this->showAddPlanModal)
+            ? Aircraft::orderBy('registration')->pluck('registration')->all()
+            : [];
+
         return view('livewire.modules.inspection.ac-surveillance', [
             'checklistStructure' => $checklistStructure,
             'surveyorsList' => $surveyorsList,
@@ -1381,7 +1418,7 @@ class AcSurveillance extends Component
             'inspectionsList' => $inspectionsList,
             'detailData' => $detailData,
             'currentEstimateScore' => $currentEstimateScore,
-            'aircraftOptions' => Aircraft::orderBy('registration')->pluck('registration')->all(),
+            'aircraftOptions' => $aircraftOptions,
             'ictList' => $ictList,
             'ictStats' => $ictStats,
             'canWrite' => $canWrite,

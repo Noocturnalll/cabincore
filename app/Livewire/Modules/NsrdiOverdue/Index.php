@@ -357,7 +357,7 @@ class Index extends Component
                 $this->filterArea,
                 $this->filterStatusFinal
             ),
-            'NsrdiOverdue-'.$this->activeTab.'-'.date('Y-m-d').'.xlsx'
+            'NSRDI Overdue '.str_replace(['_', '-'], ' ', $this->activeTab).' '.date('Y-m-d').'.xlsx'
         );
     }
 

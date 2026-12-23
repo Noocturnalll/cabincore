@@ -125,7 +125,7 @@ class Index extends Component
             'Roster Log Month' => $month,
             'Synced Roster Entries' => number_format($rosterLog->count()).' entries',
         ];
-        $suffix = $staLimit ? "-{$staLimit}" : '';
+        $suffix = $staLimit ? " {$staLimit}" : '';
 
         return Excel::download(
             new WorkforceRequestsExport(
@@ -135,7 +135,7 @@ class Index extends Component
                 'SPD Requests',
                 $rosterLog
             ),
-            "SPD-Report-{$month}{$suffix}.xlsx"
+            "SPD Report {$month}{$suffix}.xlsx"
         );
     }
 

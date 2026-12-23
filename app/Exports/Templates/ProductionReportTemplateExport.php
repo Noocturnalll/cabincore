@@ -27,13 +27,13 @@ class ProductionReportTemplateExport implements Export, WithMultipleSheets
     public function filename(): string
     {
         return match ($this->type) {
-            'painting' => 'Template-Report-Aircraft-Painting-KORHUB7.xlsx',
-            'wo' => 'Template-Laporan-Work-Order-WO.xlsx',
-            'dmi' => 'Template-Laporan-DMI.xlsx',
-            'nsrdi' => 'Template-Laporan-NSRDI.xlsx',
-            'cml' => 'Template-Laporan-CML-DBI.xlsx',
-            'executive-action' => 'Template-Executive-Action-Taken-KORHUB1-7.xlsx',
-            default => 'Template-Laporan-Produksi-CBM.xlsx',
+            'painting' => 'Template Report Aircraft Painting KORHUB7.xlsx',
+            'wo' => 'Template Laporan Work Order WO.xlsx',
+            'dmi' => 'Template Laporan DMI.xlsx',
+            'nsrdi' => 'Template Laporan NSRDI.xlsx',
+            'cml' => 'Template Laporan CML DBI.xlsx',
+            'executive-action' => 'Template Executive Action Taken KORHUB1-7.xlsx',
+            default => 'Template Laporan Produksi CBM.xlsx',
         };
     }
 

@@ -8,13 +8,11 @@ use App\Services\GoogleSheetsReader;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 /**
- * Mirrors the compliance spreadsheet ("Entries" tab: one row per station, date and shift with links to the three
- * photos kept on Drive) into compliance_entries. Read only: nothing is written back to the sheet.
- *
- * Reads through the service account when it is set up, otherwise through the sheet's public CSV export
- * (works when the sheet is shared as "anyone with the link").
+ * Mirrors the compliance spreadsheet ("Entries AIEC" / legacy "Entries" and "Entries CBM") into compliance_entries.
+ * Read only: nothing is written back to the sheet. All new uploads/edits/deletes live directly in the web app.
  */
 class ComplianceSyncService
 {
@@ -35,37 +33,96 @@ class ComplianceSyncService
     }
 
     /** @return array{read: int, created: int, updated: int}|null null when the sheet could not be read */
-    public function sync(): ?array
+    public function sync(string $unit = 'AIEC'): ?array
     {
+        $unit = strtoupper(trim($unit)) ?: 'AIEC';
         $this->lastError = null;
-        $rows = $this->fetchRows($this->spreadsheetId());
+
+        $tabs = (array) config("compliance.sheet_tabs.{$unit}", [(string) config('compliance.tab', 'Entries')]);
+        $spreadsheetId = $this->spreadsheetId();
+
+        $rows = null;
+        foreach ($tabs as $tab) {
+            $fetched = $this->fetchRows($spreadsheetId, (string) $tab);
+            if ($fetched !== null && $fetched !== []) {
+                $rows = $fetched;
+                break;
+            }
+        }
+
         if ($rows === null) {
-            SyncSetting::recordResult(self::Key, false, $this->lastError ?? 'Gagal membaca sheet compliance.');
+            SyncSetting::recordResult(self::Key, false, $this->lastError ?? "Gagal membaca tab {$unit} di sheet compliance.");
 
             return null;
         }
 
-        $stats = $this->store($rows);
-        SyncSetting::recordResult(self::Key, true, "{$stats['read']} entri dibaca, {$stats['created']} baru, {$stats['updated']} diperbarui.");
+        $stats = $this->store($rows, $unit);
+        SyncSetting::recordResult(
+            self::Key,
+            true,
+            "[{$unit}] {$stats['read']} entri dibaca, {$stats['created']} baru, {$stats['updated']} diperbarui."
+        );
 
         return $stats;
     }
 
-    /** @param  array<int, array<int, mixed>>  $rows  header row first */
-    public function store(array $rows): array
+    /**
+     * Sync all configured spreadsheet unit tabs (AIEC and CBM).
+     *
+     * @return array{read: int, created: int, updated: int, units: array<string, array{read: int, created: int, updated: int}|null>}|null
+     */
+    public function syncAll(): ?array
     {
+        $units = array_keys((array) config('compliance.sheet_tabs', ['AIEC' => []]));
+        $totals = ['read' => 0, 'created' => 0, 'updated' => 0, 'units' => []];
+        $anySuccess = false;
+        $errors = [];
+
+        foreach ($units as $unit) {
+            $res = $this->sync((string) $unit);
+            $totals['units'][$unit] = $res;
+            if ($res !== null) {
+                $anySuccess = true;
+                $totals['read'] += $res['read'];
+                $totals['created'] += $res['created'];
+                $totals['updated'] += $res['updated'];
+            } else {
+                $errors[] = "{$unit}: ".($this->lastError ?? 'gagal');
+            }
+        }
+
+        if (! $anySuccess) {
+            $this->lastError = implode(' | ', $errors);
+            SyncSetting::recordResult(self::Key, false, $this->lastError);
+
+            return null;
+        }
+
+        $summary = "{$totals['read']} entri dibaca, {$totals['created']} baru, {$totals['updated']} diperbarui.";
+        if ($errors !== []) {
+            $summary .= ' (Catatan: '.implode(' | ', $errors).')';
+        }
+        SyncSetting::recordResult(self::Key, true, $summary);
+
+        return $totals;
+    }
+
+    /** @param  array<int, array<int, mixed>>  $rows  header row first */
+    public function store(array $rows, string $unit = 'AIEC'): array
+    {
+        $unit = strtoupper(trim($unit)) ?: 'AIEC';
         $header = array_map(fn ($h) => strtolower(trim((string) $h)), array_shift($rows) ?? []);
         $ix = array_flip($header);
         $stationCol = isset($ix['station']) ? 'station' : (isset($ix['sta']) ? 'sta' : (isset($ix['stasiun']) ? 'stasiun' : null));
         if (! $stationCol) {
-            $this->lastError = 'Kolom station tidak ada di tab Entries.';
+            $this->lastError = "Kolom station tidak ada di tab {$unit}.";
 
             return ['read' => 0, 'created' => 0, 'updated' => 0];
         }
 
         foreach (['entryid', 'tanggal', 'shift'] as $required) {
             if (! isset($ix[$required])) {
-                $this->lastError = "Kolom {$required} tidak ada di tab Entries.";
+                $this->lastError = "Kolom {$required} tidak ada di tab {$unit}.";
 
                 return ['read' => 0, 'created' => 0, 'updated' => 0];
             }
@@ -74,25 +131,61 @@ class ComplianceSyncService
         $stats = ['read' => 0, 'created' => 0, 'updated' => 0];
         $get = fn (array $r, string $col) => isset($ix[$col], $r[$ix[$col]]) && trim((string) $r[$ix[$col]]) !== '' ? trim((string) $r[$ix[$col]]) : null;
 
+        $disk = (string) config('compliance.upload.disk', 'public');
+        $localUrlPrefix = rtrim(Storage::disk($disk)->url(''), '/').'/';
+
         foreach ($rows as $r) {
-            $entryId = $get($r, 'entryid');
-            $date = $get($r, 'tanggal');
-            if (! $entryId || ! $date) {
+            $rawEntryId = $get($r, 'entryid');
+            $rawDate = $get($r, 'tanggal');
+            if (! $rawEntryId || ! $rawDate) {
                 continue;
             }
+
+            $station = $this->normalizeStation((string) $get($r, $stationCol));
+            if ($station === '') {
+                continue;
+            }
+
+            $date = $this->parseDate($rawDate);
+            if ($date === null) {
+                continue;
+            }
+
+            $shift = $this->normalizeShift((string) $get($r, 'shift'));
+            $entryId = $unit === 'AIEC'
+                ? $rawEntryId
+                : (str_starts_with(strtoupper($rawEntryId), $unit.'_') ? $rawEntryId : "{$unit}_{$rawEntryId}");
+
             $stats['read']++;
 
             $entry = ComplianceEntry::firstOrNew(['entry_id' => $entryId]);
             $created = ! $entry->exists;
-            $entry->fill([
-                'station' => strtoupper((string) $get($r, $stationCol)),
-                'work_date' => Carbon::parse($date)->toDateString(),
-                'shift' => ucfirst(strtolower((string) $get($r, 'shift'))),
-                'url_5r' => $get($r, 'url_5r'),
-                'url_att' => $get($r, 'url_att'),
-                'url_brf' => $get($r, 'url_brf'),
-                'submitted_at' => $this->timestamp($get($r, 'timestamp')),
-            ]);
+
+            $payload = [
+                'unit' => $unit,
+                'station' => $station,
+                'work_date' => $date,
+                'shift' => $shift,
+                'submitted_at' => $this->timestamp($get($r, 'timestamp')) ?? $entry->submitted_at,
+            ];
+
+            foreach (['5r', 'att', 'brf'] as $doc) {
+                $sheetUrl = $get($r, 'url_'.$doc);
+                $sheetId = $get($r, 'id_'.$doc);
+                $existingUrl = (string) ($entry->{'url_'.$doc} ?? '');
+                $isLocalUpload = $existingUrl !== '' && str_starts_with($existingUrl, $localUrlPrefix);
+
+                if ($isLocalUpload) {
+                    // Never overwrite a photo uploaded natively in the web app with an empty/stale sheet cell.
+                    $payload['url_'.$doc] = $existingUrl;
+                    $payload['id_'.$doc] = $entry->{'id_'.$doc};
+                } else {
+                    $payload['url_'.$doc] = $sheetUrl;
+                    $payload['id_'.$doc] = $sheetId;
+                }
+            }
+
+            $entry->fill($payload);
             if ($created || $entry->isDirty()) {
                 $entry->save();
                 $stats[$created ? 'created' : 'updated']++;
@@ -103,16 +196,14 @@ class ComplianceSyncService
     }
 
     /** @return array<int, array<int, mixed>>|null */
-    private function fetchRows(string $spreadsheetId): ?array
+    private function fetchRows(string $spreadsheetId, string $tab): ?array
     {
-        $tab = config('compliance.tab');
-
         $reader = $this->reader ?? app(GoogleSheetsReader::class);
         if ($reader->isReady()) {
             try {
                 return $reader->values($spreadsheetId, $tab);
             } catch (\Throwable $e) {
-                Log::warning('Compliance sync via service account failed, trying public export: '.$e->getMessage());
+                Log::warning("Compliance sync ({$tab}) via service account failed, trying public export: ".$e->getMessage());
             }
         }
 
@@ -141,13 +232,45 @@ class ComplianceSyncService
         return $rows;
     }
 
+    private function normalizeStation(string $station): string
+    {
+        $clean = preg_replace('/[^A-Za-z0-9]/', '', $station) ?? '';
+
+        return strtoupper(trim($clean));
+    }
+
+    private function normalizeShift(string $shift): string
+    {
+        $lower = strtolower(trim($shift));
+
+        return match ($lower) {
+            'morning', 'pagi' => 'Pagi',
+            'night', 'malam' => 'Malam',
+            'afternoon', 'siang' => 'Siang',
+            default => ucfirst($lower),
+        };
+    }
+
+    private function parseDate(string $value): ?string
+    {
+        $trimmed = trim($value);
+        if (str_contains($trimmed, 'T')) {
+            $trimmed = substr($trimmed, 0, 10);
+        }
+        try {
+            return Carbon::parse($trimmed)->toDateString();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     /** "8/10/2026, 09.47.58" (d/m/Y, H.i.s) as written by the Apps Script. */
     private function timestamp(?string $value): ?string
     {
         if (! $value) {
             return null;
         }
-        foreach (['j/n/Y, H.i.s', 'j/n/Y H.i.s', 'Y-m-d H:i:s'] as $format) {
+        foreach (['j/n/Y, H.i.s', 'j/n/Y H.i.s', 'd/m/Y, H.i.s', 'd/m/Y H.i.s', 'Y-m-d H:i:s'] as $format) {
             try {
                 $parsed = Carbon::createFromFormat($format, $value);
                 if ($parsed) {

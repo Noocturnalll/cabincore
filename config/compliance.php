@@ -16,19 +16,27 @@
  */
 return [
     'default_spreadsheet' => '1O2rUgKhS55oaSP1ryoXbGvU5gxv_UUJEeFCwlh9Bq7U',
-    'tab' => 'Entries',
+    'tab' => 'Entries AIEC',
+
+    'sheet_tabs' => [
+        'AIEC' => ['Entries AIEC', 'Entries'],
+        'CBM' => ['Entries CBM'],
+    ],
+
+    'min_year' => 2026,
+    'min_month' => 4,
 
     'documents' => [
-        'brf' => 'Briefing',
-        'att' => 'Attendant List',
         '5r' => '5R',
+        'att' => 'Att List',
+        'brf' => 'Briefing',
     ],
 
     'units' => [
-        'AIEC' => ['label' => 'AIEC', 'source' => 'config', 'teams' => ['AIEC'], 'roles' => ['PIC AIEC', 'Admin AIEC']],
-        'CBM' => ['label' => 'Cabin Maintenance', 'source' => 'roster', 'teams' => ['CBM', 'IRREG'], 'roles' => ['PIC CBM', 'COD', 'Admin COD', 'Admin CGK']],
-        'PAINTING' => ['label' => 'Aircraft Painting', 'source' => 'roster', 'teams' => ['PAINTING'], 'roles' => ['PIC Painting']],
-        'EXTRA' => ['label' => 'Tambahan', 'source' => 'free', 'teams' => [], 'roles' => ['PIC Supporting', 'PIC Finishing']],
+        'AIEC' => ['label' => 'AIEC', 'short' => 'AIEC', 'source' => 'config', 'teams' => ['AIEC'], 'roles' => ['PIC AIEC', 'Admin AIEC']],
+        'CBM' => ['label' => 'Cabin Maintenance', 'short' => 'CBM', 'source' => 'config', 'teams' => ['CBM', 'IRREG'], 'roles' => ['PIC CBM', 'PIC CBM Production', 'PIC CBM Development', 'COD', 'Admin COD', 'Admin CGK']],
+        'PAINTING' => ['label' => 'Aircraft Painting', 'short' => 'Painting', 'source' => 'roster', 'teams' => ['PAINTING'], 'roles' => ['PIC Painting']],
+        'EXTRA' => ['label' => 'Tambahan', 'short' => 'Tambahan', 'source' => 'free', 'teams' => [], 'roles' => ['PIC Supporting', 'PIC Finishing']],
     ],
 
     /** roles that may upload for every unit */
@@ -41,16 +49,38 @@ return [
     'shifts' => ['Pagi', 'Siang', 'Malam'],
 
     'stations' => [
-        'CGK' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-11'],
-        'HLP' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-11'],
-        'SUB' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01'],
-        'KNO' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01'],
-        'UPG' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01'],
-        'MDC' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-11'],
-        'BPN' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-12'],
-        'KOE' => ['shifts' => ['Malam'], 'since' => '2026-04-01'],
-        'BTH' => ['shifts' => ['Malam'], 'since' => '2026-04-11'],
-        'AMQ' => ['shifts' => ['Pagi'], 'since' => '2026-04-01'],
-        'CBN' => ['shifts' => ['Pagi'], 'since' => '2026-04-01'],
+        'AMQ' => ['shifts' => ['Pagi'], 'since' => '2026-04-01', 'weekdays_only' => true],
+        'BPN' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-12', 'weekdays_only' => false],
+        'BTH' => ['shifts' => ['Malam'], 'since' => '2026-04-11', 'weekdays_only' => false],
+        'CBN' => ['shifts' => ['Pagi'], 'since' => '2026-04-01', 'weekdays_only' => true],
+        'CGK' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-11', 'weekdays_only' => false],
+        'HLP' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-11', 'weekdays_only' => false],
+        'KNO' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'KOE' => ['shifts' => ['Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'MDC' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-11', 'weekdays_only' => false],
+        'SUB' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'UPG' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+    ],
+
+    'cbm_stations' => [
+        'CGK' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'HLP' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'KNO' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'BTH' => ['shifts' => ['Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'PKU' => ['shifts' => ['Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'PDG' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'PLM' => ['shifts' => ['Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'SUB' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'SOC' => ['shifts' => ['Pagi'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'SRG' => ['shifts' => ['Pagi'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'YIA' => ['shifts' => ['Pagi'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'DPS' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'LOP' => ['shifts' => ['Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'KOE' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'UPG' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'BPN' => ['shifts' => ['Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'MDC' => ['shifts' => ['Pagi', 'Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'AMQ' => ['shifts' => ['Pagi'], 'since' => '2026-04-01', 'weekdays_only' => false],
+        'PAI' => ['shifts' => ['Malam'], 'since' => '2026-04-01', 'weekdays_only' => false],
     ],
 ];

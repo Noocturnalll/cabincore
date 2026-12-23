@@ -176,6 +176,7 @@ class LivewireSecurityGuard
      */
     private const MODULE_READ_ALLOWLIST = [
         \App\Livewire\Modules\AircraftCleaning\MaterialStock::class => ['setUpdateMode', 'setMatrixMetric'],
+        \App\Livewire\Modules\Compliance\Index::class => ['setUnit', 'setRange', 'pick', 'openViewModalBySlot'],
         \App\Livewire\Modules\DailyJobAssigment\Index::class => ['closeQuickFilterModal', 'setQuickFilterKind'],
         \App\Livewire\Modules\Inspection\AcSurveillance::class => ['setFindingsSubTab', 'setItemPreset', 'setKpiPreset', 'openKpiPersonDetail', 'closeKpiPersonDetail', 'setIctSubTab', 'setRecPreset'],
         \App\Livewire\Modules\Manual\Index::class => ['previewPdf', 'clearPdfFilters', 'closeUploadModal'],

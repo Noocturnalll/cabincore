@@ -95,7 +95,7 @@
                 Specialist Project &bull; Workshop Component Repair
             </h1>
             <p class="mod-subtitle">
-                Tracking incoming unserviceable part, workshop repair, part robbing, dan ready stock.
+                Repair Order, antrean barang U/S, workshop repair, part robbing, ready stock, dan cek harian U/S.
             </p>
         </div>
         <div class="mod-actions sp-header-actions">
@@ -184,10 +184,27 @@
                 High priority queue
             </div>
         </div>
+
+        {{-- Stat 6: Daily U/S Control --}}
+        <div wire:click="setTab('daily_us')" class="mod-card" style="cursor: pointer; padding: 1.1rem 1.2rem; border-color: {{ $activeTab === 'daily_us' ? 'var(--cbm-blue)' : ($stats['us_issues'] > 0 ? 'rgba(239,68,68,.5)' : 'var(--cbm-card-border)') }};">
+            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: {{ $stats['us_issues'] > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-blue)' }};">
+                Daily U/S Control
+            </div>
+            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
+                {{ $stats['us_checked_today'] }}/{{ $stats['us_total'] }} <span style="font-size: 0.78rem; font-weight: 600; color: var(--cbm-text-muted);">Checked</span>
+            </div>
+            <div style="font-size: 0.72rem; color: {{ $stats['us_issues'] > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-text-muted)' }}; font-weight: {{ $stats['us_issues'] > 0 ? '700' : '400' }}; margin-top: 0.25rem;">
+                @if($stats['us_issues'] > 0)
+                    {{ $stats['us_issues'] }} Tanpa Label / Temuan
+                @else
+                    Semua label &amp; rak terkontrol
+                @endif
+            </div>
+        </div>
     </div>
 
     {{-- Tabs Navigation --}}
-    <div class="wf-tabs" role="tablist" style="margin-bottom: 1.25rem;">
+    <div class="wf-tabs" role="tablist" style="margin-bottom: 1.25rem; flex-wrap: wrap;">
         <button type="button" role="tab" wire:click="setTab('incoming')" class="wf-tab {{ $activeTab === 'incoming' ? 'on' : '' }}">
             Incoming Queue
             @if($stats['incoming'] > 0)
@@ -212,6 +229,14 @@
                 <span class="wf-tab-count">{{ $stats['ready'] }}</span>
             @endif
         </button>
+        <button type="button" role="tab" wire:click="setTab('daily_us')" class="wf-tab {{ $activeTab === 'daily_us' ? 'on' : '' }}">
+            Daily Control U/S
+            @if($stats['us_issues'] > 0)
+                <span class="wf-tab-count" style="background:rgba(239,68,68,.2); color:#f87171;">{{ $stats['us_issues'] }}</span>
+            @elseif($stats['us_total'] > 0)
+                <span class="wf-tab-count">{{ $stats['us_total'] }}</span>
+            @endif
+        </button>
     </div>
 
     {{-- Main Table Container --}}
@@ -232,20 +257,137 @@
                     <option value="URGENT">URGENT</option>
                     <option value="NORMAL">NORMAL</option>
                 </select>
+                @if($activeTab === 'daily_us')
+                    <input type="date" wire:model.live="dailyCheckDate" class="cbm-input-control" title="Tanggal Cek Harian">
+                    <select wire:model.live="dailyCheckShift" class="cbm-select-control" aria-label="Shift">
+                        <option value="Pagi">Shift Pagi</option>
+                        <option value="Malam">Shift Malam</option>
+                    </select>
+                    <select wire:model.live="dailyCheckFilter" class="cbm-select-control" aria-label="Filter Daily Control">
+                        <option value="all">Semua Barang U/S</option>
+                        <option value="unchecked">Belum Dicek Hari Ini</option>
+                        <option value="issue">Temuan: Tanpa Label / Salah Rak</option>
+                        <option value="ok">Terkontrol OK</option>
+                    </select>
+                @endif
             </div>
             <div style="font-size: 0.78rem; color: var(--cbm-text-muted);">
                 @if($activeTab === 'incoming')
-                    Antrean part unserviceable masuk workshop.
+                    Antrean part unserviceable masuk workshop beserta nomor RO dan tag U/S.
                 @elseif($activeTab === 'in_repair')
                     Part kabin <strong>Sedang di-Repair</strong> di workshop.
                 @elseif($activeTab === 'robbing')
                     Pencatatan transfer part robbing donor &rarr; recipient.
+                @elseif($activeTab === 'daily_us')
+                    Kontrol harian fisik barang U/S: <strong>wajib berlabel &amp; berada di rak terkontrol</strong>.
                 @else
                     Part hasil perbaikan berstatus <strong>SERVICEABLE</strong> siap alokasi.
                 @endif
             </div>
         </div>
 
+        @if($activeTab === 'daily_us')
+            <div class="mod-table-wrap sp-table-wrap">
+                <table class="mod-table sp-table">
+                    <thead>
+                        <tr>
+                            <th style="text-align:center;">NO</th>
+                            <th>RO &amp; TAG U/S</th>
+                            <th>PART / P/N / S/N</th>
+                            <th style="text-align:center;">QTY</th>
+                            <th>ASAL A/C &amp; STATION</th>
+                            <th>ZONA &amp; RAK TERDAFTAR</th>
+                            <th>LABEL FISIK</th>
+                            <th>STATUS CEK &middot; {{ \Carbon\Carbon::parse($dailyCheckDate ?: now()->toDateString())->format('d M Y') }}</th>
+                            <th style="text-align:right;">ACTION</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($items as $index => $item)
+                            @php
+                                $todayCheck = $item->dailyChecks->first();
+                                $dcBadge = $item->dailyCheckBadge();
+                            @endphp
+                            <tr wire:key="sp-daily-{{ $item->id }}">
+                                <td style="text-align:center; font-weight:700; color:var(--cbm-text-muted);">{{ $items->firstItem() + $index }}</td>
+                                <td style="white-space:nowrap;">
+                                    <div style="font-family:monospace; font-weight:800; color:var(--cbm-blue);">{{ $item->ro_number ?: '-' }}</div>
+                                    <div style="font-family:monospace; font-size:0.72rem; color:#f87171; font-weight:700;">{{ $item->us_tag_number ?: 'BELUM ADA TAG' }}</div>
+                                </td>
+                                <td class="sp-cell-wrap">
+                                    <strong style="color:var(--cbm-text);">{{ $item->part_name ?: $item->title }}</strong>
+                                    <div style="font-family:monospace; font-size:0.72rem; color:var(--cbm-text-muted);">
+                                        P/N: {{ $item->part_number ?: '-' }} &bull; S/N: {{ $item->serial_number ?: '-' }}
+                                    </div>
+                                </td>
+                                <td style="text-align:center; font-weight:700;">{{ (int) ($item->quantity ?: 1) }}</td>
+                                <td style="white-space:nowrap;">
+                                    <div style="font-weight:700;">{{ $item->donor_reg ?: ($item->reg ?: '-') }}</div>
+                                    <div style="font-size:0.72rem; color:var(--cbm-text-muted);">{{ $item->station ?: '-' }}</div>
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    <div style="font-weight:700;">{{ $item->storage_zone ?: 'Quarantine U/S Rack' }}</div>
+                                    <div style="font-size:0.72rem; color:var(--cbm-text-muted);">{{ $item->rack_location ?: 'Belum ditentukan' }}</div>
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    @if($item->has_physical_label)
+                                        <span class="wf-badge" style="font-size:0.68rem; background:rgba(16,185,129,.16); color:#10b981; border:1px solid rgba(16,185,129,.35);">
+                                            Label Terpasang
+                                        </span>
+                                    @else
+                                        <span class="wf-badge" style="font-size:0.68rem; background:rgba(239,68,68,.18); color:#f87171; border:1px solid rgba(239,68,68,.4); font-weight:800;">
+                                            TANPA LABEL
+                                        </span>
+                                    @endif
+                                </td>
+                                <td style="white-space:nowrap;">
+                                    @if($todayCheck)
+                                        <span class="wf-badge" style="font-size:0.68rem; {{ $dcBadge['style'] }}">
+                                            {{ $todayCheck->statusLabel() }}
+                                        </span>
+                                        <div style="font-size:0.68rem; color:var(--cbm-text-muted); margin-top:0.15rem;">
+                                            {{ $todayCheck->shift }} &bull; {{ $todayCheck->checked_by_name }}
+                                        </div>
+                                        @if($todayCheck->remarks)
+                                            <div style="font-size:0.68rem; color:var(--cbm-text-muted); max-width:16rem; white-space:normal;">{{ $todayCheck->remarks }}</div>
+                                        @endif
+                                    @else
+                                        <span class="wf-badge" style="font-size:0.68rem; background:rgba(148,163,184,.15); color:var(--cbm-text-muted); border:1px solid rgba(148,163,184,.3);">
+                                            Belum Dicek Hari Ini
+                                        </span>
+                                    @endif
+                                </td>
+                                <td style="text-align:right; white-space:nowrap;">
+                                    <div style="display:inline-flex; align-items:center; gap:.32rem; justify-content:flex-end;">
+                                        <button type="button" wire:click="quickCheckUsItem({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">
+                                            Cek OK
+                                        </button>
+                                        <button type="button" wire:click="openDailyCheckModal({{ $item->id }})" class="wf-btn wf-btn-xs">
+                                            Catat Temuan
+                                        </button>
+                                        <a href="{{ route('modules.specialist.ro-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs" title="Cetak Form RO">
+                                            RO
+                                        </a>
+                                        <a href="{{ route('modules.specialist.us-tag-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs" title="Cetak Label Tag U/S">
+                                            Label U/S
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="9">
+                                    <div class="mod-empty">
+                                        <div class="mod-empty-title">Tidak ada barang U/S sesuai filter</div>
+                                        <div class="mod-empty-sub">Catat barang U/S baru lewat tombol Incoming Repair atau ubah filter tanggal/status.</div>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        @else
         {{-- Table Content (Unified 20 Columns Matching Excel Export 1-to-1) --}}
         <div
             x-data="{
@@ -300,7 +442,17 @@
                             @endphp
                             <tr wire:key="sp-item-{{ $item->id }}">
                                 <td style="text-align: center; font-weight: 700; color: var(--cbm-text-muted);">{{ $items->firstItem() + $index }}</td>
-                                <td style="font-weight: 800; font-family: monospace; color: var(--cbm-blue); white-space: nowrap;">{{ $item->code ?: '-' }}</td>
+                                <td style="font-weight: 800; font-family: monospace; color: var(--cbm-blue); white-space: nowrap;">
+                                    {{ $item->code ?: '-' }}
+                                    @if($item->ro_number)
+                                        <div style="font-size: 0.66rem; color: var(--cbm-text-muted); font-weight: 700;">{{ $item->ro_number }}</div>
+                                    @endif
+                                    @if($item->us_tag_number && in_array($item->condition, [SpecialistProject::COND_UNSERVICEABLE, SpecialistProject::COND_IN_REPAIR], true))
+                                        <div style="font-size: 0.65rem; color: {{ $item->has_physical_label ? '#10b981' : '#f87171' }}; font-weight: 700;">
+                                            {{ $item->us_tag_number }}{{ $item->has_physical_label ? '' : ' · Tanpa Label' }}
+                                        </div>
+                                    @endif
+                                </td>
                                 <td style="font-family: monospace; white-space: nowrap;">{{ $item->wo_number ?: '-' }}</td>
                                 <td class="sp-cell-wrap" style="font-weight: 700; color: var(--cbm-text);">
                                     {{ $partDisplay }}
@@ -348,6 +500,12 @@
                                                 Alokasi Part
                                             </button>
                                         @endif
+                                        <a href="{{ route('modules.specialist.ro-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs" title="Cetak Form RO">
+                                            RO
+                                        </a>
+                                        <a href="{{ route('modules.specialist.us-tag-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs" title="Cetak Label Tag U/S">
+                                            Label U/S
+                                        </a>
                                         <button type="button" wire:click="openEditModal({{ $item->id }})" class="wf-btn wf-btn-xs" title="Edit item">
                                             Edit
                                         </button>
@@ -418,6 +576,8 @@
                                     <button type="button" wire:click="openDispatchModal({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">Alokasi Part</button>
                                 @endif
                                 <button type="button" wire:click="openEditModal({{ $item->id }})" class="wf-btn wf-btn-xs">Edit</button>
+                                <a href="{{ route('modules.specialist.ro-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs">RO</a>
+                                <a href="{{ route('modules.specialist.us-tag-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs">Label U/S</a>
                                 <button type="button" wire:click="deleteItem({{ $item->id }})" wire:confirm="Hapus data {{ $item->code }}?" class="wf-btn wf-btn-xs" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                             </div>
                         </div>
@@ -429,6 +589,7 @@
                 @endforelse
             </div>
         </div>
+        @endif
 
         {{-- Pagination --}}
         @if($items->hasPages())
@@ -558,6 +719,54 @@
                             <label class="cbm-form-label">Defect Description *</label>
                             <textarea wire:model="m_damage_description" rows="3" placeholder="Detail kerusakan komponen..." class="cbm-form-textarea" required></textarea>
                             @error('m_damage_description') <span class="mod-field-error">{{ $message }}</span> @enderror
+                        </div>
+
+                        <div style="border-top: 1px dashed var(--cbm-card-border); padding-top: 0.75rem; display: flex; flex-direction: column; gap: 0.7rem;">
+                            <div style="font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cbm-blue);">
+                                Repair Order &amp; Label Barang U/S
+                            </div>
+                            <div class="cbm-grid-2">
+                                <div>
+                                    <label class="cbm-form-label">Storage Zone</label>
+                                    <select wire:model="m_storage_zone" class="cbm-form-select">
+                                        @foreach($storageZones as $zone)
+                                            <option value="{{ $zone }}">{{ $zone }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="cbm-form-label">Removal Date</label>
+                                    <input type="date" wire:model="m_removed_date" class="cbm-form-input">
+                                </div>
+                            </div>
+                            <div class="cbm-grid-2">
+                                <div>
+                                    <label class="cbm-form-label">Removal Reason</label>
+                                    <select wire:model="m_removal_reason" class="cbm-form-select">
+                                        @foreach($removalReasons as $reason)
+                                            <option value="{{ $reason }}">{{ $reason }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="cbm-form-label">Referensi WO / CML / NSRDI</label>
+                                    <input type="text" wire:model="m_source_doc_ref" placeholder="CML-B10221 / NSRDI-..." class="cbm-form-input" style="text-transform: uppercase;">
+                                </div>
+                            </div>
+                            <div class="cbm-grid-2">
+                                <div>
+                                    <label class="cbm-form-label">Diserahkan Oleh</label>
+                                    <input type="text" wire:model="m_handed_over_by" placeholder="Nama teknisi eksekutor" class="cbm-form-input">
+                                </div>
+                                <div>
+                                    <label class="cbm-form-label">Diterima Oleh</label>
+                                    <input type="text" wire:model="m_received_by" placeholder="Nama penerima specialist" class="cbm-form-input">
+                                </div>
+                            </div>
+                            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.8rem; font-weight:700; cursor:pointer;">
+                                <input type="checkbox" wire:model="m_has_physical_label">
+                                Label fisik U/S sudah ditempel di part
+                            </label>
                         </div>
                     </div>
 
@@ -1012,6 +1221,69 @@
                     <div class="cbm-modal-footer">
                         <button type="button" wire:click="closeEditModal" class="mod-btn-outline">Batal</button>
                         <button type="submit" class="mod-btn-primary">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    {{-- ========================================================== --}}
+    {{-- MODAL 6: DAILY CONTROL BARANG U/S                          --}}
+    {{-- ========================================================== --}}
+    @if($showDailyCheckModal)
+        <div class="cbm-modal-overlay" wire:click.self="closeDailyCheckModal">
+            <div class="cbm-modal-panel" style="max-width: 34rem;">
+                <div class="cbm-modal-header">
+                    <div>
+                        <div class="cbm-modal-title">Cek Harian Barang U/S</div>
+                        <div class="cbm-modal-subtitle">{{ $m_part_name }} &bull; Tag: <strong style="font-family:monospace;">{{ $m_us_tag_number ?: '-' }}</strong></div>
+                    </div>
+                    <button type="button" class="cbm-modal-close" wire:click="closeDailyCheckModal" aria-label="Close">
+                        <svg viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"/></svg>
+                    </button>
+                </div>
+
+                <form wire:submit.prevent="saveDailyCheck">
+                    <div class="cbm-modal-body" style="display:flex; flex-direction:column; gap:0.85rem;">
+                        <div>
+                            <label class="cbm-form-label">Status Fisik Barang U/S *</label>
+                            <select wire:model="dc_physical_status" class="cbm-form-select" required>
+                                @foreach($dailyCheckStatuses as $key => $label)
+                                    <option value="{{ $key }}">{{ $label }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div style="display:flex; flex-direction:column; gap:0.45rem;">
+                            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.82rem; font-weight:700; cursor:pointer;">
+                                <input type="checkbox" wire:model="dc_label_attached">
+                                Label / Tag U/S fisik terpasang jelas
+                            </label>
+                            <label style="display:flex; align-items:center; gap:0.5rem; font-size:0.82rem; font-weight:700; cursor:pointer;">
+                                <input type="checkbox" wire:model="dc_location_verified">
+                                Lokasi penyimpanan sesuai rak yang ditentukan
+                            </label>
+                        </div>
+
+                        <div>
+                            <label class="cbm-form-label">Lokasi Rak Aktual</label>
+                            <input type="text" wire:model="dc_actual_rack_location" list="dc-rack-list" placeholder="Quarantine U/S Rack A-01" class="cbm-form-input">
+                            <datalist id="dc-rack-list">
+                                @foreach($workshopRacks as $rack)
+                                    <option value="{{ $rack->rack_name }} ({{ $rack->rack_code }})"></option>
+                                @endforeach
+                            </datalist>
+                        </div>
+
+                        <div>
+                            <label class="cbm-form-label">Catatan / Temuan / Tindak Lanjut</label>
+                            <textarea wire:model="dc_remarks" rows="3" placeholder="Contoh: label lepas, sudah ditempel ulang" class="cbm-form-textarea"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="cbm-modal-footer">
+                        <button type="button" wire:click="closeDailyCheckModal" class="mod-btn-outline">Batal</button>
+                        <button type="submit" class="mod-btn-primary">Simpan</button>
                     </div>
                 </form>
             </div>

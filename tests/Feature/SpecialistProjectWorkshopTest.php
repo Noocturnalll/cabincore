@@ -526,4 +526,79 @@ class SpecialistProjectWorkshopTest extends TestCase
             'part_name' => 'Tray Table Assembly',
         ]);
     }
+
+    public function test_repair_order_form_us_tag_print_and_daily_us_control_workflow(): void
+    {
+        $user = $this->user;
+
+        Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('openIncomingModal')
+            ->set('m_title', 'Repair Lavatory Latch')
+            ->set('m_part_name', 'Lavatory Door Latch')
+            ->set('m_part_number', 'LAV-991')
+            ->set('m_serial_number', 'SN-7741')
+            ->set('m_quantity', 1)
+            ->set('m_donor_reg', 'PK-LGF')
+            ->set('m_station', 'CGK')
+            ->set('m_rack_location', 'Quarantine U/S A-01')
+            ->set('m_storage_zone', 'Quarantine U/S Rack')
+            ->set('m_removal_reason', 'Defect / Unserviceable')
+            ->set('m_source_doc_ref', 'CML-B12345')
+            ->set('m_handed_over_by', 'Teknisi A')
+            ->set('m_received_by', 'Irreg PIC')
+            ->set('m_has_physical_label', false)
+            ->set('m_priority', SpecialistProject::PRIORITY_URGENT)
+            ->set('m_damage_description', 'Latch patah saat flight check')
+            ->call('saveIncomingItem')
+            ->assertHasNoErrors();
+
+        $project = SpecialistProject::where('title', 'Repair Lavatory Latch')->firstOrFail();
+        $this->assertStringStartsWith('RO-CBM-', (string) $project->ro_number);
+        $this->assertStringStartsWith('US-CBM-', (string) $project->us_tag_number);
+        $this->assertFalse($project->has_physical_label);
+
+        // Printable RO form & U/S Part Tag routes
+        $this->actingAs($user)
+            ->get(route('modules.specialist.ro-print', $project->id))
+            ->assertOk()
+            ->assertSee('REPAIR ORDER')
+            ->assertSee($project->ro_number)
+            ->assertSee($project->us_tag_number)
+            ->assertSee('CML-B12345');
+
+        $this->actingAs($user)
+            ->get(route('modules.specialist.us-tag-print', $project->id))
+            ->assertOk()
+            ->assertSee('UNSERVICEABLE TAG')
+            ->assertSee($project->us_tag_number)
+            ->assertSee('Lavatory Door Latch');
+
+        // Daily Control U/S tab: record missing label, then quick check OK
+        $component = Livewire::actingAs($user)
+            ->test(Index::class)
+            ->call('setTab', 'daily_us')
+            ->assertSee($project->ro_number)
+            ->assertSee('TANPA LABEL')
+            ->call('openDailyCheckModal', $project->id)
+            ->set('dc_physical_status', \App\Models\SpecialistUsDailyCheck::STATUS_MISPLACED)
+            ->set('dc_actual_rack_location', 'Temporary Floor CGK')
+            ->set('dc_remarks', 'Ditemukan tanpa rak, dipindah ke Quarantine U/S')
+            ->call('saveDailyCheck')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('specialist_us_daily_checks', [
+            'specialist_project_id' => $project->id,
+            'physical_status' => \App\Models\SpecialistUsDailyCheck::STATUS_MISPLACED,
+            'actual_rack_location' => 'Temporary Floor CGK',
+        ]);
+
+        $component
+            ->call('quickCheckUsItem', $project->id)
+            ->assertHasNoErrors();
+
+        $project->refresh();
+        $this->assertTrue($project->has_physical_label);
+        $this->assertSame(\App\Models\SpecialistUsDailyCheck::STATUS_OK_TAGGED, $project->last_daily_check_status);
+    }
 }

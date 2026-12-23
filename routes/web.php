@@ -185,6 +185,12 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
     Route::get('/modules/transit-check', App\Livewire\Modules\TransitCheck\Index::class)->middleware('module.access:transit_check')->name('modules.transit-check');
     Route::get('/modules/ac-healthy', App\Livewire\Modules\AcHealthy\Index::class)->middleware('module.access:ac_healthy')->name('modules.ac-healthy');
     Route::get('/modules/specialist-project', App\Livewire\Modules\SpecialistProject\Index::class)->middleware('module.access:specialist')->name('modules.specialist');
+    Route::get('/modules/specialist-project/{project}/repair-order', [App\Http\Controllers\SpecialistDocumentController::class, 'repairOrder'])
+        ->middleware('module.access:specialist')
+        ->name('modules.specialist.ro-print');
+    Route::get('/modules/specialist-project/{project}/us-tag', [App\Http\Controllers\SpecialistDocumentController::class, 'usTag'])
+        ->middleware('module.access:specialist')
+        ->name('modules.specialist.us-tag-print');
     Route::get('/modules/fumigation', App\Livewire\Modules\Fumigation\Index::class)->middleware('module.access:fumigation')->name('modules.fumigation');
 
     // Inspection

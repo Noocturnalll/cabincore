@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class SpecialistProject extends Model
 {
@@ -48,11 +50,49 @@ class SpecialistProject extends Model
 
     public const PRIORITY_AOG = 'AOG';
 
+    // Repair Order (RO) portal lifecycle stages (non-eMRO internal tracking)
+    public const RO_US_TAGGED = 'US_TAGGED';
+
+    public const RO_ISSUED = 'RO_ISSUED';
+
+    public const RO_INSPECTION = 'INSPECTION';
+
+    public const RO_IN_REPAIR = 'IN_REPAIR';
+
+    public const RO_QC_RELEASE = 'QC_RELEASE';
+
+    public const RO_CLOSED = 'CLOSED';
+
+    public const RO_BER_SCRAP = 'BER_SCRAP';
+
+    /** @var array<int, string> */
+    public const STORAGE_ZONES = [
+        'Quarantine U/S Rack',
+        'Workshop Inflow Staging',
+        'Active Repair Bench',
+        'Waiting Material Rack',
+        'Serviceable Ready Rack',
+        'BER / Scrap Cage',
+    ];
+
+    /** @var array<int, string> */
+    public const REMOVAL_REASONS = [
+        'Defect / Unserviceable',
+        'CML / NSRDI Finding',
+        'Scheduled Removal',
+        'AOG Replacement',
+        'Robbing Donor',
+    ];
+
     protected $table = 'specialist_projects';
 
     protected $fillable = [
         'code',
         'wo_number',
+        'ro_number',
+        'ro_stage',
+        'us_tag_number',
+        'has_physical_label',
         'title',
         'part_name',
         'part_number',
@@ -65,12 +105,23 @@ class SpecialistProject extends Model
         'category',
         'station',
         'rack_location',
+        'storage_zone',
         'asset_id',
         'start_date',
+        'removed_date',
+        'removal_reason',
+        'source_doc_ref',
         'target_date',
         'completed_at',
         'progress',
         'lead',
+        'handed_over_by',
+        'received_by',
+        'qc_inspector',
+        'release_cert_no',
+        'last_daily_check_at',
+        'last_daily_check_by',
+        'last_daily_check_status',
         'created_by',
         'status',
         'condition',
@@ -80,6 +131,19 @@ class SpecialistProject extends Model
         'repair_action',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (self $project): void {
+            if (empty($project->ro_number) && $project->category !== self::CAT_ROBBING) {
+                $project->ro_number = self::generateRoNumber();
+            }
+
+            if (empty($project->us_tag_number) && $project->condition === self::COND_UNSERVICEABLE) {
+                $project->us_tag_number = self::generateUsTagNumber();
+            }
+        });
+    }
+
     /**
      * @return array<string, string>
      */
@@ -87,11 +151,106 @@ class SpecialistProject extends Model
     {
         return [
             'start_date' => 'date',
+            'removed_date' => 'date',
             'target_date' => 'date',
             'completed_at' => 'datetime',
+            'last_daily_check_at' => 'datetime',
+            'has_physical_label' => 'boolean',
             'progress' => 'integer',
             'quantity' => 'integer',
         ];
+    }
+
+    public function dailyChecks(): HasMany
+    {
+        return $this->hasMany(SpecialistUsDailyCheck::class, 'specialist_project_id');
+    }
+
+    public function latestDailyCheck(): HasOne
+    {
+        return $this->hasOne(SpecialistUsDailyCheck::class, 'specialist_project_id')->latestOfMany('check_date');
+    }
+
+    public static function generateRoNumber(): string
+    {
+        $prefix = 'RO-CBM-'.now()->format('Ym').'-';
+        $seq = ((int) self::query()->where('ro_number', 'like', $prefix.'%')->count()) + 1;
+
+        do {
+            $candidate = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+            $seq++;
+        } while (self::query()->where('ro_number', $candidate)->exists());
+
+        return $candidate;
+    }
+
+    public static function generateUsTagNumber(): string
+    {
+        $prefix = 'US-CBM-'.now()->format('Ymd').'-';
+        $seq = ((int) self::query()->where('us_tag_number', 'like', $prefix.'%')->count()) + 1;
+
+        do {
+            $candidate = $prefix.str_pad((string) $seq, 3, '0', STR_PAD_LEFT);
+            $seq++;
+        } while (self::query()->where('us_tag_number', $candidate)->exists());
+
+        return $candidate;
+    }
+
+    public static function generateReleaseCertNo(): string
+    {
+        $prefix = 'SRV-CBM-'.now()->format('Ym').'-';
+        $seq = ((int) self::query()->where('release_cert_no', 'like', $prefix.'%')->count()) + 1;
+
+        do {
+            $candidate = $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+            $seq++;
+        } while (self::query()->where('release_cert_no', $candidate)->exists());
+
+        return $candidate;
+    }
+
+    public function roStageLabel(): string
+    {
+        return match ($this->ro_stage) {
+            self::RO_US_TAGGED => 'U/S Tagged',
+            self::RO_ISSUED => 'RO Issued',
+            self::RO_INSPECTION => 'Inspection',
+            self::RO_IN_REPAIR => 'In Repair',
+            self::RO_QC_RELEASE => 'QC Release',
+            self::RO_CLOSED => 'RO Closed',
+            self::RO_BER_SCRAP => 'BER / Scrap',
+            default => (string) ($this->ro_stage ?: 'RO Issued'),
+        };
+    }
+
+    /**
+     * @return array{label: string, style: string}
+     */
+    public function dailyCheckBadge(): array
+    {
+        return match ($this->last_daily_check_status) {
+            SpecialistUsDailyCheck::STATUS_OK_TAGGED => [
+                'label' => 'OK & Berlabel',
+                'style' => 'background: rgba(16, 185, 129, 0.16); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.35);',
+            ],
+            SpecialistUsDailyCheck::STATUS_MISSING_LABEL => [
+                'label' => 'Tanpa Label',
+                'style' => 'background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); font-weight: 800;',
+            ],
+            SpecialistUsDailyCheck::STATUS_MISPLACED => [
+                'label' => 'Salah Rak',
+                'style' => 'background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); font-weight: 800;',
+            ],
+            SpecialistUsDailyCheck::STATUS_MISSING_PART => [
+                'label' => 'Part Hilang',
+                'style' => 'background: rgba(239, 68, 68, 0.24); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.5); font-weight: 800;',
+            ],
+            default => [
+                'label' => 'Belum Dicek',
+                'style' => 'background: rgba(148, 163, 184, 0.15); color: var(--cbm-text-muted, #94a3b8); border: 1px solid rgba(148, 163, 184, 0.3);',
+            ],
+        };
     }
 
     public function creator(): BelongsTo

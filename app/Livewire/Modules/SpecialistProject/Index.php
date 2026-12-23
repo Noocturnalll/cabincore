@@ -7,6 +7,7 @@ use App\Models\Aircraft;
 use App\Models\Asset;
 use App\Models\CbmStation;
 use App\Models\SpecialistProject;
+use App\Models\SpecialistUsDailyCheck;
 use App\Models\WorkshopCatalogItem;
 use App\Models\WorkshopRack;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,7 +21,7 @@ class Index extends Component
     use WithPagination;
 
     #[Url(as: 'tab')]
-    public string $activeTab = 'in_repair'; // incoming, in_repair, robbing, ready
+    public string $activeTab = 'in_repair'; // incoming, in_repair, robbing, ready, daily_us
 
     #[Url]
     public string $search = '';
@@ -42,11 +43,52 @@ class Index extends Component
 
     public bool $showEditModal = false;
 
+    public bool $showDailyCheckModal = false;
+
     public ?int $selectedProjectId = null;
+
+    public ?int $dailyCheckProjectId = null;
 
     public ?int $selected_catalog_id = null;
 
     public string $m_code = '';
+
+    public string $m_ro_number = '';
+
+    public string $m_us_tag_number = '';
+
+    public string $m_storage_zone = 'Quarantine U/S Rack';
+
+    public string $m_removed_date = '';
+
+    public string $m_removal_reason = 'Defect / Unserviceable';
+
+    public string $m_source_doc_ref = '';
+
+    public string $m_handed_over_by = '';
+
+    public string $m_received_by = '';
+
+    public bool $m_has_physical_label = true;
+
+    public string $m_qc_inspector = '';
+
+    // Daily Control Barang U/S state
+    public string $dailyCheckDate = '';
+
+    public string $dailyCheckShift = 'Pagi';
+
+    public string $dailyCheckFilter = 'all'; // all, unchecked, issue, ok
+
+    public bool $dc_label_attached = true;
+
+    public bool $dc_location_verified = true;
+
+    public string $dc_physical_status = SpecialistUsDailyCheck::STATUS_OK_TAGGED;
+
+    public string $dc_actual_rack_location = '';
+
+    public string $dc_remarks = '';
 
     public string $m_category = SpecialistProject::CAT_INCOMING;
 
@@ -107,15 +149,27 @@ class Index extends Component
     public function mount(): void
     {
         $this->m_start_date = now()->toDateString();
+        $this->m_removed_date = now()->toDateString();
         $this->m_target_date = now()->addDays(3)->toDateString();
+        $this->dailyCheckDate = now()->toDateString();
     }
 
     public function setTab(string $tab): void
     {
-        if (in_array($tab, ['incoming', 'in_repair', 'robbing', 'ready'], true)) {
+        if (in_array($tab, ['incoming', 'in_repair', 'robbing', 'ready', 'daily_us'], true)) {
             $this->activeTab = $tab;
             $this->resetPage();
         }
+    }
+
+    public function updatedDailyCheckDate(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedDailyCheckFilter(): void
+    {
+        $this->resetPage();
     }
 
     public function updatedSearch(): void
@@ -158,6 +212,16 @@ class Index extends Component
         $this->selected_catalog_id = null;
         $this->m_title = '';
         $this->m_wo_number = '';
+        $this->m_ro_number = '';
+        $this->m_us_tag_number = '';
+        $this->m_storage_zone = 'Quarantine U/S Rack';
+        $this->m_removed_date = now()->toDateString();
+        $this->m_removal_reason = 'Defect / Unserviceable';
+        $this->m_source_doc_ref = '';
+        $this->m_handed_over_by = '';
+        $this->m_received_by = auth()->user()?->name ?? '';
+        $this->m_has_physical_label = true;
+        $this->m_qc_inspector = '';
         $this->m_part_name = '';
         $this->m_part_number = '';
         $this->m_serial_number = '';
@@ -203,9 +267,16 @@ class Index extends Component
 
         $code = $this->generateUniqueCode('SP-INC');
 
+        $roNumber = trim($this->m_ro_number) !== '' ? strtoupper(trim($this->m_ro_number)) : SpecialistProject::generateRoNumber();
+        $usTagNumber = trim($this->m_us_tag_number) !== '' ? strtoupper(trim($this->m_us_tag_number)) : SpecialistProject::generateUsTagNumber();
+
         SpecialistProject::create([
             'code' => $code,
             'wo_number' => $this->m_wo_number ? strtoupper(trim($this->m_wo_number)) : null,
+            'ro_number' => $roNumber,
+            'ro_stage' => SpecialistProject::RO_ISSUED,
+            'us_tag_number' => $usTagNumber,
+            'has_physical_label' => $this->m_has_physical_label,
             'title' => $this->m_title,
             'part_name' => $this->m_part_name,
             'part_number' => $this->m_part_number ?: null,
@@ -218,10 +289,16 @@ class Index extends Component
             'category' => SpecialistProject::CAT_INCOMING,
             'station' => $this->m_station,
             'rack_location' => $this->m_rack_location ?: 'Inflow Staging Area',
+            'storage_zone' => trim($this->m_storage_zone) ?: 'Quarantine U/S Rack',
             'start_date' => $this->m_start_date ?: now()->toDateString(),
+            'removed_date' => $this->m_removed_date ?: now()->toDateString(),
+            'removal_reason' => trim($this->m_removal_reason) ?: 'Defect / Unserviceable',
+            'source_doc_ref' => trim($this->m_source_doc_ref) !== '' ? strtoupper(trim($this->m_source_doc_ref)) : null,
             'target_date' => $this->m_target_date ?: now()->addDays(3)->toDateString(),
             'progress' => 0,
             'lead' => $this->m_lead,
+            'handed_over_by' => trim($this->m_handed_over_by) ?: null,
+            'received_by' => trim($this->m_received_by) ?: (auth()->user()?->name ?? null),
             'status' => SpecialistProject::STATUS_QUEUED,
             'condition' => SpecialistProject::COND_UNSERVICEABLE,
             'priority' => $this->m_priority,
@@ -234,7 +311,7 @@ class Index extends Component
         $this->closeIncomingModal();
         $this->dispatch('notify', [
             'icon' => 'success',
-            'message' => 'Barang masuk untuk repair berhasil dicatat dalam antrean.',
+            'message' => "Repair Order {$roNumber} & Tag {$usTagNumber} berhasil dicatat dalam antrean U/S.",
         ]);
     }
 
@@ -335,6 +412,7 @@ class Index extends Component
         $item = SpecialistProject::findOrFail($id);
         $item->update([
             'category' => SpecialistProject::CAT_REPAIR,
+            'ro_stage' => SpecialistProject::RO_IN_REPAIR,
             'status' => SpecialistProject::STATUS_IN_PROGRESS,
             'condition' => SpecialistProject::COND_IN_REPAIR,
             'start_date' => now()->toDateString(),
@@ -389,6 +467,9 @@ class Index extends Component
         if ($isCompleted) {
             // Selesai repair -> otomatis beralih menjadi Hasil Produksi Ready (Ready Stock Inventory)
             $payload['category'] = SpecialistProject::CAT_READY;
+            $payload['ro_stage'] = SpecialistProject::RO_QC_RELEASE;
+            $payload['qc_inspector'] = trim($this->m_qc_inspector) ?: (auth()->user()?->name ?? 'Inspector');
+            $payload['release_cert_no'] = $item->release_cert_no ?: SpecialistProject::generateReleaseCertNo();
             $payload['status'] = SpecialistProject::STATUS_COMPLETED;
             $payload['condition'] = SpecialistProject::COND_SERVICEABLE;
             $payload['rack_location'] = $this->m_rack_location ?: 'Rak Gudang Siap Pakai';
@@ -441,6 +522,7 @@ class Index extends Component
             $targetReg = strtoupper(trim($this->dispatch_target_reg));
             $item->update([
                 'recipient_reg' => $targetReg,
+                'ro_stage' => SpecialistProject::RO_CLOSED,
                 'status' => SpecialistProject::STATUS_INSTALLED,
                 'condition' => SpecialistProject::COND_INSTALLED,
                 'description' => ($item->description ? $item->description."\n" : '').'Barang hasil repair dipasang ke pesawat '.$targetReg.' pada '.now()->format('d M Y H:i').'. Catatan: '.$this->dispatch_notes,
@@ -480,6 +562,7 @@ class Index extends Component
 
             $item->update([
                 'asset_id' => $asset->id,
+                'ro_stage' => SpecialistProject::RO_CLOSED,
                 'rack_location' => $this->dispatch_rack,
                 'description' => ($item->description ? $item->description."\n" : '').'Diserahkan ke Gudang Inventory di '.$this->dispatch_rack.' (Auto-sync Asset: '.$asset->code.') pada '.now()->format('d M Y H:i').'. Catatan: '.$this->dispatch_notes,
             ]);
@@ -503,6 +586,14 @@ class Index extends Component
         $this->selectedProjectId = $item->id;
         $this->m_code = (string) ($item->code ?? '');
         $this->m_wo_number = (string) ($item->wo_number ?? '');
+        $this->m_ro_number = (string) ($item->ro_number ?? '');
+        $this->m_us_tag_number = (string) ($item->us_tag_number ?? '');
+        $this->m_storage_zone = (string) ($item->storage_zone ?: 'Quarantine U/S Rack');
+        $this->m_has_physical_label = (bool) $item->has_physical_label;
+        $this->m_removal_reason = (string) ($item->removal_reason ?: 'Defect / Unserviceable');
+        $this->m_source_doc_ref = (string) ($item->source_doc_ref ?? '');
+        $this->m_handed_over_by = (string) ($item->handed_over_by ?? '');
+        $this->m_received_by = (string) ($item->received_by ?? '');
         $this->m_title = (string) ($item->title ?? '');
         $this->m_part_name = (string) ($item->part_name ?? '');
         $this->m_part_number = (string) ($item->part_number ?? '');
@@ -570,6 +661,14 @@ class Index extends Component
 
         $item->update([
             'wo_number' => trim($this->m_wo_number) !== '' ? strtoupper(trim($this->m_wo_number)) : null,
+            'ro_number' => trim($this->m_ro_number) !== '' ? strtoupper(trim($this->m_ro_number)) : $item->ro_number,
+            'us_tag_number' => trim($this->m_us_tag_number) !== '' ? strtoupper(trim($this->m_us_tag_number)) : $item->us_tag_number,
+            'storage_zone' => trim($this->m_storage_zone) !== '' ? trim($this->m_storage_zone) : $item->storage_zone,
+            'has_physical_label' => $this->m_has_physical_label,
+            'removal_reason' => trim($this->m_removal_reason) !== '' ? trim($this->m_removal_reason) : $item->removal_reason,
+            'source_doc_ref' => trim($this->m_source_doc_ref) !== '' ? strtoupper(trim($this->m_source_doc_ref)) : null,
+            'handed_over_by' => trim($this->m_handed_over_by) !== '' ? trim($this->m_handed_over_by) : null,
+            'received_by' => trim($this->m_received_by) !== '' ? trim($this->m_received_by) : null,
             'title' => trim($this->m_title),
             'part_name' => trim($this->m_part_name),
             'part_number' => trim($this->m_part_number) !== '' ? trim($this->m_part_number) : null,
@@ -619,6 +718,146 @@ class Index extends Component
         ]);
     }
 
+    // ──────────────────────────────────────────────
+    // 6. DAILY CONTROL BARANG U/S (LABEL & LOKASI)
+    // ──────────────────────────────────────────────
+
+    public function quickCheckUsItem(int $id): void
+    {
+        $item = SpecialistProject::findOrFail($id);
+        $checkDate = $this->dailyCheckDate ?: now()->toDateString();
+        $checkerName = auth()->user()?->name ?? 'Irreg Specialist';
+
+        $existing = SpecialistUsDailyCheck::query()
+            ->where('specialist_project_id', $item->id)
+            ->whereDate('check_date', $checkDate)
+            ->first();
+
+        $payload = [
+            'shift' => $this->dailyCheckShift ?: 'Pagi',
+            'label_attached' => true,
+            'location_verified' => true,
+            'physical_status' => SpecialistUsDailyCheck::STATUS_OK_TAGGED,
+            'actual_rack_location' => $item->rack_location,
+            'remarks' => 'Label terpasang, lokasi rak sesuai.',
+            'checked_by' => auth()->id(),
+            'checked_by_name' => $checkerName,
+        ];
+
+        if ($existing) {
+            $existing->update($payload);
+        } else {
+            SpecialistUsDailyCheck::create($payload + [
+                'specialist_project_id' => $item->id,
+                'check_date' => $checkDate,
+            ]);
+        }
+
+        $item->update([
+            'has_physical_label' => true,
+            'last_daily_check_at' => now(),
+            'last_daily_check_by' => $checkerName,
+            'last_daily_check_status' => SpecialistUsDailyCheck::STATUS_OK_TAGGED,
+        ]);
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "Cek harian OK: {$item->part_name} · {$item->us_tag_number}.",
+        ]);
+    }
+
+    public function openDailyCheckModal(int $id): void
+    {
+        $this->resetValidation();
+        $item = SpecialistProject::findOrFail($id);
+        $checkDate = $this->dailyCheckDate ?: now()->toDateString();
+        $existing = SpecialistUsDailyCheck::where('specialist_project_id', $item->id)
+            ->whereDate('check_date', $checkDate)
+            ->first();
+
+        $this->dailyCheckProjectId = $item->id;
+        $this->m_part_name = (string) ($item->part_name ?: $item->title);
+        $this->m_us_tag_number = (string) ($item->us_tag_number ?? '');
+        $this->dc_label_attached = $existing ? (bool) $existing->label_attached : (bool) $item->has_physical_label;
+        $this->dc_location_verified = $existing ? (bool) $existing->location_verified : true;
+        $this->dc_physical_status = $existing ? $existing->physical_status : SpecialistUsDailyCheck::STATUS_OK_TAGGED;
+        $this->dc_actual_rack_location = $existing?->actual_rack_location ?: (string) ($item->rack_location ?? '');
+        $this->dc_remarks = (string) ($existing?->remarks ?? '');
+
+        $this->showDailyCheckModal = true;
+    }
+
+    public function closeDailyCheckModal(): void
+    {
+        $this->showDailyCheckModal = false;
+        $this->dailyCheckProjectId = null;
+        $this->resetValidation();
+    }
+
+    public function saveDailyCheck(): void
+    {
+        $item = SpecialistProject::findOrFail($this->dailyCheckProjectId);
+
+        $this->validate([
+            'dc_physical_status' => 'required|in:OK_TAGGED,MISSING_LABEL,MISPLACED,MISSING_PART',
+            'dc_actual_rack_location' => 'nullable|string|max:120',
+            'dc_remarks' => 'nullable|string|max:1000',
+        ]);
+
+        $checkDate = $this->dailyCheckDate ?: now()->toDateString();
+        $checkerName = auth()->user()?->name ?? 'Irreg Specialist';
+
+        $labelAttached = $this->dc_physical_status === SpecialistUsDailyCheck::STATUS_MISSING_LABEL
+            ? false
+            : $this->dc_label_attached;
+        $locationVerified = $this->dc_physical_status === SpecialistUsDailyCheck::STATUS_MISPLACED
+            ? false
+            : $this->dc_location_verified;
+
+        $existing = SpecialistUsDailyCheck::query()
+            ->where('specialist_project_id', $item->id)
+            ->whereDate('check_date', $checkDate)
+            ->first();
+
+        $payload = [
+            'shift' => $this->dailyCheckShift ?: 'Pagi',
+            'label_attached' => $labelAttached,
+            'location_verified' => $locationVerified,
+            'physical_status' => $this->dc_physical_status,
+            'actual_rack_location' => trim($this->dc_actual_rack_location) ?: $item->rack_location,
+            'remarks' => trim($this->dc_remarks) ?: null,
+            'checked_by' => auth()->id(),
+            'checked_by_name' => $checkerName,
+        ];
+
+        if ($existing) {
+            $existing->update($payload);
+        } else {
+            SpecialistUsDailyCheck::create($payload + [
+                'specialist_project_id' => $item->id,
+                'check_date' => $checkDate,
+            ]);
+        }
+
+        $updates = [
+            'has_physical_label' => $labelAttached,
+            'last_daily_check_at' => now(),
+            'last_daily_check_by' => $checkerName,
+            'last_daily_check_status' => $this->dc_physical_status,
+        ];
+        if (trim($this->dc_actual_rack_location) !== '') {
+            $updates['rack_location'] = trim($this->dc_actual_rack_location);
+        }
+        $item->update($updates);
+
+        $label = SpecialistUsDailyCheck::STATUS_LABELS[$this->dc_physical_status] ?? $this->dc_physical_status;
+        $this->closeDailyCheckModal();
+        $this->dispatch('notify', [
+            'icon' => $this->dc_physical_status === SpecialistUsDailyCheck::STATUS_OK_TAGGED ? 'success' : 'warning',
+            'message' => "Hasil Daily Control {$item->part_name} disimpan: {$label}.",
+        ]);
+    }
+
     private function generateUniqueCode(string $prefix): string
     {
         $year = now()->format('Y');
@@ -638,7 +877,7 @@ class Index extends Component
 
     public function exportExcel()
     {
-        $filename = 'Specialist-Project-'.$this->activeTab.'-'.now()->format('Y-m-d').'.xlsx';
+        $filename = 'Specialist Project '.str_replace('_', ' ', $this->activeTab).' '.now()->format('Y-m-d').'.xlsx';
 
         return Excel::download(
             new SpecialistProjectExport(
@@ -654,7 +893,7 @@ class Index extends Component
 
     public function exportAllTabs()
     {
-        $filename = 'Specialist-Project-All-Tabs-'.now()->format('Y-m-d').'.xlsx';
+        $filename = 'Specialist Project All Tabs '.now()->format('Y-m-d').'.xlsx';
 
         return Excel::download(
             new SpecialistProjectExport(
@@ -697,22 +936,80 @@ class Index extends Component
 
     public function render()
     {
-        $cat = match ($this->activeTab) {
-            'incoming' => SpecialistProject::CAT_INCOMING,
-            'robbing' => SpecialistProject::CAT_ROBBING,
-            'ready' => SpecialistProject::CAT_READY,
-            default => SpecialistProject::CAT_REPAIR,
-        };
+        $checkDate = $this->dailyCheckDate ?: now()->toDateString();
 
-        $items = $this->baseQuery($cat)->scrollPaginate(25);
+        $activeUsBase = SpecialistProject::query()
+            ->whereIn('condition', [SpecialistProject::COND_UNSERVICEABLE, SpecialistProject::COND_IN_REPAIR]);
 
-        // Stats across all 4 operational states
+        $usTotal = (clone $activeUsBase)->count();
+        $usCheckedToday = (clone $activeUsBase)
+            ->whereHas('dailyChecks', fn (Builder $q) => $q->whereDate('check_date', $checkDate))
+            ->count();
+        $usIssues = (clone $activeUsBase)
+            ->where(function (Builder $q): void {
+                $q->where('has_physical_label', false)
+                    ->orWhereIn('last_daily_check_status', [
+                        SpecialistUsDailyCheck::STATUS_MISSING_LABEL,
+                        SpecialistUsDailyCheck::STATUS_MISPLACED,
+                        SpecialistUsDailyCheck::STATUS_MISSING_PART,
+                    ]);
+            })
+            ->count();
+
+        if ($this->activeTab === 'daily_us') {
+            $items = (clone $activeUsBase)
+                ->with(['dailyChecks' => fn ($q) => $q->whereDate('check_date', $checkDate)])
+                ->when($this->search !== '', fn (Builder $q) => $q->where(function (Builder $sq): void {
+                    $sq->where('title', 'like', '%'.$this->search.'%')
+                        ->orWhere('code', 'like', '%'.$this->search.'%')
+                        ->orWhere('ro_number', 'like', '%'.$this->search.'%')
+                        ->orWhere('us_tag_number', 'like', '%'.$this->search.'%')
+                        ->orWhere('wo_number', 'like', '%'.$this->search.'%')
+                        ->orWhere('part_name', 'like', '%'.$this->search.'%')
+                        ->orWhere('part_number', 'like', '%'.$this->search.'%')
+                        ->orWhere('serial_number', 'like', '%'.$this->search.'%')
+                        ->orWhere('donor_reg', 'like', '%'.$this->search.'%')
+                        ->orWhere('rack_location', 'like', '%'.$this->search.'%');
+                }))
+                ->when($this->stationFilter !== '', fn (Builder $q) => $q->where('station', 'like', '%'.$this->stationFilter.'%'))
+                ->when($this->priorityFilter !== '', fn (Builder $q) => $q->where('priority', $this->priorityFilter))
+                ->when($this->dailyCheckFilter === 'unchecked', fn (Builder $q) => $q->whereDoesntHave('dailyChecks', fn (Builder $dq) => $dq->whereDate('check_date', $checkDate)))
+                ->when($this->dailyCheckFilter === 'ok', fn (Builder $q) => $q->whereHas('dailyChecks', fn (Builder $dq) => $dq->whereDate('check_date', $checkDate)->where('physical_status', SpecialistUsDailyCheck::STATUS_OK_TAGGED)))
+                ->when($this->dailyCheckFilter === 'issue', function (Builder $q) use ($checkDate): void {
+                    $q->where(function (Builder $sq) use ($checkDate): void {
+                        $sq->where('has_physical_label', false)
+                            ->orWhereHas('dailyChecks', fn (Builder $dq) => $dq->whereDate('check_date', $checkDate)->where('physical_status', '!=', SpecialistUsDailyCheck::STATUS_OK_TAGGED))
+                            ->orWhereIn('last_daily_check_status', [
+                                SpecialistUsDailyCheck::STATUS_MISSING_LABEL,
+                                SpecialistUsDailyCheck::STATUS_MISPLACED,
+                                SpecialistUsDailyCheck::STATUS_MISSING_PART,
+                            ]);
+                    });
+                })
+                ->orderByRaw('CASE WHEN has_physical_label = 0 THEN 0 ELSE 1 END')
+                ->orderByDesc('id')
+                ->scrollPaginate(25);
+        } else {
+            $cat = match ($this->activeTab) {
+                'incoming' => SpecialistProject::CAT_INCOMING,
+                'robbing' => SpecialistProject::CAT_ROBBING,
+                'ready' => SpecialistProject::CAT_READY,
+                default => SpecialistProject::CAT_REPAIR,
+            };
+
+            $items = $this->baseQuery($cat)->scrollPaginate(25);
+        }
+
+        // Stats across all operational states + Daily U/S Control
         $stats = [
             'incoming' => SpecialistProject::where('category', SpecialistProject::CAT_INCOMING)->count(),
             'in_repair' => SpecialistProject::where('category', SpecialistProject::CAT_REPAIR)->count(),
             'robbing' => SpecialistProject::where('category', SpecialistProject::CAT_ROBBING)->count(),
             'ready' => SpecialistProject::where('category', SpecialistProject::CAT_READY)->where('condition', SpecialistProject::COND_SERVICEABLE)->count(),
             'aog_active' => SpecialistProject::where('priority', SpecialistProject::PRIORITY_AOG)->whereIn('status', [SpecialistProject::STATUS_QUEUED, SpecialistProject::STATUS_IN_PROGRESS])->count(),
+            'us_total' => $usTotal,
+            'us_checked_today' => $usCheckedToday,
+            'us_issues' => $usIssues,
         ];
 
         $catalogItems = WorkshopCatalogItem::orderBy('category')->orderBy('part_name')->get();
@@ -726,6 +1023,9 @@ class Index extends Component
             'catalogItems' => $catalogItems,
             'workshopRacks' => $workshopRacks,
             'stationOptions' => CbmStation::masterStationOptions(),
+            'storageZones' => SpecialistProject::STORAGE_ZONES,
+            'removalReasons' => SpecialistProject::REMOVAL_REASONS,
+            'dailyCheckStatuses' => SpecialistUsDailyCheck::STATUS_LABELS,
         ])->layout('components.layouts.app', ['title' => 'Specialist Project Workshop']);
     }
 }

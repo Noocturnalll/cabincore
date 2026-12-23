@@ -643,6 +643,7 @@ class SelfAudit extends Component
         session()->flash(
             'message',
             "Manual Self Audit import succeeded: {$stats['audits_created']} audit sessions and {$stats['findings_created']} findings saved."
+            .(($stats['skipped_duplicates'] ?? 0) > 0 ? " {$stats['skipped_duplicates']} duplicate NO_REC session(s) skipped." : '')
             .($stats['skipped_rows'] > 0 ? " {$stats['skipped_rows']} rows without registration were skipped." : '')
         );
         $this->reset('manualImportFile', 'showManualImportModal');
@@ -654,7 +655,7 @@ class SelfAudit extends Component
 
         return response()->streamDownload(function () use ($csv): void {
             echo $csv;
-        }, 'Template_Self_Audit_GForm_Manual.csv', [
+        }, 'Template_Self_Audit_Import.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }

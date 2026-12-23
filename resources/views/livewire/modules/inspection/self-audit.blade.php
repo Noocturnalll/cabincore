@@ -3277,9 +3277,12 @@
     <div class="cbm-modal-overlay" style="position:fixed; inset:0; background:var(--cbm-overlay-bg, rgba(4,8,20,.70)); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:10000; padding:1.25rem;" wire:click.self="$set('showManualImportModal', false)">
         <form wire:submit="importManualSelfAudit" class="cbm-panel-card cbm-modal-card" style="max-width:520px; width:100%; padding:1.5rem !important; border-radius:0.875rem; box-shadow:0 20px 45px rgba(0,0,0,0.45); background:var(--cbm-card-bg, #ffffff) !important; border:1px solid var(--cbm-card-border, #cbd5e1);">
             <h2 style="font-size:1.05rem; font-weight:800; color:var(--cbm-text); margin:0 0 0.35rem;">Import Manual Self Audit</h2>
-            <p style="font-size:0.78rem; color:var(--cbm-text-muted); margin:0 0 0.9rem; line-height:1.45;">
-                Upload Google Form or Excel/CSV self audit sheets for CBM, Painting, AIEC, or PI. Sessions are created automatically, synced to <strong>Self Audit Findings</strong>, matched with <strong>QAA</strong>, and mark matching plans as <strong>Done</strong>.
+            <p style="font-size:0.78rem; color:var(--cbm-text-muted); margin:0 0 0.65rem; line-height:1.45;">
+                Upload Excel/CSV Self Audit sheets matching the standard 27-column header (or legacy Google Form CSV). Sessions are grouped by <code>NO_REC</code>, synced to <strong>Self Audit Findings</strong>, matched with <strong>QAA</strong>, and mark matching plans as <strong>Done</strong>.
             </p>
+            <div style="font-size:0.65rem; color:var(--cbm-text-muted); background:var(--cbm-bg-subtle, rgba(148,163,184,0.1)); border:1px solid var(--cbm-card-border, #cbd5e1); border-radius:0.5rem; padding:0.45rem 0.6rem; margin-bottom:0.85rem; line-height:1.45; word-break:break-word; font-family:monospace;">
+                {{ implode(', ', \App\Services\Inspection\SelfAuditManualImporter::STANDARD_HEADERS) }}
+            </div>
 
             <div style="margin-bottom:0.85rem;">
                 <button type="button" wire:click="downloadManualTemplate" class="mod-btn-outline" style="font-size:0.76rem; padding:0.35rem 0.75rem;">

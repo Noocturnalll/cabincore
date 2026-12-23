@@ -209,8 +209,107 @@ class SelfAuditPlanAndManualImportTest extends TestCase
             ->assertSee('Multi-Division Self Audit Readiness');
 
         $csv = SelfAuditManualImporter::templateCsvContent();
-        $this->assertStringContainsString('Tanggal', $csv);
+        $firstLine = str_getcsv(strtok($csv, "\r\n") ?: '');
+        $this->assertSame(SelfAuditManualImporter::STANDARD_HEADERS, $firstLine);
+        $this->assertCount(27, $firstLine);
         $this->assertStringContainsString('PAINTING', $csv);
         $this->assertStringContainsString('AIEC', $csv);
+    }
+
+    public function test_standard_27_column_header_import_groups_by_no_rec_maps_all_fields_and_skips_duplicate_no_rec(): void
+    {
+        $this->actingAsRole(RoleHelper::MANAGER);
+
+        $headers = SelfAuditManualImporter::STANDARD_HEADERS;
+        $rows = [
+            $headers,
+            [
+                '1', '20990', 'CBM', 'BEAUTIFICATION_INSP', 'SVR-101', '2026-12-05', 'ID-CBM-CGK-261205',
+                'ID', 'PK-LUY', 'CGK', 'A. GENERAL EXTERIOR AREA', 'Auditor Satu', '240188', '081234567890',
+                'CGK', 'Pembina A', 'LG-CL-CBM-01', 'Ensure the Placard and Marking are readable.', 'SAT',
+                'Open', '', '', 'KEY-1', '2026-12-05 08:00:00', 'creator_one', '2026-12-05 08:05:00', 'updater_one',
+            ],
+            [
+                '2', '20990', 'CBM', 'BEAUTIFICATION_INSP', 'SVR-101', '2026-12-05', 'ID-CBM-CGK-261205',
+                'ID', 'PK-LUY', 'CGK', 'B. COCKPIT AREA', 'Auditor Satu', '240188', '081234567890',
+                'CGK', 'Pembina A', 'LG-CL-CBM-01', 'Ensure the cockpit area is clean and satisfied.', 'N/A',
+                'Open', '', '', 'KEY-2', '2026-12-05 08:00:00', 'creator_one', '2026-12-05 08:05:00', 'updater_one',
+            ],
+            [
+                '3', '20990', 'CBM', 'BEAUTIFICATION_INSP', 'SVR-101', '2026-12-05', 'ID-CBM-CGK-261205',
+                'ID', 'PK-LUY', 'CGK', 'D. LAVATORY AREA', 'Auditor Satu', '240188', '081234567890',
+                'CGK', 'Pembina A', 'LG-CL-CBM-01', 'Ensure the Wastafel is clean and not clog.', 'UN',
+                'Open', 'Wastafel lavatory fwd tersumbat', '', 'KEY-20990-D3', '2026-12-05 08:00:00', 'creator_one', '2026-12-05 08:05:00', 'updater_one',
+            ],
+            [
+                '4', '20990', 'CBM', 'BEAUTIFICATION_INSP', 'SVR-101', '2026-12-05', 'ID-CBM-CGK-261205',
+                'ID', 'PK-LUY', 'CGK', 'E. CABIN AREA', 'Auditor Satu', '240188', '081234567890',
+                'CGK', 'Pembina A', 'LG-CL-CBM-01', 'Ensure the cabin floor, carpet, and emergency line are clean and satisfied.', 'UN',
+                'Closed', 'Carpet row 14 kotor kopi', '', 'KEY-20990-E5', '2026-12-05 08:00:00', 'creator_one', '2026-12-05 08:05:00', 'updater_one',
+            ],
+        ];
+
+        $csv = '';
+        foreach ($rows as $row) {
+            $csv .= implode(',', array_map(fn (string $v) => '"'.str_replace('"', '""', $v).'"', $row))."\r\n";
+        }
+
+        $file = UploadedFile::fake()->createWithContent('self_audit_standard_27.csv', $csv);
+
+        Livewire::test(SelfAuditComponent::class)
+            ->set('manualImportFile', $file)
+            ->set('manualImportDivision', 'CBM')
+            ->call('importManualSelfAudit')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseCount('self_audits', 1);
+
+        $audit = SelfAudit::with(['items', 'defects'])->where('no_rec', '20990')->firstOrFail();
+        $this->assertSame('CBM', $audit->schedule_type);
+        $this->assertSame('BEAUTIFICATION_INSP', $audit->objectivity);
+        $this->assertSame('SVR-101', $audit->insp_svr_no);
+        $this->assertSame('2026-12-05', $audit->plan_date->toDateString());
+        $this->assertSame('ID-CBM-CGK-261205', $audit->periode);
+        $this->assertSame('ID', $audit->provider);
+        $this->assertSame('PK-LUY', $audit->ac_reg);
+        $this->assertSame('CGK', $audit->station);
+        $this->assertSame('Auditor Satu', $audit->inspector_name);
+        $this->assertSame('240188', $audit->inspector_id);
+        $this->assertSame('081234567890', $audit->auditee_contact);
+        $this->assertSame('LG-CL-CBM-01', $audit->checklist_no);
+        $this->assertSame('creator_one', $audit->owner);
+        $this->assertSame(1, $audit->total_na);
+        $this->assertSame(2, $audit->total_un);
+        $this->assertSame(2, $audit->total_published_findings);
+
+        // Verify exact checkpoint matching & defect status preservation
+        $lavItem = $audit->items->where('category_code', 'D')->where('item_no', 3)->firstOrFail();
+        $this->assertSame('UN', $lavItem->implementation);
+
+        $cabinItem = $audit->items->where('category_code', 'E')->where('item_no', 5)->firstOrFail();
+        $this->assertSame('UN', $cabinItem->implementation);
+
+        $cockpitItem = $audit->items->where('category_code', 'B')->where('item_no', 1)->firstOrFail();
+        $this->assertSame('N/A', $cockpitItem->implementation);
+
+        $openDefect = $audit->defects->firstWhere('no_finding', 'KEY-20990-D3');
+        $this->assertNotNull($openDefect);
+        $this->assertSame('Open', $openDefect->status);
+        $this->assertSame('Wastafel lavatory fwd tersumbat', $openDefect->defect_description);
+
+        $closedDefect = $audit->defects->firstWhere('no_finding', 'KEY-20990-E5');
+        $this->assertNotNull($closedDefect);
+        $this->assertSame('Closed', $closedDefect->status);
+        $this->assertSame('Carpet row 14 kotor kopi', $closedDefect->defect_description);
+
+        // Re-importing the exact same NO_REC skips duplicate gracefully
+        $duplicateFile = UploadedFile::fake()->createWithContent('self_audit_standard_27_dup.csv', $csv);
+        Livewire::test(SelfAuditComponent::class)
+            ->set('manualImportFile', $duplicateFile)
+            ->set('manualImportDivision', 'CBM')
+            ->call('importManualSelfAudit')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseCount('self_audits', 1);
     }
 }

@@ -337,6 +337,7 @@ class SelfAuditService
                 'station' => strtoupper(trim($headerData['station'] ?? 'CGK')),
                 'inspector_name' => $headerData['inspector_name'] ?? auth()->user()?->name ?? 'Auditor',
                 'inspector_id' => $headerData['inspector_id'] ?? null,
+                'auditee_contact' => $headerData['auditee_contact'] ?? null,
                 'checklist_no' => $headerData['checklist_no'] ?? 'SELF-AUDIT',
                 'total_sat' => $totalSat,
                 'total_un' => $totalUn,
@@ -345,7 +346,7 @@ class SelfAuditService
                 'score' => $score,
                 'total_published_findings' => $totalUn,
                 'status' => $status,
-                'owner' => auth()->user()?->username ?? auth()->user()?->name ?? 'system',
+                'owner' => $headerData['owner'] ?? auth()->user()?->username ?? auth()->user()?->name ?? 'system',
                 'remarks' => $headerData['remarks'] ?? null,
                 'created_by' => auth()->id(),
             ]);

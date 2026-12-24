@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\Attendance\LeaderDailyCheckin;
 use App\Models\AttendanceRecord;
+use App\Models\CbmStation;
 use App\Models\Division;
 use App\Models\Employee;
 use App\Models\RosterEntry;
@@ -43,7 +44,11 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
         $this->divSupporting = Division::firstOrCreate(['name' => 'Supporting'], ['status' => 'Aktif']);
 
         ShiftCode::firstOrCreate(['code' => 'P40'], ['shift' => 'PAGI', 'time_range' => '08:00-17:00']);
+        ShiftCode::firstOrCreate(['code' => 'P33'], ['shift' => 'PAGI', 'time_range' => '07:00-19:00']);
+        ShiftCode::firstOrCreate(['code' => 'S12'], ['shift' => 'SIANG', 'time_range' => '14:00-23:00']);
         ShiftCode::firstOrCreate(['code' => 'M40'], ['shift' => 'MALAM', 'time_range' => '20:00-05:00']);
+        ShiftCode::firstOrCreate(['code' => 'M11'], ['shift' => 'MALAM', 'time_range' => '19:00-07:00']);
+        ShiftCode::firstOrCreate(['code' => 'S66'], ['shift' => 'MALAM', 'time_range' => '19:00-07:00']);
     }
 
     protected function tearDown(): void
@@ -52,13 +57,17 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
         parent::tearDown();
     }
 
-    private function makeUser(string $role, ?string $station): User
+    private function makeUser(string $role, ?string $station, ?string $nik = null): User
     {
-        $user = User::factory()->create([
+        $attrs = [
             'is_default_password' => false,
             'status' => 'active',
             'station' => $station,
-        ]);
+        ];
+        if ($nik !== null) {
+            $attrs['nik'] = $nik;
+        }
+        $user = User::factory()->create($attrs);
         $user->assignRole($role);
 
         return $user;
@@ -314,5 +323,184 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
             ->assertOk()
             ->assertSee("Today's Daily Attendance Compliance", false)
             ->assertSee('2 / 3 Recorded');
+    }
+
+    public function test_leader_with_p33_day_code_sees_and_records_morning_to_afternoon_only(): void
+    {
+        $leader = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK', 'L001');
+        $this->seedRosterPerson('L001', 'Leader Pagi P33', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+
+        // Notice p33NullShift has shift = null to verify resolution directly from shift_code
+        $p33Entry = $this->seedRosterPerson('D101', 'Staff P33 NullShift', 'CGK', 'AIEC', $this->divAiec, null, 'P33');
+        $p40Entry = $this->seedRosterPerson('D102', 'Staff P40 Pagi', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+        $s12Entry = $this->seedRosterPerson('D103', 'Staff S12 Siang', 'CGK', 'AIEC', $this->divAiec, null, 'S12');
+        $m11Entry = $this->seedRosterPerson('D104', 'Staff M11 Malam', 'CGK', 'AIEC', $this->divAiec, 'MALAM', 'M11');
+        $s66Entry = $this->seedRosterPerson('D105', 'Staff S66 MalamCode', 'CGK', 'AIEC', $this->divAiec, null, 'S66');
+        $this->seedRosterPerson('D106', 'Staff OFF Libur', 'CGK', 'AIEC', $this->divAiec, null, 'OFF');
+
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->assertSee('Your Shift: P33')
+            ->assertSee('Staff P33 NullShift')
+            ->assertSee('Staff P40 Pagi')
+            ->assertSee('Staff S12 Siang')
+            ->assertDontSee('Staff M11 Malam')
+            ->assertDontSee('Staff S66 MalamCode')
+            ->assertDontSee('Staff OFF Libur')
+            ->call('setAttendance', $p33Entry->id, 'H')
+            ->call('setAttendance', $s12Entry->id, 'H');
+
+        $this->assertSame('H', AttendanceRecord::where('employee_nik', 'D101')->value('status_code'));
+        $this->assertSame('H', AttendanceRecord::where('employee_nik', 'D103')->value('status_code'));
+
+        // Attempting to record Night staff (M11 / S66) from a P33 day leader is blocked
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setAttendance', $m11Entry->id, 'H')
+            ->assertStatus(403);
+
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setAttendance', $s66Entry->id, 'H')
+            ->assertStatus(403);
+
+        // Verify p40Entry exists cleanly in scope
+        $this->assertNotNull($p40Entry->id);
+    }
+
+    public function test_leader_with_m11_night_code_sees_and_records_night_shift_only(): void
+    {
+        $leader = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK', 'L002');
+        $this->seedRosterPerson('L002', 'Leader Malam M11', 'CGK', 'AIEC', $this->divAiec, 'MALAM', 'M11');
+
+        $p33Entry = $this->seedRosterPerson('N101', 'Staff P33 Day', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+        $s12Entry = $this->seedRosterPerson('N102', 'Staff S12 Afternoon', 'CGK', 'AIEC', $this->divAiec, 'SIANG', 'S12');
+        $m11Entry = $this->seedRosterPerson('N103', 'Staff M11 Night', 'CGK', 'AIEC', $this->divAiec, null, 'M11');
+        $m40Entry = $this->seedRosterPerson('N104', 'Staff M40 Night', 'CGK', 'AIEC', $this->divAiec, 'MALAM', 'M40');
+        $s66Entry = $this->seedRosterPerson('N105', 'Staff S66 Night', 'CGK', 'AIEC', $this->divAiec, null, 'S66');
+
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->assertSee('Your Shift: M11')
+            ->assertSee('Staff M11 Night')
+            ->assertSee('Staff M40 Night')
+            ->assertSee('Staff S66 Night')
+            ->assertDontSee('Staff P33 Day')
+            ->assertDontSee('Staff S12 Afternoon')
+            ->call('setAttendance', $m11Entry->id, 'H')
+            ->call('setAttendance', $s66Entry->id, 'H');
+
+        $this->assertSame('H', AttendanceRecord::where('employee_nik', 'N103')->value('status_code'));
+        $this->assertSame('H', AttendanceRecord::where('employee_nik', 'N105')->value('status_code'));
+
+        // Attempting to record Day staff (P33 / S12) from an M11 night leader is blocked
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setAttendance', $p33Entry->id, 'H')
+            ->assertStatus(403);
+
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setAttendance', $s12Entry->id, 'H')
+            ->assertStatus(403);
+
+        $this->assertNotNull($m40Entry->id);
+    }
+
+    public function test_off_duty_leader_sees_no_staff_and_cannot_record_attendance(): void
+    {
+        $leader = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK', 'L003');
+        $this->seedRosterPerson('L003', 'Leader Off Duty', 'CGK', 'AIEC', $this->divAiec, null, 'OFF');
+        $dayEntry = $this->seedRosterPerson('O101', 'Staff P33 Active', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->assertSee('Off Duty')
+            ->assertDontSee('Staff P33 Active')
+            ->call('setAttendance', $dayEntry->id, 'H')
+            ->assertStatus(403);
+    }
+
+    public function test_station_report_status_grid_shows_green_and_red_cards_with_filter_and_click(): void
+    {
+        $admin = $this->makeUser(RoleHelper::SUPER_ADMIN, null);
+
+        foreach (['CGK', 'SUB', 'DPS'] as $code) {
+            CbmStation::updateOrCreate(
+                ['station_code' => $code],
+                [
+                    'station_name' => "Station {$code}",
+                    'has_cbm' => true,
+                    'status' => 'Aktif',
+                ]
+            );
+        }
+
+        $this->seedRosterPerson('G101', 'CGK Staff', 'CGK', 'CBM', $this->divCabin, 'PAGI', 'P40');
+        $subEntry = $this->seedRosterPerson('G102', 'SUB Staff', 'SUB', 'CBM', $this->divCabin, 'PAGI', 'P40');
+
+        $component = Livewire::actingAs($admin)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setAttendance', $subEntry->id, 'H')
+            ->assertSee('Station Report Status')
+            ->assertSee('All (3)')
+            ->assertSee('Reported (1)')
+            ->assertSee('Not Reported (2)')
+            ->assertSeeHtml('data-sta-code="SUB"')
+            ->assertSeeHtml('data-sta-status="green"')
+            ->assertSeeHtml('data-sta-code="CGK"')
+            ->assertSeeHtml('data-sta-code="DPS"')
+            ->assertSeeHtml('data-sta-status="red"');
+
+        // Filter Not Reported -> hides SUB card, keeps CGK and DPS
+        $component->call('setStationStatusFilter', 'missing')
+            ->assertSeeHtml('data-sta-code="CGK"')
+            ->assertSeeHtml('data-sta-code="DPS"')
+            ->assertDontSeeHtml('data-sta-code="SUB"');
+
+        // Filter Reported -> shows only SUB card
+        $component->call('setStationStatusFilter', 'reported')
+            ->assertSeeHtml('data-sta-code="SUB"')
+            ->assertDontSeeHtml('data-sta-code="CGK"')
+            ->assertDontSeeHtml('data-sta-code="DPS"');
+
+        // Click station card sets stationFilter while keeping panel intact, second click clears it
+        $component->call('setStationStatusFilter', 'all')
+            ->call('selectStationCard', 'CGK')
+            ->assertSet('stationFilter', 'CGK')
+            ->assertSeeHtml('data-sta-code="SUB"')
+            ->assertSee('CGK Staff')
+            ->assertDontSee('SUB Staff')
+            ->call('selectStationCard', 'CGK')
+            ->assertSet('stationFilter', '')
+            ->assertSee('SUB Staff');
+    }
+
+    public function test_single_station_leader_does_not_see_other_stations_status_grid(): void
+    {
+        $leader = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK');
+
+        foreach (['CGK', 'SUB', 'DPS'] as $code) {
+            CbmStation::updateOrCreate(
+                ['station_code' => $code],
+                [
+                    'station_name' => "Station {$code}",
+                    'has_cbm' => true,
+                    'has_aiec' => true,
+                    'status' => 'Aktif',
+                ]
+            );
+        }
+
+        $this->seedRosterPerson('L201', 'CGK AIEC Only', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+        $this->seedRosterPerson('L202', 'SUB AIEC Other', 'SUB', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->assertDontSee('Station Report Status')
+            ->assertDontSeeHtml('data-sta-code="SUB"')
+            ->assertDontSeeHtml('data-sta-code="DPS"')
+            ->assertSee('CGK AIEC Only')
+            ->assertDontSee('SUB AIEC Other');
     }
 }

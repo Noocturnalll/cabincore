@@ -11,6 +11,7 @@ use App\Models\ShiftCode;
 use App\Models\User;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\JobDesk\StationJobAggregator;
+use App\Services\Reporting\ReportingStationStatusService;
 use App\Support\DashboardScope;
 use App\Support\ScrollPaginator;
 use Carbon\Carbon;
@@ -44,6 +45,15 @@ class LeaderDailyCheckin extends Component
         'painting' => 'Painting',
     ];
 
+    /** @var array<int, string> */
+    private const NON_WORKING_CODES = [
+        'OFF', 'C', 'CT', 'CUTI', 'AL', 'LEAVE',
+        'S', 'SK', 'SKT', 'SAKIT', 'SICK',
+        'A', 'ALPA', 'ALPHA',
+        'P00', 'TR', 'TRN', 'TRAINING',
+        'SPD', 'ASM', 'ASSESSMENT', 'LIBUR',
+    ];
+
     #[Url(as: 'd')]
     public string $workDate = '';
 
@@ -58,6 +68,9 @@ class LeaderDailyCheckin extends Component
 
     #[Url(as: 'q')]
     public string $search = '';
+
+    /** Filter for STA status cards: all | reported | missing */
+    public string $stationStatusFilter = 'all';
 
     /** @var array<int, string> */
     public array $notes = [];
@@ -191,6 +204,177 @@ class LeaderDailyCheckin extends Component
         return 'cbm';
     }
 
+    /**
+     * Resolve a working shift bucket (PAGI, SIANG, MALAM) primarily from the roster shift_code
+     * using the shift_codes master table before prefix heuristics and stored shift fallback.
+     */
+    public static function resolveWorkingShift(?string $shiftCode, ?string $storedShift = null, ?Collection $shiftCodeMap = null): ?string
+    {
+        $code = strtoupper(trim((string) $shiftCode));
+        if ($code !== '') {
+            if (
+                in_array($code, self::NON_WORKING_CODES, true)
+                || str_starts_with($code, 'TR')
+                || str_starts_with($code, 'SPD')
+                || str_starts_with($code, 'ASM')
+            ) {
+                return null;
+            }
+
+            $meta = null;
+            if ($shiftCodeMap !== null) {
+                $meta = $shiftCodeMap->get($code);
+            } else {
+                $meta = ShiftCode::query()->where('code', $code)->first(['code', 'shift', 'time_range', 'label']);
+            }
+
+            if ($meta !== null) {
+                $dbShift = strtoupper(trim((string) ($meta->shift ?? '')));
+                if (in_array($dbShift, ['PAGI', 'SIANG', 'MALAM'], true)) {
+                    return $dbShift;
+                }
+
+                return null;
+            }
+
+            if (in_array($code, ['PAGI', 'SIANG', 'MALAM'], true)) {
+                return $code;
+            }
+
+            if (preg_match('/^P(?:\d|[A-Z]\d)/', $code) === 1 && $code !== 'P00') {
+                return 'PAGI';
+            }
+
+            if (preg_match('/^S\d/', $code) === 1) {
+                return 'SIANG';
+            }
+
+            if (preg_match('/^M\d/', $code) === 1) {
+                return 'MALAM';
+            }
+        }
+
+        $stored = strtoupper(trim((string) $storedShift));
+        if (in_array($stored, ['PAGI', 'SIANG', 'MALAM'], true)) {
+            return $stored;
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve the shift group scope for a single-station Leader based on their own roster shift_code on the date.
+     * Day codes (e.g. P33, P40, S12) scope to Morning - Afternoon (PAGI + SIANG).
+     * Night codes (e.g. M11, M21, S66) scope to Night (MALAM).
+     *
+     * @return array{
+     *     scoped: bool,
+     *     status: string,
+     *     leader_code: ?string,
+     *     leader_shift: ?string,
+     *     leader_time_range: ?string,
+     *     allowed_shifts: array<int, string>|null,
+     *     group_label: ?string
+     * }
+     */
+    public static function resolveLeaderShiftScope(?User $user, string $dateStr): array
+    {
+        if (! $user || ! RoleHelper::isSingleStationLeader($user)) {
+            return [
+                'scoped' => false,
+                'status' => 'unrestricted',
+                'leader_code' => null,
+                'leader_shift' => null,
+                'leader_time_range' => null,
+                'allowed_shifts' => null,
+                'group_label' => null,
+            ];
+        }
+
+        $entry = null;
+        $userNik = trim((string) ($user->nik ?? ''));
+        $userSta = strtoupper(trim((string) ($user->station ?? '')));
+
+        if ($userNik !== '') {
+            $nikQuery = RosterEntry::query()
+                ->whereDate('work_date', $dateStr)
+                ->whereRaw('LOWER(TRIM(employee_id)) = ?', [mb_strtolower($userNik)]);
+
+            if ($userSta !== '') {
+                $nikQuery->orderByRaw('CASE WHEN UPPER(TRIM(station)) = ? THEN 0 ELSE 1 END', [$userSta]);
+            }
+
+            $entry = $nikQuery->first();
+        }
+
+        if ($entry === null && trim((string) ($user->name ?? '')) !== '') {
+            $allowedStations = self::allowedStationsFor($user);
+            $nameQuery = RosterEntry::query()
+                ->whereDate('work_date', $dateStr)
+                ->whereRaw('LOWER(TRIM(employee_name)) = ?', [mb_strtolower(trim((string) $user->name))]);
+
+            if (is_array($allowedStations) && $allowedStations !== []) {
+                $nameQuery->whereIn('station', $allowedStations);
+            }
+
+            $entry = $nameQuery->first();
+        }
+
+        if ($entry === null) {
+            return [
+                'scoped' => false,
+                'status' => 'not_in_roster',
+                'leader_code' => null,
+                'leader_shift' => null,
+                'leader_time_range' => null,
+                'allowed_shifts' => null,
+                'group_label' => null,
+            ];
+        }
+
+        $leaderCodeRaw = strtoupper(trim((string) ($entry->shift_code ?? '')));
+        $sc = $leaderCodeRaw !== ''
+            ? ShiftCode::query()->where('code', $leaderCodeRaw)->first(['code', 'shift', 'time_range', 'label'])
+            : null;
+        $scMap = $sc ? collect([strtoupper(trim((string) $sc->code)) => $sc]) : collect();
+        $resolvedShift = self::resolveWorkingShift($entry->shift_code, $entry->shift, $scMap);
+        $leaderCode = $leaderCodeRaw !== '' ? $leaderCodeRaw : strtoupper(trim((string) ($entry->shift ?: '-')));
+
+        if ($resolvedShift === 'PAGI' || $resolvedShift === 'SIANG') {
+            return [
+                'scoped' => true,
+                'status' => 'working_day',
+                'leader_code' => $leaderCode,
+                'leader_shift' => $resolvedShift,
+                'leader_time_range' => $sc?->time_range,
+                'allowed_shifts' => ['PAGI', 'SIANG'],
+                'group_label' => 'Morning - Afternoon',
+            ];
+        }
+
+        if ($resolvedShift === 'MALAM') {
+            return [
+                'scoped' => true,
+                'status' => 'working_night',
+                'leader_code' => $leaderCode,
+                'leader_shift' => 'MALAM',
+                'leader_time_range' => $sc?->time_range,
+                'allowed_shifts' => ['MALAM'],
+                'group_label' => 'Night',
+            ];
+        }
+
+        return [
+            'scoped' => true,
+            'status' => 'off_duty',
+            'leader_code' => $leaderCode,
+            'leader_shift' => null,
+            'leader_time_range' => null,
+            'allowed_shifts' => [],
+            'group_label' => 'Off Duty',
+        ];
+    }
+
     public function mount(): void
     {
         $user = auth()->user();
@@ -216,6 +400,7 @@ class LeaderDailyCheckin extends Component
     public function updatedWorkDate(): void
     {
         $this->workDate = $this->normalizeDate($this->workDate);
+        $this->shiftFilter = '';
         $this->notes = [];
         $this->resetPage();
     }
@@ -362,12 +547,19 @@ class LeaderDailyCheckin extends Component
         $entry = RosterEntry::query()->findOrFail($rosterEntryId);
 
         abort_unless($entry->work_date->toDateString() === $dateStr, 403, 'Roster entry does not match the active date.');
-        abort_unless($entry->scheduleCategory() === RosterEntry::CATEGORY_WORKING, 422, 'Only staff scheduled to work can be recorded.');
+
+        $entryShift = self::resolveWorkingShift($entry->shift_code, $entry->shift);
+        abort_unless($entryShift !== null, 422, 'Only staff scheduled to work can be recorded.');
 
         $allowedStations = self::allowedStationsFor($user);
         $entrySta = strtoupper(trim((string) $entry->station));
         if (is_array($allowedStations) && ! in_array($entrySta, $allowedStations, true)) {
             abort(403, 'You do not have access to this employee station.');
+        }
+
+        $leaderScope = self::resolveLeaderShiftScope($user, $dateStr);
+        if (is_array($leaderScope['allowed_shifts']) && ! in_array($entryShift, $leaderScope['allowed_shifts'], true)) {
+            abort(403, 'This employee is outside your scheduled shift on this date.');
         }
 
         $employee = Employee::with('division:id,name')
@@ -385,21 +577,39 @@ class LeaderDailyCheckin extends Component
     /**
      * @return Collection<int, array<string, mixed>>
      */
-    private function buildRows(User $user, string $dateStr): Collection
-    {
+    private function buildRows(
+        User $user,
+        string $dateStr,
+        ?array $leaderScope = null,
+        bool $ignoreStationFilter = false,
+        bool $ignoreSearch = false
+    ): Collection {
         $allowedStations = self::allowedStationsFor($user);
         $allowedDivisions = self::allowedDivisionsFor($user);
+        $leaderScope ??= self::resolveLeaderShiftScope($user, $dateStr);
 
         if (is_array($allowedStations) && $allowedStations === []) {
             return collect();
         }
 
+        if (is_array($leaderScope['allowed_shifts']) && $leaderScope['allowed_shifts'] === []) {
+            return collect();
+        }
+
+        $nonWorkingPlaceholders = implode(', ', array_fill(0, count(self::NON_WORKING_CODES), '?'));
         $query = RosterEntry::query()
             ->whereDate('work_date', $dateStr)
-            ->whereNotNull('shift')
-            ->whereRaw("TRIM(COALESCE(shift, '')) != ''")
+            ->where(static function ($q) use ($nonWorkingPlaceholders): void {
+                $q->where(static function ($sq): void {
+                    $sq->whereNotNull('shift')
+                        ->whereRaw("TRIM(COALESCE(shift, '')) != ''");
+                })->orWhere(static function ($sq) use ($nonWorkingPlaceholders): void {
+                    $sq->whereNotNull('shift_code')
+                        ->whereRaw("TRIM(COALESCE(shift_code, '')) != ''")
+                        ->whereRaw("UPPER(TRIM(shift_code)) NOT IN ({$nonWorkingPlaceholders})", self::NON_WORKING_CODES);
+                });
+            })
             ->orderBy('station')
-            ->orderBy('shift')
             ->orderBy('employee_name');
 
         if (is_array($allowedStations)) {
@@ -407,16 +617,11 @@ class LeaderDailyCheckin extends Component
         }
 
         $selectedSta = strtoupper(trim($this->stationFilter));
-        if ($selectedSta !== '') {
+        if (! $ignoreStationFilter && $selectedSta !== '') {
             if (is_array($allowedStations) && ! in_array($selectedSta, $allowedStations, true)) {
                 return collect();
             }
             $query->where('station', $selectedSta);
-        }
-
-        $selectedShift = strtoupper(trim($this->shiftFilter));
-        if (in_array($selectedShift, ['PAGI', 'SIANG', 'MALAM'], true)) {
-            $query->where('shift', $selectedShift);
         }
 
         $entries = $query->get();
@@ -431,8 +636,8 @@ class LeaderDailyCheckin extends Component
             ->keyBy(static fn (Employee $e): string => strtoupper(trim((string) $e->nik)));
 
         $shiftCodes = ShiftCode::query()
-            ->whereIn('code', $entries->pluck('shift_code')->filter()->unique()->values()->all())
-            ->get(['code', 'time_range', 'label'])
+            ->whereIn('code', $entries->pluck('shift_code')->filter()->map(static fn ($c): string => strtoupper(trim((string) $c)))->unique()->values()->all())
+            ->get(['code', 'shift', 'time_range', 'label'])
             ->keyBy(static fn (ShiftCode $s): string => strtoupper(trim((string) $s->code)));
 
         $records = AttendanceRecord::query()
@@ -442,13 +647,21 @@ class LeaderDailyCheckin extends Component
             ->keyBy(static fn (AttendanceRecord $r): string => strtoupper(trim((string) $r->employee_nik)));
 
         $selectedDiv = strtolower(trim($this->divisionFilter));
-        $searchLower = mb_strtolower(trim($this->search));
+        $selectedShift = strtoupper(trim($this->shiftFilter));
+        $searchLower = $ignoreSearch ? '' : mb_strtolower(trim($this->search));
+        $allowedShifts = $leaderScope['allowed_shifts'];
 
-        return $entries->map(function (RosterEntry $entry) use ($employees, $shiftCodes, $records): array {
+        return $entries->map(function (RosterEntry $entry) use ($employees, $shiftCodes, $records): ?array {
+            $resolvedShift = self::resolveWorkingShift($entry->shift_code, $entry->shift, $shiftCodes);
+            if ($resolvedShift === null) {
+                return null;
+            }
+
             $nikKey = strtoupper(trim((string) $entry->employee_id));
             $employee = $employees[$nikKey] ?? null;
             $unit = self::resolveUnitForEntry($entry, $employee);
-            $scMeta = $shiftCodes[strtoupper(trim((string) ($entry->shift_code ?? '')))] ?? null;
+            $codeKey = strtoupper(trim((string) ($entry->shift_code ?? '')));
+            $scMeta = $shiftCodes[$codeKey] ?? null;
             $rec = $records[$nikKey] ?? null;
             $statusCode = strtoupper(trim((string) ($rec?->status_code ?? '')));
             if (! array_key_exists($statusCode, self::STATUS_OPTIONS)) {
@@ -465,18 +678,27 @@ class LeaderDailyCheckin extends Component
                 'team' => strtoupper(trim((string) ($entry->team ?? ''))),
                 'unit' => $unit,
                 'unit_label' => self::DIVISION_LABELS[$unit] ?? strtoupper($unit),
-                'shift' => strtoupper(trim((string) $entry->shift)),
-                'shift_code' => strtoupper(trim((string) ($entry->shift_code ?? '-'))),
+                'shift' => $resolvedShift,
+                'shift_code' => $codeKey !== '' ? $codeKey : '-',
                 'time_range' => (string) ($scMeta?->time_range ?? ''),
                 'status_code' => $statusCode,
                 'notes' => (string) ($rec?->notes ?? ''),
                 'source' => (string) ($rec?->source ?? ''),
             ];
-        })->filter(function (array $row) use ($allowedDivisions, $selectedDiv, $searchLower): bool {
+        })->filter()->filter(function (array $row) use ($allowedDivisions, $allowedShifts, $selectedDiv, $selectedShift, $searchLower): bool {
             if (! in_array($row['unit'], $allowedDivisions, true)) {
                 return false;
             }
+            if (is_array($allowedShifts) && ! in_array($row['shift'], $allowedShifts, true)) {
+                return false;
+            }
             if ($selectedDiv !== '' && $row['unit'] !== $selectedDiv) {
+                return false;
+            }
+            if ($selectedShift === 'DAY' && ! in_array($row['shift'], ['PAGI', 'SIANG'], true)) {
+                return false;
+            }
+            if (in_array($selectedShift, ['PAGI', 'SIANG', 'MALAM'], true) && $row['shift'] !== $selectedShift) {
                 return false;
             }
             if ($searchLower !== '') {
@@ -487,6 +709,15 @@ class LeaderDailyCheckin extends Component
             }
 
             return true;
+        })->sortBy(static function (array $row): string {
+            $shiftOrder = match ($row['shift']) {
+                'PAGI' => '1',
+                'SIANG' => '2',
+                'MALAM' => '3',
+                default => '9',
+            };
+
+            return $row['station'].'|'.$shiftOrder.'|'.$row['name'];
         })->values();
     }
 
@@ -735,18 +966,214 @@ class LeaderDailyCheckin extends Component
         $this->resetPage();
     }
 
+    public function setStationStatusFilter(string $filter): void
+    {
+        $this->stationStatusFilter = in_array($filter, ['all', 'reported', 'missing'], true) ? $filter : 'all';
+    }
+
+    public function selectStationCard(string $station): void
+    {
+        $sta = strtoupper(trim($station));
+        $allowedStations = self::allowedStationsFor(auth()->user());
+
+        if ($this->stationFilter === $sta) {
+            if ($allowedStations === null || count($allowedStations) > 1) {
+                $this->stationFilter = '';
+            }
+            $this->resetPage();
+
+            return;
+        }
+
+        if ($allowedStations === null || in_array($sta, $allowedStations, true)) {
+            $this->stationFilter = $sta;
+        }
+        $this->resetPage();
+    }
+
+    /**
+     * Build Reporting-Hub style per-station red/green report status cards.
+     *
+     * @param  Collection<int, array<string, mixed>>  $scopeRows
+     * @param  array<int, string>|null  $allowedStations
+     * @param  array<int, string>  $allowedDivisions
+     * @return array{
+     *     date: string,
+     *     total_stations: int,
+     *     reported_count: int,
+     *     missing_count: int,
+     *     stations: array<int, array{
+     *         code: string,
+     *         name: string,
+     *         mp_count: int,
+     *         scheduled: int,
+     *         recorded: int,
+     *         pending: int,
+     *         has_report: bool,
+     *         is_complete: bool,
+     *         summary_title: string
+     *     }>,
+     *     filtered_stations: array<int, array<string, mixed>>
+     * }
+     */
+    private function buildStationStatusData(Collection $scopeRows, ?array $allowedStations, array $allowedDivisions, string $dateStr): array
+    {
+        $activeDivisions = ($this->divisionFilter !== '' && in_array($this->divisionFilter, $allowedDivisions, true))
+            ? [$this->divisionFilter]
+            : $allowedDivisions;
+
+        $statusService = app(ReportingStationStatusService::class);
+        $stationMeta = [];
+
+        foreach ($activeDivisions as $div) {
+            foreach ($statusService->stationsWithManpower($div, $allowedStations) as $sta) {
+                $code = strtoupper(trim((string) $sta['code']));
+                if ($code === '') {
+                    continue;
+                }
+                if (! isset($stationMeta[$code])) {
+                    $stationMeta[$code] = [
+                        'code' => $code,
+                        'name' => trim((string) ($sta['name'] ?? '')) ?: $code,
+                        'mp_count' => (int) ($sta['mp_count'] ?? 0),
+                    ];
+                } else {
+                    $stationMeta[$code]['mp_count'] += (int) ($sta['mp_count'] ?? 0);
+                    if ($stationMeta[$code]['name'] === $code && trim((string) ($sta['name'] ?? '')) !== '') {
+                        $stationMeta[$code]['name'] = trim((string) $sta['name']);
+                    }
+                }
+            }
+        }
+
+        foreach ($scopeRows as $row) {
+            $code = strtoupper(trim((string) ($row['station'] ?? '')));
+            if ($code === '') {
+                continue;
+            }
+            if (is_array($allowedStations) && ! in_array($code, $allowedStations, true)) {
+                continue;
+            }
+            if (! isset($stationMeta[$code])) {
+                $stationMeta[$code] = [
+                    'code' => $code,
+                    'name' => $code,
+                    'mp_count' => 0,
+                ];
+            }
+        }
+
+        $rowsByStation = $scopeRows->groupBy(static fn (array $r): string => strtoupper(trim((string) ($r['station'] ?? ''))));
+
+        $stations = [];
+        $reportedCount = 0;
+        $missingCount = 0;
+
+        foreach ($stationMeta as $code => $meta) {
+            $staRows = $rowsByStation->get($code, collect());
+            $scheduled = $staRows->count();
+            $recorded = $staRows->where('status_code', '!=', '')->count();
+            $pending = $scheduled - $recorded;
+            $hasReport = $recorded > 0;
+            $isComplete = $scheduled > 0 && $pending === 0;
+
+            $hCount = $staRows->where('status_code', 'H')->count();
+            $sCount = $staRows->where('status_code', 'S')->count();
+            $spdCount = $staRows->where('status_code', 'SPD')->count();
+            $asmCount = $staRows->where('status_code', 'ASM')->count();
+            $cCount = $staRows->where('status_code', 'C')->count();
+
+            if ($hasReport) {
+                $reportedCount++;
+            } else {
+                $missingCount++;
+            }
+
+            $stations[] = [
+                'code' => $code,
+                'name' => $meta['name'],
+                'mp_count' => $meta['mp_count'],
+                'scheduled' => $scheduled,
+                'recorded' => $recorded,
+                'pending' => $pending,
+                'has_report' => $hasReport,
+                'is_complete' => $isComplete,
+                'summary_title' => $scheduled > 0
+                    ? "{$meta['name']} — {$recorded}/{$scheduled} recorded (H: {$hCount}, S: {$sCount}, SPD: {$spdCount}, ASM: {$asmCount}, C: {$cCount}, Pending: {$pending})"
+                    : "{$meta['name']} — No working roster scheduled on {$dateStr}",
+            ];
+        }
+
+        usort($stations, static function (array $a, array $b): int {
+            $aHasRoster = $a['scheduled'] > 0 ? 0 : 1;
+            $bHasRoster = $b['scheduled'] > 0 ? 0 : 1;
+            if ($aHasRoster !== $bHasRoster) {
+                return $aHasRoster <=> $bHasRoster;
+            }
+            $aWeight = max($a['scheduled'], $a['mp_count']);
+            $bWeight = max($b['scheduled'], $b['mp_count']);
+            if ($aWeight !== $bWeight) {
+                return $bWeight <=> $aWeight;
+            }
+
+            return strcmp($a['code'], $b['code']);
+        });
+
+        $filteredStations = match ($this->stationStatusFilter) {
+            'reported' => array_filter($stations, static fn (array $s): bool => $s['has_report'] === true),
+            'missing' => array_filter($stations, static fn (array $s): bool => $s['has_report'] === false),
+            default => $stations,
+        };
+
+        return [
+            'date' => $dateStr,
+            'total_stations' => count($stations),
+            'reported_count' => $reportedCount,
+            'missing_count' => $missingCount,
+            'stations' => $stations,
+            'filtered_stations' => array_values($filteredStations),
+        ];
+    }
+
     public function render()
     {
         $user = auth()->user();
         $dateStr = $this->normalizeDate($this->workDate);
         $allowedStations = self::allowedStationsFor($user);
         $allowedDivisions = self::allowedDivisionsFor($user);
+        $leaderShiftScope = self::resolveLeaderShiftScope($user, $dateStr);
 
-        $rows = $this->buildRows($user, $dateStr);
-        $complianceRows = self::buildComplianceRows($rows, $dateStr);
+        $scopeRows = $this->buildRows($user, $dateStr, $leaderShiftScope, ignoreStationFilter: true, ignoreSearch: true);
+
+        $selectedSta = strtoupper(trim($this->stationFilter));
+        $searchLower = mb_strtolower(trim($this->search));
+        if ($selectedSta !== '' && is_array($allowedStations) && ! in_array($selectedSta, $allowedStations, true)) {
+            $rows = collect();
+        } else {
+            $rows = $scopeRows->filter(static function (array $row) use ($selectedSta, $searchLower): bool {
+                if ($selectedSta !== '' && $row['station'] !== $selectedSta) {
+                    return false;
+                }
+                if ($searchLower !== '') {
+                    $haystack = mb_strtolower("{$row['name']} {$row['nik']} {$row['shift_code']} {$row['position']} {$row['station']}");
+                    if (! str_contains($haystack, $searchLower)) {
+                        return false;
+                    }
+                }
+
+                return true;
+            })->values();
+        }
+
+        $complianceRows = self::buildComplianceRows($scopeRows, $dateStr);
         $showCompliancePanel = count($complianceRows) > 1
             || $allowedStations === null
             || (is_array($allowedStations) && count($allowedStations) > 1);
+
+        $showStationStatusPanel = $allowedStations === null || count($allowedStations) > 1;
+        $stationStatus = $showStationStatusPanel
+            ? $this->buildStationStatusData($scopeRows, $allowedStations, $allowedDivisions, $dateStr)
+            : null;
 
         $pagedRows = ScrollPaginator::fromCollection($rows, 40);
 
@@ -770,17 +1197,18 @@ class LeaderDailyCheckin extends Component
 
         $stationOptions = is_array($allowedStations)
             ? $allowedStations
-            : RosterEntry::query()
-                ->whereDate('work_date', $dateStr)
-                ->whereNotNull('station')
-                ->whereRaw("TRIM(COALESCE(station, '')) != ''")
-                ->distinct()
-                ->orderBy('station')
-                ->pluck('station')
-                ->map(static fn ($s): string => strtoupper(trim((string) $s)))
-                ->unique()
-                ->values()
-                ->all();
+            : collect(array_merge(
+                RosterEntry::query()
+                    ->whereDate('work_date', $dateStr)
+                    ->whereNotNull('station')
+                    ->whereRaw("TRIM(COALESCE(station, '')) != ''")
+                    ->distinct()
+                    ->orderBy('station')
+                    ->pluck('station')
+                    ->map(static fn ($s): string => strtoupper(trim((string) $s)))
+                    ->all(),
+                array_column($stationStatus['stations'] ?? [], 'code')
+            ))->filter()->unique()->sort()->values()->all();
 
         $scopeUnitLabel = count($allowedDivisions) === 1
             ? (self::DIVISION_LABELS[$allowedDivisions[0]] ?? strtoupper($allowedDivisions[0]))
@@ -795,6 +1223,8 @@ class LeaderDailyCheckin extends Component
             'hasAnyRows' => $rows->isNotEmpty(),
             'complianceRows' => $complianceRows,
             'showCompliancePanel' => $showCompliancePanel,
+            'stationStatus' => $stationStatus,
+            'showStationStatusPanel' => $showStationStatusPanel,
             'summary' => $summary,
             'statusOptions' => self::STATUS_OPTIONS,
             'allowedStations' => $allowedStations,
@@ -803,6 +1233,7 @@ class LeaderDailyCheckin extends Component
             'stationOptions' => $stationOptions,
             'scopeUnitLabel' => $scopeUnitLabel,
             'scopeStaLabel' => $scopeStaLabel,
+            'leaderShiftScope' => $leaderShiftScope,
             'dateDisplay' => Carbon::parse($dateStr)->locale('en')->isoFormat('dddd, D MMMM YYYY'),
         ])->layout('components.layouts.app', ['title' => 'Daily Attendance']);
     }

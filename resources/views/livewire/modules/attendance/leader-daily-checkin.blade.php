@@ -40,6 +40,39 @@
         .la-comp-row.is-selected { background:var(--cbm-status-info-bg, rgba(59,130,246,.12)); }
         .la-comp-bar { width:72px; height:6px; border-radius:999px; background:var(--cbm-card-border); overflow:hidden; display:inline-block; vertical-align:middle; margin-right:.4rem; }
         .la-comp-bar > span { display:block; height:100%; border-radius:999px; }
+
+        .la-sta-panel { background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:.9rem; padding:1rem 1.15rem; margin-bottom:1rem; }
+        .la-sta-head { display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:.75rem; margin-bottom:.85rem; }
+        .la-sta-title { font-weight:800; font-size:.94rem; color:var(--cbm-text); display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; }
+        .la-sta-sub { font-size:.75rem; color:var(--cbm-text-muted); margin-top:.18rem; }
+        .la-sta-filters { display:flex; align-items:center; gap:.42rem; flex-wrap:wrap; }
+        .la-sta-filter-btn { display:inline-flex; align-items:center; gap:.35rem; border:1px solid var(--cbm-card-border); background:transparent; color:var(--cbm-text-muted); border-radius:999px; padding:.28rem .72rem; font-size:.74rem; font-weight:700; cursor:pointer; transition:all .14s ease; white-space:nowrap; }
+        .la-sta-filter-btn:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #365CF5); }
+        .la-sta-filter-btn.is-active-all { border-color:var(--cbm-blue, #365CF5); color:var(--cbm-blue, #365CF5); background:rgba(54,92,245,0.10); }
+        .la-sta-filter-btn.is-active-reported { border-color:#10b981; color:#10b981; background:rgba(16,185,129,0.12); }
+        .la-sta-filter-btn.is-active-missing { border-color:#ef4444; color:#f87171; background:rgba(239,68,68,0.12); }
+        .cbm-light .la-sta-filter-btn.is-active-reported { color:#047857; }
+        .cbm-light .la-sta-filter-btn.is-active-missing { color:#dc2626; }
+        .la-sta-dot-sm { width:.52rem; height:.52rem; border-radius:999px; display:inline-block; flex-shrink:0; }
+        .la-sta-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(148px, 1fr)); gap:.55rem; }
+        .la-sta-chip { border-radius:.6rem; padding:.55rem .7rem; text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:.22rem; transition:transform .12s ease, box-shadow .12s ease; color:var(--cbm-text); }
+        .la-sta-chip:hover { transform:translateY(-1px); }
+        .la-sta-chip.is-green { background:rgba(16,185,129,0.11); border:1px solid rgba(16,185,129,0.40); }
+        .la-sta-chip.is-red { background:rgba(239,68,68,0.10); border:1px solid rgba(239,68,68,0.38); }
+        .la-sta-chip.is-selected { box-shadow:0 0 0 2px var(--cbm-blue, #365CF5); transform:translateY(-1px); }
+        .la-sta-chip-top { display:flex; align-items:center; justify-content:space-between; gap:.35rem; width:100%; }
+        .la-sta-code { display:inline-flex; align-items:center; gap:.38rem; font-weight:800; font-size:.87rem; color:var(--cbm-text); }
+        .la-sta-dot { width:.58rem; height:.58rem; border-radius:999px; display:inline-block; flex-shrink:0; }
+        .la-sta-chip.is-green .la-sta-dot { background:#10b981; }
+        .la-sta-chip.is-red .la-sta-dot { background:#ef4444; }
+        .la-sta-mp { font-size:.67rem; font-weight:700; color:var(--cbm-text-muted); white-space:nowrap; }
+        .la-sta-status { font-size:.7rem; font-weight:700; line-height:1.25; }
+        .la-sta-chip.is-green .la-sta-status { color:#10b981; }
+        .la-sta-chip.is-red .la-sta-status { color:#f87171; }
+        .cbm-light .la-sta-chip.is-green .la-sta-status { color:#047857; }
+        .cbm-light .la-sta-chip.is-red .la-sta-status { color:#dc2626; }
+        .la-sta-empty { padding:.95rem; text-align:center; color:var(--cbm-text-muted); font-size:.81rem; border:1px dashed var(--cbm-card-border); border-radius:.55rem; }
+
         .la-export-btn { background:#107c41; color:#fff; border:1px solid #107c41; border-radius:.65rem; padding:.48rem .9rem; font-size:.8rem; font-weight:700; cursor:pointer; transition:filter .15s; white-space:nowrap; }
         .la-export-btn:hover { filter:brightness(1.06); }
         .la-export-btn:disabled { opacity:.6; cursor:not-allowed; }
@@ -57,7 +90,12 @@
 
     <div class="mod-header">
         <div class="mod-title-block">
-            <div class="mod-title-accent mod-title-accent-blue">{{ $scopeUnitLabel }} &bull; {{ $scopeStaLabel }}</div>
+            <div class="mod-title-accent mod-title-accent-blue">
+                {{ $scopeUnitLabel }} &bull; {{ $scopeStaLabel }}
+                @if(!empty($leaderShiftScope['scoped']))
+                    &bull; Your Shift: {{ $leaderShiftScope['leader_code'] }} &middot; {{ $leaderShiftScope['group_label'] }}@if(!empty($leaderShiftScope['leader_time_range'])) &middot; {{ $leaderShiftScope['leader_time_range'] }}@endif
+                @endif
+            </div>
             <div class="mod-title">Daily Attendance</div>
             <div class="mod-subtitle">
                 {{ $dateDisplay }} &mdash; showing only staff scheduled to work on the roster (<strong>OFF / Leave / Sick</strong> entries are excluded).
@@ -127,13 +165,110 @@
         </div>
     </div>
 
+    {{-- Station Report Status (Red / Green Grid) --}}
+    @if($showStationStatusPanel && !empty($stationStatus) && $stationStatus['total_stations'] > 0)
+        @php
+            $activeUnitBadge = $divisionFilter !== ''
+                ? ($divisionLabels[$divisionFilter] ?? strtoupper($divisionFilter))
+                : 'All Units';
+        @endphp
+        <div class="la-sta-panel">
+            <div class="la-sta-head">
+                <div>
+                    <div class="la-sta-title">
+                        <span>Station Report Status</span>
+                        <span class="la-unit-badge">{{ $activeUnitBadge }}</span>
+                        <span style="font-size:.74rem; font-weight:700; color:var(--cbm-text-muted);">({{ $workDate }})</span>
+                    </div>
+                    <div class="la-sta-sub">
+                        Showing <strong>{{ $stationStatus['total_stations'] }}</strong> active stations &mdash; Green = reported, Red = not reported yet. Click a station to filter.
+                    </div>
+                </div>
+                <div class="la-sta-filters">
+                    <button
+                        type="button"
+                        wire:click="setStationStatusFilter('all')"
+                        class="la-sta-filter-btn {{ $stationStatusFilter === 'all' ? 'is-active-all' : '' }}"
+                    >
+                        All ({{ $stationStatus['total_stations'] }})
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="setStationStatusFilter('reported')"
+                        class="la-sta-filter-btn {{ $stationStatusFilter === 'reported' ? 'is-active-reported' : '' }}"
+                    >
+                        <span class="la-sta-dot-sm" style="background:#10b981;"></span>
+                        Reported ({{ $stationStatus['reported_count'] }})
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="setStationStatusFilter('missing')"
+                        class="la-sta-filter-btn {{ $stationStatusFilter === 'missing' ? 'is-active-missing' : '' }}"
+                    >
+                        <span class="la-sta-dot-sm" style="background:#ef4444;"></span>
+                        Not Reported ({{ $stationStatus['missing_count'] }})
+                    </button>
+                </div>
+            </div>
+
+            @if(empty($stationStatus['filtered_stations']))
+                <div class="la-sta-empty">
+                    No stations match the selected status filter.
+                </div>
+            @else
+                <div class="la-sta-grid">
+                    @foreach($stationStatus['filtered_stations'] as $staRow)
+                        @php
+                            $isGreen = (bool) $staRow['has_report'];
+                            $isStaSelected = strtoupper($stationFilter) === $staRow['code'];
+                        @endphp
+                        <button
+                            type="button"
+                            wire:key="la-sta-chip-{{ $staRow['code'] }}"
+                            wire:click="selectStationCard('{{ $staRow['code'] }}')"
+                            title="{{ $staRow['summary_title'] }}"
+                            data-sta-code="{{ $staRow['code'] }}"
+                            data-sta-status="{{ $isGreen ? 'green' : 'red' }}"
+                            class="la-sta-chip {{ $isGreen ? 'is-green' : 'is-red' }} {{ $isStaSelected ? 'is-selected' : '' }}"
+                        >
+                            <div class="la-sta-chip-top">
+                                <span class="la-sta-code">
+                                    <span class="la-sta-dot"></span>
+                                    {{ $staRow['code'] }}
+                                </span>
+                                @if($staRow['scheduled'] > 0)
+                                    <span class="la-sta-mp">{{ $staRow['scheduled'] }} MP</span>
+                                @elseif($staRow['mp_count'] > 0)
+                                    <span class="la-sta-mp">{{ $staRow['mp_count'] }} MP</span>
+                                @else
+                                    <span class="la-sta-mp">No roster</span>
+                                @endif
+                            </div>
+                            <div class="la-sta-status">
+                                @if($staRow['is_complete'])
+                                    &#10003; {{ $staRow['recorded'] }}/{{ $staRow['scheduled'] }} reported
+                                @elseif($isGreen)
+                                    &#10003; {{ $staRow['recorded'] }}/{{ $staRow['scheduled'] }} ({{ $staRow['pending'] }} left)
+                                @elseif($staRow['scheduled'] > 0)
+                                    &#10007; 0/{{ $staRow['scheduled'] }} not reported
+                                @else
+                                    &#10007; No report
+                                @endif
+                            </div>
+                        </button>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    @endif
+
     {{-- Station & Unit Compliance Monitoring --}}
     @if($showCompliancePanel && count($complianceRows) > 0)
         @php
             $compComplete = collect($complianceRows)->where('status_label', 'Complete')->count();
             $compPastCutoff = collect($complianceRows)->where('status_label', 'Past Cutoff')->count();
         @endphp
-        <details class="la-compliance" open>
+        <details class="la-compliance">
             <summary>
                 <div style="display:flex; align-items:center; gap:.55rem; flex-wrap:wrap;">
                     <span>Station &amp; Unit Compliance</span>
@@ -219,11 +354,23 @@
         </div>
 
         <div class="la-filter-group">
-            <div style="display:inline-flex; gap:.25rem; flex-wrap:wrap;">
-                @foreach(['' => 'All Shifts', 'PAGI' => 'Morning', 'SIANG' => 'Afternoon', 'MALAM' => 'Night'] as $shVal => $shLbl)
-                    <button type="button" wire:click="$set('shiftFilter', '{{ $shVal }}')" class="la-pill {{ $shiftFilter === $shVal ? 'on' : '' }}">{{ $shLbl }}</button>
-                @endforeach
-            </div>
+            @if(($leaderShiftScope['status'] ?? '') === 'working_day')
+                <div style="display:inline-flex; gap:.25rem; flex-wrap:wrap;">
+                    @foreach(['' => 'All Morning-Afternoon', 'PAGI' => 'Morning', 'SIANG' => 'Afternoon'] as $shVal => $shLbl)
+                        <button type="button" wire:click="$set('shiftFilter', '{{ $shVal }}')" class="la-pill {{ $shiftFilter === $shVal ? 'on' : '' }}">{{ $shLbl }}</button>
+                    @endforeach
+                </div>
+            @elseif(($leaderShiftScope['status'] ?? '') === 'working_night')
+                <span class="la-shift-badge la-shift-MALAM">Night Shift &bull; {{ $leaderShiftScope['leader_code'] }}</span>
+            @elseif(($leaderShiftScope['status'] ?? '') === 'off_duty')
+                <span class="la-unit-badge">Off Duty &bull; {{ $leaderShiftScope['leader_code'] }}</span>
+            @else
+                <div style="display:inline-flex; gap:.25rem; flex-wrap:wrap;">
+                    @foreach(['' => 'All Shifts', 'DAY' => 'Morning-Afternoon', 'PAGI' => 'Morning', 'SIANG' => 'Afternoon', 'MALAM' => 'Night'] as $shVal => $shLbl)
+                        <button type="button" wire:click="$set('shiftFilter', '{{ $shVal }}')" class="la-pill {{ $shiftFilter === $shVal ? 'on' : '' }}">{{ $shLbl }}</button>
+                    @endforeach
+                </div>
+            @endif
             <input type="search" wire:model.live.debounce.300ms="search" placeholder="Search name, ID, shift code..." class="mod-input" style="font-size:.82rem; padding:.4rem .7rem; min-width:190px;">
         </div>
     </div>
@@ -244,6 +391,8 @@
                 <div style="font-size:1rem; font-weight:800; color:var(--cbm-text); margin-bottom:.35rem;">
                     @if(is_array($allowedStations) && $allowedStations === [])
                         Account station is not assigned
+                    @elseif(($leaderShiftScope['status'] ?? '') === 'off_duty')
+                        You are scheduled {{ $leaderShiftScope['leader_code'] }} (Off Duty) on {{ $workDate }}
                     @else
                         No scheduled working staff found
                     @endif
@@ -251,6 +400,8 @@
                 <div style="font-size:.82rem; color:var(--cbm-text-muted);">
                     @if(is_array($allowedStations) && $allowedStations === [])
                         Contact an Administrator to assign a Station (STA) code to your account so your roster list can load.
+                    @elseif(($leaderShiftScope['status'] ?? '') === 'off_duty')
+                        Daily attendance check-in is only required for shifts where you are scheduled on duty.
                     @else
                         Ensure roster data for <strong>{{ $workDate }}</strong> has been imported, or adjust the shift / unit filter.
                     @endif

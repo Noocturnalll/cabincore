@@ -6,6 +6,7 @@ use App\Models\Aircraft;
 use App\Models\SelfAudit;
 use App\Models\SelfAuditPlan;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
@@ -69,7 +70,11 @@ class SelfAuditManualImporter
      */
     public function import(string $filePath, string $defaultDivision = 'CBM'): array
     {
-        $spreadsheet = IOFactory::load($filePath);
+        $reader = IOFactory::createReaderForFile($filePath);
+        if (method_exists($reader, 'setReadDataOnly')) {
+            $reader->setReadDataOnly(true);
+        }
+        $spreadsheet = $reader->load($filePath);
         $sheet = $spreadsheet->getActiveSheet();
         $rows = $sheet->toArray(null, true, true, false);
 
@@ -285,114 +290,103 @@ class SelfAuditManualImporter
             throw new \RuntimeException('No rows with a valid aircraft registration were found to import.');
         }
 
+        $noRecs = array_values(array_unique(array_filter(array_column($groups, 'no_rec'))));
+        $existingNoRecs = $noRecs !== []
+            ? SelfAudit::whereIn('no_rec', $noRecs)->pluck('no_rec')->flip()->all()
+            : [];
+
         $auditsCreated = 0;
         $findingsCreated = 0;
         $skippedDuplicates = 0;
+        $allCreatedIctIds = [];
+        $affectedAircraftRegs = [];
 
-        foreach ($groups as $group) {
-            if ($group['no_rec'] !== '' && SelfAudit::where('no_rec', $group['no_rec'])->exists()) {
-                $skippedDuplicates++;
+        DB::transaction(function () use (
+            $groups,
+            $existingNoRecs,
+            $masterChecklist,
+            &$auditsCreated,
+            &$findingsCreated,
+            &$skippedDuplicates,
+            &$allCreatedIctIds,
+            &$affectedAircraftRegs
+        ): void {
+            foreach ($groups as $group) {
+                if ($group['no_rec'] !== '' && isset($existingNoRecs[$group['no_rec']])) {
+                    $skippedDuplicates++;
 
-                continue;
-            }
-
-            $evaluatedItems = [];
-            $defectsData = [];
-            $usedAreaItem = [];
-            $closedFindingsMeta = [];
-
-            foreach ($masterChecklist as $m) {
-                $catCode = strtoupper((string) $m['category_code']);
-                $key = "{$catCode}_{$m['item_no']}";
-                $impl = $group['item_responses'][$key] ?? 'SAT';
-
-                if (! empty($group['defects_by_item'][$key])) {
-                    $impl = 'UN';
-                    $defectsData[$key] = array_map(
-                        function (array $d) use (&$closedFindingsMeta, $key): array {
-                            if (! empty($d['is_closed'])) {
-                                $closedFindingsMeta[] = [
-                                    'item_key' => $key,
-                                    'description' => $d['defect_description'],
-                                ];
-                            }
-                            unset($d['is_closed']);
-
-                            return $d;
-                        },
-                        $group['defects_by_item'][$key]
-                    );
-                    $usedAreaItem[$catCode] = true;
-                } elseif (! isset($usedAreaItem[$catCode]) && ! empty($group['defects_by_area'][$catCode])) {
-                    $impl = 'UN';
-                    $defectsData[$key] = array_map(
-                        function (array $d) use (&$closedFindingsMeta, $key): array {
-                            if (! empty($d['is_closed'])) {
-                                $closedFindingsMeta[] = [
-                                    'item_key' => $key,
-                                    'description' => $d['defect_description'],
-                                ];
-                            }
-                            unset($d['is_closed']);
-
-                            return $d;
-                        },
-                        $group['defects_by_area'][$catCode]
-                    );
-                    $usedAreaItem[$catCode] = true;
+                    continue;
                 }
 
-                $evaluatedItems[] = [
-                    'key' => $key,
-                    'category_code' => $catCode,
-                    'category_name' => $m['category_name'],
-                    'item_no' => $m['item_no'],
-                    'detail_activity' => $m['detail_activity'],
-                    'implementation' => $impl,
-                    'remarks' => '',
+                $evaluatedItems = [];
+                $defectsData = [];
+                $usedAreaItem = [];
+
+                foreach ($masterChecklist as $m) {
+                    $catCode = strtoupper((string) $m['category_code']);
+                    $key = "{$catCode}_{$m['item_no']}";
+                    $impl = $group['item_responses'][$key] ?? 'SAT';
+
+                    if (! empty($group['defects_by_item'][$key])) {
+                        $impl = 'UN';
+                        $defectsData[$key] = $group['defects_by_item'][$key];
+                        $usedAreaItem[$catCode] = true;
+                    } elseif (! isset($usedAreaItem[$catCode]) && ! empty($group['defects_by_area'][$catCode])) {
+                        $impl = 'UN';
+                        $defectsData[$key] = $group['defects_by_area'][$catCode];
+                        $usedAreaItem[$catCode] = true;
+                    }
+
+                    $evaluatedItems[] = [
+                        'key' => $key,
+                        'category_code' => $catCode,
+                        'category_name' => $m['category_name'],
+                        'item_no' => $m['item_no'],
+                        'detail_activity' => $m['detail_activity'],
+                        'implementation' => $impl,
+                        'remarks' => '',
+                    ];
+                }
+
+                $headerPayload = [
+                    'schedule_type' => $group['division'],
+                    'objectivity' => $group['objectivity'],
+                    'insp_svr_no' => $group['insp_svr_no'],
+                    'plan_date' => $group['plan_date'],
+                    'periode' => $group['periode'],
+                    'provider' => $group['provider'],
+                    'ac_reg' => $group['ac_reg'],
+                    'station' => $group['station'],
+                    'inspector_name' => $group['inspector'],
+                    'inspector_id' => $group['inspector_id'],
+                    'auditee_contact' => $group['auditee_contact'],
+                    'checklist_no' => $group['checklist_no'],
+                    'owner' => $group['owner'],
+                    'remarks' => $group['remarks'] ?: 'Imported from Self Audit sheet',
                 ];
-            }
 
-            $headerPayload = [
-                'schedule_type' => $group['division'],
-                'objectivity' => $group['objectivity'],
-                'insp_svr_no' => $group['insp_svr_no'],
-                'plan_date' => $group['plan_date'],
-                'periode' => $group['periode'],
-                'provider' => $group['provider'],
-                'ac_reg' => $group['ac_reg'],
-                'station' => $group['station'],
-                'inspector_name' => $group['inspector'],
-                'inspector_id' => $group['inspector_id'],
-                'auditee_contact' => $group['auditee_contact'],
-                'checklist_no' => $group['checklist_no'],
-                'owner' => $group['owner'],
-                'remarks' => $group['remarks'] ?: 'Imported from Self Audit sheet',
-            ];
+                if ($group['no_rec'] !== '') {
+                    $headerPayload['no_rec'] = $group['no_rec'];
+                }
 
-            if ($group['no_rec'] !== '') {
-                $headerPayload['no_rec'] = $group['no_rec'];
-            }
+                $audit = $this->selfAuditService->storeAudit($headerPayload, $evaluatedItems, $defectsData, deferPostProcessing: true);
 
-            $audit = $this->selfAuditService->storeAudit($headerPayload, $evaluatedItems, $defectsData);
-
-            // Preserve historical Closed status on imported defects
-            if ($closedFindingsMeta !== []) {
                 foreach ($audit->defects as $savedDefect) {
-                    $savedItemKey = "{$savedDefect->category_code}_{$savedDefect->item_no}";
-                    foreach ($closedFindingsMeta as $idx => $meta) {
-                        if ($meta['item_key'] === $savedItemKey && strcasecmp($meta['description'], (string) $savedDefect->defect_description) === 0) {
-                            $this->selfAuditService->updateDefectStatus($savedDefect->id, 'Closed', $group['inspector']);
-                            unset($closedFindingsMeta[$idx]);
-                            break;
-                        }
+                    if ($savedDefect->ict_finding_id) {
+                        $allCreatedIctIds[] = (int) $savedDefect->ict_finding_id;
                     }
                 }
-            }
+                if (! empty($audit->ac_reg)) {
+                    $affectedAircraftRegs[strtoupper(trim((string) $audit->ac_reg))] = true;
+                }
 
-            $auditsCreated++;
-            $findingsCreated += (int) $audit->total_published_findings;
-        }
+                $auditsCreated++;
+                $findingsCreated += (int) $audit->total_published_findings;
+            }
+        });
+
+        // Execute ICT matching, QAA overlap scan, and ACSC aircraft recalculation once for the entire batch
+        $this->selfAuditService->finalizeBatchImport($allCreatedIctIds, array_keys($affectedAircraftRegs));
 
         return [
             'audits_created' => $auditsCreated,

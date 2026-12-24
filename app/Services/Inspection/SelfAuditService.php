@@ -280,9 +280,9 @@ class SelfAuditService
     /**
      * Store a complete Aircraft Self Audit session with checklist items and synchronize ICT Findings.
      */
-    public function storeAudit(array $headerData, array $evaluatedItems, array $defectsData = []): SelfAudit
+    public function storeAudit(array $headerData, array $evaluatedItems, array $defectsData = [], bool $deferPostProcessing = false): SelfAudit
     {
-        return DB::transaction(function () use ($headerData, $evaluatedItems, $defectsData) {
+        return DB::transaction(function () use ($headerData, $evaluatedItems, $defectsData, $deferPostProcessing) {
             $planDate = $headerData['plan_date'] ?? now()->toDateString();
             $headerData['provider'] = $headerData['provider'] ?? 'JT';
             $headerData['schedule_type'] = $headerData['schedule_type'] ?? 'CBM';
@@ -351,22 +351,41 @@ class SelfAuditService
                 'created_by' => auth()->id(),
             ]);
 
-            // Store checklist items
+            // Bulk-insert non-UN checklist items in one query; create UN items individually for defect linkage
+            $now = now();
+            $nonUnRows = [];
+            $totalDefects = 0;
+            $openDefects = 0;
+            $createdIctIds = [];
+
             foreach ($evaluatedItems as $idx => $item) {
+                $impl = strtoupper($item['implementation'] ?? 'SAT');
+
+                if ($impl !== 'UN') {
+                    $nonUnRows[] = [
+                        'self_audit_id' => $audit->id,
+                        'category_code' => $item['category_code'],
+                        'category_name' => $item['category_name'],
+                        'item_no' => $item['item_no'],
+                        'detail_activity' => $item['detail_activity'],
+                        'implementation' => $impl,
+                        'remarks' => $item['remarks'] ?? null,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+
+                    continue;
+                }
+
                 $auditItem = SelfAuditItem::create([
                     'self_audit_id' => $audit->id,
                     'category_code' => $item['category_code'],
                     'category_name' => $item['category_name'],
                     'item_no' => $item['item_no'],
                     'detail_activity' => $item['detail_activity'],
-                    'implementation' => strtoupper($item['implementation'] ?? 'SAT'),
+                    'implementation' => 'UN',
                     'remarks' => $item['remarks'] ?? null,
                 ]);
-
-                // UN items: each defect row becomes one SelfAuditDefect & IctFinding
-                if (strtoupper($item['implementation'] ?? '') !== 'UN') {
-                    continue;
-                }
 
                 $itemKey = "{$item['category_code']}_{$item['item_no']}";
                 $areaIndex = ord(strtoupper($item['category_code'])) - 64;
@@ -380,6 +399,7 @@ class SelfAuditService
                     $severity = $defectInfo['severity'] ?? 'Minor';
                     $correctiveAction = $defectInfo['corrective_action'] ?? null;
                     $photoPath = $defectInfo['photo_path'] ?? null;
+                    $isClosed = ! empty($defectInfo['is_closed']);
                     $partCategory = app(SelfAuditFindingSummaryService::class)->classifyDescriptionPart(
                         $description,
                         $item['category_name'],
@@ -395,7 +415,8 @@ class SelfAuditService
                         'aircraft_registration' => $audit->ac_reg ?: '',
                         'defect_description' => $description,
                         'remarks' => $correctiveAction,
-                        'status' => 'Open',
+                        'status' => $isClosed ? 'Closed' : 'Open',
+                        'closed_date' => $isClosed ? $now->toDateString() : null,
                         'station' => $audit->station,
                         'inspector_name' => $audit->inspector_name,
                         'inspector_id' => $audit->inspector_id,
@@ -425,22 +446,35 @@ class SelfAuditService
                         'severity' => $severity,
                         'photo_path' => $photoPath,
                         'corrective_action' => $correctiveAction,
-                        'status' => 'Open',
+                        'status' => $isClosed ? 'Closed' : 'Open',
+                        'closed_at' => $isClosed ? $now : null,
+                        'closed_by' => $isClosed ? $audit->inspector_name : null,
                     ]);
+
+                    $createdIctIds[] = $ictFinding->id;
+                    $totalDefects++;
+                    if (! $isClosed) {
+                        $openDefects++;
+                    }
                 }
             }
 
-            $audit->update(['total_published_findings' => $audit->defects()->count()]);
-
-            // 3. Match findings with Daily Report CML / NSRDI and recalculate AC Surveillance score
-            $createdIctIds = $audit->defects()->whereNotNull('ict_finding_id')->pluck('ict_finding_id');
-            if ($createdIctIds->isNotEmpty()) {
-                app(IctFindingMatcher::class)->run(IctFinding::whereIn('id', $createdIctIds)->get());
-                app(QaaOverlapService::class)->run();
+            if ($nonUnRows !== []) {
+                SelfAuditItem::insert($nonUnRows);
             }
 
-            if (! empty($audit->ac_reg)) {
-                app(AcscInspectionService::class)->recalculateAircraftFromIct($audit->ac_reg);
+            $resolvedStatus = ($totalDefects > 0 && $openDefects === 0) ? 'Resolved' : $status;
+            $audit->update([
+                'total_published_findings' => $totalDefects,
+                'status' => $resolvedStatus,
+            ]);
+
+            // 3. Match findings with Daily Report CML / NSRDI and recalculate AC Surveillance score
+            if (! $deferPostProcessing) {
+                $this->finalizeBatchImport(
+                    $createdIctIds,
+                    ! empty($audit->ac_reg) ? [$audit->ac_reg] : []
+                );
             }
 
             // 4. Mark matching Self Audit Plan entries as Done
@@ -448,6 +482,33 @@ class SelfAuditService
 
             return $audit->fresh(['items', 'defects.ictFinding']);
         });
+    }
+
+    /**
+     * Run ICT document matching, QAA overlap scan, and ACSC aircraft recalculation once per batch.
+     *
+     * @param  array<int, int>  $ictFindingIds
+     * @param  array<int, string>  $aircraftRegistrations
+     */
+    public function finalizeBatchImport(array $ictFindingIds, array $aircraftRegistrations): void
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ictFindingIds))));
+        $regs = array_values(array_unique(array_filter(array_map(
+            static fn ($r): string => strtoupper(trim((string) $r)),
+            $aircraftRegistrations
+        ))));
+
+        if ($ids !== []) {
+            app(IctFindingMatcher::class)->run(IctFinding::whereIn('id', $ids)->get());
+            app(QaaOverlapService::class)->run();
+        }
+
+        if ($regs !== []) {
+            $acscService = app(AcscInspectionService::class);
+            foreach ($regs as $reg) {
+                $acscService->recalculateAircraftFromIct($reg);
+            }
+        }
     }
 
     /**

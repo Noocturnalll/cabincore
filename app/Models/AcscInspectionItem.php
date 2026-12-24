@@ -15,6 +15,7 @@ class AcscInspectionItem extends Model
     protected $fillable = [
         'inspection_id',
         'area',
+        'group_label',
         'item',
         'func',
         'appearance',

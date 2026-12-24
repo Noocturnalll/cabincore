@@ -71,9 +71,12 @@ class AcscInspectionService
                 if (! isset($it['area']) || ! isset($it['item'])) {
                     continue;
                 }
+                $rawGroup = $it['group_label'] ?? $it['group'] ?? null;
+                $groupLabel = ($rawGroup !== null && trim((string) $rawGroup) !== '') ? trim((string) $rawGroup) : null;
                 $itemsData[] = [
                     'inspection_id' => $insp->id,
                     'area' => $it['area'],
+                    'group_label' => $groupLabel,
                     'item' => $it['item'],
                     'func' => (int) ($it['func'] ?? 5),
                     'appearance' => (int) ($it['appearance'] ?? 5),

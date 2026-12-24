@@ -160,7 +160,7 @@ class AcSurveillance extends Component
 
     public bool $f_has_biz = false;
 
-    /** @var array<string, array{area: string, item: string, func: int, appearance: int}> */
+    /** @var array<string, array{area: string, group: ?string, item: string, func: ?int, appearance: ?int}> */
     public array $ratingState = [];
 
     /** @var array<int, array{id: int, area: string, docType: string, noDoc: string, status: string, description: string, photos: array}> */
@@ -218,57 +218,85 @@ class AcSurveillance extends Component
         $this->kpiDateTo = $now->toDateString();
     }
 
+    public static function ratingKey(string $area, ?string $group, string $item): string
+    {
+        $normalizedGroup = ($group !== null && trim($group) !== '') ? trim($group) : '__NULL__';
+
+        return "{$area}|{$normalizedGroup}|{$item}";
+    }
+
     public function updatedFACreg(string $val): void
     {
         $val = strtoupper(trim($val));
         $ac = Aircraft::where('registration', $val)->first();
+        $bizPrefix = strtoupper((string) config('acsc.business_class_operator_prefix', 'BATIK'));
         if ($ac) {
             $this->f_operator = $ac->maskapai ?? '';
             $this->f_actype = $ac->tipe ?? $ac->type_raw ?? '';
-            $this->f_has_biz = str_starts_with(strtoupper($this->f_operator), 'BATIK');
+            $this->f_has_biz = str_starts_with(strtoupper($this->f_operator), $bizPrefix);
         } else {
             $this->f_operator = '';
             $this->f_actype = '';
             $this->f_has_biz = false;
         }
+
+        if (! $this->f_has_biz) {
+            $bizGroup = (string) config('acsc.business_class_group', 'C CLASS SEAT');
+            $this->ratingState = array_filter(
+                $this->ratingState,
+                static fn (array $entry): bool => ($entry['group'] ?? null) !== $bizGroup
+            );
+        }
     }
 
-    public function setRating(string $area, string $item, string $dim, int $val): void
+    public function setRating(string $area, string $item, string $dim, int $val, ?string $group = null): void
     {
-        $key = "{$area}|{$item}";
+        if (! in_array($dim, ['func', 'appearance'], true) || $val < 1 || $val > 5) {
+            return;
+        }
+
+        $groupLabel = ($group !== null && trim($group) !== '') ? trim($group) : null;
+        $key = self::ratingKey($area, $groupLabel, $item);
         if (! isset($this->ratingState[$key])) {
             $this->ratingState[$key] = [
                 'area' => $area,
+                'group' => $groupLabel,
                 'item' => $item,
-                'func' => 5,
-                'appearance' => 5,
+                'func' => null,
+                'appearance' => null,
             ];
         }
 
-        // Toggle or set
         if (($this->ratingState[$key][$dim] ?? null) === $val) {
-            // Unset or reset to null
-            $this->ratingState[$key][$dim] = 0;
+            $this->ratingState[$key][$dim] = null;
         } else {
             $this->ratingState[$key][$dim] = $val;
+        }
+
+        if (($this->ratingState[$key]['func'] ?? null) === null && ($this->ratingState[$key]['appearance'] ?? null) === null) {
+            unset($this->ratingState[$key]);
         }
     }
 
     public function setAreaAllGood(string $areaName): void
     {
         $checklist = InspectionChecklistItem::acscStructure();
+        $bizGroup = (string) config('acsc.business_class_group', 'C CLASS SEAT');
         foreach ($checklist as $area) {
             if ($area['name'] !== $areaName) {
                 continue;
             }
             foreach ($area['groups'] as $group) {
-                if ($group['label'] === 'C CLASS SEAT' && ! $this->f_has_biz) {
+                $rawGroup = $group['label'] ?? null;
+                if ($rawGroup === $bizGroup && ! $this->f_has_biz) {
                     continue;
                 }
+                $groupLabel = ($rawGroup !== null && trim((string) $rawGroup) !== '') ? trim((string) $rawGroup) : null;
                 foreach ($group['items'] as $item) {
-                    $key = "{$areaName}|{$item}";
+                    $key = self::ratingKey($areaName, $groupLabel, $item);
                     $this->ratingState[$key] = [
                         'area' => $areaName,
+                        'group' => $groupLabel,
                         'item' => $item,
                         'func' => 5,
                         'appearance' => 5,
@@ -280,16 +308,9 @@ class AcSurveillance extends Component
 
     public function resetAreaRating(string $areaName): void
     {
-        $checklist = InspectionChecklistItem::acscStructure();
-        foreach ($checklist as $area) {
-            if ($area['name'] !== $areaName) {
-                continue;
-            }
-            foreach ($area['groups'] as $group) {
-                foreach ($group['items'] as $item) {
-                    $key = "{$areaName}|{$item}";
-                    unset($this->ratingState[$key]);
-                }
+        foreach ($this->ratingState as $key => $entry) {
+            if (($entry['area'] ?? null) === $areaName) {
+                unset($this->ratingState[$key]);
             }
         }
     }
@@ -404,17 +425,20 @@ class AcSurveillance extends Component
             return;
         }
 
-        if (empty($this->ratingState)) {
+        $items = array_values(array_filter(
+            $this->ratingState,
+            static fn (array $it): bool => (int) ($it['func'] ?? 0) > 0 && (int) ($it['appearance'] ?? 0) > 0
+        ));
+
+        if (empty($items)) {
             $this->dispatch('swal:modal', [
                 'title' => 'Validation Error',
-                'text' => 'At least 1 checklist item must be rated.',
+                'text' => 'At least 1 checklist item must have both Function and Appearance rated.',
                 'icon' => 'warning',
             ]);
 
             return;
         }
-
-        $items = array_values(array_filter($this->ratingState, fn ($it) => ($it['func'] ?? 0) > 0 && ($it['appearance'] ?? 0) > 0));
 
         $payload = [
             'acReg' => $this->f_acreg,
@@ -455,13 +479,44 @@ class AcSurveillance extends Component
         $this->f_date = $insp->date->toDateString();
         $this->f_surveyor = $insp->surveyor ?? 'Deni';
         $this->f_remarks = $insp->remarks ?? '';
-        $this->f_has_biz = str_starts_with(strtoupper($this->f_operator), 'BATIK');
+        $bizPrefix = strtoupper((string) config('acsc.business_class_operator_prefix', 'BATIK'));
+        $bizGroup = (string) config('acsc.business_class_group', 'C CLASS SEAT');
+        $this->f_has_biz = str_starts_with(strtoupper($this->f_operator), $bizPrefix);
+
+        $groupQueues = [];
+        foreach (InspectionChecklistItem::acscStructure() as $area) {
+            $areaName = $area['name'];
+            foreach ($area['groups'] as $group) {
+                $rawGroup = $group['label'] ?? null;
+                if ($rawGroup === $bizGroup && ! $this->f_has_biz) {
+                    continue;
+                }
+                $groupLabel = ($rawGroup !== null && trim((string) $rawGroup) !== '') ? trim((string) $rawGroup) : null;
+                foreach ($group['items'] as $itemLabel) {
+                    $groupQueues["{$areaName}|{$itemLabel}"][] = $groupLabel;
+                }
+            }
+        }
 
         $this->ratingState = [];
-        foreach ($insp->items as $it) {
-            $key = "{$it->area}|{$it->item}";
+        foreach ($insp->items->sortBy('id') as $it) {
+            $pairKey = "{$it->area}|{$it->item}";
+            if ($it->group_label !== null && trim((string) $it->group_label) !== '') {
+                $resolvedGroup = trim((string) $it->group_label);
+                if (isset($groupQueues[$pairKey])) {
+                    $matchedIdx = array_search($resolvedGroup, $groupQueues[$pairKey], true);
+                    if ($matchedIdx !== false) {
+                        array_splice($groupQueues[$pairKey], (int) $matchedIdx, 1);
+                    }
+                }
+            } else {
+                $resolvedGroup = (! empty($groupQueues[$pairKey])) ? array_shift($groupQueues[$pairKey]) : null;
+            }
+
+            $key = self::ratingKey($it->area, $resolvedGroup, $it->item);
             $this->ratingState[$key] = [
                 'area' => $it->area,
+                'group' => $resolvedGroup,
                 'item' => $it->item,
                 'func' => $it->func,
                 'appearance' => $it->appearance,
@@ -1257,11 +1312,17 @@ class AcSurveillance extends Component
         // Live estimate score for Input Tab
         $currentEstimateScore = null;
         if ($this->activeTab === 'input' && ! empty($this->ratingState)) {
-            $calc = app(AcscScoreCalculator::class);
-            $currentEstimateScore = $calc->computeScore(
-                array_values($this->ratingState),
-                app(AcscDefectStatusResolver::class)->applyToPayload($this->defects)
-            );
+            $completedItems = array_values(array_filter(
+                $this->ratingState,
+                static fn (array $it): bool => (int) ($it['func'] ?? 0) > 0 && (int) ($it['appearance'] ?? 0) > 0
+            ));
+            if ($completedItems !== []) {
+                $calc = app(AcscScoreCalculator::class);
+                $currentEstimateScore = $calc->computeScore(
+                    $completedItems,
+                    app(AcscDefectStatusResolver::class)->applyToPayload($this->defects)
+                );
+            }
         }
 
         // Data for ICT Findings Tab

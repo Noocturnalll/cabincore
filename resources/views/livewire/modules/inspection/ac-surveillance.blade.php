@@ -1784,19 +1784,22 @@
         </div>
 
         {{-- Checklist 7 Areas Accordions --}}
+        @php
+            $bizGroup = config('acsc.business_class_group', 'C CLASS SEAT');
+        @endphp
         <div style="display:flex; flex-direction:column; gap:0.85rem; margin-bottom:1.25rem;">
-            @foreach($checklistStructure as $area)
-            <div x-data="{ openArea: false }" class="cbm-panel-card" style="padding:0; overflow:hidden;">
+            @foreach($checklistStructure as $areaIdx => $area)
+            <div wire:key="acsc-area-{{ $areaIdx }}" x-data="{ openArea: false }" class="cbm-panel-card" style="padding:0; overflow:hidden;">
                 <div @click="openArea = !openArea" class="cbm-accordion-header">
                     <div style="display:flex; align-items:center; gap:0.5rem;">
                         <span style="font-size:0.88rem; font-weight:800; color:var(--cbm-text);">{{ $area['name'] }}</span>
                         <span style="font-size:0.72rem; font-weight:700; color:#f59e0b; background:rgba(245,158,11,0.15); padding:0.1rem 0.4rem; border-radius:4px;">{{ $area['weight'] }}%</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:0.5rem;">
-                        <button type="button" @click.stop="$wire.setAreaAllGood('{{ $area['name'] }}')" style="background:#10b981; color:#ffffff; border:none; border-radius:4px; font-size:0.7rem; font-weight:800; padding:0.25rem 0.65rem; cursor:pointer;">
+                        <button type="button" @click.stop="$wire.setAreaAllGood({{ json_encode($area['name']) }})" style="background:#10b981; color:#ffffff; border:none; border-radius:4px; font-size:0.7rem; font-weight:800; padding:0.25rem 0.65rem; cursor:pointer;">
                             All Good (5/5)
                         </button>
-                        <button type="button" @click.stop="$wire.resetAreaRating('{{ $area['name'] }}')" style="background:transparent; color:var(--cbm-text-muted); border:1px solid var(--cbm-card-border); border-radius:4px; font-size:0.7rem; font-weight:600; padding:0.25rem 0.65rem; cursor:pointer;">
+                        <button type="button" @click.stop="$wire.resetAreaRating({{ json_encode($area['name']) }})" style="background:transparent; color:var(--cbm-text-muted); border:1px solid var(--cbm-card-border); border-radius:4px; font-size:0.7rem; font-weight:600; padding:0.25rem 0.65rem; cursor:pointer;">
                             Reset
                         </button>
                         <span style="font-size:0.75rem; color:var(--cbm-text-muted); margin-left:0.25rem;" x-text="openArea ? '▲' : '▼'"></span>
@@ -1805,8 +1808,8 @@
 
                 {{-- Area Body --}}
                 <div x-show="openArea" style="padding:1rem 1.15rem; border-top:1px solid var(--cbm-card-border);">
-                    @foreach($area['groups'] as $group)
-                    @if($group['label'] === 'C CLASS SEAT' && !$f_has_biz)
+                    @foreach($area['groups'] as $groupIdx => $group)
+                    @if(($group['label'] ?? null) === $bizGroup && !$f_has_biz)
                         {{-- Skip business class for non-Batik --}}
                     @else
                         @if($group['label'])
@@ -1816,13 +1819,14 @@
                         @endif
 
                         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:0.65rem; margin-bottom:0.75rem;">
-                            @foreach($group['items'] as $item)
+                            @foreach($group['items'] as $itemIdx => $item)
                             @php
-                                $rKey = "{$area['name']}|{$item}";
+                                $groupLabel = ($group['label'] ?? null) !== null && trim((string) $group['label']) !== '' ? trim((string) $group['label']) : null;
+                                $rKey = \App\Livewire\Modules\Inspection\AcSurveillance::ratingKey($area['name'], $groupLabel, $item);
                                 $currentF = $ratingState[$rKey]['func'] ?? null;
                                 $currentA = $ratingState[$rKey]['appearance'] ?? null;
                             @endphp
-                            <div class="cbm-sub-card" style="padding:0.55rem 0.75rem;">
+                            <div wire:key="acsc-item-{{ $areaIdx }}-{{ $groupIdx }}-{{ $itemIdx }}" class="cbm-sub-card" style="padding:0.55rem 0.75rem;">
                                 <div style="font-size:0.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.35rem;">
                                     {{ $item }}
                                 </div>
@@ -1833,7 +1837,7 @@
                                     <div style="display:flex; gap:0.2rem;">
                                         @for($v = 1; $v <= 5; $v++)
                                         <button type="button" 
-                                                wire:click="setRating('{{ $area['name'] }}', '{{ $item }}', 'func', {{ $v }})" 
+                                                wire:click="setRating({{ json_encode($area['name']) }}, {{ json_encode($item) }}, 'func', {{ $v }}, {{ json_encode($groupLabel) }})" 
                                                 class="cbm-rating-btn {{ $currentF === $v ? '' : 'cbm-rating-btn-off' }}"
                                                 style="{{ $currentF === $v ? 'background:' . ($v >= 4 ? '#10b981' : ($v === 3 ? '#f59e0b' : '#ef4444')) . '; color:#fff; border-color:transparent;' : '' }}">
                                             {{ $v }}
@@ -1848,7 +1852,7 @@
                                     <div style="display:flex; gap:0.2rem;">
                                         @for($v = 1; $v <= 5; $v++)
                                         <button type="button" 
-                                                wire:click="setRating('{{ $area['name'] }}', '{{ $item }}', 'appearance', {{ $v }})" 
+                                                wire:click="setRating({{ json_encode($area['name']) }}, {{ json_encode($item) }}, 'appearance', {{ $v }}, {{ json_encode($groupLabel) }})" 
                                                 class="cbm-rating-btn {{ $currentA === $v ? '' : 'cbm-rating-btn-off' }}"
                                                 style="{{ $currentA === $v ? 'background:' . ($v >= 4 ? '#10b981' : ($v === 3 ? '#f59e0b' : '#ef4444')) . '; color:#fff; border-color:transparent;' : '' }}">
                                             {{ $v }}
@@ -1864,7 +1868,7 @@
                     <div style="display:flex; justify-content:flex-end; padding-top:0.55rem; margin-top:0.25rem; border-top:1px solid var(--cbm-divider, rgba(99, 130, 180, 0.12));">
                         <button
                             type="button"
-                            wire:click="addDefect('{{ $area['name'] }}')"
+                            wire:click="addDefect({{ json_encode($area['name']) }})"
                             wire:loading.attr="disabled"
                             wire:target="addDefect"
                             class="cbm-add-defect-btn"

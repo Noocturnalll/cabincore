@@ -13,11 +13,13 @@ use App\Models\SelfAuditDefect;
 use App\Models\User;
 use App\Services\Analytics\TopDefectsByAocService;
 use App\Services\Dashboard\DashboardSummarySyncService;
+use App\Services\Fumigation\FumigationMonitoringService;
 use App\Services\Kpi\KpiScorecard;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Services\Reporting\ReportingStationStatusService;
 use App\Services\Roster\RosterManpowerService;
 use App\Support\DashboardScope;
+use App\Support\SchemaCache;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -1966,70 +1968,107 @@ class Dashboard extends Component
             'kpi.view',
         ]) ?? false);
 
-        $openIctFindings = collect();
-        $openIctCount = 0;
-        $openQaaFindings = collect();
-        $openQaaCount = 0;
-
-        if ($canViewIctFindings && $this->tableExists('ict_findings')) {
-            $ictBaseQuery = IctFinding::query()
-                ->where('status', 'Open')
-                ->where(fn ($q) => $q->whereNull('category')->orWhere('category', '!=', 'QAA'));
-
-            $openIctCount = (clone $ictBaseQuery)->count();
-            $openIctFindings = (clone $ictBaseQuery)
-                ->orderBy('date', 'desc')
-                ->orderBy('id', 'desc')
-                ->take(10)
-                ->get();
-
-            $qaaBaseQuery = IctFinding::query()
-                ->where('status', 'Open')
-                ->where('category', 'QAA');
-
-            $openQaaCount = (clone $qaaBaseQuery)->count();
-            $openQaaFindings = (clone $qaaBaseQuery)
-                ->orderBy('date', 'desc')
-                ->orderBy('id', 'desc')
-                ->take(10)
-                ->get();
-        }
-
-        $openRoomFindings = collect();
-        $openRoomCount = 0;
-
-        if ($canViewRoomFindings && $this->tableExists('self_audit_defects') && $this->tableExists('self_audits')) {
-            $lockedDivision = RoleHelper::selfAuditDivisionScope(auth()->user());
-
-            $roomBaseQuery = SelfAuditDefect::with('selfAudit')
-                ->where('status', '!=', 'Closed')
-                ->whereHas('selfAudit', function ($aq) use ($scope, $lockedDivision): void {
-                    $aq->where('audit_type', SelfAudit::TYPE_ROOM);
-
-                    if ($scope->stations !== null) {
-                        if ($scope->stations === []) {
-                            $aq->whereRaw('1 = 0');
-                        } else {
-                            $placeholders = implode(', ', array_fill(0, count($scope->stations), '?'));
-                            $aq->whereRaw("UPPER(TRIM(station)) IN ({$placeholders})", $scope->stations);
-                        }
-                    }
-
-                    if ($lockedDivision !== null) {
-                        $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [$lockedDivision]);
-                    }
-                });
-
-            $openRoomCount = (clone $roomBaseQuery)->count();
-            $openRoomFindings = (clone $roomBaseQuery)
-                ->orderBy('id', 'desc')
-                ->take(10)
-                ->get();
-        }
-
         $baseScope = DashboardScope::for(auth()->user());
         $userKorhubs = CbmStation::korhubsForUser(auth()->user());
         $isGeneralScope = $baseScope->stations === null;
+
+        $lockedDivision = RoleHelper::selfAuditDivisionScope(auth()->user());
+        $findingsKey = "cbm_dash_findings_v{$opsVersion}_".md5(json_encode([
+            'st' => $scope->stations,
+            'sel_st' => $this->selectedStation,
+            'sel_ar' => $this->selectedArea,
+            'can_ict' => $canViewIctFindings,
+            'can_room' => $canViewRoomFindings,
+            'room_div' => $lockedDivision,
+        ]));
+
+        $findingsBundle = $this->rememberCacheSafely($findingsKey, $ttl, function () use ($canViewIctFindings, $canViewRoomFindings, $scope, $lockedDivision): array {
+            $openIctFindings = collect();
+            $openIctCount = 0;
+            $openQaaFindings = collect();
+            $openQaaCount = 0;
+
+            if ($canViewIctFindings && $this->tableExists('ict_findings')) {
+                $ictBaseQuery = IctFinding::query()
+                    ->where('status', 'Open')
+                    ->where(fn ($q) => $q->whereNull('category')->orWhere('category', '!=', 'QAA'));
+
+                $qaaBaseQuery = IctFinding::query()
+                    ->where('status', 'Open')
+                    ->where('category', 'QAA');
+
+                if ($scope->stations !== null) {
+                    if ($scope->stations === []) {
+                        $ictBaseQuery->whereRaw('1 = 0');
+                        $qaaBaseQuery->whereRaw('1 = 0');
+                    } else {
+                        $placeholders = implode(', ', array_fill(0, count($scope->stations), '?'));
+                        $ictBaseQuery->whereRaw("UPPER(TRIM(COALESCE(station, ''))) IN ({$placeholders})", $scope->stations);
+                        $qaaBaseQuery->whereRaw("UPPER(TRIM(COALESCE(station, ''))) IN ({$placeholders})", $scope->stations);
+                    }
+                }
+
+                $openIctCount = (clone $ictBaseQuery)->count();
+                $openIctFindings = (clone $ictBaseQuery)
+                    ->orderBy('date', 'desc')
+                    ->orderBy('id', 'desc')
+                    ->take(10)
+                    ->get();
+
+                $openQaaCount = (clone $qaaBaseQuery)->count();
+                $openQaaFindings = (clone $qaaBaseQuery)
+                    ->orderBy('date', 'desc')
+                    ->orderBy('id', 'desc')
+                    ->take(10)
+                    ->get();
+            }
+
+            $openRoomFindings = collect();
+            $openRoomCount = 0;
+
+            if ($canViewRoomFindings && $this->tableExists('self_audit_defects') && $this->tableExists('self_audits')) {
+                $roomBaseQuery = SelfAuditDefect::with('selfAudit')
+                    ->where('status', '!=', 'Closed')
+                    ->whereHas('selfAudit', function ($aq) use ($scope, $lockedDivision): void {
+                        $aq->where('audit_type', SelfAudit::TYPE_ROOM);
+
+                        if ($scope->stations !== null) {
+                            if ($scope->stations === []) {
+                                $aq->whereRaw('1 = 0');
+                            } else {
+                                $placeholders = implode(', ', array_fill(0, count($scope->stations), '?'));
+                                $aq->whereRaw("UPPER(TRIM(station)) IN ({$placeholders})", $scope->stations);
+                            }
+                        }
+
+                        if ($lockedDivision !== null) {
+                            $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [$lockedDivision]);
+                        }
+                    });
+
+                $openRoomCount = (clone $roomBaseQuery)->count();
+                $openRoomFindings = (clone $roomBaseQuery)
+                    ->orderBy('id', 'desc')
+                    ->take(10)
+                    ->get();
+            }
+
+            return [
+                'openIctFindings' => $openIctFindings,
+                'openIctCount' => $openIctCount,
+                'openQaaFindings' => $openQaaFindings,
+                'openQaaCount' => $openQaaCount,
+                'openRoomFindings' => $openRoomFindings,
+                'openRoomCount' => $openRoomCount,
+            ];
+        });
+
+        $openIctFindings = $findingsBundle['openIctFindings'];
+        $openIctCount = $findingsBundle['openIctCount'];
+        $openQaaFindings = $findingsBundle['openQaaFindings'];
+        $openQaaCount = $findingsBundle['openQaaCount'];
+        $openRoomFindings = $findingsBundle['openRoomFindings'];
+        $openRoomCount = $findingsBundle['openRoomCount'];
 
         $cbmStationsQuery = CbmStation::query()->where('status', 'Aktif');
         if ($baseScope->stations !== null) {
@@ -2114,9 +2153,20 @@ class Dashboard extends Component
             ),
         );
 
+        $nationalReportingOverview = null;
+        if ($isGeneralScope && empty($korhubReportingCard['groups'])) {
+            $nationalReportingOverview = $syncService->getOrCompute(
+                'national_reporting_overview',
+                ['date' => $activeOpsDate],
+                fn (): array => app(ReportingStationStatusService::class)->nationalReportingOverview($activeOpsDate),
+                180,
+            );
+        }
+
         return view('livewire.dashboard', [
             'ictSummary' => $ictSummary,
             'korhubReportingCard' => $korhubReportingCard,
+            'nationalReportingOverview' => $nationalReportingOverview,
             'stats' => $stats,
             'executiveInsights' => $executiveInsights,
             'advancedAnalytics' => $advancedAnalytics,
@@ -2187,7 +2237,9 @@ class Dashboard extends Component
             }
         }
 
-        $separatedEmps = Employee::query()->separated()->get(['id', 'nik']);
+        $separatedEmps = ($singleStation === null && $scope->stations === null)
+            ? $empRows->filter(static fn (Employee $e): bool => $e->isSeparated())
+            : Employee::query()->separated()->get(['id', 'nik']);
         $separatedIds = $separatedEmps->pluck('id')->map(static fn ($id): int => (int) $id)->all();
         $separatedNiks = [];
         foreach ($separatedEmps as $sepEmp) {
@@ -2382,14 +2434,25 @@ class Dashboard extends Component
         ];
         if ($this->tableExists('tools_equipment')) {
             $toolsQuery = DB::table('tools_equipment');
+            if ($scope->stations !== null || $singleStation !== null) {
+                if (SchemaCache::hasColumn('tools_equipment', 'station')) {
+                    if ($singleStation !== null) {
+                        $toolsQuery->whereRaw("UPPER(TRIM(COALESCE(station, ''))) = ?", [$singleStation]);
+                    } elseif ($scope->stations === []) {
+                        $toolsQuery->whereRaw('1 = 0');
+                    } else {
+                        $toolsQuery->whereIn(DB::raw("UPPER(TRIM(COALESCE(station, '')))"), array_map('strtoupper', $scope->stations));
+                    }
+                }
+            }
             $toolCutoff = today()->addDays(30)->toDateString();
             $toolAgg = $toolsQuery->selectRaw("
                 COUNT(*) as total,
                 SUM(CASE WHEN status = 'Available' THEN 1 ELSE 0 END) as available_count,
                 SUM(CASE WHEN status = 'In Use' THEN 1 ELSE 0 END) as in_use_count,
                 SUM(CASE WHEN status = 'Maintenance' THEN 1 ELSE 0 END) as maintenance_count,
-                SUM(CASE WHEN calibration_expiry IS NOT NULL AND calibration_expiry <= '{$toolCutoff}' THEN 1 ELSE 0 END) as expiring_count
-            ")->first();
+                SUM(CASE WHEN calibration_expiry IS NOT NULL AND calibration_expiry <= ? THEN 1 ELSE 0 END) as expiring_count
+            ", [$toolCutoff])->first();
 
             $tools = [
                 'total' => (int) ($toolAgg->total ?? 0),
@@ -2400,20 +2463,73 @@ class Dashboard extends Component
             ];
         }
 
-        // 5. Inspection, Surveillance & Audits
+        // 5. Inspection, Surveillance & Audits (scoped, real avg score + open findings)
         $inspection = [
             'surveillance_total' => 0,
+            'surveillance_avg_score' => null,
+            'surveillance_open_defects' => 0,
             'self_audit_total' => 0,
+            'self_audit_open_defects' => 0,
             'pn_investigate_total' => 0,
         ];
+        $stationList = $singleStation !== null
+            ? [$singleStation]
+            : ($scope->stations !== null ? array_map('strtoupper', $scope->stations) : null);
+
         if ($this->tableExists('acsc_inspections')) {
-            $inspection['surveillance_total'] = DB::table('acsc_inspections')->count();
+            $acscQ = DB::table('acsc_inspections');
+            if ($stationList !== null) {
+                if ($stationList === []) {
+                    $acscQ->whereRaw('1 = 0');
+                } else {
+                    $acscQ->whereIn(DB::raw("UPPER(TRIM(COALESCE(sta_sector, '')))"), $stationList);
+                }
+            }
+            $acscAgg = $acscQ->selectRaw('COUNT(*) as total, AVG(score_total) as avg_score')->first();
+            $inspection['surveillance_total'] = (int) ($acscAgg->total ?? 0);
+            $inspection['surveillance_avg_score'] = $acscAgg->avg_score !== null ? round((float) $acscAgg->avg_score, 1) : null;
+
+            if ($this->tableExists('acsc_defects')) {
+                $defQ = DB::table('acsc_defects as ad')
+                    ->join('acsc_inspections as ai', 'ai.id', '=', 'ad.inspection_id')
+                    ->whereRaw("LOWER(COALESCE(ad.status, 'open')) != 'closed'");
+                if ($stationList !== null) {
+                    if ($stationList === []) {
+                        $defQ->whereRaw('1 = 0');
+                    } else {
+                        $defQ->whereIn(DB::raw("UPPER(TRIM(COALESCE(ai.sta_sector, '')))"), $stationList);
+                    }
+                }
+                $inspection['surveillance_open_defects'] = (int) $defQ->count();
+            }
         }
         if ($this->tableExists('self_audits')) {
-            $inspection['self_audit_total'] = DB::table('self_audits')->count();
+            $saQ = DB::table('self_audits');
+            if ($stationList !== null) {
+                if ($stationList === []) {
+                    $saQ->whereRaw('1 = 0');
+                } else {
+                    $saQ->whereIn(DB::raw("UPPER(TRIM(COALESCE(station, '')))"), $stationList);
+                }
+            }
+            $inspection['self_audit_total'] = (int) $saQ->count();
+
+            if ($this->tableExists('self_audit_defects')) {
+                $sadQ = DB::table('self_audit_defects as sad')
+                    ->join('self_audits as sa', 'sa.id', '=', 'sad.self_audit_id')
+                    ->whereRaw("LOWER(COALESCE(sad.status, 'open')) != 'closed'");
+                if ($stationList !== null) {
+                    if ($stationList === []) {
+                        $sadQ->whereRaw('1 = 0');
+                    } else {
+                        $sadQ->whereIn(DB::raw("UPPER(TRIM(COALESCE(sa.station, '')))"), $stationList);
+                    }
+                }
+                $inspection['self_audit_open_defects'] = (int) $sadQ->count();
+            }
         }
         if ($this->tableExists('pn_investigations')) {
-            $inspection['pn_investigate_total'] = DB::table('pn_investigations')->count();
+            $inspection['pn_investigate_total'] = (int) DB::table('pn_investigations')->count();
         }
 
         // 6. CMPM & SOP Technical Documents
@@ -2442,6 +2558,172 @@ class Dashboard extends Component
             ];
         }
 
+        // 7. Daily Attendance Today (fast SQL per-station scheduled vs recorded)
+        $todayStr = now()->toDateString();
+        $attendanceToday = [
+            'date' => $todayStr,
+            'scheduled' => 0,
+            'recorded' => 0,
+            'pending' => 0,
+            'completion_pct' => 0.0,
+            'stations_total' => 0,
+            'stations_reported' => 0,
+            'stations_missing' => 0,
+        ];
+        if ($this->tableExists('roster_entries') && $this->tableExists('attendance_records')) {
+            $nonWorkingCodes = [
+                'OFF', 'C', 'CT', 'CUTI', 'AL', 'LEAVE',
+                'S', 'SK', 'SKT', 'SAKIT', 'SICK',
+                'A', 'ALPA', 'ALPHA',
+                'P00', 'TR', 'TRN', 'TRAINING',
+                'SPD', 'ASM', 'ASSESSMENT', 'LIBUR',
+            ];
+            $nwPlaceholders = implode(', ', array_fill(0, count($nonWorkingCodes), '?'));
+            $roQ = DB::table('roster_entries as r')
+                ->leftJoin('attendance_records as a', function ($join) use ($todayStr): void {
+                    $join->on(DB::raw('UPPER(TRIM(a.employee_nik))'), '=', DB::raw('UPPER(TRIM(r.employee_id))'))
+                        ->whereDate('a.work_date', $todayStr);
+                })
+                ->whereDate('r.work_date', $todayStr)
+                ->where(static function ($q) use ($nwPlaceholders, $nonWorkingCodes): void {
+                    $q->where(static function ($sq): void {
+                        $sq->whereNotNull('r.shift')
+                            ->whereRaw("TRIM(COALESCE(r.shift, '')) != ''");
+                    })->orWhere(static function ($sq) use ($nwPlaceholders, $nonWorkingCodes): void {
+                        $sq->whereNotNull('r.shift_code')
+                            ->whereRaw("TRIM(COALESCE(r.shift_code, '')) != ''")
+                            ->whereRaw("UPPER(TRIM(r.shift_code)) NOT IN ({$nwPlaceholders})", $nonWorkingCodes);
+                    });
+                });
+
+            if ($stationList !== null) {
+                if ($stationList === []) {
+                    $roQ->whereRaw('1 = 0');
+                } else {
+                    $roQ->whereIn(DB::raw("UPPER(TRIM(COALESCE(r.station, '')))"), $stationList);
+                }
+            }
+
+            $attRows = $roQ
+                ->selectRaw("
+                    UPPER(TRIM(COALESCE(r.station, ''))) as sta,
+                    COUNT(DISTINCT r.employee_id) as scheduled_cnt,
+                    COUNT(DISTINCT CASE WHEN a.id IS NOT NULL AND UPPER(TRIM(COALESCE(a.status_code, ''))) IN ('H','S','SPD','ASM','C') THEN r.employee_id ELSE NULL END) as recorded_cnt
+                ")
+                ->groupBy(DB::raw("UPPER(TRIM(COALESCE(r.station, '')))"))
+                ->get();
+
+            $scheduledTotal = 0;
+            $recordedTotal = 0;
+            $staReported = 0;
+            $staMissing = 0;
+            foreach ($attRows as $ar) {
+                $sch = (int) ($ar->scheduled_cnt ?? 0);
+                $rec = (int) ($ar->recorded_cnt ?? 0);
+                if ($sch <= 0) {
+                    continue;
+                }
+                $scheduledTotal += $sch;
+                $recordedTotal += $rec;
+                if ($rec > 0) {
+                    $staReported++;
+                } else {
+                    $staMissing++;
+                }
+            }
+
+            $attendanceToday = [
+                'date' => $todayStr,
+                'scheduled' => $scheduledTotal,
+                'recorded' => $recordedTotal,
+                'pending' => max(0, $scheduledTotal - $recordedTotal),
+                'completion_pct' => $scheduledTotal > 0 ? round(($recordedTotal / $scheduledTotal) * 100, 1) : 0.0,
+                'stations_total' => $staReported + $staMissing,
+                'stations_reported' => $staReported,
+                'stations_missing' => $staMissing,
+            ];
+        }
+
+        // 8. Fumigation Interval Monitoring
+        $fumigation = [
+            'total' => 0,
+            'compliant' => 0,
+            'due_soon' => 0,
+            'overdue' => 0,
+            'no_record' => 0,
+            'compliance_pct' => 0.0,
+        ];
+        if ($this->tableExists('fumigation_wos') && $this->tableExists('aircrafts')) {
+            try {
+                $fumSummary = app(FumigationMonitoringService::class)
+                    ->buildMonitoring(['ac_status' => 'Aktif'])['summary'] ?? [];
+                $fumTotal = (int) ($fumSummary['total'] ?? 0);
+                $fumCompliant = (int) ($fumSummary['compliant'] ?? 0);
+                $fumigation = [
+                    'total' => $fumTotal,
+                    'compliant' => $fumCompliant,
+                    'due_soon' => (int) ($fumSummary['due_soon'] ?? 0),
+                    'overdue' => (int) ($fumSummary['overdue'] ?? 0),
+                    'no_record' => (int) ($fumSummary['no_record'] ?? 0),
+                    'compliance_pct' => $fumTotal > 0 ? round(($fumCompliant / $fumTotal) * 100, 1) : 0.0,
+                ];
+            } catch (\Throwable) {
+                // Keep zero fallback if monitoring cannot run.
+            }
+        }
+
+        // 9. Briefing & 5R Compliance (latest date with entries within last 7 days, default yesterday)
+        $compDate = now()->subDay()->toDateString();
+        $compliance5r = [
+            'date' => $compDate,
+            'submitted' => 0,
+            'complete' => 0,
+            'incomplete' => 0,
+            'stations_count' => 0,
+            'complete_pct' => 0.0,
+        ];
+        if ($this->tableExists('compliance_entries')) {
+            $recentFrom = now()->subDays(7)->toDateString();
+            $latestCompQ = DB::table('compliance_entries')
+                ->whereDate('work_date', '>=', $recentFrom)
+                ->whereDate('work_date', '<=', $todayStr);
+            if ($stationList !== null) {
+                if ($stationList === []) {
+                    $latestCompQ->whereRaw('1 = 0');
+                } else {
+                    $latestCompQ->whereIn(DB::raw("UPPER(TRIM(COALESCE(station, '')))"), $stationList);
+                }
+            }
+            $latestCompDate = $latestCompQ->max('work_date');
+            if ($latestCompDate) {
+                $compDate = Carbon::parse($latestCompDate)->toDateString();
+                $compAggQ = DB::table('compliance_entries')->whereDate('work_date', $compDate);
+                if ($stationList !== null) {
+                    if ($stationList === []) {
+                        $compAggQ->whereRaw('1 = 0');
+                    } else {
+                        $compAggQ->whereIn(DB::raw("UPPER(TRIM(COALESCE(station, '')))"), $stationList);
+                    }
+                }
+                $compAgg = $compAggQ->selectRaw("
+                    SUM(CASE WHEN (COALESCE(url_5r, '') != '' OR COALESCE(id_5r, '') != '' OR COALESCE(url_att, '') != '' OR COALESCE(id_att, '') != '' OR COALESCE(url_brf, '') != '' OR COALESCE(id_brf, '') != '') THEN 1 ELSE 0 END) as submitted_cnt,
+                    SUM(CASE WHEN (COALESCE(url_5r, '') != '' OR COALESCE(id_5r, '') != '') AND (COALESCE(url_att, '') != '' OR COALESCE(id_att, '') != '') AND (COALESCE(url_brf, '') != '' OR COALESCE(id_brf, '') != '') THEN 1 ELSE 0 END) as complete_cnt,
+                    COUNT(DISTINCT UPPER(TRIM(COALESCE(station, '')))) as sta_cnt
+                ")->first();
+
+                $subCnt = (int) ($compAgg->submitted_cnt ?? 0);
+                $cmpCnt = (int) ($compAgg->complete_cnt ?? 0);
+                $compliance5r = [
+                    'date' => $compDate,
+                    'submitted' => $subCnt,
+                    'complete' => $cmpCnt,
+                    'incomplete' => max(0, $subCnt - $cmpCnt),
+                    'stations_count' => (int) ($compAgg->sta_cnt ?? 0),
+                    'complete_pct' => $subCnt > 0 ? round(($cmpCnt / $subCnt) * 100, 1) : 0.0,
+                ];
+            }
+        }
+
         return [
             'r00' => $r00,
             'transit' => $transit,
@@ -2449,6 +2731,9 @@ class Dashboard extends Component
             'tools' => $tools,
             'inspection' => $inspection,
             'documents' => $documents,
+            'attendance_today' => $attendanceToday,
+            'fumigation' => $fumigation,
+            'compliance_5r' => $compliance5r,
         ];
     }
 

@@ -3,6 +3,7 @@
 namespace App\Livewire\Reports;
 
 use App\Services\Auth\ModulePermissionService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Kpi\OperationalInsights;
 use App\Services\Kpi\ReportPeriod;
 use App\Support\DashboardScope;
@@ -39,7 +40,17 @@ class Insights extends Component
     {
         $kind = in_array($this->kind, ['day', 'week', 'month'], true) ? $this->kind : 'week';
         $period = ReportPeriod::of($kind, Carbon::parse($this->date ?: now()->toDateString()));
-        $data = app(OperationalInsights::class)->build($period, DashboardScope::for(auth()->user())->stations);
+        $stations = DashboardScope::for(auth()->user())->stations;
+        $data = app(DashboardSummarySyncService::class)->getOrCompute(
+            'report_insights',
+            [
+                'kind' => $kind,
+                'date' => $period->from->toDateString(),
+                'stations' => $stations,
+            ],
+            fn (): array => app(OperationalInsights::class)->build($period, $stations),
+            180
+        );
 
         return view('livewire.reports.insights', ['data' => $data, 'period' => $period])
             ->layout('components.layouts.app', ['title' => 'Pivot Lanjutan']);

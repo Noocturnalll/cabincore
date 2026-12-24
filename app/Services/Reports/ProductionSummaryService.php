@@ -132,17 +132,49 @@ class ProductionSummaryService
     /**
      * Build consolidated and stream-by-stream production summary report.
      *
+     * @param  string|array<int, string>|null  $filterStation
      * @return array<string, mixed>
      */
     public function getSummaryReport(
         string $preset = 'daily',
         ?string $customStart = null,
         ?string $customEnd = null,
-        ?string $filterStation = null
+        string|array|null $filterStation = null
     ): array {
         [$startStr, $endStr, $daysCount, $periodLabel] = $this->resolveDateRange($preset, $customStart, $customEnd);
-        $station = $filterStation ? strtoupper(trim($filterStation)) : null;
-        $allowedStandardStations = NsrdiPivotService::masterStations($station ? [$station] : null);
+
+        $filterStations = null;
+        if (is_array($filterStation)) {
+            $filterStations = array_values(array_unique(array_filter(array_map(
+                static fn ($s): string => strtoupper(trim((string) $s)),
+                $filterStation
+            ))));
+        } elseif (is_string($filterStation) && trim($filterStation) !== '') {
+            $filterStations = [strtoupper(trim($filterStation))];
+        }
+
+        $allowedStandardStations = NsrdiPivotService::masterStations($filterStations);
+
+        $applyStationFilter = static function ($query, ?array $stations, bool $hasDja = true): void {
+            if ($stations === null) {
+                return;
+            }
+            if ($stations === []) {
+                $query->whereRaw('1 = 0');
+
+                return;
+            }
+            if ($hasDja) {
+                $query->where(function ($q) use ($stations): void {
+                    $q->whereIn('act_station', $stations)
+                        ->orWhereIn('plan_station', $stations)
+                        ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereIn('station', $stations));
+                });
+
+                return;
+            }
+            $query->whereIn('station', $stations);
+        };
 
         // ----------------------------------------------------
         // 1. QUERY CORE STREAMS
@@ -166,13 +198,7 @@ class ProductionSummaryService
                     ->orWhere(fn ($x) => $x->whereDate('report_date', '>=', $startStr)->whereDate('report_date', '<=', $endStr))
                     ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr));
             });
-        if ($station) {
-            $nsrdiQ->where(function ($q) use ($station) {
-                $q->where('act_station', $station)
-                    ->orWhere('plan_station', $station)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->where('station', $station));
-            });
-        }
+        $applyStationFilter($nsrdiQ, $filterStations, true);
         $nsrdi = $this->filterStandardStations($nsrdiQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
         // B. WO (Work Orders) — strict 18 standard stations + non-IRR
@@ -189,13 +215,7 @@ class ProductionSummaryService
                 $q->where(fn ($x) => $x->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr))
                     ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr));
             });
-        if ($station) {
-            $woQ->where(function ($q) use ($station) {
-                $q->where('act_station', $station)
-                    ->orWhere('plan_station', $station)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->where('station', $station));
-            });
-        }
+        $applyStationFilter($woQ, $filterStations, true);
         $wo = $this->filterStandardStations($woQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
         // C. DMI — strict 18 standard stations + non-IRR
@@ -208,31 +228,21 @@ class ProductionSummaryService
                 $q->where(fn ($x) => $x->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr))
                     ->orWhereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr));
             });
-        if ($station) {
-            $dmiQ->where(function ($q) use ($station) {
-                $q->where('act_station', $station)
-                    ->orWhere('plan_station', $station)
-                    ->orWhereHas('dailyJobAssignment', fn ($d) => $d->where('station', $station));
-            });
-        }
+        $applyStationFilter($dmiQ, $filterStations, true);
         $dmi = $this->filterStandardStations($dmiQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
         // D. CML (Cabin Maintenance Log)
         $cmlQ = CmlLog::where('kind', 'CML')
             ->whereDate('date', '>=', $startStr)
             ->whereDate('date', '<=', $endStr);
-        if ($station) {
-            $cmlQ->where('station', $station);
-        }
+        $applyStationFilter($cmlQ, $filterStations, false);
         $cml = $cmlQ->get();
 
         // E. DBI (Deep Beautification Interior) from cml_logs where kind = 'DBI'
         $dbiQ = CmlLog::where('kind', 'DBI')
             ->whereDate('date', '>=', $startStr)
             ->whereDate('date', '<=', $endStr);
-        if ($station) {
-            $dbiQ->where('station', $station);
-        }
+        $applyStationFilter($dbiQ, $filterStations, false);
         $dbi = $dbiQ->get();
 
         // ----------------------------------------------------
@@ -245,16 +255,19 @@ class ProductionSummaryService
         $allAirports = array_values(array_unique(array_merge(
             NsrdiPivotService::STATION_ORDER,
             $activeAirports,
-            $station ? [$station] : []
+            $filterStations ?? []
         )));
 
         // Airport names for readable labels
         $airportNames = Airport::pluck('nama', 'kode')->all();
 
         // Daily NSRDI closed target aligned with Core-4 AOC & 18 standard stations (55 when unscoped)
-        $dailyTarget = NsrdiPivotService::dailyGroupTarget($station ? [$station] : null);
+        $dailyTarget = NsrdiPivotService::dailyGroupTarget($filterStations);
         $periodTargetTotal = $dailyTarget * $daysCount;
-        $staDailyTargets = NsrdiPivotService::stationDailyTargets($station ? [$station] : null);
+        $staDailyTargets = NsrdiPivotService::stationDailyTargets($filterStations);
+        $stationFilterLabel = $filterStations === null
+            ? null
+            : (count($filterStations) === 1 ? $filterStations[0] : implode(', ', $filterStations));
 
         // Station capacity profiles from CapacityStation
         $stationProfiles = CapacityStation::all()->keyBy('station_code');
@@ -335,7 +348,7 @@ class ProductionSummaryService
 
         foreach ($allAirports as $code) {
             $sta = strtoupper(trim($code));
-            if ($station && $sta !== $station) {
+            if ($filterStations !== null && ! in_array($sta, $filterStations, true)) {
                 continue;
             }
 
@@ -346,7 +359,7 @@ class ProductionSummaryService
             $sDbi = $dbi->filter(fn ($r) => strtoupper(trim((string) $r->station)) === $sta);
 
             $sTot = $sNsrdi->count() + $sWo->count() + $sDmi->count() + $sCml->count() + $sDbi->count();
-            if ($sTot === 0 && ! $station) {
+            if ($sTot === 0 && $filterStations === null) {
                 // If no station filter is selected, skip stations with 0 activity across all streams
                 continue;
             }
@@ -414,7 +427,7 @@ class ProductionSummaryService
             ];
 
             // B. WO Matrix Row
-            if ($isStandardStation && ($sWo->count() > 0 || $station)) {
+            if ($isStandardStation && ($sWo->count() > 0 || $filterStations !== null)) {
                 $woPlannedCnt = $sWo->whereNotNull('dja_id')->count();
                 $woUnplannedCnt = $sWo->count() - $woPlannedCnt;
                 $woStationMatrix[$sta] = [
@@ -434,7 +447,7 @@ class ProductionSummaryService
             }
 
             // C. DMI Matrix Row
-            if ($isStandardStation && ($sDmi->count() > 0 || $station)) {
+            if ($isStandardStation && ($sDmi->count() > 0 || $filterStations !== null)) {
                 $dmiPlannedCnt = $sDmi->whereNotNull('dja_id')->count();
                 $dmiUnplannedCnt = $sDmi->count() - $dmiPlannedCnt;
                 $dmiStationMatrix[$sta] = [
@@ -453,7 +466,7 @@ class ProductionSummaryService
             }
 
             // D. NSRDI Matrix Row
-            if ($isStandardStation && ($sNsrdi->count() > 0 || $staPeriodTarget > 0 || $station)) {
+            if ($isStandardStation && ($sNsrdi->count() > 0 || $staPeriodTarget > 0 || $filterStations !== null)) {
                 $nsrdiPlannedCnt = $sNsrdi->whereNotNull('dja_id')->count();
                 $nsrdiUnplannedCnt = $sNsrdi->count() - $nsrdiPlannedCnt;
                 $nsrdiStationMatrix[$sta] = [
@@ -476,7 +489,7 @@ class ProductionSummaryService
             }
 
             // E. CML Matrix Row
-            if ($sCml->count() > 0 || $station) {
+            if ($sCml->count() > 0 || $filterStations !== null) {
                 $cmlStationMatrix[$sta] = [
                     'station' => $sta,
                     'station_name' => $staName,
@@ -490,7 +503,7 @@ class ProductionSummaryService
             }
 
             // F. DBI Matrix Row (Deep Beautification Interior per station)
-            if ($sDbi->count() > 0 || $station) {
+            if ($sDbi->count() > 0 || $filterStations !== null) {
                 $dbiStationMatrix[$sta] = [
                     'station' => $sta,
                     'station_name' => $staName,
@@ -626,9 +639,9 @@ class ProductionSummaryService
                 'days_count' => $daysCount,
                 'label' => $periodLabel,
                 'latest_operational_date' => $this->getLatestReportDate(),
-                'filter_station' => $station,
+                'filter_station' => $stationFilterLabel,
             ],
-            'station_filter' => $station,
+            'station_filter' => $stationFilterLabel,
             'consolidated' => [
                 'total_work' => $totalProduction,
                 'total_closed' => $totalClosed,

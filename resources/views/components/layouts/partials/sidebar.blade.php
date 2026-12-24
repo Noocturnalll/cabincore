@@ -89,10 +89,11 @@
         $canReportLgt = $MPS::canView($u, 'report_lgt');
         $canReportManpower = $MPS::canView($u, 'report_manpower');
         $canReportInsights = $MPS::canView($u, 'report_insights');
+        $canReportComplianceQuality = $MPS::canView($u, 'report_compliance_quality');
         $canSyncLog = $MPS::canView($u, 'sync_log');
         $canAnalyticsGroup = $canWeeklyProduction || $canExecutiveReport || $canReportKpi
             || $canReportSummary || $canReportDocAccuracy || $canReportLgt
-            || $canReportManpower || $canReportInsights || $canSyncLog;
+            || $canReportManpower || $canReportInsights || $canReportComplianceQuality || $canSyncLog;
 
         // 7. Master Data
         $canMasterHub = $MPS::canView($u, 'master_hub');
@@ -596,8 +597,8 @@
 
             {{-- 6. ANALITIK & REPORTING --}}
             @if($canAnalyticsGroup)
-            <div x-data="{ open: {{ request()->routeIs(['reports.weekly-production', 'reports.kpi-scorecard', 'reports.summary', 'reports.kpi', 'reports.document-accuracy', 'reports.lgt', 'reports.manpower', 'reports.insights', 'sync.log', 'reports.executive']) ? 'true' : 'false' }} }">
-                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['reports.weekly-production', 'reports.kpi-scorecard', 'reports.summary', 'reports.kpi', 'reports.document-accuracy', 'reports.lgt', 'reports.manpower', 'reports.insights', 'sync.log', 'reports.executive']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
+            <div x-data="{ open: {{ request()->routeIs(['reports.weekly-production', 'reports.kpi-scorecard', 'reports.summary', 'reports.kpi', 'reports.document-accuracy', 'reports.lgt', 'reports.manpower', 'reports.insights', 'reports.compliance-quality', 'sync.log', 'reports.executive']) ? 'true' : 'false' }} }">
+                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['reports.weekly-production', 'reports.kpi-scorecard', 'reports.summary', 'reports.kpi', 'reports.document-accuracy', 'reports.lgt', 'reports.manpower', 'reports.insights', 'reports.compliance-quality', 'sync.log', 'reports.executive']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
                     <div style="display: flex; align-items: center; gap: .75rem; min-width: 0;">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
                             <path fill-rule="evenodd" d="M2.25 13.5a8.25 8.25 0 018.25-8.25.75.75 0 01.75.75v6.75H18a.75.75 0 01.75.75 8.25 8.25 0 01-16.5 0z" clip-rule="evenodd" /><path fill-rule="evenodd" d="M12.75 3a.75.75 0 01.75-.75 8.25 8.25 0 018.25 8.25.75.75 0 01-.75.75h-7.5a.75.75 0 01-.75-.75V3z" clip-rule="evenodd" />
@@ -655,6 +656,12 @@
                     <a href="{{ route('reports.insights') }}" wire:navigate.hover class="cbm-nav-item {{ request()->routeIs('reports.insights') ? 'cbm-active' : '' }}">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M18.375 2.25c-1.035 0-1.875.84-1.875 1.875v15.75c0 1.035.84 1.875 1.875 1.875h.75c1.035 0 1.875-.84 1.875-1.875V4.125c0-1.036-.84-1.875-1.875-1.875h-.75zM9.75 8.625c0-1.036.84-1.875 1.875-1.875h.75c1.036 0 1.875.84 1.875 1.875v11.25c0 1.035-.84 1.875-1.875 1.875h-.75a1.875 1.875 0 01-1.875-1.875V8.625zM3 13.125c0-1.036.84-1.875 1.875-1.875h.75c1.036 0 1.875.84 1.875 1.875v6.75c0 1.035-.84 1.875-1.875 1.875h-.75A1.875 1.875 0 013 19.875v-6.75z"/></svg>
                         Advanced Pivot
+                    </a>
+                    @endif
+                    @if($canReportComplianceQuality)
+                    <a href="{{ route('reports.compliance-quality') }}" wire:navigate.hover class="cbm-nav-item {{ request()->routeIs('reports.compliance-quality') ? 'cbm-active' : '' }}">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                        Compliance &amp; Quality Analytics
                     </a>
                     @endif
                     @if($canSyncLog)

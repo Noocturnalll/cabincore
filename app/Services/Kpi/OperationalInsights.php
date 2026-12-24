@@ -30,17 +30,39 @@ class OperationalInsights
         $from = $period->from->toDateString();
         $to = $period->to->toDateString();
         $sta = TaskStation::unplannedSql();
-        $scoped = fn ($q) => $stations === null ? $q : $q->whereIn(DB::raw($sta), $stations);
+        $normalizedStations = $stations !== null
+            ? array_values(array_unique(array_filter(array_map(
+                static fn ($s): string => strtoupper(trim((string) $s)),
+                $stations
+            ))))
+            : null;
+        $scoped = static function ($q) use ($normalizedStations, $sta) {
+            if ($normalizedStations === null) {
+                return $q;
+            }
+            if ($normalizedStations === []) {
+                return $q->whereRaw('1 = 0');
+            }
+
+            return $q->whereIn(DB::raw($sta), $normalizedStations);
+        };
         $closed = "LOWER(status) = 'closed'";
+
+        $d3 = today()->subDays(3)->toDateString();
+        $d7 = today()->subDays(7)->toDateString();
+        $d14 = today()->subDays(14)->toDateString();
 
         $byWg = $byAoc = $aging = $reasons = [];
         $planned = [];
+        foreach (array_keys(self::AGING) as $name) {
+            $aging[$name] = [];
+        }
 
         foreach (self::SOURCES as $key => [$label, $table, $dateCol, $wgCol, $opCol]) {
-            $period = fn () => $scoped(DB::table($table)->whereDate($dateCol, '>=', $from)->whereDate($dateCol, '<=', $to));
+            $periodQuery = fn () => $scoped(DB::table($table)->whereDate($dateCol, '>=', $from)->whereDate($dateCol, '<=', $to));
 
             foreach ([$wgCol => &$byWg, $opCol => &$byAoc] as $col => &$bucket) {
-                $rows = $period()->selectRaw("COALESCE(NULLIF(TRIM({$col}), ''), '(kosong)') as k, COUNT(*) as total, SUM(CASE WHEN {$closed} THEN 1 ELSE 0 END) as done")
+                $rows = $periodQuery()->selectRaw("COALESCE(NULLIF(TRIM({$col}), ''), '(kosong)') as k, COUNT(*) as total, SUM(CASE WHEN {$closed} THEN 1 ELSE 0 END) as done")
                     ->groupBy('k')->get();
                 foreach ($rows as $r) {
                     $bucket[$r->k][$key] = ['total' => (int) $r->total, 'closed' => (int) $r->done];
@@ -48,27 +70,29 @@ class OperationalInsights
             }
             unset($bucket);
 
-            // still open now (not limited to the period): how old, and why
+            // still open now (not limited to the period): how old, and why (SQL conditional aggregation)
             $open = $scoped(DB::table($table)->whereRaw("NOT ({$closed})"));
-            $dates = (clone $open)->select($dateCol.' as d')->whereNotNull($dateCol)->pluck('d');
-            foreach (self::AGING as $name => [$min, $max]) {
-                $aging[$name][$key] = 0;
-            }
-            foreach ($dates as $d) {
-                $age = max(0, (int) floor((time() - strtotime((string) $d)) / 86400));
-                foreach (self::AGING as $name => [$min, $max]) {
-                    if ($age >= $min && $age <= $max) {
-                        $aging[$name][$key]++;
-                        break;
-                    }
-                }
-            }
+            $ageAgg = (clone $open)
+                ->whereNotNull($dateCol)
+                ->selectRaw("
+                    SUM(CASE WHEN DATE({$dateCol}) >= ? THEN 1 ELSE 0 END) as b0_3,
+                    SUM(CASE WHEN DATE({$dateCol}) < ? AND DATE({$dateCol}) >= ? THEN 1 ELSE 0 END) as b4_7,
+                    SUM(CASE WHEN DATE({$dateCol}) < ? AND DATE({$dateCol}) >= ? THEN 1 ELSE 0 END) as b8_14,
+                    SUM(CASE WHEN DATE({$dateCol}) < ? THEN 1 ELSE 0 END) as b15_plus
+                ", [$d3, $d3, $d7, $d7, $d14, $d14])
+                ->first();
+
+            $aging['0-3 hari'][$key] = (int) ($ageAgg->b0_3 ?? 0);
+            $aging['4-7 hari'][$key] = (int) ($ageAgg->b4_7 ?? 0);
+            $aging['8-14 hari'][$key] = (int) ($ageAgg->b8_14 ?? 0);
+            $aging['>14 hari'][$key] = (int) ($ageAgg->b15_plus ?? 0);
+
             foreach ((clone $open)->selectRaw("COALESCE(NULLIF(TRIM(hold_reason_category), ''), '(belum ada code)') as k, COUNT(*) as n")->groupBy('k')->get() as $r) {
                 $reasons[$r->k] = ($reasons[$r->k] ?? 0) + (int) $r->n;
             }
 
             // planned vs unplanned per station
-            foreach ($period()->selectRaw("COALESCE(NULLIF({$sta}, ''), '(tanpa station)') as s, SUM(CASE WHEN dja_id IS NULL THEN 0 ELSE 1 END) as p, SUM(CASE WHEN dja_id IS NULL THEN 1 ELSE 0 END) as u")->groupBy('s')->get() as $r) {
+            foreach ($periodQuery()->selectRaw("COALESCE(NULLIF({$sta}, ''), '(tanpa station)') as s, SUM(CASE WHEN dja_id IS NULL THEN 0 ELSE 1 END) as p, SUM(CASE WHEN dja_id IS NULL THEN 1 ELSE 0 END) as u")->groupBy('s')->get() as $r) {
                 $planned[$r->s]['planned'] = ($planned[$r->s]['planned'] ?? 0) + (int) $r->p;
                 $planned[$r->s]['unplanned'] = ($planned[$r->s]['unplanned'] ?? 0) + (int) $r->u;
             }
@@ -92,15 +116,25 @@ class OperationalInsights
             'bySheet' => $bySheet,
             'reasons' => array_slice($reasons, 0, 10, true),
             'planned' => collect($planned)->sortByDesc(fn ($v) => $v['planned'] + $v['unplanned'])->all(),
-            'manHours' => $this->manHours($from, $to, $stations),
+            'manHours' => $this->manHours($from, $to, $normalizedStations),
         ];
     }
 
     /** CML and DBI: hours worked per station and per shift, the average per job, and how many jobs are timed. */
     private function manHours(string $from, string $to, ?array $stations): array
     {
-        $base = fn () => DB::table('cml_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)
-            ->when($stations !== null, fn ($q) => $q->whereIn('station', $stations));
+        $base = static function () use ($from, $to, $stations) {
+            $q = DB::table('cml_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to);
+            if ($stations !== null) {
+                if ($stations === []) {
+                    $q->whereRaw('1 = 0');
+                } else {
+                    $q->whereIn(DB::raw("UPPER(TRIM(COALESCE(station, '')))"), $stations);
+                }
+            }
+
+            return $q;
+        };
 
         $perStation = [];
         foreach (['CML', 'DBI'] as $kind) {

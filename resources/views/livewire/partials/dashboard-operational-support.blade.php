@@ -125,6 +125,22 @@
     </div>
 
     {{-- Card 5: Quality & Surveillance --}}
+    @php
+        $inspAvgScore = $supportSummary['inspection']['surveillance_avg_score'] ?? null;
+        $inspOpenTotal = (int) ($supportSummary['inspection']['surveillance_open_defects'] ?? 0)
+            + (int) ($supportSummary['inspection']['self_audit_open_defects'] ?? 0);
+        $inspBarWidth = $inspAvgScore !== null ? min(100, max(0, (float) $inspAvgScore)) : 0;
+        $inspBarColor = $inspAvgScore === null
+            ? 'linear-gradient(90deg,#64748b,#475569)'
+            : ($inspAvgScore >= 90
+                ? 'linear-gradient(90deg,#10b981,#059669)'
+                : ($inspAvgScore >= 80
+                    ? 'linear-gradient(90deg,#f59e0b,#d97706)'
+                    : 'linear-gradient(90deg,#ef4444,#dc2626)'));
+        $inspScoreColor = $inspAvgScore === null
+            ? 'var(--cbm-text-muted)'
+            : ($inspAvgScore >= 90 ? '#10b981' : ($inspAvgScore >= 80 ? '#f59e0b' : '#ef4444'));
+    @endphp
     <div class="cbm-stat-card cbm-sc-indigo">
         <div class="cbm-stat-top">
             <span class="cbm-stat-label">Quality &amp; Surveillance</span>
@@ -136,15 +152,15 @@
         <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
             <span class="cbm-stat-chip">Surv: {{ $supportSummary['inspection']['surveillance_total'] ?? 0 }}</span>
             <span class="cbm-stat-chip">Audit: {{ $supportSummary['inspection']['self_audit_total'] ?? 0 }}</span>
-            <span class="cbm-stat-chip">P/N: {{ $supportSummary['inspection']['pn_investigate_total'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:{{ $inspOpenTotal > 0 ? '#ef4444' : '#10b981' }};">Open: {{ $inspOpenTotal }}</span>
         </div>
         <div class="cbm-progress-bar-wrap">
             <div class="cbm-progress-label">
-                <span>Surveillance Status</span>
-                <span style="font-weight:700; color:#6366f1;">Active Coverage</span>
+                <span>Avg ACSC Score</span>
+                <span style="font-weight:700; color:{{ $inspScoreColor }};">{{ $inspAvgScore !== null ? number_format($inspAvgScore, 1).'%' : '-' }}</span>
             </div>
             <div class="cbm-progress-track">
-                <div class="cbm-progress-fill" style="width:100%;background:linear-gradient(90deg,#6366f1,#4f46e5);"></div>
+                <div class="cbm-progress-fill" style="width:{{ $inspBarWidth }}%;background:{{ $inspBarColor }};"></div>
             </div>
         </div>
         @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'ac_surveillance'))
@@ -180,6 +196,110 @@
         @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'documents'))
             <div style="margin-top:.6rem;text-align:right;">
                 <a href="{{ route('documents.index') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Documents &rarr;</a>
+            </div>
+        @endif
+    </div>
+
+    {{-- Card 7: Daily Attendance Today --}}
+    @php
+        $attToday = $supportSummary['attendance_today'] ?? ['scheduled' => 0, 'recorded' => 0, 'pending' => 0, 'completion_pct' => 0, 'stations_total' => 0, 'stations_reported' => 0, 'stations_missing' => 0];
+        $attPct = (float) ($attToday['completion_pct'] ?? 0);
+        $attColor = $attPct >= 90 ? '#10b981' : ($attPct >= 50 ? '#f59e0b' : '#ef4444');
+    @endphp
+    <div class="cbm-stat-card cbm-sc-teal">
+        <div class="cbm-stat-top">
+            <span class="cbm-stat-label">Daily Attendance Today</span>
+            <div class="cbm-stat-icon cbm-si-teal">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" /></svg>
+            </div>
+        </div>
+        <div class="cbm-stat-value">{{ number_format($attToday['recorded'] ?? 0) }} <span style="font-size:.95rem;font-weight:700;color:var(--cbm-text-muted);">/ {{ number_format($attToday['scheduled'] ?? 0) }}</span></div>
+        <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
+            <span class="cbm-stat-chip" style="color:#10b981;">{{ $attToday['stations_reported'] ?? 0 }} STA Reported</span>
+            <span class="cbm-stat-chip" style="color:{{ ($attToday['stations_missing'] ?? 0) > 0 ? '#ef4444' : '#10b981' }};">{{ $attToday['stations_missing'] ?? 0 }} STA Missing</span>
+        </div>
+        <div class="cbm-progress-bar-wrap">
+            <div class="cbm-progress-label">
+                <span>Check-in Completion</span>
+                <span style="font-weight:700; color:{{ $attColor }};">{{ number_format($attPct, 1) }}%</span>
+            </div>
+            <div class="cbm-progress-track">
+                <div class="cbm-progress-fill" style="width:{{ min(100, max(0, $attPct)) }}%;background:{{ $attColor }};"></div>
+            </div>
+        </div>
+        @if(\App\Livewire\Modules\Attendance\LeaderDailyCheckin::canAccess(auth()->user()))
+            <div style="margin-top:.6rem;text-align:right;">
+                <a href="{{ route('modules.leader-attendance') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Attendance &rarr;</a>
+            </div>
+        @endif
+    </div>
+
+    {{-- Card 8: Fumigation Interval --}}
+    @php
+        $fum = $supportSummary['fumigation'] ?? ['total' => 0, 'compliant' => 0, 'due_soon' => 0, 'overdue' => 0, 'no_record' => 0, 'compliance_pct' => 0];
+        $fumPct = (float) ($fum['compliance_pct'] ?? 0);
+        $fumColor = $fumPct >= 90 ? '#10b981' : ($fumPct >= 70 ? '#f59e0b' : '#ef4444');
+    @endphp
+    <div class="cbm-stat-card cbm-sc-orange">
+        <div class="cbm-stat-top">
+            <span class="cbm-stat-label">Fumigation Interval</span>
+            <div class="cbm-stat-icon cbm-si-orange">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            </div>
+        </div>
+        <div class="cbm-stat-value">{{ number_format($fum['total'] ?? 0) }}</div>
+        <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
+            <span class="cbm-stat-chip" style="color:#10b981;">OK: {{ $fum['compliant'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:#f59e0b;">Due: {{ $fum['due_soon'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:{{ ($fum['overdue'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};">Overdue: {{ $fum['overdue'] ?? 0 }}</span>
+        </div>
+        <div class="cbm-progress-bar-wrap">
+            <div class="cbm-progress-label">
+                <span>Compliance Rate</span>
+                <span style="font-weight:700; color:{{ $fumColor }};">{{ number_format($fumPct, 1) }}%</span>
+            </div>
+            <div class="cbm-progress-track">
+                <div class="cbm-progress-fill" style="width:{{ min(100, max(0, $fumPct)) }}%;background:{{ $fumColor }};"></div>
+            </div>
+        </div>
+        @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'fumigation'))
+            <div style="margin-top:.6rem;text-align:right;">
+                <a href="{{ route('modules.fumigation') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open Fumigation &rarr;</a>
+            </div>
+        @endif
+    </div>
+
+    {{-- Card 9: Briefing & 5R Compliance --}}
+    @php
+        $comp5r = $supportSummary['compliance_5r'] ?? ['date' => now()->subDay()->toDateString(), 'submitted' => 0, 'complete' => 0, 'incomplete' => 0, 'stations_count' => 0, 'complete_pct' => 0];
+        $compPct = (float) ($comp5r['complete_pct'] ?? 0);
+        $compColor = $compPct >= 90 ? '#10b981' : ($compPct >= 60 ? '#f59e0b' : '#ef4444');
+    @endphp
+    <div class="cbm-stat-card cbm-sc-green">
+        <div class="cbm-stat-top">
+            <span class="cbm-stat-label">Briefing &amp; 5R Compliance</span>
+            <div class="cbm-stat-icon cbm-si-green">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            </div>
+        </div>
+        <div class="cbm-stat-value">{{ number_format($comp5r['submitted'] ?? 0) }}</div>
+        <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
+            <span class="cbm-stat-chip" style="color:#10b981;">3/3: {{ $comp5r['complete'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:{{ ($comp5r['incomplete'] ?? 0) > 0 ? '#f59e0b' : 'inherit' }};">Partial: {{ $comp5r['incomplete'] ?? 0 }}</span>
+            <span class="cbm-stat-chip">{{ $comp5r['stations_count'] ?? 0 }} STA</span>
+        </div>
+        <div class="cbm-progress-bar-wrap">
+            <div class="cbm-progress-label">
+                <span>Complete ({{ \Carbon\Carbon::parse($comp5r['date'] ?? now()->subDay()->toDateString())->format('d M') }})</span>
+                <span style="font-weight:700; color:{{ $compColor }};">{{ number_format($compPct, 1) }}%</span>
+            </div>
+            <div class="cbm-progress-track">
+                <div class="cbm-progress-fill" style="width:{{ min(100, max(0, $compPct)) }}%;background:{{ $compColor }};"></div>
+            </div>
+        </div>
+        @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'compliance'))
+            <div style="margin-top:.6rem;text-align:right;">
+                <a href="{{ route('compliance.daily') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open 5R Compliance &rarr;</a>
             </div>
         @endif
     </div>

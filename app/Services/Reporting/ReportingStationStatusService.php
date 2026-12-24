@@ -591,6 +591,97 @@ class ReportingStationStatusService
     }
 
     /**
+     * Build a compact national green/red STA reporting overview across all active Korhubs
+     * for General / Manager oversight without altering korhubReportingCard()'s default empty result.
+     *
+     * @return array{
+     *     date: string,
+     *     total_stations: int,
+     *     reported_count: int,
+     *     missing_count: int,
+     *     stations: array<int, array{
+     *         code: string,
+     *         korhub: string,
+     *         has_data: bool,
+     *         total_records: int,
+     *         summary: string
+     *     }>
+     * }
+     */
+    public function nationalReportingOverview(?string $date = null): array
+    {
+        $targetDate = trim((string) $date) !== '' ? trim((string) $date) : now()->toDateString();
+        $cbmBySta = $this->cbmCountsByStation($targetDate);
+        $aiecBySta = $this->aiecCountsByStation($targetDate);
+        $paintingBySta = $this->paintingCountsByStation($targetDate);
+
+        $korhubMap = CbmStation::korhubStationMap();
+        $seen = [];
+        $stations = [];
+        $reportedCount = 0;
+        $missingCount = 0;
+
+        foreach ($korhubMap as $korhubName => $stationCodes) {
+            if ($korhubName === RoleHelper::KORHUB_PAINTING) {
+                continue;
+            }
+
+            foreach ($stationCodes as $rawCode) {
+                $code = strtoupper(trim((string) $rawCode));
+                if ($code === '' || isset($seen[$code])) {
+                    continue;
+                }
+                $seen[$code] = true;
+
+                $cTotal = (int) ($cbmBySta[$code]['total'] ?? 0);
+                $aTotal = (int) ($aiecBySta[$code]['total'] ?? 0);
+                $pTotal = (int) ($paintingBySta[$code]['total'] ?? 0);
+                $totalRecords = $cTotal + $aTotal + $pTotal;
+                $hasData = $totalRecords > 0;
+
+                $parts = array_filter([
+                    $cTotal > 0 ? "CBM: {$cTotal}" : null,
+                    $aTotal > 0 ? "AIEC: {$aTotal}" : null,
+                    $pTotal > 0 ? "Painting: {$pTotal}" : null,
+                ]);
+                $summary = $hasData
+                    ? 'Sudah Input ('.implode(', ', $parts).')'
+                    : 'Belum Input Laporan';
+
+                if ($hasData) {
+                    $reportedCount++;
+                } else {
+                    $missingCount++;
+                }
+
+                $stations[] = [
+                    'code' => $code,
+                    'korhub' => $korhubName,
+                    'has_data' => $hasData,
+                    'total_records' => $totalRecords,
+                    'summary' => $summary,
+                ];
+            }
+        }
+
+        usort($stations, static function (array $a, array $b): int {
+            if ($a['has_data'] !== $b['has_data']) {
+                return $a['has_data'] ? 1 : -1;
+            }
+
+            return strcmp($a['code'], $b['code']);
+        });
+
+        return [
+            'date' => $targetDate,
+            'total_stations' => count($stations),
+            'reported_count' => $reportedCount,
+            'missing_count' => $missingCount,
+            'stations' => $stations,
+        ];
+    }
+
+    /**
      * Resolve ONLY the Korhub / stations handled by the logged-in user (or explicitly selected Korhub filter).
      * Never dumps all 8 Korhubs when no specific Korhub applies.
      *

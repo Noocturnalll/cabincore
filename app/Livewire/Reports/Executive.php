@@ -4,6 +4,7 @@ namespace App\Livewire\Reports;
 
 use App\Models\Airport;
 use App\Models\CbmStation;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Services\Reports\ProductionExecutiveService;
 use Livewire\Attributes\Url;
@@ -171,7 +172,16 @@ class Executive extends Component
             }
         }
 
-        $report = $service->getProductionReport($this->startDate, $this->endDate, $effectiveFilter);
+        $report = app(DashboardSummarySyncService::class)->getOrCompute(
+            'report_executive',
+            [
+                'start' => $this->startDate,
+                'end' => $this->endDate,
+                'filter' => $effectiveFilter,
+            ],
+            fn (): array => $service->getProductionReport($this->startDate, $this->endDate, $effectiveFilter),
+            180
+        );
 
         return view('livewire.reports.executive', [
             'report' => $report,

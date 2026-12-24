@@ -66,6 +66,7 @@ use App\Livewire\Modules\Inspection\SelfAudit;
 use App\Livewire\Modules\Workforce\Dashboard;
 use App\Livewire\Overview;
 use App\Livewire\Profile\Index;
+use App\Livewire\Reports\ComplianceQuality;
 use App\Livewire\Reports\DocumentAccuracy;
 use App\Livewire\Reports\Executive;
 use App\Livewire\Reports\Insights;
@@ -156,6 +157,7 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
     Route::get('/manual/pdfs/{manualDocument}/view', [ManualPdfController::class, 'view'])->middleware(['module.access:manual', 'throttle:60,1'])->name('manual.pdfs.view');
     Route::get('/manual/pdfs/{manualDocument}/download', [ManualPdfController::class, 'download'])->middleware(['module.access:manual', 'throttle:30,1'])->name('manual.pdfs.download');
     Route::get('/reports/insights', Insights::class)->middleware('module.access:report_insights')->name('reports.insights');
+    Route::get('/reports/compliance-quality', ComplianceQuality::class)->middleware('module.access:report_compliance_quality')->name('reports.compliance-quality');
     Route::get('/reports/weekly-production', WeeklyProduction::class)->middleware('module.access:weekly_production')->name('reports.weekly-production');
     Route::get('/reports/kpi-scorecard', KpiScorecard::class)->middleware('module.access:kpi_dashboard')->name('reports.kpi-scorecard');
     Route::get('/reports/monthly', MonthlyReport::class)->middleware('module.access:kpi_dashboard')->name('reports.monthly');

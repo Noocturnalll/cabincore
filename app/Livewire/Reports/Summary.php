@@ -3,6 +3,9 @@
 namespace App\Livewire\Reports;
 
 use App\Models\Airport;
+use App\Models\CbmStation;
+use App\Services\Auth\ModulePermissionService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Services\Reports\ProductionSummaryService;
 use Carbon\Carbon;
@@ -42,6 +45,8 @@ class Summary extends Component
 
     public function mount(ProductionSummaryService $service): void
     {
+        ModulePermissionService::authorizeView(auth()->user(), 'report_summary');
+
         if (empty($this->startDate) && empty($this->endDate)) {
             $latest = $service->getLatestReportDate();
             if ($this->period === 'daily') {
@@ -107,22 +112,52 @@ class Summary extends Component
 
     public function render(ProductionSummaryService $service)
     {
-        $summary = $service->getSummaryReport(
-            $this->period,
-            $this->startDate,
-            $this->endDate,
-            $this->selectedStation ?: null
+        $lockedStations = CbmStation::operationalStationsForUser(auth()->user());
+        $requestedStation = strtoupper(trim($this->selectedStation));
+
+        if ($lockedStations !== null) {
+            if ($requestedStation !== '' && in_array($requestedStation, $lockedStations, true)) {
+                $effectiveStationFilter = $requestedStation;
+            } else {
+                $this->selectedStation = '';
+                $effectiveStationFilter = $lockedStations;
+            }
+        } else {
+            $effectiveStationFilter = $requestedStation !== '' ? $requestedStation : null;
+        }
+
+        $summary = app(DashboardSummarySyncService::class)->getOrCompute(
+            'report_summary',
+            [
+                'period' => $this->period,
+                'start' => $this->startDate,
+                'end' => $this->endDate,
+                'station' => $effectiveStationFilter,
+            ],
+            fn (): array => $service->getSummaryReport(
+                $this->period,
+                $this->startDate,
+                $this->endDate,
+                $effectiveStationFilter
+            ),
+            180
         );
 
         $activeAirports = Airport::where('status', 'Aktif')->orderBy('kode')->pluck('nama', 'kode')->all();
         $stationsList = [];
-        foreach (NsrdiPivotService::STATION_ORDER as $staCode) {
-            $stationsList[$staCode] = $activeAirports[$staCode] ?? $staCode;
-        }
-        foreach ($activeAirports as $staCode => $staName) {
-            $upper = strtoupper(trim((string) $staCode));
-            if ($upper !== '' && ! isset($stationsList[$upper])) {
-                $stationsList[$upper] = $staName;
+        if ($lockedStations !== null) {
+            foreach ($lockedStations as $staCode) {
+                $stationsList[$staCode] = $activeAirports[$staCode] ?? $staCode;
+            }
+        } else {
+            foreach (NsrdiPivotService::STATION_ORDER as $staCode) {
+                $stationsList[$staCode] = $activeAirports[$staCode] ?? $staCode;
+            }
+            foreach ($activeAirports as $staCode => $staName) {
+                $upper = strtoupper(trim((string) $staCode));
+                if ($upper !== '' && ! isset($stationsList[$upper])) {
+                    $stationsList[$upper] = $staName;
+                }
             }
         }
 

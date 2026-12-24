@@ -106,6 +106,7 @@ use App\Livewire\Modules\WoLog\Index as WoLogIndex;
 use App\Livewire\Modules\Workforce\Dashboard as WorkforceDashboard;
 use App\Livewire\Overview;
 use App\Livewire\Profile\Index as ProfileIndex;
+use App\Livewire\Reports\ComplianceQuality;
 use App\Livewire\Reports\DocumentAccuracy;
 use App\Livewire\Reports\Executive;
 use App\Livewire\Reports\Insights;
@@ -574,6 +575,11 @@ class ModuleAccessRegistry
                 'legacy_view' => ['kpi.view'],
                 'routes' => ['reports.insights'],
                 'components' => [Insights::class],
+            ]),
+            self::def('report_compliance_quality', 'analytics', 'Compliance & Quality Analytics', 'Analisis kepatuhan pelaporan station, presensi harian, 5R, kualitas kabin, fumigasi, dan aging backlog.', false, 'module.report_compliance_quality.view', null, [
+                'legacy_view' => ['kpi.view', 'menu.analytics', 'reports.executive.view'],
+                'routes' => ['reports.compliance-quality'],
+                'components' => [ComplianceQuality::class],
             ]),
             self::def('sync_log', 'analytics', 'GSS Sync Log', 'Pemantauan status sinkronisasi dua arah Google Sheets & resolve konflik.', true, 'module.sync_log.view', 'module.sync_log.manage', [
                 'legacy_roles' => [RoleHelper::SUPER_ADMIN, ...RoleHelper::COD_DESK],

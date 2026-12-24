@@ -10,6 +10,7 @@ use App\Models\RegistryRecord;
 use App\Models\User;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Master\MasterSettings;
+use App\Support\Security\ModuleAccessRegistry;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
@@ -155,6 +156,12 @@ class RegistryPermissionSeeder extends Seeder
         // Station Leaders get least-privilege permissions scoped strictly to their assigned STA & division
         $grants[RoleHelper::LEADER_CBM] = array_merge(['profile.view', 'compliance.view', 'compliance.upload', 'leader.import'], self::IMS_REQUESTER);
         $grants[RoleHelper::LEADER_AIEC] = array_merge(['profile.view', 'compliance.view', 'compliance.upload'], self::IMS_REQUESTER);
+        $grants[RoleHelper::STOKER_AIEC] = [
+            ModuleAccessRegistry::GRANULAR_MARKER,
+            'module.cleaning_materials.view',
+            'module.cleaning_materials.manage',
+            'profile.view',
+        ];
 
         foreach ($grants as $role => $perms) {
             $r = Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);

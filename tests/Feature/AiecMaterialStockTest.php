@@ -145,10 +145,10 @@ class AiecMaterialStockTest extends TestCase
 
     public function test_new_item_enters_master_and_master_revision_edit_propagates_to_all_stations(): void
     {
-        $adminCgk = $this->user(RoleHelper::ADMIN_CGK, ['station' => 'CGK']);
+        $adminCgk = $this->user(RoleHelper::ADMIN_CGK, ['station' => 'CGK', 'aiec_aoc' => 'JT']);
         $picAiec = $this->user(RoleHelper::PIC_AIEC);
 
-        // Admin CGK adds a new item via Master modal with alsoAddToStation = true
+        // Admin CGK (JT) adds a new item via Master modal with alsoAddToStation = true
         Livewire::actingAs($adminCgk)
             ->test(MaterialStock::class)
             ->call('openMasterModal', null, 'CHEMICAL', true)
@@ -160,7 +160,7 @@ class AiecMaterialStockTest extends TestCase
         $newMat = AiecMaterial::where('part_number', 'DES-NEW-01')->first();
         $this->assertNotNull($newMat);
         $this->assertDatabaseHas('aiec_station_stocks', [
-            'station' => 'CGK',
+            'station' => 'CGK-JT',
             'aiec_material_id' => $newMat->id,
         ]);
 
@@ -228,7 +228,7 @@ class AiecMaterialStockTest extends TestCase
 
     public function test_station_scoping_locks_single_station_user_and_allows_super_admin_to_switch(): void
     {
-        $adminCgk = $this->user(RoleHelper::ADMIN_CGK, ['station' => 'CGK']);
+        $adminCgk = $this->user(RoleHelper::ADMIN_CGK, ['station' => 'CGK', 'aiec_aoc' => 'JT']);
         $superAdmin = $this->user(RoleHelper::SUPER_ADMIN);
         AiecMaterial::ensureDefaultCatalogSeeded();
         $ardrox = AiecMaterial::where('part_number', 'ARDROX-6025')->firstOrFail();
@@ -242,14 +242,14 @@ class AiecMaterialStockTest extends TestCase
             'qty' => 2.0,
         ]);
 
-        // Admin CGK is always locked to CGK even if requesting MDC
+        // Admin CGK (JT) is always locked to CGK-JT even if requesting MDC
         $cgkComponent = Livewire::actingAs($adminCgk)
             ->test(MaterialStock::class, ['station' => 'MDC'])
-            ->assertSet('station', 'CGK')
+            ->assertSet('station', 'CGK-JT')
             ->assertViewHas('canSwitchStation', false);
 
-        // Tampering station snaps back to CGK; cross-station usage edit/delete aborts 403
-        $cgkComponent->set('station', 'MDC')->assertSet('station', 'CGK');
+        // Tampering station snaps back to CGK-JT; cross-station usage edit/delete aborts 403
+        $cgkComponent->set('station', 'MDC')->assertSet('station', 'CGK-JT');
         $cgkComponent->call('editUsage', $mdcUsage->id)->assertStatus(403);
         Livewire::actingAs($adminCgk)
             ->test(MaterialStock::class)
@@ -482,7 +482,7 @@ class AiecMaterialStockTest extends TestCase
         $today = now()->toDateString();
 
         $service = app(AiecStockService::class);
-        $service->ensureStationInitialized('CGK', $pic->id);
+        $service->ensureStationInitialized('CGK-JT', $pic->id);
         $service->ensureStationInitialized('SUB', $pic->id);
         $service->ensureStationInitialized('MDC', $pic->id);
 
@@ -490,14 +490,14 @@ class AiecMaterialStockTest extends TestCase
         $ceeBee = AiecMaterial::where('part_number', 'CEEBEERUG')->firstOrFail();
         $bag = AiecMaterial::where('part_number', 'AIRSICKNES-LG')->firstOrFail();
 
-        // Seed CGK usage = 12 LT (Ardrox) + 8 LT (CeeBee) = 20 total via daily logs & aircraft usage
-        $cgkArdroxStock = AiecStationStock::where('station', 'CGK')->where('aiec_material_id', $ardrox->id)->firstOrFail();
+        // Seed CGK-JT usage = 12 LT (Ardrox) + 8 LT (CeeBee) = 20 total via daily logs & aircraft usage
+        $cgkArdroxStock = AiecStationStock::where('station', 'CGK-JT')->where('aiec_material_id', $ardrox->id)->firstOrFail();
         $cgkArdroxStock->update(['qty' => 25.0]);
-        $service->recordDailyClosing('CGK', $today, [
+        $service->recordDailyClosing('CGK-JT', $today, [
             $cgkArdroxStock->id => ['qty' => '13'],
         ], $pic->id); // usage = 12 LT
 
-        $service->recordUsages('CGK', $today, 'PK-BKF', 'DCI', 'Malam', null, [
+        $service->recordUsages('CGK-JT', $today, 'PK-BKF', 'DCI', 'Malam', null, [
             ['aiec_material_id' => $ceeBee->id, 'qty' => 8.0],
         ], $pic->id);
 
@@ -533,22 +533,22 @@ class AiecMaterialStockTest extends TestCase
         $this->assertNotNull($compareData);
         $this->assertSame('SUB', $compareData['summary']['top_station']['station']);
         $this->assertEquals(35.0, $compareData['summary']['top_station']['total_usage']);
-        $this->assertSame('CGK', $compareData['summary']['runner_up_station']['station']);
+        $this->assertSame('CGK-JT', $compareData['summary']['runner_up_station']['station']);
         $this->assertEquals(20.0, $compareData['summary']['runner_up_station']['total_usage']);
         $this->assertEquals(59.0, $compareData['summary']['total_usage']);
 
-        // Filtering by CHEMICAL only makes CGK #1 (20 LT) ahead of SUB (5 LT) and MDC (4 LT)
+        // Filtering by CHEMICAL only makes CGK-JT #1 (20 LT) ahead of SUB (5 LT) and MDC (4 LT)
         $component->set('compareCriteriaFilter', 'CHEMICAL');
         $chemData = $component->viewData('compareData');
-        $this->assertSame('CGK', $chemData['summary']['top_station']['station']);
+        $this->assertSame('CGK-JT', $chemData['summary']['top_station']['station']);
         $this->assertEquals(20.0, $chemData['summary']['top_station']['total_usage']);
-        $this->assertSame('CGK', $chemData['material_comparisons'][0]['top_station']);
+        $this->assertSame('CGK-JT', $chemData['material_comparisons'][0]['top_station']);
 
         // Filtering by specific material (Ardrox) isolates its top station
         $component->set('compareMaterialId', (string) $ardrox->id);
         $ardroxData = $component->viewData('compareData');
         $this->assertCount(1, $ardroxData['material_comparisons']);
-        $this->assertSame('CGK', $ardroxData['material_comparisons'][0]['top_station']);
+        $this->assertSame('CGK-JT', $ardroxData['material_comparisons'][0]['top_station']);
         $this->assertEquals(12.0, $ardroxData['material_comparisons'][0]['top_station_qty']);
 
         // Export Compare Excel succeeds and produces Ranking STA + Compare per Material sheets
@@ -559,7 +559,7 @@ class AiecMaterialStockTest extends TestCase
         @unlink($tmpPath);
 
         $raw = Excel::raw(
-            new AiecStockAllStationCompareExport(['CGK', 'SUB', 'MDC'], now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()),
+            new AiecStockAllStationCompareExport(['CGK-JT', 'SUB', 'MDC'], now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString()),
             \Maatwebsite\Excel\Excel::XLSX
         );
         file_put_contents($tmpPath, $raw);
@@ -636,7 +636,7 @@ class AiecMaterialStockTest extends TestCase
             ->call('exportCompareExcel')
             ->assertStatus(403);
 
-        $adminCgk = $this->user(RoleHelper::ADMIN_CGK, ['station' => 'CGK']);
+        $adminCgk = $this->user(RoleHelper::ADMIN_CGK, ['station' => 'CGK', 'aiec_aoc' => 'JT']);
         Livewire::actingAs($adminCgk)
             ->test(MaterialStock::class)
             ->call('setTab', 'compare')
@@ -651,7 +651,9 @@ class AiecMaterialStockTest extends TestCase
         $today = now()->toDateString();
 
         $service = app(AiecStockService::class);
-        $service->ensureStationInitialized('CGK', $pic->id);
+        $service->ensureStationInitialized('CGK-JT', $pic->id);
+        $service->ensureStationInitialized('CGK-ID', $pic->id);
+        $service->ensureStationInitialized('CGK-IU', $pic->id);
         $service->ensureStationInitialized('HLP', $pic->id);
         $service->ensureStationInitialized('CBN', $pic->id);
         $service->ensureStationInitialized('UPG', $pic->id);
@@ -660,18 +662,18 @@ class AiecMaterialStockTest extends TestCase
         $majun = AiecMaterial::where('name', 'MAJUN')->firstOrFail();
         $ardrox = AiecMaterial::where('part_number', 'ARDROX-6025')->firstOrFail();
 
-        $cgkMajun = AiecStationStock::where('station', 'CGK')->where('aiec_material_id', $majun->id)->firstOrFail();
+        $cgkMajun = AiecStationStock::where('station', 'CGK-JT')->where('aiec_material_id', $majun->id)->firstOrFail();
         $cgkMajun->update(['qty' => 50.0]);
 
         $upgMajun = AiecStationStock::where('station', 'UPG')->where('aiec_material_id', $majun->id)->firstOrFail();
         $upgMajun->update(['qty' => 60.0]);
 
-        $cgkArdrox = AiecStationStock::where('station', 'CGK')->where('aiec_material_id', $ardrox->id)->firstOrFail();
+        $cgkArdrox = AiecStationStock::where('station', 'CGK-JT')->where('aiec_material_id', $ardrox->id)->firstOrFail();
         $cgkArdrox->update(['qty' => 25.0]);
-        $service->recordDailyStockIn('CGK', $today, [
+        $service->recordDailyStockIn('CGK-JT', $today, [
             $cgkArdrox->id => ['add_qty' => '5'],
         ], $pic->id); // opening 25 + stock_in 5 = 30
-        $service->recordDailyClosing('CGK', $today, [
+        $service->recordDailyClosing('CGK-JT', $today, [
             $cgkArdrox->id => ['qty' => '22'],
         ], $pic->id); // usage = 8
 
@@ -687,16 +689,16 @@ class AiecMaterialStockTest extends TestCase
         $this->assertNotNull($matrixData);
         $this->assertSame('stock', $matrixData['metric']);
 
-        // Korhub hierarchy groups CGK, HLP, CBN together under KORHUB 1 above the STA row
+        // Korhub hierarchy groups CGK-JT, CGK-ID, CGK-IU, HLP, CBN together under KORHUB 1 above the STA row
         $korhub1Group = collect($matrixData['korhub_groups'] ?? [])->firstWhere('korhub', RoleHelper::KORHUB_1);
         $this->assertNotNull($korhub1Group);
-        $this->assertSame(3, $korhub1Group['colspan']);
-        $this->assertEqualsCanonicalizing(['CGK', 'HLP', 'CBN'], $korhub1Group['stations']);
-        $component->assertSeeHtml('aiec-matrix-korhub-row')->assertSeeHtml('colspan="3"')->assertSee(RoleHelper::KORHUB_1);
+        $this->assertSame(5, $korhub1Group['colspan']);
+        $this->assertEqualsCanonicalizing(['CGK-JT', 'CGK-ID', 'CGK-IU', 'HLP', 'CBN'], $korhub1Group['stations']);
+        $component->assertSeeHtml('aiec-matrix-korhub-row')->assertSeeHtml('colspan="5"')->assertSee(RoleHelper::KORHUB_1);
 
         $majunRow = collect($matrixData['rows'])->firstWhere('material_id', $majun->id);
         $this->assertNotNull($majunRow);
-        $this->assertEquals(50.0, $majunRow['values']['CGK']);
+        $this->assertEquals(50.0, $majunRow['values']['CGK-JT']);
         $this->assertEquals(60.0, $majunRow['values']['UPG']);
         $this->assertEquals(0.0, $majunRow['values']['SUB']);
         $this->assertEquals(110.0, $majunRow['row_total']);
@@ -708,11 +710,11 @@ class AiecMaterialStockTest extends TestCase
             ->set('matrixSearch', 'MAJUN');
 
         $filteredMatrix = $component->viewData('matrixData');
-        $this->assertSame(['CGK', 'UPG'], $filteredMatrix['stations']);
+        $this->assertSame(['CGK-JT', 'UPG'], $filteredMatrix['stations']);
         $this->assertCount(1, $filteredMatrix['rows']);
         $this->assertEquals(110.0, $filteredMatrix['summary']['grand_total']);
 
-        // Reset search/toggles and test Korhub filter (KORHUB 5 -> includes UPG, excludes CGK)
+        // Reset search/toggles and test Korhub filter (KORHUB 5 -> includes UPG, excludes CGK-JT)
         $component
             ->set('matrixSearch', '')
             ->set('matrixOnlyFilledStations', false)
@@ -721,7 +723,7 @@ class AiecMaterialStockTest extends TestCase
 
         $khMatrix = $component->viewData('matrixData');
         $this->assertContains('UPG', $khMatrix['stations']);
-        $this->assertNotContains('CGK', $khMatrix['stations']);
+        $this->assertNotContains('CGK-JT', $khMatrix['stations']);
 
         // Reset Korhub and verify metric switchers ('usage' and 'stock_in')
         $component
@@ -732,7 +734,7 @@ class AiecMaterialStockTest extends TestCase
         $usageMatrix = $component->viewData('matrixData');
         $ardroxUsageRow = collect($usageMatrix['rows'])->firstWhere('material_id', $ardrox->id);
         $this->assertNotNull($ardroxUsageRow);
-        $this->assertEquals(8.0, $ardroxUsageRow['values']['CGK']);
+        $this->assertEquals(8.0, $ardroxUsageRow['values']['CGK-JT']);
 
         $component
             ->call('setMatrixMetric', 'stock_in')
@@ -741,7 +743,7 @@ class AiecMaterialStockTest extends TestCase
         $inMatrix = $component->viewData('matrixData');
         $ardroxInRow = collect($inMatrix['rows'])->firstWhere('material_id', $ardrox->id);
         $this->assertNotNull($ardroxInRow);
-        $this->assertEquals(5.0, $ardroxInRow['values']['CGK']);
+        $this->assertEquals(5.0, $ardroxInRow['values']['CGK-JT']);
 
         // Switch back to stock & quick-edit existing cell via usage (UPG MAJUN: 60 - 15 = 45)
         // and verify uninitialized station cell (KNO MAJUN: 0) warns on usage attempt and adds stock via Stock In mode
@@ -782,7 +784,7 @@ class AiecMaterialStockTest extends TestCase
         @unlink($tmpPath);
 
         $raw = Excel::raw(
-            new AiecStockMatrixExport(['CGK', 'UPG', 'KNO'], 'stock', null, null, '', 'MAJUN', true, true),
+            new AiecStockMatrixExport(['CGK-JT', 'UPG', 'KNO'], 'stock', null, null, '', 'MAJUN', true, true),
             \Maatwebsite\Excel\Excel::XLSX
         );
         file_put_contents($tmpPath, $raw);
@@ -792,7 +794,7 @@ class AiecMaterialStockTest extends TestCase
 
         $sheet = $spreadsheet->getSheetByName('Matrix Stok STA');
         $this->assertSame('ITEM MATERIAL', $sheet->getCell('C1')->getValue());
-        $this->assertSame('CGK', $sheet->getCell('F1')->getValue());
+        $this->assertSame('CGK-JT', $sheet->getCell('F1')->getValue());
         $this->assertSame('UPG', $sheet->getCell('G1')->getValue());
         $this->assertSame('KNO', $sheet->getCell('H1')->getValue());
         $this->assertSame('TOTAL', $sheet->getCell('I1')->getValue());
@@ -853,7 +855,7 @@ class AiecMaterialStockTest extends TestCase
             ->call('exportMatrixExcel')
             ->assertStatus(403);
 
-        $adminCgk = $this->user(RoleHelper::ADMIN_CGK, ['station' => 'CGK']);
+        $adminCgk = $this->user(RoleHelper::ADMIN_CGK, ['station' => 'CGK', 'aiec_aoc' => 'JT']);
         Livewire::actingAs($adminCgk)
             ->test(MaterialStock::class)
             ->call('setTab', 'matrix')

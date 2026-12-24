@@ -61,6 +61,11 @@ class RoleHelper
 
     public const LEADER_AIEC = 'Leader AIEC';
 
+    public const STOKER_AIEC = 'Stoker AIEC';
+
+    /** @var array<int, string> */
+    public const AIEC_CGK_AOCS = ['JT', 'ID', 'IU'];
+
     public const LEADER_ROLES = [
         self::LEADER_CBM,
         self::LEADER_AIEC,
@@ -232,5 +237,21 @@ class RoleHelper
             && ! $user->hasAnyRole(self::KORHUB_ROLES)
             && ! $user->hasAnyRole(self::ALL_PIC)
             && ! $user->hasAnyRole(self::CBM_PIC_ROLES);
+    }
+
+    /**
+     * Determine whether the user is a standalone Stoker AIEC account scoped to AIEC Stock Material only.
+     */
+    public static function isStokerAiec(?\App\Models\User $user): bool
+    {
+        return $user !== null
+            && $user->hasRole(self::STOKER_AIEC)
+            && ! $user->hasAnyRole(self::GENERAL_SCOPE_ROLES)
+            && ! $user->hasAnyRole(self::KORHUB_ROLES)
+            && ! $user->hasAnyRole(self::ALL_PIC)
+            && ! $user->hasAnyRole(self::CBM_PIC_ROLES)
+            && ! $user->hasAnyRole(self::LEADER_ROLES)
+            && ! $user->hasAnyRole(self::DIAGRAM_ADMINS)
+            && ! $user->hasRole(self::ADMIN_CGK);
     }
 }

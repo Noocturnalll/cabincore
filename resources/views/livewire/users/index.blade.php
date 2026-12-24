@@ -76,7 +76,7 @@
                                 <div class="mod-aircraft-sub">{{ $user->division->name ?? '-' }}</div>
                             </td>
                             <td>
-                                <div style="font-weight:700;">{{ $user->station ?: 'All' }}</div>
+                                <div style="font-weight:700;">{{ $user->station ?: 'All' }}@if($user->aiec_aoc) <span class="mod-badge-info" style="font-size:.66rem;padding:.08rem .38rem;margin-left:.25rem;">AOC {{ $user->aiec_aoc }}</span>@endif</div>
                                 @if($user->korhub)
                                     <div class="mod-aircraft-sub">{{ $user->korhub }}</div>
                                 @endif
@@ -207,6 +207,26 @@
                 <span class="mod-hint-inline">Menentukan wilayah STA untuk PIC dan Leader.</span>
                 @error('korhub') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
+            @php
+                $showAiecAocField = strtoupper(trim((string) $station)) === 'CGK'
+                    || in_array(\App\Helpers\RoleHelper::LEADER_AIEC, $selectedRoles ?? [], true)
+                    || in_array(\App\Helpers\RoleHelper::STOKER_AIEC, $selectedRoles ?? [], true);
+            @endphp
+            @if($showAiecAocField)
+            <div class="cbm-form-group" style="grid-column:1/-1;">
+                <label class="cbm-form-label" for="u-aiec-aoc">AOC AIEC Khusus CGK</label>
+                <div class="cbm-select-wrap">
+                    <select id="u-aiec-aoc" wire:model="aiec_aoc" class="cbm-form-select">
+                        <option value="">-- Semua AOC CGK --</option>
+                        @foreach($aiecAocOptions as $aocCode => $aocLabel)
+                            <option value="{{ $aocCode }}">{{ $aocLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <span class="mod-hint-inline">Khusus CGK untuk mengunci akses stok AIEC Leader dan Stoker ke JT, ID, atau IU. Kosongkan jika boleh akses ketiganya.</span>
+                @error('aiec_aoc') <span class="mod-field-error">{{ $message }}</span> @enderror
+            </div>
+            @endif
             <div class="cbm-form-group" style="grid-column:1/-1;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.35rem;">
                     <label class="cbm-form-label" for="u-supervisor" style="margin:0;">Atasan Langsung</label>

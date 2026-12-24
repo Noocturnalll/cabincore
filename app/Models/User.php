@@ -15,7 +15,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 
-#[Fillable(['nik', 'name', 'division_id', 'position_id', 'station', 'korhub', 'supervisor_id', 'email', 'password', 'status', 'is_default_password'])]
+#[Fillable(['nik', 'name', 'division_id', 'position_id', 'station', 'aiec_aoc', 'korhub', 'supervisor_id', 'email', 'password', 'status', 'is_default_password'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
@@ -53,6 +53,16 @@ class User extends Authenticatable
     public function subordinates(): HasMany
     {
         return $this->hasMany(self::class, 'supervisor_id');
+    }
+
+    /**
+     * Normalize CGK AIEC AOC scope (JT, ID, IU) or return null when unrestricted.
+     */
+    public function normalizedAiecAoc(): ?string
+    {
+        $aoc = strtoupper(trim((string) ($this->aiec_aoc ?? '')));
+
+        return in_array($aoc, RoleHelper::AIEC_CGK_AOCS, true) ? $aoc : null;
     }
 
     /**

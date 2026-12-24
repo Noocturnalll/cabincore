@@ -16,9 +16,12 @@ use App\Models\RosterEntry;
 use App\Services\Aiec\AiecStockService;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
+use App\Support\SchemaCache;
 use Carbon\Carbon;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -182,6 +185,9 @@ class MaterialStock extends Component
     public bool $masterIsActive = true;
 
     public bool $masterAlsoAddToStation = false;
+
+    /** @var array<int, string>|null */
+    private ?array $cachedAvailableStations = null;
 
     public function mount(AiecStockService $service): void
     {
@@ -498,7 +504,7 @@ class MaterialStock extends Component
         $this->assertStationAllowed($this->station);
         $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
         [$fromDate, $toDate] = $this->usagePeriodBounds();
-        $filename = 'AIEC Stock Material '.$this->station.' '.$dateStr.'.xlsx';
+        $filename = 'AIEC Stock Material '.AiecStockService::formatStationLabel($this->station).' '.$dateStr.'.xlsx';
 
         return Excel::download(
             new AiecStockMaterialExport(
@@ -1140,173 +1146,205 @@ class MaterialStock extends Component
 
         $criteriaList = $this->orderedCriteriaList($allMaterials->pluck('criteria'));
 
-        $stationStocks = AiecStationStock::query()
-            ->with('material')
-            ->where('station', $this->station)
-            ->whereHas('material', fn ($q) => $q->where('is_active', true))
-            ->get()
-            ->sortBy(fn (AiecStationStock $s): array => [
-                $this->criteriaWeight((string) ($s->material?->criteria ?? ''), $criteriaList),
-                (int) ($s->material?->sort_order ?? 999999),
-                (int) ($s->material?->id ?? 0),
-            ])
-            ->values();
-
-        // Group stocks & identify missing master items per criteria for "+ Add Item" dropdown
-        $presentMaterialIds = $stationStocks->pluck('aiec_material_id')->all();
-        $searchStock = strtoupper(trim($this->stockSearch));
-        $criteriaFilter = strtoupper(trim($this->stockCriteriaFilter));
-
         $criteriaSections = [];
-        foreach ($criteriaList as $criteria) {
-            if ($criteriaFilter !== '' && $criteria !== $criteriaFilter) {
-                continue;
+        $openingByMat = [];
+        $dailyLogsByMat = collect();
+        $totalActiveRows = 0;
+        $readyRows = 0;
+        $nilRows = 0;
+        $belowMinRows = 0;
+
+        if ($this->activeTab === 'stock') {
+            $stationStocks = AiecStationStock::query()
+                ->with('material')
+                ->where('station', $this->station)
+                ->whereHas('material', fn ($q) => $q->where('is_active', true))
+                ->get()
+                ->sortBy(fn (AiecStationStock $s): array => [
+                    $this->criteriaWeight((string) ($s->material?->criteria ?? ''), $criteriaList),
+                    (int) ($s->material?->sort_order ?? 999999),
+                    (int) ($s->material?->id ?? 0),
+                ])
+                ->values();
+
+            // Group stocks & identify missing master items per criteria for "+ Add Item" dropdown
+            $presentMaterialIds = $stationStocks->pluck('aiec_material_id')->all();
+            $searchStock = strtoupper(trim($this->stockSearch));
+            $criteriaFilter = strtoupper(trim($this->stockCriteriaFilter));
+
+            foreach ($criteriaList as $criteria) {
+                if ($criteriaFilter !== '' && $criteria !== $criteriaFilter) {
+                    continue;
+                }
+
+                $rowsForCriteria = $stationStocks->filter(function (AiecStationStock $s) use ($criteria, $searchStock): bool {
+                    if (strtoupper((string) ($s->material?->criteria ?? '')) !== $criteria) {
+                        return false;
+                    }
+                    if ($searchStock === '') {
+                        return true;
+                    }
+                    $haystack = strtoupper(
+                        ($s->material?->name ?? '').' '.($s->material?->part_number ?? '').' '.($s->note ?? '')
+                    );
+
+                    return str_contains($haystack, $searchStock);
+                })->values();
+
+                $availableToAdd = $allMaterials->filter(function (AiecMaterial $m) use ($criteria, $presentMaterialIds): bool {
+                    return strtoupper((string) $m->criteria) === $criteria
+                        && ! in_array($m->id, $presentMaterialIds, true);
+                })->values();
+
+                $criteriaSections[] = [
+                    'criteria' => $criteria,
+                    'stocks' => $rowsForCriteria,
+                    'availableToAdd' => $availableToAdd,
+                ];
             }
 
-            $rowsForCriteria = $stationStocks->filter(function (AiecStationStock $s) use ($criteria, $searchStock): bool {
-                if (strtoupper((string) ($s->material?->criteria ?? '')) !== $criteria) {
-                    return false;
-                }
-                if ($searchStock === '') {
-                    return true;
-                }
-                $haystack = strtoupper(
-                    ($s->material?->name ?? '').' '.($s->material?->part_number ?? '').' '.($s->note ?? '')
-                );
+            // Station summary KPIs
+            $totalActiveRows = $stationStocks->count();
+            $readyRows = $stationStocks->filter(fn (AiecStationStock $s): bool => (float) $s->qty > 0.0)->count();
+            $nilRows = $totalActiveRows - $readyRows;
+            $belowMinRows = $stationStocks->filter(function (AiecStationStock $s): bool {
+                $min = (float) ($s->material?->min_stock ?? 0);
 
-                return str_contains($haystack, $searchStock);
-            })->values();
+                return $min > 0 && (float) $s->qty < $min;
+            })->count();
 
-            $availableToAdd = $allMaterials->filter(function (AiecMaterial $m) use ($criteria, $presentMaterialIds): bool {
-                return strtoupper((string) $m->criteria) === $criteria
-                    && ! in_array($m->id, $presentMaterialIds, true);
-            })->values();
-
-            $criteriaSections[] = [
-                'criteria' => $criteria,
-                'stocks' => $rowsForCriteria,
-                'availableToAdd' => $availableToAdd,
-            ];
+            $activeLogDate = $this->logDate !== '' ? $this->logDate : now()->toDateString();
+            $activeLogNext = Carbon::parse($activeLogDate)->addDay()->toDateString();
+            $openingByMat = app(AiecStockService::class)->resolveOpeningMap($this->station, $activeLogDate, $stationStocks);
+            $dailyLogsByMat = AiecDailyStockLog::query()
+                ->where('station', $this->station)
+                ->where('log_date', '>=', $activeLogDate)
+                ->where('log_date', '<', $activeLogNext)
+                ->get()
+                ->keyBy('aiec_material_id');
         }
 
-        // Station summary KPIs
-        $totalActiveRows = $stationStocks->count();
-        $readyRows = $stationStocks->filter(fn (AiecStationStock $s): bool => (float) $s->qty > 0.0)->count();
-        $nilRows = $totalActiveRows - $readyRows;
-        $belowMinRows = $stationStocks->filter(function (AiecStationStock $s): bool {
-            $min = (float) ($s->material?->min_stock ?? 0);
-
-            return $min > 0 && (float) $s->qty < $min;
-        })->count();
-
-        // Usage recap queries (daily reconciliation + optional legacy logs)
-        $activeLogDate = $this->logDate !== '' ? $this->logDate : now()->toDateString();
-        $openingByMat = app(AiecStockService::class)->resolveOpeningMap($this->station, $activeLogDate, $stationStocks);
-        $dailyLogsByMat = AiecDailyStockLog::query()
-            ->where('station', $this->station)
-            ->whereDate('log_date', $activeLogDate)
-            ->get()
-            ->keyBy('aiec_material_id');
-
+        // Usage recap queries (only needed when Usage tab is active)
         [$fromDate, $toDate, $periodLabel] = $this->usagePeriodBounds();
-        $dailyRecapBase = AiecDailyStockLog::query()
-            ->with(['material', 'stockInUser:id,name', 'closingUser:id,name'])
-            ->where('station', $this->station)
-            ->whereDate('log_date', '>=', $fromDate)
-            ->whereDate('log_date', '<=', $toDate);
-
-        if (trim($this->usageSearch) !== '') {
-            $term = '%'.trim($this->usageSearch).'%';
-            $dailyRecapBase->where(function ($q) use ($term): void {
-                $q->where('note', 'like', $term)
-                    ->orWhereHas('material', fn ($m) => $m->where('name', 'like', $term)->orWhere('part_number', 'like', $term)->orWhere('criteria', 'like', $term))
-                    ->orWhereHas('stockInUser', fn ($u) => $u->where('name', 'like', $term))
-                    ->orWhereHas('closingUser', fn ($u) => $u->where('name', 'like', $term));
-            });
-        }
-
-        $dailyRecapLogs = (clone $dailyRecapBase)
-            ->orderByDesc('log_date')
-            ->orderByDesc('id')
-            ->scrollPaginate(25, ['*'], 'usagePage');
-
-        $dailyRecapAll = (clone $dailyRecapBase)->get();
+        $toDateNext = Carbon::parse($toDate)->addDay()->toDateString();
+        $dailyRecapLogs = new LengthAwarePaginator([], 0, 25, 1);
         $dailyUsageSummary = [
-            'entries' => $dailyRecapAll->count(),
-            'total_stock_in' => round((float) $dailyRecapAll->sum('stock_in_qty'), 2),
-            'total_usage' => round((float) $dailyRecapAll->sum('usage_qty'), 2),
-            'items_used' => $dailyRecapAll->filter(fn (AiecDailyStockLog $l): bool => (float) $l->usage_qty > 0)->pluck('aiec_material_id')->unique()->count(),
-            'days_recorded' => $dailyRecapAll->pluck('log_date')->map(fn ($d) => $d?->toDateString())->filter()->unique()->count(),
-            'top_items' => $dailyRecapAll
-                ->filter(fn (AiecDailyStockLog $l): bool => (float) $l->usage_qty > 0)
-                ->groupBy('aiec_material_id')
-                ->map(function (Collection $group): array {
+            'entries' => 0,
+            'total_stock_in' => 0.0,
+            'total_usage' => 0.0,
+            'items_used' => 0,
+            'days_recorded' => 0,
+            'top_items' => [],
+        ];
+        $usageLogs = new LengthAwarePaginator([], 0, 25, 1);
+        $usageSummary = [
+            'entries' => 0,
+            'aircraft_count' => 0,
+            'top_items' => [],
+        ];
+        $aircraftOptions = [];
+
+        if ($this->activeTab === 'usage') {
+            $dailyRecapBase = AiecDailyStockLog::query()
+                ->with(['material', 'stockInUser:id,name', 'closingUser:id,name'])
+                ->where('station', $this->station)
+                ->where('log_date', '>=', $fromDate)
+                ->where('log_date', '<', $toDateNext);
+
+            if (trim($this->usageSearch) !== '') {
+                $term = '%'.trim($this->usageSearch).'%';
+                $dailyRecapBase->where(function ($q) use ($term): void {
+                    $q->where('note', 'like', $term)
+                        ->orWhereHas('material', fn ($m) => $m->where('name', 'like', $term)->orWhere('part_number', 'like', $term)->orWhere('criteria', 'like', $term))
+                        ->orWhereHas('stockInUser', fn ($u) => $u->where('name', 'like', $term))
+                        ->orWhereHas('closingUser', fn ($u) => $u->where('name', 'like', $term));
+                });
+            }
+
+            $dailyRecapLogs = (clone $dailyRecapBase)
+                ->orderByDesc('log_date')
+                ->orderByDesc('id')
+                ->scrollPaginate(25, ['*'], 'usagePage');
+
+            $dailyRecapAll = (clone $dailyRecapBase)->get();
+            $dailyUsageSummary = [
+                'entries' => $dailyRecapAll->count(),
+                'total_stock_in' => round((float) $dailyRecapAll->sum('stock_in_qty'), 2),
+                'total_usage' => round((float) $dailyRecapAll->sum('usage_qty'), 2),
+                'items_used' => $dailyRecapAll->filter(fn (AiecDailyStockLog $l): bool => (float) $l->usage_qty > 0)->pluck('aiec_material_id')->unique()->count(),
+                'days_recorded' => $dailyRecapAll->pluck('log_date')->map(fn ($d) => $d?->toDateString())->filter()->unique()->count(),
+                'top_items' => $dailyRecapAll
+                    ->filter(fn (AiecDailyStockLog $l): bool => (float) $l->usage_qty > 0)
+                    ->groupBy('aiec_material_id')
+                    ->map(function (Collection $group): array {
+                        $first = $group->first();
+
+                        return [
+                            'name' => (string) ($first?->material?->name ?? '-'),
+                            'unit' => (string) ($first?->material?->unit ?? 'EA'),
+                            'total_qty' => round((float) $group->sum('usage_qty'), 2),
+                            'stock_in_qty' => round((float) $group->sum('stock_in_qty'), 2),
+                        ];
+                    })->sortByDesc('total_qty')->take(5)->values()->all(),
+            ];
+
+            $usageBase = AiecMaterialUsage::query()
+                ->with(['material', 'recorder'])
+                ->where('station', $this->station)
+                ->where('usage_date', '>=', $fromDate)
+                ->where('usage_date', '<', $toDateNext);
+
+            if (trim($this->usageSearch) !== '') {
+                $term = '%'.trim($this->usageSearch).'%';
+                $usageBase->where(function ($q) use ($term): void {
+                    $q->where('aircraft_registration', 'like', $term)
+                        ->orWhere('cleaning_type', 'like', $term)
+                        ->orWhere('notes', 'like', $term)
+                        ->orWhereHas('material', fn ($m) => $m->where('name', 'like', $term)->orWhere('part_number', 'like', $term));
+                });
+            }
+
+            $usageLogs = (clone $usageBase)
+                ->orderByDesc('usage_date')
+                ->orderByDesc('id')
+                ->scrollPaginate(25, ['*'], 'legacyUsagePage');
+
+            $usageAll = (clone $usageBase)->get();
+            $usageSummary = [
+                'entries' => $usageAll->count(),
+                'aircraft_count' => $usageAll->pluck('aircraft_registration')->unique()->count(),
+                'top_items' => $usageAll->groupBy('aiec_material_id')->map(function (Collection $group): array {
                     $first = $group->first();
 
                     return [
                         'name' => (string) ($first?->material?->name ?? '-'),
                         'unit' => (string) ($first?->material?->unit ?? 'EA'),
-                        'total_qty' => round((float) $group->sum('usage_qty'), 2),
-                        'stock_in_qty' => round((float) $group->sum('stock_in_qty'), 2),
+                        'total_qty' => round((float) $group->sum('qty'), 2),
+                        'flights' => $group->pluck('aircraft_registration')->unique()->count(),
                     ];
                 })->sortByDesc('total_qty')->take(5)->values()->all(),
-        ];
+            ];
 
-        $usageBase = AiecMaterialUsage::query()
-            ->with(['material', 'recorder'])
-            ->where('station', $this->station)
-            ->whereDate('usage_date', '>=', $fromDate)
-            ->whereDate('usage_date', '<=', $toDate);
-
-        if (trim($this->usageSearch) !== '') {
-            $term = '%'.trim($this->usageSearch).'%';
-            $usageBase->where(function ($q) use ($term): void {
-                $q->where('aircraft_registration', 'like', $term)
-                    ->orWhere('cleaning_type', 'like', $term)
-                    ->orWhere('notes', 'like', $term)
-                    ->orWhereHas('material', fn ($m) => $m->where('name', 'like', $term)->orWhere('part_number', 'like', $term));
-            });
+            $aircraftOptions = SchemaCache::hasTable('aircrafts')
+                ? Aircraft::query()->orderBy('registration')->pluck('registration')->all()
+                : [];
         }
-
-        $usageLogs = (clone $usageBase)
-            ->orderByDesc('usage_date')
-            ->orderByDesc('id')
-            ->scrollPaginate(25, ['*'], 'legacyUsagePage');
-
-        $usageAll = (clone $usageBase)->get();
-        $usageSummary = [
-            'entries' => $usageAll->count(),
-            'aircraft_count' => $usageAll->pluck('aircraft_registration')->unique()->count(),
-            'top_items' => $usageAll->groupBy('aiec_material_id')->map(function (Collection $group): array {
-                $first = $group->first();
-
-                return [
-                    'name' => (string) ($first?->material?->name ?? '-'),
-                    'unit' => (string) ($first?->material?->unit ?? 'EA'),
-                    'total_qty' => round((float) $group->sum('qty'), 2),
-                    'flights' => $group->pluck('aircraft_registration')->unique()->count(),
-                ];
-            })->sortByDesc('total_qty')->take(5)->values()->all(),
-        ];
 
         // Materials grouped by criteria for usage row dropdowns
         $materialsByCriteria = $allMaterials->groupBy(fn (AiecMaterial $m): string => strtoupper((string) $m->criteria));
 
-        // Master tab query
-        $masterQuery = AiecMaterial::query()
-            ->when($this->masterCriteriaFilter !== '', fn ($q) => $q->where('criteria', $this->masterCriteriaFilter))
-            ->when(trim($this->masterSearch) !== '', function ($q): void {
-                $term = '%'.trim($this->masterSearch).'%';
-                $q->where(fn ($w) => $w->where('name', 'like', $term)->orWhere('part_number', 'like', $term));
-            })
-            ->orderBy('sort_order')
-            ->orderBy('id');
-
-        $masterMaterials = $masterQuery->scrollPaginate(25, ['*'], 'masterPage');
-
-        $aircraftOptions = Schema::hasTable('aircrafts')
-            ? Aircraft::query()->orderBy('registration')->pluck('registration')->all()
-            : [];
+        // Master tab query (only needed when Master tab is active)
+        $masterMaterials = $this->activeTab === 'master'
+            ? AiecMaterial::query()
+                ->when($this->masterCriteriaFilter !== '', fn ($q) => $q->where('criteria', $this->masterCriteriaFilter))
+                ->when(trim($this->masterSearch) !== '', function ($q): void {
+                    $term = '%'.trim($this->masterSearch).'%';
+                    $q->where(fn ($w) => $w->where('name', 'like', $term)->orWhere('part_number', 'like', $term));
+                })
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->scrollPaginate(25, ['*'], 'masterPage')
+            : new LengthAwarePaginator([], 0, 25, 1);
 
         $canCompareAllStations = $this->canCompareAllStations($allowed);
         $isAllStationScope = $allowed === null;
@@ -1411,22 +1449,54 @@ class MaterialStock extends Component
 
         $tierScope = RbacTierService::stationScopeFor($user);
         if ($tierScope['has_tier']) {
-            return $tierScope['stations'];
+            return $tierScope['stations'] === null
+                ? null
+                : AiecStockService::expandStations($tierScope['stations']);
+        }
+
+        if (RoleHelper::isStokerAiec($user)) {
+            $userSta = strtoupper(trim((string) ($user->station ?? '')));
+            if ($userSta === 'CGK') {
+                $aoc = $user->normalizedAiecAoc();
+
+                return $aoc !== null ? ['CGK-'.$aoc] : AiecStockService::CGK_STOCK_STATIONS;
+            }
+
+            return $userSta !== '' ? [$userSta] : [];
         }
 
         $korhubs = CbmStation::korhubsForUser($user);
         if (! empty($korhubs) || $user->hasAnyRole([RoleHelper::PIC_OUT_STA_A, RoleHelper::PIC_OUT_STA_B])) {
             $stations = CbmStation::stationsForUser($user);
             if (is_array($stations) && $stations !== []) {
-                return array_values(array_unique(array_filter(array_map(
-                    static fn (mixed $s): string => strtoupper(trim((string) $s)),
-                    $stations
-                ))));
+                return AiecStockService::expandStations($stations);
             }
         }
 
         if (RoleHelper::isSingleStationLeader($user)) {
-            return CbmStation::stationsForUser($user);
+            $stations = CbmStation::stationsForUser($user);
+            if (! is_array($stations)) {
+                return $stations;
+            }
+
+            $expanded = [];
+            foreach ($stations as $rawSta) {
+                $staCode = strtoupper(trim((string) $rawSta));
+                if ($staCode === 'CGK') {
+                    $aoc = $user->normalizedAiecAoc();
+                    if ($aoc !== null) {
+                        $expanded[] = 'CGK-'.$aoc;
+                    } else {
+                        foreach (AiecStockService::CGK_STOCK_STATIONS as $sub) {
+                            $expanded[] = $sub;
+                        }
+                    }
+                } elseif ($staCode !== '') {
+                    $expanded[] = $staCode;
+                }
+            }
+
+            return AiecStockService::expandStations($expanded);
         }
 
         if ($user->hasAnyRole([RoleHelper::PIC_AIEC, RoleHelper::ADMIN_AIEC, RoleHelper::PIC_SUPPORTING])) {
@@ -1434,10 +1504,17 @@ class MaterialStock extends Component
         }
 
         if ($user->hasRole(RoleHelper::ADMIN_CGK)) {
-            return ['CGK'];
+            $aoc = $user->normalizedAiecAoc();
+
+            return $aoc !== null ? ['CGK-'.$aoc] : AiecStockService::CGK_STOCK_STATIONS;
         }
 
         $sta = strtoupper(trim((string) ($user->station ?? '')));
+        if ($sta === 'CGK') {
+            $aoc = $user->normalizedAiecAoc();
+
+            return $aoc !== null ? ['CGK-'.$aoc] : AiecStockService::CGK_STOCK_STATIONS;
+        }
 
         return $sta !== '' ? [$sta] : null;
     }
@@ -1459,16 +1536,22 @@ class MaterialStock extends Component
         $stations = $this->availableStations($allowed);
 
         $requested = strtoupper(trim($this->station));
+        if ($requested === 'CGK') {
+            $requested = AiecStockService::cgkStationForAoc(auth()->user()?->normalizedAiecAoc()) ?? 'CGK-JT';
+        }
         if ($requested !== '' && ($allowed === null || in_array($requested, $allowed, true))) {
             $this->station = $requested;
         } else {
+            $userAocSta = AiecStockService::cgkStationForAoc(auth()->user()?->normalizedAiecAoc());
             $userSta = strtoupper(trim((string) (auth()->user()?->station ?? '')));
-            if ($userSta !== '' && in_array($userSta, $stations, true)) {
+            if ($userAocSta !== null && in_array($userAocSta, $stations, true)) {
+                $this->station = $userAocSta;
+            } elseif ($userSta !== '' && in_array($userSta, $stations, true)) {
                 $this->station = $userSta;
-            } elseif (in_array('CGK', $stations, true)) {
-                $this->station = 'CGK';
+            } elseif (in_array('CGK-JT', $stations, true)) {
+                $this->station = 'CGK-JT';
             } else {
-                $this->station = $stations[0] ?? 'CGK';
+                $this->station = $stations[0] ?? 'CGK-JT';
             }
         }
 
@@ -1483,34 +1566,38 @@ class MaterialStock extends Component
     private function availableStations(?array $allowed): array
     {
         if ($allowed !== null && $allowed !== []) {
-            sort($allowed);
-
-            return $allowed;
+            return AiecStockService::expandStations($allowed);
         }
 
-        $codes = collect();
-        if (Schema::hasTable('cbm_stations')) {
-            $codes = $codes->merge(CbmStation::query()->where('status', 'Aktif')->pluck('station_code'));
-        }
-        if (Schema::hasTable('roster_entries')) {
-            $codes = $codes->merge(RosterEntry::query()->distinct()->pluck('station'));
-        }
-        if (Schema::hasTable('aiec_station_stocks')) {
-            $codes = $codes->merge(AiecStationStock::query()->distinct()->pluck('station'));
-        }
-        if (Schema::hasTable('aiec_material_usages')) {
-            $codes = $codes->merge(AiecMaterialUsage::query()->distinct()->pluck('station'));
+        if ($this->cachedAvailableStations !== null) {
+            return $this->cachedAvailableStations;
         }
 
-        $list = $codes
-            ->map(static fn (mixed $s): string => strtoupper(trim((string) $s)))
-            ->filter()
-            ->unique()
-            ->sort()
-            ->values()
-            ->all();
+        $resolver = static function (): array {
+            $codes = collect();
+            if (SchemaCache::hasTable('cbm_stations')) {
+                $codes = $codes->merge(CbmStation::query()->where('status', 'Aktif')->pluck('station_code'));
+            }
+            if (SchemaCache::hasTable('roster_entries')) {
+                $codes = $codes->merge(RosterEntry::query()->distinct()->pluck('station'));
+            }
+            if (SchemaCache::hasTable('aiec_station_stocks')) {
+                $codes = $codes->merge(AiecStationStock::query()->distinct()->pluck('station'));
+            }
+            if (SchemaCache::hasTable('aiec_material_usages')) {
+                $codes = $codes->merge(AiecMaterialUsage::query()->distinct()->pluck('station'));
+            }
 
-        return $list !== [] ? $list : ['CGK'];
+            $list = AiecStockService::expandStations($codes->all());
+
+            return $list !== [] ? $list : AiecStockService::CGK_STOCK_STATIONS;
+        };
+
+        $this->cachedAvailableStations = app()->runningUnitTests()
+            ? $resolver()
+            : Cache::remember('aiec:available_stations:v2:'.md5(DB::connection()->getDatabaseName()), 300, $resolver);
+
+        return $this->cachedAvailableStations;
     }
 
     private function loadStockEdits(): void
@@ -1522,13 +1609,15 @@ class MaterialStock extends Component
         }
 
         $dateStr = $this->logDate !== '' ? $this->logDate : now()->toDateString();
+        $dateNext = Carbon::parse($dateStr)->addDay()->toDateString();
         $stocks = AiecStationStock::query()
             ->where('station', $this->station)
             ->get(['id', 'aiec_material_id', 'qty', 'note']);
 
         $logsByMat = AiecDailyStockLog::query()
             ->where('station', $this->station)
-            ->whereDate('log_date', $dateStr)
+            ->where('log_date', '>=', $dateStr)
+            ->where('log_date', '<', $dateNext)
             ->get()
             ->keyBy('aiec_material_id');
 
@@ -1674,7 +1763,8 @@ class MaterialStock extends Component
             if ($korhub === RoleHelper::KORHUB_PAINTING) {
                 continue;
             }
-            $intersect = array_values(array_intersect($stations, $khStations));
+            $expandedKh = AiecStockService::expandStations($khStations);
+            $intersect = array_values(array_intersect($stations, $expandedKh));
             if ($intersect !== []) {
                 $options[$korhub] = $intersect;
             }

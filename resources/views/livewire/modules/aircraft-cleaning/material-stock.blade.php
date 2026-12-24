@@ -30,6 +30,89 @@
              } else {
                  window.alert(text);
              }
+         },
+         aiecRow(id, itemName, avail, minStock, closingInput, usageInput, isNil, usageRef) {
+             const parent = this;
+             return {
+                 itemName,
+                 avail,
+                 minStock,
+                 closingInput,
+                 usageInput,
+                 isNil,
+                 addInput: '',
+                 parseDec(v) {
+                     const n = parseFloat(String(v || '').replace(',', '.').replace(/[^0-9.\-]/g, ''));
+                     return isNaN(n) || n < 0 ? 0 : Math.round(n * 100) / 100;
+                 },
+                 fmt(n) {
+                     if (!n || n <= 0) return '0';
+                     const r = Math.round(n * 100) / 100;
+                     return Number.isInteger(r) ? String(r) : String(r).replace('.', ',');
+                 },
+                 effectiveQty() {
+                     return this.isNil ? 0 : this.parseDec(this.closingInput);
+                 },
+                 onUsageAttempt(el) {
+                     if (el && typeof el.blur === 'function') el.blur();
+                     this.usageInput = '0';
+                     if (el) el.value = '0';
+                     this.closingInput = '0';
+                     $wire.set('stockEdits.' + id + '.usage_qty', '0', false);
+                     $wire.set('stockEdits.' + id + '.qty', '0', false);
+                     parent.warnEmptyStock(this.itemName);
+                 },
+                 toggleNil(checked) {
+                     if (this.avail <= 0) {
+                         this.isNil = false;
+                         this.closingInput = '0';
+                         this.usageInput = '0';
+                         $wire.set('stockEdits.' + id + '.is_nil', false, false);
+                         $wire.set('stockEdits.' + id + '.qty', '0', false);
+                         $wire.set('stockEdits.' + id + '.usage_qty', '0', false);
+                         parent.warnEmptyStock(this.itemName);
+                         return;
+                     }
+                     this.isNil = checked;
+                     if (checked) {
+                         this.closingInput = '0';
+                         this.usageInput = this.fmt(this.avail);
+                         $wire.set('stockEdits.' + id + '.is_nil', true, false);
+                         $wire.set('stockEdits.' + id + '.qty', '0', false);
+                         $wire.set('stockEdits.' + id + '.usage_qty', this.usageInput, false);
+                     } else {
+                         this.usageInput = '0';
+                         this.closingInput = this.fmt(this.avail);
+                         $wire.set('stockEdits.' + id + '.is_nil', false, false);
+                         $wire.set('stockEdits.' + id + '.qty', this.closingInput, false);
+                         $wire.set('stockEdits.' + id + '.usage_qty', '0', false);
+                         this.$nextTick(() => this.$refs[usageRef]?.focus());
+                     }
+                 },
+                 onUsageTyped(val, el) {
+                     if (this.avail <= 0) {
+                         this.onUsageAttempt(el);
+                         return;
+                     }
+                     const rawUsed = this.parseDec(val);
+                     let used = rawUsed;
+                     if (rawUsed > this.avail) {
+                         used = this.avail;
+                         this.usageInput = this.fmt(used);
+                         if (el) el.value = this.usageInput;
+                         $wire.set('stockEdits.' + id + '.usage_qty', this.usageInput, false);
+                     } else {
+                         this.usageInput = val;
+                     }
+                     const sisa = Math.max(0, Math.round((this.avail - used) * 100) / 100);
+                     this.closingInput = this.fmt(sisa);
+                     $wire.set('stockEdits.' + id + '.qty', this.closingInput, false);
+                     if (sisa > 0 && this.isNil) {
+                         this.isNil = false;
+                         $wire.set('stockEdits.' + id + '.is_nil', false, false);
+                     }
+                 },
+             };
          }
      }">
     <style>
@@ -526,7 +609,7 @@
                 @if(in_array($activeTab, ['compare', 'matrix'], true) && $canCompareAllStations)
                     Aircraft Cleaning &bull; {{ $isAllStationScope ? 'All Stations (' . count($stations) . ' STA)' : 'Multi-STA (' . count($stations) . ' STA)' }}
                 @else
-                    Aircraft Cleaning &bull; STA {{ $station }}
+                    Aircraft Cleaning &bull; STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}
                 @endif
             </div>
             <div class="mod-title">AIEC Stock Material</div>
@@ -539,11 +622,11 @@
                 @if($canSwitchStation)
                     <select wire:model.live="station" class="cbm-select-control" aria-label="Pilih Station">
                         @foreach($stations as $staCode)
-                            <option value="{{ $staCode }}">STA {{ $staCode }}</option>
+                            <option value="{{ $staCode }}">STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($staCode) }}</option>
                         @endforeach
                     </select>
                 @else
-                    <span class="mod-btn-outline" style="cursor:default;">STA {{ $station }}</span>
+                    <span class="mod-btn-outline" style="cursor:default;">STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}</span>
                 @endif
             @endif
 
@@ -591,7 +674,7 @@
     <div class="aiec-tabs-wrap">
         <div class="cbm-seg" role="tablist">
             <button type="button" role="tab" aria-selected="{{ $activeTab === 'stock' ? 'true' : 'false' }}" wire:click="setTab('stock')" class="cbm-seg-btn {{ $activeTab === 'stock' ? 'active' : '' }}">
-                Stock Material STA {{ $station }}
+                Stock Material STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}
             </button>
             @if($canCompareAllStations)
                 <button type="button" role="tab" aria-selected="{{ $activeTab === 'matrix' ? 'true' : 'false' }}" wire:click="setTab('matrix')" class="cbm-seg-btn {{ $activeTab === 'matrix' ? 'active' : '' }}">
@@ -656,7 +739,7 @@
             <div class="mod-card" style="padding:.9rem 1.05rem;">
                 <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:var(--cbm-text-muted);">Total Items</div>
                 <div class="aiec-stat-val" style="font-size:1.7rem;font-weight:900;margin-top:.15rem;">{{ $stockStats['total'] }}</div>
-                <div class="mod-subtitle">Terdaftar di STA {{ $station }}</div>
+                <div class="mod-subtitle">Terdaftar di STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}</div>
             </div>
             <div class="mod-card" style="padding:.9rem 1.05rem;">
                 <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#10b981;">Available Stock</div>
@@ -772,88 +855,7 @@
                                         $isLow = $minVal > 0 && (float) $stock->qty > 0 && (float) $stock->qty < $minVal;
                                     @endphp
                                     <tr wire:key="stock-row-{{ $stock->id }}-{{ $updateMode }}-v{{ $editVersion }}"
-                                        x-data="{
-                                            itemName: @js($mat?->name ?? 'Item'),
-                                            avail: {{ $availableVal }},
-                                            minStock: {{ $minVal }},
-                                            closingInput: @js($editQtyStr),
-                                            usageInput: @js($editUsageStr),
-                                            isNil: @js($isNilRow),
-                                            addInput: '',
-                                            parseDec(v) {
-                                                const n = parseFloat(String(v || '').replace(',', '.').replace(/[^0-9.\-]/g, ''));
-                                                return isNaN(n) || n < 0 ? 0 : Math.round(n * 100) / 100;
-                                            },
-                                            fmt(n) {
-                                                if (!n || n <= 0) return '0';
-                                                const r = Math.round(n * 100) / 100;
-                                                return Number.isInteger(r) ? String(r) : String(r).replace('.', ',');
-                                            },
-                                            effectiveQty() {
-                                                return this.isNil ? 0 : this.parseDec(this.closingInput);
-                                            },
-                                            onUsageAttempt(el) {
-                                                if (el && typeof el.blur === 'function') {
-                                                    el.blur();
-                                                }
-                                                this.usageInput = '0';
-                                                if (el) el.value = '0';
-                                                this.closingInput = '0';
-                                                $wire.set('stockEdits.{{ $stock->id }}.usage_qty', '0', false);
-                                                $wire.set('stockEdits.{{ $stock->id }}.qty', '0', false);
-                                                this.warnEmptyStock(this.itemName);
-                                            },
-                                            toggleNil(checked) {
-                                                if (this.avail <= 0) {
-                                                    this.isNil = false;
-                                                    this.closingInput = '0';
-                                                    this.usageInput = '0';
-                                                    $wire.set('stockEdits.{{ $stock->id }}.is_nil', false, false);
-                                                    $wire.set('stockEdits.{{ $stock->id }}.qty', '0', false);
-                                                    $wire.set('stockEdits.{{ $stock->id }}.usage_qty', '0', false);
-                                                    this.warnEmptyStock(this.itemName);
-                                                    return;
-                                                }
-                                                this.isNil = checked;
-                                                if (checked) {
-                                                    this.closingInput = '0';
-                                                    this.usageInput = this.fmt(this.avail);
-                                                    $wire.set('stockEdits.{{ $stock->id }}.is_nil', true, false);
-                                                    $wire.set('stockEdits.{{ $stock->id }}.qty', '0', false);
-                                                    $wire.set('stockEdits.{{ $stock->id }}.usage_qty', this.usageInput, false);
-                                                } else {
-                                                    this.usageInput = '0';
-                                                    this.closingInput = this.fmt(this.avail);
-                                                    $wire.set('stockEdits.{{ $stock->id }}.is_nil', false, false);
-                                                    $wire.set('stockEdits.{{ $stock->id }}.qty', this.closingInput, false);
-                                                    $wire.set('stockEdits.{{ $stock->id }}.usage_qty', '0', false);
-                                                    this.$nextTick(() => this.$refs.usageQty?.focus());
-                                                }
-                                            },
-                                            onUsageTyped(val, el) {
-                                                if (this.avail <= 0) {
-                                                    this.onUsageAttempt(el);
-                                                    return;
-                                                }
-                                                const rawUsed = this.parseDec(val);
-                                                let used = rawUsed;
-                                                if (rawUsed > this.avail) {
-                                                    used = this.avail;
-                                                    this.usageInput = this.fmt(used);
-                                                    if (el) el.value = this.usageInput;
-                                                    $wire.set('stockEdits.{{ $stock->id }}.usage_qty', this.usageInput, false);
-                                                } else {
-                                                    this.usageInput = val;
-                                                }
-                                                const sisa = Math.max(0, Math.round((this.avail - used) * 100) / 100);
-                                                this.closingInput = this.fmt(sisa);
-                                                $wire.set('stockEdits.{{ $stock->id }}.qty', this.closingInput, false);
-                                                if (sisa > 0 && this.isNil) {
-                                                    this.isNil = false;
-                                                    $wire.set('stockEdits.{{ $stock->id }}.is_nil', false, false);
-                                                }
-                                            }
-                                        }">
+                                        x-data="aiecRow({{ $stock->id }}, @js($mat?->name ?? 'Item'), {{ $availableVal }}, {{ $minVal }}, @js($editQtyStr), @js($editUsageStr), @js($isNilRow), 'usageQty')">
                                         <td>
                                             <div style="font-weight:700;">{{ $mat?->name ?? '-' }}</div>
                                             @if($mat?->part_number)
@@ -965,7 +967,7 @@
                                         </td>
                                         <td style="text-align:right;white-space:nowrap;">
                                             <button type="button" wire:click="openRowModal({{ $stock->id }})" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;">Edit</button>
-                                            <button type="button" wire:click="removeStockRow({{ $stock->id }})" wire:confirm="Hapus baris {{ $mat?->name }} dari STA {{ $station }}? Item tetap tersedia di Item Master." class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="removeStockRow({{ $stock->id }})" wire:confirm="Hapus baris {{ $mat?->name }} dari STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}? Item tetap tersedia di Item Master." class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -994,83 +996,7 @@
                             @endphp
                             <div class="aiec-mcard"
                                  wire:key="stock-mcard-{{ $stock->id }}-{{ $updateMode }}-v{{ $editVersion }}"
-                                 x-data="{
-                                     itemName: @js($mat?->name ?? 'Item'),
-                                     avail: {{ $availableVal }},
-                                     isNil: @js($isNilCard),
-                                     closingInput: @js($mCardQtyStr),
-                                     usageInput: @js($mCardUsageStr),
-                                     parseDec(v) {
-                                         const n = parseFloat(String(v || '').replace(',', '.').replace(/[^0-9.\-]/g, ''));
-                                         return isNaN(n) || n < 0 ? 0 : Math.round(n * 100) / 100;
-                                     },
-                                     fmt(n) {
-                                         if (!n || n <= 0) return '0';
-                                         const r = Math.round(n * 100) / 100;
-                                         return Number.isInteger(r) ? String(r) : String(r).replace('.', ',');
-                                     },
-                                     onUsageAttempt(el) {
-                                         if (el && typeof el.blur === 'function') {
-                                             el.blur();
-                                         }
-                                         this.usageInput = '0';
-                                         if (el) el.value = '0';
-                                         this.closingInput = '0';
-                                         $wire.set('stockEdits.{{ $stock->id }}.usage_qty', '0', false);
-                                         $wire.set('stockEdits.{{ $stock->id }}.qty', '0', false);
-                                         this.warnEmptyStock(this.itemName);
-                                     },
-                                     toggleNil(checked) {
-                                         if (this.avail <= 0) {
-                                             this.isNil = false;
-                                             this.closingInput = '0';
-                                             this.usageInput = '0';
-                                             $wire.set('stockEdits.{{ $stock->id }}.is_nil', false, false);
-                                             $wire.set('stockEdits.{{ $stock->id }}.qty', '0', false);
-                                             $wire.set('stockEdits.{{ $stock->id }}.usage_qty', '0', false);
-                                             this.warnEmptyStock(this.itemName);
-                                             return;
-                                         }
-                                         this.isNil = checked;
-                                         if (checked) {
-                                             this.closingInput = '0';
-                                             this.usageInput = this.fmt(this.avail);
-                                             $wire.set('stockEdits.{{ $stock->id }}.is_nil', true, false);
-                                             $wire.set('stockEdits.{{ $stock->id }}.qty', '0', false);
-                                             $wire.set('stockEdits.{{ $stock->id }}.usage_qty', this.usageInput, false);
-                                         } else {
-                                             this.usageInput = '0';
-                                             this.closingInput = this.fmt(this.avail);
-                                             $wire.set('stockEdits.{{ $stock->id }}.is_nil', false, false);
-                                             $wire.set('stockEdits.{{ $stock->id }}.qty', this.closingInput, false);
-                                             $wire.set('stockEdits.{{ $stock->id }}.usage_qty', '0', false);
-                                             this.$nextTick(() => this.$refs.mUsageQty?.focus());
-                                         }
-                                     },
-                                     onUsageTyped(val, el) {
-                                         if (this.avail <= 0) {
-                                             this.onUsageAttempt(el);
-                                             return;
-                                         }
-                                         const rawUsed = this.parseDec(val);
-                                         let used = rawUsed;
-                                         if (rawUsed > this.avail) {
-                                             used = this.avail;
-                                             this.usageInput = this.fmt(used);
-                                             if (el) el.value = this.usageInput;
-                                             $wire.set('stockEdits.{{ $stock->id }}.usage_qty', this.usageInput, false);
-                                         } else {
-                                             this.usageInput = val;
-                                         }
-                                         const sisa = Math.max(0, Math.round((this.avail - used) * 100) / 100);
-                                         this.closingInput = this.fmt(sisa);
-                                         $wire.set('stockEdits.{{ $stock->id }}.qty', this.closingInput, false);
-                                         if (sisa > 0 && this.isNil) {
-                                             this.isNil = false;
-                                             $wire.set('stockEdits.{{ $stock->id }}.is_nil', false, false);
-                                         }
-                                     }
-                                 }">
+                                 x-data="aiecRow({{ $stock->id }}, @js($mat?->name ?? 'Item'), {{ $availableVal }}, {{ $minVal }}, @js($mCardQtyStr), @js($mCardUsageStr), @js($isNilCard), 'mUsageQty')">
                                 <div class="aiec-mcard-head">
                                     <div style="min-width:0;">
                                         <div style="font-weight:700;font-size:.84rem;word-break:break-word;">{{ $mat?->name ?? '-' }}</div>
@@ -1151,7 +1077,7 @@
                                 @endif
                                 <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                     <button type="button" wire:click="openRowModal({{ $stock->id }})" class="mod-btn-outline aiec-mcard-btn">Edit</button>
-                                    <button type="button" wire:click="removeStockRow({{ $stock->id }})" wire:confirm="Hapus baris dari STA {{ $station }}?" class="mod-btn-outline aiec-mcard-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                    <button type="button" wire:click="removeStockRow({{ $stock->id }})" wire:confirm="Hapus baris dari STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}?" class="mod-btn-outline aiec-mcard-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                 </div>
                             </div>
                         @endforeach
@@ -1163,7 +1089,7 @@
         {{-- Sticky Submit Bar for Desktop Stock Editing --}}
         <div class="aiec-desktop-submit-bar">
             <div style="display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;">
-                <span class="mod-badge-closed" style="font-size:.74rem;">STA {{ $station }} &bull; {{ $logDate }}</span>
+                <span class="mod-badge-closed" style="font-size:.74rem;">STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }} &bull; {{ $logDate }}</span>
                 <span class="mod-subtitle" style="font-size:.78rem;">
                     {{ $updateMode === 'stock_in' ? 'Mode Penambahan Stock In' : 'Mode Update Stok & Usage' }}
                 </span>
@@ -1341,8 +1267,8 @@
                                             $staFilled = (int) ($mStationTotals[$staCode]['filled_items'] ?? 0);
                                         @endphp
                                         <th>
-                                            <button type="button" wire:click="inspectStation('{{ $staCode }}')" class="aiec-matrix-sta-btn" title="Buka tab Stock Material STA {{ $staCode }}">
-                                                <span>{{ $staCode }}</span>
+                                            <button type="button" wire:click="inspectStation('{{ $staCode }}')" class="aiec-matrix-sta-btn" title="Buka tab Stock Material STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($staCode) }}">
+                                                <span>{{ \App\Services\Aiec\AiecStockService::formatStationLabel($staCode) }}</span>
                                                 <span style="font-size:.62rem;font-weight:600;color:var(--cbm-text-muted);">{{ $staFilled }} item</span>
                                             </button>
                                         </th>
@@ -1357,8 +1283,8 @@
                                             $staFilled = (int) ($mStationTotals[$staCode]['filled_items'] ?? 0);
                                         @endphp
                                         <th>
-                                            <button type="button" wire:click="inspectStation('{{ $staCode }}')" class="aiec-matrix-sta-btn" title="Buka tab Stock Material STA {{ $staCode }}">
-                                                <span>{{ $staCode }}</span>
+                                            <button type="button" wire:click="inspectStation('{{ $staCode }}')" class="aiec-matrix-sta-btn" title="Buka tab Stock Material STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($staCode) }}">
+                                                <span>{{ \App\Services\Aiec\AiecStockService::formatStationLabel($staCode) }}</span>
                                                 <span style="font-size:.62rem;font-weight:600;color:var(--cbm-text-muted);">{{ $staFilled }} item</span>
                                             </button>
                                         </th>
@@ -1367,7 +1293,7 @@
                                 </tr>
                             @endif
                         </thead>
-                        <tbody>
+                        <tbody x-on:click="const b = $event.target.closest('button[data-ms]'); if (b) $wire.openMatrixCellModal(b.dataset.ms, Number(b.dataset.mm));">
                             @php $rowNo = 1; @endphp
                             @foreach($mGroupedRows as $critName => $critRows)
                                 <tr class="aiec-matrix-crit-row" wire:key="matrix-crit-{{ md5($critName) }}">
@@ -1414,16 +1340,7 @@
                                                     $btnClass .= 'is-ready';
                                                 }
                                             @endphp
-                                            <td class="aiec-matrix-cell">
-                                                <button
-                                                    type="button"
-                                                    wire:click="openMatrixCellModal('{{ $staCode }}', {{ $mRow['material_id'] }})"
-                                                    class="{{ $btnClass }}"
-                                                    title="{{ $mRow['name'] }} &bull; STA {{ $staCode }}: {{ $fmtMatrixNum($val) }} {{ $mRow['unit'] }} (klik untuk edit stok STA {{ $staCode }})"
-                                                >
-                                                    {{ $fmtMatrixNum($val) }}
-                                                </button>
-                                            </td>
+                                            <td class="aiec-matrix-cell"><button type="button" data-ms="{{ $staCode }}" data-mm="{{ $mRow['material_id'] }}" class="{{ $btnClass }}" title="{{ $staCode }}: {{ $fmtMatrixNum($val) }} {{ $mRow['unit'] }}">{{ $fmtMatrixNum($val) }}</button></td>
                                         @endforeach
                                         <td class="aiec-matrix-total-col">
                                             <span>{{ $fmtMatrixNum((float) $mRow['row_total']) }}</span>
@@ -1507,8 +1424,8 @@
 
             @if($dailyRecapLogs->isEmpty())
                 <div class="mod-empty" style="padding:1.5rem;">
-                    <div class="mod-empty-title">Belum ada catatan mutasi stok &amp; usage harian di STA {{ $station }}</div>
-                    <div class="mod-subtitle">Lakukan penambahan Stock In atau update Closing Stok pada tab Stock Material STA {{ $station }}.</div>
+                    <div class="mod-empty-title">Belum ada catatan mutasi stok &amp; usage harian di STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}</div>
+                    <div class="mod-subtitle">Lakukan penambahan Stock In atau update Closing Stok pada tab Stock Material STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}.</div>
                 </div>
             @else
                 <div class="mod-table-wrap aiec-desktop-table">
@@ -2164,7 +2081,7 @@
     </x-master.modal>
 
     {{-- ==================== MODAL: EDIT AIRCRAFT USAGE ==================== --}}
-    <x-master.modal :show="$isUsageModalOpen" title="Edit Aircraft Usage" subtitle="Menyimpan perubahan otomatis mengoreksi saldo stok STA {{ $station }}." close="closeUsageModal" submit="saveUsageEdit" max-width="32rem">
+    <x-master.modal :show="$isUsageModalOpen" title="Edit Aircraft Usage" subtitle="Menyimpan perubahan otomatis mengoreksi saldo stok STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}." close="closeUsageModal" submit="saveUsageEdit" max-width="32rem">
         <div style="display:grid;gap:.7rem;">
             <div class="aiec-form-2col">
                 <div>
@@ -2274,7 +2191,7 @@
             @if(!$editMasterId)
                 <label style="display:flex;align-items:center;gap:.45rem;font-size:.8rem;cursor:pointer;">
                     <input type="checkbox" wire:model="masterAlsoAddToStation">
-                    <span>Langsung tambahkan ke daftar STA {{ $station }}</span>
+                    <span>Langsung tambahkan ke daftar STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}</span>
                 </label>
             @endif
         </div>
@@ -2286,7 +2203,7 @@
             <div class="cbm-modal-panel" style="max-width:40rem;" @click.stop role="dialog" aria-modal="true" aria-labelledby="wa-modal-title">
                 <div class="cbm-modal-header">
                     <div>
-                        <h3 id="wa-modal-title" class="cbm-modal-title" style="margin:0;">WhatsApp Stock Report &mdash; STA {{ $station }}</h3>
+                        <h3 id="wa-modal-title" class="cbm-modal-title" style="margin:0;">WhatsApp Stock Report &mdash; STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}</h3>
                         <div class="cbm-modal-subtitle">Salin teks laporan di bawah untuk langsung dikirim ke grup WhatsApp.</div>
                     </div>
                     <button type="button" class="cbm-modal-close" wire:click="closeWhatsappModal" aria-label="Tutup">

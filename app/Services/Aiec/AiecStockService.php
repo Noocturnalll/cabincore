@@ -13,6 +13,12 @@ use Illuminate\Support\Facades\DB;
 
 class AiecStockService
 {
+    /** @var array<int, string> */
+    public const CGK_AOCS = ['JT', 'ID', 'IU'];
+
+    /** @var array<int, string> */
+    public const CGK_STOCK_STATIONS = ['CGK-JT', 'CGK-ID', 'CGK-IU'];
+
     private const ID_MONTHS = [
         1 => 'JAN',
         2 => 'FEB',
@@ -27,6 +33,83 @@ class AiecStockService
         11 => 'NOV',
         12 => 'DES',
     ];
+
+    public static function baseStation(string $stationCode): string
+    {
+        $code = strtoupper(trim($stationCode));
+
+        return in_array($code, self::CGK_STOCK_STATIONS, true) ? 'CGK' : $code;
+    }
+
+    public static function cgkStationForAoc(?string $aoc): ?string
+    {
+        $norm = strtoupper(trim((string) ($aoc ?? '')));
+
+        return in_array($norm, self::CGK_AOCS, true) ? 'CGK-'.$norm : null;
+    }
+
+    /**
+     * Expand plain CGK into CGK-JT, CGK-ID, and CGK-IU while preserving canonical order.
+     *
+     * @param  array<int, string>  $stations
+     * @return array<int, string>
+     */
+    public static function expandStations(array $stations): array
+    {
+        $seen = [];
+        $cgkExpanded = false;
+        $others = [];
+
+        foreach ($stations as $raw) {
+            $code = strtoupper(trim((string) $raw));
+            if ($code === '') {
+                continue;
+            }
+            if ($code === 'CGK') {
+                $cgkExpanded = true;
+                foreach (self::CGK_STOCK_STATIONS as $sub) {
+                    $seen[$sub] = true;
+                }
+
+                continue;
+            }
+            if (in_array($code, self::CGK_STOCK_STATIONS, true)) {
+                $cgkExpanded = true;
+                $seen[$code] = true;
+
+                continue;
+            }
+            if (! isset($seen[$code])) {
+                $seen[$code] = true;
+                $others[] = $code;
+            }
+        }
+
+        $result = [];
+        if ($cgkExpanded) {
+            foreach (self::CGK_STOCK_STATIONS as $sub) {
+                if (isset($seen[$sub])) {
+                    $result[] = $sub;
+                }
+            }
+        }
+
+        sort($others);
+
+        return array_values(array_merge($result, $others));
+    }
+
+    public static function formatStationLabel(string $stationCode): string
+    {
+        $code = strtoupper(trim($stationCode));
+
+        return match ($code) {
+            'CGK-JT' => 'CGK JT',
+            'CGK-ID' => 'CGK ID',
+            'CGK-IU' => 'CGK IU',
+            default => $code,
+        };
+    }
 
     public function ensureStationInitialized(string $station, ?int $userId = null): void
     {
@@ -1569,7 +1652,8 @@ class AiecStockService
 
         foreach ($stations as $sta) {
             if (! isset($stationKorhubs[$sta])) {
-                $stationKorhubs[$sta] = 'LAINNYA';
+                $base = self::baseStation($sta);
+                $stationKorhubs[$sta] = $stationKorhubs[$base] ?? 'LAINNYA';
             }
         }
 
@@ -1581,8 +1665,9 @@ class AiecStockService
         }
 
         $origIndex = array_flip($stations);
+        $cgkSubRank = array_flip(self::CGK_STOCK_STATIONS);
         $ordered = $stations;
-        usort($ordered, static function (string $a, string $b) use ($stationKorhubs, $korhubOrder, $origIndex): int {
+        usort($ordered, static function (string $a, string $b) use ($stationKorhubs, $korhubOrder, $origIndex, $cgkSubRank): int {
             $khA = $stationKorhubs[$a] ?? 'LAINNYA';
             $khB = $stationKorhubs[$b] ?? 'LAINNYA';
             $rankA = $korhubOrder[$khA] ?? 99;
@@ -1590,6 +1675,10 @@ class AiecStockService
 
             if ($rankA !== $rankB) {
                 return $rankA <=> $rankB;
+            }
+
+            if (isset($cgkSubRank[$a], $cgkSubRank[$b])) {
+                return $cgkSubRank[$a] <=> $cgkSubRank[$b];
             }
 
             return ($origIndex[$a] ?? 0) <=> ($origIndex[$b] ?? 0);

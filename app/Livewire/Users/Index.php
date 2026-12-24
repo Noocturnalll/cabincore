@@ -47,6 +47,8 @@ class Index extends Component
 
     public $station;
 
+    public $aiec_aoc = '';
+
     public $korhub = '';
 
     public $supervisor_id = null;
@@ -272,6 +274,7 @@ class Index extends Component
         $this->position_id = $user->position_id;
         $this->division_id = $user->division_id;
         $this->station = $user->station ? strtoupper(trim((string) $user->station)) : '';
+        $this->aiec_aoc = (string) ($user->aiec_aoc ?? '');
         $this->korhub = (string) ($user->korhub ?? '');
         $this->supervisor_id = $user->supervisor_id;
         $this->status = $user->status;
@@ -294,6 +297,7 @@ class Index extends Component
             'position_id' => ['required', 'exists:positions,id'],
             'division_id' => ['nullable', 'exists:divisions,id'],
             'station' => ['nullable', 'string', 'max:10', Rule::in(CbmStation::masterStationCodes())],
+            'aiec_aoc' => ['nullable', 'string', 'max:10', Rule::in(RoleHelper::AIEC_CGK_AOCS)],
             'korhub' => ['nullable', 'string', 'max:30', Rule::in(RoleHelper::KORHUB_ROLES)],
             'supervisor_id' => ['nullable', 'integer', 'exists:users,id'],
             'role' => ['required', 'string', Rule::exists('roles', 'name')],
@@ -305,7 +309,7 @@ class Index extends Component
 
     protected function validationAttributes(): array
     {
-        return ['nik' => 'ID', 'name' => 'nama', 'position_id' => 'jabatan', 'division_id' => 'divisi', 'station' => 'station', 'korhub' => 'wilayah korhub', 'supervisor_id' => 'atasan langsung', 'selectedRoles' => 'role'];
+        return ['nik' => 'ID', 'name' => 'nama', 'position_id' => 'jabatan', 'division_id' => 'divisi', 'station' => 'station', 'aiec_aoc' => 'AOC AIEC CGK', 'korhub' => 'wilayah korhub', 'supervisor_id' => 'atasan langsung', 'selectedRoles' => 'role'];
     }
 
     private function normalise(): void
@@ -316,6 +320,8 @@ class Index extends Component
         $this->division_id = $this->division_id ?: null;
         $station = strtoupper(trim((string) $this->station));
         $this->station = $station !== '' ? $station : null;
+        $aiecAoc = strtoupper(trim((string) $this->aiec_aoc));
+        $this->aiec_aoc = ($this->station === 'CGK' && $aiecAoc !== '') ? $aiecAoc : null;
         $korhub = trim((string) $this->korhub);
         $this->korhub = $korhub !== '' ? $korhub : null;
         $this->supervisor_id = is_numeric($this->supervisor_id) && (int) $this->supervisor_id > 0
@@ -342,6 +348,7 @@ class Index extends Component
             'position_id' => $this->position_id,
             'division_id' => $this->division_id,
             'station' => $this->station,
+            'aiec_aoc' => $this->aiec_aoc,
             'korhub' => $this->korhub,
             'supervisor_id' => $this->supervisor_id,
             'status' => $this->status,
@@ -390,6 +397,7 @@ class Index extends Component
             'position_id' => $this->position_id,
             'division_id' => $this->division_id,
             'station' => $this->station,
+            'aiec_aoc' => $this->aiec_aoc,
             'korhub' => $this->korhub,
             'supervisor_id' => $this->supervisor_id,
             'status' => $this->status,
@@ -477,6 +485,7 @@ class Index extends Component
         $this->position_id = null;
         $this->division_id = null;
         $this->station = '';
+        $this->aiec_aoc = '';
         $this->korhub = '';
         $this->supervisor_id = null;
         $this->role = '';
@@ -495,6 +504,7 @@ class Index extends Component
                     ->orWhere('nik', 'like', $term)
                     ->orWhere('email', 'like', $term)
                     ->orWhere('station', 'like', $term)
+                    ->orWhere('aiec_aoc', 'like', $term)
                     ->orWhere('korhub', 'like', $term));
             })
             ->when($this->roleFilter !== '', fn ($q) => $q->role($this->roleFilter))
@@ -525,6 +535,11 @@ class Index extends Component
             'users' => $users,
             'roles' => Role::orderBy('name')->get(),
             'stations' => CbmStation::masterStationOptions($this->isEditMode ? (string) $this->station : null),
+            'aiecAocOptions' => [
+                'JT' => 'JT - Lion Air',
+                'ID' => 'ID - Batik Air',
+                'IU' => 'IU - Super Air Jet',
+            ],
             'korhubOptions' => RoleHelper::KORHUB_ROLES,
             'supervisorOptions' => $supervisorOptions,
             'positions' => Position::where('status', 'Aktif')->orderBy('name')->get(),

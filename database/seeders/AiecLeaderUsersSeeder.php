@@ -94,6 +94,17 @@ class AiecLeaderUsersSeeder extends Seeder
         foreach (self::ACCOUNTS as $nik => [$name, $station, $roleName, $positionTitle]) {
             $positionId = Position::firstOrCreate(['name' => $positionTitle])->id;
             $korhub = $korhubMap[$station] ?? CbmStation::korhubForStation($station);
+            $defaultAoc = null;
+            if ($station === 'CGK' && $roleName === RoleHelper::LEADER_AIEC) {
+                $upperPos = strtoupper($positionTitle);
+                if (str_contains($upperPos, 'T1A')) {
+                    $defaultAoc = 'JT';
+                } elseif (str_contains($upperPos, 'T2D')) {
+                    $defaultAoc = 'ID';
+                } elseif (str_contains($upperPos, 'T2E')) {
+                    $defaultAoc = 'IU';
+                }
+            }
 
             $user = User::withTrashed()->where('nik', $nik)->first();
             if ($user) {
@@ -101,7 +112,7 @@ class AiecLeaderUsersSeeder extends Seeder
                     $user->restore();
                 }
 
-                $user->update([
+                $updateData = [
                     'name' => $name,
                     'station' => $station,
                     'division_id' => $aiecDivisionId,
@@ -109,7 +120,11 @@ class AiecLeaderUsersSeeder extends Seeder
                     'korhub' => $korhub,
                     'supervisor_id' => null,
                     'status' => 'active',
-                ]);
+                ];
+                if ($defaultAoc !== null && empty($user->aiec_aoc)) {
+                    $updateData['aiec_aoc'] = $defaultAoc;
+                }
+                $user->update($updateData);
             } else {
                 $user = User::create([
                     'nik' => $nik,
@@ -119,6 +134,7 @@ class AiecLeaderUsersSeeder extends Seeder
                     'is_default_password' => true,
                     'status' => 'active',
                     'station' => $station,
+                    'aiec_aoc' => $defaultAoc,
                     'division_id' => $aiecDivisionId,
                     'position_id' => $positionId,
                     'korhub' => $korhub,

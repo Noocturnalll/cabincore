@@ -85,6 +85,10 @@ class Login extends Component
                 'status' => 'success',
             ]);
 
+            if (\App\Helpers\RoleHelper::isStokerAiec($user)) {
+                return redirect()->route('modules.cleaning.materials');
+            }
+
             return redirect()->route('dashboard');
         }
 

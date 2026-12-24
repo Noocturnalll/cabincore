@@ -64,7 +64,7 @@
             </div>
         </div>
         <div class="mod-actions" style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
-            @if($rows->isNotEmpty())
+            @if($hasAnyRows)
                 <button
                     type="button"
                     wire:click="exportExcel"
@@ -387,6 +387,12 @@
                     </div>
                 @endforeach
             </div>
+
+            @if($rows->hasPages())
+                <div class="mod-pagination" style="padding:.75rem 1rem;">
+                    {{ $rows->links() }}
+                </div>
+            @endif
         @endif
     </div>
 </div>

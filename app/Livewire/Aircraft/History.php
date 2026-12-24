@@ -2260,8 +2260,7 @@ class History extends Component
                 })->values();
             }
 
-            $totalCount = $allFleet->count();
-            $pagedFleet = new LengthAwarePaginator($allFleet, $totalCount, max(1, $totalCount), 1);
+            $pagedFleet = \App\Support\ScrollPaginator::fromCollection($allFleet, 36);
 
             if ($allFleet->isNotEmpty()) {
                 $fleetOpenStats = $this->buildFleetOpenStats();

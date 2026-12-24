@@ -73,7 +73,7 @@
     }
     .cbm-table tbody tr {
         border-bottom: 1px solid var(--cbm-card-border);
-        transition: background 0.2s, transform 0.2s;
+        transition: background-color 0.12s ease;
     }
     .cbm-table tbody tr:hover {
         background: var(--cbm-nav-hover);
@@ -703,8 +703,6 @@
         z-index: 80;
         min-height: 4rem;
         background: var(--cbm-topbar-bg);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
         border-bottom: 1px solid var(--cbm-divider);
         display: flex;
         align-items: center;
@@ -3022,34 +3020,7 @@
         animation: cbmThemeIconPop .26s var(--cbm-ease-out) both !important;
     }
 
-    /* Staggered Fluid Page & Card Entrance (GPU-composited) */
-    @keyframes cbmEnterUp {
-        from {
-            opacity: 0;
-            transform: translate3d(0, 10px, 0);
-        }
-        to {
-            opacity: 1;
-            transform: none;
-        }
-    }
-    .cbm-content > div > .mod-header,
-    .cbm-content > div > .cbm-page-header {
-        animation: cbmEnterUp .28s var(--cbm-ease-out) both;
-    }
-    .cbm-content > div > .mod-stats,
-    .cbm-content > div > .cbm-grid-4,
-    .cbm-content > div > .cbm-grid-3 {
-        animation: cbmEnterUp .32s var(--cbm-ease-out) .04s both;
-    }
-    .cbm-content > div > .mod-card,
-    .cbm-content > div > .cbm-card {
-        animation: cbmEnterUp .34s var(--cbm-ease-out) .07s both;
-    }
-    .cbm-content > div > .mod-card + .mod-card,
-    .cbm-content > div > .cbm-card + .cbm-card {
-        animation-delay: .11s;
-    }
+    /* Staggered entrance disabled so Livewire swaps paint immediately */
 
     /* Dropdown Spring Entrance */
     @keyframes cbmDropIn {

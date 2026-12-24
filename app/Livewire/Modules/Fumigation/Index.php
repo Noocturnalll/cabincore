@@ -13,6 +13,8 @@ use App\Services\Fumigation\FumigationWoSyncService;
 use App\Services\Master\MasterSettings;
 use App\Support\ScrollPaginator;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -107,7 +109,31 @@ class Index extends Component
         if (! in_array($this->activeTab, ['wo', 'monitoring', 'calendar'], true)) {
             $this->activeTab = 'wo';
         }
-        $syncService->syncAllFromWoLogs();
+
+        $fp = $this->syncFingerprint();
+        if (Cache::get('fumigation:wo_sync_fp') !== $fp) {
+            $syncService->syncAllFromWoLogs();
+            Cache::put('fumigation:wo_sync_fp', $this->syncFingerprint(), now()->addHours(6));
+        }
+    }
+
+    private function syncFingerprint(): string
+    {
+        $woSig = DB::table('wo_logs')
+            ->selectRaw('COUNT(*) as c, MAX(id) as m, MAX(updated_at) as u')
+            ->first();
+        $fumiSig = DB::table('fumigation_wos')
+            ->selectRaw('COUNT(*) as c, MAX(updated_at) as u')
+            ->first();
+
+        return md5(json_encode([
+            DB::connection()->getDatabaseName(),
+            $woSig?->c ?? 0,
+            $woSig?->m ?? 0,
+            $woSig?->u ?? '',
+            $fumiSig?->c ?? 0,
+            $fumiSig?->u ?? '',
+        ]));
     }
 
     public function setTab(string $tab): void
@@ -300,6 +326,7 @@ class Index extends Component
         $this->authorizeManage();
 
         $result = $syncService->syncAllFromWoLogs();
+        Cache::put('fumigation:wo_sync_fp', $this->syncFingerprint(), now()->addHours(6));
         $this->resetPage();
 
         $removedSuffix = ($result['removed'] ?? 0) > 0

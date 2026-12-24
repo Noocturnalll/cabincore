@@ -76,12 +76,15 @@ class AttendanceScorer
             ->where('work_date', '>=', $fromStr)->where('work_date', '<', $toNextStr)
             ->when($stations, fn ($q) => $q->whereIn('station', $stations))
             ->when($team, fn ($q) => $q->where('team', $team))
+            ->toBase()
             ->get(['employee_id', 'employee_name', 'station', 'team', 'work_date', 'shift_code', 'shift']);
 
         $attendance = AttendanceRecord::query()
             ->where('work_date', '>=', $fromStr)->where('work_date', '<', $toNextStr)
             ->when($stations, fn ($q) => $q->whereIn('station', $stations))
-            ->get()->groupBy('employee_nik');
+            ->toBase()
+            ->get(['employee_nik', 'work_date', 'status_group', 'status_code', 'late_minutes', 'notes'])
+            ->groupBy('employee_nik');
 
         $people = $roster->groupBy('employee_id');
 
@@ -115,8 +118,9 @@ class AttendanceScorer
             $attendance, $groups, $limits, $nameOf, $employees, $hours,
             &$sakitEvents, &$cutiEvents, &$alpaEvents, &$dailyBreakdown
         ) {
-            $records = ($attendance[$nik] ?? collect())->keyBy(fn ($r) => $r->work_date->toDateString());
+            $records = ($attendance[$nik] ?? collect())->keyBy(fn ($r) => substr((string) $r->work_date, 0, 10));
             $assumed = $records->isEmpty();
+            $rosterDates = [];
 
             $r = [
                 'working' => 0, 'present' => 0, 'late' => 0, 'late_minutes' => 0,
@@ -125,7 +129,8 @@ class AttendanceScorer
             ];
 
             foreach ($days as $day) {
-                $date = $day->work_date->toDateString();
+                $date = substr((string) $day->work_date, 0, 10);
+                $rosterDates[$date] = true;
                 $rec = $records[$date] ?? null;
                 $group = $rec?->status_group ?? ($groups[strtoupper((string) $day->shift_code)] ?? null);
                 $note = $rec?->notes;
@@ -191,9 +196,9 @@ class AttendanceScorer
                     case $rec !== null && $group === 'hadir':
                         $r['present']++;
                         $dailyBreakdown[$date]['present']++;
-                        if ($rec->late_minutes > 0) {
+                        if ((int) ($rec->late_minutes ?? 0) > 0) {
                             $r['late']++;
-                            $r['late_minutes'] += $rec->late_minutes;
+                            $r['late_minutes'] += (int) $rec->late_minutes;
                             $dailyBreakdown[$date]['late']++;
                         }
                         break;
@@ -208,7 +213,7 @@ class AttendanceScorer
 
             // attendance on days outside the roster (overtime, swaps) still counts as presence
             foreach ($records as $date => $rec) {
-                if ($days->contains(fn ($d) => $d->work_date->toDateString() === $date)) {
+                if (isset($rosterDates[$date])) {
                     continue;
                 }
                 if (! isset($dailyBreakdown[$date])) {
@@ -223,9 +228,9 @@ class AttendanceScorer
                     $r['present']++;
                     $dailyBreakdown[$date]['working']++;
                     $dailyBreakdown[$date]['present']++;
-                    if ($rec->late_minutes > 0) {
+                    if ((int) ($rec->late_minutes ?? 0) > 0) {
                         $r['late']++;
-                        $r['late_minutes'] += $rec->late_minutes;
+                        $r['late_minutes'] += (int) $rec->late_minutes;
                         $dailyBreakdown[$date]['late']++;
                     }
                 } elseif ($rec->status_group === 'sakit') {

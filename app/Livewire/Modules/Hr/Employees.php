@@ -25,6 +25,7 @@ use App\Support\ExpiryStatus;
 use App\Support\ScrollPaginator;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
@@ -87,7 +88,7 @@ class Employees extends Component
     public string $sortBy = 'attention'; // attention, name, nik, station
 
     #[Url]
-    public int $perPage = 1000;
+    public int $perPage = 50;
 
     // Edit / Create Modal
     public bool $isOpen = false;
@@ -2059,9 +2060,11 @@ class Employees extends Component
 
     public function render()
     {
-        $all = $this->scoped()->with(['division', 'position'])->get();
+        $today = today()->startOfDay();
+        $todayStr = $today->toDateString();
 
-        $upperNiks = $all->pluck('nik')->filter()->map(static fn ($v): string => strtoupper(trim((string) $v)))->unique()->values()->all();
+        $all = $this->scoped()->with(['division', 'position'])->get();
+        $activeStaff = $all->reject(static fn (Employee $e): bool => $e->isSeparated())->values();
 
         // Batch-load PAS Bandara (Domain 1) once in a single query
         $pasByNik = [];
@@ -2092,6 +2095,9 @@ class Employees extends Component
                     $asmByName[$nm] = $r;
                 }
             });
+
+        $buildComputed = function () use ($all, $activeStaff, $pasByNik, $asmByNik, $asmByName, $today, $todayStr): array {
+            $upperNiks = $all->pluck('nik')->filter()->map(static fn ($v): string => strtoupper(trim((string) $v)))->unique()->values()->all();
 
         // Batch-load Renewal In Progress flags once
         $renewalByNik = [];
@@ -2252,8 +2258,6 @@ class Employees extends Component
                     }
                 });
         }
-
-        $activeStaff = $all->reject(static fn (Employee $e): bool => $e->isSeparated())->values();
 
         // Compute per-employee 5-domain attention metadata + summary counters across active staff
         $summary = [
@@ -2522,7 +2526,6 @@ class Employees extends Component
 
             $metaById[$e->id] = [
                 'nik_key' => $k,
-                'pas' => $pas,
                 'pas_tier' => $pasTier,
                 'pas_days' => ExpiryStatus::daysRemaining($pas?->due_date, $today),
                 'pas_meta' => ExpiryStatus::tierMeta($pasTier, ExpiryStatus::daysRemaining($pas?->due_date, $today)),
@@ -2532,14 +2535,23 @@ class Employees extends Component
                 'id_card_tier' => $idCardTier,
                 'id_card_days' => ExpiryStatus::daysRemaining($e->id_card_expiry, $today),
                 'id_card_meta' => ExpiryStatus::tierMeta($idCardTier, ExpiryStatus::daysRemaining($e->id_card_expiry, $today)),
-                'nearest_train' => $nearestTrain,
+                'nearest_train_arr' => $nearestTrain ? [
+                    'id' => (int) $nearestTrain->id,
+                    'employee_nik' => (string) $nearestTrain->employee_nik,
+                    'training_course_id' => $nearestTrain->training_course_id ? (int) $nearestTrain->training_course_id : null,
+                    'course_name' => (string) $nearestTrain->course_name,
+                    'phase' => (string) $nearestTrain->phase,
+                    'completion_count' => (int) ($nearestTrain->completion_count ?? 1),
+                    'expiry_date' => $nearestTrain->expiry_date instanceof Carbon ? $nearestTrain->expiry_date->toDateString() : ($nearestTrain->expiry_date ? (string) $nearestTrain->expiry_date : null),
+                    'status' => (string) ($nearestTrain->status ?? ''),
+                    'schedule_status' => $nearestTrain->schedule_status,
+                ] : null,
                 'due_courses' => $dueCoursesByNik[$k] ?? [],
                 'train_summary' => $tSummary,
                 'training_tier' => $trainingTier,
                 'training_days' => ExpiryStatus::daysRemaining($nearestTrain?->expiry_date, $today),
                 'training_meta' => ExpiryStatus::tierMeta($trainingTier, ExpiryStatus::daysRemaining($nearestTrain?->expiry_date, $today)),
-                'asm' => $asm,
-                'asm_due' => $asmDue,
+                'asm_due_str' => $asmDue?->toDateString(),
                 'assessment_tier' => $assessmentTier,
                 'assessment_days' => ExpiryStatus::daysRemaining($asmDue, $today),
                 'assessment_meta' => ExpiryStatus::tierMeta($assessmentTier, ExpiryStatus::daysRemaining($asmDue, $today)),
@@ -2548,6 +2560,55 @@ class Employees extends Component
                 'passport_meta' => ExpiryStatus::tierMeta($e->passportTier($today), $e->passport_expiry ? ExpiryStatus::daysRemaining($e->passport_expiry, $today) : null),
                 'overall' => $overall,
             ];
+            }
+
+            return compact('summary', 'metaById', 'quickExpiryAll', 'quickExpiryStats');
+        };
+
+        if (app()->runningUnitTests()) {
+            $computed = $buildComputed();
+        } else {
+            $empSig = DB::table('employees')->selectRaw('COUNT(*) as c, MAX(id) as m, MAX(updated_at) as u')->first();
+            $trnSig = DB::table('employee_trainings')->selectRaw('COUNT(*) as c, MAX(id) as m, MAX(updated_at) as u')->first();
+            $regSig = DB::table('registry_records')
+                ->whereIn('module', ['pas', 'assess_internal', 'assess_hc', 'expiry_renewal'])
+                ->selectRaw('COUNT(*) as c, MAX(id) as m, MAX(updated_at) as u')
+                ->first();
+            $cacheKey = 'hr_employees:dataset:v2:'.md5(json_encode([
+                DB::connection()->getDatabaseName(),
+                $todayStr,
+                $this->allowedDivisionIds(),
+                $this->allowedStations(),
+                config('hr.training'),
+                config('hr.pas'),
+                config('hr.contract'),
+                config('hr.id_card'),
+                config('hr.assessment'),
+                config('hr.passport'),
+                [$empSig?->c, $empSig?->m, $empSig?->u],
+                [$trnSig?->c, $trnSig?->m, $trnSig?->u],
+                [$regSig?->c, $regSig?->m, $regSig?->u],
+            ]));
+            $computed = Cache::remember($cacheKey, 300, $buildComputed);
+        }
+
+        $summary = $computed['summary'];
+        $metaById = $computed['metaById'];
+        $quickExpiryAll = $computed['quickExpiryAll'];
+        $quickExpiryStats = $computed['quickExpiryStats'];
+
+        // Re-attach live Eloquent RegistryRecord references (fast in-memory lookup; keeps cache 100% plain arrays/scalars)
+        foreach ($all as $e) {
+            $id = $e->id;
+            if (! isset($metaById[$id])) {
+                continue;
+            }
+            $k = $metaById[$id]['nik_key'];
+            $nm = strtoupper(trim((string) $e->name));
+            $metaById[$id]['pas'] = $pasByNik[$k] ?? null;
+            $metaById[$id]['asm'] = $asmByNik[$k] ?? ($asmByName[$nm] ?? null);
+            $metaById[$id]['asm_due'] = null;
+            $metaById[$id]['nearest_train'] = null;
         }
 
         // Exclude separated staff by default; show them when explicitly filtered to Resign or Nonaktif
@@ -2741,6 +2802,23 @@ class Employees extends Component
         $perPage = in_array($this->perPage, [15, 25, 50, 100, 1000], true) ? $this->perPage : 25;
         $page = max(1, (int) $this->getPage());
         $paged = ScrollPaginator::fromCollection($sorted, $perPage, 'page', $page);
+
+        // Hydrate Carbon / object fields only for visible paginated rows
+        foreach ($paged as $empRow) {
+            $id = $empRow->id;
+            if (! isset($metaById[$id])) {
+                continue;
+            }
+            if (! empty($metaById[$id]['asm_due_str'])) {
+                $metaById[$id]['asm_due'] = Carbon::createFromFormat('Y-m-d', $metaById[$id]['asm_due_str'])->startOfDay();
+            }
+            if (! empty($metaById[$id]['nearest_train_arr'])) {
+                $nt = $metaById[$id]['nearest_train_arr'];
+                $ntObj = (object) $nt;
+                $ntObj->expiry_date = ! empty($nt['expiry_date']) ? Carbon::createFromFormat('Y-m-d', $nt['expiry_date'])->startOfDay() : null;
+                $metaById[$id]['nearest_train'] = $ntObj;
+            }
+        }
 
         // Filter & sort Quick-Access Expiring Monitor items (4-2-1 months & expired across all 5 domains)
         $filteredQuickItems = collect($quickExpiryAll)

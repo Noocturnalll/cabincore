@@ -11,10 +11,11 @@
     <!-- Fonts: Montserrat (Headers) & Helvetica (Body/Paragraphs) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet"></noscript>
 
     <!-- Chart.js -->
-    <script src="{{ asset('vendor/chartjs/chart.umd.js') }}"></script>
+    <script src="{{ asset('vendor/chartjs/chart.umd.js') }}" defer></script>
     <script>
         /* Alpine factory for the kd-chart component: builds one Chart.js chart from a plain config (see App\Services\Kpi\OperationalCharts). */
         window.kdChart = function (cfg) {
@@ -42,7 +43,11 @@
 
             return {
                 init() {
-                    if (!window.Chart || !this.$refs.canvas) return;
+                    if (!this.$refs.canvas) return;
+                    if (!window.Chart) {
+                        window.addEventListener('load', () => this.init(), { once: true });
+                        return;
+                    }
                     const existing = typeof Chart.getChart === 'function' ? Chart.getChart(this.$refs.canvas) : null;
                     if (existing) {
                         try { existing.destroy(); } catch (e) {}
@@ -333,8 +338,10 @@
     @stack('styles')
 
     <link rel="stylesheet" href="{{ asset('css/cbm-layout.css') }}?v={{ filemtime(public_path('css/cbm-layout.css')) }}">
-    <!-- SweetAlert2 for popups -->
-    <script src="{{ asset('vendor/sweetalert2/sweetalert2.all.min.js') }}"></script>
+    <!-- SweetAlert2 fallback when Vite bundle is unavailable -->
+    @if (! file_exists(public_path('build/manifest.json')) && ! file_exists(public_path('hot')))
+        <script src="{{ asset('vendor/sweetalert2/sweetalert2.all.min.js') }}" defer></script>
+    @endif
 </head>
 <body>
 <div id="cbm-app" class="cbm-app">
@@ -385,7 +392,9 @@
 
                 {{-- Notifications --}}
                 @php
-                    $unreadNotifCount = auth()->check() ? auth()->user()->unreadNotifications()->count() : 0;
+                    $unreadNotifCount = auth()->check()
+                        ? \Illuminate\Support\Facades\Cache::remember('user:'.auth()->id().':unread_notif_cnt', 30, static fn () => auth()->user()->unreadNotifications()->count())
+                        : 0;
                 @endphp
                 <div class="cbm-dropdown-container" x-data="{ open: false }">
                     <button class="cbm-icon-btn" @click="open = !open" @click.outside="open = false" style="position: relative;">

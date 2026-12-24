@@ -90,6 +90,7 @@ class KpiScorecard extends Component
             }
         }
 
+        Scorecard::forgetCache();
         $this->cancelEdit();
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'KPI disimpan.']);
     }

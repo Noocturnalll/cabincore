@@ -12,10 +12,12 @@ use App\Models\User;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\JobDesk\StationJobAggregator;
 use App\Support\DashboardScope;
+use App\Support\ScrollPaginator;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
@@ -24,6 +26,8 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class LeaderDailyCheckin extends Component
 {
+    use WithPagination;
+
     /** @var array<string, array{label: string, full: string, group: string, tone: string}> */
     public const STATUS_OPTIONS = [
         'H' => ['label' => 'H', 'full' => 'Present', 'group' => 'hadir', 'tone' => 'success'],
@@ -213,6 +217,27 @@ class LeaderDailyCheckin extends Component
     {
         $this->workDate = $this->normalizeDate($this->workDate);
         $this->notes = [];
+        $this->resetPage();
+    }
+
+    public function updatedStationFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedDivisionFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedShiftFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
     }
 
     public function setAttendance(int $rosterEntryId, string $code): void
@@ -696,6 +721,7 @@ class LeaderDailyCheckin extends Component
             if (count($allowedDivisions) > 1) {
                 $this->divisionFilter = '';
             }
+            $this->resetPage();
 
             return;
         }
@@ -706,6 +732,7 @@ class LeaderDailyCheckin extends Component
         if (in_array($div, $allowedDivisions, true)) {
             $this->divisionFilter = $div;
         }
+        $this->resetPage();
     }
 
     public function render()
@@ -721,8 +748,10 @@ class LeaderDailyCheckin extends Component
             || $allowedStations === null
             || (is_array($allowedStations) && count($allowedStations) > 1);
 
-        // Pre-fill note inputs from existing DB records without clobbering active typing
-        foreach ($rows as $row) {
+        $pagedRows = ScrollPaginator::fromCollection($rows, 40);
+
+        // Pre-fill note inputs only for visible rows without clobbering active typing
+        foreach ($pagedRows as $row) {
             if (! array_key_exists($row['id'], $this->notes) && $row['notes'] !== '') {
                 $this->notes[$row['id']] = $row['notes'];
             }
@@ -762,7 +791,8 @@ class LeaderDailyCheckin extends Component
             : (count($allowedStations) === 0 ? 'Station Not Assigned' : 'STA '.implode(', ', $allowedStations));
 
         return view('livewire.modules.attendance.leader-daily-checkin', [
-            'rows' => $rows,
+            'rows' => $pagedRows,
+            'hasAnyRows' => $rows->isNotEmpty(),
             'complianceRows' => $complianceRows,
             'showCompliancePanel' => $showCompliancePanel,
             'summary' => $summary,

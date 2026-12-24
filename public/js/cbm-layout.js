@@ -37,6 +37,14 @@
         var sun  = document.getElementById('cbm-app-sun');
         var moon = document.getElementById('cbm-app-moon');
 
+        var wantLight = theme === 'light';
+        var isCurrentlyLight = root.classList.contains('cbm-light');
+        var sunAlreadySynced = !sun || (sun.style.display === (wantLight ? 'none' : 'block'));
+        var moonAlreadySynced = !moon || (moon.style.display === (wantLight ? 'block' : 'none'));
+        if (!animateIcon && isCurrentlyLight === wantLight && sunAlreadySynced && moonAlreadySynced) {
+            return;
+        }
+
         if (themeSwitchRaf) {
             cancelAnimationFrame(themeSwitchRaf);
             themeSwitchRaf = null;

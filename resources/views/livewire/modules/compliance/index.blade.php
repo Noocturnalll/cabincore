@@ -776,7 +776,13 @@
                                     @endforeach
                                 </tr>
                             </thead>
-                            <tbody>
+                            <tbody
+                                class="cp-grid-body"
+                                @click="const td = $event.target.closest('td[data-act]'); if (!td) return; if (td.dataset.act === 'view') { $wire.openViewModal(Number(td.dataset.id)); } else if (td.dataset.act === 'upload') { $wire.openUploadModal(td.dataset.s, td.dataset.d, td.dataset.h); } else if (td.dataset.act === 'off') { $wire.toggleCellOff(td.dataset.s, td.dataset.d, td.dataset.h); }"
+                                @if($canUpload)
+                                    @contextmenu.prevent="const td = $event.target.closest('td[data-s]'); if (td) { $wire.toggleCellOff(td.dataset.s, td.dataset.d, td.dataset.h); }"
+                                @endif
+                            >
                                 @foreach($matrix['days'] as $day)
                                     <tr class="{{ $day['is_today'] ? 'is-today' : '' }}">
                                         <td>{{ $day['label'] }}</td>
@@ -787,49 +793,15 @@
                                                     $st = $cell['status'];
                                                 @endphp
                                                 @if($st === 'auto_off')
-                                                    <td class="cp-cell-off" title="OFF otomatis (jadwal)">OFF</td>
+                                                    <td class="cp-cell-off" title="OFF otomatis">OFF</td>
                                                 @elseif($st === 'manual_off')
-                                                    <td
-                                                        class="cp-cell-off is-manual"
-                                                        @if($canUpload)
-                                                            wire:click="toggleCellOff('{{ $code }}', '{{ $day['date'] }}', '{{ $sh }}')"
-                                                            @contextmenu.prevent="$wire.toggleCellOff('{{ $code }}', '{{ $day['date'] }}', '{{ $sh }}')"
-                                                            title="OFF manual. Klik untuk mengaktifkan kembali (ON)."
-                                                        @else
-                                                            title="OFF manual"
-                                                        @endif
-                                                    >OFF</td>
+                                                    <td class="cp-cell-off is-manual"@if($canUpload) data-act="off" data-s="{{ $code }}" data-d="{{ $day['date'] }}" data-h="{{ $sh }}" title="OFF manual. Klik untuk ON"@else title="OFF manual"@endif>OFF</td>
                                                 @elseif($st === 'complete')
-                                                    <td
-                                                        class="cp-cell-btn cp-cell-ok"
-                                                        wire:click="openViewModal({{ $cell['entry_id'] }})"
-                                                        @if($canUpload)
-                                                            @contextmenu.prevent="$wire.toggleCellOff('{{ $code }}', '{{ $day['date'] }}', '{{ $sh }}')"
-                                                        @endif
-                                                        title="{{ $code }} {{ $day['date'] }} {{ $sh }} - Lengkap 3/3 foto"
-                                                    >
-                                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px;"><polyline points="20 6 9 17 4 12"/></svg>
-                                                    </td>
+                                                    <td class="cp-cell-btn cp-cell-ok" data-act="view" data-id="{{ $cell['entry_id'] }}"@if($canUpload) data-s="{{ $code }}" data-d="{{ $day['date'] }}" data-h="{{ $sh }}"@endif title="{{ $code }} {{ $day['date'] }} {{ $sh }} - 3/3 foto">&#10003;</td>
                                                 @elseif($st === 'partial')
-                                                    <td
-                                                        class="cp-cell-btn cp-cell-part"
-                                                        wire:click="openViewModal({{ $cell['entry_id'] }})"
-                                                        @if($canUpload)
-                                                            @contextmenu.prevent="$wire.toggleCellOff('{{ $code }}', '{{ $day['date'] }}', '{{ $sh }}')"
-                                                        @endif
-                                                        title="{{ $code }} {{ $day['date'] }} {{ $sh }} - {{ $cell['photo_count'] }}/3 foto"
-                                                    >!</td>
+                                                    <td class="cp-cell-btn cp-cell-part" data-act="view" data-id="{{ $cell['entry_id'] }}"@if($canUpload) data-s="{{ $code }}" data-d="{{ $day['date'] }}" data-h="{{ $sh }}"@endif title="{{ $code }} {{ $day['date'] }} {{ $sh }} - {{ $cell['photo_count'] }}/3 foto">!</td>
                                                 @else
-                                                    <td
-                                                        class="cp-cell-btn cp-cell-empty {{ $canUpload ? '' : 'cp-cell-readonly' }}"
-                                                        @if($canUpload)
-                                                            wire:click="openUploadModal('{{ $code }}', '{{ $day['date'] }}', '{{ $sh }}')"
-                                                            @contextmenu.prevent="$wire.toggleCellOff('{{ $code }}', '{{ $day['date'] }}', '{{ $sh }}')"
-                                                            title="Klik untuk upload foto {{ $code }} {{ $day['date'] }} {{ $sh }}"
-                                                        @else
-                                                            title="Belum ada foto"
-                                                        @endif
-                                                    >&middot;</td>
+                                                    <td class="cp-cell-btn cp-cell-empty {{ $canUpload ? '' : 'cp-cell-readonly' }}"@if($canUpload) data-act="upload" data-s="{{ $code }}" data-d="{{ $day['date'] }}" data-h="{{ $sh }}" title="Upload {{ $code }} {{ $day['date'] }} {{ $sh }}"@else title="Belum ada foto"@endif>&middot;</td>
                                                 @endif
                                             @endforeach
                                         @endforeach

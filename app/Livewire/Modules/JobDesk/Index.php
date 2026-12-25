@@ -9,6 +9,7 @@ use App\Models\WoLog;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
+use App\Services\Ims\PartStockLookupService;
 use App\Services\JobDesk\StationJobAggregator;
 use App\Services\JobDesk\StationJobEvidenceService;
 use App\Services\JobDesk\StationJobModuleSyncService;
@@ -1014,6 +1015,12 @@ class Index extends Component
 
         $items = $result['items'];
         $paginated = ScrollPaginator::fromCollection($items, $this->perPage);
+        $pagePartNumbers = collect($paginated->items())
+            ->flatMap(static fn (array $job): array => [
+                $job['part_number'] ?? null,
+                $job['pn_required'] ?? null,
+            ]);
+        $imsStockMap = app(PartStockLookupService::class)->lookupByPartNumbers($pagePartNumbers);
 
         $allowedStations = $result['allowed_stations'];
         $stationOptions = CbmStation::masterStationOptions($this->stationFilter ?: null)
@@ -1041,6 +1048,7 @@ class Index extends Component
 
         return view('livewire.modules.job-desk.index', [
             'jobs' => $paginated,
+            'imsStockMap' => $imsStockMap,
             'stationCounts' => $result['station_counts'],
             'planStaRecap' => $result['plan_sta_recap'],
             'unassignedPlanSta' => $result['unassigned_plan_sta'],

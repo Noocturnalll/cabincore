@@ -901,6 +901,273 @@
         };
     };
 
+    window.cbmRotationChunkUploader = window.cbmRotationChunkUploader || function (el) {
+        return {
+            chunkUrl: (el && el.dataset && el.dataset.chunkUrl) ? el.dataset.chunkUrl : '/uploads/chunk',
+            importUrl: (el && el.dataset && el.dataset.importUrl) ? el.dataset.importUrl : '/import/aircraft-rotation',
+            csrfToken: (el && el.dataset && el.dataset.csrf) ? el.dataset.csrf : '',
+            uploading: false,
+            importing: false,
+            progress: 0,
+            ready: false,
+            readyName: '',
+            chunkToken: '',
+            uploadError: '',
+            successMessage: '',
+            statusText: '',
+            init() {
+                var self = this;
+                window.addEventListener('pageshow', function () {
+                    self.uploading = false;
+                    self.importing = false;
+                });
+            },
+            getCsrf() {
+                var meta = document.querySelector('meta[name="csrf-token"]');
+                if (meta && meta.getAttribute('content')) {
+                    return meta.getAttribute('content');
+                }
+                return this.csrfToken || (this.$root && this.$root.dataset && this.$root.dataset.csrf) || '';
+            },
+            pickFile() {
+                if (this.uploading || this.importing) {
+                    return;
+                }
+                if (this.$refs && this.$refs.fileInput) {
+                    this.$refs.fileInput.value = '';
+                    this.$refs.fileInput.click();
+                }
+            },
+            clearFileInput() {
+                if (this.$refs && this.$refs.fileInput) {
+                    this.$refs.fileInput.value = '';
+                }
+            },
+            async detectExtensionAndName(file) {
+                var rawName = (file && file.name) ? String(file.name) : '';
+                var parts = rawName.split('.');
+                var ext = parts.length > 1 ? (parts.pop() || '').toLowerCase() : '';
+                var allowed = ['xlsx', 'xls', 'xlsm', 'csv', 'pdf'];
+                if (allowed.indexOf(ext) !== -1) {
+                    return { ext: ext, filename: rawName };
+                }
+
+                try {
+                    var buf = await file.slice(0, 8).arrayBuffer();
+                    var bytes = new Uint8Array(buf);
+                    var detected = '';
+                    if (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2D) {
+                        detected = 'pdf';
+                    } else if (bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4B && ((bytes[2] === 0x03 && bytes[3] === 0x04) || (bytes[2] === 0x05 && bytes[3] === 0x06))) {
+                        detected = 'xlsx';
+                    } else if (bytes.length >= 4 && bytes[0] === 0xD0 && bytes[1] === 0xCF && bytes[2] === 0x11 && bytes[3] === 0xE0) {
+                        detected = 'xls';
+                    }
+                    if (detected !== '') {
+                        var safeBase = (rawName || 'aircraft-rotation').replace(/\.+$/, '');
+                        return { ext: detected, filename: safeBase + '.' + detected };
+                    }
+                } catch (sniffErr) {}
+
+                return null;
+            },
+            friendlyStatusMessage(status, serverMsg) {
+                if (status === 401 || status === 419) {
+                    return 'Sesi atau token keamanan habis. Silakan muat ulang halaman lalu coba lagi.';
+                }
+                if (status === 403) {
+                    return serverMsg || 'Anda tidak memiliki izin mengunggah file Aircraft Rotation.';
+                }
+                if (status === 413) {
+                    return 'Ukuran file melebihi batas maksimal server (413).';
+                }
+                if (status === 422) {
+                    return serverMsg || 'Format atau isi file rotasi tidak valid.';
+                }
+                if (status === 429) {
+                    return 'Terlalu banyak percobaan unggah. Tunggu sebentar lalu coba lagi.';
+                }
+                if (status >= 500) {
+                    return serverMsg || ('Terjadi gangguan pada server (HTTP ' + status + '). Silakan coba lagi.');
+                }
+                return serverMsg || ('Gagal mengunggah file (HTTP ' + status + ').');
+            },
+            async uploadChunkWithRetry(url, formData, csrf) {
+                var delays = [800, 1600];
+                for (var attempt = 0; attempt <= delays.length; attempt++) {
+                    try {
+                        var response = await fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': csrf,
+                                'Accept': 'application/json',
+                            },
+                            credentials: 'same-origin',
+                            body: formData,
+                        });
+                        if ((response.status === 502 || response.status === 503 || response.status === 504) && attempt < delays.length) {
+                            await new Promise(function (resolve) { setTimeout(resolve, delays[attempt]); });
+                            continue;
+                        }
+                        return response;
+                    } catch (err) {
+                        if (attempt < delays.length && err && err.name === 'TypeError') {
+                            await new Promise(function (resolve) { setTimeout(resolve, delays[attempt]); });
+                            continue;
+                        }
+                        throw err;
+                    }
+                }
+            },
+            async handleFileChange(event) {
+                var input = event && event.target ? event.target : null;
+                var file = input && input.files ? input.files[0] : null;
+                this.uploadError = '';
+                this.successMessage = '';
+                this.ready = false;
+                this.readyName = '';
+                this.chunkToken = '';
+                this.progress = 0;
+                this.statusText = '';
+
+                if (!file) {
+                    return;
+                }
+
+                var detected = await this.detectExtensionAndName(file);
+                if (!detected) {
+                    this.uploadError = 'Format file tidak didukung. Pilih file Excel (.xlsx, .xls, .xlsm), .csv, atau .pdf.';
+                    if (input) {
+                        input.value = '';
+                    }
+                    return;
+                }
+
+                var maxBytes = 55 * 1024 * 1024;
+                if (file.size > maxBytes) {
+                    this.uploadError = 'Ukuran file melebihi batas maksimal 55 MB.';
+                    if (input) {
+                        input.value = '';
+                    }
+                    return;
+                }
+
+                var chunkSize = 750 * 1024;
+                var totalChunks = Math.max(1, Math.ceil(file.size / chunkSize));
+                var uploadId = (window.crypto && typeof window.crypto.randomUUID === 'function')
+                    ? window.crypto.randomUUID()
+                    : ('rot-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12));
+
+                this.uploading = true;
+                this.statusText = 'Mengunggah ke server...';
+                try {
+                    var targetUrl = this.chunkUrl || (this.$root && this.$root.dataset && this.$root.dataset.chunkUrl) || '/uploads/chunk';
+                    var finalResult = null;
+                    for (var idx = 0; idx < totalChunks; idx++) {
+                        var start = idx * chunkSize;
+                        var end = Math.min(file.size, start + chunkSize);
+                        var blob = file.slice(start, end);
+
+                        var formData = new FormData();
+                        formData.append('scope', 'rotation');
+                        formData.append('upload_id', uploadId);
+                        formData.append('chunk_index', String(idx));
+                        formData.append('total_chunks', String(totalChunks));
+                        formData.append('filename', detected.filename);
+                        formData.append('chunk', blob, detected.filename);
+
+                        var response = await this.uploadChunkWithRetry(targetUrl, formData, this.getCsrf());
+                        var payload = null;
+                        try {
+                            payload = await response.json();
+                        } catch (parseErr) {
+                            payload = null;
+                        }
+
+                        if (!response.ok) {
+                            throw new Error(this.friendlyStatusMessage(response.status, payload && payload.message ? payload.message : ''));
+                        }
+
+                        this.progress = Math.round(((idx + 1) / totalChunks) * 100);
+                        finalResult = payload;
+                    }
+
+                    if (!finalResult || !finalResult.done || !finalResult.token) {
+                        throw new Error('Server belum menyelesaikan penggabungan file unggahan.');
+                    }
+
+                    this.chunkToken = finalResult.token;
+                    this.readyName = finalResult.filename || detected.filename;
+                    this.ready = true;
+                } catch (err) {
+                    this.uploadError = (err && err.message) ? err.message : 'Gagal mengunggah file ke server. Periksa koneksi lalu coba lagi.';
+                    this.chunkToken = '';
+                    this.ready = false;
+                    this.readyName = '';
+                    if (input) {
+                        input.value = '';
+                    }
+                } finally {
+                    this.uploading = false;
+                    this.statusText = '';
+                }
+            },
+            async submitImport(wire) {
+                if (this.uploading || this.importing || !this.chunkToken) {
+                    return;
+                }
+                this.uploadError = '';
+                this.successMessage = '';
+                this.importing = true;
+                this.statusText = 'Merender file rotasi...';
+                try {
+                    var targetUrl = this.importUrl || (this.$root && this.$root.dataset && this.$root.dataset.importUrl) || '/import/aircraft-rotation';
+                    var response = await fetch(targetUrl, {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': this.getCsrf(),
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                        },
+                        credentials: 'same-origin',
+                        body: JSON.stringify({
+                            chunk_token: this.chunkToken,
+                            filename: this.readyName,
+                        }),
+                    });
+
+                    var payload = null;
+                    try {
+                        payload = await response.json();
+                    } catch (parseErr) {
+                        payload = null;
+                    }
+
+                    if (!response.ok || !payload || !payload.ok) {
+                        throw new Error(this.friendlyStatusMessage(response.status, payload && payload.message ? payload.message : ''));
+                    }
+
+                    var msg = payload.message || 'File Rotasi berhasil diunggah.';
+                    this.chunkToken = '';
+                    this.ready = false;
+                    this.readyName = '';
+                    this.progress = 0;
+                    this.successMessage = msg;
+                    this.clearFileInput();
+
+                    if (wire && typeof wire.onRotationUploaded === 'function') {
+                        await wire.onRotationUploaded(payload.rotation_id, msg);
+                    }
+                } catch (err) {
+                    this.uploadError = (err && err.message) ? err.message : 'Gagal memproses file rotasi.';
+                } finally {
+                    this.importing = false;
+                    this.statusText = '';
+                }
+            },
+        };
+    };
+
     window.cbmMultiChunkDjaUploader = window.cbmMultiChunkDjaUploader || function (config) {
         var rawFiles = Object.create(null);
         return {

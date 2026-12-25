@@ -236,6 +236,7 @@
                                 <div class="mod-cell-stack">
                                     @if(! empty($log->part_number))
                                         <span style="font-family:monospace;font-size:.7rem;">{{ $log->part_number }}</span>
+                                        @include('livewire.partials.ims-stock-badge', ['partNumber' => $log->part_number, 'imsStockMap' => $imsStockMap])
                                     @endif
                                     @if(! empty($log->part_description))
                                         <x-text-popup :text="$log->part_description" title="Part Description" max-width="145px" />

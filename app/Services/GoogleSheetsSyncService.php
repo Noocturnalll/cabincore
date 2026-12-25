@@ -213,8 +213,9 @@ class GoogleSheetsSyncService
     }
 
     /**
-     * Ghost Task Protocol: tasks of this spreadsheet no longer present in the sheet are detached from their logs
-     * (converted to Unplanned) and soft deleted.
+     * Ghost Task Protocol: tasks of this spreadsheet removed from Google Spreadsheet R01 are also
+     * deleted from the local database (both the DJA header and its linked WO / DMI / NSRDI log)
+     * so deleting in GSS R01 + syncing removes the task in both places.
      *
      * @param  array<int, string>  $pulledTaskIds
      */
@@ -232,16 +233,27 @@ class GoogleSheetsSyncService
                 default => null,
             };
 
+            $kind = match ($ghost->job_type) {
+                'R01/WO' => 'wo',
+                'DMI' => 'dmi',
+                'AOC/NSRDI' => 'nsrdi',
+                default => null,
+            };
+
             if ($logClass) {
-                $log = $logClass::where('dja_id', $ghost->id)->first();
-                if ($log) {
-                    $log->dja_id = null;
-                    $log->hold_remarks = trim($log->hold_remarks."\n[SYSTEM] Task removed from DJA by Planner. Converted to Unplanned.");
-                    $log->save();
-                }
+                $logClass::where('dja_id', $ghost->id)->delete();
             }
 
             $ghost->delete();
+
+            SheetSyncLog::note(
+                'pull',
+                'deleted',
+                $kind,
+                (string) $ghost->task_id,
+                'Task dihapus dari database lokal karena sudah dihapus pada Google Spreadsheet R01.',
+                ['spreadsheet_id' => $spreadsheetId, 'ac_reg' => $ghost->aircraft_registration]
+            );
         }
 
         return $ghostTasks->count();

@@ -1,10 +1,10 @@
 <div>
     <x-master.page-header 
         title="Roles & Permissions" 
-        subtitle="Kelola role pengguna dan hak akses per modul (No Access, Read-Only, atau CRUD)." 
+        subtitle="Kelola role pengguna dan hak akses per modul." 
         accent="lavender" 
         eyebrow="System & Security" 
-        :create-label="$canManageRoles ? 'Tambah Peran' : null" 
+        :create-label="$canManageRoles ? 'Tambah Role' : null" 
     />
 
     <x-flash />
@@ -154,8 +154,8 @@
         <div style="display:flex;flex-direction:column;gap:1.15rem;max-height:74vh;overflow-y:auto;padding-right:.35rem;">
             <div class="mod-hint mod-hint-ok" style="margin:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.75rem;">
                 <div style="line-height:1.45;">
-                    Atur akses tiap modul untuk role <strong>{{ $matrixRoleName }}</strong> secara ketat (tanpa modul bocor):
-                    <span style="color:var(--cbm-text-muted);font-size:.82rem;"><strong>No Access</strong> = sembunyikan & blokir rute, <strong>Read-Only</strong> = lihat & ekspor saja, <strong>CRUD</strong> = tambah, ubah & hapus.</span>
+                    Atur akses tiap modul untuk role <strong>{{ $matrixRoleName }}</strong>.
+                    <span style="color:var(--cbm-text-muted);font-size:.82rem;"><strong>No Access</strong> memblokir rute, <strong>Read-Only</strong> hanya lihat &amp; ekspor, <strong>CRUD</strong> tambah, ubah &amp; hapus.</span>
                 </div>
                 <div style="display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;">
                     <span class="mod-badge-closed" style="background:var(--cbm-lavender-surface);color:var(--cbm-lavender-text);border-color:var(--cbm-lavender-border);font-size:.78rem;font-weight:700;">
@@ -275,20 +275,19 @@
                 </div>
             @endforelse
 
-            {{-- Special Fine-Grained Capabilities (Workforce Approval, IMS Workflows, Scope Overrides) --}}
+            {{-- Special Fine-Grained Capabilities --}}
             @if(! empty($specialPermissions) && trim($permissionSearch) === '')
                 <div style="background:var(--cbm-bg-subtle, rgba(255,255,255,.02));border:1px solid var(--cbm-card-border);border-radius:1rem;padding:1.05rem;display:flex;flex-direction:column;gap:.8rem;">
                     <div style="border-bottom:1px solid var(--cbm-card-border);padding-bottom:.65rem;">
-                        <div style="font-weight:800;font-size:.95rem;color:var(--cbm-text);">Hak Akses Khusus Workflow & Lingkup</div>
-                        <div style="font-size:.78rem;color:var(--cbm-text-muted);margin-top:.15rem;">Opsional: kemampuan khusus seperti approval Workforce, proses gudang IMS lanjutan, dan lihat semua divisi/station.</div>
+                        <div style="font-weight:800;font-size:.95rem;color:var(--cbm-text);">Workflow &amp; Scope Capabilities</div>
+                        <div style="font-size:.78rem;color:var(--cbm-text-muted);margin-top:.15rem;">Hak akses tambahan untuk approval Workforce, proses gudang IMS, dan cakupan lintas divisi.</div>
                     </div>
                     <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(min(100%, 19rem), 1fr));gap:.55rem;">
                         @foreach($specialPermissions as $permKey => $permLabel)
-                            <label wire:key="spec-{{ $permKey }}" style="display:flex;align-items:flex-start;gap:.6rem;padding:.55rem .75rem;border-radius:.625rem;background:var(--cbm-card-bg);border:1px solid var(--cbm-card-border);cursor:pointer;">
-                                <input type="checkbox" wire:model.live="selectedSpecialPermissions.{{ $permKey }}" style="width:1.05rem;height:1.05rem;margin-top:.12rem;accent-color:var(--cbm-blue);flex-shrink:0;">
+                            <label wire:key="spec-{{ $permKey }}" style="display:flex;align-items:center;gap:.6rem;padding:.55rem .75rem;border-radius:.625rem;background:var(--cbm-card-bg);border:1px solid var(--cbm-card-border);cursor:pointer;">
+                                <input type="checkbox" wire:model.live="selectedSpecialPermissions.{{ $permKey }}" style="width:1.05rem;height:1.05rem;accent-color:var(--cbm-blue);flex-shrink:0;">
                                 <div style="min-width:0;flex:1;">
                                     <div style="font-weight:700;font-size:.8rem;color:var(--cbm-text);line-height:1.25;">{{ $permLabel }}</div>
-                                    <div style="font-size:.68rem;color:var(--cbm-text-muted);margin-top:.15rem;font-family:monospace;"><code>{{ $permKey }}</code></div>
                                 </div>
                             </label>
                         @endforeach

@@ -50,15 +50,42 @@ trait QuickUnplannedEntry
         $skipped = 0;
 
         $lines = array_slice(preg_split('/\r\n|\r|\n/', $this->quickText) ?: [], 0, 100);
+        $activeCols = $cols;
+        $headerAliases = [
+            'REG' => 'REG', 'AC REG' => 'REG', 'A/C REG' => 'REG', 'REGISTRATION' => 'REG',
+            'WO NO' => 'WO NO', 'WO' => 'WO NO', 'NO WO' => 'WO NO', 'WO NUMBER' => 'WO NO',
+            'WO CAT' => 'WO CAT', 'WO CATEGORY' => 'WO CAT',
+            'DMI NO' => 'DMI NO', 'DMI' => 'DMI NO', 'NO DMI' => 'DMI NO', 'DMI NUMBER' => 'DMI NO',
+            'NSRDI NO' => 'NSRDI NO', 'NSRDI' => 'NSRDI NO', 'NO NSRDI' => 'NSRDI NO', 'NSRDI NUMBER' => 'NSRDI NO',
+            'CATEGORY' => 'CATEGORY', 'CAT' => 'CATEGORY',
+            'DESCRIPTION' => 'DESCRIPTION', 'DESC' => 'DESCRIPTION',
+            'REMARK' => 'REMARK', 'REMARKS' => 'REMARK',
+            'ACT STA' => 'ACT STA', 'STA' => 'ACT STA', 'STATION' => 'ACT STA', 'ACT STATION' => 'ACT STA',
+            'MAN HOUR' => 'MAN HOUR', 'MAN HOURS' => 'MAN HOUR', 'MH' => 'MAN HOUR',
+            'PN REQUIRED' => 'PN REQUIRED', 'PN' => 'PN REQUIRED', 'PART NUMBER' => 'PN REQUIRED',
+        ];
         foreach ($lines as $line) {
             if (trim($line) === '') {
                 continue;
             }
             $cells = str_contains($line, "\t") ? explode("\t", $line) : preg_split('/\s*[;|]\s*|\s{2,}/', $line);
             $cells = array_map('trim', $cells);
-            $r = array_combine($cols, array_pad(array_slice($cells, 0, count($cols)), count($cols), ''));
-            if (in_array(strtoupper($r['REG']), ['REG', 'AC REG', 'A/C REG'], true)) {
+            $firstUpper = strtoupper($cells[0] ?? '');
+            if (in_array($firstUpper, ['REG', 'AC REG', 'A/C REG', 'REGISTRATION'], true)) {
+                $mappedHeader = [];
+                foreach ($cells as $idx => $hdrCell) {
+                    $hdrKey = preg_replace('/\s+/', ' ', strtoupper(trim($hdrCell)));
+                    $mappedHeader[$idx] = $headerAliases[$hdrKey] ?? $hdrKey;
+                }
+                if (count($mappedHeader) >= 2) {
+                    $activeCols = array_values($mappedHeader);
+                }
+
                 continue; // pasted header line
+            }
+            $r = array_fill_keys($cols, '');
+            foreach ($activeCols as $idx => $colName) {
+                $r[$colName] = $cells[$idx] ?? '';
             }
             $doc = LeaderReportParser::normalizeDocNo($r[$cols[1]]);
             $reg = strtoupper($r['REG']);

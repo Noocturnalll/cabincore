@@ -465,6 +465,7 @@ class DashboardPptxExecutiveTest extends TestCase
         $this->assertStringContainsString('Personnel KPI Matrix JAN–DEC', $joinedAll);
         $this->assertStringContainsString('Manpower Utilization &amp; Korhub Closure', $joinedAll);
         $this->assertStringContainsString('5R &amp; Shift Compliance by Station', $joinedAll);
+        $this->assertStringContainsString('STA Compliance, Attendance &amp; Quality', $joinedAll);
         $this->assertStringContainsString('KORHUB 7 — KUL/SZB &amp; Painting', $joinedAll);
         $this->assertStringContainsString('Action Taken', $slideTitles[$slideCount - 1]);
         $this->assertStringContainsString('Thank You', $slideTitles[$slideCount]);
@@ -732,6 +733,70 @@ class DashboardPptxExecutiveTest extends TestCase
         $theme = PptTheme::active();
         $this->assertNotNull($theme);
         $this->assertNotNull($theme->logoAbsolutePath());
+    }
+
+    public function test_monthly_report_builder_excludes_soft_deleted_dja_and_scopes_ict_by_station(): void
+    {
+        $liveDja = DailyJobAssignment::create([
+            'task_id' => 'WO-LIVE-100',
+            'date' => '2026-10-10',
+            'job_type' => 'R01/WO',
+            'aircraft_registration' => 'PK-LQP',
+            'station' => 'CGK',
+            'description' => 'Active DJA',
+        ]);
+        $deletedDja = DailyJobAssignment::create([
+            'task_id' => 'WO-DEL-100',
+            'date' => '2026-10-10',
+            'job_type' => 'R01/WO',
+            'aircraft_registration' => 'PK-LQR',
+            'station' => 'CGK',
+            'description' => 'Deleted DJA',
+        ]);
+
+        WoLog::create([
+            'dja_id' => $liveDja->id,
+            'wo_number' => 'WO-LIVE-100',
+            'aircraft_registration' => 'PK-LQP',
+            'plan_station' => 'CGK',
+            'act_station' => 'CGK',
+            'status' => 'Closed',
+            'date' => '2026-10-10',
+        ]);
+        WoLog::create([
+            'dja_id' => $deletedDja->id,
+            'wo_number' => 'WO-DEL-100',
+            'aircraft_registration' => 'PK-LQR',
+            'plan_station' => 'CGK',
+            'act_station' => 'CGK',
+            'status' => 'Closed',
+            'date' => '2026-10-10',
+        ]);
+        $deletedDja->delete();
+
+        IctFinding::create([
+            'date' => '2026-10-11',
+            'no_finding' => 'ICT-CGK-001',
+            'station' => 'CGK',
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LQP',
+            'status' => 'Closed',
+        ]);
+        IctFinding::create([
+            'date' => '2026-10-11',
+            'no_finding' => 'ICT-SUB-002',
+            'station' => 'SUB',
+            'operator' => 'ID',
+            'aircraft_registration' => 'PK-LAF',
+            'status' => 'Open',
+        ]);
+
+        $pack = app(MonthlyReportDataBuilder::class)->build(2026, 10, ['CGK']);
+
+        $this->assertSame(1, $pack['wo_monthly']['months'][10]['deploy_dja']);
+        $this->assertSame(1, $pack['ict_monthly']['months'][10]['deploy']);
+        $this->assertSame(1, $pack['ict_monthly']['months'][10]['closed']);
+        $this->assertArrayHasKey('compliance_quality', $pack);
     }
 }
 

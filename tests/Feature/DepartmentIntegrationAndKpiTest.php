@@ -42,7 +42,7 @@ class DepartmentIntegrationAndKpiTest extends TestCase
             'type' => 'WO',
             'doc_number' => 'WO-FUMI-001',
             'aircraft_registration' => 'PK-GAA',
-            'description' => 'Disinsection & Fumigasi Cockpit dan Cabin Area',
+            'description' => 'Aircraft Fumigation Cockpit dan Cabin Area',
             'chemical_used' => 'Permethrin 10%',
             'dosage' => '2 Canister',
             'status' => 'Closed',
@@ -55,6 +55,16 @@ class DepartmentIntegrationAndKpiTest extends TestCase
             'chemical_used' => 'Permethrin 10%',
             'status' => 'Closed',
         ]);
+
+        // Plain disinsection without "AIRCRAFT FUMIGATION" stays in CBM logs
+        $nonFumi = $djaService->reconcileDocument([
+            'type' => 'WO',
+            'doc_number' => 'WO-DISIN-002',
+            'aircraft_registration' => 'PK-GAB',
+            'description' => 'Disinsection & Pest Control Cabin Area',
+            'status' => 'Closed',
+        ], '2026-11-14', 'CGK');
+        $this->assertEquals('cbm', $nonFumi['category']);
     }
 
     /**

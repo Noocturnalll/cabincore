@@ -9,7 +9,6 @@ use App\Models\AssetAssignment;
 use App\Models\Document;
 use App\Models\Employee;
 use App\Models\EmployeeTraining;
-use App\Models\LeaderReportImport;
 use App\Models\LgtRecord;
 use App\Models\RegistryRecord;
 use App\Models\SheetSyncLog;
@@ -133,12 +132,6 @@ class ModuleTiles
 
             return ['title' => 'DJA Review', 'value' => number_format($review), 'sub' => number_format((clone $q)->count()).' tasks in period', 'tone' => $review ? 'yellow' : 'green', 'route' => 'modules.dja'];
         }, 'menu.production');
-        $add('production', 'leader', function () {
-            $pending = LeaderReportImport::where('status', 'preview')->count();
-            $last = LeaderReportImport::where('status', 'applied')->latest('applied_at')->first();
-
-            return ['title' => 'Leader Report', 'value' => (string) $pending, 'sub' => $pending ? 'Preview awaiting apply' : ($last ? 'Latest '.$last->applied_at->diffForHumans() : 'No imports'), 'tone' => $pending ? 'yellow' : 'green', 'route' => 'modules.leader-report'];
-        }, 'leader.import');
 
         // ── Insights: man hours, DBI, ageing of open work (the pivots live in reports.insights) ──
         $add('production', 'manhours', function () use ($from, $to, $station) {

@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\Inspection;
 
 use App\Exports\SelfAuditExport;
+use App\Exports\SelfAuditStationMonitorExport;
 use App\Helpers\RoleHelper;
 use App\Models\Aircraft;
 use App\Models\CbmStation;
@@ -17,6 +18,7 @@ use App\Services\Inspection\SelfAuditFindingSummaryService;
 use App\Services\Inspection\SelfAuditManualImporter;
 use App\Services\Inspection\SelfAuditPlanService;
 use App\Services\Inspection\SelfAuditService;
+use App\Services\Inspection\SelfAuditStationMonitorService;
 use App\Services\Kpi\NsrdiPivotService;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Locked;
@@ -55,8 +57,23 @@ class SelfAudit extends Component
         'Quarantine Room',
     ];
 
-    // Navigation Tab: 'history', 'defects', 'room_findings', 'plan', 'summary', 'form'
+    // Navigation Tab: 'history', 'monitoring', 'defects', 'room_findings', 'plan', 'summary', 'form'
     public string $activeTab = 'history';
+
+    // STA Monitoring Tab Filters
+    public string $monitorMode = 'range'; // 'daily' | 'range'
+
+    public string $monitorDate = '';
+
+    public string $monitorDateFrom = '';
+
+    public string $monitorDateTo = '';
+
+    public string $monitorDivision = '';
+
+    public string $monitorAuditType = '';
+
+    public string $monitorStatusFilter = 'all'; // 'all' | 'reported' | 'missing'
 
     // Filters & Search
     public string $search = '';
@@ -68,6 +85,8 @@ class SelfAudit extends Component
     public string $stationFilter = '';
 
     public string $providerFilter = '';
+
+    public string $inspectorFilter = '';
 
     public string $statusFilter = '';
 
@@ -271,6 +290,12 @@ class SelfAudit extends Component
         }
         $this->summaryYear = (int) now()->year;
         $this->summaryMonth = (int) now()->month;
+        $this->monitorDate = now()->toDateString();
+        $this->monitorDateFrom = now()->subDays(6)->toDateString();
+        $this->monitorDateTo = now()->toDateString();
+        if ($lockedDivision !== null) {
+            $this->monitorDivision = $lockedDivision;
+        }
 
         $this->initChecklist($service);
         $this->roomFindings = [$this->blankRoomFinding()];
@@ -304,8 +329,100 @@ class SelfAudit extends Component
 
     public function setTab(string $tab): void
     {
-        $this->activeTab = in_array($tab, ['history', 'defects', 'room_findings', 'plan', 'summary', 'form'], true) ? $tab : 'history';
+        $this->activeTab = in_array($tab, ['history', 'monitoring', 'defects', 'room_findings', 'plan', 'summary', 'form'], true) ? $tab : 'history';
         $this->resetPage();
+    }
+
+    public function setMonitorMode(string $mode): void
+    {
+        $this->monitorMode = $mode === 'daily' ? 'daily' : 'range';
+    }
+
+    public function setMonitorPreset(string $preset): void
+    {
+        $today = now();
+        match ($preset) {
+            'today' => [
+                $this->monitorMode = 'daily',
+                $this->monitorDate = $today->toDateString(),
+            ],
+            'yesterday' => [
+                $this->monitorMode = 'daily',
+                $this->monitorDate = $today->copy()->subDay()->toDateString(),
+            ],
+            '14d' => [
+                $this->monitorMode = 'range',
+                $this->monitorDateFrom = $today->copy()->subDays(13)->toDateString(),
+                $this->monitorDateTo = $today->toDateString(),
+            ],
+            'month' => [
+                $this->monitorMode = 'range',
+                $this->monitorDateFrom = $today->copy()->startOfMonth()->toDateString(),
+                $this->monitorDateTo = $today->toDateString(),
+            ],
+            default => [
+                $this->monitorMode = 'range',
+                $this->monitorDateFrom = $today->copy()->subDays(6)->toDateString(),
+                $this->monitorDateTo = $today->toDateString(),
+            ],
+        };
+    }
+
+    public function setMonitorStatusFilter(string $status): void
+    {
+        $this->monitorStatusFilter = in_array($status, ['all', 'reported', 'missing'], true) ? $status : 'all';
+    }
+
+    public function inspectStationDate(string $station, string $date): void
+    {
+        $sta = strtoupper(trim($station));
+        $lockedDivision = $this->lockedDivisionForCurrentUser();
+
+        $this->stationFilter = $sta;
+        $this->dateStart = $date;
+        $this->dateEnd = $date;
+        $this->divisionFilter = $lockedDivision ?? $this->monitorDivision;
+        $this->activeTab = 'history';
+        $this->resetPage();
+    }
+
+    public function startAuditForStationDate(string $station, string $date, SelfAuditService $service): void
+    {
+        $sta = strtoupper(trim($station));
+        $allowedStations = $this->allowedStationsForCurrentUser();
+
+        $this->startInput(SelfAuditModel::TYPE_AIRCRAFT, $service);
+        $this->f_plan_date = $date;
+
+        if (! $this->isStationLockedForCurrentUser()) {
+            if ($allowedStations === null || in_array($sta, $allowedStations, true)) {
+                $this->f_station = $sta;
+            }
+        }
+    }
+
+    public function exportStationMonitor(SelfAuditStationMonitorService $monitorService)
+    {
+        $rangeFrom = $this->monitorMode === 'daily' ? $this->monitorDate : $this->monitorDateFrom;
+        $rangeTo = $this->monitorMode === 'daily' ? $this->monitorDate : $this->monitorDateTo;
+        $division = $this->lockedDivisionForCurrentUser() ?? $this->monitorDivision;
+
+        $data = $monitorService->build(
+            $rangeFrom,
+            $rangeTo,
+            $division,
+            $this->monitorAuditType,
+            $this->allowedStationsForCurrentUser(),
+            $this->monitorStatusFilter
+        );
+
+        $fromTag = str_replace('-', '', $data['date_from']);
+        $toTag = str_replace('-', '', $data['date_to']);
+        $fileName = $fromTag === $toTag
+            ? "Self Audit STA Monitoring {$fromTag}.xlsx"
+            : "Self Audit STA Monitoring {$fromTag} {$toTag}.xlsx";
+
+        return (new SelfAuditStationMonitorExport($data))->download($fileName);
     }
 
     public function openInputChoiceModal(): void
@@ -421,6 +538,13 @@ class SelfAudit extends Component
         }
     }
 
+    public function updatedInspectorFilter(): void
+    {
+        $this->resetPage();
+        $this->resetPage('findings_page');
+        $this->resetPage('room_findings_page');
+    }
+
     public function resetFilters(): void
     {
         $this->search = '';
@@ -428,6 +552,7 @@ class SelfAudit extends Component
         $this->divisionFilter = $this->lockedDivisionForCurrentUser() ?? '';
         $this->stationFilter = '';
         $this->providerFilter = '';
+        $this->inspectorFilter = '';
         $this->statusFilter = '';
         $this->dateStart = '';
         $this->dateEnd = '';
@@ -1093,7 +1218,8 @@ class SelfAudit extends Component
         return (new SelfAuditExport(
             $this->search,
             $this->stationFilter,
-            $this->providerFilter
+            $this->providerFilter,
+            $this->inspectorFilter
         ))->download($fileName);
     }
 
@@ -1150,6 +1276,7 @@ class SelfAudit extends Component
             ->when($this->divisionFilter && $lockedDivision === null, fn ($q) => $q->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)]))
             ->when($this->stationFilter, fn ($q) => $q->where('station', $this->stationFilter))
             ->when($this->providerFilter, fn ($q) => $q->where('provider', $this->providerFilter))
+            ->when($this->inspectorFilter !== '', fn ($q) => $q->whereRaw('LOWER(TRIM(inspector_name)) = ?', [mb_strtolower(trim($this->inspectorFilter))]))
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
             ->when($this->dateStart, fn ($q) => $q->whereDate('plan_date', '>=', $this->dateStart))
             ->when($this->dateEnd, fn ($q) => $q->whereDate('plan_date', '<=', $this->dateEnd))
@@ -1181,6 +1308,7 @@ class SelfAudit extends Component
             })
             ->when($this->divisionFilter && $lockedDivision === null, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)])))
             ->when($this->stationFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where('station', $this->stationFilter)))
+            ->when($this->inspectorFilter !== '', fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('LOWER(TRIM(inspector_name)) = ?', [mb_strtolower(trim($this->inspectorFilter))])))
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
             ->orderByRaw("CASE WHEN status = 'Closed' THEN 1 ELSE 0 END")
             ->orderBy('id', 'desc');
@@ -1209,6 +1337,7 @@ class SelfAudit extends Component
             })
             ->when($this->divisionFilter && $lockedDivision === null, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)])))
             ->when($this->stationFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where('station', $this->stationFilter)))
+            ->when($this->inspectorFilter !== '', fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('LOWER(TRIM(inspector_name)) = ?', [mb_strtolower(trim($this->inspectorFilter))])))
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
             ->orderByRaw("CASE WHEN status = 'Closed' THEN 1 ELSE 0 END")
             ->orderBy('id', 'desc');
@@ -1381,6 +1510,18 @@ class SelfAudit extends Component
             $stationOptions = array_values(array_unique(array_merge(NsrdiPivotService::STATION_ORDER, $masterStations, $dbStations)));
         }
 
+        $inspectorOptions = $scopedAuditBase()
+            ->whereNotNull('inspector_name')
+            ->where('inspector_name', '!=', '')
+            ->distinct()
+            ->pluck('inspector_name')
+            ->map(fn ($name) => trim((string) $name))
+            ->filter()
+            ->unique(fn (string $name) => mb_strtolower($name))
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
+
         $aircraftList = Aircraft::query()
             ->where('status', 'Aktif')
             ->orderBy('registration')
@@ -1418,8 +1559,24 @@ class SelfAudit extends Component
             $this->summarySort
         );
 
+        $stationMonitor = null;
+        if ($this->activeTab === 'monitoring') {
+            $rangeFrom = $this->monitorMode === 'daily' ? $this->monitorDate : $this->monitorDateFrom;
+            $rangeTo = $this->monitorMode === 'daily' ? $this->monitorDate : $this->monitorDateTo;
+            $monitorDiv = $lockedDivision ?? $this->monitorDivision;
+            $stationMonitor = app(SelfAuditStationMonitorService::class)->build(
+                $rangeFrom,
+                $rangeTo,
+                $monitorDiv,
+                $this->monitorAuditType,
+                $allowedStations,
+                $this->monitorStatusFilter
+            );
+        }
+
         return view('livewire.modules.inspection.self-audit', [
             'audits' => $audits,
+            'stationMonitor' => $stationMonitor,
             'defectFindings' => $defectFindings,
             'roomFindingsList' => $roomFindingsList,
             'plans' => $plans,
@@ -1435,6 +1592,7 @@ class SelfAudit extends Component
             'selectedAudit' => $selectedAudit,
             'evidenceDefect' => $evidenceDefect,
             'stationOptions' => $stationOptions,
+            'inspectorOptions' => $inspectorOptions,
             'isStationLocked' => $this->isStationLockedForCurrentUser(),
             'lockedDivision' => $lockedDivision,
             'allowedStations' => $allowedStations,

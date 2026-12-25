@@ -86,6 +86,8 @@ return [
     /** Sections each role answers for; roles not listed see every section. */
     'role_sections' => [
         'PIC CBM' => ['inspection', 'onduty', 'station', 'supporting'],
+        'PIC Out Sta A' => ['station'],
+        'PIC Out Sta B' => ['station'],
         'KORHUB 1' => ['station'],
         'KORHUB 2' => ['station'],
         'KORHUB 3' => ['station'],

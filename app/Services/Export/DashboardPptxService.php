@@ -702,6 +702,7 @@ class DashboardPptxService
                 'month' => $activeMonth,
                 'fumigationMonthly' => $pack['fumigation_monthly'] ?? [],
                 'fumigationByAoc' => $pack['fumigation_by_aoc'] ?? [],
+                'fumigationSummary' => $pack['compliance_quality']['quality_fumigation']['fumigation']['summary'] ?? [],
             ];
 
             // 21. Risk & Operational Mitigation
@@ -767,7 +768,10 @@ class DashboardPptxService
             }
 
             // 25. Manpower Utilization & Korhub 1-7 Closure Performance (+ Chart)
-            $korhubRows = ! empty($report['station_breakdown']) ? $this->aggregateKorhubRows($report['station_breakdown']) : [];
+            $paintingActiveMonth = $pack['painting_monthly']['months'][$activeMonth] ?? ($report['division_summary']['painting'] ?? []);
+            $korhubRows = (! empty($report['station_breakdown']) || (int) ($paintingActiveMonth['total'] ?? 0) > 0)
+                ? $this->aggregateKorhubRows($report['station_breakdown'] ?? [], $paintingActiveMonth)
+                : [];
             $slides[] = [
                 'type' => 'manpower_korhub',
                 'eyebrow' => 'ORGANIZATION  |  MANPOWER UTILIZATION',
@@ -789,6 +793,17 @@ class DashboardPptxService
                 'footerTitle' => $reportTitle,
                 'pillar' => 'OR',
                 'data' => $pack['compliance_5r_stations'] ?? [],
+            ];
+
+            // 27. STA Compliance, Attendance & Quality Analytics
+            $slides[] = [
+                'type' => 'compliance_quality_analytics',
+                'eyebrow' => 'ORGANIZATION  |  COMPLIANCE & QUALITY ANALYTICS',
+                'title' => "STA Compliance, Attendance & Quality — {$periodLabel}",
+                'subtitle' => 'Daily Report Submission, Daily Attendance vs Roster, Self Audit & Fumigation Interval',
+                'footerTitle' => $reportTitle,
+                'pillar' => 'OR',
+                'data' => $pack['compliance_quality'] ?? [],
             ];
         } else {
             // Minimal fallback path when called with lightweight arrays (no monthly_pack)
@@ -844,8 +859,8 @@ class DashboardPptxService
                 }
             }
 
-            if (! empty($report['station_breakdown'])) {
-                $korhubRows = $this->aggregateKorhubRows($report['station_breakdown']);
+            if (! empty($report['station_breakdown']) || (int) ($report['division_summary']['painting']['total'] ?? 0) > 0) {
+                $korhubRows = $this->aggregateKorhubRows($report['station_breakdown'] ?? [], $report['division_summary']['painting'] ?? []);
                 if ($korhubRows !== []) {
                     $slides[] = [
                         'type' => 'korhub_breakdown',
@@ -905,9 +920,10 @@ class DashboardPptxService
 
     /**
      * @param  array<int, array<string, mixed>>  $stationBreakdown
+     * @param  array<string, mixed>  $paintingTotals
      * @return array<int, array<string, mixed>>
      */
-    private function aggregateKorhubRows(array $stationBreakdown): array
+    private function aggregateKorhubRows(array $stationBreakdown, array $paintingTotals = []): array
     {
         $korhubTotals = [];
         foreach ($stationBreakdown as $row) {
@@ -919,6 +935,16 @@ class DashboardPptxService
             $korhubTotals[$kh]['wo_t'] += (int) ($row['wo_total'] ?? 0);
             $korhubTotals[$kh]['ns_c'] += (int) ($row['nsrdi_closed'] ?? 0);
             $korhubTotals[$kh]['ns_t'] += (int) ($row['nsrdi_total'] ?? 0);
+        }
+
+        $pTotal = (int) ($paintingTotals['total'] ?? 0);
+        $pClosed = (int) ($paintingTotals['closed'] ?? 0);
+        if ($pTotal > 0) {
+            if (! isset($korhubTotals[RoleHelper::KORHUB_7])) {
+                $korhubTotals[RoleHelper::KORHUB_7] = ['wo_c' => 0, 'wo_t' => 0, 'ns_c' => 0, 'ns_t' => 0];
+            }
+            $korhubTotals[RoleHelper::KORHUB_7]['ns_t'] += $pTotal;
+            $korhubTotals[RoleHelper::KORHUB_7]['ns_c'] += $pClosed;
         }
 
         ksort($korhubTotals);
@@ -1095,6 +1121,7 @@ class DashboardPptxService
                 'personnel_kpi_matrix' => $this->renderPersonnelKpiMatrixBody($shapeId, $slide, $palette),
                 'manpower_korhub' => $this->renderManpowerKorhubBody($shapeId, $nextRelId, $slideNum, $slide, $palette),
                 'org_compliance_5r' => $this->renderOrgCompliance5rBody($shapeId, $slide, $palette),
+                'compliance_quality_analytics' => $this->renderComplianceQualityAnalyticsBody($shapeId, $slide, $palette),
                 'kpi_section' => $this->renderKpiSectionBody($shapeId, $slide, $palette),
                 'korhub_breakdown' => $this->renderKorhubBreakdownBody($shapeId, $slide, $palette),
                 'action_taken' => $this->renderActionTakenBody($shapeId, $slide, $palette),
@@ -3662,8 +3689,18 @@ class DashboardPptxService
         foreach (range(1, 12) as $m) {
             $fumVals[] = $m <= $activeMonth ? (int) ($months[$m]['closed'] ?? 0) : 0;
         }
+        $fumSummary = $slide['fumigationSummary'] ?? [];
+        $fumChartTitle = 'Aircraft Fumigation Closed WO — JAN–DEC';
+        if ((int) ($fumSummary['total'] ?? 0) > 0) {
+            $fumChartTitle .= sprintf(
+                ' | Fleet: %d Compliant · %d Due Soon · %d Overdue',
+                (int) ($fumSummary['compliant'] ?? 0),
+                (int) ($fumSummary['due_soon'] ?? 0),
+                (int) ($fumSummary['overdue'] ?? 0)
+            );
+        }
         $png = $this->chartService->renderVerticalBarChart(
-            'Aircraft Fumigation Closed WO — JAN–DEC',
+            $fumChartTitle,
             self::MONTH_LABELS,
             $fumVals,
             null,
@@ -3723,6 +3760,86 @@ class DashboardPptxService
             820,
             310000,
             320000
+        );
+
+        return $shapes;
+    }
+
+    /**
+     * Render STA Daily Compliance, Attendance, Self Audit & Fumigation Fleet KPIs + table.
+     *
+     * @return array<int, string>
+     */
+    private function renderComplianceQualityAnalyticsBody(int &$id, array $slide, array $palette): array
+    {
+        $shapes = [];
+        $cq = $slide['data'] ?? [];
+        $staSum = $cq['sta_compliance']['summary'] ?? [];
+        $staRows = array_slice($cq['sta_compliance']['rows'] ?? [], 0, 8);
+        $qf = $cq['quality_fumigation'] ?? [];
+        $sa = $qf['self_audit'] ?? [];
+        $fum = $qf['fumigation']['summary'] ?? [];
+
+        $avgRep = (float) ($staSum['avg_report_pct'] ?? 0.0);
+        $avgAtt = (float) ($staSum['avg_att_pct'] ?? 0.0);
+        $saPct = (float) ($sa['closure_pct'] ?? 0.0);
+        $fumTot = (int) ($fum['total'] ?? 0);
+        $fumCmp = (int) ($fum['compliant'] ?? 0);
+        $fumPct = $fumTot > 0 ? round(($fumCmp / $fumTot) * 100, 1) : 0.0;
+
+        $cardW = 2623000;
+        $gap = 200000;
+        $cards = [
+            ['AVG DAILY REPORT', number_format($avgRep, 1).'%', (int) ($staSum['total_stations'] ?? 0).' active stations', $avgRep >= 85 ? '10B981' : ($avgRep >= 60 ? 'F59E0B' : 'EF4444')],
+            ['DAILY ATTENDANCE', number_format($avgAtt, 1).'%', 'Recorded vs roster', $avgAtt >= 85 ? '10B981' : ($avgAtt >= 60 ? 'F59E0B' : 'EF4444')],
+            ['SELF AUDIT CLOSURE', number_format($saPct, 1).'%', (int) ($sa['open'] ?? 0).' open defects', $saPct >= 85 ? '10B981' : ($saPct >= 60 ? 'F59E0B' : 'EF4444')],
+            ['FUMIGATION FLEET', number_format($fumPct, 1).'%', (int) ($fum['overdue'] ?? 0).' overdue • '.(int) ($fum['due_soon'] ?? 0).' due soon', $fumTot === 0 || (int) ($fum['overdue'] ?? 0) === 0 ? '10B981' : 'EF4444'],
+        ];
+
+        foreach ($cards as $i => [$lbl, $val, $sub, $hex]) {
+            $cx = self::MARGIN_X + $i * ($cardW + $gap);
+            $shapes = array_merge($shapes, $this->kpiCardXml($id, $cx, 1260000, $cardW, 1320000, $lbl, $val, $sub, $hex, $palette));
+        }
+
+        $rows = [];
+        foreach ($staRows as $r) {
+            $tone = (string) ($r['tone'] ?? 'red');
+            $statusCell = match ($tone) {
+                'green' => ['text' => 'GOOD', 'bg' => $palette['hitBg'], 'fg' => $palette['hitFg'], 'bold' => true],
+                'yellow' => ['text' => 'WATCH', 'bg' => $palette['warnBg'], 'fg' => $palette['warnFg'], 'bold' => true],
+                default => ['text' => 'ALERT', 'bg' => $palette['missBg'], 'fg' => $palette['missFg'], 'bold' => true],
+            };
+            $rows[] = [
+                ['text' => (string) ($r['station'] ?? '-'), 'bold' => true],
+                (string) ($r['korhub'] ?? '-'),
+                number_format((float) ($r['report_pct'] ?? 0.0), 1).'%',
+                isset($r['att_pct']) && $r['att_pct'] !== null ? number_format((float) $r['att_pct'], 1).'%' : '-',
+                isset($r['comp_pct']) && $r['comp_pct'] !== null ? number_format((float) $r['comp_pct'], 1).'%' : '-',
+                ['text' => isset($r['overall_pct']) ? number_format((float) $r['overall_pct'], 1).'%' : '-', 'bold' => true],
+                $statusCell,
+            ];
+        }
+
+        if ($rows === []) {
+            $rows[] = ['-', '-', '-', '-', '-', '-', ['text' => 'NO DATA', 'bg' => $palette['surface'], 'fg' => $palette['muted'], 'bold' => true]];
+        }
+
+        $shapes[] = $this->tableXml(
+            $id,
+            'StaComplianceAnalyticsTable',
+            self::MARGIN_X,
+            2780000,
+            self::USABLE_W,
+            3360000,
+            [1280000, 2000000, 1650000, 1650000, 1650000, 1450000, 1412000],
+            ['STATION', 'KORHUB', 'REPORT %', 'ATTENDANCE %', '5R 3/3 %', 'OVERALL', 'STATUS'],
+            $rows,
+            null,
+            ['l', 'l', 'r', 'r', 'r', 'r', 'ctr'],
+            $palette,
+            880,
+            360000,
+            360000
         );
 
         return $shapes;

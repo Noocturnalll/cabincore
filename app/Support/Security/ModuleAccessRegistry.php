@@ -87,7 +87,6 @@ use App\Livewire\Modules\Inspection\PnMaster;
 use App\Livewire\Modules\Inspection\ProductionSurveillance;
 use App\Livewire\Modules\Inspection\SelfAudit;
 use App\Livewire\Modules\JobDesk\Index as JobDeskIndex;
-use App\Livewire\Modules\LeaderReport\Index as LeaderReportIndex;
 use App\Livewire\Modules\Lgt\Index as LgtIndex;
 use App\Livewire\Modules\Manual\Index as ManualIndex;
 use App\Livewire\Modules\NsrdiLog\Index as NsrdiLogIndex;
@@ -134,40 +133,40 @@ class ModuleAccessRegistry
     /** @var array<string, array{title: string, desc: string}> */
     public const GROUP_META = [
         'main' => [
-            'title' => 'Utama & Riwayat Pesawat',
-            'desc' => 'Ringkasan eksekutif dan riwayat perawatan per registrasi pesawat.',
+            'title' => 'Main',
+            'desc' => 'Ringkasan performa operasional dan riwayat perawatan pesawat.',
         ],
         'production' => [
-            'title' => 'Production (CBM, Painting & AIEC)',
+            'title' => 'Production',
             'desc' => 'Jobdesk station, DJA, log teknis kabin, cleaning, pergerakan pesawat, dan laporan harian.',
         ],
         'inspection' => [
-            'title' => 'Inspection & Surveillance',
+            'title' => 'Inspection',
             'desc' => 'AC Surveillance, AC Condition, Self Audit, ICT Findings, dan investigasi part number.',
         ],
         'development' => [
-            'title' => 'Development, HR & Capacity',
+            'title' => 'Development & Capacity',
             'desc' => 'Workforce dashboard, database karyawan, presensi, training, SPD, assessment, roster, dan capacity.',
         ],
         'supporting' => [
-            'title' => 'Supporting, IMS & Asset',
-            'desc' => 'Gudang suku cadang (IMS), aset, tools & equipment, manual PDF, dan kepatuhan 5R.',
+            'title' => 'Supporting',
+            'desc' => 'Gudang suku cadang IMS, aset, tools & equipment, manual referensi, dan kepatuhan 5R.',
         ],
         'analytics' => [
             'title' => 'Analytics & Reporting',
-            'desc' => 'KPI dashboard, scorecard, laporan produksi mingguan/bulanan, executive report, dan sync log.',
+            'desc' => 'KPI dashboard, scorecard, laporan produksi, executive report, dan sync log.',
         ],
         'master_data' => [
-            'title' => 'Master Data & Referensi',
-            'desc' => 'Pusat master data, approval matrix, bandara, pesawat, checklist, workshop, dan sumber data.',
+            'title' => 'Master Data',
+            'desc' => 'Konfigurasi master bandara, pesawat, checklist, workshop, kapasitas, dan sumber data.',
         ],
         'security' => [
-            'title' => 'Sistem & Keamanan',
-            'desc' => 'Pengelolaan akun pengguna, peran & hak akses, tema PPT, dan audit trail.',
+            'title' => 'System & Security',
+            'desc' => 'Pengelolaan akun pengguna, role dan hak akses, tema presentasi, dan audit trail.',
         ],
         'documents' => [
-            'title' => 'Pusat Dokumen & Profil',
-            'desc' => 'Pusat dokumen SOP/CMPM, library task card, master dokumen, dan profil pengguna.',
+            'title' => 'Documents & Profile',
+            'desc' => 'Dokumen SOP dan CMPM, task card library, master dokumen, dan profil pengguna.',
         ],
     ];
 
@@ -202,7 +201,7 @@ class ModuleAccessRegistry
 
         $modules = [
             // ── 1. MAIN ──────────────────────────────────────────────────────
-            self::def('overview', 'main', 'Overview', 'Halaman ringkasan utama performa operasional.', false, 'module.overview.view', null, [
+            self::def('overview', 'main', 'Overview', 'Ringkasan utama performa operasional.', false, 'module.overview.view', null, [
                 'legacy_view' => ['kpi.view'],
                 'routes' => ['overview.index'],
                 'components' => [Overview::class],
@@ -214,31 +213,31 @@ class ModuleAccessRegistry
             ]),
 
             // ── 2. PRODUCTION ────────────────────────────────────────────────
-            self::def('jobs', 'production', 'Job (Jobdesk STA)', 'Daftar pekerjaan per Plan STA beserta update Closed/Open & upload evidence.', true, 'module.jobs.view', 'module.jobs.manage', [
+            self::def('jobs', 'production', 'Job', 'Daftar pekerjaan per Plan STA beserta update status dan upload evidence.', true, 'module.jobs.view', 'module.jobs.manage', [
                 'legacy_view' => ['menu.production', 'menu.painting', 'menu.cleaning', 'lgt.view', 'menu.ict', 'kpi.view'],
                 'legacy_manage' => ['menu.production', 'menu.painting', 'menu.cleaning', 'lgt.manage', 'menu.ict'],
                 'routes' => ['modules.jobs'],
                 'components' => [JobDeskIndex::class],
             ]),
-            self::def('dja', 'production', 'DJA (Daily Job Assignment)', 'Sync Google Sheet / import Excel DJA, Sortir Checkbox, dan Quick Filter.', true, 'menu.cabin.dja', 'menu.cabin.dja.manage', [
+            self::def('dja', 'production', 'DJA', 'Sinkronisasi Google Sheets, import Excel DJA, sortir checkbox, dan quick filter.', true, 'menu.cabin.dja', 'menu.cabin.dja.manage', [
                 'legacy_view' => ['menu.production'],
                 'legacy_manage' => ['menu.production'],
                 'routes' => ['modules.dja'],
                 'components' => [DjaIndex::class],
             ]),
-            self::def('dja_r00', 'production', 'DJA NSRDI R00', 'Pre-release readiness planning NSRDI R00 per station & AOC.', true, 'module.dja_r00.view', 'module.dja_r00.manage', [
+            self::def('dja_r00', 'production', 'DJA NSRDI R00', 'Monitoring kesiapan NSRDI R00 per station dan AOC.', true, 'module.dja_r00.view', 'module.dja_r00.manage', [
                 'legacy_view' => ['menu.production'],
                 'legacy_manage' => ['menu.production'],
                 'routes' => ['modules.dja-nsrdi-r00'],
                 'components' => [DjaNsrdiR00Index::class],
             ]),
-            self::def('cml', 'production', 'CML (Cabin Maintenance Log)', 'Log teknis kabin & pivot CML.', true, 'menu.cabin.cml', 'menu.cabin.cml.manage', [
+            self::def('cml', 'production', 'CML', 'Log teknis kabin dan rekap pivot CML.', true, 'menu.cabin.cml', 'menu.cabin.cml.manage', [
                 'legacy_view' => ['menu.production'],
                 'legacy_manage' => ['menu.production'],
                 'routes' => ['modules.cml', 'modules.cml.pivot'],
                 'components' => [CmlLogIndex::class, CmlLogPivot::class],
             ]),
-            self::def('nsrdi', 'production', 'NSRDI Logs', 'Non-Routine Defect Item CBM & Painting.', true, 'menu.cabin.nsrdi', 'menu.cabin.nsrdi.manage', [
+            self::def('nsrdi', 'production', 'NSRDI', 'Catatan defect non-rutin CBM dan Painting.', true, 'menu.cabin.nsrdi', 'menu.cabin.nsrdi.manage', [
                 'extra_view' => ['menu.painting.nsrdi'],
                 'extra_manage' => ['menu.painting.nsrdi.manage'],
                 'legacy_view' => ['menu.production', 'menu.painting'],
@@ -246,25 +245,25 @@ class ModuleAccessRegistry
                 'routes' => ['modules.nsrdi', 'modules.painting.nsrdi'],
                 'components' => [NsrdiLogIndex::class],
             ]),
-            self::def('wo', 'production', 'WO (Work Order)', 'Daftar Work Order & kategori pekerjaan kabin.', true, 'menu.cabin.wo', 'menu.cabin.wo.manage', [
+            self::def('wo', 'production', 'WO', 'Daftar Work Order dan kategori pekerjaan kabin.', true, 'menu.cabin.wo', 'menu.cabin.wo.manage', [
                 'legacy_view' => ['menu.production'],
                 'legacy_manage' => ['menu.production'],
                 'routes' => ['modules.wo'],
                 'components' => [WoLogIndex::class],
             ]),
-            self::def('dmi', 'production', 'DMI (Deferred Maintenance)', 'Daftar Deferred Maintenance Item.', true, 'menu.cabin.dmi', 'menu.cabin.dmi.manage', [
+            self::def('dmi', 'production', 'DMI', 'Daftar Deferred Maintenance Item kabin.', true, 'menu.cabin.dmi', 'menu.cabin.dmi.manage', [
                 'legacy_view' => ['menu.production'],
                 'legacy_manage' => ['menu.production'],
                 'routes' => ['modules.dmi'],
                 'components' => [DmiLogIndex::class],
             ]),
-            self::def('ppo', 'production', 'PPO • Paint Peel Off', 'Jadwal & tracking Paint Peel Off armada.', true, 'module.ppo.view', 'module.ppo.manage', [
+            self::def('ppo', 'production', 'PPO Paint Peel Off', 'Jadwal dan tracking Paint Peel Off armada.', true, 'module.ppo.view', 'module.ppo.manage', [
                 'legacy_view' => ['menu.production', 'menu.painting'],
                 'legacy_manage' => ['menu.production', 'menu.painting'],
                 'routes' => ['modules.ppo'],
                 'components' => [PpoIndex::class],
             ]),
-            self::def('fumigation', 'production', 'Fumigation WO', 'Work order & jadwal fumigasi kabin pesawat.', true, 'module.fumigation.view', 'module.fumigation.manage', [
+            self::def('fumigation', 'production', 'Fumigation WO', 'Work order dan jadwal fumigasi kabin pesawat.', true, 'module.fumigation.view', 'module.fumigation.manage', [
                 'legacy_view' => ['menu.production', 'menu.cleaning'],
                 'legacy_manage' => ['menu.production', 'menu.cleaning'],
                 'routes' => ['modules.fumigation'],
@@ -276,18 +275,18 @@ class ModuleAccessRegistry
                 'routes' => ['modules.stretcher.index'],
                 'components' => [StretcherIndex::class],
             ]),
-            self::def('dbi', 'production', 'DBI (Daily Beautification)', 'Laporan & monitoring Daily Beautification Inspection.', true, 'menu.cabin.dbi', 'menu.cabin.dbi.manage', [
+            self::def('dbi', 'production', 'DBI', 'Laporan dan monitoring Daily Beautification Inspection.', true, 'menu.cabin.dbi', 'menu.cabin.dbi.manage', [
                 'legacy_view' => ['menu.production'],
                 'legacy_manage' => ['menu.production'],
                 'routes' => ['modules.dbi'],
                 'components' => [DailyBeautificationIndex::class],
             ]),
-            self::def('lgt', 'production', 'LGT (Long Ground Time)', 'Monitoring dan eksekusi task Long Ground Time.', true, 'lgt.view', 'lgt.manage', [
+            self::def('lgt', 'production', 'LGT', 'Monitoring dan eksekusi pekerjaan Long Ground Time.', true, 'lgt.view', 'lgt.manage', [
                 'extra_manage' => ['lgt.plan'],
                 'routes' => ['modules.lgt'],
                 'components' => [LgtIndex::class],
             ]),
-            self::def('cleaning', 'production', 'Aircraft Cleaning (AIEC)', 'Hub cleaning log (Deep, General, Interior, Exterior, Transit, Sync).', true, 'menu.cleaning.hub', 'menu.cleaning.hub.manage', [
+            self::def('cleaning', 'production', 'Aircraft Cleaning', 'Manajemen log Deep, General, Interior, Exterior, dan Transit Cleaning.', true, 'menu.cleaning.hub', 'menu.cleaning.hub.manage', [
                 'legacy_view' => ['menu.cleaning'],
                 'legacy_manage' => ['menu.cleaning'],
                 'routes' => [
@@ -302,13 +301,13 @@ class ModuleAccessRegistry
                     CleaningCapacityView::class, CleaningLog::class, CleaningTransit::class,
                 ],
             ]),
-            self::def('cleaning_materials', 'production', 'AIEC Stock Material', 'Stok material cleaning AIEC, pemakaian pesawat, dan compare all STA.', true, 'module.cleaning_materials.view', 'module.cleaning_materials.manage', [
+            self::def('cleaning_materials', 'production', 'AIEC Stock Material', 'Stok material cleaning AIEC, pemakaian pesawat, dan perbandingan antar station.', true, 'module.cleaning_materials.view', 'module.cleaning_materials.manage', [
                 'legacy_view' => ['menu.cleaning', 'menu.inventory'],
                 'legacy_manage' => ['menu.cleaning', 'menu.inventory'],
                 'routes' => ['modules.cleaning.materials'],
                 'components' => [CleaningMaterialStock::class],
             ]),
-            self::def('ac_healthy', 'production', 'AC Healthy', 'Monitoring indeks kesehatan kebersihan dan kabin pesawat.', true, 'module.ac_healthy.view', 'module.ac_healthy.manage', [
+            self::def('ac_healthy', 'production', 'AC Healthy', 'Monitoring indeks kesehatan dan kebersihan kabin pesawat.', true, 'module.ac_healthy.view', 'module.ac_healthy.manage', [
                 'legacy_view' => ['menu.production', 'menu.cleaning'],
                 'legacy_manage' => ['menu.production', 'menu.cleaning'],
                 'routes' => ['modules.ac-healthy'],
@@ -320,37 +319,37 @@ class ModuleAccessRegistry
                 'routes' => ['modules.transit-check'],
                 'components' => [TransitCheckIndex::class],
             ]),
-            self::def('specialist', 'production', 'Specialist Project', 'Tracking project khusus dan pekerjaan bengkel kabin.', true, 'module.specialist.view', 'module.specialist.manage', [
+            self::def('specialist', 'production', 'Specialist Project', 'Tracking project khusus dan pekerjaan workshop kabin.', true, 'module.specialist.view', 'module.specialist.manage', [
                 'legacy_view' => ['menu.production'],
                 'legacy_manage' => ['menu.production'],
                 'routes' => ['modules.specialist'],
                 'components' => [SpecialistProjectIndex::class],
             ]),
-            self::def('ac_movement', 'production', 'Aircraft Movement', 'Live tracking pergerakan pesawat dan jadwal RON.', true, 'menu.capacity.movement', 'menu.capacity.movement.manage', [
+            self::def('ac_movement', 'production', 'Aircraft Movement', 'Tracking pergerakan pesawat dan jadwal RON.', true, 'menu.capacity.movement', 'menu.capacity.movement.manage', [
                 'legacy_view' => ['menu.capacity', 'menu.production'],
                 'legacy_manage' => ['menu.capacity', 'menu.production'],
                 'routes' => ['modules.ac-movement'],
                 'components' => [AcMovementIndex::class],
             ]),
-            self::def('aircraft_rotation', 'production', 'Aircraft Rotation', 'Import & jadwal rotasi pesawat harian.', true, 'menu.capacity.rotation', 'menu.capacity.rotation.manage', [
+            self::def('aircraft_rotation', 'production', 'Aircraft Rotation', 'Import dan jadwal rotasi pesawat harian.', true, 'menu.capacity.rotation', 'menu.capacity.rotation.manage', [
                 'legacy_view' => ['menu.capacity', 'menu.production'],
                 'legacy_manage' => ['menu.capacity', 'menu.production', 'lgt.plan', 'lgt.manage'],
                 'routes' => ['modules.aircraft-rotation', 'rotations.view', 'rotations.pdf', 'rotations.download', 'import.aircraft-rotation'],
                 'components' => [AircraftRotationIndex::class],
             ]),
-            self::def('reporting', 'production', 'Reporting (Input & Import)', 'Penginputan dan import laporan harian operasional.', true, 'module.reporting.view', 'module.reporting.manage', [
+            self::def('reporting', 'production', 'Reporting', 'Input manual dan import laporan harian operasional.', true, 'module.reporting.view', 'module.reporting.manage', [
                 'legacy_view' => ['menu.production', 'menu.painting', 'menu.cleaning'],
                 'legacy_manage' => ['menu.production', 'menu.painting', 'menu.cleaning'],
                 'routes' => ['modules.reporting', 'reports.template.download'],
                 'components' => [ReportingIndex::class],
             ]),
-            self::def('daily_report_cbm', 'production', 'Daily Report CBM', 'Rekap dan closing laporan harian CBM.', true, 'menu.cabin.daily_report', 'menu.cabin.daily_report.manage', [
+            self::def('daily_report_cbm', 'production', 'Daily Report CBM', 'Rekap dan arsip laporan harian Cabin Maintenance.', true, 'menu.cabin.daily_report', 'menu.cabin.daily_report.manage', [
                 'legacy_view' => ['menu.production', 'menu.painting'],
                 'legacy_manage' => ['menu.production', 'menu.painting'],
                 'routes' => ['modules.daily-report'],
                 'components' => [DailyReportIndex::class],
             ]),
-            self::def('daily_report_aiec', 'production', 'Daily Report AIEC', 'Rekap dan export laporan harian AIEC Cleaning.', true, 'menu.cleaning.daily_report', 'menu.cleaning.daily_report.manage', [
+            self::def('daily_report_aiec', 'production', 'Daily Report AIEC', 'Rekap dan ekspor laporan harian AIEC Cleaning.', true, 'menu.cleaning.daily_report', 'menu.cleaning.daily_report.manage', [
                 'legacy_view' => ['menu.cleaning'],
                 'legacy_manage' => ['menu.cleaning'],
                 'routes' => ['modules.cleaning.daily-report'],
@@ -362,12 +361,7 @@ class ModuleAccessRegistry
                 'routes' => ['modules.painting.daily-report'],
                 'components' => [PaintingDailyReport::class],
             ]),
-            self::def('leader_report', 'production', 'STA Report (Laporan Leader)', 'Verifikasi & closing laporan harian leader station.', true, 'leader.import', 'leader.import.manage', [
-                'legacy_manage' => ['leader.import'],
-                'routes' => ['modules.leader-report'],
-                'components' => [LeaderReportIndex::class],
-            ]),
-            self::def('nsrdi_overdue', 'production', 'NSRDI Overdue', 'Monitoring NSRDI melewati jatuh tempo & stok IMS.', true, 'menu.nsrdi.overdue', 'menu.nsrdi.overdue.manage', [
+            self::def('nsrdi_overdue', 'production', 'NSRDI Overdue', 'Monitoring NSRDI melewati jatuh tempo dan ketersediaan stok IMS.', true, 'menu.nsrdi.overdue', 'menu.nsrdi.overdue.manage', [
                 'legacy_view' => ['menu.nsrdi', 'menu.production'],
                 'legacy_manage' => ['menu.nsrdi', 'menu.production'],
                 'routes' => ['modules.nsrdi-overdue'],
@@ -379,32 +373,32 @@ class ModuleAccessRegistry
                 'routes' => ['modules.nsrdi-no-spare'],
                 'components' => [NsrdiNoSpareIndex::class],
             ]),
-            self::def('nsrdi_pivot', 'production', 'NSRDI by AOC (Pivot)', 'Tabel pivot NSRDI deployed vs closed per AOC.', false, 'menu.nsrdi.pivot', null, [
+            self::def('nsrdi_pivot', 'production', 'NSRDI by AOC', 'Tabel pivot NSRDI deployed dan closed per AOC.', false, 'menu.nsrdi.pivot', null, [
                 'legacy_view' => ['kpi.view'],
                 'routes' => ['reports.nsrdi-pivot'],
                 'components' => [NsrdiPivot::class],
             ]),
 
             // ── 3. INSPECTION ────────────────────────────────────────────────
-            self::def('ac_surveillance', 'inspection', 'AC Surveillance', 'Inspeksi AC Surveillance & tindak lanjut defect.', true, 'module.ac_surveillance.view', 'module.ac_surveillance.manage', [
+            self::def('ac_surveillance', 'inspection', 'AC Surveillance', 'Inspeksi AC Surveillance dan tindak lanjut defect.', true, 'module.ac_surveillance.view', 'module.ac_surveillance.manage', [
                 'legacy_view' => ['menu.production', 'menu.ict', 'kpi.view'],
                 'legacy_manage' => ['menu.production', 'menu.ict'],
                 'routes' => ['modules.inspection.ac-surveillance', 'modules.inspection.acsc.pdf', 'modules.inspection.acsc.photo'],
                 'components' => [AcSurveillance::class],
             ]),
-            self::def('aircraft_condition', 'inspection', 'AC Condition', 'Skor kondisi kabin armada & leaderboard VIP.', true, 'module.aircraft_condition.view', 'module.aircraft_condition.manage', [
+            self::def('aircraft_condition', 'inspection', 'AC Condition', 'Skor kondisi kabin armada dan leaderboard VIP.', true, 'module.aircraft_condition.view', 'module.aircraft_condition.manage', [
                 'legacy_view' => ['menu.production', 'menu.ict', 'kpi.view'],
                 'legacy_manage' => ['menu.production', 'menu.ict'],
                 'routes' => ['modules.inspection.aircraft-condition'],
                 'components' => [AircraftCondition::class],
             ]),
-            self::def('self_audit', 'inspection', 'Self Audit', 'Audit internal station & penutupan defect dengan foto.', true, 'module.self_audit.view', 'module.self_audit.manage', [
+            self::def('self_audit', 'inspection', 'Self Audit', 'Audit internal station dan penutupan defect dengan foto.', true, 'module.self_audit.view', 'module.self_audit.manage', [
                 'legacy_view' => ['menu.production', 'menu.cleaning', 'menu.painting', 'kpi.view'],
                 'legacy_manage' => ['menu.production', 'menu.cleaning', 'menu.painting'],
                 'routes' => ['modules.inspection.self-audit', 'modules.inspection.self-audit.pdf', 'modules.inspection.self-audit.defect-photo'],
                 'components' => [SelfAudit::class],
             ]),
-            self::def('ict_findings', 'inspection', 'ICT Findings (PI & QAA)', 'Pencatatan dan tindak lanjut temuan ICT PI & QAA.', true, 'menu.ict.pi', 'menu.ict.manage', [
+            self::def('ict_findings', 'inspection', 'ICT Findings', 'Pencatatan dan tindak lanjut temuan ICT PI dan QAA.', true, 'menu.ict.pi', 'menu.ict.manage', [
                 'extra_view' => ['menu.ict.qaa'],
                 'legacy_view' => ['menu.ict', 'menu.production', 'kpi.view'],
                 'legacy_manage' => ['menu.ict', 'menu.production'],
@@ -417,7 +411,7 @@ class ModuleAccessRegistry
                 'routes' => ['modules.inspection.production-surveillance'],
                 'components' => [ProductionSurveillance::class],
             ]),
-            self::def('pn_master', 'inspection', 'P/N Master Catalog', 'Katalog master Part Number & deskripsi komponen.', true, 'module.pn_master.view', 'module.pn_master.manage', [
+            self::def('pn_master', 'inspection', 'P/N Master Catalog', 'Katalog master Part Number dan deskripsi komponen.', true, 'module.pn_master.view', 'module.pn_master.manage', [
                 'legacy_view' => ['menu.production', 'kpi.view'],
                 'legacy_manage' => ['menu.production'],
                 'routes' => ['modules.inspection.pn-master'],
@@ -438,35 +432,35 @@ class ModuleAccessRegistry
                 'routes' => ['modules.workforce-dashboard'],
                 'components' => [WorkforceDashboard::class],
             ]),
-            self::def('hr_employees', 'development', 'Employee Database & Expiry', 'Database karyawan dan Quick Access masa berlaku sertifikasi/PAS.', true, 'hr.view', 'hr.manage', [
+            self::def('hr_employees', 'development', 'Employee Database', 'Database karyawan dan pemantauan masa berlaku sertifikasi serta PAS.', true, 'hr.view', 'hr.manage', [
                 'routes' => ['hr.employees'],
                 'components' => [HrEmployees::class],
             ]),
-            self::def('attendance', 'development', 'Attendance & Discipline', 'Rekap presensi harian, ketidakhadiran, dan impor data presensi.', true, 'attendance.view', 'attendance.manage', [
+            self::def('attendance', 'development', 'Attendance & Discipline', 'Rekap presensi harian, ketidakhadiran, dan import presensi.', true, 'attendance.view', 'attendance.manage', [
                 'legacy_manage' => ['hr.manage'],
                 'routes' => ['attendance.index'],
                 'components' => [AttendanceIndex::class],
             ]),
-            self::def('hr_training', 'development', 'Training & Sertifikasi', 'Kelola kursus, jadwal, dan sertifikat training karyawan.', true, 'registry.training.view', 'registry.training.manage', [
+            self::def('hr_training', 'development', 'Training', 'Kelola kursus, jadwal, dan sertifikat training karyawan.', true, 'registry.training.view', 'registry.training.manage', [
                 'extra_view' => ['hr.view', 'workforce.request', 'workforce.approve'],
                 'extra_manage' => ['hr.manage', 'workforce.approve'],
                 'routes' => ['hr.training'],
                 'components' => [HrTraining::class],
             ]),
-            self::def('spd', 'development', 'Official Travel (SPD)', 'Pengajuan, persetujuan, dan slip perjalanan dinas.', true, 'module.spd.view', 'module.spd.manage', [
+            self::def('spd', 'development', 'Official Travel', 'Pengajuan, persetujuan, dan slip perjalanan dinas.', true, 'module.spd.view', 'module.spd.manage', [
                 'extra_manage' => ['workforce.request', 'workforce.approve'],
                 'legacy_view' => ['workforce.request', 'workforce.approve', 'hr.view', 'attendance.view', 'kpi.view', 'menu.production', 'menu.painting', 'menu.cleaning'],
                 'legacy_manage' => ['workforce.request', 'workforce.approve', 'hr.manage'],
                 'routes' => ['modules.spd', 'modules.spd.slip'],
                 'components' => [SpdIndex::class],
             ]),
-            self::def('hr_documents', 'development', 'Airport Pass & ID Cards', 'Tracking masa berlaku PAS bandara & ID Card karyawan.', true, 'registry.pas.view', 'registry.pas.manage', [
+            self::def('hr_documents', 'development', 'Airport Pass & ID Cards', 'Tracking masa berlaku PAS bandara dan ID Card karyawan.', true, 'registry.pas.view', 'registry.pas.manage', [
                 'extra_view' => ['hr.view', 'hr.view_all', 'hr.manage'],
                 'extra_manage' => ['hr.manage'],
                 'routes' => ['hr.documents'],
                 'components' => [HrDocumentsIndex::class],
             ]),
-            self::def('assessment', 'development', 'Assessment (Internal & HC)', 'Penilaian kompetensi internal & Human Capital.', true, 'registry.assess_internal.view', 'registry.assess_internal.manage', [
+            self::def('assessment', 'development', 'Assessment', 'Penilaian kompetensi internal dan Human Capital.', true, 'registry.assess_internal.view', 'registry.assess_internal.manage', [
                 'extra_view' => ['registry.assess_hc.view'],
                 'extra_manage' => ['registry.assess_hc.manage', 'workforce.request', 'workforce.approve'],
                 'legacy_view' => ['workforce.request', 'workforce.approve', 'hr.view', 'attendance.view', 'kpi.view', 'menu.production', 'menu.painting', 'menu.cleaning'],
@@ -474,11 +468,11 @@ class ModuleAccessRegistry
                 'routes' => ['modules.assessment'],
                 'components' => [AssessmentIndex::class],
             ]),
-            self::def('employee_forms', 'development', 'Employee Forms (Registry)', 'Formulir & administrasi kerja karyawan.', true, 'registry.form.view', 'registry.form.manage', [
+            self::def('employee_forms', 'development', 'Employee Forms', 'Formulir dan administrasi kerja karyawan.', true, 'registry.form.view', 'registry.form.manage', [
                 'routes' => [],
                 'components' => [],
             ]),
-            self::def('roster', 'development', 'Roster & Manpower', 'Jadwal shift harian, rencana kerja, dan koreksi ketidaksesuaian roster.', true, 'module.roster.view', 'module.roster.manage', [
+            self::def('roster', 'development', 'Roster & Manpower', 'Jadwal shift harian, rencana kerja, dan koreksi roster.', true, 'module.roster.view', 'module.roster.manage', [
                 'extra_manage' => ['workforce.request', 'workforce.approve'],
                 'legacy_view' => ['kpi.view', 'hr.view', 'attendance.view', 'workforce.request', 'workforce.approve', 'menu.production', 'menu.painting', 'menu.cleaning'],
                 'legacy_manage' => ['hr.manage', 'workforce.request', 'workforce.approve', 'menu.production', 'menu.painting', 'menu.cleaning'],
@@ -493,7 +487,7 @@ class ModuleAccessRegistry
             ]),
 
             // ── 5. SUPPORTING, IMS & ASSET ───────────────────────────────────
-            self::def('ims', 'supporting', 'Inventory Management (IMS)', 'Katalog gudang, permintaan barang, approval, opname, transfer, dan repair.', true, 'ims.catalog.view', 'ims.item.manage', [
+            self::def('ims', 'supporting', 'Inventory Management', 'Katalog gudang IMS, permintaan barang, approval, opname, transfer, dan repair.', true, 'ims.catalog.view', 'ims.item.manage', [
                 'extra_manage' => [
                     'ims.request.create', 'ims.approval.act', 'ims.stock.handover', 'ims.stock.in',
                     'ims.stock.adjust', 'ims.stock.transfer', 'ims.repair.request', 'ims.repair.manage', 'ims.master.manage',
@@ -518,7 +512,7 @@ class ModuleAccessRegistry
                 'routes' => ['tools.equipment'],
                 'components' => [ToolsEquipment::class],
             ]),
-            self::def('manual', 'supporting', 'Manual Reference (AMM/IPC/CMM)', 'Pencarian & baca dokumen PDF manual teknis beserta manajemen file PDF.', true, 'module.manual.view', 'module.manual.manage', [
+            self::def('manual', 'supporting', 'Manual Reference', 'Pencarian, pembacaan, dan pengelolaan file PDF manual teknis AMM, IPC, dan CMM.', true, 'module.manual.view', 'module.manual.manage', [
                 'legacy_view' => ['documents.view', 'menu.production', 'menu.painting', 'menu.cleaning', 'kpi.view', 'hr.view', 'attendance.view', 'asset.view', 'compliance.view', 'menu.inventory', 'menu.capacity', 'menu.ict', 'lgt.view', 'profile.view'],
                 'legacy_manage' => ['documents.master.view', 'menu.production', 'sources.sync'],
                 'legacy_roles' => $executiveLegacyRoles,
@@ -532,7 +526,7 @@ class ModuleAccessRegistry
             ]),
 
             // ── 6. ANALYTICS & REPORTING ─────────────────────────────────────
-            self::def('kpi_dashboard', 'analytics', 'KPI Dashboard, Scorecard & Monthly', 'Kartu KPI Dashboard, KPI Scorecard, dan Monthly Report.', false, 'kpi.view', null, [
+            self::def('kpi_dashboard', 'analytics', 'KPI Dashboard & Scorecard', 'Kartu KPI Dashboard, KPI Scorecard, dan Monthly Report.', false, 'kpi.view', null, [
                 'routes' => ['kpi.dashboard', 'reports.kpi-scorecard', 'reports.monthly'],
                 'components' => [KpiDashboard::class, KpiScorecard::class, MonthlyReport::class],
             ]),
@@ -541,12 +535,12 @@ class ModuleAccessRegistry
                 'routes' => ['reports.weekly-production'],
                 'components' => [WeeklyProduction::class],
             ]),
-            self::def('executive_report', 'analytics', 'Executive Production Report', 'Laporan ringkasan eksekutif & export PDF meeting produksi.', false, 'reports.executive.view', null, [
+            self::def('executive_report', 'analytics', 'Executive Production Report', 'Laporan ringkasan eksekutif dan ekspor PDF meeting produksi.', false, 'reports.executive.view', null, [
                 'legacy_roles' => $executiveLegacyRoles,
                 'routes' => ['reports.executive', 'reports.executive.pdf'],
                 'components' => [Executive::class],
             ]),
-            self::def('report_kpi', 'analytics', 'KPI & Man Hours', 'Analisis KPI & serapan man hours karyawan.', false, 'reports.kpi.view', null, [
+            self::def('report_kpi', 'analytics', 'KPI & Man Hours', 'Analisis KPI dan serapan man hours karyawan.', false, 'reports.kpi.view', null, [
                 'legacy_view' => ['menu.analytics'],
                 'routes' => ['reports.kpi'],
                 'components' => [Kpi::class],
@@ -556,17 +550,17 @@ class ModuleAccessRegistry
                 'routes' => ['reports.summary'],
                 'components' => [Summary::class],
             ]),
-            self::def('report_doc_accuracy', 'analytics', 'Document Accuracy', 'Analisis akurasi pencatatan dokumen DJA vs Daily Report.', false, 'reports.document_accuracy.view', null, [
+            self::def('report_doc_accuracy', 'analytics', 'Document Accuracy', 'Analisis akurasi pencatatan dokumen DJA dan Daily Report.', false, 'reports.document_accuracy.view', null, [
                 'legacy_view' => ['kpi.view'],
                 'routes' => ['reports.document-accuracy'],
                 'components' => [DocumentAccuracy::class],
             ]),
-            self::def('report_lgt', 'analytics', 'LGT Monitoring Report', 'Laporan analisis Long Ground Time per station dan periode.', false, 'reports.lgt.view', null, [
+            self::def('report_lgt', 'analytics', 'LGT Monitoring', 'Laporan analisis Long Ground Time per station dan periode.', false, 'reports.lgt.view', null, [
                 'legacy_view' => ['kpi.view'],
                 'routes' => ['reports.lgt'],
                 'components' => [ReportLgt::class],
             ]),
-            self::def('report_manpower', 'analytics', 'Daily Manpower Report', 'Laporan ketersediaan dan distribusi manpower harian.', false, 'reports.manpower.view', null, [
+            self::def('report_manpower', 'analytics', 'Daily Manpower', 'Laporan ketersediaan dan distribusi manpower harian.', false, 'reports.manpower.view', null, [
                 'legacy_view' => ['kpi.view'],
                 'routes' => ['reports.manpower'],
                 'components' => [Manpower::class],
@@ -581,34 +575,34 @@ class ModuleAccessRegistry
                 'routes' => ['reports.compliance-quality'],
                 'components' => [ComplianceQuality::class],
             ]),
-            self::def('sync_log', 'analytics', 'GSS Sync Log', 'Pemantauan status sinkronisasi dua arah Google Sheets & resolve konflik.', true, 'module.sync_log.view', 'module.sync_log.manage', [
+            self::def('sync_log', 'analytics', 'GSS Sync Log', 'Pemantauan sinkronisasi Google Sheets dan penyelesaian konflik.', true, 'module.sync_log.view', 'module.sync_log.manage', [
                 'legacy_roles' => [RoleHelper::SUPER_ADMIN, ...RoleHelper::COD_DESK],
                 'routes' => ['sync.log'],
                 'components' => [SyncLog::class],
             ]),
 
             // ── 7. MASTER DATA ───────────────────────────────────────────────
-            self::def('master_hub', 'master_data', 'Pusat Master Data', 'Pusat navigasi konfigurasi seluruh master data sistem.', false, 'master.system.view', null, [
+            self::def('master_hub', 'master_data', 'Master Data Hub', 'Pusat navigasi konfigurasi seluruh master data sistem.', false, 'master.system.view', null, [
                 'legacy_view' => ['master.airports.view', 'master.aircraft.view', 'master.capacity.view', 'master.divisions.view', 'master.positions.view', 'master.categories.view'],
                 'legacy_roles' => $masterHubLegacyRoles,
                 'routes' => ['master.hub'],
                 'components' => [MasterHub::class],
             ]),
-            self::def('master_dropdowns', 'master_data', 'Pilihan Dropdown & Aturan', 'Daftar pilihan dinamis (hold reason, team, shift, kategori, dll).', true, 'module.master_dropdowns.view', 'module.master_dropdowns.manage', [
+            self::def('master_dropdowns', 'master_data', 'Dropdown & Rules', 'Daftar pilihan dinamis hold reason, team, shift, dan kategori.', true, 'module.master_dropdowns.view', 'module.master_dropdowns.manage', [
                 'legacy_view' => ['master.hold_reason.view', 'master.system.view'],
                 'legacy_manage' => ['master.hold_reason.manage', 'master.system.manage'],
                 'legacy_roles' => $masterAdminManageRoles,
                 'routes' => ['master.data'],
                 'components' => [MasterEntries::class],
             ]),
-            self::def('master_approvals', 'master_data', 'Master Approval & Pengatur Stok IMS', 'Penunjukan PIC approval SPD/Training/IMS dan pengatur stok IMS.', true, 'module.master_approvals.view', 'module.master_approvals.manage', [
+            self::def('master_approvals', 'master_data', 'Master Approval & IMS Stock', 'Penunjukan PIC approval SPD, Training, IMS, dan pengatur stok IMS.', true, 'module.master_approvals.view', 'module.master_approvals.manage', [
                 'legacy_view' => ['security.roles.view', 'master.system.view'],
                 'legacy_manage' => ['security.roles.view', 'master.system.manage'],
                 'legacy_roles' => $masterApprovalViewRoles,
                 'routes' => ['master.approvals', 'master.ims-stock'],
                 'components' => [MasterApprovals::class, MasterImsStock::class],
             ]),
-            self::def('master_aocs', 'master_data', 'Maskapai (AOC)', 'Master daftar maskapai dan kode AOC.', true, 'module.master_aocs.view', 'module.master_aocs.manage', [
+            self::def('master_aocs', 'master_data', 'Airlines & AOC', 'Master daftar maskapai dan kode AOC.', true, 'module.master_aocs.view', 'module.master_aocs.manage', [
                 'legacy_view' => ['master.aircraft.view', 'master.system.view'],
                 'legacy_manage' => ['master.aircraft.manage', 'master.system.manage'],
                 'legacy_roles' => $masterAdminManageRoles,
@@ -630,14 +624,14 @@ class ModuleAccessRegistry
                 'routes' => ['master.aircraft'],
                 'components' => [MasterAircraft::class],
             ]),
-            self::def('master_checklists', 'master_data', 'Checklist Inspeksi', 'Master item checklist AC Condition dan Self Audit.', true, 'module.master_checklists.view', 'module.master_checklists.manage', [
+            self::def('master_checklists', 'master_data', 'Inspection Checklists', 'Master item checklist AC Condition dan Self Audit.', true, 'module.master_checklists.view', 'module.master_checklists.manage', [
                 'legacy_view' => ['master.system.view'],
                 'legacy_manage' => ['master.system.manage'],
                 'legacy_roles' => [RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION],
                 'routes' => ['master.checklists'],
                 'components' => [MasterChecklists::class],
             ]),
-            self::def('master_compliance_kpi', 'master_data', 'Compliance, KPI & Defect/Shift Codes', 'Master parameter compliance, definisi KPI, kode defect, dan kode shift.', true, 'module.master_compliance_kpi.view', 'module.master_compliance_kpi.manage', [
+            self::def('master_compliance_kpi', 'master_data', 'Compliance, KPI & Codes', 'Master parameter compliance, definisi KPI, kode defect, dan kode shift.', true, 'module.master_compliance_kpi.view', 'module.master_compliance_kpi.manage', [
                 'legacy_view' => ['master.system.view'],
                 'legacy_manage' => ['master.system.manage'],
                 'legacy_roles' => [RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA],
@@ -666,7 +660,7 @@ class ModuleAccessRegistry
                 'routes' => ['master.positions'],
                 'components' => [MasterPositions::class],
             ]),
-            self::def('master_capacity', 'master_data', 'Master Kapasitas & Target', 'Konfigurasi target kapasitas station, Painting, dan AIEC.', true, 'master.capacity.view', 'master.capacity.manage', [
+            self::def('master_capacity', 'master_data', 'Capacity & Target', 'Konfigurasi target kapasitas station, Painting, dan AIEC.', true, 'master.capacity.view', 'master.capacity.manage', [
                 'legacy_roles' => [RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA, RoleHelper::PIC_PAINTING, RoleHelper::PIC_AIEC],
                 'routes' => ['master.capacity-config', 'master.painting-aiec-capacity'],
                 'components' => [MasterCapacityConfig::class, MasterPaintingAiecCapacity::class],
@@ -676,23 +670,23 @@ class ModuleAccessRegistry
                 'routes' => ['master.ron-config'],
                 'components' => [MasterRonConfig::class],
             ]),
-            self::def('sources', 'master_data', 'Data Sources (Google Sheets)', 'Konfigurasi link Google Sheets dan pemicu sync manual.', true, 'sources.view', 'sources.sync', [
+            self::def('sources', 'master_data', 'Data Sources', 'Konfigurasi link Google Sheets dan pemicu sync manual.', true, 'sources.view', 'sources.sync', [
                 'routes' => ['sources.index'],
                 'components' => [SourcesIndex::class],
             ]),
 
             // ── 8. SYSTEM & SECURITY ─────────────────────────────────────────
-            self::def('users', 'security', 'User Management', 'Buat, edit, reset password, dan aktif/nonaktifkan akun pengguna.', true, 'security.users.view', 'security.users.manage', [
+            self::def('users', 'security', 'User Management', 'Buat, edit, reset password, dan aktif atau nonaktifkan akun pengguna.', true, 'security.users.view', 'security.users.manage', [
                 'legacy_roles' => [RoleHelper::SUPER_ADMIN],
                 'routes' => ['users.index'],
                 'components' => [UsersIndex::class],
             ]),
-            self::def('roles', 'security', 'Roles, Permissions & RBAC Tiers', 'Kelola role, matriks hak akses per modul, dan RBAC view-only tiers.', true, 'security.roles.view', 'security.roles.manage', [
+            self::def('roles', 'security', 'Roles & Permissions', 'Kelola role, matriks hak akses per modul, dan RBAC view-only tiers.', true, 'security.roles.view', 'security.roles.manage', [
                 'legacy_roles' => [RoleHelper::SUPER_ADMIN],
                 'routes' => ['roles.index', 'master.rbac-tiers'],
                 'components' => [RolesIndex::class, MasterRoleTiers::class],
             ]),
-            self::def('ppt_themes', 'security', 'PPT Presentation Themes', 'Upload dan pilih tema presentasi eksekutif PPTX.', true, 'module.ppt_themes.view', 'module.ppt_themes.manage', [
+            self::def('ppt_themes', 'security', 'PPT Themes', 'Upload dan pilih tema presentasi eksekutif PPTX.', true, 'module.ppt_themes.view', 'module.ppt_themes.manage', [
                 'legacy_roles' => [RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY],
                 'routes' => ['master.ppt-themes'],
                 'components' => [MasterPptThemes::class],
@@ -709,7 +703,7 @@ class ModuleAccessRegistry
                 'routes' => ['documents.index', 'documents.download'],
                 'components' => [DocumentsCenter::class],
             ]),
-            self::def('task_cards', 'documents', 'Task Card Library', 'Daftar task card dari DJA & manajemen template/file task card.', true, 'module.task_cards.view', 'module.task_cards.manage', [
+            self::def('task_cards', 'documents', 'Task Card Library', 'Daftar task card dari DJA dan manajemen file task card.', true, 'module.task_cards.view', 'module.task_cards.manage', [
                 'legacy_view' => ['documents.view', 'menu.production'],
                 'legacy_manage' => ['documents.master.view', 'menu.production'],
                 'routes' => ['documents.task-cards', 'documents.task-cards.download'],
@@ -720,7 +714,7 @@ class ModuleAccessRegistry
                 'routes' => ['documents.master'],
                 'components' => [DocumentsMaster::class],
             ]),
-            self::def('profile', 'documents', 'Profile & Password', 'Melihat profil karyawan dan mengganti password sendiri.', false, 'profile.view', null, [
+            self::def('profile', 'documents', 'My Profile', 'Melihat profil karyawan dan mengganti password sendiri.', false, 'profile.view', null, [
                 'legacy_open_to_any_role' => true,
                 'routes' => ['profile.index'],
                 'components' => [ProfileIndex::class],
@@ -845,9 +839,9 @@ class ModuleAccessRegistry
         return [
             'hr.view_all' => 'HR: Lihat Karyawan Semua Divisi',
             'registry.view_all' => 'Registry & Compliance: Lihat Semua Divisi/Unit',
-            'lgt.plan' => 'LGT: Buat & Edit Draft Rencana LGT (COD)',
+            'lgt.plan' => 'LGT: Buat & Edit Draft Rencana LGT',
             'asset.assign' => 'Asset: Peminjaman & Pengembalian Aset',
-            'workforce.request' => 'Workforce: Ajukan Permintaan (SPD / Training / Assessment / Roster)',
+            'workforce.request' => 'Workforce: Ajukan Permintaan SPD, Training, Assessment & Roster',
             'workforce.approve' => 'Workforce: Setujui / Tolak Pengajuan Workforce',
             'ims.request.create' => 'IMS: Ajukan Permintaan Barang',
             'ims.request.view_own' => 'IMS: Lihat Permintaan Sendiri',

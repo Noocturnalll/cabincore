@@ -5,6 +5,7 @@ namespace App\Services\Export;
 use App\Livewire\Modules\Painting\DailyReport;
 use App\Services\Kpi\ManHourService;
 use App\Services\Kpi\ReportPeriod;
+use App\Services\Reports\ComplianceQualityAnalyticsService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -41,7 +42,7 @@ class MonthlyReportDataBuilder
         [$woMonthly, $woStations] = $this->buildWoData($yearStart, $yearEnd, $month, $allowedStations);
         [$nsrdiMonthly, $nsrdiStations] = $this->buildNsrdiData($yearStart, $yearEnd, $month, $allowedStations);
         $dmiMonthly = $this->buildDmiData($yearStart, $yearEnd, $month, $allowedStations);
-        $ictMonthly = $this->buildIctData($yearStart, $yearEnd, $month);
+        $ictMonthly = $this->buildIctData($yearStart, $yearEnd, $month, $allowedStations);
         $stretcherMonthly = $this->buildStretcherData($yearStart, $yearEnd, $month, $allowedStations);
         [$ppoMonthly, $ppoByAoc] = $this->buildPpoData($yearStart, $yearEnd, $month, $allowedStations);
         [$gciMonthly, $gciMatrix, $dcieByAoc] = $this->buildCleaningData($yearStart, $yearEnd, $month, $allowedStations);
@@ -59,6 +60,7 @@ class MonthlyReportDataBuilder
         $riskRegister = $this->buildRiskRegister($yearStart, $yearEnd, $month, $allowedStations);
         $organizationManpower = $this->buildOrganizationManpower($allowedStations);
         $compliance5rStations = $this->buildCompliance5rData($yearStart, $yearEnd, $monthFrom, $monthTo, $month, $allowedStations);
+        $complianceQuality = $this->buildComplianceQualitySafe($monthFrom, $monthTo, $allowedStations);
 
         return [
             'year' => $year,
@@ -91,6 +93,7 @@ class MonthlyReportDataBuilder
             'risk_register' => $riskRegister,
             'organization_manpower' => $organizationManpower,
             'compliance_5r_stations' => $compliance5rStations,
+            'compliance_quality' => $complianceQuality,
         ];
     }
 
@@ -105,9 +108,12 @@ class MonthlyReportDataBuilder
         }
 
         if (Schema::hasTable('wo_logs')) {
-            $rows = DB::table('wo_logs')
-                ->whereDate('date', '>=', $yearStart)
-                ->whereDate('date', '<=', $yearEnd)
+            $rows = $this->excludeDeletedDja(
+                DB::table('wo_logs')
+                    ->whereDate('date', '>=', $yearStart)
+                    ->whereDate('date', '<=', $yearEnd),
+                'wo_logs'
+            )
                 ->select(['date', 'dja_id', 'act_station', 'plan_station', 'status', 'operator', 'aircraft_registration'])
                 ->get();
 
@@ -221,9 +227,12 @@ class MonthlyReportDataBuilder
         }
 
         if (Schema::hasTable('nsrdi_logs')) {
-            $rows = DB::table('nsrdi_logs')
-                ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'))
-                ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$yearStart, $yearEnd])
+            $rows = $this->excludeDeletedDja(
+                DB::table('nsrdi_logs')
+                    ->where(fn ($q) => $q->where('category', 'CBM')->orWhereNull('category'))
+                    ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$yearStart, $yearEnd]),
+                'nsrdi_logs'
+            )
                 ->select(['plan_date', 'report_date', 'dja_id', 'import_source', 'act_station', 'plan_station', 'status', 'aoc', 'operator_name', 'aircraft_registration'])
                 ->get();
 
@@ -335,9 +344,12 @@ class MonthlyReportDataBuilder
         }
 
         if (Schema::hasTable('dmi_logs')) {
-            $rows = DB::table('dmi_logs')
-                ->whereDate('date', '>=', $yearStart)
-                ->whereDate('date', '<=', $yearEnd)
+            $rows = $this->excludeDeletedDja(
+                DB::table('dmi_logs')
+                    ->whereDate('date', '>=', $yearStart)
+                    ->whereDate('date', '<=', $yearEnd),
+                'dmi_logs'
+            )
                 ->select(['date', 'dja_id', 'act_station', 'plan_station', 'status', 'aoc', 'operator', 'aircraft_registration'])
                 ->get();
 
@@ -399,16 +411,28 @@ class MonthlyReportDataBuilder
     }
 
     /** @return array<string, mixed> */
-    private function buildIctData(string $yearStart, string $yearEnd, int $activeMonth): array
+    private function buildIctData(string $yearStart, string $yearEnd, int $activeMonth, ?array $allowedStations = null): array
     {
         $aocTemplate = array_fill_keys(self::AOC_ORDER, 0);
         $months = $this->emptyMonthlyGrid(['deploy' => 0, 'closed' => 0, 'rate' => 0.0, 'aocs' => $aocTemplate]);
+        $qaaTotal = 0;
+        $qaaClosed = 0;
 
-        if (Schema::hasTable('ict_findings')) {
+        if (Schema::hasTable('ict_findings') && ($allowedStations === null || $allowedStations !== [])) {
+            $hasStation = Schema::hasColumn('ict_findings', 'station');
+            $hasCategory = Schema::hasColumn('ict_findings', 'category');
+            $selectCols = ['date', 'operator', 'aircraft_registration', 'status'];
+            if ($hasStation) {
+                $selectCols[] = 'station';
+            }
+            if ($hasCategory) {
+                $selectCols[] = 'category';
+            }
+
             $rows = DB::table('ict_findings')
                 ->whereDate('date', '>=', $yearStart)
                 ->whereDate('date', '<=', $yearEnd)
-                ->select(['date', 'operator', 'aircraft_registration', 'status'])
+                ->select($selectCols)
                 ->get();
 
             foreach ($rows as $r) {
@@ -416,8 +440,23 @@ class MonthlyReportDataBuilder
                 if ($m === null || $m > $activeMonth) {
                     continue;
                 }
+                if ($allowedStations !== null && $hasStation) {
+                    $sta = strtoupper(trim((string) ($r->station ?? '')));
+                    if ($sta === '' || ! in_array($sta, $allowedStations, true)) {
+                        continue;
+                    }
+                }
+                $isClosed = strtolower(trim((string) ($r->status ?? ''))) === 'closed';
+                $isQaa = $hasCategory && strtoupper(trim((string) ($r->category ?? ''))) === 'QAA';
+                if ($isQaa) {
+                    $qaaTotal++;
+                    if ($isClosed) {
+                        $qaaClosed++;
+                    }
+                }
+
                 $months[$m]['deploy']++;
-                if (strtolower(trim((string) ($r->status ?? ''))) === 'closed') {
+                if ($isClosed) {
                     $months[$m]['closed']++;
                 }
                 $aoc = $this->normalizeAoc($r->operator ?? null, $r->aircraft_registration ?? null);
@@ -433,6 +472,8 @@ class MonthlyReportDataBuilder
         return [
             'months' => $months,
             'quarters' => $this->buildQuarterRollup($months, 'deploy', 'closed', 98.0),
+            'qaa_total' => $qaaTotal,
+            'qaa_closed' => $qaaClosed,
         ];
     }
 
@@ -1483,10 +1524,24 @@ class MonthlyReportDataBuilder
         $stations = [];
 
         if (Schema::hasTable('compliance_entries')) {
+            $hasId5r = Schema::hasColumn('compliance_entries', 'id_5r');
+            $hasIdAtt = Schema::hasColumn('compliance_entries', 'id_att');
+            $hasIdBrf = Schema::hasColumn('compliance_entries', 'id_brf');
+            $selectCols = ['station', 'work_date', 'url_5r', 'url_att', 'url_brf'];
+            if ($hasId5r) {
+                $selectCols[] = 'id_5r';
+            }
+            if ($hasIdAtt) {
+                $selectCols[] = 'id_att';
+            }
+            if ($hasIdBrf) {
+                $selectCols[] = 'id_brf';
+            }
+
             $rows = DB::table('compliance_entries')
                 ->whereDate('work_date', '>=', $yearStart)
                 ->whereDate('work_date', '<=', $yearEnd)
-                ->select(['station', 'work_date', 'url_5r', 'url_att', 'url_brf'])
+                ->select($selectCols)
                 ->get();
 
             foreach ($rows as $r) {
@@ -1502,9 +1557,9 @@ class MonthlyReportDataBuilder
                     continue;
                 }
 
-                $has5r = trim((string) ($r->url_5r ?? '')) !== '';
-                $hasAtt = trim((string) ($r->url_att ?? '')) !== '';
-                $hasBrf = trim((string) ($r->url_brf ?? '')) !== '';
+                $has5r = trim((string) ($r->url_5r ?? '')) !== '' || ($hasId5r && trim((string) ($r->id_5r ?? '')) !== '');
+                $hasAtt = trim((string) ($r->url_att ?? '')) !== '' || ($hasIdAtt && trim((string) ($r->id_att ?? '')) !== '');
+                $hasBrf = trim((string) ($r->url_brf ?? '')) !== '' || ($hasIdBrf && trim((string) ($r->id_brf ?? '')) !== '');
 
                 $months[$m]['entries']++;
                 if ($has5r) {
@@ -1521,6 +1576,7 @@ class MonthlyReportDataBuilder
                             'count_5r' => 0,
                             'count_att' => 0,
                             'count_brf' => 0,
+                            'complete_3of3' => 0,
                             'compliance_rate' => 0.0,
                         ];
                     }
@@ -1533,6 +1589,9 @@ class MonthlyReportDataBuilder
                     }
                     if ($hasBrf) {
                         $stations[$sta]['count_brf']++;
+                    }
+                    if ($has5r && $hasAtt && $hasBrf) {
+                        $stations[$sta]['complete_3of3']++;
                     }
                 }
             }
@@ -1684,5 +1743,70 @@ class MonthlyReportDataBuilder
         }
 
         return 'OTHER';
+    }
+
+    /**
+     * Exclude log rows linked to soft-deleted Daily Job Assignments (parity with App\Livewire\Dashboard).
+     *
+     * @param  \Illuminate\Database\Query\Builder  $query
+     */
+    private function excludeDeletedDja($query, string $table)
+    {
+        if (! Schema::hasTable('daily_job_assignments') || ! Schema::hasColumn('daily_job_assignments', 'deleted_at')) {
+            return $query;
+        }
+
+        if (! Schema::hasColumn($table, 'dja_id')) {
+            return $query;
+        }
+
+        return $query->where(function ($q) use ($table): void {
+            $q->whereNull("{$table}.dja_id")
+                ->orWhereExists(function ($sub) use ($table): void {
+                    $sub->selectRaw('1')
+                        ->from('daily_job_assignments as _dja')
+                        ->whereColumn('_dja.id', "{$table}.dja_id")
+                        ->whereNull('_dja.deleted_at');
+                });
+        });
+    }
+
+    /**
+     * Safely attach Compliance & Quality Analytics for the active month window.
+     *
+     * @param  array<int, string>|null  $allowedStations
+     * @return array<string, mixed>
+     */
+    private function buildComplianceQualitySafe(string $from, string $to, ?array $allowedStations): array
+    {
+        try {
+            return app(ComplianceQualityAnalyticsService::class)->build($from, $to, $allowedStations);
+        } catch (\Throwable) {
+            return [
+                'range' => ['from' => $from, 'to' => $to, 'days' => 1],
+                'sta_compliance' => [
+                    'summary' => [
+                        'total_stations' => 0,
+                        'avg_report_pct' => 0.0,
+                        'avg_att_pct' => 0.0,
+                        'avg_comp_pct' => 0.0,
+                        'attention_count' => 0,
+                    ],
+                    'rows' => [],
+                ],
+                'quality_fumigation' => [
+                    'acsc_by_aoc' => [],
+                    'acsc_totals' => ['inspections' => 0, 'avg_score' => null, 'open_defects' => 0],
+                    'self_audit' => ['total' => 0, 'closed' => 0, 'open' => 0, 'closure_pct' => 0.0],
+                    'ict_findings' => ['total' => 0, 'closed' => 0, 'open' => 0, 'closure_pct' => 0.0],
+                    'fumigation' => ['summary' => [], 'aoc_breakdown' => []],
+                ],
+                'backlog_aging' => [
+                    'rows' => [],
+                    'totals' => [],
+                    'reasons' => [],
+                ],
+            ];
+        }
     }
 }

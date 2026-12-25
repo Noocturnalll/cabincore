@@ -184,20 +184,24 @@ class MobileCardsAndScrollPaginationTest extends TestCase
     {
         $layout = file_get_contents(resource_path('views/components/layouts/app.blade.php'));
         $this->assertNotFalse($layout);
+        $this->assertStringContainsString('css/cbm-layout.css', $layout);
+
+        $css = file_get_contents(public_path('css/cbm-layout.css'));
+        $this->assertNotFalse($css);
 
         // Rainbow 3.5px mobile card stripes must be neutralized to uniform clean Bento borders
-        $this->assertStringNotContainsString('.mcard-tone-danger { border-left: 3.5px solid #ef4444; }', $layout);
-        $this->assertStringNotContainsString('.mcard-tone-ok     { border-left: 3.5px solid #10b981; }', $layout);
-        $this->assertStringContainsString(".mcard-tone-danger,\n        .mcard-tone-warn,\n        .mcard-tone-info,\n        .mcard-tone-ok {\n            border-left: 1px solid var(--cbm-card-border);", str_replace("\r\n", "\n", $layout));
+        $this->assertStringNotContainsString('.mcard-tone-danger { border-left: 3.5px solid #ef4444; }', $css);
+        $this->assertStringNotContainsString('.mcard-tone-ok     { border-left: 3.5px solid #10b981; }', $css);
+        $this->assertStringContainsString(".mcard-tone-danger,\n        .mcard-tone-warn,\n        .mcard-tone-info,\n        .mcard-tone-ok {\n            border-left: 1px solid var(--cbm-card-border);", str_replace("\r\n", "\n", $css));
 
         // Automatic table-to-card CSS must be present and use stacked blocks for multi-div cells
-        $this->assertStringContainsString('.cbm-auto-card-table', $layout);
-        $this->assertStringContainsString(".cbm-auto-card-table tbody td {\n            display: block !important;", str_replace("\r\n", "\n", $layout));
+        $this->assertStringContainsString('.cbm-auto-card-table', $css);
+        $this->assertStringContainsString(".cbm-auto-card-table tbody td {\n            display: block !important;", str_replace("\r\n", "\n", $css));
 
         // Pagination wrapper must not be hidden globally while nav page buttons remain suppressed
-        $normalized = str_replace("\r\n", "\n", $layout);
+        $normalized = str_replace("\r\n", "\n", $css);
         $this->assertStringNotContainsString(".mod-pagination,\n    nav[aria-label=\"Pagination Navigation\"]", $normalized);
-        $this->assertStringContainsString('.cbm-scroll-sentinel', $layout);
+        $this->assertStringContainsString('.cbm-scroll-sentinel', $css);
     }
 
     public function test_aircraft_history_renders_mobile_bento_cards_on_fleet_list_and_detail_timeline(): void

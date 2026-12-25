@@ -123,7 +123,6 @@ class HierarchyAndSelfAuditScopeTest extends TestCase
     {
         $this->assertTrue($this->leaderCbmCgk->can('menu.production'));
         $this->assertTrue($this->leaderCbmCgk->can('menu.inventory'));
-        $this->assertTrue($this->leaderCbmCgk->can('leader.import'));
         $this->assertTrue($this->leaderCbmCgk->can('compliance.view'));
         $this->assertTrue($this->leaderCbmCgk->can('compliance.upload'));
         $this->assertFalse($this->leaderCbmCgk->can('menu.cleaning'));
@@ -142,7 +141,6 @@ class HierarchyAndSelfAuditScopeTest extends TestCase
         $this->assertFalse($this->leaderAiecCgk->can('menu.users'));
         $this->assertFalse($this->leaderAiecCgk->can('kpi.view'));
         $this->assertFalse($this->leaderAiecCgk->can('leader.view'));
-        $this->assertFalse($this->leaderAiecCgk->can('leader.import'));
         $this->assertFalse($this->leaderAiecCgk->can('admin.access'));
     }
 

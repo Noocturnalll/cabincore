@@ -33,7 +33,6 @@
         $canDailyReportAiec = $MPS::canView($u, 'daily_report_aiec');
         $canDailyReportPainting = $MPS::canView($u, 'daily_report_painting');
         $canDailyReportGroup = $canDailyReportCbm || $canDailyReportAiec || $canDailyReportPainting;
-        $canLeaderReport = $MPS::canView($u, 'leader_report');
         $canNsrdiOverdue = $MPS::canView($u, 'nsrdi_overdue');
         $canNsrdiNoSpare = $MPS::canView($u, 'nsrdi_no_spare');
         $canNsrdiPivot = $MPS::canView($u, 'nsrdi_pivot');
@@ -41,7 +40,7 @@
             || $canPpo || $canFumigation || $canDmi || $canStretcher || $canDbi
             || $canLgt || $canCleaning || $canCleaningMaterials || $canAcHealthy || $canTransitCheck || $canSpecialist
             || $canAcMovement || $canAircraftRotation || $canReporting || $canDailyReportGroup
-            || $canLeaderReport || $canNsrdiOverdue || $canNsrdiNoSpare || $canNsrdiPivot;
+            || $canNsrdiOverdue || $canNsrdiNoSpare || $canNsrdiPivot;
 
         // 3. Inspection
         $canInspAcSurveillance = $MPS::canView($u, 'ac_surveillance');
@@ -192,8 +191,8 @@
 
             {{-- 2. PRODUCTION --}}
             @if($canProductionGroup)
-            <div x-data="{ open: {{ request()->routeIs(['modules.jobs', 'modules.leader-attendance', 'modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'true' : 'false' }} }">
-                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['modules.jobs', 'modules.leader-attendance', 'modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.leader-report', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
+            <div x-data="{ open: {{ request()->routeIs(['modules.jobs', 'modules.leader-attendance', 'modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'true' : 'false' }} }">
+                <button type="button" @click="open = !open" class="cbm-nav-item {{ request()->routeIs(['modules.jobs', 'modules.leader-attendance', 'modules.dja', 'modules.dja-nsrdi-r00', 'modules.cml', 'modules.nsrdi', 'modules.painting.*', 'modules.dmi', 'modules.wo', 'modules.fumigation', 'modules.stretcher.*', 'modules.dbi', 'modules.reporting', 'modules.daily-report', 'modules.lgt', 'modules.nsrdi-overdue', 'modules.nsrdi-no-spare', 'reports.nsrdi-pivot', 'modules.ppo', 'modules.transit-check', 'modules.ac-healthy', 'modules.specialist', 'modules.ac-movement', 'modules.aircraft-rotation', 'modules.cleaning.*']) ? 'cbm-active' : '' }}" style="justify-content: space-between;">
                     <div style="display: flex; align-items: center; gap: .75rem; min-width: 0;">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M17 18h1"/><path d="M12 18h1"/><path d="M7 18h1"/></svg>
                         <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Production</span>
@@ -366,12 +365,6 @@
                             @endif
                         </div>
                     </div>
-                    @endif
-                    @if($canLeaderReport)
-                    <a href="{{ route('modules.leader-report') }}" wire:navigate.hover class="cbm-nav-item {{ request()->routeIs('modules.leader-report') ? 'cbm-active' : '' }}">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M4.5 3.75A1.5 1.5 0 003 5.25v13.5A1.5 1.5 0 004.5 20.25h15a1.5 1.5 0 001.5-1.5V5.25a1.5 1.5 0 00-1.5-1.5h-15zm3.75 4.5a2.25 2.25 0 100 4.5 2.25 2.25 0 000-4.5zM15 9a.75.75 0 000 1.5h3a.75.75 0 000-1.5h-3zm0 3a.75.75 0 000 1.5h3a.75.75 0 000-1.5h-3z" clip-rule="evenodd" /></svg>
-                        STA Report
-                    </a>
                     @endif
                     @if($canNsrdiOverdue)
                     <a href="{{ route('modules.nsrdi-overdue') }}" wire:navigate.hover class="cbm-nav-item {{ request()->routeIs('modules.nsrdi-overdue') ? 'cbm-active' : '' }}">

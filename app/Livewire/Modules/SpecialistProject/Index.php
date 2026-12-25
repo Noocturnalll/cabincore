@@ -6,11 +6,20 @@ use App\Exports\SpecialistProjectExport;
 use App\Models\Aircraft;
 use App\Models\Asset;
 use App\Models\CbmStation;
+use App\Models\Ims\Category as ImsCategory;
+use App\Models\Ims\Item as ImsItem;
+use App\Models\Ims\Location as ImsLocation;
+use App\Models\Ims\RepairCompleted;
+use App\Models\Ims\RepairInProgress;
+use App\Models\Ims\RepairWaiting;
+use App\Models\Ims\Unit as ImsUnit;
 use App\Models\SpecialistProject;
 use App\Models\SpecialistUsDailyCheck;
 use App\Models\WorkshopCatalogItem;
 use App\Models\WorkshopRack;
+use App\Services\Ims\RepairService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -908,6 +917,155 @@ class Index extends Component
     }
 
     // ──────────────────────────────────────────────
+    // IMS REPAIR INTEGRATION
+    // ──────────────────────────────────────────────
+
+    public function sendToImsRepair(int $projectId, RepairService $repairService): void
+    {
+        $project = SpecialistProject::findOrFail($projectId);
+
+        if (filled($project->ims_repair_code)) {
+            $this->dispatch('notify', ['icon' => 'info', 'message' => "Item {$project->code} sudah terhubung ke IMS Repair {$project->ims_repair_code}."]);
+
+            return;
+        }
+
+        if (! Schema::hasTable('ims_items') || ! Schema::hasTable('ims_repair_waiting')) {
+            $this->dispatch('notify', ['icon' => 'error', 'message' => 'Tabel IMS Repair belum tersedia.']);
+
+            return;
+        }
+
+        $pn = strtoupper(trim((string) ($project->part_number ?? '')));
+        $imsItem = null;
+        if ($pn !== '') {
+            $imsItem = ImsItem::query()
+                ->whereRaw('UPPER(TRIM(part_number)) = ?', [$pn])
+                ->first();
+        }
+
+        if (! $imsItem) {
+            $category = ImsCategory::firstOrCreate(
+                ['code' => 'WORKSHOP'],
+                ['name' => 'Workshop / Specialist', 'is_active' => true]
+            );
+            $unit = ImsUnit::firstOrCreate(
+                ['code' => 'EA'],
+                ['name' => 'Each', 'is_active' => true]
+            );
+            $fallbackPn = $pn !== '' ? $pn : strtoupper((string) ($project->code ?: 'SP-'.$project->id));
+            $imsItem = ImsItem::firstOrCreate(
+                ['part_number' => $fallbackPn],
+                [
+                    'name' => $project->part_name ?: ($project->title ?: $fallbackPn),
+                    'description' => $project->damage_description ?: ($project->description ?: ($project->part_name ?: $fallbackPn)),
+                    'category_id' => $category->id,
+                    'unit_id' => $unit->id,
+                    'is_active' => true,
+                ]
+            );
+        }
+
+        $faultText = trim(collect([
+            $project->ro_number ? 'RO '.$project->ro_number : null,
+            $project->damage_description ?: ($project->description ?: $project->title),
+        ])->filter()->implode(' — '));
+
+        $notesText = trim(collect([
+            $project->ro_number ? 'RO: '.$project->ro_number : null,
+            $project->us_tag_number ? 'Tag U/S: '.$project->us_tag_number : null,
+            $project->code ? 'Workshop: '.$project->code : null,
+            $project->station ? 'STA: '.$project->station : null,
+        ])->filter()->implode(' | '));
+
+        $priority = in_array($project->priority, [SpecialistProject::PRIORITY_AOG, SpecialistProject::PRIORITY_URGENT], true)
+            ? 'high'
+            : 'normal';
+
+        $locationId = $imsItem->default_location_id
+            ?? ImsLocation::query()->where('is_active', true)->whereIn('type', ['repair_area', 'quarantine'])->orderBy('id')->value('id')
+            ?? ImsLocation::query()->where('is_active', true)->orderBy('id')->value('id')
+            ?? ImsLocation::firstOrCreate(
+                ['code' => 'REPAIR-WS'],
+                ['name' => 'Workshop Repair Staging', 'type' => 'repair_area', 'is_active' => true]
+            )->id;
+
+        $waiting = $repairService->receive([
+            'item_id' => $imsItem->id,
+            'location_id' => $locationId,
+            'qty' => max(1, (int) ($project->quantity ?: 1)),
+            'fault_description' => $faultText !== '' ? $faultText : 'Unserviceable part from Specialist Workshop',
+            'priority' => $priority,
+            'source' => 'aircraft',
+            'aircraft_registration' => $project->donor_reg ?: ($project->reg ?: null),
+            'notes' => $notesText !== '' ? $notesText : null,
+        ]);
+
+        $project->update(['ims_repair_code' => $waiting->repair_code]);
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "Terkirim ke antrean IMS Repair dengan kode {$waiting->repair_code}.",
+        ]);
+    }
+
+    /**
+     * @param  iterable<int, SpecialistProject>  $items
+     * @return array<string, array{stage: string, result: ?string, tone: string}>
+     */
+    private function loadImsRepairMap(iterable $items): array
+    {
+        if (! Schema::hasTable('ims_repair_waiting')) {
+            return [];
+        }
+
+        $codes = [];
+        foreach ($items as $item) {
+            $code = trim((string) ($item->ims_repair_code ?? ''));
+            if ($code !== '') {
+                $codes[$code] = $code;
+            }
+        }
+
+        if ($codes === []) {
+            return [];
+        }
+
+        $codeList = array_values($codes);
+        $map = [];
+
+        foreach (RepairWaiting::query()->whereIn('repair_code', $codeList)->get(['repair_code', 'accepted_at']) as $row) {
+            $map[$row->repair_code] = [
+                'stage' => $row->accepted_at ? 'Rak Repair 1' : 'Intake IMS',
+                'result' => null,
+                'tone' => 'warning',
+            ];
+        }
+
+        if (Schema::hasTable('ims_repair_in_progress')) {
+            foreach (RepairInProgress::query()->whereIn('repair_code', $codeList)->get(['repair_code']) as $row) {
+                $map[$row->repair_code] = [
+                    'stage' => 'Rak Repair 2',
+                    'result' => null,
+                    'tone' => 'info',
+                ];
+            }
+        }
+
+        if (Schema::hasTable('ims_repair_completed')) {
+            foreach (RepairCompleted::query()->whereIn('repair_code', $codeList)->get(['repair_code', 'result']) as $row) {
+                $map[$row->repair_code] = [
+                    'stage' => 'Selesai IMS',
+                    'result' => $row->result,
+                    'tone' => $row->result === 'serviceable' ? 'success' : 'warning',
+                ];
+            }
+        }
+
+        return $map;
+    }
+
+    // ──────────────────────────────────────────────
     // RENDER
     // ──────────────────────────────────────────────
 
@@ -1014,9 +1172,11 @@ class Index extends Component
 
         $catalogItems = WorkshopCatalogItem::orderBy('category')->orderBy('part_name')->get();
         $workshopRacks = WorkshopRack::orderBy('zone')->orderBy('rack_code')->get();
+        $imsRepairMap = $this->loadImsRepairMap($items);
 
         return view('livewire.modules.specialist-project.index', [
             'items' => $items,
+            'imsRepairMap' => $imsRepairMap,
             'stats' => $stats,
             'tableHeadings' => SpecialistProjectExport::HEADINGS,
             'aircraftList' => Aircraft::orderBy('registration')->pluck('registration'),

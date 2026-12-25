@@ -14,6 +14,7 @@ use App\Notifications\SystemNotification;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Dja\DjaPersister;
+use App\Services\Ims\PartStockLookupService;
 use App\Services\Nsrdi\NsrdiExcelImporter;
 use App\Services\Painting\PaintingReportImporter;
 use Illuminate\Database\Eloquent\Model;
@@ -262,10 +263,13 @@ class Index extends Component
         }
 
         $pageTitle = $this->category === 'PAINTING' ? 'NSRDI Aircraft Painting' : 'NSRDI Cabin Maintenance';
+        $logs = $query->with('dailyJobAssignment')->scrollPaginate($this->perPage);
+        $imsStockMap = app(PartStockLookupService::class)->lookupByPartNumbers($logs->pluck('part_number'));
 
         return view('livewire.modules.nsrdi-log.index', [
             'carryOver' => $this->dateFilter ? 0 : $this->nsrdiCarryOverCount(),
-            'logs' => $query->with('dailyJobAssignment')->scrollPaginate($this->perPage),
+            'logs' => $logs,
+            'imsStockMap' => $imsStockMap,
             'isPainting' => $this->category === 'PAINTING',
             'category' => $this->category,
         ])->layout('components.layouts.app', ['title' => $pageTitle]);

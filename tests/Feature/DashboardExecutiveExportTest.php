@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
 use App\Livewire\DashboardHub;
+use App\Livewire\Reports\ComplianceQuality;
 use App\Models\AircraftCleaning;
 use App\Models\DailyJobAssignment;
 use App\Models\DmiLog;
+use App\Models\IctFinding;
 use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
 use App\Models\PptTheme;
@@ -278,7 +280,7 @@ class DashboardExecutiveExportTest extends TestCase
                 }
             }
 
-            $this->assertSame(9, $slideCount, "Expected 9 slides for {$mode}");
+            $this->assertSame(10, $slideCount, "Expected 10 slides for {$mode}");
             $this->assertSame(7, $pngCount, "Expected 7 embedded PNG charts for {$mode}");
 
             $slide1 = (string) $zip->getFromName('ppt/slides/slide1.xml');
@@ -287,9 +289,11 @@ class DashboardExecutiveExportTest extends TestCase
             $this->assertStringNotContainsString('AI Enhanced', $slide1);
             $slide2 = (string) $zip->getFromName('ppt/slides/slide2.xml');
             $this->assertStringContainsString('Ringkasan Eksekutif', $slide2);
-            $slide9 = (string) $zip->getFromName('ppt/slides/slide9.xml');
-            $this->assertStringNotContainsStringIgnoringCase('Gemini', $slide9);
-            $this->assertStringNotContainsString('Engine Narasi', $slide9);
+            $slide8 = (string) $zip->getFromName('ppt/slides/slide8.xml');
+            $this->assertStringContainsString('Kepatuhan Harian STA', $slide8);
+            $slide10 = (string) $zip->getFromName('ppt/slides/slide10.xml');
+            $this->assertStringNotContainsStringIgnoringCase('Gemini', $slide10);
+            $this->assertStringNotContainsString('Engine Narasi', $slide10);
 
             $zip->close();
             @unlink($path);
@@ -421,12 +425,12 @@ class DashboardExecutiveExportTest extends TestCase
             }
         }
 
-        // Slide 1 and Slide 9 reference template_bg.png
+        // Slide 1 and Slide 10 reference template_bg.png
         $this->assertStringContainsString('../media/template_bg.png', (string) $zip->getFromName('ppt/slides/_rels/slide1.xml.rels'));
-        $this->assertStringContainsString('../media/template_bg.png', (string) $zip->getFromName('ppt/slides/_rels/slide9.xml.rels'));
+        $this->assertStringContainsString('../media/template_bg.png', (string) $zip->getFromName('ppt/slides/_rels/slide10.xml.rels'));
 
-        // Slides 2-8 reference logo.png in header chrome
-        for ($s = 2; $s <= 8; $s++) {
+        // Slides 2-9 reference logo.png in header chrome
+        for ($s = 2; $s <= 9; $s++) {
             $rels = (string) $zip->getFromName("ppt/slides/_rels/slide{$s}.xml.rels");
             $this->assertStringContainsString('../media/logo.png', $rels, "Slide {$s} should reference header logo.png");
         }
@@ -490,5 +494,55 @@ class DashboardExecutiveExportTest extends TestCase
 
         $zip->close();
         @unlink($path);
+    }
+
+    public function test_period_builder_excludes_soft_deleted_dja_and_exposes_compliance_quality_metrics(): void
+    {
+        $this->seedOperationalSample();
+
+        $deletedDja = DailyJobAssignment::create([
+            'task_id' => 'WO-DEL-999',
+            'date' => '2026-12-19',
+            'job_type' => 'R01/WO',
+            'aircraft_registration' => 'PK-DEL',
+            'station' => 'CGK',
+            'description' => 'Should be excluded',
+        ]);
+        WoLog::create([
+            'dja_id' => $deletedDja->id,
+            'wo_number' => 'WO-DEL-999',
+            'aircraft_registration' => 'PK-DEL',
+            'plan_station' => 'CGK',
+            'act_station' => 'CGK',
+            'status' => 'Open',
+            'date' => '2026-12-19',
+        ]);
+        $deletedDja->delete();
+
+        IctFinding::create([
+            'date' => '2026-12-18',
+            'no_finding' => 'QAA-EXEC-001',
+            'station' => 'CGK',
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LQP',
+            'category' => 'QAA',
+            'status' => 'Closed',
+        ]);
+
+        $data = app(DashboardPeriodReportBuilder::class)->build('biweekly', '2026-12-19', 2026, 12, null, null, 'Semua Station', true);
+
+        // Soft-deleted DJA WO-DEL-999 must not be counted (stays at 4 total work)
+        $this->assertSame(4, $data['headline']['total_work']);
+        $this->assertSame(1, $data['support_highlights']['qaa_total']);
+        $this->assertSame(1, $data['support_highlights']['qaa_closed']);
+        $this->assertArrayHasKey('compliance_quality', $data);
+        $this->assertArrayHasKey('avg_report_pct', $data['headline']);
+        $this->assertArrayHasKey('fumigation_compliance_pct', $data['headline']);
+
+        $admin = $this->adminUser();
+        Livewire::actingAs($admin)
+            ->test(ComplianceQuality::class)
+            ->assertSee('Export PPTX')
+            ->assertSee('dashboard/export/pptx', false);
     }
 }

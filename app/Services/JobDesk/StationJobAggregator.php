@@ -1074,6 +1074,9 @@ class StationJobAggregator
     private function collectLgtItems(?array $allowedStations, string $dateFilter, string $recentFloor): Collection
     {
         $query = LgtRecord::query();
+        if (Schema::hasColumn('lgt_records', 'import_source')) {
+            $query->where(static fn ($q) => $q->whereNull('import_source')->orWhere('import_source', '!=', 'excel_import'));
+        }
         if ($dateFilter !== '') {
             $query->whereDate('work_date', $dateFilter);
         } else {

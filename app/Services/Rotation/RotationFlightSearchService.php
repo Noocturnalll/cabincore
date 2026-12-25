@@ -123,7 +123,7 @@ class RotationFlightSearchService
         }
 
         $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
-        if (! in_array($ext, ['xls', 'xlsx'], true)) {
+        if (! in_array($ext, ['xls', 'xlsx', 'xlsm'], true)) {
             return [];
         }
 

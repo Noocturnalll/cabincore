@@ -7,6 +7,7 @@ use App\Livewire\Modules\Inspection\SelfAudit as SelfAuditComponent;
 use App\Models\Aircraft;
 use App\Models\IctFinding;
 use App\Models\SelfAudit;
+use App\Models\SelfAuditDefect;
 use App\Models\SelfAuditPlan;
 use App\Models\User;
 use App\Services\Inspection\SelfAuditManualImporter;
@@ -311,5 +312,87 @@ class SelfAuditPlanAndManualImportTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertDatabaseCount('self_audits', 1);
+    }
+
+    public function test_inspector_filter_works_across_tabs_and_result_columns_use_neutral_styling(): void
+    {
+        $this->actingAsRole(RoleHelper::MANAGER);
+
+        $auditAlice = SelfAudit::create([
+            'no_rec' => 'SA-ALICE-1',
+            'audit_type' => SelfAudit::TYPE_AIRCRAFT,
+            'schedule_type' => 'CBM',
+            'plan_date' => '2026-12-10',
+            'provider' => 'JT',
+            'ac_reg' => 'PK-AL1',
+            'station' => 'CGK',
+            'inspector_name' => 'Alice Tester',
+            'total_sat' => 21,
+            'total_un' => 2,
+            'total_published_findings' => 2,
+            'score' => 91.30,
+            'status' => 'Defect Found',
+        ]);
+
+        SelfAuditDefect::create([
+            'self_audit_id' => $auditAlice->id,
+            'no_finding' => 'FND-ALICE-1',
+            'category_code' => 'E',
+            'item_no' => 1,
+            'defect_description' => 'Seat cover Alice torn',
+            'status' => 'Open',
+            'is_closed' => false,
+        ]);
+
+        $auditBob = SelfAudit::create([
+            'no_rec' => 'SA-BOB-1',
+            'audit_type' => SelfAudit::TYPE_ROOM,
+            'schedule_type' => 'CBM',
+            'plan_date' => '2026-12-11',
+            'provider' => 'ROOM',
+            'room_name' => 'Cabin Store',
+            'room_location' => 'CGK T1',
+            'station' => 'CGK',
+            'inspector_name' => 'Bob Tester',
+            'total_published_findings' => 1,
+            'status' => 'Defect Found',
+        ]);
+
+        SelfAuditDefect::create([
+            'self_audit_id' => $auditBob->id,
+            'no_finding' => 'FND-BOB-1',
+            'category_code' => 'ROOM',
+            'item_no' => 1,
+            'defect_description' => 'Rack Bob messy',
+            'status' => 'Open',
+            'is_closed' => false,
+        ]);
+
+        // History: neutral styling (no colorful pills on RESULT / TOTAL_FINDING) and inspector filter works
+        $component = Livewire::test(SelfAuditComponent::class)
+            ->assertSee('SA-ALICE-1')
+            ->assertSee('SA-BOB-1')
+            ->assertDontSee('rgba(245,158,11,0.2)', false)
+            ->assertDontSee('rgba(16,185,129,0.2)', false)
+            ->set('inspectorFilter', 'Alice Tester')
+            ->assertSee('SA-ALICE-1')
+            ->assertDontSee('SA-BOB-1');
+
+        // Aircraft Findings tab respects inspectorFilter
+        $component->call('setTab', 'defects')
+            ->assertSee('FND-ALICE-1')
+            ->set('inspectorFilter', 'Bob Tester')
+            ->assertDontSee('FND-ALICE-1');
+
+        // Room Findings tab respects inspectorFilter
+        $component->call('setTab', 'room_findings')
+            ->assertSee('FND-BOB-1')
+            ->set('inspectorFilter', 'Alice Tester')
+            ->assertDontSee('FND-BOB-1');
+
+        // resetFilters clears inspectorFilter
+        $component->call('resetFilters')
+            ->assertSet('inspectorFilter', '')
+            ->assertSee('FND-BOB-1');
     }
 }

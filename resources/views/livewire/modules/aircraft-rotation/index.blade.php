@@ -167,30 +167,48 @@
     @endif
 
     {{-- Upload --}}
-    <div class="mod-card mod-card-accent-purple" style="margin-bottom:1.25rem;">
-        <form action="{{ route('import.aircraft-rotation') }}" method="POST" enctype="multipart/form-data"
+    <div class="mod-card mod-card-accent-purple" style="margin-bottom:1.25rem;"
+         wire:key="aircraft-rotation-upload-card"
+         wire:ignore
+         x-data="window.cbmRotationChunkUploader($el)"
+         data-chunk-url="{{ route('uploads.chunk') }}"
+         data-import-url="{{ route('import.aircraft-rotation') }}"
+         data-csrf="{{ csrf_token() }}">
+        <form @submit.prevent="submitImport($wire)"
               class="rot-upload-form"
-              x-data="{ busy: false, name: '' }" @submit="busy = true"
               style="padding:1.25rem 1.5rem;display:flex;gap:1.25rem;align-items:center;flex-wrap:wrap;">
-            @csrf
             <div style="flex:1 1 16rem;min-width:0;">
                 <h4 style="margin:0;font-size:1rem;color:var(--cbm-text);font-weight:700;">Upload file rotasi baru</h4>
                 <p style="margin:.25rem 0 0;font-size:.8125rem;color:var(--cbm-text-muted);">
-                    Format .xls / .xlsx (otomatis dirender identik Excel &amp; dikonversi ke PDF Landscape A3) atau upload .pdf langsung, maksimal 50 MB.
+                    Format .xlsx / .xls / .xlsm / .csv (dirender identik Excel; PDF Landscape A3 dibuat otomatis saat dibuka/diunduh) atau upload .pdf langsung, maksimal 50 MB.
                 </p>
             </div>
-            <label for="rotImportFile" class="mod-btn-outline rot-upload-label" :style="{ opacity: busy ? '0.6' : '1', pointerEvents: busy ? 'none' : 'auto', cursor: busy ? 'default' : 'pointer' }" style="margin:0;max-width:100%;position:relative;overflow:hidden;">
+            <input x-ref="fileInput" id="rotImportFile" type="file" name="importFile" style="display:none;" @change="handleFileChange($event)">
+            <button type="button" class="mod-btn-outline rot-upload-label" @click="pickFile()" :disabled="uploading || importing" style="margin:0;max-width:100%;touch-action:manipulation;">
                 <span style="display:inline-flex;align-items:center;gap:.4rem;min-width:0;">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1rem;height:1rem;flex-shrink:0;"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
-                    <span x-text="name || 'Pilih Excel / PDF'" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:16rem;"></span>
+                    <span x-text="readyName || 'Pilih Excel / PDF'" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:16rem;"></span>
                 </span>
-                <input id="rotImportFile" type="file" name="importFile" accept=".xlsx,.xls,.pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/pdf" required style="position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;clip:rect(0,0,0,0);" @change="name = $event.target.files[0]?.name || ''">
-            </label>
-            <button type="submit" class="mod-btn-primary rot-upload-submit" :disabled="busy || !name">
-                <span x-show="!busy">Upload &amp; Render</span>
-                <span x-show="busy" x-cloak style="display:inline-flex;align-items:center;gap:.4rem;"><span class="cbm-spinner"></span> Mengunggah &amp; merender...</span>
+            </button>
+            <button type="submit" class="mod-btn-primary rot-upload-submit" :disabled="uploading || importing || !ready" style="touch-action:manipulation;">
+                <span x-show="!uploading && !importing">Upload &amp; Render</span>
+                <span x-show="uploading" x-cloak style="display:inline-flex;align-items:center;gap:.4rem;"><span class="cbm-spinner"></span> Mengunggah <span x-text="progress + '%'"></span></span>
+                <span x-show="importing && !uploading" x-cloak style="display:inline-flex;align-items:center;gap:.4rem;"><span class="cbm-spinner"></span> <span x-text="statusText || 'Merender...'"></span></span>
             </button>
         </form>
+        <div x-show="uploading" x-cloak style="padding:0 1.5rem 1rem;">
+            <div style="height:6px;border-radius:999px;background:var(--cbm-card-border);overflow:hidden;">
+                <div :style="{ width: progress + '%' }" style="height:100%;background:var(--cbm-blue,#355BF5);transition:width .2s ease;"></div>
+            </div>
+            <div style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.35rem;">
+                Sedang mengunggah file ke server: <span x-text="progress + '%'"></span>
+            </div>
+        </div>
+        <div x-show="ready && !uploading && !importing" x-cloak style="padding:0 1.5rem 1rem;color:var(--cbm-status-success,#10b981);font-size:.78rem;font-weight:700;">
+            File siap dirender: <span x-text="readyName"></span>
+        </div>
+        <div x-show="uploadError" x-cloak role="alert" style="padding:0 1.5rem 1rem;color:#ef4444;font-size:.8rem;font-weight:600;" x-text="uploadError"></div>
+        <div x-show="successMessage && !uploadError" x-cloak role="status" style="padding:0 1.5rem 1rem;color:var(--cbm-status-success,#10b981);font-size:.8rem;font-weight:700;" x-text="successMessage"></div>
     </div>
 
     {{-- Flight Radar --}}
@@ -1085,7 +1103,7 @@
                 hasHtml() { return this.item(this.current)?.dataset.html === '1'; },
                 fallback() { this.$nextTick(() => { if (!this.item(this.current)) { this.current = Number(document.querySelector('.rot-item')?.dataset.id) || null; } }); }
              }"
-             x-effect="if ($wire.selectedRotationId && $wire.selectedRotationId !== current) { current = Number($wire.selectedRotationId); if (!hasHtml()) { mode = 'pdf'; } }"
+             x-effect="if ($wire.selectedRotationId && $wire.selectedRotationId !== current) { current = Number($wire.selectedRotationId); $nextTick(() => { mode = hasHtml() ? 'excel' : 'pdf'; }); }"
              @resize.window="isMobile = window.innerWidth < 768"
              @rotation-deleted.window="fallback()">
             <div>

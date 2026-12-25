@@ -26,7 +26,13 @@ class ChunkUploadController extends Controller
             'total_chunks' => ['required', 'integer', 'min:1', 'max:200'],
             'filename' => ['required', 'string', 'max:255'],
             'chunk' => ['required', 'file', 'max:1536'],
+            'scope' => ['nullable', 'string', 'in:excel,rotation'],
         ]);
+
+        $scope = (string) ($validated['scope'] ?? 'excel');
+        if ($scope === 'rotation' && ! ModulePermissionService::canManage($request->user(), 'aircraft_rotation')) {
+            return response()->json(['message' => 'Anda tidak memiliki izin mengunggah file Aircraft Rotation.'], 403);
+        }
 
         $uploadId = (string) $validated['upload_id'];
         $chunkIndex = (int) $validated['chunk_index'];
@@ -34,8 +40,16 @@ class ChunkUploadController extends Controller
         $filename = basename((string) $validated['filename']);
         $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
 
-        if (! in_array($ext, ChunkUploadResolver::ALLOWED_EXTENSIONS, true)) {
-            return response()->json(['message' => 'Format file harus xlsx, xls, xlsm, atau csv.'], 422);
+        $allowedExtensions = $scope === 'rotation'
+            ? ChunkUploadResolver::ROTATION_EXTENSIONS
+            : ChunkUploadResolver::ALLOWED_EXTENSIONS;
+
+        if (! in_array($ext, $allowedExtensions, true)) {
+            $msg = $scope === 'rotation'
+                ? 'Format file rotasi harus xlsx, xls, xlsm, csv, atau pdf.'
+                : 'Format file harus xlsx, xls, xlsm, atau csv.';
+
+            return response()->json(['message' => $msg], 422);
         }
 
         if ($chunkIndex >= $totalChunks) {

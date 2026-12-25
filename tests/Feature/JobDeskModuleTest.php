@@ -22,6 +22,7 @@ use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
 use App\Models\PpoSchedule;
 use App\Models\RoleTier;
+use App\Models\Rotation;
 use App\Models\Stretcher;
 use App\Models\StretcherTransaction;
 use App\Models\User;
@@ -2082,5 +2083,51 @@ class JobDeskModuleTest extends TestCase
         } finally {
             @unlink($tmpPath);
         }
+    }
+
+    public function test_lgt_from_rotation_sync_enters_job_desk_while_excel_imported_lgt_is_excluded(): void
+    {
+        $admin = $this->admin();
+        $today = now()->toDateString();
+
+        $rotation = Rotation::create([
+            'title' => 'ROTASI BATIK AIR LGT TEST',
+            'file_path' => 'rotations/test.xlsx',
+            'html_path' => '',
+        ]);
+
+        LgtRecord::create([
+            'work_date' => $today,
+            'station' => 'CGK',
+            'aircraft_registration' => 'PK-ROT1',
+            'sta_time' => '09:00',
+            'std_time' => '11:30',
+            'source_rotation_id' => $rotation->id,
+            'import_source' => 'rotation_sync',
+        ]);
+
+        LgtRecord::create([
+            'work_date' => $today,
+            'station' => 'CGK',
+            'aircraft_registration' => 'PK-MAN1',
+            'cbm_action' => 'Manual LGT task',
+            'cbm_status' => 'OPEN',
+        ]);
+
+        LgtRecord::create([
+            'work_date' => $today,
+            'station' => 'CGK',
+            'aircraft_registration' => 'PK-EXL1',
+            'cbm_action' => 'Excel historical LGT',
+            'cbm_status' => 'OPEN',
+            'import_source' => 'excel_import',
+        ]);
+
+        $result = app(StationJobAggregator::class)->collect($admin, ['tab' => 'all', 'source' => 'lgt']);
+        $regs = $result['items']->pluck('aircraft_registration')->all();
+
+        $this->assertContains('PK-ROT1', $regs);
+        $this->assertContains('PK-MAN1', $regs);
+        $this->assertNotContains('PK-EXL1', $regs);
     }
 }

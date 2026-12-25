@@ -244,7 +244,73 @@
         </table>
     @endif
 
-    <div class="section-bar">5. Matriks Action Plan &amp; Prioritas Eksekusi</div>
+    @php
+        $cq = $data['compliance_quality'] ?? [];
+        $cqStaSum = $cq['sta_compliance']['summary'] ?? [];
+        $cqStaRows = array_slice($cq['sta_compliance']['rows'] ?? [], 0, 8);
+        $cqQf = $cq['quality_fumigation'] ?? [];
+        $cqAcsc = $cqQf['acsc_totals'] ?? [];
+        $cqSa = $cqQf['self_audit'] ?? [];
+        $cqFum = $cqQf['fumigation']['summary'] ?? [];
+        $cqFumTotal = (int) ($cqFum['total'] ?? 0);
+        $cqFumPct = $cqFumTotal > 0 ? round((((int) ($cqFum['compliant'] ?? 0)) / $cqFumTotal) * 100, 1) : 0.0;
+    @endphp
+    <div class="section-bar">5. Compliance &amp; Quality Analytics (STA, Attendance, ACSC, Self Audit &amp; Fumigasi)</div>
+    <table style="margin-bottom:8px;">
+        <thead>
+            <tr>
+                <th style="text-align:center;">Avg Daily Report</th>
+                <th style="text-align:center;">Avg Attendance</th>
+                <th style="text-align:center;">Briefing &amp; 5R 3/3</th>
+                <th style="text-align:center;">ACSC Avg Score</th>
+                <th style="text-align:center;">Self Audit Closure</th>
+                <th style="text-align:center;">Fumigation Fleet</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td style="text-align:center;"><strong>{{ number_format((float) ($cqStaSum['avg_report_pct'] ?? 0), 1) }}%</strong></td>
+                <td style="text-align:center;"><strong>{{ number_format((float) ($cqStaSum['avg_att_pct'] ?? 0), 1) }}%</strong></td>
+                <td style="text-align:center;"><strong>{{ number_format((float) ($cqStaSum['avg_comp_pct'] ?? 0), 1) }}%</strong></td>
+                <td style="text-align:center;"><strong>{{ isset($cqAcsc['avg_score']) && $cqAcsc['avg_score'] !== null ? number_format((float) $cqAcsc['avg_score'], 1) : '-' }}</strong></td>
+                <td style="text-align:center;"><strong>{{ number_format((float) ($cqSa['closure_pct'] ?? 0), 1) }}%</strong> ({{ (int) ($cqSa['open'] ?? 0) }} open)</td>
+                <td style="text-align:center;"><strong>{{ number_format($cqFumPct, 1) }}%</strong> ({{ (int) ($cqFum['overdue'] ?? 0) }} overdue)</td>
+            </tr>
+        </tbody>
+    </table>
+    @if(!empty($cqStaRows))
+        <table>
+            <thead>
+                <tr>
+                    <th>Station</th>
+                    <th>Korhub</th>
+                    <th style="text-align:right;">Daily Report</th>
+                    <th style="text-align:right;">Attendance</th>
+                    <th style="text-align:right;">Briefing &amp; 5R</th>
+                    <th style="text-align:right;">Overall</th>
+                    <th style="text-align:center;">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($cqStaRows as $cr)
+                    @php
+                        $cCls = match($cr['tone'] ?? 'red') { 'green' => 'b-hit', 'yellow' => 'b-warn', default => 'b-miss' };
+                    @endphp
+                    <tr>
+                        <td><strong>{{ $cr['station'] }}</strong></td>
+                        <td>{{ $cr['korhub'] }}</td>
+                        <td style="text-align:right;">{{ number_format((float) ($cr['report_pct'] ?? 0), 1) }}%</td>
+                        <td style="text-align:right;">{{ isset($cr['att_pct']) && $cr['att_pct'] !== null ? number_format((float) $cr['att_pct'], 1).'%' : '-' }}</td>
+                        <td style="text-align:right;">{{ isset($cr['comp_pct']) && $cr['comp_pct'] !== null ? number_format((float) $cr['comp_pct'], 1).'%' : '-' }}</td>
+                        <td style="text-align:right;"><strong>{{ isset($cr['overall_pct']) ? number_format((float) $cr['overall_pct'], 1).'%' : '-' }}</strong></td>
+                        <td style="text-align:center;"><span class="badge {{ $cCls }}">{{ strtoupper((string) ($cr['tone'] ?? 'alert') === 'green' ? 'GOOD' : (($cr['tone'] ?? '') === 'yellow' ? 'WATCH' : 'ALERT')) }}</span></td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
+    <div class="section-bar">6. Matriks Action Plan &amp; Prioritas Eksekusi</div>
     <table>
         <thead>
             <tr>

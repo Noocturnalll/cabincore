@@ -251,6 +251,7 @@
             $auditTypeFilter !== '',
             $divisionFilter !== '',
             $stationFilter !== '',
+            $inspectorFilter !== '',
             $providerFilter !== '',
             $statusFilter !== '',
             $dateStart !== '',
@@ -261,6 +262,7 @@
         $findingsFilterCount = collect([
             $divisionFilter !== '',
             $stationFilter !== '',
+            $inspectorFilter !== '',
             $statusFilter !== '',
         ])->filter()->count();
         $findingsHasAnyFilter = $search !== '' || $findingsFilterCount > 0;
@@ -286,6 +288,14 @@
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                 <span>Self Audit History</span>
                 <span class="cbm-tab-count">{{ $audits->total() }}</span>
+            </button>
+
+            <button type="button"
+                    wire:click="setTab('monitoring')"
+                    class="cbm-tab {{ $activeTab === 'monitoring' ? 'active' : '' }}"
+                    style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer; white-space:nowrap;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="m9 16 2 2 4-4"/></svg>
+                <span>STA Monitoring</span>
             </button>
 
             <button type="button"
@@ -392,6 +402,16 @@
                         </div>
 
                         <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Inspector / Name</span>
+                            <select wire:model.live="inspectorFilter" class="cbm-select-control">
+                                <option value="">All Names</option>
+                                @foreach($inspectorOptions as $inspOpt)
+                                    <option value="{{ $inspOpt }}">{{ $inspOpt }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="mcard-sheet-field">
                             <span class="mcard-sheet-label">Provider</span>
                             <select wire:model.live="providerFilter" class="cbm-select-control">
                                 <option value="">All Providers</option>
@@ -410,6 +430,16 @@
                                 <option value="Defect Found">Defect Found</option>
                                 <option value="Resolved">Resolved</option>
                             </select>
+                        </div>
+
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">From Date</span>
+                            <input type="date" wire:model.live="dateStart" class="cbm-input-control" title="From Date">
+                        </div>
+
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">To Date</span>
+                            <input type="date" wire:model.live="dateEnd" class="cbm-input-control" title="To Date">
                         </div>
                     </x-mobile.filter-sheet>
 
@@ -495,29 +525,20 @@
                                 </td>
                                 <td style="text-align:center;">
                                     @if($isRoom)
-                                        <span style="background:rgba(59,130,246,0.14); color:#60a5fa; font-weight:800; font-size:0.72rem; padding:0.15rem 0.5rem; border-radius:999px;">
-                                            Room Form
-                                        </span>
+                                        <span class="mod-badge-neutral">Room Form</span>
                                     @else
-                                        <span style="display:inline-flex; align-items:center; gap:0.35rem;">
-                                            <span style="background:rgba(16,185,129,0.2); color:#10b981; font-weight:800; font-size:0.72rem; padding:0.15rem 0.5rem; border-radius:999px;">
-                                                {{ $a->total_sat }} SAT
-                                            </span>
-                                            @if($a->total_un > 0)
-                                            <span style="background:rgba(239,68,68,0.2); color:#ef4444; font-weight:800; font-size:0.72rem; padding:0.15rem 0.5rem; border-radius:999px;">
-                                                {{ $a->total_un }} UN
-                                            </span>
-                                            @endif
+                                        <span style="font-size:0.78rem; font-weight:700; color:var(--cbm-text); white-space:nowrap;">
+                                            {{ $a->total_sat }} SAT@if($a->total_un > 0) <span style="color:var(--cbm-text-muted); font-weight:600;">/</span> {{ $a->total_un }} UN@endif
                                         </span>
                                     @endif
                                 </td>
                                 <td style="text-align:center;">
                                     @if($a->total_published_findings > 0)
-                                    <span style="background:rgba(245,158,11,0.2); color:#f59e0b; border:1px solid rgba(245,158,11,0.3); font-weight:800; font-size:0.75rem; padding:0.15rem 0.55rem; border-radius:6px;">
+                                    <span style="font-weight:700; font-size:0.78rem; color:var(--cbm-text); white-space:nowrap;">
                                         {{ $a->total_published_findings }} Finding
                                     </span>
                                     @else
-                                    <span style="color:var(--cbm-text-muted); font-size:0.75rem;">0</span>
+                                    <span style="color:var(--cbm-text-muted); font-size:0.78rem;">0</span>
                                     @endif
                                 </td>
                                 <td style="text-align:center; font-weight:800; color: {{ $isRoom ? 'var(--cbm-text-muted)' : ($a->score >= 90 ? '#10b981' : ($a->score >= 75 ? '#f59e0b' : '#ef4444')) }};">
@@ -663,6 +684,266 @@
         @endif
 
         {{-- ════════════════════════════════════════════════════════════════════ --}}
+        {{-- TAB 1B: STA MONITORING                                               --}}
+        {{-- ════════════════════════════════════════════════════════════════════ --}}
+        @if($activeTab === 'monitoring' && is_array($stationMonitor))
+        @php
+            $monSummary = $stationMonitor['summary'];
+            $monDates = $stationMonitor['dates'];
+            $monStations = $stationMonitor['filtered_stations'];
+            $monDateCount = count($monDates);
+            $monSingleDate = $monDates[0]['date'] ?? $monitorDate;
+        @endphp
+        <div style="padding: 1.15rem 1.25rem; display:flex; flex-direction:column; gap:1rem;"
+             x-data="{ copied: false, copySummary() { const txt = @js($stationMonitor['copy_text']); if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(() => { this.copied = true; setTimeout(() => this.copied = false, 2000); }); } } }">
+            {{-- Control Bar --}}
+            <div style="background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); border-radius:0.85rem; padding:1rem 1.1rem; display:flex; flex-direction:column; gap:0.85rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                    <div style="display:inline-flex; border-radius:0.6rem; border:1px solid var(--cbm-card-border); overflow:hidden; background:var(--cbm-card-bg);">
+                        <button type="button"
+                                wire:click="setMonitorMode('daily')"
+                                style="padding:0.42rem 0.9rem; font-size:0.78rem; font-weight:800; border:none; cursor:pointer; background:{{ $monitorMode === 'daily' ? 'var(--cbm-blue)' : 'transparent' }}; color:{{ $monitorMode === 'daily' ? '#ffffff' : 'var(--cbm-text-muted)' }};">
+                            1 Tanggal
+                        </button>
+                        <button type="button"
+                                wire:click="setMonitorMode('range')"
+                                style="padding:0.42rem 0.9rem; font-size:0.78rem; font-weight:800; border:none; border-left:1px solid var(--cbm-card-border); cursor:pointer; background:{{ $monitorMode === 'range' ? 'var(--cbm-blue)' : 'transparent' }}; color:{{ $monitorMode === 'range' ? '#ffffff' : 'var(--cbm-text-muted)' }};">
+                            Rentang Tanggal
+                        </button>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem;">
+                        <button type="button" wire:click="setMonitorPreset('today')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; font-weight:700;">Hari Ini</button>
+                        <button type="button" wire:click="setMonitorPreset('yesterday')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; font-weight:700;">Kemarin</button>
+                        <button type="button" wire:click="setMonitorPreset('7d')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; font-weight:700;">7 Hari</button>
+                        <button type="button" wire:click="setMonitorPreset('14d')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; font-weight:700;">14 Hari</button>
+                        <button type="button" wire:click="setMonitorPreset('month')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; font-weight:700;">Bulan Ini</button>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem;">
+                        <button type="button" @click="copySummary()" class="mod-btn-outline" style="padding:0.4rem 0.8rem; font-size:0.78rem; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                            <span x-text="copied ? 'Tersalin' : 'Copy Ringkasan'">Copy Ringkasan</span>
+                        </button>
+                        <button type="button" wire:click="exportStationMonitor" class="mod-btn-outline" style="padding:0.4rem 0.8rem; font-size:0.78rem; font-weight:700; display:inline-flex; align-items:center; gap:0.35rem;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            <span>Export Excel</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="sa-summary-filters">
+                    @if($monitorMode === 'daily')
+                    <div>
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Tanggal</label>
+                        <input type="date" wire:model.live="monitorDate" class="cbm-input-control" style="width:100%;">
+                    </div>
+                    @else
+                    <div>
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Dari Tanggal</label>
+                        <input type="date" wire:model.live="monitorDateFrom" class="cbm-input-control" style="width:100%;">
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Sampai Tanggal</label>
+                        <input type="date" wire:model.live="monitorDateTo" class="cbm-input-control" style="width:100%;">
+                    </div>
+                    @endif
+
+                    <div>
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Divisi</label>
+                        <select wire:model.live="monitorDivision" class="cbm-select-control" style="width:100%;" @disabled($lockedDivision !== null)>
+                            <option value="">Semua Divisi</option>
+                            @foreach(\App\Models\SelfAuditPlan::DIVISIONS as $divOpt)
+                                <option value="{{ $divOpt }}">{{ $divOpt }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div>
+                        <label style="display:block; font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem;">Jenis Audit</label>
+                        <select wire:model.live="monitorAuditType" class="cbm-select-control" style="width:100%;">
+                            <option value="">Semua Jenis</option>
+                            <option value="aircraft">Aircraft</option>
+                            <option value="room">Room</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Summary Strip & Status Filter Pills --}}
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.85rem; font-size:0.82rem; color:var(--cbm-text-muted);">
+                    <span>Periode: <strong style="color:var(--cbm-text);">{{ \Carbon\Carbon::parse($stationMonitor['date_from'])->format('d M Y') }}@if($stationMonitor['date_from'] !== $stationMonitor['date_to']) &ndash; {{ \Carbon\Carbon::parse($stationMonitor['date_to'])->format('d M Y') }}@endif</strong></span>
+                    <span>Kepatuhan: <strong style="color:{{ $monSummary['compliance_pct'] >= 80 ? '#10b981' : '#ef4444' }};">{{ $monSummary['reported_slots'] }}/{{ $monSummary['total_slots'] }} &bull; {{ number_format($monSummary['compliance_pct'], 1) }}%</strong></span>
+                    <span>STA Aktif: <strong style="color:var(--cbm-text);">{{ $monSummary['total_stations'] }}</strong></span>
+                </div>
+
+                <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+                    <button type="button" wire:click="setMonitorStatusFilter('all')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; {{ $monitorStatusFilter === 'all' ? 'border-color:var(--cbm-blue); color:var(--cbm-blue);' : '' }}">
+                        Semua ({{ $monSummary['total_stations'] }})
+                    </button>
+                    <button type="button" wire:click="setMonitorStatusFilter('reported')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; display:inline-flex; align-items:center; gap:0.35rem; {{ $monitorStatusFilter === 'reported' ? 'border-color:#10b981; color:#10b981; background:rgba(16,185,129,0.1);' : '' }}">
+                        <span style="width:0.55rem; height:0.55rem; border-radius:999px; background:#10b981; display:inline-block;"></span>
+                        Sudah Audit ({{ $monSummary['stations_with_data'] }})
+                    </button>
+                    <button type="button" wire:click="setMonitorStatusFilter('missing')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; display:inline-flex; align-items:center; gap:0.35rem; {{ $monitorStatusFilter === 'missing' ? 'border-color:#ef4444; color:#ef4444; background:rgba(239,68,68,0.1);' : '' }}">
+                        <span style="width:0.55rem; height:0.55rem; border-radius:999px; background:#ef4444; display:inline-block;"></span>
+                        Belum Audit ({{ $monSummary['stations_with_missing'] }})
+                    </button>
+                </div>
+            </div>
+
+            @if(empty($monStations))
+                <div style="padding:2rem; text-align:center; color:var(--cbm-text-muted); font-size:0.84rem; border:1px dashed var(--cbm-card-border); border-radius:0.65rem;">
+                    Tidak ada STA pada filter yang dipilih.
+                </div>
+            @elseif($monitorMode === 'daily')
+                {{-- Single-Day Reporting Hub Style Chip Grid --}}
+                <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(156px, 1fr)); gap:0.6rem;">
+                    @foreach($monStations as $staRow)
+                        @php
+                            $dayCell = $staRow['days'][$monSingleDate] ?? ['count' => 0, 'findings' => 0, 'has_data' => false];
+                            $isGreen = ! empty($dayCell['has_data']);
+                            $dotColor = $isGreen ? '#10b981' : '#ef4444';
+                            $bgStyle = $isGreen
+                                ? 'background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.38);'
+                                : 'background:rgba(239,68,68,0.09); border:1px solid rgba(239,68,68,0.34);';
+                            $textColor = $isGreen ? '#10b981' : '#ef4444';
+                        @endphp
+                        <button type="button"
+                                wire:key="sa-mon-chip-{{ $staRow['code'] }}-{{ $monSingleDate }}"
+                                wire:click="{{ $isGreen ? "inspectStationDate('".$staRow['code']."', '".$monSingleDate."')" : "startAuditForStationDate('".$staRow['code']."', '".$monSingleDate."')" }}"
+                                data-sta-code="{{ $staRow['code'] }}"
+                                data-sta-status="{{ $isGreen ? 'green' : 'red' }}"
+                                title="{{ $staRow['name'] }} — {{ $isGreen ? $dayCell['count'].' audit masuk' : 'Belum self audit, klik untuk input' }}"
+                                style="{{ $bgStyle }} border-radius:0.6rem; padding:0.65rem 0.75rem; text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:0.25rem;">
+                            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.35rem; width:100%;">
+                                <span style="display:inline-flex; align-items:center; gap:0.4rem; font-weight:800; font-size:0.9rem; color:var(--cbm-text);">
+                                    <span style="width:0.6rem; height:0.6rem; border-radius:999px; background:{{ $dotColor }}; display:inline-block; flex-shrink:0;"></span>
+                                    {{ $staRow['code'] }}
+                                </span>
+                                @if($isGreen && $dayCell['findings'] > 0)
+                                    <span style="font-size:0.68rem; font-weight:700; color:var(--cbm-text-muted);">{{ $dayCell['findings'] }} Fnd</span>
+                                @endif
+                            </div>
+                            <div style="font-size:0.72rem; font-weight:700; color:{{ $textColor }};">
+                                @if($isGreen)
+                                    &#10003; {{ $dayCell['count'] }} audit
+                                @else
+                                    &#10007; Belum self audit
+                                @endif
+                            </div>
+                        </button>
+                    @endforeach
+                </div>
+            @else
+                {{-- Multi-Day STA x Date Compliance Matrix --}}
+                <div class="mod-table-wrap" style="border:1px solid var(--cbm-card-border); border-radius:0.65rem;">
+                    <table class="mod-table sa-matrix-sticky" style="font-size:0.78rem; min-width: {{ max(640, 260 + ($monDateCount * 68)) }}px;">
+                        <thead>
+                            <tr>
+                                <th style="min-width:130px; background:var(--cbm-card-bg);">STA</th>
+                                @foreach($monDates as $dCol)
+                                    <th style="text-align:center; min-width:66px; white-space:nowrap;">
+                                        <div>{{ $dCol['short'] }}</div>
+                                        <div style="font-size:0.66rem; font-weight:600; color:var(--cbm-text-muted);">{{ $dCol['day'] }}</div>
+                                    </th>
+                                @endforeach
+                                <th style="text-align:center; width:72px;">TERISI</th>
+                                <th style="text-align:center; width:72px;">KOSONG</th>
+                                <th style="text-align:center; width:74px;">%</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($monStations as $staRow)
+                                <tr wire:key="sa-mon-row-{{ $staRow['code'] }}">
+                                    <td style="background:var(--cbm-card-bg); font-weight:800; color:var(--cbm-text); white-space:nowrap;">
+                                        <div>{{ $staRow['code'] }}</div>
+                                        @if($staRow['name'] !== $staRow['code'])
+                                            <div style="font-size:0.68rem; font-weight:500; color:var(--cbm-text-muted); max-width:140px; overflow:hidden; text-overflow:ellipsis;">{{ $staRow['name'] }}</div>
+                                        @endif
+                                    </td>
+                                    @foreach($monDates as $dCol)
+                                        @php
+                                            $ds = $dCol['date'];
+                                            $cell = $staRow['days'][$ds] ?? ['count' => 0, 'findings' => 0, 'has_data' => false];
+                                            $cellOk = ! empty($cell['has_data']);
+                                        @endphp
+                                        <td style="text-align:center; padding:0.3rem;">
+                                            @if($cellOk)
+                                                <button type="button"
+                                                        wire:click="inspectStationDate('{{ $staRow['code'] }}', '{{ $ds }}')"
+                                                        title="{{ $staRow['code'] }} pada {{ $dCol['short'] }}: {{ $cell['count'] }} audit"
+                                                        data-cell="{{ $staRow['code'] }}-{{ $ds }}"
+                                                        data-cell-status="green"
+                                                        style="width:100%; min-width:44px; padding:0.28rem 0.35rem; border-radius:6px; border:1px solid rgba(16,185,129,0.38); background:rgba(16,185,129,0.12); color:#10b981; font-weight:800; font-size:0.74rem; cursor:pointer;">
+                                                    &#10003; {{ $cell['count'] }}
+                                                </button>
+                                            @else
+                                                <button type="button"
+                                                        wire:click="startAuditForStationDate('{{ $staRow['code'] }}', '{{ $ds }}')"
+                                                        title="Belum self audit di {{ $staRow['code'] }} pada {{ $dCol['short'] }}"
+                                                        data-cell="{{ $staRow['code'] }}-{{ $ds }}"
+                                                        data-cell-status="red"
+                                                        style="width:100%; min-width:44px; padding:0.28rem 0.35rem; border-radius:6px; border:1px solid rgba(239,68,68,0.35); background:rgba(239,68,68,0.12); color:#ef4444; font-weight:900; font-size:0.8rem; cursor:pointer;">
+                                                    &#10005;
+                                                </button>
+                                            @endif
+                                        </td>
+                                    @endforeach
+                                    <td style="text-align:center; font-weight:700; color:var(--cbm-text);">{{ $staRow['reported_days'] }}</td>
+                                    <td style="text-align:center; font-weight:700; color:{{ $staRow['missing_days'] > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">{{ $staRow['missing_days'] }}</td>
+                                    <td style="text-align:center; font-weight:800; color:{{ $staRow['compliance_pct'] >= 100 ? '#10b981' : ($staRow['compliance_pct'] >= 50 ? 'var(--cbm-text)' : '#ef4444') }};">{{ number_format($staRow['compliance_pct'], 0) }}%</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td style="background:var(--cbm-bg-subtle); font-weight:800; color:var(--cbm-text);">TERISI / STA</td>
+                                @foreach($monDates as $dCol)
+                                    <td style="text-align:center; font-weight:800; color:{{ $dCol['missing_count'] === 0 ? '#10b981' : 'var(--cbm-text)' }}; white-space:nowrap;">
+                                        {{ $dCol['reported_count'] }}/{{ $monSummary['total_stations'] }}
+                                    </td>
+                                @endforeach
+                                <td style="text-align:center; font-weight:800;">{{ $monSummary['reported_slots'] }}</td>
+                                <td style="text-align:center; font-weight:800; color:{{ $monSummary['missing_slots'] > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">{{ $monSummary['missing_slots'] }}</td>
+                                <td style="text-align:center; font-weight:800;">{{ number_format($monSummary['compliance_pct'], 0) }}%</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            @endif
+
+            {{-- Ringkasan STA Belum Self Audit per Tanggal --}}
+            <div style="background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); border-radius:0.75rem; padding:0.95rem 1.1rem;">
+                <div style="font-size:0.82rem; font-weight:800; color:var(--cbm-text); margin-bottom:0.6rem;">
+                    Ringkasan STA Belum Self Audit per Tanggal
+                </div>
+                <div style="display:flex; flex-direction:column; gap:0.4rem;">
+                    @foreach($monDates as $dCol)
+                        <div style="display:flex; align-items:flex-start; gap:0.65rem; flex-wrap:wrap; font-size:0.78rem; padding:0.35rem 0; border-bottom:1px dashed var(--cbm-divider);">
+                            <span style="min-width:96px; font-weight:800; color:var(--cbm-text);">{{ $dCol['short'] }} &bull; {{ $dCol['day'] }}</span>
+                            @if($dCol['missing_count'] > 0)
+                                <div style="display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center;">
+                                    @foreach($dCol['missing_stations'] as $missSta)
+                                        <button type="button"
+                                                wire:click="startAuditForStationDate('{{ $missSta }}', '{{ $dCol['date'] }}')"
+                                                style="padding:0.12rem 0.5rem; border-radius:5px; border:1px solid rgba(239,68,68,0.35); background:rgba(239,68,68,0.12); color:#ef4444; font-weight:800; font-size:0.72rem; cursor:pointer;">
+                                            &#10005; {{ $missSta }}
+                                        </button>
+                                    @endforeach
+                                </div>
+                            @else
+                                <span style="color:#10b981; font-weight:700;">&#10003; Semua STA sudah self audit</span>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+        @endif
+
+        {{-- ════════════════════════════════════════════════════════════════════ --}}
         {{-- TAB 2: AIRCRAFT FINDINGS                                             --}}
         {{-- ════════════════════════════════════════════════════════════════════ --}}
         @if($activeTab === 'defects')
@@ -685,6 +966,16 @@
                                 <option value="">All Stations</option>
                                 @foreach($stationOptions as $staOpt)
                                     <option value="{{ $staOpt }}">{{ $staOpt }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Inspector / Name</span>
+                            <select wire:model.live="inspectorFilter" class="cbm-select-control">
+                                <option value="">All Names</option>
+                                @foreach($inspectorOptions as $inspOpt)
+                                    <option value="{{ $inspOpt }}">{{ $inspOpt }}</option>
                                 @endforeach
                             </select>
                         </div>
@@ -1001,6 +1292,16 @@
                                 <option value="">All Stations</option>
                                 @foreach($stationOptions as $staOpt)
                                     <option value="{{ $staOpt }}">{{ $staOpt }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="mcard-sheet-field">
+                            <span class="mcard-sheet-label">Inspector / Name</span>
+                            <select wire:model.live="inspectorFilter" class="cbm-select-control">
+                                <option value="">All Names</option>
+                                @foreach($inspectorOptions as $inspOpt)
+                                    <option value="{{ $inspOpt }}">{{ $inspOpt }}</option>
                                 @endforeach
                             </select>
                         </div>

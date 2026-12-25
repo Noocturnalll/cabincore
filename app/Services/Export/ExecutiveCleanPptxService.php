@@ -208,7 +208,7 @@ class ExecutiveCleanPptxService
         $s2Media = [];
         $s2LogoRel = $logoEntry !== null ? $this->registerMediaRel($s2Media, $logoEntry) : null;
         $slides[] = [
-            'xml' => $this->slideExecutiveSummary($data, $narrative, $palette, $deckTitle, 2, 9, $s2LogoRel, $logoSize),
+            'xml' => $this->slideExecutiveSummary($data, $narrative, $palette, $deckTitle, 2, 10, $s2LogoRel, $logoSize),
             'media' => $s2Media,
         ];
 
@@ -217,7 +217,7 @@ class ExecutiveCleanPptxService
         $s3TrendRel = $this->registerMediaRel($s3Media, 'chart_trend.png');
         $s3LogoRel = $logoEntry !== null ? $this->registerMediaRel($s3Media, $logoEntry) : null;
         $slides[] = [
-            'xml' => $this->slideTrend($data, $narrative, $palette, $deckTitle, 3, 9, $s3TrendRel, $mediaSizes['chart_trend.png'], $s3LogoRel, $logoSize),
+            'xml' => $this->slideTrend($data, $narrative, $palette, $deckTitle, 3, 10, $s3TrendRel, $mediaSizes['chart_trend.png'], $s3LogoRel, $logoSize),
             'media' => $s3Media,
         ];
 
@@ -227,7 +227,7 @@ class ExecutiveCleanPptxService
         $s4DonutRel = $this->registerMediaRel($s4Media, 'chart_workload.png');
         $s4LogoRel = $logoEntry !== null ? $this->registerMediaRel($s4Media, $logoEntry) : null;
         $slides[] = [
-            'xml' => $this->slideDivisions($data, $narrative, $palette, $deckTitle, 4, 9, $s4DivRel, $mediaSizes['chart_divisions.png'], $s4DonutRel, $mediaSizes['chart_workload.png'], $s4LogoRel, $logoSize),
+            'xml' => $this->slideDivisions($data, $narrative, $palette, $deckTitle, 4, 10, $s4DivRel, $mediaSizes['chart_divisions.png'], $s4DonutRel, $mediaSizes['chart_workload.png'], $s4LogoRel, $logoSize),
             'media' => $s4Media,
         ];
 
@@ -236,7 +236,7 @@ class ExecutiveCleanPptxService
         $s5StaRel = $this->registerMediaRel($s5Media, 'chart_stations.png');
         $s5LogoRel = $logoEntry !== null ? $this->registerMediaRel($s5Media, $logoEntry) : null;
         $slides[] = [
-            'xml' => $this->slideStations($data, $narrative, $palette, $deckTitle, 5, 9, $s5StaRel, $mediaSizes['chart_stations.png'], $s5LogoRel, $logoSize),
+            'xml' => $this->slideStations($data, $narrative, $palette, $deckTitle, 5, 10, $s5StaRel, $mediaSizes['chart_stations.png'], $s5LogoRel, $logoSize),
             'media' => $s5Media,
         ];
 
@@ -246,7 +246,7 @@ class ExecutiveCleanPptxService
         $s6ReasonsRel = $this->registerMediaRel($s6Media, 'chart_reasons.png');
         $s6LogoRel = $logoEntry !== null ? $this->registerMediaRel($s6Media, $logoEntry) : null;
         $slides[] = [
-            'xml' => $this->slideBacklog($data, $narrative, $palette, $deckTitle, 6, 9, $s6AgingRel, $mediaSizes['chart_aging.png'], $s6ReasonsRel, $mediaSizes['chart_reasons.png'], $s6LogoRel, $logoSize),
+            'xml' => $this->slideBacklog($data, $narrative, $palette, $deckTitle, 6, 10, $s6AgingRel, $mediaSizes['chart_aging.png'], $s6ReasonsRel, $mediaSizes['chart_reasons.png'], $s6LogoRel, $logoSize),
             'media' => $s6Media,
         ];
 
@@ -255,19 +255,27 @@ class ExecutiveCleanPptxService
         $s7AiecRel = $this->registerMediaRel($s7Media, 'chart_aiec.png');
         $s7LogoRel = $logoEntry !== null ? $this->registerMediaRel($s7Media, $logoEntry) : null;
         $slides[] = [
-            'xml' => $this->slideSupport($data, $narrative, $palette, $deckTitle, 7, 9, $s7AiecRel, $mediaSizes['chart_aiec.png'], $s7LogoRel, $logoSize),
+            'xml' => $this->slideSupport($data, $narrative, $palette, $deckTitle, 7, 10, $s7AiecRel, $mediaSizes['chart_aiec.png'], $s7LogoRel, $logoSize),
             'media' => $s7Media,
         ];
 
-        // Slide 8: Action Plan
-        $s8Media = [];
-        $s8LogoRel = $logoEntry !== null ? $this->registerMediaRel($s8Media, $logoEntry) : null;
+        // Slide 8: Compliance, Attendance & Quality Analytics
+        $s8CqMedia = [];
+        $s8CqLogoRel = $logoEntry !== null ? $this->registerMediaRel($s8CqMedia, $logoEntry) : null;
         $slides[] = [
-            'xml' => $this->slideActionPlan($data, $narrative, $palette, $deckTitle, 8, 9, $s8LogoRel, $logoSize),
-            'media' => $s8Media,
+            'xml' => $this->slideComplianceQuality($data, $palette, $deckTitle, 8, 10, $s8CqLogoRel, $logoSize),
+            'media' => $s8CqMedia,
         ];
 
-        // Slide 9: Closing
+        // Slide 9: Action Plan
+        $s9Media = [];
+        $s9LogoRel = $logoEntry !== null ? $this->registerMediaRel($s9Media, $logoEntry) : null;
+        $slides[] = [
+            'xml' => $this->slideActionPlan($data, $narrative, $palette, $deckTitle, 9, 10, $s9LogoRel, $logoSize),
+            'media' => $s9Media,
+        ];
+
+        // Slide 10: Closing
         $closeMedia = [];
         $closeBgRel = $bgEntry !== null ? $this->registerMediaRel($closeMedia, $bgEntry) : null;
         $closeLogoRel = $logoEntry !== null ? $this->registerMediaRel($closeMedia, $logoEntry) : null;
@@ -876,11 +884,25 @@ class ExecutiveCleanPptxService
         $rx = self::MARGIN_X + $lw + self::GUTTER;
         $rw = 5496000;
 
+        $ictTot = (int) ($s['ict_total'] ?? 0) + (int) ($s['qaa_total'] ?? 0);
+        $ictCls = (int) ($s['ict_closed'] ?? 0) + (int) ($s['qaa_closed'] ?? 0);
+        $qaaSub = (int) ($s['qaa_total'] ?? 0) > 0
+            ? sprintf('%s closed • QAA %s', number_format($ictCls), number_format((int) ($s['qaa_total'] ?? 0)))
+            : sprintf('%s temuan closed', number_format($ictCls));
+
+        $fumFleetTotal = (int) ($s['fumigation_fleet_total'] ?? 0);
+        $fumVal = $fumFleetTotal > 0
+            ? number_format((float) ($s['fumigation_compliance_pct'] ?? 0.0), 1).'%'
+            : number_format((int) ($s['fumigation_total'] ?? 0));
+        $fumSub = $fumFleetTotal > 0
+            ? sprintf('%s overdue • %s due soon', number_format((int) ($s['fumigation_overdue'] ?? 0)), number_format((int) ($s['fumigation_due_soon'] ?? 0)))
+            : number_format((int) ($s['fumigation_closed'] ?? 0)).' closed • PPO '.number_format((int) ($s['ppo_total'] ?? 0));
+
         $tiles = [
             ['PAINTING KORHUB 7', number_format((int) ($h['painting_total'] ?? 0)), sprintf('%s Schedule • %s Unschedule', number_format((int) ($s['painting_schedule'] ?? 0)), number_format((int) ($s['painting_unschedule'] ?? 0))), '7C3AED'],
             ['LONG GROUND TIME (LGT)', number_format((int) ($h['lgt_total'] ?? 0)), 'Target penyelesaian ≥ 97%', $p['blue']],
-            ['ICT FINDINGS', number_format((int) ($s['ict_total'] ?? 0)), number_format((int) ($s['ict_closed'] ?? 0)).' temuan closed', $p['green']],
-            ['WO FUMIGASI (CBM)', number_format((int) ($s['fumigation_total'] ?? 0)), number_format((int) ($s['fumigation_closed'] ?? 0)).' closed • PPO '.number_format((int) ($s['ppo_total'] ?? 0)), $p['orange']],
+            ['ICT & QAA FINDINGS', number_format($ictTot), $qaaSub, $p['green']],
+            [$fumFleetTotal > 0 ? 'FUMIGASI ARMADA' : 'WO FUMIGASI (CBM)', $fumVal, $fumSub, $p['orange']],
         ];
 
         $tileW = 2628000;
@@ -906,7 +928,112 @@ class ExecutiveCleanPptxService
     }
 
     /**
-     * Slide 8: Executive Action Plan & Priority Matrix.
+     * Slide 8: STA Daily Compliance, Attendance & Quality Analytics.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, string>  $p
+     * @param  array{0: int, 1: int}  $logoSize
+     */
+    private function slideComplianceQuality(array $data, array $p, string $deckTitle, int $num, int $total, ?string $logoRelId, array $logoSize): string
+    {
+        $id = 2;
+        $period = $data['period'] ?? [];
+        $cq = $data['compliance_quality'] ?? [];
+        $staSum = $cq['sta_compliance']['summary'] ?? [];
+        $staRows = array_slice($cq['sta_compliance']['rows'] ?? [], 0, 7);
+        $qf = $cq['quality_fumigation'] ?? [];
+        $acsc = $qf['acsc_totals'] ?? [];
+        $sa = $qf['self_audit'] ?? [];
+        $fum = $qf['fumigation']['summary'] ?? [];
+
+        $shapes = $this->chrome(
+            $id,
+            $p,
+            '07  |  COMPLIANCE & QUALITY ANALYTICS',
+            'Kepatuhan Harian STA, Presensi & Kualitas Kabin',
+            'Daily Report Submission, Daily Attendance vs Roster, Briefing 5R, ACSC, Self Audit & Fumigasi',
+            $deckTitle,
+            $period['scope_label'] ?? 'Semua Station',
+            $num,
+            $total,
+            $logoRelId,
+            $logoSize
+        );
+
+        $avgRep = (float) ($staSum['avg_report_pct'] ?? 0.0);
+        $avgAtt = (float) ($staSum['avg_att_pct'] ?? 0.0);
+        $avg5r = (float) ($staSum['avg_comp_pct'] ?? 0.0);
+        $activeSta = (int) ($staSum['total_stations'] ?? 0);
+        $attCount = (int) ($staSum['attention_count'] ?? 0);
+        $acscScore = isset($acsc['avg_score']) && $acsc['avg_score'] !== null ? number_format((float) $acsc['avg_score'], 1) : '-';
+        $acscOpen = (int) ($acsc['open_defects'] ?? 0);
+        $saPct = (float) ($sa['closure_pct'] ?? 0.0);
+        $fumTotal = (int) ($fum['total'] ?? 0);
+        $fumComp = (int) ($fum['compliant'] ?? 0);
+        $fumPct = $fumTotal > 0 ? round(($fumComp / $fumTotal) * 100, 1) : 0.0;
+
+        $cardW = 2628000;
+        $cardH = 1320000;
+        $cards = [
+            ['AVG DAILY REPORT', number_format($avgRep, 1).'%', "{$activeSta} active stations", $avgRep >= 85 ? $p['green'] : ($avgRep >= 60 ? $p['orange'] : $p['accent'])],
+            ['DAILY ATTENDANCE', number_format($avgAtt, 1).'%', 'Tercatat vs roster kerja', $avgAtt >= 85 ? $p['green'] : ($avgAtt >= 60 ? $p['orange'] : $p['accent'])],
+            ['BRIEFING & 5R 3/3', number_format($avg5r, 1).'%', "{$attCount} STA perhatian (<60%)", $avg5r >= 85 ? $p['green'] : ($avg5r >= 60 ? $p['orange'] : $p['accent'])],
+            ['QUALITY & FUMIGASI', $acscScore !== '-' ? "ACSC {$acscScore}" : number_format($saPct, 1).'%', "SA {$saPct}% • Fum {$fumPct}% • Def {$acscOpen}", $p['blue']],
+        ];
+
+        foreach ($cards as $i => [$lbl, $val, $sub, $col]) {
+            $cx = self::MARGIN_X + $i * ($cardW + self::GUTTER);
+            $shapes[] = $this->roundRectShape($id, "CqCard{$i}", $cx, self::CONTENT_TOP, $cardW, $cardH, $p['cardBg'], $p['border'], true);
+            $shapes[] = $this->rectShape($id, "CqBar{$i}", $cx + 160000, self::CONTENT_TOP, $cardW - 320000, 56000, $col);
+            $shapes[] = $this->textBox($id, "CqLbl{$i}", $cx + 170000, self::CONTENT_TOP + 160000, $cardW - 340000, 220000, $lbl, 860, $p['muted'], true, 'l', true);
+            $shapes[] = $this->textBox($id, "CqVal{$i}", $cx + 170000, self::CONTENT_TOP + 450000, $cardW - 340000, 420000, $val, 2200, $col, true, 'l', true);
+            $shapes[] = $this->textBox($id, "CqSub{$i}", $cx + 170000, self::CONTENT_TOP + 920000, $cardW - 340000, 240000, $this->truncateText($sub, 38), 900, $p['subtext'], false);
+        }
+
+        $rows = [];
+        foreach ($staRows as $r) {
+            $tone = (string) ($r['tone'] ?? 'red');
+            $score = isset($r['overall_pct']) ? number_format((float) $r['overall_pct'], 1).'%' : '-';
+            $statusCell = match ($tone) {
+                'green' => ['text' => 'GOOD', 'bg' => $p['hitBg'], 'fg' => $p['hitFg'], 'bold' => true],
+                'yellow' => ['text' => 'WATCH', 'bg' => $p['warnBg'], 'fg' => $p['warnFg'], 'bold' => true],
+                default => ['text' => 'ALERT', 'bg' => $p['missBg'], 'fg' => $p['missFg'], 'bold' => true],
+            };
+            $rows[] = [
+                ['text' => (string) ($r['station'] ?? '-'), 'bold' => true],
+                $this->truncateText((string) ($r['korhub'] ?? '-'), 18),
+                number_format((float) ($r['report_pct'] ?? 0.0), 1).'%',
+                isset($r['att_pct']) && $r['att_pct'] !== null ? number_format((float) $r['att_pct'], 1).'%' : '-',
+                isset($r['comp_pct']) && $r['comp_pct'] !== null ? number_format((float) $r['comp_pct'], 1).'%' : '-',
+                ['text' => $score, 'bold' => true],
+                $statusCell,
+            ];
+        }
+
+        if ($rows === []) {
+            $rows[] = ['-', '-', '-', '-', '-', '-', ['text' => 'NO DATA', 'bg' => $p['cardSubBg'], 'fg' => $p['muted'], 'bold' => true]];
+        }
+
+        $colW = [1300000, 2100000, 1650000, 1650000, 1650000, 1450000, 1432000];
+        $shapes[] = $this->tableXml(
+            $id,
+            'StaComplianceTable',
+            self::MARGIN_X,
+            self::CONTENT_TOP + 1560000,
+            self::USABLE_W,
+            3360000,
+            $colW,
+            ['STATION', 'KORHUB', 'DAILY REPORT', 'ATTENDANCE', 'BRIEFING 5R', 'OVERALL', 'STATUS'],
+            $rows,
+            ['l', 'l', 'r', 'r', 'r', 'r', 'ctr'],
+            $p
+        );
+
+        return $this->wrapSlideXml($p['canvas'], implode('', $shapes));
+    }
+
+    /**
+     * Slide 9: Executive Action Plan & Priority Matrix.
      *
      * @param  array<string, mixed>  $data
      * @param  array<string, mixed>  $narrative
@@ -918,7 +1045,7 @@ class ExecutiveCleanPptxService
         $id = 2;
         $period = $data['period'] ?? [];
         $actions = array_slice($data['action_plan'] ?? [], 0, 7);
-        $shapes = $this->chrome($id, $p, '07  |  ACTION PLAN', 'Matriks Tindak Lanjut & Prioritas Eksekusi', 'Rekomendasi konkret berdasarkan gap performa aktual periode '.($period['label'] ?? '-'), $deckTitle, $period['scope_label'] ?? 'Semua Station', $num, $total, $logoRelId, $logoSize);
+        $shapes = $this->chrome($id, $p, '08  |  ACTION PLAN', 'Matriks Tindak Lanjut & Prioritas Eksekusi', 'Rekomendasi konkret berdasarkan gap performa aktual periode '.($period['label'] ?? '-'), $deckTitle, $period['scope_label'] ?? 'Semua Station', $num, $total, $logoRelId, $logoSize);
 
         $rows = [];
         foreach ($actions as $act) {

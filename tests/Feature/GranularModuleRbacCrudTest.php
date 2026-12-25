@@ -264,4 +264,38 @@ class GranularModuleRbacCrudTest extends TestCase
             ->call('openQuickFilterModal', 'wo')
             ->assertForbidden();
     }
+
+    public function test_roles_matrix_labels_and_descriptions_contain_no_parentheses(): void
+    {
+        $admin = $this->superAdmin();
+        $role = Role::findOrCreate('Matrix Copy Check', 'web');
+
+        foreach (\App\Support\Security\ModuleAccessRegistry::GROUP_META as $meta) {
+            $this->assertStringNotContainsString('(', $meta['title']);
+            $this->assertStringNotContainsString(')', $meta['title']);
+            $this->assertStringNotContainsString('(', $meta['desc']);
+            $this->assertStringNotContainsString(')', $meta['desc']);
+        }
+
+        foreach (\App\Support\Security\ModuleAccessRegistry::all() as $mod) {
+            $this->assertStringNotContainsString('(', $mod['label']);
+            $this->assertStringNotContainsString(')', $mod['label']);
+            $this->assertStringNotContainsString('(', $mod['description']);
+            $this->assertStringNotContainsString(')', $mod['description']);
+        }
+
+        foreach (\App\Support\Security\ModuleAccessRegistry::extraSpecialPermissions() as $permLabel) {
+            $this->assertStringNotContainsString('(', $permLabel);
+            $this->assertStringNotContainsString(')', $permLabel);
+        }
+
+        $html = Livewire::actingAs($admin)
+            ->test(RolesIndex::class)
+            ->call('openPermissionsMatrix', $role->id)
+            ->html();
+
+        $this->assertStringContainsString('Workflow &amp; Scope Capabilities', $html);
+        $this->assertStringNotContainsString('<code>ims.master.manage</code>', $html);
+        $this->assertStringNotContainsString('(tanpa modul bocor)', $html);
+    }
 }

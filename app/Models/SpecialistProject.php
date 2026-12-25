@@ -90,6 +90,7 @@ class SpecialistProject extends Model
         'code',
         'wo_number',
         'ro_number',
+        'ims_repair_code',
         'ro_stage',
         'us_tag_number',
         'has_physical_label',

@@ -20,7 +20,8 @@ class SelfAuditExport implements FromCollection, ShouldAutoSize, WithHeadings, W
     public function __construct(
         protected string $search = '',
         protected string $stationFilter = '',
-        protected string $providerFilter = ''
+        protected string $providerFilter = '',
+        protected string $inspectorFilter = ''
     ) {}
 
     public function collection(): Enumerable
@@ -46,6 +47,10 @@ class SelfAuditExport implements FromCollection, ShouldAutoSize, WithHeadings, W
 
         if ($this->providerFilter) {
             $query->where('provider', $this->providerFilter);
+        }
+
+        if ($this->inspectorFilter !== '') {
+            $query->whereRaw('LOWER(TRIM(inspector_name)) = ?', [mb_strtolower(trim($this->inspectorFilter))]);
         }
 
         return $query->get();

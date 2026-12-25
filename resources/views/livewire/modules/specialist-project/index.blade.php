@@ -365,6 +365,16 @@
                                         <button type="button" wire:click="openDailyCheckModal({{ $item->id }})" class="wf-btn wf-btn-xs">
                                             Catat Temuan
                                         </button>
+                                        @if($item->ims_repair_code)
+                                            @php $imsMeta = $imsRepairMap[$item->ims_repair_code] ?? null; @endphp
+                                            <a href="{{ route('ims.repairs') }}" wire:navigate class="wf-btn wf-btn-xs" style="color:#10b981;border-color:rgba(16,185,129,.35);" title="Lihat di IMS Repair">
+                                                {{ $item->ims_repair_code }}@if($imsMeta) &middot; {{ $imsMeta['stage'] }}@endif
+                                            </a>
+                                        @else
+                                            <button type="button" wire:click="sendToImsRepair({{ $item->id }})" class="wf-btn wf-btn-xs" title="Kirim ke Antrean IMS Repair">
+                                                + IMS Repair
+                                            </button>
+                                        @endif
                                         <a href="{{ route('modules.specialist.ro-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs" title="Cetak Form RO">
                                             RO
                                         </a>
@@ -452,6 +462,14 @@
                                             {{ $item->us_tag_number }}{{ $item->has_physical_label ? '' : ' · Tanpa Label' }}
                                         </div>
                                     @endif
+                                    @if($item->ims_repair_code)
+                                        @php $imsMeta = $imsRepairMap[$item->ims_repair_code] ?? null; @endphp
+                                        <div style="margin-top: 2px;">
+                                            <a href="{{ route('ims.repairs') }}" wire:navigate style="font-size: 0.64rem; color: #10b981; font-weight: 800; text-decoration: none;">
+                                                IMS: {{ $item->ims_repair_code }}@if($imsMeta) &middot; {{ $imsMeta['stage'] }}@endif
+                                            </a>
+                                        </div>
+                                    @endif
                                 </td>
                                 <td style="font-family: monospace; white-space: nowrap;">{{ $item->wo_number ?: '-' }}</td>
                                 <td class="sp-cell-wrap" style="font-weight: 700; color: var(--cbm-text);">
@@ -498,6 +516,11 @@
                                         @elseif($activeTab === 'ready')
                                             <button type="button" wire:click="openDispatchModal({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">
                                                 Alokasi Part
+                                            </button>
+                                        @endif
+                                        @if(in_array($activeTab, ['incoming', 'in_repair'], true) && empty($item->ims_repair_code))
+                                            <button type="button" wire:click="sendToImsRepair({{ $item->id }})" class="wf-btn wf-btn-xs" title="Kirim ke Antrean IMS Repair">
+                                                + IMS Repair
                                             </button>
                                         @endif
                                         <a href="{{ route('modules.specialist.ro-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs" title="Cetak Form RO">
@@ -574,6 +597,9 @@
                                     <button type="button" wire:click="openProgressModal({{ $item->id }})" class="wf-btn wf-btn-xs">Update Progress</button>
                                 @elseif($activeTab === 'ready')
                                     <button type="button" wire:click="openDispatchModal({{ $item->id }})" class="wf-btn wf-btn-xs wf-btn-primary">Alokasi Part</button>
+                                @endif
+                                @if(in_array($activeTab, ['incoming', 'in_repair'], true) && empty($item->ims_repair_code))
+                                    <button type="button" wire:click="sendToImsRepair({{ $item->id }})" class="wf-btn wf-btn-xs">+ IMS Repair</button>
                                 @endif
                                 <button type="button" wire:click="openEditModal({{ $item->id }})" class="wf-btn wf-btn-xs">Edit</button>
                                 <a href="{{ route('modules.specialist.ro-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs">RO</a>

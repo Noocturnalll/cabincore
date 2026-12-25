@@ -3,6 +3,7 @@
 namespace App\Services\Export;
 
 use App\Services\Kpi\ReportPeriod;
+use App\Services\Reports\ComplianceQualityAnalyticsService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -99,7 +100,7 @@ class DashboardPeriodReportBuilder
         $opsVersion = (int) Cache::get('cbm_dashboard_ops_version', 1);
         $scopeHash = $allowedStations === null ? 'all' : md5(implode(',', $allowedStations));
         $cacheKey = sprintf(
-            'dashboard_period_export:v1:%s:%s:%s:%s:%d',
+            'dashboard_period_export:v2:%s:%s:%s:%s:%d',
             $normalizedMode,
             $period->from->toDateString(),
             $period->to->toDateString(),
@@ -163,6 +164,30 @@ class DashboardPeriodReportBuilder
         $aging = $this->buildBacklogAging($to, $stations);
         $holdReasons = $this->buildHoldReasons($from, $to, $stations);
         $support = $this->buildSupportHighlights($from, $to, $stations, $currentAgg);
+        $complianceQuality = $this->buildComplianceQualitySafe($from, $to, $stations);
+
+        $cqSta = $complianceQuality['sta_compliance']['summary'] ?? [];
+        $cqQf = $complianceQuality['quality_fumigation'] ?? [];
+        $cqAcsc = $cqQf['acsc_totals'] ?? [];
+        $cqSa = $cqQf['self_audit'] ?? [];
+        $cqFum = $cqQf['fumigation']['summary'] ?? [];
+
+        $support['qaa_total'] = (int) ($currentAgg['qaa']['total'] ?? 0);
+        $support['qaa_closed'] = (int) ($currentAgg['qaa']['closed'] ?? 0);
+        $support['self_audit_total'] = (int) ($cqSa['total'] ?? 0);
+        $support['self_audit_closed'] = (int) ($cqSa['closed'] ?? 0);
+        $support['self_audit_open'] = (int) ($cqSa['open'] ?? 0);
+        $support['self_audit_closure_pct'] = (float) ($cqSa['closure_pct'] ?? 0.0);
+        $support['acsc_inspections'] = (int) ($cqAcsc['inspections'] ?? 0);
+        $support['acsc_avg_score'] = isset($cqAcsc['avg_score']) ? (float) $cqAcsc['avg_score'] : null;
+        $support['acsc_open_defects'] = (int) ($cqAcsc['open_defects'] ?? 0);
+        $support['fumigation_fleet_total'] = (int) ($cqFum['total'] ?? 0);
+        $support['fumigation_compliant'] = (int) ($cqFum['compliant'] ?? 0);
+        $support['fumigation_due_soon'] = (int) ($cqFum['due_soon'] ?? 0);
+        $support['fumigation_overdue'] = (int) ($cqFum['overdue'] ?? 0);
+        $support['fumigation_compliance_pct'] = ((int) ($cqFum['total'] ?? 0)) > 0
+            ? round((((int) ($cqFum['compliant'] ?? 0)) / ((int) $cqFum['total'])) * 100, 1)
+            : 0.0;
 
         $titlePrefix = match ($mode) {
             'daily' => 'Daily',
@@ -190,9 +215,25 @@ class DashboardPeriodReportBuilder
             'overdue_open' => (int) $overdue['open'],
             'overdue_past_due' => (int) $overdue['past_due'],
             'overdue_closed_period' => (int) $overdue['closed_in_period'],
+            'avg_report_pct' => (float) ($cqSta['avg_report_pct'] ?? 0.0),
+            'avg_att_pct' => (float) ($cqSta['avg_att_pct'] ?? 0.0),
+            'avg_5r_pct' => (float) ($cqSta['avg_comp_pct'] ?? 0.0),
+            'attention_stations_count' => (int) ($cqSta['attention_count'] ?? 0),
+            'acsc_inspections' => (int) $support['acsc_inspections'],
+            'acsc_avg_score' => $support['acsc_avg_score'],
+            'acsc_open_defects' => (int) $support['acsc_open_defects'],
+            'self_audit_total' => (int) $support['self_audit_total'],
+            'self_audit_closed' => (int) $support['self_audit_closed'],
+            'self_audit_open' => (int) $support['self_audit_open'],
+            'self_audit_closure_pct' => (float) $support['self_audit_closure_pct'],
+            'fumigation_fleet_total' => (int) $support['fumigation_fleet_total'],
+            'fumigation_compliant' => (int) $support['fumigation_compliant'],
+            'fumigation_due_soon' => (int) $support['fumigation_due_soon'],
+            'fumigation_overdue' => (int) $support['fumigation_overdue'],
+            'fumigation_compliance_pct' => (float) $support['fumigation_compliance_pct'],
         ];
 
-        $actionPlan = $this->buildActionPlan($divisions, $stationData['attention_stations'], $holdReasons, $overdue, $aging);
+        $actionPlan = $this->buildActionPlan($divisions, $stationData['attention_stations'], $holdReasons, $overdue, $aging, $complianceQuality);
 
         return [
             'period' => [
@@ -223,6 +264,7 @@ class DashboardPeriodReportBuilder
                 'nsrdi_overdue' => $overdue,
             ],
             'support_highlights' => $support,
+            'compliance_quality' => $complianceQuality,
             'action_plan' => $actionPlan,
         ];
     }
@@ -246,14 +288,18 @@ class DashboardPeriodReportBuilder
             'lgt' => ['total' => 0, 'closed' => 0],
             'ict_fumig' => ['total' => 0, 'closed' => 0],
             'ict' => ['total' => 0, 'closed' => 0],
+            'qaa' => ['total' => 0, 'closed' => 0],
             'fumig' => ['total' => 0, 'closed' => 0],
         ];
 
         if (Schema::hasTable('wo_logs')) {
-            $row = $this->scopeStation(
-                DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
-                $logStationExpr,
-                $stations
+            $row = $this->excludeDeletedDja(
+                $this->scopeStation(
+                    DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
+                    $logStationExpr,
+                    $stations
+                ),
+                'wo_logs'
             )
                 ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed")
                 ->first();
@@ -261,10 +307,13 @@ class DashboardPeriodReportBuilder
         }
 
         if (Schema::hasTable('dmi_logs')) {
-            $row = $this->scopeStation(
-                DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
-                $logStationExpr,
-                $stations
+            $row = $this->excludeDeletedDja(
+                $this->scopeStation(
+                    DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
+                    $logStationExpr,
+                    $stations
+                ),
+                'dmi_logs'
             )
                 ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed")
                 ->first();
@@ -272,25 +321,31 @@ class DashboardPeriodReportBuilder
         }
 
         if (Schema::hasTable('nsrdi_logs')) {
-            $cbmRow = $this->scopeStation(
-                DB::table('nsrdi_logs')
-                    ->where(function ($q): void {
-                        $q->where('category', 'CBM')->orWhereNull('category');
-                    })
-                    ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
-                $logStationExpr,
-                $stations
+            $cbmRow = $this->excludeDeletedDja(
+                $this->scopeStation(
+                    DB::table('nsrdi_logs')
+                        ->where(function ($q): void {
+                            $q->where('category', 'CBM')->orWhereNull('category');
+                        })
+                        ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
+                    $logStationExpr,
+                    $stations
+                ),
+                'nsrdi_logs'
             )
                 ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed")
                 ->first();
             $result['nsrdi_cbm'] = ['total' => (int) ($cbmRow->total ?? 0), 'closed' => (int) ($cbmRow->closed ?? 0)];
 
-            $paintRow = $this->scopeStation(
-                DB::table('nsrdi_logs')
-                    ->where('category', 'PAINTING')
-                    ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
-                $logStationExpr,
-                $stations
+            $paintRow = $this->excludeDeletedDja(
+                $this->scopeStation(
+                    DB::table('nsrdi_logs')
+                        ->where('category', 'PAINTING')
+                        ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
+                    $logStationExpr,
+                    $stations
+                ),
+                'nsrdi_logs'
             )
                 ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed")
                 ->first();
@@ -320,15 +375,27 @@ class DashboardPeriodReportBuilder
         }
 
         if (Schema::hasTable('ict_findings')) {
-            $row = $this->scopeStation(
+            $ictRow = $this->scopeStation(
                 DB::table('ict_findings')
-                    ->whereRaw('DATE(COALESCE(perform_date, date)) >= ? AND DATE(COALESCE(perform_date, date)) <= ?', [$from, $to]),
+                    ->whereRaw('DATE(COALESCE(perform_date, date)) >= ? AND DATE(COALESCE(perform_date, date)) <= ?', [$from, $to])
+                    ->where(fn ($q) => $q->whereNull('category')->orWhere('category', '!=', 'QAA')),
                 'UPPER(TRIM(COALESCE(station, \'\')))',
                 $stations
             )
                 ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) IN ('closed', 'completed', 'done') OR LOWER(TRIM(COALESCE(doc_status, ''))) IN ('closed', 'completed', 'done') THEN 1 ELSE 0 END) as closed")
                 ->first();
-            $result['ict'] = ['total' => (int) ($row->total ?? 0), 'closed' => (int) ($row->closed ?? 0)];
+            $result['ict'] = ['total' => (int) ($ictRow->total ?? 0), 'closed' => (int) ($ictRow->closed ?? 0)];
+
+            $qaaRow = $this->scopeStation(
+                DB::table('ict_findings')
+                    ->whereRaw('DATE(COALESCE(perform_date, date)) >= ? AND DATE(COALESCE(perform_date, date)) <= ?', [$from, $to])
+                    ->where('category', 'QAA'),
+                'UPPER(TRIM(COALESCE(station, \'\')))',
+                $stations
+            )
+                ->selectRaw("COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) IN ('closed', 'completed', 'done') OR LOWER(TRIM(COALESCE(doc_status, ''))) IN ('closed', 'completed', 'done') THEN 1 ELSE 0 END) as closed")
+                ->first();
+            $result['qaa'] = ['total' => (int) ($qaaRow->total ?? 0), 'closed' => (int) ($qaaRow->closed ?? 0)];
         }
 
         if (Schema::hasTable('fumigation_wos')) {
@@ -343,8 +410,8 @@ class DashboardPeriodReportBuilder
         }
 
         $result['ict_fumig'] = [
-            'total' => $result['ict']['total'] + $result['fumig']['total'],
-            'closed' => $result['ict']['closed'] + $result['fumig']['closed'],
+            'total' => $result['ict']['total'] + $result['qaa']['total'] + $result['fumig']['total'],
+            'closed' => $result['ict']['closed'] + $result['qaa']['closed'] + $result['fumig']['closed'],
         ];
 
         return $result;
@@ -523,10 +590,13 @@ class DashboardPeriodReportBuilder
 
         if (Schema::hasTable('wo_logs')) {
             $merge(
-                $this->scopeStation(
-                    DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'wo_logs'
                 )
                     ->selectRaw("DATE(date) as d, COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed")
                     ->groupByRaw('DATE(date)')
@@ -536,10 +606,13 @@ class DashboardPeriodReportBuilder
 
         if (Schema::hasTable('dmi_logs')) {
             $merge(
-                $this->scopeStation(
-                    DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'dmi_logs'
                 )
                     ->selectRaw("DATE(date) as d, COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed")
                     ->groupByRaw('DATE(date)')
@@ -549,14 +622,17 @@ class DashboardPeriodReportBuilder
 
         if (Schema::hasTable('nsrdi_logs')) {
             $merge(
-                $this->scopeStation(
-                    DB::table('nsrdi_logs')
-                        ->where(function ($q): void {
-                            $q->where('category', 'CBM')->orWhereNull('category');
-                        })
-                        ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('nsrdi_logs')
+                            ->where(function ($q): void {
+                                $q->where('category', 'CBM')->orWhereNull('category');
+                            })
+                            ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'nsrdi_logs'
                 )
                     ->selectRaw("DATE(COALESCE(plan_date, report_date)) as d, COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed")
                     ->groupByRaw('DATE(COALESCE(plan_date, report_date))')
@@ -606,10 +682,13 @@ class DashboardPeriodReportBuilder
 
         if (Schema::hasTable('wo_logs')) {
             $merge(
-                $this->scopeStation(
-                    DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'wo_logs'
                 )
                     ->selectRaw("{$logStationExpr} as sta, COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed")
                     ->groupByRaw($logStationExpr)
@@ -620,10 +699,13 @@ class DashboardPeriodReportBuilder
 
         if (Schema::hasTable('dmi_logs')) {
             $merge(
-                $this->scopeStation(
-                    DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'dmi_logs'
                 )
                     ->selectRaw("{$logStationExpr} as sta, COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed")
                     ->groupByRaw($logStationExpr)
@@ -634,14 +716,17 @@ class DashboardPeriodReportBuilder
 
         if (Schema::hasTable('nsrdi_logs')) {
             $merge(
-                $this->scopeStation(
-                    DB::table('nsrdi_logs')
-                        ->where(function ($q): void {
-                            $q->where('category', 'CBM')->orWhereNull('category');
-                        })
-                        ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('nsrdi_logs')
+                            ->where(function ($q): void {
+                                $q->where('category', 'CBM')->orWhereNull('category');
+                            })
+                            ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'nsrdi_logs'
                 )
                     ->selectRaw("{$logStationExpr} as sta, COUNT(*) as total, SUM(CASE WHEN LOWER(TRIM(COALESCE(status, ''))) = 'closed' THEN 1 ELSE 0 END) as closed")
                     ->groupByRaw($logStationExpr)
@@ -715,13 +800,16 @@ class DashboardPeriodReportBuilder
 
         if (Schema::hasTable('wo_logs')) {
             $assign(
-                $this->scopeStation(
-                    DB::table('wo_logs')
-                        ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'")
-                        ->whereNotNull('date')
-                        ->whereDate('date', '<=', $asOfDate),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('wo_logs')
+                            ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'")
+                            ->whereNotNull('date')
+                            ->whereDate('date', '<=', $asOfDate),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'wo_logs'
                 )
                     ->selectRaw('DATE(date) as d, COUNT(*) as cnt')
                     ->groupByRaw('DATE(date)')
@@ -732,13 +820,16 @@ class DashboardPeriodReportBuilder
 
         if (Schema::hasTable('dmi_logs')) {
             $assign(
-                $this->scopeStation(
-                    DB::table('dmi_logs')
-                        ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'")
-                        ->whereNotNull('date')
-                        ->whereDate('date', '<=', $asOfDate),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('dmi_logs')
+                            ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'")
+                            ->whereNotNull('date')
+                            ->whereDate('date', '<=', $asOfDate),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'dmi_logs'
                 )
                     ->selectRaw('DATE(date) as d, COUNT(*) as cnt')
                     ->groupByRaw('DATE(date)')
@@ -749,15 +840,18 @@ class DashboardPeriodReportBuilder
 
         if (Schema::hasTable('nsrdi_logs')) {
             $assign(
-                $this->scopeStation(
-                    DB::table('nsrdi_logs')
-                        ->where(function ($q): void {
-                            $q->where('category', 'CBM')->orWhereNull('category');
-                        })
-                        ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'")
-                        ->whereRaw('DATE(COALESCE(plan_date, report_date)) IS NOT NULL AND DATE(COALESCE(plan_date, report_date)) <= ?', [$asOfDate]),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('nsrdi_logs')
+                            ->where(function ($q): void {
+                                $q->where('category', 'CBM')->orWhereNull('category');
+                            })
+                            ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'")
+                            ->whereRaw('DATE(COALESCE(plan_date, report_date)) IS NOT NULL AND DATE(COALESCE(plan_date, report_date)) <= ?', [$asOfDate]),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'nsrdi_logs'
                 )
                     ->selectRaw('DATE(COALESCE(plan_date, report_date)) as d, COUNT(*) as cnt')
                     ->groupByRaw('DATE(COALESCE(plan_date, report_date))')
@@ -793,12 +887,15 @@ class DashboardPeriodReportBuilder
         if (Schema::hasTable('wo_logs')) {
             $codeExpr = "UPPER(TRIM(COALESCE(NULLIF(TRIM(hold_reason_category), ''), NULLIF(TRIM(code_open), ''), '')))";
             $merge(
-                $this->scopeStation(
-                    DB::table('wo_logs')
-                        ->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)
-                        ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'"),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('wo_logs')
+                            ->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)
+                            ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'"),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'wo_logs'
                 )
                     ->selectRaw("{$codeExpr} as code, COUNT(*) as cnt")
                     ->groupByRaw($codeExpr)
@@ -809,12 +906,15 @@ class DashboardPeriodReportBuilder
         if (Schema::hasTable('dmi_logs')) {
             $codeExpr = "UPPER(TRIM(COALESCE(hold_reason_category, '')))";
             $merge(
-                $this->scopeStation(
-                    DB::table('dmi_logs')
-                        ->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)
-                        ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'"),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('dmi_logs')
+                            ->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)
+                            ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'"),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'dmi_logs'
                 )
                     ->selectRaw("{$codeExpr} as code, COUNT(*) as cnt")
                     ->groupByRaw($codeExpr)
@@ -825,15 +925,18 @@ class DashboardPeriodReportBuilder
         if (Schema::hasTable('nsrdi_logs')) {
             $codeExpr = "UPPER(TRIM(COALESCE(NULLIF(TRIM(hold_reason_category), ''), NULLIF(TRIM(code_open), ''), '')))";
             $merge(
-                $this->scopeStation(
-                    DB::table('nsrdi_logs')
-                        ->where(function ($q): void {
-                            $q->where('category', 'CBM')->orWhereNull('category');
-                        })
-                        ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to])
-                        ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'"),
-                    $logStationExpr,
-                    $stations
+                $this->excludeDeletedDja(
+                    $this->scopeStation(
+                        DB::table('nsrdi_logs')
+                            ->where(function ($q): void {
+                                $q->where('category', 'CBM')->orWhereNull('category');
+                            })
+                            ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to])
+                            ->whereRaw("LOWER(TRIM(COALESCE(status, 'open'))) != 'closed'"),
+                        $logStationExpr,
+                        $stations
+                    ),
+                    'nsrdi_logs'
                 )
                     ->selectRaw("{$codeExpr} as code, COUNT(*) as cnt")
                     ->groupByRaw($codeExpr)
@@ -1012,6 +1115,7 @@ class DashboardPeriodReportBuilder
      * @param  array<int, array{code: string, count: int, share_pct: float}>  $holdReasons
      * @param  array{open: int, past_due: int, closed_in_period: int}  $overdue
      * @param  array<int, array{label: string, count: int, wo: int, dmi: int, nsrdi: int}>  $aging
+     * @param  array<string, mixed>  $complianceQuality
      * @return array<int, array{priority: string, area: string, issue: string, metric: string, recommendation: string}>
      */
     private function buildActionPlan(
@@ -1019,7 +1123,8 @@ class DashboardPeriodReportBuilder
         array $attentionStations,
         array $holdReasons,
         array $overdue,
-        array $aging
+        array $aging,
+        array $complianceQuality = []
     ): array {
         $actions = [];
 
@@ -1079,6 +1184,42 @@ class DashboardPeriodReportBuilder
             ];
         }
 
+        $attStaCount = (int) ($complianceQuality['sta_compliance']['summary']['attention_count'] ?? 0);
+        if ($attStaCount > 0) {
+            $avgComp = (float) ($complianceQuality['sta_compliance']['summary']['avg_report_pct'] ?? 0.0);
+            $actions[] = [
+                'priority' => $attStaCount >= 3 ? 'HIGH' : 'MEDIUM',
+                'area' => 'STA Daily Compliance',
+                'issue' => 'Terdapat station dengan skor kepatuhan harian <60%',
+                'metric' => "{$attStaCount} STA (avg report {$avgComp}%)",
+                'recommendation' => 'Tindak lanjuti disiplin submit Daily Report, presensi harian, dan bukti Briefing & 5R 3/3.',
+            ];
+        }
+
+        $fumOverdue = (int) ($complianceQuality['quality_fumigation']['fumigation']['summary']['overdue'] ?? 0);
+        if ($fumOverdue > 0) {
+            $fumTotal = (int) ($complianceQuality['quality_fumigation']['fumigation']['summary']['total'] ?? 0);
+            $actions[] = [
+                'priority' => 'HIGH',
+                'area' => 'Fumigation Interval',
+                'issue' => 'Terdapat armada aktif melewati interval fumigasi',
+                'metric' => number_format($fumOverdue).' overdue / '.number_format($fumTotal).' armada',
+                'recommendation' => 'Jadwalkan WO fumigasi prioritas pada RON terdekat untuk armada berstatus overdue.',
+            ];
+        }
+
+        $saOpen = (int) ($complianceQuality['quality_fumigation']['self_audit']['open'] ?? 0);
+        if ($saOpen > 0) {
+            $saPct = (float) ($complianceQuality['quality_fumigation']['self_audit']['closure_pct'] ?? 0.0);
+            $actions[] = [
+                'priority' => 'MEDIUM',
+                'area' => 'Self Audit / Room Findings',
+                'issue' => 'Masih terdapat temuan Self Audit berstatus Open',
+                'metric' => "{$saOpen} open (closure {$saPct}%)",
+                'recommendation' => 'Pastikan PIC masing-masing divisi/station menutup temuan audit beserta bukti tindak lanjut.',
+            ];
+        }
+
         if ($actions === []) {
             $actions[] = [
                 'priority' => 'LOW',
@@ -1096,6 +1237,71 @@ class DashboardPeriodReportBuilder
     }
 
     /**
+     * Build Compliance & Quality Analytics snapshot safely across minimal/full schemas.
+     *
+     * @param  array<int, string>|null  $stations
+     * @return array<string, mixed>
+     */
+    private function buildComplianceQualitySafe(string $from, string $to, ?array $stations): array
+    {
+        try {
+            return app(ComplianceQualityAnalyticsService::class)->build($from, $to, $stations);
+        } catch (\Throwable) {
+            return [
+                'range' => ['from' => $from, 'to' => $to, 'days' => 1],
+                'sta_compliance' => [
+                    'summary' => [
+                        'total_stations' => 0,
+                        'avg_report_pct' => 0.0,
+                        'avg_att_pct' => 0.0,
+                        'avg_comp_pct' => 0.0,
+                        'attention_count' => 0,
+                    ],
+                    'rows' => [],
+                ],
+                'quality_fumigation' => [
+                    'acsc_by_aoc' => [],
+                    'acsc_totals' => ['inspections' => 0, 'avg_score' => null, 'open_defects' => 0],
+                    'self_audit' => ['total' => 0, 'closed' => 0, 'open' => 0, 'closure_pct' => 0.0],
+                    'ict_findings' => ['total' => 0, 'closed' => 0, 'open' => 0, 'closure_pct' => 0.0],
+                    'fumigation' => ['summary' => [], 'aoc_breakdown' => []],
+                ],
+                'backlog_aging' => [
+                    'rows' => [],
+                    'totals' => [],
+                    'reasons' => [],
+                ],
+            ];
+        }
+    }
+
+    /**
+     * Exclude log rows linked to soft-deleted Daily Job Assignments (parity with App\Livewire\Dashboard).
+     *
+     * @param  \Illuminate\Database\Query\Builder  $query
+     */
+    private function excludeDeletedDja($query, string $table)
+    {
+        if (! Schema::hasTable('daily_job_assignments') || ! Schema::hasColumn('daily_job_assignments', 'deleted_at')) {
+            return $query;
+        }
+
+        if (! Schema::hasColumn($table, 'dja_id')) {
+            return $query;
+        }
+
+        return $query->where(function ($q) use ($table): void {
+            $q->whereNull("{$table}.dja_id")
+                ->orWhereExists(function ($sub) use ($table): void {
+                    $sub->selectRaw('1')
+                        ->from('daily_job_assignments as _dja')
+                        ->whereColumn('_dja.id', "{$table}.dja_id")
+                        ->whereNull('_dja.deleted_at');
+                });
+        });
+    }
+
+    /**
      * @param  \Illuminate\Database\Query\Builder  $query
      * @param  array<int, string>|null  $stations
      */
@@ -1103,6 +1309,9 @@ class DashboardPeriodReportBuilder
     {
         if ($stations === null) {
             return $query;
+        }
+        if ($stations === []) {
+            return $query->whereRaw('1 = 0');
         }
 
         return $query->whereIn(DB::raw($expr), $stations);

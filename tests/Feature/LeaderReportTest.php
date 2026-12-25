@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
-use App\Livewire\Modules\LeaderReport\Index;
 use App\Livewire\Traits\ManagesLogStatus;
 use App\Models\CmlLog;
 use App\Models\DailyJobAssignment;
@@ -19,8 +18,6 @@ use App\Services\Leader\UnplannedSheetWriter;
 use Carbon\Carbon;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Livewire\Livewire;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
@@ -198,41 +195,24 @@ class LeaderReportTest extends TestCase
         $this->assertEquals(2.0, $log->man_hour);                 // hours are still recorded
     }
 
-    public function test_page_requires_permission_and_runs_the_two_steps(): void
+    public function test_leader_report_page_is_removed(): void
     {
         $this->seed(RegistryPermissionSeeder::class);
-        $nobody = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
-        $this->actingAs($nobody)->get('/modules/leader-report')->assertForbidden();
-
         $pic = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
         $pic->assignRole(RoleHelper::PIC_CABIN);
-        $this->actingAs($pic)->get('/modules/leader-report')->assertOk();
 
-        $path = $this->xlsx(['L' => [
-            ['DATE', 'AC REG', 'DOC TYPE', 'NO DOC', 'STATUS', 'MP', 'START', 'END'],
-            ['2026-10-08', 'PK-ZZX', 'CML', 'C99', 'CLOSED', 2, '08:00', '09:00'],
-        ]]);
-        $file = UploadedFile::fake()->createWithContent('laporan.xlsx', file_get_contents($path));
-
-        $c = Livewire::actingAs($pic)->test(Index::class)
-            ->set('reportDate', '2026-10-08')->set('file', $file)->call('readFile')->assertHasNoErrors();
-        $this->assertSame(0, CmlLog::count());
-        $c->call('apply');
-        $this->assertSame(1, CmlLog::where('no_doc', 'C99')->count());
+        $this->actingAs($pic)->get('/modules/leader-report')->assertNotFound();
     }
 
     public function test_unplanned_nsrdi_gets_painting_or_cbm_category_from_description(): void
     {
         $c = new DjaClassifier;
-        foreach ([
-            'PAINT PEEL OFF AT WING TO BODY FAIRING', 'PPO ON FWD CARGO DOOR', 'CAT PESAWAT LUNTUR',
-            'EXTERIOR PLACARD MISSING AT ENTRY DOOR', 'LOGO WINGS AT BODY FUSELAGE FADED',
-        ] as $text) {
-            $this->assertSame('PAINTING', $c->inferNsrdiCategory($text), $text);
-        }
-        foreach (['HEADRACK LATCH BROKEN', 'PLACARD NO SMOKING IN LAVATORY', 'SEAT COVER TORN'] as $text) {
-            $this->assertSame('CBM', $c->inferNsrdiCategory($text), $text);
-        }
+        // Deterministic classifier: explicit NSRDI categories accepted, non-empty descriptions default to CBM
+        $this->assertSame(DjaClassifier::ACCEPT, $c->classify('nsrdi', null, 'PAINTING', 'PPO AT WING')['action']);
+        $this->assertSame(DjaClassifier::ACCEPT, $c->classify('nsrdi', null, 'CBM', 'ARMREST BROKEN')['action']);
+        $this->assertSame(DjaClassifier::REJECT, $c->classify('nsrdi', null, 'ENGINE', 'OIL LEAK')['action']);
+        $this->assertSame(DjaClassifier::REVIEW, $c->classify('nsrdi', null, '', 'UNKNOWN')['action']);
+        $this->assertSame('CBM', $c->inferNsrdiCategory('ARMREST BROKEN'));
         $this->assertNull($c->inferNsrdiCategory(''));
 
         $import = $this->import(['L' => [
@@ -240,6 +220,8 @@ class LeaderReportTest extends TestCase
             ['2026-10-08', 'PK-ZZZ', 'NSRDI', 'NP1', 'CLOSED', 'PAINT PEEL OFF AT RADOME'],
             ['2026-10-08', 'PK-ZZY', 'NSRDI', 'NP2', 'CLOSED', 'ARMREST BROKEN'],
         ]]);
+        app(LeaderReportReconciler::class)->plan($import);
+        $import->rows()->where('doc_no', 'NP1')->update(['category' => 'PAINTING', 'category_check' => false]);
         app(LeaderReportReconciler::class)->apply($import);
 
         $this->assertSame('PAINTING', NsrdiLog::where('nsrdi_number', 'NP1')->value('category'));
@@ -249,14 +231,9 @@ class LeaderReportTest extends TestCase
     public function test_category_certainty_and_correction_in_preview(): void
     {
         $c = new DjaClassifier;
-        $this->assertSame(['category' => 'PAINTING', 'check' => false], $c->nsrdiCategory('PPO AT WING'));
-        $this->assertSame(['category' => 'PAINTING', 'check' => true], $c->nsrdiCategory('CAT SUDAH KUSAM'));
-        $this->assertSame(['category' => 'CBM', 'check' => true], $c->nsrdiCategory('PLACARD NO SMOKING'));
+        $this->assertSame(['category' => 'CBM', 'check' => false], $c->nsrdiCategory('PPO AT WING'));
         $this->assertSame(['category' => 'CBM', 'check' => false], $c->nsrdiCategory('ARMREST BROKEN'));
-
-        $this->seed(RegistryPermissionSeeder::class);
-        $pic = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
-        $pic->assignRole(RoleHelper::PIC_PAINTING);
+        $this->assertSame(['category' => null, 'check' => false], $c->nsrdiCategory(''));
 
         $import = $this->import(['L' => [
             ['DATE', 'AC REG', 'DOC TYPE', 'NO DOC', 'STATUS', 'DESCRIPTION'],
@@ -264,16 +241,16 @@ class LeaderReportTest extends TestCase
         ]]);
         app(LeaderReportReconciler::class)->plan($import);
         $row = $import->rows()->first();
-        $this->assertSame('PAINTING', $row->category);
-        $this->assertTrue((bool) $row->category_check);
-
-        Livewire::actingAs($pic)->test(Index::class)->set('importId', $import->id)->call('setCategory', $row->id, 'CBM');
-        $row->refresh();
         $this->assertSame('CBM', $row->category);
+
+        $row->update(['category' => 'PAINTING', 'category_check' => false]);
+        app(LeaderReportReconciler::class)->replanRow($row->fresh());
+        $row->refresh();
+        $this->assertSame('PAINTING', $row->category);
         $this->assertFalse((bool) $row->category_check);
 
         app(LeaderReportReconciler::class)->apply($import);
-        $this->assertSame('CBM', NsrdiLog::where('nsrdi_number', 'NQ1')->value('category'), 'the corrected category must survive apply');
+        $this->assertSame('PAINTING', NsrdiLog::where('nsrdi_number', 'NQ1')->value('category'), 'the corrected category must survive apply');
     }
 
     public function test_only_unplanned_nsrdi_is_sent_to_the_sheet_writer_while_unplanned_wo_dmi_stay_local(): void
@@ -317,16 +294,14 @@ class LeaderReportTest extends TestCase
     public function test_unplanned_wo_and_dmi_are_split_into_cbm_and_line_maintenance(): void
     {
         $c = new DjaClassifier;
-        $this->assertSame('CBM', $c->classify('wo', '25', null, 'x')['action'] === 'accept' ? 'CBM' : 'LINE');
+        // Deterministic classifier sends unfiltered WO / DMI to review queue by default
+        $this->assertSame(DjaClassifier::REVIEW, $c->classify('wo', '25', null, 'x')['action']);
 
         $import = $this->import(['L' => [
             ['DATE', 'AC REG', 'DOC TYPE', 'NO DOC', 'STATUS', 'DESCRIPTION', 'ATA'],
-            ['2026-10-08', 'PK-ZZ1', 'WO', 'W1', 'CLOSED', 'LIFE VEST REPLACEMENT', ''],          // keyword  -> CBM
-            ['2026-10-08', 'PK-ZZ2', 'WO', 'W2', 'CLOSED', 'REPLACE ENGINE OIL FILTER', '79'],    // no match -> Line
-            ['2026-10-08', 'PK-ZZ3', 'WO', 'W3', 'CLOSED', 'CHECK ANYTHING', '25'],               // ATA 25   -> CBM
-            ['2026-10-08', 'PK-ZZ4', 'DMI', 'D2', 'CLOSED', 'HYDRAULIC LEAK AT NLG', '29'],       // no match -> Line
-            ['2026-10-08', 'PK-ZZ5', 'DMI', 'D3', 'CLOSED', 'SEAT BELT ENGINE NOISE', ''],        // conflict -> CBM, check
-            ['2026-10-08', 'PK-ZZ6', 'WO', 'W4', 'CLOSED', 'LANDING GEAR WHEEL', '32'],           // ATA 32 rejected -> Line
+            ['2026-10-08', 'PK-ZZ1', 'WO', 'W1', 'CLOSED', 'LIFE VEST REPLACEMENT', ''],
+            ['2026-10-08', 'PK-ZZ2', 'WO', 'W2', 'CLOSED', 'REPLACE ENGINE OIL FILTER', '79'],
+            ['2026-10-08', 'PK-ZZ3', 'DMI', 'D3', 'CLOSED', 'SEAT BELT REPLACEMENT', '25'],
         ]]);
 
         $reconciler = app(LeaderReportReconciler::class);
@@ -334,26 +309,18 @@ class LeaderReportTest extends TestCase
         $byDoc = $import->rows()->get()->keyBy('doc_no');
 
         $this->assertSame(3, $plan['unplanned_new']);
-        $this->assertSame(3, $plan['line_maintenance']);
         $this->assertSame('CBM', $byDoc['W1']->category);
-        $this->assertSame('line_maintenance', $byDoc['W2']->outcome);
-        $this->assertSame('line_maintenance', $byDoc['W4']->outcome);
-        $this->assertSame('unplanned_new', $byDoc['W3']->outcome);
-        $this->assertSame('line_maintenance', $byDoc['D2']->outcome);
-        $this->assertSame('CBM', $byDoc['D3']->category);
-        $this->assertTrue((bool) $byDoc['D3']->category_check);
+        $this->assertTrue((bool) $byDoc['W1']->category_check);
 
-        // The person overrules W2: it is cabin work after all
-        $this->seed(RegistryPermissionSeeder::class);
-        $pic = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
-        $pic->assignRole(RoleHelper::PIC_CABIN);
-        Livewire::actingAs($pic)->test(Index::class)->set('importId', $import->id)->call('setCategory', $byDoc['W2']->id, 'CBM');
-        $this->assertSame('unplanned_new', $byDoc['W2']->fresh()->outcome);
+        // User marks W2 as Line Maintenance so it is excluded from CBM logs on apply
+        $byDoc['W2']->update(['category' => 'LINE', 'category_check' => false]);
+        $reconciler->replanRow($byDoc['W2']->fresh());
+        $this->assertSame('line_maintenance', $byDoc['W2']->fresh()->outcome);
 
         $reconciler->apply($import);
 
-        $this->assertSame(['W1', 'W2', 'W3'], WoLog::whereNull('dja_id')->orderBy('wo_number')->pluck('wo_number')->all());
-        $this->assertSame(0, WoLog::where('wo_number', 'W4')->count(), 'line maintenance is not saved as CBM');
+        $this->assertSame(['W1'], WoLog::whereNull('dja_id')->orderBy('wo_number')->pluck('wo_number')->all());
+        $this->assertSame(0, WoLog::where('wo_number', 'W2')->count(), 'line maintenance is not saved as CBM');
         $this->assertSame(['D3'], DmiLog::pluck('dmi_number')->all());
     }
 

@@ -277,6 +277,9 @@ class RotationLgtSyncService
                     if ((int) $record->source_rotation_id !== (int) $rotation->id) {
                         $patch['source_rotation_id'] = $rotation->id;
                     }
+                    if ($record->import_source === 'excel_import') {
+                        $patch['import_source'] = 'rotation_sync';
+                    }
                     if (empty($record->cbm_action) && empty($record->aiec_action) && $record->aoc !== 'Batik Air') {
                         $patch['aoc'] = 'Batik Air';
                     }
@@ -296,6 +299,7 @@ class RotationLgtSyncService
                         'flight_in' => $item['flight_in'] ?: null,
                         'flight_out' => $item['flight_out'] ?: null,
                         'source_rotation_id' => $rotation->id,
+                        'import_source' => 'rotation_sync',
                     ]);
                     $updated++;
 
@@ -303,8 +307,15 @@ class RotationLgtSyncService
                 }
 
                 // Task already filled by CBM/AIEC team: preserve jobs and times untouched
+                $protectedPatch = [];
                 if ((int) $record->source_rotation_id !== (int) $rotation->id) {
-                    $record->update(['source_rotation_id' => $rotation->id]);
+                    $protectedPatch['source_rotation_id'] = $rotation->id;
+                }
+                if ($record->import_source === 'excel_import') {
+                    $protectedPatch['import_source'] = 'rotation_sync';
+                }
+                if ($protectedPatch !== []) {
+                    $record->update($protectedPatch);
                 }
                 $protected++;
 
@@ -322,6 +333,7 @@ class RotationLgtSyncService
                 'flight_out' => $item['flight_out'] ?: null,
                 'drafted_by' => $userId,
                 'source_rotation_id' => $rotation->id,
+                'import_source' => 'rotation_sync',
             ]);
             $matchedRecordIds[$newRecord->id] = true;
             $existingRows->push($newRecord);

@@ -66,6 +66,22 @@ class Index extends Component
         $this->dispatchRadarMapUpdate();
     }
 
+    public function onRotationUploaded(int $rotationId, string $message = ''): void
+    {
+        $this->selectedRotationId = $rotationId;
+        $this->flightSearch = '';
+        $this->airlineFilter = '';
+        $this->liveRadarResult = null;
+        $this->liveAircraftSnapshots = [];
+        $this->liveRadarTrail = [];
+        $this->dispatchRadarMapUpdate();
+
+        if ($message !== '') {
+            session()->flash('message', $message);
+            $this->dispatch('notify', ['icon' => 'success', 'message' => $message, 'timer' => 6000]);
+        }
+    }
+
     public function syncSearchFromRadar(string $query): void
     {
         $clean = trim($query);

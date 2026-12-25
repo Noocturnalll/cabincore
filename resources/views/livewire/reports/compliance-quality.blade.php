@@ -28,6 +28,11 @@
             <p class="mod-subtitle">Gabungan kepatuhan pelaporan harian STA, presensi, Briefing &amp; 5R, kualitas kabin, fumigasi, dan aging backlog lintas modul.</p>
         </div>
         <div class="mod-actions" style="display:flex; gap:.45rem; flex-wrap:wrap;">
+            @if(Route::has('dashboard.export.pptx'))
+                <a href="{{ route('dashboard.export.pptx', ['period' => $preset === 'today' ? 'daily' : ($preset === '7d' ? 'weekly' : 'monthly'), 'date' => $endDate, 'year' => \Carbon\Carbon::parse($endDate)->year, 'month' => \Carbon\Carbon::parse($endDate)->month, 'style' => 'executive']) }}" class="mod-btn-outline" style="text-decoration:none;">
+                    Export PPTX
+                </a>
+            @endif
             <button type="button" wire:click="refreshData" wire:loading.attr="disabled" wire:target="refreshData" class="mod-btn-primary">
                 <span wire:loading.remove wire:target="refreshData">Refresh Data</span>
                 <span wire:loading wire:target="refreshData">Refreshing...</span>

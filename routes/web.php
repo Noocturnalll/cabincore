@@ -171,7 +171,6 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
     Route::get('/reports/nsrdi-pivot', NsrdiPivot::class)->middleware('module.access:nsrdi_pivot')->name('reports.nsrdi-pivot');
     Route::get('/kpi', KpiDashboard::class)->middleware('module.access:kpi_dashboard')->name('kpi.dashboard');
     Route::get('/compliance/daily', App\Livewire\Modules\Compliance\Index::class)->middleware('module.access:compliance')->name('compliance.daily');
-    Route::get('/modules/leader-report', App\Livewire\Modules\LeaderReport\Index::class)->middleware('module.access:leader_report')->name('modules.leader-report');
     Route::get('/modules/cml', App\Livewire\Modules\CmlLog\Index::class)->middleware('module.access:cml')->name('modules.cml');
     Route::get('/modules/cml/pivot', Pivot::class)->middleware('module.access:cml')->name('modules.cml.pivot');
     Route::get('/modules/nsrdi', App\Livewire\Modules\NsrdiLog\Index::class)->middleware('module.access:nsrdi')->name('modules.nsrdi');

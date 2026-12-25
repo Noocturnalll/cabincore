@@ -10,9 +10,11 @@ use App\Models\SheetSyncLog;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dja\DailyReportArchiver;
 use App\Services\Dja\DjaPersister;
+use App\Services\Dja\LocalLogDeletionService;
 use App\Services\Dja\UnplannedSheetPusher;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\Master\MasterSettings;
+use App\Support\Security\ModuleAccessRegistry;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
@@ -140,6 +142,19 @@ trait ManagesLogStatus
         $log = ($this->statusLogModel())::findOrFail($id);
         $this->authorizeLogMutation($log);
         $this->applyStatus($log, 'Closed', null, null, $syncService);
+    }
+
+    /** Delete strictly from local CBM database without changing Google Spreadsheet R01. */
+    public function deleteLog(int $id, LocalLogDeletionService $deletionService): void
+    {
+        $log = ($this->statusLogModel())::findOrFail($id);
+        $moduleKey = ModuleAccessRegistry::moduleKeyForComponent(static::class) ?? 'wo';
+        $deleted = $deletionService->deleteLog($log, $moduleKey, auth()->user());
+
+        $this->dispatch('notify', [
+            'icon' => 'success',
+            'message' => "{$deleted['kind']} {$deleted['doc_no']} dihapus dari database lokal (GSS R01 tidak berubah).",
+        ]);
     }
 
     private function applyStatus(Model $log, string $status, ?string $code, ?string $remarks, GoogleSheetsSyncService $syncService): void

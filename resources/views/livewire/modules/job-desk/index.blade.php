@@ -517,7 +517,10 @@
                                 <td style="white-space:nowrap;">{{ $job['dmi_category'] ?: '-' }}</td>
                                 <td style="white-space:nowrap;">{{ $job['defer_type'] ?: '-' }}</td>
                                 <td>{{ $job['dmi_description'] ?: ($job['title'] ?: '-') }}</td>
-                                <td style="white-space:nowrap;font-family:monospace;">{{ $job['pn_required'] ?: '-' }}</td>
+                                <td style="white-space:nowrap;font-family:monospace;">
+                                    <div>{{ $job['pn_required'] ?: '-' }}</div>
+                                    @include('livewire.partials.ims-stock-badge', ['partNumber' => $job['pn_required'] ?? '', 'imsStockMap' => $imsStockMap])
+                                </td>
                                 <td style="white-space:nowrap;">
                                     <span class="badge badge-info" style="font-weight:700;">{{ $job['plan_station'] ?: ($job['station'] ?: '-') }}</span>
                                 </td>
@@ -562,7 +565,10 @@
                                 <td style="white-space:nowrap;font-weight:800;">{{ $job['aircraft_registration'] ?: '-' }}</td>
                                 <td style="white-space:nowrap;font-family:monospace;font-weight:700;">{{ $job['doc_no'] ?: '-' }}</td>
                                 <td>{{ $job['findings_description'] ?: ($job['title'] ?: '-') }}</td>
-                                <td style="white-space:nowrap;font-family:monospace;">{{ $job['part_number'] ?: '-' }}</td>
+                                <td style="white-space:nowrap;font-family:monospace;">
+                                    <div>{{ $job['part_number'] ?: '-' }}</div>
+                                    @include('livewire.partials.ims-stock-badge', ['partNumber' => $job['part_number'] ?? '', 'imsStockMap' => $imsStockMap])
+                                </td>
                                 <td>{{ $job['part_description'] ?: '-' }}</td>
                                 <td style="white-space:nowrap;">
                                     <span class="badge badge-info" style="font-weight:700;">{{ $job['plan_station'] ?: ($job['station'] ?: '-') }}</span>
@@ -974,6 +980,10 @@
                                     <div style="font-weight:700;font-family:monospace;">{{ $job['doc_no'] ?: '-' }}</div>
                                     @if($job['task_card'] !== '')
                                         <div style="font-size:.72rem;color:var(--cbm-text-muted);">{{ $job['task_card'] }}</div>
+                                    @endif
+                                    @php $unifiedPn = $job['part_number'] ?: ($job['pn_required'] ?? ''); @endphp
+                                    @if($unifiedPn !== '')
+                                        @include('livewire.partials.ims-stock-badge', ['partNumber' => $unifiedPn, 'imsStockMap' => $imsStockMap])
                                     @endif
                                 </td>
                                 <td>

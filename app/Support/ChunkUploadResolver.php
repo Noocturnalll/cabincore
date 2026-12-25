@@ -7,6 +7,9 @@ class ChunkUploadResolver
     /** @var array<int, string> */
     public const ALLOWED_EXTENSIONS = ['xlsx', 'xls', 'xlsm', 'csv'];
 
+    /** @var array<int, string> */
+    public const ROTATION_EXTENSIONS = ['xlsx', 'xls', 'xlsm', 'csv', 'pdf'];
+
     public const MAX_TOTAL_BYTES = 62914560;
 
     public static function storageRoot(): string
@@ -22,9 +25,10 @@ class ChunkUploadResolver
     /**
      * Resolves an assembled chunked upload file owned by the given user.
      *
+     * @param  array<int, string>|null  $allowedExtensions
      * @return array{path: string, extension: string, cleanup: bool}|null
      */
-    public static function resolveForUser(string $token, int $userId): ?array
+    public static function resolveForUser(string $token, int $userId, ?array $allowedExtensions = null): ?array
     {
         $cleanToken = trim($token);
         if ($userId <= 0 || ! self::isValidToken($cleanToken)) {
@@ -32,7 +36,7 @@ class ChunkUploadResolver
         }
 
         $root = self::storageRoot();
-        foreach (self::ALLOWED_EXTENSIONS as $ext) {
+        foreach ($allowedExtensions ?? self::ALLOWED_EXTENSIONS as $ext) {
             $candidate = $root.DIRECTORY_SEPARATOR."{$userId}_{$cleanToken}.{$ext}";
             if (is_file($candidate) && is_readable($candidate)) {
                 return [

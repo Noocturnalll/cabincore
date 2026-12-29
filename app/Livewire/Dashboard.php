@@ -2787,65 +2787,62 @@ class Dashboard extends Component
             $status = 'optimal';
             $statusLabel = 'NO DJA';
             $statusBadgeClass = 'cbm-insight-optimal';
-            $statusColor = '#10b981';
+            $statusColor = '#3A4EFB';
             $headline = 'Tidak ada DJA aktif pada cakupan ini.';
         } elseif ($djaRate >= 80 && $djaOpen <= 10) {
             $status = 'optimal';
             $statusLabel = 'ON TRACK';
             $statusBadgeClass = 'cbm-insight-optimal';
-            $statusColor = '#10b981';
-            $headline = "Close rate DJA {$djaRate}% ({$djaClosed}/{$djaDeploy}), {$djaOpen} Open.";
+            $statusColor = '#E3FF3B';
+            $headline = "Close rate DJA {$djaRate}%, {$djaClosed} dari {$djaDeploy} selesai, {$djaOpen} Open.";
         } elseif ($djaRate >= 60 || $djaOpen <= 25) {
             $status = 'warning';
             $statusLabel = 'WATCH';
             $statusBadgeClass = 'cbm-insight-warning';
-            $statusColor = '#f59e0b';
-            $headline = "Close rate DJA {$djaRate}% ({$djaClosed}/{$djaDeploy}), {$djaOpen} Open.";
+            $statusColor = '#33A4FA';
+            $headline = "Close rate DJA {$djaRate}%, {$djaClosed} dari {$djaDeploy} selesai, {$djaOpen} Open.";
         } else {
             $status = 'critical';
             $statusLabel = 'BACKLOG';
             $statusBadgeClass = 'cbm-insight-critical';
-            $statusColor = '#ef4444';
+            $statusColor = '#252943';
             $headline = "Close rate DJA {$djaRate}%, {$djaOpen} dari {$djaDeploy} belum Closed.";
         }
 
         // 1. Workload & Performance Observations
         $observations = [
-            "Close rate DJA <strong>{$djaRate}%</strong> ({$djaClosed} Closed dari {$djaDeploy} Deploy, {$djaOpen} Open).",
-            "Per tipe: WO <strong>{$wo['dja_rate']}%</strong> ({$wo['dja_closed']}/{$wo['dja_deploy']}), NSRDI <strong>{$nsrdi['dja_rate']}%</strong> ({$nsrdi['dja_closed']}/{$nsrdi['dja_deploy']}), DMI <strong>{$dmi['dja_rate']}%</strong> ({$dmi['dja_closed']}/{$dmi['dja_deploy']}).",
-            "Unplanned <strong>{$unplannedDeploy}</strong> ({$unplannedClosed} Closed, rate <strong>{$unplannedRate}%</strong>).",
-            "Total DJA + Unplanned <strong>{$grandDeploy}</strong> ({$grandClosed} Closed, <span style='color:#ef4444;font-weight:700;'>{$grandOpen} Open</span>, rate <strong>{$grandRate}%</strong>).",
+            "Close rate DJA {$djaRate}% — {$djaClosed} Closed dari {$djaDeploy} Deploy, {$djaOpen} Open.",
+            "Per tipe — WO {$wo['dja_rate']}% {$wo['dja_closed']}/{$wo['dja_deploy']}, NSRDI {$nsrdi['dja_rate']}% {$nsrdi['dja_closed']}/{$nsrdi['dja_deploy']}, DMI {$dmi['dja_rate']}% {$dmi['dja_closed']}/{$dmi['dja_deploy']}.",
+            "Unplanned {$unplannedDeploy} — {$unplannedClosed} Closed, rate {$unplannedRate}%.",
+            "Total DJA dan Unplanned {$grandDeploy} — {$grandClosed} Closed, {$grandOpen} Open, rate {$grandRate}%.",
         ];
         if ($manHours > 0 || $manPower > 0) {
-            $observations[] = "<strong>{$manHours} Man Hours</strong> oleh <strong>{$manPower}</strong> teknisi.";
+            $observations[] = "{$manHours} Man Hours oleh {$manPower} teknisi.";
         } elseif ($ronCount > 0) {
-            $observations[] = "<strong>{$ronCount}</strong> A/C RON.";
+            $observations[] = "{$ronCount} A/C RON.";
         }
 
         // 2. Bottlenecks & Holding Items (Strictly WO & NSRDI)
         $bottlenecks = [];
         if ($topCode && $topCodeCount > 0) {
-            $codeDesc = e($codeDescriptions[$topCode] ?? 'Holding Code '.$topCode);
-            $safeCode = e($topCode);
-            $bottlenecks[] = "Holding code terbanyak: <strong>{$safeCode}</strong> ({$codeDesc}), <strong>{$topCodeCount}</strong> item.";
+            $codeDesc = (string) ($codeDescriptions[$topCode] ?? 'Holding Code '.$topCode);
+            $bottlenecks[] = "Holding code terbanyak: {$topCode} — {$codeDesc}, {$topCodeCount} item.";
         } else {
             $bottlenecks[] = 'Tidak ada holding code Open di WO dan NSRDI.';
         }
 
         if ($topStation && $topStationCount > 0) {
-            $safeStation = e($topStation);
-            $bottlenecks[] = "Open terbanyak: <strong>Station {$safeStation}</strong> ({$topStationCount} item).";
+            $bottlenecks[] = "Open terbanyak: Station {$topStation} — {$topStationCount} item.";
         } else {
             $bottlenecks[] = 'Tidak ada backlog per station.';
         }
 
         if ($topDefectName && $topDefectCount > 0) {
-            $safeDefect = e($topDefectName);
-            $bottlenecks[] = "Defect terbanyak: <strong>{$safeDefect}</strong> ({$topDefectCount}).";
+            $bottlenecks[] = "Defect terbanyak: {$topDefectName} — {$topDefectCount} item.";
         }
 
         if ($recurringCount > 0) {
-            $bottlenecks[] = "<strong style='color:#ef4444;'>{$recurringCount} recurring No Spare</strong> dalam 30 hari.";
+            $bottlenecks[] = "{$recurringCount} recurring No Spare dalam 30 hari.";
         } else {
             $bottlenecks[] = 'Tidak ada recurring No Spare.';
         }
@@ -2858,7 +2855,7 @@ class Dashboard extends Component
             $recommendations[] = [
                 'priority' => 'High',
                 'badge' => 'Material Allocation',
-                'tone' => '#ef4444',
+                'tone' => '#3A4EFB',
                 'title' => "Part Expediting: Station {$topStation}",
                 'description' => "Koordinasi material NS ke Station {$topStation} untuk A/C RON.",
             ];
@@ -2866,7 +2863,7 @@ class Dashboard extends Component
             $recommendations[] = [
                 'priority' => 'High',
                 'badge' => 'RON Ground Time',
-                'tone' => '#ef4444',
+                'tone' => '#3A4EFB',
                 'title' => "Ground Time: Station {$topStation}",
                 'description' => "Pakai ground time panjang di Station {$topStation} untuk item Code TC.",
             ];
@@ -2874,7 +2871,7 @@ class Dashboard extends Component
             $recommendations[] = [
                 'priority' => 'High',
                 'badge' => 'Backlog Clearance',
-                'tone' => '#ef4444',
+                'tone' => '#3A4EFB',
                 'title' => "Backlog: Station {$topStation}",
                 'description' => "Fokuskan shift malam di Station {$topStation} untuk {$topStationCount} Open.",
             ];
@@ -2885,7 +2882,7 @@ class Dashboard extends Component
             $recommendations[] = [
                 'priority' => 'Medium',
                 'badge' => 'Escalation',
-                'tone' => '#f59e0b',
+                'tone' => '#252943',
                 'title' => 'Recurring No Spare',
                 'description' => "Eskalasi {$recurringCount} A/C recurring No Spare ke Material Planning.",
             ];
@@ -2893,7 +2890,7 @@ class Dashboard extends Component
             $recommendations[] = [
                 'priority' => 'Medium',
                 'badge' => 'Task Follow-up',
-                'tone' => '#f59e0b',
+                'tone' => '#252943',
                 'title' => "Holding Code {$topCode} Monitoring",
                 'description' => "Follow up {$topCodeCount} item holding code {$topCode}.",
             ];

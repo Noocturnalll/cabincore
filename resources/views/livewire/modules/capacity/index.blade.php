@@ -2,22 +2,22 @@
     <style>
         .cap-targets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .875rem; padding: 1rem 1.25rem 0; }
         .cap-target { border: 1px solid var(--cbm-card-border); border-left-width: 4px; border-radius: .875rem; padding: .75rem 1rem; background: var(--cbm-card-bg); }
-        .cap-target.ok { border-left-color: #10b981; background: rgba(16,185,129,.08); }
-        .cap-target.warn { border-left-color: #f59e0b; background: rgba(245,158,11,.08); }
-        .cap-target.danger { border-left-color: #ef4444; background: rgba(239,68,68,.08); }
+        .cap-target.ok { border-left-color: #3A4EFB; background: rgba(16,185,129,.08); }
+        .cap-target.warn { border-left-color: #33A4FA; background: rgba(245,158,11,.08); }
+        .cap-target.danger { border-left-color: #252943; background: rgba(239,68,68,.08); }
         .cap-target-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
         .cap-target-name { font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--cbm-text-muted); }
         .cap-target-value { font-size: 1.5rem; font-weight: 800; color: var(--cbm-text); line-height: 1.1; }
         .cap-target-value small { font-size: .85rem; font-weight: 700; color: var(--cbm-text-muted); }
         .cap-target-note { font-size: .75rem; font-weight: 600; margin-top: .35rem; }
-        .cap-target.ok .cap-target-note { color: #10b981; }
-        .cap-target.warn .cap-target-note { color: #d97706; }
-        .cap-target.danger .cap-target-note { color: #ef4444; }
+        .cap-target.ok .cap-target-note { color: #3A4EFB; }
+        .cap-target.warn .cap-target-note { color: #252943; }
+        .cap-target.danger .cap-target-note { color: #252943; }
         .cap-bar { height: 5px; border-radius: 62.4375rem; background: rgba(148,163,184,.25); margin-top: .5rem; overflow: hidden; }
         .cap-bar > span { display: block; height: 100%; border-radius: inherit; }
-        .cap-target.ok .cap-bar > span { background: #10b981; }
-        .cap-target.warn .cap-bar > span { background: #f59e0b; }
-        .cap-target.danger .cap-bar > span { background: #ef4444; }
+        .cap-target.ok .cap-bar > span { background: #3A4EFB; }
+        .cap-target.warn .cap-bar > span { background: #33A4FA; }
+        .cap-target.danger .cap-bar > span { background: #252943; }
 
         .capacity-table { white-space: nowrap; }
         .capacity-table th, .capacity-table td { border: 1px solid var(--cbm-divider); padding: .35rem .6rem; vertical-align: middle; text-align: center; }
@@ -50,15 +50,15 @@
         {{-- Division Tabs (CBM, AIEC, Painting) --}}
         <div style="display: flex; gap: 0.5rem; padding: 1rem 1.25rem 0.65rem; border-bottom: 1.5px solid var(--cbm-card-border, rgba(255,255,255,.08)); overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; background: rgba(0,0,0,0.12);">
             <button type="button" wire:click="setDivision('cbm')" style="padding: 0.55rem 1.15rem; font-weight: 700; font-size: 0.85rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; border: 1px solid {{ $division === 'cbm' ? 'rgba(168, 85, 247, 0.4)' : 'transparent' }}; background: {{ $division === 'cbm' ? 'rgba(168, 85, 247, 0.2)' : 'transparent' }}; color: {{ $division === 'cbm' ? '#c084fc' : 'var(--cbm-text-muted, #94a3b8)' }}; box-shadow: {{ $division === 'cbm' ? '0 2px 8px rgba(168, 85, 247, 0.15)' : 'none' }}; transition: all .2s ease;">
-                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #a855f7;"></span>
+                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3A4EFB;"></span>
                 CBM (CABIN MAINTENANCE)
             </button>
             <button type="button" wire:click="setDivision('aiec')" style="padding: 0.55rem 1.15rem; font-weight: 700; font-size: 0.85rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; border: 1px solid {{ $division === 'aiec' ? 'rgba(16, 185, 129, 0.4)' : 'transparent' }}; background: {{ $division === 'aiec' ? 'rgba(16, 185, 129, 0.2)' : 'transparent' }}; color: {{ $division === 'aiec' ? '#34d399' : 'var(--cbm-text-muted, #94a3b8)' }}; box-shadow: {{ $division === 'aiec' ? '0 2px 8px rgba(16, 185, 129, 0.15)' : 'none' }}; transition: all .2s ease;">
-                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #10b981;"></span>
+                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3A4EFB;"></span>
                 AIEC (CAPABILITY &amp; CAPACITY)
             </button>
             <button type="button" wire:click="setDivision('painting')" style="padding: 0.55rem 1.15rem; font-weight: 700; font-size: 0.85rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; border: 1px solid {{ $division === 'painting' ? 'rgba(245, 158, 11, 0.4)' : 'transparent' }}; background: {{ $division === 'painting' ? 'rgba(245, 158, 11, 0.2)' : 'transparent' }}; color: {{ $division === 'painting' ? '#fbbf24' : 'var(--cbm-text-muted, #94a3b8)' }}; box-shadow: {{ $division === 'painting' ? '0 2px 8px rgba(245, 158, 11, 0.15)' : 'none' }}; transition: all .2s ease;">
-                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #f59e0b;"></span>
+                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #33A4FA;"></span>
                 PAINTING
             </button>
         </div>
@@ -194,7 +194,7 @@
                                 <td class="{{ $row['day'] ? '' : 'zero' }}">{{ $row['day'] ?: '-' }}</td>
                                 <td class="{{ $row['night'] ? '' : 'zero' }}">{{ $row['night'] ?: '-' }}</td>
                                 <td style="font-weight:700;">{{ $row['planned'] ?: '-' }}</td>
-                                <td title="{{ $awayTip }}" class="{{ $row['away'] ? '' : 'zero' }}" style="{{ $row['away'] ? 'color:#f59e0b;font-weight:800;' : '' }}">
+                                <td title="{{ $awayTip }}" class="{{ $row['away'] ? '' : 'zero' }}" style="{{ $row['away'] ? 'color:#33A4FA;font-weight:800;' : '' }}">
                                     {{ $row['away'] ? '-'.$row['away'] : '-' }}
                                 </td>
                                 <td style="font-weight:800;color:{{ $row['away'] > 0 ? '#34d399' : 'var(--cbm-text)' }};">{{ $row['net'] }}</td>
@@ -215,7 +215,7 @@
                         <td>{{ $totals['day'] }}</td>
                         <td>{{ $totals['night'] }}</td>
                         <td>{{ $totals['planned'] }}</td>
-                        <td style="color:#f59e0b;">{{ $totals['away'] ? '-'.$totals['away'] : '0' }}</td>
+                        <td style="color:#33A4FA;">{{ $totals['away'] ? '-'.$totals['away'] : '0' }}</td>
                         <td style="color:#34d399;">{{ $totals['net'] }}</td>
                         @foreach(['JT','IW','ID','IU','SL','OD'] as $k)<td>{{ $totals['ron'][$k] }}</td>@endforeach
                         @foreach(['JT','IW','ID','IU','TOTAL'] as $k)<td>{{ $totals['nsrdi'][$k] }}</td>@endforeach
@@ -284,12 +284,12 @@
                             <td style="text-align: left; font-weight: 600;">{{ $cap['name'] }}</td>
                             <td>{{ $cap['ac_types'] }}</td>
                             <td>{{ $cap['mp_plan'] }} MP</td>
-                            <td title="{{ $awayTipAiec }}" style="color:{{ $awayAiec > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};font-weight:{{ $awayAiec > 0 ? '800' : '400' }};">
+                            <td title="{{ $awayTipAiec }}" style="color:{{ $awayAiec > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }};font-weight:{{ $awayAiec > 0 ? '800' : '400' }};">
                                 {{ $awayAiec > 0 ? '-'.$awayAiec : '-' }}
                             </td>
                             <td style="font-weight:800;color:{{ $awayAiec > 0 ? '#34d399' : 'var(--cbm-text)' }};">{{ $netAiec }} MP</td>
                             <td style="font-weight: 700;">{{ $maxDci }} / day</td>
-                            <td style="font-weight: 800; color: {{ $realDci >= $maxDci && $maxDci > 0 ? '#10b981' : 'var(--cbm-text)' }};">
+                            <td style="font-weight: 800; color: {{ $realDci >= $maxDci && $maxDci > 0 ? '#3A4EFB' : 'var(--cbm-text)' }};">
                                 {{ $realDci }}
                             </td>
                             <td style="font-weight: 700;">{{ $maxDce }} / day</td>

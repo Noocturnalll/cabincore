@@ -242,7 +242,7 @@ class IctFindings extends Component
 
         $photoPath = null;
         if ($this->photoFile) {
-            $photoPath = $this->photoFile->store('ict-finding-photos', 'public');
+            $photoPath = app(\App\Services\Cloud\ModuleMediaDriveService::class)->store($this->photoFile, 'ict-finding-photos', 'ict-finding-photos', true);
         }
 
         $finding = IctFinding::create([

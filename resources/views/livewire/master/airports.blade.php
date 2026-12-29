@@ -50,7 +50,7 @@
                             <td style="text-align:right;">
                                 <div style="display:flex;justify-content:flex-end;gap:.5rem;">
                                     <button type="button" wire:click="edit({{ $airport->id }})" class="mod-action-btn">Edit</button>
-                                    <button type="button" wire:click="delete({{ $airport->id }})" wire:confirm="Hapus bandara {{ $airport->kode }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                    <button type="button" wire:click="delete({{ $airport->id }})" wire:confirm="Hapus bandara {{ $airport->kode }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                 </div>
                             </td>
                         </tr>
@@ -87,12 +87,12 @@
             @error('kota') <span class="mod-field-error">{{ $message }}</span> @enderror
         </div>
         <div class="cbm-form-group">
-            <label class="cbm-form-label" for="ap-tz">Zona Waktu (untuk Rotasi Pesawat) *</label>
+            <label class="cbm-form-label" for="ap-tz">Zona Waktu — untuk Rotasi Pesawat *</label>
             <div class="cbm-select-wrap">
                 <select id="ap-tz" wire:model="timezone_offset" class="cbm-form-select">
-                    <option value="7">WIB (UTC+7)</option>
-                    <option value="8">WITA (UTC+8)</option>
-                    <option value="9">WIT (UTC+9)</option>
+                    <option value="7">WIB — UTC+7</option>
+                    <option value="8">WITA — UTC+8</option>
+                    <option value="9">WIT — UTC+9</option>
                 </select>
             </div>
             @error('timezone_offset') <span class="mod-field-error">{{ $message }}</span> @enderror

@@ -1,4 +1,9 @@
 <div>
+    <x-flow-guide
+        id="dja"
+        title="Alur DJA"
+        :steps="['Sinkron atau Import DJA', 'Pantau Status Pekerjaan', 'Pastikan Tidak Ada Data Ganda']"
+    />
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
@@ -13,7 +18,7 @@
                 </a>
             @endif
             @if($canReview)
-                <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-primary" style="background:#355BF5;border-color:#355BF5;display:inline-flex;align-items:center;gap:.4rem;">
+                <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-primary" style="background:#3A4EFB;border-color:#3A4EFB;display:inline-flex;align-items:center;gap:.4rem;">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M2.628 1.601C5.028 1.206 7.49 1 10 1s4.973.206 7.372.601a.75.75 0 01.628.74v2.288a2.25 2.25 0 01-.659 1.59l-4.682 4.683a2.25 2.25 0 00-.659 1.59v3.037c0 .684-.31 1.33-.844 1.757l-1.937 1.55A.75.75 0 018 18.25v-5.757a2.25 2.25 0 00-.659-1.591L2.659 6.22A2.25 2.25 0 012 4.629V2.34a.75.75 0 01.628-.74z" clip-rule="evenodd"/></svg>
                     <span>Quick Filter WO &amp; DMI</span>
                     @if(($newSortirCounts['total'] ?? 0) > 0)
@@ -53,7 +58,7 @@
                 Sortir Checkbox (WO &amp; DMI) @if(($newSortirCounts['total'] ?? 0) > 0)<span class="cbm-tab-count" style="background:#0d9488;color:#fff;border-color:transparent;">{{ $newSortirCounts['total'] }}</span>@endif
             </button>
             <button type="button" role="tab" wire:click="setTab('review')" class="cbm-seg-btn {{ $activeTab === 'review' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'review' ? 'true' : 'false' }}">
-                Review Sync @if($reviewCounts['review'] > 0)<span class="cbm-tab-count" style="background:#f59e0b;color:#fff;border-color:transparent;">{{ $reviewCounts['review'] }}</span>@endif
+                Review Sync @if($reviewCounts['review'] > 0)<span class="cbm-tab-count" style="background:#33A4FA;color:#fff;border-color:transparent;">{{ $reviewCounts['review'] }}</span>@endif
             </button>
         @endif
         <button type="button" role="tab" wire:click="setTab('sync')" class="cbm-seg-btn {{ $activeTab === 'sync' ? 'active' : '' }}" aria-selected="{{ $activeTab === 'sync' ? 'true' : 'false' }}">Import &amp; Sync</button>
@@ -70,7 +75,7 @@
                 </span>
             </div>
             <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
-                <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-primary" style="background:#355BF5;border-color:#355BF5;padding:.45rem .95rem;font-size:.8125rem;">
+                <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-primary" style="background:#3A4EFB;border-color:#3A4EFB;padding:.45rem .95rem;font-size:.8125rem;">
                     Quick Filter Modal &rarr;
                 </button>
                 <button type="button" wire:click="setTab('sortir')" class="mod-btn-primary" style="background:#0d9488;border-color:#14b8a6;padding:.45rem .95rem;font-size:.8125rem;">
@@ -123,7 +128,7 @@
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.25);border-radius:.65rem;padding:.75rem 1rem;margin-bottom:1rem;flex-wrap:wrap;">
                     <div style="display:flex;align-items:center;gap:.6rem;">
                         <span style="font-weight:700;color:var(--cbm-text);font-size:.875rem;">
-                            <span style="background:var(--cbm-red,#ef4444);color:#fff;border-radius:999px;padding:.15rem .6rem;font-size:.78rem;font-weight:800;">{{ count($selectedDjas) }}</span>
+                            <span style="background:var(--cbm-red,#252943);color:#fff;border-radius:999px;padding:.15rem .6rem;font-size:.78rem;font-weight:800;">{{ count($selectedDjas) }}</span>
                             tugas dipilih
                         </span>
                         <span style="color:var(--cbm-text-muted);font-size:.8125rem;">(Bukan jobdesk CBM / tidak sengaja lolos sync)</span>
@@ -132,7 +137,7 @@
                         <button type="button" wire:click="$set('selectedDjas', []); $set('selectAllDjas', false)" class="mod-btn-outline" style="padding:.4rem .85rem;font-size:.8125rem;">
                             Batal
                         </button>
-                        <button type="button" wire:click="bulkRemoveFromDja" wire:confirm="Yakin ingin mengeluarkan {{ count($selectedDjas) }} tugas dari DJA? Log terkait yang belum disubmit akan dihapus dan tugas ditandai ditolak." wire:loading.attr="disabled" style="display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .9rem;font-size:.8125rem;background:#ef4444;color:#fff;border:none;border-radius:.5rem;cursor:pointer;font-weight:700;">
+                        <button type="button" wire:click="bulkRemoveFromDja" wire:confirm="Yakin ingin mengeluarkan {{ count($selectedDjas) }} tugas dari DJA? Log terkait yang belum disubmit akan dihapus dan tugas ditandai ditolak." wire:loading.attr="disabled" style="display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .9rem;font-size:.8125rem;background:#252943;color:#fff;border:none;border-radius:.5rem;cursor:pointer;font-weight:700;">
                             <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>
                             Keluarkan dari DJA &amp; Pindahkan ke Ditolak
                         </button>
@@ -190,7 +195,7 @@
                                     <x-text-popup :text="$row->description ?: '-'" title="Deskripsi Tugas" />
                                     @if(! empty($row->reappeared_note))
                                         <div style="margin-top:4px;">
-                                            <span style="display:inline-flex;align-items:center;gap:4px;font-size:0.69rem;font-weight:700;padding:0.15rem 0.48rem;border-radius:999px;background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);">
+                                            <span style="display:inline-flex;align-items:center;gap:4px;font-size:0.69rem;font-weight:700;padding:0.15rem 0.48rem;border-radius:999px;background:rgba(245,158,11,0.16);color:#33A4FA;border:1px solid rgba(245,158,11,0.4);">
                                                 {{ $row->reappeared_note }}
                                             </span>
                                         </div>
@@ -331,7 +336,7 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" /></svg>
                                 Masukkan ke DJA CBM ({{ count($selectedSortIds) }})
                             </button>
-                            <button type="button" wire:click="rejectSelectedSort" wire:loading.attr="disabled" style="display:inline-flex;align-items:center;gap:.4rem;padding:.45rem 1rem;font-size:.8125rem;background:#ef4444;color:#fff;border:none;border-radius:.5rem;cursor:pointer;font-weight:700;">
+                            <button type="button" wire:click="rejectSelectedSort" wire:loading.attr="disabled" style="display:inline-flex;align-items:center;gap:.4rem;padding:.45rem 1rem;font-size:.8125rem;background:#252943;color:#fff;border:none;border-radius:.5rem;cursor:pointer;font-weight:700;">
                                 <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
                                 Tandai Bukan CBM ({{ count($selectedSortIds) }})
                             </button>
@@ -380,7 +385,7 @@
                                     <td style="vertical-align:top;font-weight:700;white-space:nowrap;">
                                         {{ $sRow->task_id ?: '-' }}
                                         @if($isUnplannedSort)
-                                            <div style="margin-top:.2rem;"><span class="mod-badge-progress" style="font-size:.62rem;background:rgba(245,158,11,.15);color:#f59e0b;">UNPLANNED</span></div>
+                                            <div style="margin-top:.2rem;"><span class="mod-badge-progress" style="font-size:.62rem;background:rgba(245,158,11,.15);color:#33A4FA;">UNPLANNED</span></div>
                                         @endif
                                     </td>
                                     <td style="vertical-align:top;"><div class="mod-aircraft-name">{{ $sRow->aircraft_registration ?: '-' }}</div></td>
@@ -448,12 +453,12 @@
                 @if($canReview)
                     <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
                         @if(($newSortirCounts['wo'] ?? 0) > 0)
-                            <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-outline" style="padding:.35rem .75rem;font-size:.78rem;border-color:rgba(53,91,245,.45);color:var(--cbm-blue,#355BF5);">
+                            <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-outline" style="padding:.35rem .75rem;font-size:.78rem;border-color:rgba(53,91,245,.45);color:var(--cbm-blue,#3A4EFB);">
                                 Quick Filter WO ({{ $newSortirCounts['wo'] }})
                             </button>
                         @endif
                         @if(($newSortirCounts['dmi'] ?? 0) > 0)
-                            <button type="button" wire:click="openQuickFilterModal('dmi')" class="mod-btn-outline" style="padding:.35rem .75rem;font-size:.78rem;border-color:rgba(245,158,11,.45);color:#f59e0b;">
+                            <button type="button" wire:click="openQuickFilterModal('dmi')" class="mod-btn-outline" style="padding:.35rem .75rem;font-size:.78rem;border-color:rgba(245,158,11,.45);color:#33A4FA;">
                                 Quick Filter DMI ({{ $newSortirCounts['dmi'] }})
                             </button>
                         @endif
@@ -464,7 +469,7 @@
                                 wire:confirm="Yakin ingin membuang/membersihkan semua item pada tab Review Sync ini? Item pending tidak akan muncul lagi kecuali datanya berubah."
                                 wire:loading.attr="disabled"
                                 class="mod-btn-outline"
-                                style="padding:.35rem .75rem;font-size:.78rem;color:#ef4444;border-color:rgba(239,68,68,.4);"
+                                style="padding:.35rem .75rem;font-size:.78rem;color:#252943;border-color:rgba(239,68,68,.4);"
                             >
                                 {{ $search !== '' ? 'Bersihkan Hasil Ini' : 'Bersihkan Tab Ini' }} ({{ number_format($reviews->total()) }})
                             </button>
@@ -485,11 +490,11 @@
                         <button type="button" wire:click="$set('selectedReviews', []); $set('selectAllReviews', false)" class="mod-btn-outline" style="padding:.4rem .85rem;font-size:.8125rem;">
                             Batal
                         </button>
-                        <button type="button" wire:click="bulkAcceptReviews" wire:loading.attr="disabled" style="display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .9rem;font-size:.8125rem;background:#10b981;color:#fff;border:none;border-radius:.5rem;cursor:pointer;font-weight:700;">
+                        <button type="button" wire:click="bulkAcceptReviews" wire:loading.attr="disabled" style="display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .9rem;font-size:.8125rem;background:#3A4EFB;color:#fff;border:none;border-radius:.5rem;cursor:pointer;font-weight:700;">
                             <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" /></svg>
                             Terima Terpilih ({{ count($selectedReviews) }})
                         </button>
-                        <button type="button" wire:click="bulkRejectReviews" wire:loading.attr="disabled" style="display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .9rem;font-size:.8125rem;background:#ef4444;color:#fff;border:none;border-radius:.5rem;cursor:pointer;font-weight:700;">
+                        <button type="button" wire:click="bulkRejectReviews" wire:loading.attr="disabled" style="display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .9rem;font-size:.8125rem;background:#252943;color:#fff;border:none;border-radius:.5rem;cursor:pointer;font-weight:700;">
                             <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" /></svg>
                             Tolak Terpilih ({{ count($selectedReviews) }})
                         </button>
@@ -525,7 +530,7 @@
                                 <td>
                                     <span class="mod-badge-progress" style="text-transform:uppercase;">{{ $r->kind }}</span>
                                     @if($isUnplannedReview)
-                                        <span class="mod-badge-progress" style="font-size:.62rem;margin-left:.25rem;background:rgba(245,158,11,.15);color:#f59e0b;">UNPLANNED</span>
+                                        <span class="mod-badge-progress" style="font-size:.62rem;margin-left:.25rem;background:rgba(245,158,11,.15);color:#33A4FA;">UNPLANNED</span>
                                     @endif
                                 </td>
                                 <td>{{ $r->task_id ?: '-' }}</td>
@@ -543,8 +548,8 @@
                                             <span class="{{ $r->decision === 'accepted' ? 'mod-badge-closed' : 'mod-badge-open' }}">{{ $r->decision === 'accepted' ? 'Diterima' : 'Ditolak' }}@if($r->decider) &middot; {{ $r->decider->name }}@endif</span>
                                             <button type="button" wire:click="resetReview({{ $r->id }})" class="mod-action-btn">Batalkan</button>
                                         @else
-                                            <button type="button" wire:click="acceptReview({{ $r->id }})" wire:loading.attr="disabled" class="mod-action-btn" style="color:#10b981;border-color:rgba(16,185,129,.4);">Terima</button>
-                                            <button type="button" wire:click="rejectReview({{ $r->id }})" wire:loading.attr="disabled" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Tolak</button>
+                                            <button type="button" wire:click="acceptReview({{ $r->id }})" wire:loading.attr="disabled" class="mod-action-btn" style="color:#3A4EFB;border-color:rgba(16,185,129,.4);">Terima</button>
+                                            <button type="button" wire:click="rejectReview({{ $r->id }})" wire:loading.attr="disabled" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Tolak</button>
                                         @endif
                                     </div>
                                 </td>
@@ -608,10 +613,10 @@
                     </button>
                     @if($canReview)
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;">
-                            <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(53,91,245,.45);color:var(--cbm-blue,#355BF5);">
+                            <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(53,91,245,.45);color:var(--cbm-blue,#3A4EFB);">
                                 Filter WO ({{ $newSortirCounts['wo'] ?? 0 }})
                             </button>
-                            <button type="button" wire:click="openQuickFilterModal('dmi')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(245,158,11,.45);color:#f59e0b;">
+                            <button type="button" wire:click="openQuickFilterModal('dmi')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(245,158,11,.45);color:#33A4FA;">
                                 Filter DMI ({{ $newSortirCounts['dmi'] ?? 0 }})
                             </button>
                         </div>
@@ -959,7 +964,7 @@
                             </div>
                         </div>
 
-                        <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.78rem;font-weight:700;margin-top:.45rem;"></div>
+                        <div x-show="uploadError" x-text="uploadError" style="color:#252943;font-size:.78rem;font-weight:700;margin-top:.45rem;"></div>
 
                         <div style="margin-top:.85rem;">
                             <button type="submit" class="mod-btn-primary" style="width:100%;justify-content:center;padding:.6rem 1rem;" x-bind:disabled="running || !hasRunnable()">
@@ -974,10 +979,10 @@
                 <div style="margin-top:.55rem;display:grid;gap:.5rem;">
                     @if($canReview)
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;">
-                            <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(53,91,245,.45);color:var(--cbm-blue,#355BF5);">
+                            <button type="button" wire:click="openQuickFilterModal('wo')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(53,91,245,.45);color:var(--cbm-blue,#3A4EFB);">
                                 Quick Filter WO ({{ $newSortirCounts['wo'] ?? 0 }} antrian · {{ $importedDjaCounts['wo'] ?? 0 }} DJA)
                             </button>
-                            <button type="button" wire:click="openQuickFilterModal('dmi')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(245,158,11,.45);color:#f59e0b;">
+                            <button type="button" wire:click="openQuickFilterModal('dmi')" class="mod-btn-outline" style="width:100%;justify-content:center;padding:.5rem .75rem;border-color:rgba(245,158,11,.45);color:#33A4FA;">
                                 Quick Filter DMI ({{ $newSortirCounts['dmi'] ?? 0 }} antrian · {{ $importedDjaCounts['dmi'] ?? 0 }} DJA)
                             </button>
                         </div>
@@ -1080,7 +1085,7 @@
                                             type="checkbox"
                                             wire:model.live="quickFilterCheckedKeys"
                                             value="{{ $group['normalized_key'] }}"
-                                            style="width:1.1rem;height:1.1rem;margin-top:.15rem;accent-color:#355BF5;flex-shrink:0;cursor:pointer;"
+                                            style="width:1.1rem;height:1.1rem;margin-top:.15rem;accent-color:#3A4EFB;flex-shrink:0;cursor:pointer;"
                                         >
                                         <div style="flex:1;min-width:0;">
                                             <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
@@ -1099,7 +1104,7 @@
                                                     </span>
                                                 @endif
                                                 @if(($group['unplanned_queue_count'] ?? 0) > 0)
-                                                    <span class="mod-badge-progress" style="font-size:.66rem;background:rgba(245,158,11,.15);color:#f59e0b;">
+                                                    <span class="mod-badge-progress" style="font-size:.66rem;background:rgba(245,158,11,.15);color:#33A4FA;">
                                                         {{ $group['unplanned_queue_count'] }} antrian Unplanned
                                                     </span>
                                                 @endif
@@ -1161,7 +1166,7 @@
                                                 type="checkbox"
                                                 wire:model.live="quickFilterCheckedKeys"
                                                 value="{{ $savedItem->normalized_key }}"
-                                                style="width:1rem;height:1rem;accent-color:#10b981;flex-shrink:0;cursor:pointer;"
+                                                style="width:1rem;height:1rem;accent-color:#3A4EFB;flex-shrink:0;cursor:pointer;"
                                             >
                                             <span style="font-size:.81rem;font-weight:600;color:var(--cbm-text);word-break:break-word;">
                                                 {{ $savedItem->description }}
@@ -1171,7 +1176,7 @@
                                             type="button"
                                             wire:click="removeQuickFilterItem({{ $savedItem->id }})"
                                             class="mod-btn-outline"
-                                            style="padding:.2rem .55rem;font-size:.72rem;color:#ef4444;border-color:rgba(239,68,68,.35);flex-shrink:0;"
+                                            style="padding:.2rem .55rem;font-size:.72rem;color:#252943;border-color:rgba(239,68,68,.35);flex-shrink:0;"
                                         >
                                             Hapus
                                         </button>

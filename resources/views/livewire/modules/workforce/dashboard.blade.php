@@ -3,9 +3,15 @@
 
     <x-master.page-header
         title="Workforce Dashboard"
-        subtitle="Ringkasan manpower harian, persetujuan jadwal (TR/SPD/ASM), cuti, dan status kehadiran roster."
+        subtitle="Ringkasan manpower harian, persetujuan jadwal TR SPD ASM, cuti, dan status kehadiran roster."
         accent="blue"
         eyebrow="Development & Workforce"
+    />
+
+    <x-flow-guide
+        id="workforce_dash"
+        title="Alur Workforce"
+        :steps="['Cek Kalender Hari Aktif', 'Tindak Lanjuti Absen dan SPD', 'Pantau Masa Berlaku Training']"
     />
 
     <x-flash />
@@ -183,6 +189,137 @@
             </div>
         </div>
 
+        {{-- Active Days & Absence Calendar (Adaptive Popup: Desktop Hover / Mobile Tap) --}}
+        <div class="mod-card" style="margin-bottom:.85rem;">
+            <div class="mod-toolbar" style="flex-wrap:wrap;gap:.65rem;justify-content:space-between;">
+                <div style="display:flex;flex-direction:column;gap:.3rem;">
+                    <div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;">
+                        <strong style="font-size:.98rem;">Kalender Hari Aktif &amp; Ketidakhadiran</strong>
+                        <span class="wf-cal-stat-chip wf-cal-stat-blue">{{ $activeCalendar['month_label'] }}</span>
+                    </div>
+                    <div class="wf-cal-head-stats">
+                        <span class="wf-cal-stat-chip wf-cal-stat-porcelain">Hari Aktif: {{ $activeCalendar['summary']['active_days'] }}</span>
+                        <span class="wf-cal-stat-chip wf-cal-stat-lime">Hadir Penuh: {{ $activeCalendar['summary']['full_attendance_days'] }}</span>
+                        <span class="wf-cal-stat-chip wf-cal-stat-navy">Ada Tidak Hadir: {{ $activeCalendar['summary']['days_with_absences'] }} hari ({{ $activeCalendar['summary']['total_absences'] }})</span>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
+                    <button type="button" wire:click="prevCalendarMonth" class="wf-btn wf-btn-xs" aria-label="Bulan sebelumnya" title="Bulan sebelumnya">&lsaquo;</button>
+                    <input type="month" wire:model.live="calendarMonth" class="cbm-form-input" style="width:auto;padding:.25rem .55rem;font-size:.8rem;" aria-label="Pilih bulan kalender">
+                    <button type="button" wire:click="nextCalendarMonth" class="wf-btn wf-btn-xs" aria-label="Bulan berikutnya" title="Bulan berikutnya">&rsaquo;</button>
+                    <button type="button" wire:click="goCalendarToday" class="wf-btn wf-btn-xs wf-btn-primary">Hari Ini</button>
+                </div>
+            </div>
+
+            <div class="wf-cal-legend">
+                <div style="display:flex;flex-wrap:wrap;gap:.55rem .9rem;align-items:center;">
+                    <span><span class="wf-cal-swatch" style="background:#E3FF3B;border:1px solid #252943;"></span>Hadir Penuh</span>
+                    <span><span class="wf-cal-swatch" style="background:#252943;border:1px solid #363C61;"></span>Ada Tidak Hadir (S/C/A/SPD/ASM/TR)</span>
+                    <span><span class="wf-cal-swatch" style="background:#DEE0ED;border:1px solid #CFD3E4;"></span>Tidak Ada Jadwal Aktif</span>
+                </div>
+                <span>Desktop: arahkan kursor ke tanggal. HP: ketuk tanggal untuk melihat daftar tidak hadir.</span>
+            </div>
+
+            <div class="wf-cal-wrap">
+                <div class="wf-cal-grid" role="grid" aria-label="Kalender hari aktif {{ $activeCalendar['month_label'] }}">
+                    @foreach(['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as $dow)
+                        <div class="wf-cal-dow" role="columnheader">{{ $dow }}</div>
+                    @endforeach
+
+                    @for($b = 0; $b < (int) ($activeCalendar['leading_blanks'] ?? 0); $b++)
+                        <div class="wf-cal-blank" aria-hidden="true"></div>
+                    @endfor
+
+                    @foreach($activeCalendar['days'] as $calDay)
+                        @php
+                            $hasAbsent = $calDay['absent_count'] > 0;
+                            $isFull = ! $hasAbsent && $calDay['working_count'] > 0;
+                            $cellClass = $hasAbsent ? 'is-has-absent' : ($isFull ? 'is-active-full' : 'is-inactive');
+                            if ($calDay['is_today']) {
+                                $cellClass .= ' is-today';
+                            }
+                            if ($calDay['date'] === $date) {
+                                $cellClass .= ' is-selected';
+                            }
+                            $ariaSummary = $calDay['date_label'].' — '.($hasAbsent ? $calDay['absent_count'].' tidak hadir' : ($isFull ? 'Hadir penuh '.$calDay['working_count'].' personel' : 'Tidak ada jadwal aktif'));
+                        @endphp
+                        <div wire:key="wf-cal-day-{{ $calDay['date'] }}">
+                            <x-adaptive-popup :title="$calDay['date_label']" :max-width="380">
+                                <x-slot:trigger>
+                                    <button
+                                        type="button"
+                                        class="wf-cal-cell-btn {{ $cellClass }}"
+                                        data-cal-date="{{ $calDay['date'] }}"
+                                        aria-label="{{ $ariaSummary }}"
+                                    >
+                                        <div class="wf-cal-day-row">
+                                            <span class="wf-cal-day-num">{{ $calDay['day'] }}</span>
+                                            @if($calDay['working_count'] > 0)
+                                                <span class="wf-cal-mp">{{ $calDay['working_count'] }} MP</span>
+                                            @endif
+                                        </div>
+                                        @if($hasAbsent)
+                                            <span class="wf-cal-pill">{{ $calDay['absent_count'] }} Absen</span>
+                                        @elseif($isFull)
+                                            <span class="wf-cal-pill">Full</span>
+                                        @else
+                                            <span class="wf-cal-pill">-</span>
+                                        @endif
+                                    </button>
+                                </x-slot:trigger>
+
+                                <x-slot:header>
+                                    <div style="display:flex;flex-direction:column;gap:.12rem;">
+                                        <span>{{ $calDay['date_label'] }}</span>
+                                        <span style="font-size:.7rem;font-weight:600;color:var(--cbm-text-muted);">
+                                            Aktif: {{ $calDay['working_count'] }} MP &middot; Tidak Hadir: {{ $calDay['absent_count'] }}
+                                        </span>
+                                    </div>
+                                </x-slot:header>
+
+                                @if(!empty($calDay['absences']))
+                                    <div class="wf-abs-list">
+                                        @foreach($calDay['absences'] as $abs)
+                                            <div class="wf-abs-item">
+                                                <div class="wf-abs-top">
+                                                    <span class="wf-abs-name">{{ $abs['name'] }}</span>
+                                                    <span class="wf-abs-cat">{{ $abs['category'] }}</span>
+                                                </div>
+                                                <div class="wf-abs-meta">
+                                                    {{ $abs['nik'] }} &middot; {{ $abs['station'] }} &middot; {{ $abs['division'] }} ({{ $abs['code'] }})
+                                                </div>
+                                                @if($abs['notes'] !== '')
+                                                    <div class="wf-abs-meta" style="font-style:italic;">{{ $abs['notes'] }}</div>
+                                                @endif
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @elseif($calDay['working_count'] > 0)
+                                    <div style="font-size:.82rem;color:var(--cbm-text);font-weight:600;">
+                                        Semua personel terjadwal hadir ({{ $calDay['working_count'] }} orang).
+                                    </div>
+                                @else
+                                    <div style="font-size:.82rem;color:var(--cbm-text-muted);">
+                                        Tidak ada jadwal roster aktif pada tanggal ini.
+                                    </div>
+                                @endif
+
+                                <x-slot:footer>
+                                    <button
+                                        type="button"
+                                        class="wf-btn wf-btn-xs wf-btn-primary"
+                                        @click="close(); $wire.selectCalendarDate('{{ $calDay['date'] }}')"
+                                    >
+                                        Lihat Ringkasan Tanggal Ini
+                                    </button>
+                                </x-slot:footer>
+                            </x-adaptive-popup>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+
         {{-- Top 10 Karyawan: Filter Sakit / Cuti + Saldo Cuti Tahunan 12 Hari & Carry-Over 3 Bulan (R8) --}}
         <div class="mod-card mod-card-accent-blue" style="margin-bottom:.85rem;">
             <div class="mod-toolbar" style="flex-wrap:wrap;gap:.5rem;justify-content:space-between;">
@@ -237,7 +374,7 @@
                             <th scope="col" style="text-align:right;">SCHEDULED</th>
                             <th scope="col" style="text-align:right;">PRESENT DR</th>
                             @if($topCategory === 'sakit')
-                                <th scope="col" class="wf-col-danger" style="text-align:right;">SAKIT (HARI)</th>
+                                <th scope="col" class="wf-col-danger" style="text-align:right;">SAKIT — HARI</th>
                                 <th scope="col" style="text-align:right;">CUTI BULAN INI</th>
                             @else
                                 <th scope="col" class="wf-col-info" style="text-align:right;">CUTI BULAN INI</th>

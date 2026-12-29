@@ -112,22 +112,63 @@ class DmiExport implements Export, FromCollection, WithHeadings, WithMultipleShe
             }
         }
 
-        return $query->orderBy('id', 'desc')->get()->map(function ($item) {
-            return $item->makeHidden(['id', 'dja_id', 'created_at', 'updated_at']);
+        return $query->orderBy('id', 'desc')->get()->map(function (DmiLog $item): array {
+            return [
+                'date' => $item->date ? $item->date->format('Y-m-d') : '-',
+                'plan_date' => $item->plan_date ? $item->plan_date->format('Y-m-d') : '-',
+                'close_date' => $item->close_date ? $item->close_date->format('Y-m-d') : '-',
+                'due_date_dmi' => $item->due_date_dmi ? $item->due_date_dmi->format('Y-m-d') : '-',
+                'operator' => $item->operator ?: ($item->aoc ?: '-'),
+                'aircraft_registration' => $item->aircraft_registration ?: '-',
+                'type' => $item->type ?: '-',
+                'dmi_number' => $item->dmi_number ?: '-',
+                'wo_number' => $item->wo_number ?: '-',
+                'category' => $item->category ?: ($item->dmi_category ?: '-'),
+                'defer_type' => $item->defer_type ?: '-',
+                'ata' => $item->ata ?: '-',
+                'description' => $item->description ?: '-',
+                'pn_required' => $item->pn_required ?: '-',
+                'picklist_number' => $item->picklist_number ?: '-',
+                'work_group' => $item->work_group ?: '-',
+                'plan_station' => $item->plan_station ?: '-',
+                'act_station' => $item->act_station ?: '-',
+                'man_power' => $item->man_power ?? '-',
+                'man_hour' => $item->man_hour ?? '-',
+                'status' => $item->status ?: '-',
+                'hold_reason_category' => $item->hold_reason_category ?: '-',
+                'hold_remarks' => $item->hold_remarks ?: '-',
+                'remarks' => $item->remarks ?: '-',
+            ];
         });
     }
 
     public function headings(): array
     {
-        $dummy = new DmiLog;
-        $hidden = ['id', 'dja_id', 'created_at', 'updated_at'];
-        $keys = array_diff(array_keys($dummy->getAttributes() ?: (\Schema::getColumnListing($dummy->getTable()))), $hidden);
-
-        $headings = [];
-        foreach ($keys as $key) {
-            $headings[] = strtoupper(str_replace('_', ' ', $key));
-        }
-
-        return $headings;
+        return [
+            'TANGGAL',
+            'PLAN DATE',
+            'CLOSE DATE',
+            'DUE DATE DMI',
+            'OPERATOR',
+            'REGISTRASI PESAWAT',
+            'TIPE PESAWAT',
+            'NOMOR DMI',
+            'NOMOR WO',
+            'KATEGORI',
+            'TIPE DEFER',
+            'ATA',
+            'DESKRIPSI PEKERJAAN',
+            'PART NUMBER',
+            'NOMOR PICKLIST',
+            'WORK GROUP',
+            'PLAN STATION',
+            'ACT STATION',
+            'JUMLAH MP',
+            'TOTAL MAN HOUR',
+            'STATUS',
+            'KATEGORI HOLD',
+            'CATATAN HOLD',
+            'REMARKS',
+        ];
     }
 }

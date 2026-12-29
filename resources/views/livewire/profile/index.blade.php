@@ -139,7 +139,7 @@
                 <input type="text" class="cbm-input" value="{{ $user->roles->first()->name ?? 'No Role' }}" disabled>
             </div>
             <div class="cbm-input-group">
-                <label class="cbm-label">Station (STA)</label>
+                <label class="cbm-label">Station — STA</label>
                 <input type="text" class="cbm-input" value="{{ $user->station ?: 'Semua Station' }}" disabled>
             </div>
             @if($activeTier)
@@ -163,7 +163,7 @@
                             <tr>
                                 <th>NIK</th>
                                 <th>NAMA</th>
-                                <th>STATION (STA)</th>
+                                <th>STATION — STA</th>
                                 <th>DIVISI</th>
                                 <th>POSISI</th>
                                 <th>STATUS</th>

@@ -126,8 +126,10 @@ class AircraftTypes extends Component
         $query = AircraftType::query();
 
         if ($this->search) {
-            $query->where(fn ($q) => $q->where('name', 'like', '%'.$this->search.'%')
-                ->orWhere('code', 'like', '%'.$this->search.'%'));
+            $query->where(fn ($q) => $q->where('code', 'like', '%'.$this->search.'%')
+                ->orWhere('manufacturer', 'like', '%'.$this->search.'%')
+                ->orWhere('model', 'like', '%'.$this->search.'%')
+                ->orWhere('description', 'like', '%'.$this->search.'%'));
         }
 
         return view('livewire.modules.ims.master.'.strtolower('AircraftTypes'), [

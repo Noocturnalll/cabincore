@@ -16,6 +16,7 @@ use App\Notifications\SystemNotification;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -120,12 +121,16 @@ class Index extends Component
         ]);
 
         try {
-            Excel::import(new WoImport, $this->file);
+            $import = new WoImport;
+            DB::transaction(function () use ($import): void {
+                Excel::import($import, $this->file);
+            });
             app(DashboardSummarySyncService::class)->invalidateAll();
             $this->isImportModalOpen = false;
             $this->file = null;
-            $this->dispatch('notify', ['icon' => 'success', 'message' => 'Data WO berhasil diimport.']);
-            auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => 'Data WO berhasil diimport.']));
+            $msg = "{$import->imported} baris WO berhasil diimport, {$import->skipped} baris kosong atau duplikat dilewati.";
+            $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+            auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => $msg]));
         } catch (\Exception $e) {
             session()->flash('error', 'Terjadi kesalahan saat mengimport data: '.$e->getMessage());
             $this->dispatch('notify', ['icon' => 'error', 'message' => 'Terjadi kesalahan saat mengimport data: '.$e->getMessage()]);

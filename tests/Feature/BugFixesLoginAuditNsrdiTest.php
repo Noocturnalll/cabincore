@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Helpers\RoleHelper;
 use App\Livewire\AuditTrail\Index as AuditTrailPage;
+use App\Livewire\Auth\Login as LoginPage;
 use App\Livewire\Modules\NsrdiLog\Index as NsrdiPage;
 use App\Models\AuditLog;
 use App\Models\NsrdiLog;
@@ -175,5 +176,34 @@ class BugFixesLoginAuditNsrdiTest extends TestCase
         $this->assertStringContainsString('NSRDI-TODAY-RS', $html);
         $this->assertStringContainsString('Reason Filled', $html);
         $this->assertStringNotContainsString('Pending Reason', $html);
+    }
+
+    public function test_login_page_fixes_theme_morph_and_renders_dashboard_launch_transition(): void
+    {
+        $response = $this->get(route('login'))->assertOk();
+
+        $response->assertSee('meta name="csrf-token"', false);
+        $response->assertSee('cl-light', false);
+        $response->assertSee('html.cl-light .cl', false);
+        $response->assertSee('id="clLaunch"', false);
+        $response->assertSee('cbm-login-launch', false);
+        $response->assertSee('interceptRequest', false);
+        $response->assertDontSee('cl-form-skel', false);
+
+        Livewire::test(LoginPage::class)
+            ->set('nik', '')
+            ->set('password', '')
+            ->call('login')
+            ->assertHasErrors(['nik', 'password'])
+            ->assertSee('ID Karyawan wajib diisi.')
+            ->assertSee('Password wajib diisi.');
+
+        $user = User::factory()->create(['status' => 'active']);
+        Livewire::test(LoginPage::class)
+            ->set('nik', $user->nik)
+            ->set('password', 'wrong-secret')
+            ->call('login')
+            ->assertHasErrors(['nik'])
+            ->assertSee('Caps Lock');
     }
 }

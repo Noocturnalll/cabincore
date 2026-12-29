@@ -15,17 +15,17 @@
         </div>
         <div class="cbm-stat-value">{{ number_format($supportSummary['r00']['total'] ?? 0) }}</div>
         <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
-            <span class="cbm-stat-chip" style="color:#10b981;">OK: {{ $supportSummary['r00']['ok'] ?? 0 }}</span>
-            <span class="cbm-stat-chip" style="color:#ef4444;">Not OK: {{ $supportSummary['r00']['not_ok'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:#3A4EFB;">OK: {{ $supportSummary['r00']['ok'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:#252943;">Not OK: {{ $supportSummary['r00']['not_ok'] ?? 0 }}</span>
             <span class="cbm-stat-chip">Pending: {{ $supportSummary['r00']['pending'] ?? 0 }}</span>
         </div>
         <div class="cbm-progress-bar-wrap">
             <div class="cbm-progress-label">
                 <span>Readiness Rate</span>
-                <span style="font-weight:700; color:{{ ($supportSummary['r00']['readiness_rate'] ?? 0) >= 80 ? '#10b981' : (($supportSummary['r00']['readiness_rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $supportSummary['r00']['readiness_rate'] ?? 0 }}%</span>
+                <span style="font-weight:700; color:{{ ($supportSummary['r00']['readiness_rate'] ?? 0) >= 80 ? '#3A4EFB' : (($supportSummary['r00']['readiness_rate'] ?? 0) >= 50 ? '#33A4FA' : '#252943') }};">{{ $supportSummary['r00']['readiness_rate'] ?? 0 }}%</span>
             </div>
             <div class="cbm-progress-track">
-                <div class="cbm-progress-fill" style="width:{{ $supportSummary['r00']['readiness_rate'] ?? 0 }}%;background:{{ ($supportSummary['r00']['readiness_rate'] ?? 0) >= 80 ? 'linear-gradient(90deg,#10b981,#059669)' : (($supportSummary['r00']['readiness_rate'] ?? 0) >= 50 ? 'linear-gradient(90deg,#f59e0b,#d97706)' : 'linear-gradient(90deg,#ef4444,#dc2626)') }};"></div>
+                <div class="cbm-progress-fill" style="width:{{ $supportSummary['r00']['readiness_rate'] ?? 0 }}%;background:{{ ($supportSummary['r00']['readiness_rate'] ?? 0) >= 80 ? 'linear-gradient(90deg,#3A4EFB,#3A4EFB)' : (($supportSummary['r00']['readiness_rate'] ?? 0) >= 50 ? 'linear-gradient(90deg,#33A4FA,#252943)' : 'linear-gradient(90deg,#252943,#252943)') }};"></div>
             </div>
         </div>
         @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'dja_r00'))
@@ -47,15 +47,15 @@
         <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
             <span class="cbm-stat-chip">CBM: {{ $supportSummary['transit']['cbm'] ?? 0 }}</span>
             <span class="cbm-stat-chip">AIEC: {{ $supportSummary['transit']['aiec'] ?? 0 }}</span>
-            <span class="cbm-stat-chip" style="color:{{ ($supportSummary['transit']['defects'] ?? 0) > 0 ? '#f59e0b' : 'inherit' }};">Defects: {{ $supportSummary['transit']['defects'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:{{ ($supportSummary['transit']['defects'] ?? 0) > 0 ? '#33A4FA' : 'inherit' }};">Defects: {{ $supportSummary['transit']['defects'] ?? 0 }}</span>
         </div>
         <div class="cbm-progress-bar-wrap">
             <div class="cbm-progress-label">
                 <span>Release Status</span>
-                <span style="font-weight:700; color:#10b981;">{{ $supportSummary['transit']['cleared'] ?? 0 }} Cleared</span>
+                <span style="font-weight:700; color:#3A4EFB;">{{ $supportSummary['transit']['cleared'] ?? 0 }} Cleared</span>
             </div>
             <div class="cbm-progress-track">
-                <div class="cbm-progress-fill" style="width:100%;background:linear-gradient(90deg,#10b981,#059669);"></div>
+                <div class="cbm-progress-fill" style="width:100%;background:linear-gradient(90deg,#3A4EFB,#3A4EFB);"></div>
             </div>
         </div>
         @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'transit_check'))
@@ -88,7 +88,7 @@
                 <span class="cbm-lavender-pct">{{ $supportSummary['specialist']['avg_progress'] ?? 0 }}%</span>
             </div>
             <div class="cbm-progress-track">
-                <div class="cbm-progress-fill" style="width:{{ $supportSummary['specialist']['avg_progress'] ?? 0 }}%;background:linear-gradient(90deg,#38366B,#5B7FFF);"></div>
+                <div class="cbm-progress-fill" style="width:{{ $supportSummary['specialist']['avg_progress'] ?? 0 }}%;background:linear-gradient(90deg,#38366B,#33A4FA);"></div>
             </div>
         </div>
         @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'specialist'))
@@ -108,17 +108,17 @@
         </div>
         <div class="cbm-stat-value">{{ number_format($supportSummary['tools']['total'] ?? 0) }}</div>
         <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
-            <span class="cbm-stat-chip" style="color:#10b981;">Ready: {{ $supportSummary['tools']['available'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:#3A4EFB;">Ready: {{ $supportSummary['tools']['available'] ?? 0 }}</span>
             <span class="cbm-stat-chip">In Use: {{ $supportSummary['tools']['in_use'] ?? 0 }}</span>
-            <span class="cbm-stat-chip" style="color:{{ ($supportSummary['tools']['expiring_soon'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};">Due Cal: {{ $supportSummary['tools']['expiring_soon'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:{{ ($supportSummary['tools']['expiring_soon'] ?? 0) > 0 ? '#252943' : 'inherit' }};">Due Cal: {{ $supportSummary['tools']['expiring_soon'] ?? 0 }}</span>
         </div>
         <div class="cbm-progress-bar-wrap">
             <div class="cbm-progress-label">
                 <span>Tool Availability</span>
-                <span style="font-weight:700; color:#10b981;">{{ ($supportSummary['tools']['total'] ?? 0) > 0 ? round((($supportSummary['tools']['available'] ?? 0) / $supportSummary['tools']['total']) * 100) : 0 }}%</span>
+                <span style="font-weight:700; color:#3A4EFB;">{{ ($supportSummary['tools']['total'] ?? 0) > 0 ? round((($supportSummary['tools']['available'] ?? 0) / $supportSummary['tools']['total']) * 100) : 0 }}%</span>
             </div>
             <div class="cbm-progress-track">
-                <div class="cbm-progress-fill" style="width:{{ ($supportSummary['tools']['total'] ?? 0) > 0 ? round((($supportSummary['tools']['available'] ?? 0) / $supportSummary['tools']['total']) * 100) : 0 }}%;background:linear-gradient(90deg,#f59e0b,#d97706);"></div>
+                <div class="cbm-progress-fill" style="width:{{ ($supportSummary['tools']['total'] ?? 0) > 0 ? round((($supportSummary['tools']['available'] ?? 0) / $supportSummary['tools']['total']) * 100) : 0 }}%;background:linear-gradient(90deg,#33A4FA,#252943);"></div>
             </div>
         </div>
         @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'tools_equipment'))
@@ -137,13 +137,13 @@
         $inspBarColor = $inspAvgScore === null
             ? 'linear-gradient(90deg,#64748b,#475569)'
             : ($inspAvgScore >= 90
-                ? 'linear-gradient(90deg,#10b981,#059669)'
+                ? 'linear-gradient(90deg,#3A4EFB,#3A4EFB)'
                 : ($inspAvgScore >= 80
-                    ? 'linear-gradient(90deg,#f59e0b,#d97706)'
-                    : 'linear-gradient(90deg,#ef4444,#dc2626)'));
+                    ? 'linear-gradient(90deg,#33A4FA,#252943)'
+                    : 'linear-gradient(90deg,#252943,#252943)'));
         $inspScoreColor = $inspAvgScore === null
             ? 'var(--cbm-text-muted)'
-            : ($inspAvgScore >= 90 ? '#10b981' : ($inspAvgScore >= 80 ? '#f59e0b' : '#ef4444'));
+            : ($inspAvgScore >= 90 ? '#3A4EFB' : ($inspAvgScore >= 80 ? '#33A4FA' : '#252943'));
     @endphp
     <div class="cbm-stat-card cbm-sc-indigo">
         <div class="cbm-stat-top">
@@ -156,7 +156,7 @@
         <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
             <span class="cbm-stat-chip">Surv: {{ $supportSummary['inspection']['surveillance_total'] ?? 0 }}</span>
             <span class="cbm-stat-chip">Audit: {{ $supportSummary['inspection']['self_audit_total'] ?? 0 }}</span>
-            <span class="cbm-stat-chip" style="color:{{ $inspOpenTotal > 0 ? '#ef4444' : '#10b981' }};">Open: {{ $inspOpenTotal }}</span>
+            <span class="cbm-stat-chip" style="color:{{ $inspOpenTotal > 0 ? '#252943' : '#3A4EFB' }};">Open: {{ $inspOpenTotal }}</span>
         </div>
         <div class="cbm-progress-bar-wrap">
             <div class="cbm-progress-label">
@@ -191,10 +191,10 @@
         <div class="cbm-progress-bar-wrap">
             <div class="cbm-progress-label">
                 <span>Compliance Archive</span>
-                <span style="font-weight:700; color:#10b981;">Published</span>
+                <span style="font-weight:700; color:#3A4EFB;">Published</span>
             </div>
             <div class="cbm-progress-track">
-                <div class="cbm-progress-fill" style="width:100%;background:linear-gradient(90deg,#10b981,#059669);"></div>
+                <div class="cbm-progress-fill" style="width:100%;background:linear-gradient(90deg,#3A4EFB,#3A4EFB);"></div>
             </div>
         </div>
         @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'documents'))
@@ -208,7 +208,7 @@
     @php
         $attToday = $supportSummary['attendance_today'] ?? ['scheduled' => 0, 'recorded' => 0, 'pending' => 0, 'completion_pct' => 0, 'stations_total' => 0, 'stations_reported' => 0, 'stations_missing' => 0];
         $attPct = (float) ($attToday['completion_pct'] ?? 0);
-        $attColor = $attPct >= 90 ? '#10b981' : ($attPct >= 50 ? '#f59e0b' : '#ef4444');
+        $attColor = $attPct >= 90 ? '#3A4EFB' : ($attPct >= 50 ? '#33A4FA' : '#252943');
     @endphp
     <div class="cbm-stat-card cbm-sc-teal">
         <div class="cbm-stat-top">
@@ -219,8 +219,8 @@
         </div>
         <div class="cbm-stat-value">{{ number_format($attToday['recorded'] ?? 0) }} <span style="font-size:.95rem;font-weight:700;color:var(--cbm-text-muted);">/ {{ number_format($attToday['scheduled'] ?? 0) }}</span></div>
         <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
-            <span class="cbm-stat-chip" style="color:#10b981;">{{ $attToday['stations_reported'] ?? 0 }} STA Reported</span>
-            <span class="cbm-stat-chip" style="color:{{ ($attToday['stations_missing'] ?? 0) > 0 ? '#ef4444' : '#10b981' }};">{{ $attToday['stations_missing'] ?? 0 }} STA Missing</span>
+            <span class="cbm-stat-chip" style="color:#3A4EFB;">{{ $attToday['stations_reported'] ?? 0 }} STA Reported</span>
+            <span class="cbm-stat-chip" style="color:{{ ($attToday['stations_missing'] ?? 0) > 0 ? '#252943' : '#3A4EFB' }};">{{ $attToday['stations_missing'] ?? 0 }} STA Missing</span>
         </div>
         <div class="cbm-progress-bar-wrap">
             <div class="cbm-progress-label">
@@ -242,7 +242,7 @@
     @php
         $fum = $supportSummary['fumigation'] ?? ['total' => 0, 'compliant' => 0, 'due_soon' => 0, 'overdue' => 0, 'no_record' => 0, 'compliance_pct' => 0];
         $fumPct = (float) ($fum['compliance_pct'] ?? 0);
-        $fumColor = $fumPct >= 90 ? '#10b981' : ($fumPct >= 70 ? '#f59e0b' : '#ef4444');
+        $fumColor = $fumPct >= 90 ? '#3A4EFB' : ($fumPct >= 70 ? '#33A4FA' : '#252943');
     @endphp
     <div class="cbm-stat-card cbm-sc-orange">
         <div class="cbm-stat-top">
@@ -253,9 +253,9 @@
         </div>
         <div class="cbm-stat-value">{{ number_format($fum['total'] ?? 0) }}</div>
         <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
-            <span class="cbm-stat-chip" style="color:#10b981;">OK: {{ $fum['compliant'] ?? 0 }}</span>
-            <span class="cbm-stat-chip" style="color:#f59e0b;">Due: {{ $fum['due_soon'] ?? 0 }}</span>
-            <span class="cbm-stat-chip" style="color:{{ ($fum['overdue'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};">Overdue: {{ $fum['overdue'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:#3A4EFB;">OK: {{ $fum['compliant'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:#33A4FA;">Due: {{ $fum['due_soon'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:{{ ($fum['overdue'] ?? 0) > 0 ? '#252943' : 'inherit' }};">Overdue: {{ $fum['overdue'] ?? 0 }}</span>
         </div>
         <div class="cbm-progress-bar-wrap">
             <div class="cbm-progress-label">
@@ -277,7 +277,7 @@
     @php
         $comp5r = $supportSummary['compliance_5r'] ?? ['date' => now()->subDay()->toDateString(), 'submitted' => 0, 'complete' => 0, 'incomplete' => 0, 'stations_count' => 0, 'complete_pct' => 0];
         $compPct = (float) ($comp5r['complete_pct'] ?? 0);
-        $compColor = $compPct >= 90 ? '#10b981' : ($compPct >= 60 ? '#f59e0b' : '#ef4444');
+        $compColor = $compPct >= 90 ? '#3A4EFB' : ($compPct >= 60 ? '#33A4FA' : '#252943');
     @endphp
     <div class="cbm-stat-card cbm-sc-green">
         <div class="cbm-stat-top">
@@ -288,8 +288,8 @@
         </div>
         <div class="cbm-stat-value">{{ number_format($comp5r['submitted'] ?? 0) }}</div>
         <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
-            <span class="cbm-stat-chip" style="color:#10b981;">3/3: {{ $comp5r['complete'] ?? 0 }}</span>
-            <span class="cbm-stat-chip" style="color:{{ ($comp5r['incomplete'] ?? 0) > 0 ? '#f59e0b' : 'inherit' }};">Partial: {{ $comp5r['incomplete'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:#3A4EFB;">3/3: {{ $comp5r['complete'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:{{ ($comp5r['incomplete'] ?? 0) > 0 ? '#33A4FA' : 'inherit' }};">Partial: {{ $comp5r['incomplete'] ?? 0 }}</span>
             <span class="cbm-stat-chip">{{ $comp5r['stations_count'] ?? 0 }} STA</span>
         </div>
         <div class="cbm-progress-bar-wrap">
@@ -348,13 +348,13 @@
             <div style="font-size:.68rem; color:var(--cbm-text-muted);">Avg {{ $spMini['avg_progress'] ?? 0 }}% progress</div>
         </div>
         <div style="padding:.7rem .85rem; border-radius:.65rem; border:1px solid var(--cbm-card-border); background:rgba(148,163,184,.05);">
-            <div style="font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#f59e0b;">Part Robbing</div>
+            <div style="font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#33A4FA;">Part Robbing</div>
             <div style="font-size:1.3rem; font-weight:800; color:var(--cbm-text); font-variant-numeric:tabular-nums;">{{ number_format($spMini['robbing'] ?? 0) }}</div>
             <div style="font-size:.68rem; color:var(--cbm-text-muted);">Total kanibalisasi</div>
         </div>
         <div style="padding:.7rem .85rem; border-radius:.65rem; border:1px solid var(--cbm-card-border); background:rgba(148,163,184,.05);">
-            <div style="font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#10b981;">Ready Stock</div>
-            <div style="font-size:1.3rem; font-weight:800; color:#10b981; font-variant-numeric:tabular-nums;">{{ number_format($spMini['ready'] ?? 0) }}</div>
+            <div style="font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#3A4EFB;">Ready Stock</div>
+            <div style="font-size:1.3rem; font-weight:800; color:#3A4EFB; font-variant-numeric:tabular-nums;">{{ number_format($spMini['ready'] ?? 0) }}</div>
             <div style="font-size:.68rem; color:var(--cbm-text-muted);">Serviceable siap pakai</div>
         </div>
         <div style="padding:.7rem .85rem; border-radius:.65rem; border:1px solid {{ ($spMini['aog_active'] ?? 0) > 0 ? 'rgba(239,68,68,.45)' : 'var(--cbm-card-border)' }}; background:{{ ($spMini['aog_active'] ?? 0) > 0 ? 'rgba(239,68,68,.08)' : 'rgba(148,163,184,.05)' }};">
@@ -382,7 +382,7 @@
                 <tr style="border-bottom:1px solid var(--cbm-card-border); text-align:left; font-size:.66rem; letter-spacing:.05em; color:var(--cbm-text-muted); text-transform:uppercase;">
                     <th style="padding:.5rem .6rem;">Periode</th>
                     <th style="padding:.5rem .6rem;">Rentang</th>
-                    <th style="padding:.5rem .6rem; text-align:right;">Masuk (Incoming)</th>
+                    <th style="padding:.5rem .6rem; text-align:right;">Masuk — Incoming</th>
                     <th style="padding:.5rem .6rem; text-align:right;">Selesai Repair</th>
                     <th style="padding:.5rem .6rem; text-align:right;">Part Robbing</th>
                     <th style="padding:.5rem .6rem; text-align:right;">Total Produksi</th>
@@ -407,8 +407,8 @@
                         </td>
                         <td style="padding:.55rem .6rem; color:var(--cbm-text-muted);">{{ $rangeLabel }}</td>
                         <td style="padding:.55rem .6rem; text-align:right; font-variant-numeric:tabular-nums;">{{ $spFmtQty((int) ($row['incoming'] ?? 0), (int) ($row['incoming_qty'] ?? 0)) }}</td>
-                        <td style="padding:.55rem .6rem; text-align:right; font-variant-numeric:tabular-nums; color:#10b981;">{{ $spFmtQty((int) ($row['completed'] ?? 0), (int) ($row['completed_qty'] ?? 0)) }}</td>
-                        <td style="padding:.55rem .6rem; text-align:right; font-variant-numeric:tabular-nums; color:#f59e0b;">{{ $spFmtQty((int) ($row['robbing'] ?? 0), (int) ($row['robbing_qty'] ?? 0)) }}</td>
+                        <td style="padding:.55rem .6rem; text-align:right; font-variant-numeric:tabular-nums; color:#3A4EFB;">{{ $spFmtQty((int) ($row['completed'] ?? 0), (int) ($row['completed_qty'] ?? 0)) }}</td>
+                        <td style="padding:.55rem .6rem; text-align:right; font-variant-numeric:tabular-nums; color:#33A4FA;">{{ $spFmtQty((int) ($row['robbing'] ?? 0), (int) ($row['robbing_qty'] ?? 0)) }}</td>
                         <td style="padding:.55rem .6rem; text-align:right; font-weight:800; font-variant-numeric:tabular-nums; color:var(--cbm-lavender-text);">{{ $spFmtQty((int) ($row['output'] ?? 0), (int) ($row['output_qty'] ?? 0)) }}</td>
                         <td style="padding:.55rem .6rem; text-align:right; font-variant-numeric:tabular-nums;">{{ number_format((int) ($row['daily_checks'] ?? 0)) }}</td>
                     </tr>

@@ -337,8 +337,8 @@ class WorkforceModulesTest extends TestCase
             ->assertOk()
             ->assertSee('Roster &amp; Manpower', false)
             ->assertSee('Dashboard')
-            ->assertSee('Weekly (7 Days)')
-            ->assertSee('Monthly (Matrix)')
+            ->assertSee('Weekly — 7 Days')
+            ->assertSee('Monthly — Matrix')
             ->assertDontSee('Harian')
             ->assertDontSee('Mingguan (7 Hari)');
 
@@ -396,5 +396,61 @@ class WorkforceModulesTest extends TestCase
             ->assertHasNoErrors()
             ->assertSee('Workforce Dashboard')
             ->assertSee('Total Roster');
+    }
+
+    public function test_workforce_dashboard_renders_active_days_calendar_with_adaptive_absence_popup(): void
+    {
+        $fx = $this->seedWorkforceFixture();
+        $calDate = '2026-12-15';
+
+        // Seed working staff, Sick attendance record, Leave roster entry, and regular OFF entry (must NOT be listed as absent)
+        Employee::firstOrCreate(['nik' => 'CAL-H1'], ['name' => 'Raka Hadir', 'station' => 'CGK', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        RosterEntry::create(['work_date' => $calDate, 'station' => 'CGK', 'employee_id' => 'CAL-H1', 'employee_name' => 'Raka Hadir', 'team' => 'CBM', 'shift_code' => 'P40', 'shift' => 'PAGI']);
+
+        Employee::firstOrCreate(['nik' => 'CAL-S1'], ['name' => 'Dina Sakit', 'station' => 'CGK', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        RosterEntry::create(['work_date' => $calDate, 'station' => 'CGK', 'employee_id' => 'CAL-S1', 'employee_name' => 'Dina Sakit', 'team' => 'CBM', 'shift_code' => 'P40', 'shift' => 'PAGI']);
+        \App\Models\AttendanceRecord::create([
+            'employee_nik' => 'CAL-S1',
+            'employee_name' => 'Dina Sakit',
+            'station' => 'CGK',
+            'work_date' => $calDate,
+            'status_code' => 'S',
+            'status_group' => 'sakit',
+            'source' => 'LEADER_CHECKIN',
+            'notes' => 'Demam sejak malam',
+        ]);
+
+        Employee::firstOrCreate(['nik' => 'CAL-C1'], ['name' => 'Tio Cuti', 'station' => 'CGK', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        RosterEntry::create(['work_date' => $calDate, 'station' => 'CGK', 'employee_id' => 'CAL-C1', 'employee_name' => 'Tio Cuti', 'team' => 'CBM', 'shift_code' => 'C', 'shift' => null]);
+
+        Employee::firstOrCreate(['nik' => 'CAL-O1'], ['name' => 'Sari Libur Regular', 'station' => 'CGK', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        RosterEntry::create(['work_date' => $calDate, 'station' => 'CGK', 'employee_id' => 'CAL-O1', 'employee_name' => 'Sari Libur Regular', 'team' => 'CBM', 'shift_code' => 'OFF', 'shift' => null]);
+
+        $component = Livewire::actingAs($fx['manager'])
+            ->test(WorkforceDashboard::class)
+            ->set('calendarMonth', '2026-12')
+            ->set('activeDate', $calDate)
+            ->assertOk()
+            ->assertSee('Kalender Hari Aktif')
+            ->assertSee('cbmAdaptivePopup', false)
+            ->assertSee('x-teleport="body"', false)
+            ->assertSee('Dina Sakit')
+            ->assertSee('Demam sejak malam')
+            ->assertSee('Tio Cuti')
+            ->assertSee('data-cal-date="'.$calDate.'"', false)
+            ->assertDontSee('Sari Libur Regular');
+
+        $component->call('prevCalendarMonth')
+            ->assertSet('calendarMonth', '2026-11')
+            ->call('nextCalendarMonth')
+            ->assertSet('calendarMonth', '2026-12')
+            ->call('selectCalendarDate', '2026-12-10')
+            ->assertSet('activeDate', '2026-12-10');
+
+        // Confirm universal <x-text-popup> uses the same adaptive popup engine
+        $popupHtml = \Illuminate\Support\Facades\Blade::render('<x-text-popup text="Catatan lapangan panjang" title="Detail Catatan" />');
+        $this->assertStringContainsString('cbmAdaptivePopup', $popupHtml);
+        $this->assertStringContainsString('x-teleport="body"', $popupHtml);
+        $this->assertStringContainsString('Catatan lapangan panjang', $popupHtml);
     }
 }

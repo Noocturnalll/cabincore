@@ -114,7 +114,7 @@
                                 @if(!empty($log->dja_id))
                                     <div style="margin-top: 4px;">
                                         @if($log->is_submitted)
-                                            <span style="font-size: 0.7rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                            <span style="font-size: 0.7rem; color: #3A4EFB; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
                                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
                                                 Sent to Daily Report
                                             </span>
@@ -124,7 +124,7 @@
                                                 Reason Filled
                                             </span>
                                         @elseif(! $nsClosed)
-                                            <span style="font-size: 0.7rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                            <span style="font-size: 0.7rem; color: #33A4FA; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
                                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.75rem;height:0.75rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                                                 Pending Reason
                                             </span>

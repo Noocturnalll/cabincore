@@ -910,10 +910,11 @@ class Training extends Component
         ];
 
         if ($this->certFile) {
+            $media = app(\App\Services\Cloud\ModuleMediaDriveService::class);
             if ($rec->certificate_file) {
-                Storage::disk('public')->delete($rec->certificate_file);
+                $media->delete($rec->certificate_file);
             }
-            $payload['certificate_file'] = $this->certFile->store('training_certificates', 'public');
+            $payload['certificate_file'] = $media->store($this->certFile, 'training-certificates', 'training_certificates', false);
         }
 
         if ($status === 'valid' && $this->certLastRecurrentDate) {
@@ -979,7 +980,7 @@ class Training extends Component
         abort_unless(auth()->user()?->canAny(['hr.manage', 'workforce.approve']), 403);
         $rec = EmployeeTraining::findOrFail($id);
         if ($rec->certificate_file) {
-            Storage::disk('public')->delete($rec->certificate_file);
+            app(\App\Services\Cloud\ModuleMediaDriveService::class)->delete($rec->certificate_file);
             $rec->update(['certificate_file' => null]);
         }
         $this->existingCertFile = null;

@@ -36,7 +36,7 @@
         </div>
         <div class="mod-card" style="padding: 1rem 1.15rem;">
             <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-text-muted);">Transit AIEC</div>
-            <div style="font-size: 1.55rem; font-weight: 800; color: #10b981; margin-top: 0.25rem;">{{ number_format($summary['aiec']) }}</div>
+            <div style="font-size: 1.55rem; font-weight: 800; color: #3A4EFB; margin-top: 0.25rem;">{{ number_format($summary['aiec']) }}</div>
             <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.15rem;">Laporan Cleaning Transit</div>
         </div>
         <div class="mod-card" style="padding: 1rem 1.15rem;">
@@ -190,7 +190,7 @@
                             <tr wire:key="aiec-t-{{ $r['id'] }}">
                                 <td>{{ ($aiecRecords->firstItem() ?? 1) + $index }}</td>
                                 <td>{{ $r['date'] }}</td>
-                                <td style="font-weight: 700; color: #10b981;">{{ $r['ref_no'] }}</td>
+                                <td style="font-weight: 700; color: #3A4EFB;">{{ $r['ref_no'] }}</td>
                                 <td class="sta" style="font-weight: 800;">{{ $r['reg'] }}</td>
                                 <td>{{ $r['operator'] }}</td>
                                 <td style="font-weight: 700;">{{ $r['station'] }}</td>

@@ -89,7 +89,7 @@
                             </td>
                             <td style="text-align:right;"><div style="display:flex;justify-content:flex-end;gap:.5rem;">
                                 <button wire:click="edit({{ $record->id }})" class="mod-action-btn">Edit</button>
-                                <button wire:click="delete({{ $record->id }})" class="mod-action-btn" style="color: #ef4444; border-color: #ef4444;" wire:confirm="Yakin ingin menghapus barang ini?">Hapus</button>
+                                <button wire:click="delete({{ $record->id }})" class="mod-action-btn" style="color: #252943; border-color: #252943;" wire:confirm="Yakin ingin menghapus barang ini?">Hapus</button>
                             </div></td>
                         </tr>
                     @empty
@@ -134,7 +134,7 @@
                     </div>
 
                     <div>
-                        <label class="cbm-form-label">Peruntukan (IMS) *</label>
+                        <label class="cbm-form-label">Peruntukan — IMS *</label>
                         <select wire:model="form.scope_type" class="cbm-form-select">
                             <option value="station">IMS Station</option>
                             <option value="specialist_project">IMS Specialist Project</option>
@@ -198,8 +198,8 @@
                     <div>
                         <label class="cbm-form-label">Tracking Type</label>
                         <select wire:model="form.tracking_type" class="cbm-form-select">
-                            <option value="quantity">Quantity (Tanpa Serial)</option>
-                            <option value="serial">Serial Number (S/N)</option>
+                            <option value="quantity">Quantity — Tanpa Serial</option>
+                            <option value="serial">Serial Number — S/N</option>
                         </select>
                         @error('form.tracking_type') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>

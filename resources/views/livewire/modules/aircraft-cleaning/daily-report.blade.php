@@ -109,7 +109,7 @@
             <div class="aiec-dr-sta-head">
                 <div style="min-width:0;flex:1 1 240px;">
                     <h2 style="font-size:1.15rem; font-weight:800; color:var(--cbm-text, #ffffff); margin:0; display:flex; align-items:center; gap:.5rem;">
-                        <span style="display:inline-block; width:.5rem; height:1.2rem; background:#10b981; border-radius:2px; flex-shrink:0;"></span>
+                        <span style="display:inline-block; width:.5rem; height:1.2rem; background:#3A4EFB; border-radius:2px; flex-shrink:0;"></span>
                         <span>DAILY REPORT AIEC ALL STA</span>
                     </h2>
                     <p style="font-size:.78rem; color:var(--cbm-text-muted, #94a3b8); margin:.25rem 0 0 0;">
@@ -178,21 +178,21 @@
                                 </td>
                                 <td>
                                     @if($r['general_exterior'] > 0)
-                                        <span class="np-cell np-green" style="background:#059669 !important; color:#ffffff !important;">{{ $r['general_exterior'] }}</span>
+                                        <span class="np-cell np-green" style="background:#3A4EFB !important; color:#ffffff !important;">{{ $r['general_exterior'] }}</span>
                                     @else
                                         <span style="color:var(--cbm-text-muted); opacity:.4;">-</span>
                                     @endif
                                 </td>
                                 <td>
                                     @if($r['dci'] > 0)
-                                        <span class="np-cell np-green" style="background:#10b981 !important; color:#ffffff !important;">{{ $r['dci'] }}</span>
+                                        <span class="np-cell np-green" style="background:#3A4EFB !important; color:#ffffff !important;">{{ $r['dci'] }}</span>
                                     @else
                                         <span style="color:var(--cbm-text-muted); opacity:.4;">-</span>
                                     @endif
                                 </td>
                                 <td>
                                     @if($r['dce'] > 0)
-                                        <span class="np-cell np-green" style="background:#10b981 !important; color:#ffffff !important;">{{ $r['dce'] }}</span>
+                                        <span class="np-cell np-green" style="background:#3A4EFB !important; color:#ffffff !important;">{{ $r['dce'] }}</span>
                                     @else
                                         <span style="color:var(--cbm-text-muted); opacity:.4;">-</span>
                                     @endif
@@ -339,8 +339,8 @@
                     <label style="font-size:.7rem; color:var(--cbm-text-muted); display:block; margin-bottom:.2rem;">Status Task</label>
                     <select wire:model.live="statusFilter" style="width:100%; font-size:.8rem; padding:.35rem .6rem; border-radius:.35rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text);">
                         <option value="">All Status</option>
-                        <option value="Closed">Closed (Selesai)</option>
-                        <option value="Open">Open (Aktif)</option>
+                        <option value="Closed">Closed — Selesai</option>
+                        <option value="Open">Open — Aktif</option>
                     </select>
                 </div>
                 <div style="display:flex; align-items:flex-end;">
@@ -381,17 +381,17 @@
                         @forelse($logs as $log)
                             @php
                                 $typeBadgeStyle = match($log->type) {
-                                    'DCI' => 'background:rgba(168,85,247,.15); color:#a855f7;',
-                                    'DCE' => 'background:rgba(236,72,153,.15); color:#ec4899;',
+                                    'DCI' => 'background:rgba(168,85,247,.15); color:#3A4EFB;',
+                                    'DCE' => 'background:rgba(236,72,153,.15); color:#252943;',
                                     'Transit' => 'background:rgba(59,130,246,.15); color:#3b82f6;',
-                                    'General' => 'background:rgba(16,185,129,.15); color:#10b981;',
+                                    'General' => 'background:rgba(16,185,129,.15); color:#3A4EFB;',
                                     'GCI' => 'background:rgba(20,184,166,.16); color:#14b8a6;',
-                                    'GCE' => 'background:rgba(245,158,11,.16); color:#f59e0b;',
+                                    'GCE' => 'background:rgba(245,158,11,.16); color:#33A4FA;',
                                     default => 'background:rgba(255,255,255,.08); color:inherit;'
                                 };
                                 $shiftStyle = match(ucfirst(strtolower($log->shift ?? ''))) {
-                                    'Pagi' => 'color:#10b981;',
-                                    'Siang' => 'color:#f59e0b;',
+                                    'Pagi' => 'color:#3A4EFB;',
+                                    'Siang' => 'color:#33A4FA;',
                                     'Malam' => 'color:#6366f1;',
                                     default => 'color:inherit;'
                                 };
@@ -502,7 +502,7 @@
                 </div>
                 <div class="cbm-kpi-card cbm-kpi-orange">
                     <div class="cbm-kpi-header">
-                        <span class="cbm-kpi-label">Station Beban Maksimal (Penuh)</span>
+                        <span class="cbm-kpi-label">Station Beban Maksimal — Penuh</span>
                         <div class="cbm-kpi-icon-badge">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.15rem;height:1.15rem;"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" /></svg>
                         </div>
@@ -526,15 +526,15 @@
             @if($nonCapAlerts->isNotEmpty())
                 <div class="mod-card mod-card-pad" style="background:rgba(239,68,68,.08); border:1px solid rgba(239,68,68,.25);">
                     <div style="display:flex; align-items:center; gap:.6rem; margin-bottom:.5rem;">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:1.35rem;height:1.35rem;color:#ef4444;"><path fill-rule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd" /></svg>
-                        <h3 style="font-size:1rem; font-weight:700; color:#ef4444; margin:0;">Operational Alert: DCIE Scheduled at Non-Capable Station</h3>
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:1.35rem;height:1.35rem;color:#252943;"><path fill-rule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd" /></svg>
+                        <h3 style="font-size:1rem; font-weight:700; color:#252943; margin:0;">Operational Alert: DCIE Scheduled at Non-Capable Station</h3>
                     </div>
                     <p style="font-size:.8rem; color:var(--cbm-text); margin-bottom:.75rem;">
                         Tercatat task open DCIE dijadwalkan RON di bandara non-kapabilitas (misal BDJ, BTH, SRG, WGP, PLM, YIA, dll.). Task ini tidak dapat diselesaikan di lokasi dan harus dipindahkan/dirotasi ke CGK, SUB, UPG, atau KNO.
                     </p>
                     <div style="display:flex; gap:.4rem; flex-wrap:wrap;">
                         @foreach($nonCapAlerts->take(12) as $alert)
-                            <span style="font-size:.75rem; padding:.2rem .5rem; background:rgba(239,68,68,.15); color:#ef4444; border-radius:.25rem; font-weight:600;">
+                            <span style="font-size:.75rem; padding:.2rem .5rem; background:rgba(239,68,68,.15); color:#252943; border-radius:.25rem; font-weight:600;">
                                 {{ $alert->station }}: {{ $alert->aircraft_registration }} ({{ $alert->type }})
                             </span>
                         @endforeach
@@ -546,7 +546,7 @@
             <div class="mod-card">
                 <div class="mod-card-header" style="flex-wrap:wrap; gap:.5rem;">
                     <div>
-                        <h3 class="mod-card-title">Station Capability Matrix (DCI / DCE)</h3>
+                        <h3 class="mod-card-title">Station Capability Matrix — DCI / DCE</h3>
                         <p class="mod-card-subtitle">Berdasarkan acuan terverifikasi Sheet24 &amp; realisasi lapangan AIEC</p>
                     </div>
                     <span style="font-size:.75rem; padding:.25rem .6rem; border-radius:999px; background:rgba(59,130,246,.12); color:#3b82f6; font-weight:700;">
@@ -585,7 +585,7 @@
                                     </td>
                                     <td style="text-align:center; font-weight:700;">{{ $m['dce_cap'] ?: '-' }}</td>
                                     <td style="text-align:center;">
-                                        <span style="font-weight:700; color:#ec4899;">{{ $m['dce_done'] }}</span>
+                                        <span style="font-weight:700; color:#252943;">{{ $m['dce_done'] }}</span>
                                         <div style="font-size:.7rem; color:var(--cbm-text-muted);">({{ $m['avg_dce'] }}/hari)</div>
                                     </td>
                                     <td style="font-size:.75rem; white-space:nowrap;">
@@ -598,9 +598,9 @@
                                     <td>
                                         @php
                                             $stClass = match($m['status_class']) {
-                                                'red' => 'background:rgba(239,68,68,.15); color:#ef4444;',
-                                                'amber' => 'background:rgba(245,158,11,.15); color:#f59e0b;',
-                                                'green' => 'background:rgba(16,185,129,.15); color:#10b981;',
+                                                'red' => 'background:rgba(239,68,68,.15); color:#252943;',
+                                                'amber' => 'background:rgba(245,158,11,.15); color:#33A4FA;',
+                                                'green' => 'background:rgba(16,185,129,.15); color:#3A4EFB;',
                                                 default => 'background:rgba(255,255,255,.08); color:var(--cbm-text-muted);'
                                             };
                                         @endphp
@@ -628,7 +628,7 @@
                 <div class="mod-card-header">
                     <div>
                         <h3 class="mod-card-title">Pivot 1: Station vs Cleaning Type</h3>
-                        <p class="mod-card-subtitle">Distribusi aktivitas per bandara dan jenis task (Transit, General, DCI, DCE, GCI, GCE)</p>
+                        <p class="mod-card-subtitle">Distribusi aktivitas per bandara dan jenis task — Transit, General, DCI, DCE, GCI, GCE</p>
                     </div>
                 </div>
 
@@ -668,7 +668,7 @@
                                 @foreach($stationTypePivot['types'] as $t)
                                     <td>{{ number_format($stationTypePivot['totals'][$t]) }}</td>
                                 @endforeach
-                                <td style="color:#10b981; font-size:.95rem;">
+                                <td style="color:#3A4EFB; font-size:.95rem;">
                                     {{ number_format($stationTypePivot['grand_total']) }}
                                 </td>
                             </tr>
@@ -682,7 +682,7 @@
                 <div class="mod-card-header">
                     <div>
                         <h3 class="mod-card-title">Pivot 2: Station vs Shift</h3>
-                        <p class="mod-card-subtitle">Rekapitulasi shift Pagi, Siang (termasuk 179 data pulih), dan Malam</p>
+                        <p class="mod-card-subtitle">Rekapitulasi shift Pagi, Siang — termasuk 179 data pulih, dan Malam</p>
                     </div>
                 </div>
 
@@ -720,7 +720,7 @@
                                 @foreach($stationShiftPivot['shifts'] as $s)
                                     <td>{{ number_format($stationShiftPivot['totals'][$s]) }}</td>
                                 @endforeach
-                                <td style="color:#10b981; font-size:.95rem;">
+                                <td style="color:#3A4EFB; font-size:.95rem;">
                                     {{ number_format($stationShiftPivot['grand_total']) }}
                                 </td>
                             </tr>
@@ -762,7 +762,7 @@
                                     <td>{{ $t['avg_daily'] }}/hari</td>
                                     <td>{{ number_format($t['transit']) }}</td>
                                     <td>{{ number_format($t['general']) }}</td>
-                                    <td style="font-weight:700; color:#ec4899;">{{ number_format($t['dcie_sum']) }}</td>
+                                    <td style="font-weight:700; color:#252943;">{{ number_format($t['dcie_sum']) }}</td>
                                     <td>{{ number_format($t['total_mhrs'], 1) }}h</td>
                                     <td>{{ $t['active_ac'] }} A/C</td>
                                 </tr>
@@ -777,10 +777,10 @@
     {{-- TAB 4: MONITORING OVERDUE BATIK OD (9M-) --}}
     @if($mainTab === 'overdue')
         <div style="display:flex; flex-direction:column; gap:1.25rem;">
-            <div class="mod-card mod-card-pad" style="border-left:4px solid #ef4444;">
+            <div class="mod-card mod-card-pad" style="border-left:4px solid #252943;">
                 <div style="display:flex; align-items:center; gap:.6rem; margin-bottom:.5rem;">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:1.5rem;height:1.5rem;color:#ef4444;"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z" clip-rule="evenodd" /></svg>
-                    <h3 style="font-size:1.1rem; font-weight:700; color:#ef4444; margin:0;">Deep Cleaning Compliance: 45 Overdue Batik OD Tasks</h3>
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:1.5rem;height:1.5rem;color:#252943;"><path fill-rule="evenodd" d="M12 2.25c-5.385 0-9.75 4.365-9.75 9.75s4.365 9.75 9.75 9.75 9.75-4.365 9.75-9.75S17.385 2.25 12 2.25zM12.75 6a.75.75 0 00-1.5 0v6c0 .414.336.75.75.75h4.5a.75.75 0 000-1.5h-3.75V6z" clip-rule="evenodd" /></svg>
+                    <h3 style="font-size:1.1rem; font-weight:700; color:#252943; margin:0;">Deep Cleaning Compliance: 45 Overdue Batik OD Tasks</h3>
                 </div>
                 <p style="font-size:.85rem; color:var(--cbm-text); margin:0;">
                     Berdasarkan sheet <code>DCIE OD</code>, terdapat 45 task deep cleaning (interior &amp; exterior) yang telah melampaui batas siklus 30/45 hari. <strong>22 task di antaranya berstatus A/C OPERATE</strong> yang sedang aktif terbang.
@@ -802,7 +802,7 @@
                                 <th>A/C Reg</th>
                                 <th>Jenis Deep Cleaning</th>
                                 <th>Status A/C</th>
-                                <th>Keterlambatan (Hari)</th>
+                                <th>Keterlambatan — Hari</th>
                                 <th>Tingkat Urgensi</th>
                                 <th>OPERATIONAL NOTES</th>
                             </tr>
@@ -814,17 +814,17 @@
                                         <span style="font-weight:800; font-size:.9rem; color:var(--cbm-text);">{{ $od['reg'] }}</span>
                                     </td>
                                     <td>
-                                        <span style="font-weight:700; padding:.15rem .45rem; border-radius:.25rem; font-size:.75rem; {{ $od['type'] === 'DCI' ? 'background:rgba(168,85,247,.15); color:#a855f7;' : 'background:rgba(236,72,153,.15); color:#ec4899;' }}">
+                                        <span style="font-weight:700; padding:.15rem .45rem; border-radius:.25rem; font-size:.75rem; {{ $od['type'] === 'DCI' ? 'background:rgba(168,85,247,.15); color:#3A4EFB;' : 'background:rgba(236,72,153,.15); color:#252943;' }}">
                                             {{ $od['type'] }}
                                         </span>
                                     </td>
                                     <td>
                                         @if($od['status'] === 'OPERATE')
-                                            <span style="font-weight:700; padding:.15rem .45rem; border-radius:.25rem; font-size:.75rem; background:rgba(239,68,68,.15); color:#ef4444;">
+                                            <span style="font-weight:700; padding:.15rem .45rem; border-radius:.25rem; font-size:.75rem; background:rgba(239,68,68,.15); color:#252943;">
                                                 OPERATE (Aktif Terbang)
                                             </span>
                                         @elseif($od['status'] === 'AOG')
-                                            <span style="font-weight:700; padding:.15rem .45rem; border-radius:.25rem; font-size:.75rem; background:rgba(245,158,11,.15); color:#f59e0b;">
+                                            <span style="font-weight:700; padding:.15rem .45rem; border-radius:.25rem; font-size:.75rem; background:rgba(245,158,11,.15); color:#33A4FA;">
                                                 AOG Grounded
                                             </span>
                                         @else
@@ -833,14 +833,14 @@
                                             </span>
                                         @endif
                                     </td>
-                                    <td style="font-weight:800; color:#ef4444; font-size:.9rem;">
+                                    <td style="font-weight:800; color:#252943; font-size:.9rem;">
                                         +{{ $od['days_overdue'] }} Hari
                                     </td>
                                     <td>
                                         @if($od['status'] === 'OPERATE' && $od['days_overdue'] > 30)
-                                            <span style="font-size:.75rem; font-weight:800; color:#ef4444; text-transform:uppercase;">KRITIS</span>
+                                            <span style="font-size:.75rem; font-weight:800; color:#252943; text-transform:uppercase;">KRITIS</span>
                                         @elseif($od['status'] === 'OPERATE')
-                                            <span style="font-size:.75rem; font-weight:700; color:#f59e0b; text-transform:uppercase;">TINGGI</span>
+                                            <span style="font-size:.75rem; font-weight:700; color:#33A4FA; text-transform:uppercase;">TINGGI</span>
                                         @else
                                             <span style="font-size:.75rem; font-weight:600; color:var(--cbm-text-muted); text-transform:uppercase;">SEDANG</span>
                                         @endif

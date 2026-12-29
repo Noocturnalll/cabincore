@@ -7,6 +7,7 @@ use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
 use App\Models\Aoc;
 use App\Models\NsrdiOverdue;
+use App\Services\Acsc\AcscRotationStatusService;
 use App\Services\Nsrdi\NsrdiOverdueSync;
 use Carbon\Carbon;
 use Maatwebsite\Excel\Concerns\Export;
@@ -48,6 +49,8 @@ class NsrdiOverdueExport implements Export, WithMultipleSheets
 
     public function sheets(): array
     {
+        $rotationSnapshot = app(AcscRotationStatusService::class)->getSnapshot();
+
         $query = NsrdiOverdueSync::applyTableFilters(
             NsrdiOverdue::visibleInTable(),
             (string) $this->tab,
@@ -59,16 +62,20 @@ class NsrdiOverdueExport implements Export, WithMultipleSheets
                 'statusFinal' => $this->statusFinal,
                 'search' => $this->search,
             ],
-            Aoc::activeCodes()
+            Aoc::activeCodes(),
+            $rotationSnapshot
         );
 
         $records = $query->latest()->get();
 
-        $mapped = $records->map(function ($r) {
+        $mapped = $records->map(function ($r) use ($rotationSnapshot) {
+            $liveAc = NsrdiOverdueSync::resolveLiveAcStatus($r->aircraft_registration, $r->ac_status, $rotationSnapshot);
+            $acStatusLabel = $liveAc['status'] !== '' ? $liveAc['status'] : ($r->ac_status ?: 'Normal');
+
             return [
                 'operator' => $r->operator ?: 'LION AIR',
                 'aircraft_registration' => $r->aircraft_registration ?: '-',
-                'ac_status' => $r->ac_status ?: 'Normal',
+                'ac_status' => $acStatusLabel,
                 'nsrdi_number' => $r->nsrdi_number ?: '-',
                 'mddr' => $r->mddr ?: '-',
                 'status' => $r->status ?: 'Open',

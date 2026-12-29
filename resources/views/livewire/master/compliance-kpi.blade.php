@@ -71,7 +71,7 @@
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editCompliance({{ $row->id }})" class="mod-action-btn">Edit</button>
                                             <button type="button" wire:click="toggleCompliance({{ $row->id }})" class="mod-action-btn">{{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                            <button type="button" wire:click="deleteCompliance({{ $row->id }})" wire:confirm="Hapus station {{ $row->station_code }} dari jadwal compliance?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteCompliance({{ $row->id }})" wire:confirm="Hapus station {{ $row->station_code }} dari jadwal compliance?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif
@@ -121,7 +121,7 @@
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editKpi({{ $row->id }})" class="mod-action-btn">Edit</button>
                                             <button type="button" wire:click="toggleKpi({{ $row->id }})" class="mod-action-btn">{{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                            <button type="button" wire:click="deleteKpi({{ $row->id }})" wire:confirm="Hapus indikator KPI ini?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteKpi({{ $row->id }})" wire:confirm="Hapus indikator KPI ini?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif
@@ -213,8 +213,8 @@
                 <label class="cbm-form-label" for="kpi-unit">Satuan *</label>
                 <div class="cbm-select-wrap">
                     <select id="kpi-unit" wire:model="unit" class="cbm-form-select">
-                        <option value="percent">Persentase (%)</option>
-                        <option value="count">Jumlah (Angka)</option>
+                        <option value="percent">Persentase — %</option>
+                        <option value="count">Jumlah — Angka</option>
                         <option value="score">Skor</option>
                     </select>
                 </div>
@@ -227,7 +227,7 @@
         </div>
         <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:.75rem;">
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="kpi-annual">Target Tahunan (Opsional)</label>
+                <label class="cbm-form-label" for="kpi-annual">Target Tahunan — Opsional</label>
                 <input id="kpi-annual" type="number" step="any" wire:model="annual_target" class="cbm-form-input">
             </div>
             <div class="cbm-form-group">

@@ -9,7 +9,7 @@
                 </div>
                 <div>
                     <h1 class="cbm-greeting" style="font-size: 1.5rem;">Notification Center</h1>
-                    <p class="cbm-greeting-sub">Automated 3–2–1 month expiry alerts (Training, Airport Pass, Contract, ID Card) and operational approval updates.</p>
+                    <p class="cbm-greeting-sub">Automated 3–2–1 month expiry alerts — Training, Airport Pass, Contract, ID Card and operational approval updates.</p>
                 </div>
             </div>
 
@@ -99,8 +99,8 @@
             justify-content: center;
             flex-shrink: 0;
         }
-        .icon-success { background: rgba(16,185,129,0.15); color: #10b981; }
-        .icon-warning { background: rgba(245,158,11,0.15); color: #f59e0b; }
+        .icon-success { background: rgba(16,185,129,0.15); color: #3A4EFB; }
+        .icon-warning { background: rgba(245,158,11,0.15); color: #33A4FA; }
         .icon-error   { background: rgba(244,63,94,0.15); color: #f43f5e; }
         .icon-info    { background: rgba(59,130,246,0.15); color: #3b82f6; }
 

@@ -14,12 +14,12 @@
 
         .emp-tabs { display:flex; flex-wrap:wrap; gap:.4rem; padding-bottom:.35rem; margin-bottom:.75rem; }
         .emp-tab { position:relative; flex:0 0 auto; border:1px solid var(--cbm-card-border); background:var(--cbm-input-bg); color:var(--cbm-text-muted); border-radius:999px; padding:.42rem .95rem; font-size:.8rem; font-weight:700; cursor:pointer; transition:all .18s ease; white-space:nowrap; }
-        .emp-tab:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #365CF5); }
+        .emp-tab:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #3A4EFB); }
         .emp-tab span { margin-left:.35rem; font-weight:800; background:rgba(218,217,251,.12); padding:2px 7px; border-radius:999px; font-size:.72rem; }
         .cbm-light .emp-tab span { background:#E5E8F4; color:#17161B; }
-        .emp-tab.on { background:var(--cbm-lime, #D2FC59); color:#17161B; border-color:transparent; font-weight:800; box-shadow:0 4px 12px rgba(210,252,89,.22); }
+        .emp-tab.on { background:var(--cbm-lime, #E3FF3B); color:#17161B; border-color:transparent; font-weight:800; box-shadow:0 4px 12px rgba(210,252,89,.22); }
         .cbm-light .emp-tab.on { background:#17161B; color:#FFFFFF; border-color:#17161B; box-shadow:0 4px 12px rgba(23,22,27,.14); }
-        .emp-tab.on span { background:#17161B; color:#D2FC59; opacity:1; }
+        .emp-tab.on span { background:#17161B; color:#E3FF3B; opacity:1; }
         .cbm-light .emp-tab.on span { background:#FFFFFF; color:#17161B; }
         .emp-tab[role="tab"][aria-selected="true"]::after { display:none; }
 
@@ -41,9 +41,9 @@
             box-shadow:var(--cbm-card-shadow);
             transition:transform .24s cubic-bezier(.22, 1, .36, 1), border-color .18s ease, box-shadow .24s ease, background .18s ease;
         }
-        .emp-kpi-card:hover { transform:translateY(-2px); border-color:var(--cbm-blue, #365CF5); }
+        .emp-kpi-card:hover { transform:translateY(-2px); border-color:var(--cbm-blue, #3A4EFB); }
         .emp-kpi-card.active {
-            background:linear-gradient(135deg, var(--cbm-blue-strong, #3F5FE0) 0%, var(--cbm-blue, #5B7FFF) 100%);
+            background:linear-gradient(135deg, var(--cbm-blue-strong, #3F5FE0) 0%, var(--cbm-blue, #33A4FA) 100%);
             border-color:transparent;
             color:#FFFFFF;
             box-shadow:0 10px 26px -6px rgba(63, 95, 224, .36);
@@ -67,7 +67,7 @@
         .emp-kpi-card.active .wf-kpi-s { color:#FFFFFF !important; }
         .emp-kpi-exp {
             font-size:.68rem; font-weight:800; padding:.14rem .5rem; border-radius:999px;
-            background:#D2FC59; color:#17161B; letter-spacing:0;
+            background:#E3FF3B; color:#17161B; letter-spacing:0;
         }
         .emp-kpi-arrow {
             width:1.65rem; height:1.65rem; border-radius:999px;
@@ -77,8 +77,8 @@
             font-size:.75rem; flex-shrink:0;
             transition:transform .26s cubic-bezier(.22, 1, .36, 1), background .2s ease, border-color .2s ease, color .2s ease;
         }
-        .emp-kpi-card:hover .emp-kpi-arrow { background:#D2FC59; border-color:#D2FC59; color:#17161B; transform:translate(1px, -1px) scale(1.06); }
-        .emp-kpi-card.active .emp-kpi-arrow { background:#D2FC59; border-color:#D2FC59; color:#17161B; }
+        .emp-kpi-card:hover .emp-kpi-arrow { background:#E3FF3B; border-color:#E3FF3B; color:#17161B; transform:translate(1px, -1px) scale(1.06); }
+        .emp-kpi-card.active .emp-kpi-arrow { background:#E3FF3B; border-color:#E3FF3B; color:#17161B; }
 
         .doc-action-group {
             display: inline-flex;
@@ -88,7 +88,7 @@
         }
         .doc-btn-edit {
             background: rgba(54,92,245,.08);
-            color: var(--cbm-blue, #365CF5);
+            color: var(--cbm-blue, #3A4EFB);
             border: 1px solid rgba(54,92,245,.25);
             font-size: .73rem;
             font-weight: 700;
@@ -102,9 +102,9 @@
             line-height: 1.2;
         }
         .doc-btn-edit:hover {
-            background: var(--cbm-blue, #365CF5);
+            background: var(--cbm-blue, #3A4EFB);
             color: #FFFFFF;
-            border-color: var(--cbm-blue, #365CF5);
+            border-color: var(--cbm-blue, #3A4EFB);
         }
         .doc-btn-extend {
             background: var(--cbm-lavender-surface, #2E2D4D);
@@ -121,13 +121,13 @@
             line-height: 1.2;
         }
         .doc-btn-extend:hover {
-            background: var(--cbm-blue, #365CF5);
+            background: var(--cbm-blue, #3A4EFB);
             color: #FFFFFF;
-            border-color: var(--cbm-blue, #365CF5);
+            border-color: var(--cbm-blue, #3A4EFB);
         }
         .doc-btn-del {
             background: transparent;
-            color: #ef4444;
+            color: #252943;
             border: 1px solid rgba(239,68,68,.25);
             font-size: .73rem;
             font-weight: 600;
@@ -140,9 +140,9 @@
             line-height: 1.2;
         }
         .doc-btn-del:hover {
-            background: #ef4444;
+            background: #252943;
             color: #FFFFFF;
-            border-color: #ef4444;
+            border-color: #252943;
         }
 
 
@@ -278,7 +278,7 @@
                     @endif
 
                     <div class="mcard-sheet-field">
-                        <span class="mcard-sheet-label">Station (STA)</span>
+                        <span class="mcard-sheet-label">Station — STA</span>
                         <div class="cbm-select-wrap">
                             <select wire:model.live="stationFilter" class="cbm-form-select" aria-label="Filter station">
                                 <option value="">All Stations</option>
@@ -615,7 +615,7 @@
                 </div>
                 <form wire:submit.prevent="importExcel" style="display:flex;flex-direction:column;gap:.9rem;">
                     <div class="cbm-form-group">
-                        <label class="cbm-form-label" for="doc-file">Select Excel File (.xlsx, .xls, .csv)</label>
+                        <label class="cbm-form-label" for="doc-file">Select Excel File — .xlsx, .xls, .csv</label>
                         <input id="doc-file" type="file" wire:model="importFile" accept=".xlsx,.xls,.csv" class="cbm-form-input">
                         <div wire:loading wire:target="importFile" style="font-size:.75rem;color:#38bdf8;margin-top:.35rem;">Uploading file...</div>
                         @error('importFile') <span class="mod-field-error">{{ $message }}</span> @enderror

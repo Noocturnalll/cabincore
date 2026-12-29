@@ -56,14 +56,14 @@
             </div>
             
             @if (session()->has('success'))
-                <div style="margin-top: 1.25rem; padding: 0.875rem 1rem; background: rgba(16, 185, 129, 0.1); color: #10b981; border-radius: 0.5rem; font-size: 0.8125rem; border: 1px solid rgba(16, 185, 129, 0.2); text-align: left; display: flex; gap: 0.5rem; align-items: flex-start;">
+                <div style="margin-top: 1.25rem; padding: 0.875rem 1rem; background: rgba(16, 185, 129, 0.1); color: #3A4EFB; border-radius: 0.5rem; font-size: 0.8125rem; border: 1px solid rgba(16, 185, 129, 0.2); text-align: left; display: flex; gap: 0.5rem; align-items: flex-start;">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1rem;height:1rem;flex-shrink:0;margin-top:1px;"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                     <span><strong>Sukses!</strong> {{ session('success') }}</span>
                 </div>
             @endif
 
             @if (session()->has('error'))
-                <div style="margin-top: 1.25rem; padding: 0.875rem 1rem; background: rgba(239, 68, 68, 0.1); color: #ef4444; border-radius: 0.5rem; font-size: 0.8125rem; border: 1px solid rgba(239, 68, 68, 0.2); text-align: left; display: flex; gap: 0.5rem; align-items: flex-start;">
+                <div style="margin-top: 1.25rem; padding: 0.875rem 1rem; background: rgba(239, 68, 68, 0.1); color: #252943; border-radius: 0.5rem; font-size: 0.8125rem; border: 1px solid rgba(239, 68, 68, 0.2); text-align: left; display: flex; gap: 0.5rem; align-items: flex-start;">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" style="width:1rem;height:1rem;flex-shrink:0;margin-top:1px;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" /></svg>
                     <span><strong>Gagal!</strong> {{ session('error') }}</span>
                 </div>

@@ -12,7 +12,7 @@
         .tc-top-scroll::-webkit-scrollbar { height:8px; display:block !important; }
         .tc-top-scroll::-webkit-scrollbar-track { background:transparent; }
         .tc-top-scroll::-webkit-scrollbar-thumb { background:var(--cbm-border, #34333C); border-radius:999px; }
-        .tc-top-scroll::-webkit-scrollbar-thumb:hover { background:var(--cbm-blue, #355BF5); }
+        .tc-top-scroll::-webkit-scrollbar-thumb:hover { background:var(--cbm-blue, #3A4EFB); }
         .tc-top-scroll-inner { height:1px; }
         .tc-table-wrap {
             width:100%;
@@ -214,7 +214,7 @@
                                     @endif
                                     @if(! \App\Services\Auth\RbacTierService::isViewOnly(auth()->user()))
                                         <button type="button" wire:click="edit({{ $card->id }})" class="mod-action-btn">Edit</button>
-                                        <button type="button" wire:click="delete({{ $card->id }})" wire:confirm="Hapus Task Card {{ $card->task_card }} ({{ $card->aircraftTypeLabel() }})?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                        <button type="button" wire:click="delete({{ $card->id }})" wire:confirm="Hapus Task Card {{ $card->task_card }} ({{ $card->aircraftTypeLabel() }})?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                     @endif
                                 </div>
                             </td>
@@ -303,7 +303,7 @@
         </div>
 
         <div class="cbm-form-group">
-            <label class="cbm-form-label" for="tc-wodesc">WO Description (Referensi Awal)</label>
+            <label class="cbm-form-label" for="tc-wodesc">WO Description — Referensi Awal</label>
             <textarea id="tc-wodesc" wire:model="woDescription" rows="2" class="cbm-form-input" placeholder="Deskripsi dari WO..."></textarea>
         </div>
 
@@ -324,11 +324,11 @@
         </div>
 
         <div class="cbm-form-group" style="margin-bottom:0;">
-            <label class="cbm-form-label">Lampiran File Task Card (Opsional PDF/Office)</label>
+            <label class="cbm-form-label">Lampiran File Task Card — Opsional PDF/Office</label>
             @if($existingFileName)
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem;padding:.5rem .75rem;border:1px solid var(--cbm-card-border);border-radius:.5rem;">
                     <span style="font-size:.8125rem;color:var(--cbm-text);">File saat ini: <strong>{{ $existingFileName }}</strong></span>
-                    <label style="display:inline-flex;align-items:center;gap:.35rem;font-size:.78rem;color:#ef4444;cursor:pointer;">
+                    <label style="display:inline-flex;align-items:center;gap:.35rem;font-size:.78rem;color:#252943;cursor:pointer;">
                         <input type="checkbox" wire:model="removeExistingFile"> Hapus file
                     </label>
                 </div>

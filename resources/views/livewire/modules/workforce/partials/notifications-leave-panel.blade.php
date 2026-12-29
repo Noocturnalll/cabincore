@@ -85,7 +85,7 @@
 
             <x-mobile.filter-sheet title="Filter Notifikasi & Kehadiran" :count="$alertFilterCount" reset-action="resetAlertFilters" :has-reset="$panel['has_filters']">
                 <div class="mcard-sheet-field">
-                    <span class="mcard-sheet-label">Station (STA)</span>
+                    <span class="mcard-sheet-label">Station — STA</span>
                     <select wire:model.live="alertStationFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter alert station">
                         <option value="">All Stations</option>
                         @foreach($alertOpts['stations'] as $stOpt)

@@ -200,7 +200,7 @@ class PnInvestigate extends Component
 
         $photoPath = null;
         if ($this->r_photo && is_object($this->r_photo)) {
-            $photoPath = $this->r_photo->store('pn-investigations', 'public');
+            $photoPath = app(\App\Services\Cloud\ModuleMediaDriveService::class)->store($this->r_photo, 'pn-investigations', 'pn-investigations', true);
         }
 
         $ticketNo = trim($this->r_ticket_no) !== '' ? trim($this->r_ticket_no) : $this->generateTicketNo();

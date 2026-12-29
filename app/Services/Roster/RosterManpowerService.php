@@ -3011,4 +3011,299 @@ class RosterManpowerService
             'top_leave' => array_slice($topLeaveList, 0, 10),
         ];
     }
+
+    /**
+     * Build monthly active-days & absence calendar payload for the Development (Workforce) Dashboard.
+     * Excludes regular OFF/LIBUR rest days from absences so only real absences/away statuses appear.
+     *
+     * @param  string|array<int, string>|null  $station
+     * @return array{
+     *     month: string,
+     *     month_label: string,
+     *     from: string,
+     *     to: string,
+     *     leading_blanks: int,
+     *     days: array<int, array<string, mixed>>,
+     *     summary: array{active_days: int, days_with_absences: int, total_absences: int, full_attendance_days: int}
+     * }
+     */
+    public function monthlyActiveAbsenceCalendar(
+        string $monthYm,
+        string|array|null $station = null,
+        ?string $team = null
+    ): array {
+        $cleanMonth = preg_match('/^\d{4}-\d{2}$/', trim($monthYm)) === 1
+            ? trim($monthYm)
+            : now()->format('Y-m');
+        $anchor = Carbon::createFromFormat('Y-m-d', $cleanMonth.'-01')->startOfMonth();
+        $from = $anchor->toDateString();
+        $to = $anchor->copy()->endOfMonth()->toDateString();
+        $todayStr = now()->toDateString();
+        $teamUpper = ($team !== null && trim($team) !== '') ? strtoupper(trim($team)) : null;
+
+        $labels = $this->shiftLabels();
+        $workingByDate = [];
+        $presentByDate = [];
+        $absencesByDate = [];
+        $teamNikSet = [];
+        $allNiks = [];
+
+        $rosterRows = DB::table('roster_entries')
+            ->where(fn ($q) => $this->applyDateRange($q, 'work_date', $from, $to))
+            ->tap(fn ($q) => $this->applyStationFilter($q, $station))
+            ->when($teamUpper !== null, fn ($q) => $q->whereRaw('UPPER(team) = ?', [$teamUpper]))
+            ->get(['work_date', 'station', 'employee_id', 'employee_name', 'team', 'shift', 'shift_code', 'notes']);
+
+        foreach ($rosterRows as $re) {
+            $ds = substr((string) $re->work_date, 0, 10);
+            $nik = strtoupper(trim((string) $re->employee_id));
+            if ($nik === '') {
+                continue;
+            }
+            $allNiks[$nik] = true;
+            if ($teamUpper !== null) {
+                $teamNikSet[$nik] = true;
+            }
+
+            $code = strtoupper(trim((string) ($re->shift_code ?? '')));
+            $cat = RosterEntry::categoryFor($re->shift, $re->shift_code, $labels[$code] ?? null);
+
+            if ($cat === RosterEntry::CATEGORY_WORKING) {
+                $workingByDate[$ds][$nik] = true;
+
+                continue;
+            }
+
+            if (in_array($code, ['A', 'ALPA', 'ALPHA'], true)) {
+                $absLabel = 'Alpha';
+            } else {
+                $absLabel = match ($cat) {
+                    RosterEntry::CATEGORY_SAKIT => 'Sakit',
+                    RosterEntry::CATEGORY_CUTI => 'Cuti',
+                    RosterEntry::CATEGORY_SPD => 'SPD',
+                    RosterEntry::CATEGORY_ASSESSMENT => 'Assessment',
+                    RosterEntry::CATEGORY_TRAINING => 'Training',
+                    default => null,
+                };
+            }
+
+            if ($absLabel === null) {
+                continue;
+            }
+
+            $absencesByDate[$ds][$nik] = [
+                'nik' => $nik,
+                'name' => trim((string) ($re->employee_name ?: $nik)),
+                'station' => strtoupper(trim((string) ($re->station ?: '-'))),
+                'team' => trim((string) ($re->team ?: '-')),
+                'category' => $absLabel,
+                'code' => $code !== '' ? $code : strtoupper(substr($absLabel, 0, 1)),
+                'notes' => trim((string) ($re->notes ?? '')),
+                'source' => 'Roster',
+            ];
+        }
+
+        $attRows = DB::table('attendance_records')
+            ->where(fn ($q) => $this->applyDateRange($q, 'work_date', $from, $to))
+            ->tap(fn ($q) => $this->applyStationFilter($q, $station))
+            ->get(['work_date', 'station', 'employee_nik', 'employee_name', 'status_code', 'status_group', 'notes']);
+
+        foreach ($attRows as $att) {
+            $ds = substr((string) $att->work_date, 0, 10);
+            $nik = strtoupper(trim((string) $att->employee_nik));
+            if ($nik === '') {
+                continue;
+            }
+            if ($teamUpper !== null && ! isset($teamNikSet[$nik])) {
+                continue;
+            }
+            $allNiks[$nik] = true;
+
+            $statusCode = strtoupper(trim((string) ($att->status_code ?? '')));
+            $statusGroup = strtolower(trim((string) ($att->status_group ?? '')));
+
+            if ($statusCode === 'H' || $statusGroup === 'hadir') {
+                $presentByDate[$ds][$nik] = true;
+                unset($absencesByDate[$ds][$nik]);
+
+                continue;
+            }
+
+            $absLabel = match (true) {
+                $statusCode === 'S' || $statusGroup === 'sakit' => 'Sakit',
+                $statusCode === 'C' || $statusGroup === 'cuti' => 'Cuti',
+                in_array($statusCode, ['A', 'ALPA', 'ALPHA'], true) || in_array($statusGroup, ['alpha', 'alpa'], true) => 'Alpha',
+                $statusCode === 'SPD' || $statusGroup === 'spd' => 'SPD',
+                $statusCode === 'ASM' || $statusGroup === 'assessment' => 'Assessment',
+                $statusCode === 'I' || $statusGroup === 'izin' => 'Izin',
+                default => null,
+            };
+
+            if ($absLabel === null) {
+                continue;
+            }
+
+            $existing = $absencesByDate[$ds][$nik] ?? null;
+            $note = trim((string) ($att->notes ?? ''));
+            if (str_starts_with($note, 'Bulk marked Present by')) {
+                $note = '';
+            }
+
+            $absencesByDate[$ds][$nik] = [
+                'nik' => $nik,
+                'name' => trim((string) ($att->employee_name ?: ($existing['name'] ?? $nik))),
+                'station' => strtoupper(trim((string) ($att->station ?: ($existing['station'] ?? '-')))),
+                'team' => $existing['team'] ?? '-',
+                'category' => $absLabel,
+                'code' => $statusCode !== '' ? $statusCode : ($existing['code'] ?? ''),
+                'notes' => $note !== '' ? $note : ($existing['notes'] ?? ''),
+                'source' => $existing ? 'Roster & Attendance' : 'Attendance',
+            ];
+        }
+
+        $discrepancies = RosterDiscrepancy::query()
+            ->where(fn ($q) => $this->applyDateRange($q, 'work_date', $from, $to))
+            ->whereIn('resolution_type', [
+                RosterDiscrepancy::RESOLUTION_CUTI,
+                RosterDiscrepancy::RESOLUTION_SAKIT,
+                RosterDiscrepancy::RESOLUTION_ALPHA,
+            ])
+            ->tap(fn ($q) => $this->applyStationFilter($q, $station))
+            ->when($teamUpper !== null, fn ($q) => $q->whereRaw('UPPER(team) = ?', [$teamUpper]))
+            ->get();
+
+        foreach ($discrepancies as $disc) {
+            $ds = $disc->work_date->toDateString();
+            $nik = strtoupper(trim((string) $disc->employee_nik));
+            if ($nik === '') {
+                continue;
+            }
+            $allNiks[$nik] = true;
+
+            $absLabel = match ($disc->resolution_type) {
+                RosterDiscrepancy::RESOLUTION_CUTI => 'Cuti',
+                RosterDiscrepancy::RESOLUTION_SAKIT => 'Sakit',
+                RosterDiscrepancy::RESOLUTION_ALPHA => 'Alpha',
+                default => null,
+            };
+            if ($absLabel === null) {
+                continue;
+            }
+
+            $existing = $absencesByDate[$ds][$nik] ?? null;
+            $absencesByDate[$ds][$nik] = [
+                'nik' => $nik,
+                'name' => trim((string) ($disc->employee_name ?: ($existing['name'] ?? $nik))),
+                'station' => strtoupper(trim((string) ($disc->station ?: ($existing['station'] ?? '-')))),
+                'team' => trim((string) ($disc->team ?: ($existing['team'] ?? '-'))),
+                'category' => $absLabel,
+                'code' => match ($absLabel) {
+                    'Cuti' => 'C',
+                    'Sakit' => 'S',
+                    default => 'A',
+                },
+                'notes' => trim((string) ($disc->notes ?: ($existing['notes'] ?? ''))),
+                'source' => 'Verified Alert',
+            ];
+        }
+
+        $nikList = array_keys($allNiks);
+        $profiles = $nikList !== [] ? $this->resolveEmployeeProfileMap($nikList) : [];
+        $separatedMap = $nikList !== [] ? $this->separatedDateMap($nikList) : [];
+
+        $categoryOrder = [
+            'Alpha' => 1,
+            'Sakit' => 2,
+            'Cuti' => 3,
+            'Izin' => 4,
+            'SPD' => 5,
+            'Assessment' => 6,
+            'Training' => 7,
+        ];
+
+        $days = [];
+        $activeDays = 0;
+        $daysWithAbsences = 0;
+        $totalAbsences = 0;
+        $fullAttendanceDays = 0;
+
+        for ($dayNum = 1; $dayNum <= $anchor->daysInMonth; $dayNum++) {
+            $d = $anchor->copy()->day($dayNum);
+            $ds = $d->toDateString();
+
+            $workingCount = 0;
+            foreach (array_keys($workingByDate[$ds] ?? []) as $nik) {
+                if (! $this->isSeparatedOnDate($separatedMap, $nik, $ds)) {
+                    $workingCount++;
+                }
+            }
+
+            $presentCount = 0;
+            foreach (array_keys($presentByDate[$ds] ?? []) as $nik) {
+                if (! $this->isSeparatedOnDate($separatedMap, $nik, $ds)) {
+                    $presentCount++;
+                }
+            }
+
+            $dayAbsences = [];
+            foreach ($absencesByDate[$ds] ?? [] as $nik => $item) {
+                if ($this->isSeparatedOnDate($separatedMap, (string) $nik, $ds)) {
+                    continue;
+                }
+                $item['division'] = $profiles[$nik]['division'] ?? '-';
+                $dayAbsences[] = $item;
+            }
+
+            usort($dayAbsences, static function (array $a, array $b) use ($categoryOrder): int {
+                $oa = $categoryOrder[$a['category']] ?? 99;
+                $ob = $categoryOrder[$b['category']] ?? 99;
+                if ($oa !== $ob) {
+                    return $oa <=> $ob;
+                }
+
+                return strcmp($a['name'], $b['name']);
+            });
+
+            $absentCount = count($dayAbsences);
+            $hasActivity = $workingCount > 0 || $presentCount > 0 || $absentCount > 0;
+
+            if ($hasActivity) {
+                $activeDays++;
+            }
+            if ($absentCount > 0) {
+                $daysWithAbsences++;
+                $totalAbsences += $absentCount;
+            } elseif ($workingCount > 0) {
+                $fullAttendanceDays++;
+            }
+
+            $days[] = [
+                'date' => $ds,
+                'day' => $dayNum,
+                'date_label' => $d->locale('id')->translatedFormat('l, d F Y'),
+                'is_today' => $ds === $todayStr,
+                'is_weekend' => $d->isWeekend(),
+                'working_count' => $workingCount,
+                'present_count' => $presentCount,
+                'absent_count' => $absentCount,
+                'has_activity' => $hasActivity,
+                'absences' => $dayAbsences,
+            ];
+        }
+
+        return [
+            'month' => $cleanMonth,
+            'month_label' => $anchor->locale('id')->translatedFormat('F Y'),
+            'from' => $from,
+            'to' => $to,
+            'leading_blanks' => max(0, (int) $anchor->dayOfWeekIso - 1),
+            'days' => $days,
+            'summary' => [
+                'active_days' => $activeDays,
+                'days_with_absences' => $daysWithAbsences,
+                'total_absences' => $totalAbsences,
+                'full_attendance_days' => $fullAttendanceDays,
+            ],
+        ];
+    }
 }

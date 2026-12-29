@@ -7,7 +7,7 @@
         </button>
         <button type="button" wire:click="setDetailTab('open')" class="wf-tab {{ $activeTab === 'open' ? 'on' : '' }}">
             Open
-            <span class="wf-tab-count" style="{{ $detailStats['open'] > 0 && $activeTab !== 'open' ? 'background: rgba(245, 158, 11, 0.2); color: #d97706;' : '' }}">
+            <span class="wf-tab-count" style="{{ $detailStats['open'] > 0 && $activeTab !== 'open' ? 'background: rgba(245, 158, 11, 0.2); color: #252943;' : '' }}">
                 {{ $detailStats['open'] }}
             </span>
         </button>
@@ -21,7 +21,7 @@
         </button>
         <button type="button" wire:click="setDetailTab('nsrdi_open')" class="wf-tab {{ $activeTab === 'nsrdi_open' ? 'on' : '' }}">
             NSRDI Open
-            <span class="wf-tab-count" style="{{ $detailStats['nsrdi_open'] > 0 && $activeTab !== 'nsrdi_open' ? 'background: rgba(245, 158, 11, 0.2); color: #d97706;' : '' }}">
+            <span class="wf-tab-count" style="{{ $detailStats['nsrdi_open'] > 0 && $activeTab !== 'nsrdi_open' ? 'background: rgba(245, 158, 11, 0.2); color: #252943;' : '' }}">
                 {{ $detailStats['nsrdi_open'] }}
             </span>
             @if(($detailStats['nsrdi_open_man_hours'] ?? 0) > 0)
@@ -32,7 +32,7 @@
         </button>
         <button type="button" wire:click="setDetailTab('cml_open')" class="wf-tab {{ $activeTab === 'cml_open' ? 'on' : '' }}">
             CML Open
-            <span class="wf-tab-count" style="{{ $detailStats['cml_open'] > 0 && $activeTab !== 'cml_open' ? 'background: rgba(245, 158, 11, 0.2); color: #d97706;' : '' }}">
+            <span class="wf-tab-count" style="{{ $detailStats['cml_open'] > 0 && $activeTab !== 'cml_open' ? 'background: rgba(245, 158, 11, 0.2); color: #252943;' : '' }}">
                 {{ $detailStats['cml_open'] }}
             </span>
             @if(($detailStats['cml_open_man_hours'] ?? 0) > 0)
@@ -210,13 +210,13 @@
                                             type="button"
                                             wire:click.stop="selectStation('{{ $item['found_station'] ?? $item['station'] }}')"
                                             class="ach-sta-chip ach-sta-filter-chip {{ $detailStation === ($item['found_station'] ?? $item['station']) ? 'is-active' : '' }}"
-                                            style="border-color: #f59e0b; color: #d97706;"
+                                            style="border-color: #33A4FA; color: #252943;"
                                             title="Filter station"
                                         >
                                             {{ $item['found_station'] ?? $item['station'] }}
                                         </button>
                                     </div>
-                                    <div style="font-size: 0.69rem; color: #d97706; margin-top: 0.2rem; font-weight: 600;">
+                                    <div style="font-size: 0.69rem; color: #252943; margin-top: 0.2rem; font-weight: 600;">
                                         Open &bull; Pending
                                     </div>
                                 @else
@@ -225,13 +225,13 @@
                                             type="button"
                                             wire:click.stop="selectStation('{{ $item['resolved_station'] ?? $item['station'] }}')"
                                             class="ach-sta-chip ach-sta-filter-chip {{ $detailStation === ($item['resolved_station'] ?? $item['station']) ? 'is-active' : '' }}"
-                                            style="border-color: rgba(16, 185, 129, 0.4); color: #10b981;"
+                                            style="border-color: rgba(16, 185, 129, 0.4); color: #3A4EFB;"
                                             title="Filter station"
                                         >
                                             {{ $item['resolved_station'] ?? $item['station'] }}
                                         </button>
                                     </div>
-                                    <div style="font-size: 0.69rem; color: #10b981; margin-top: 0.2rem; font-weight: 600;">
+                                    <div style="font-size: 0.69rem; color: #3A4EFB; margin-top: 0.2rem; font-weight: 600;">
                                         Solved at {{ $item['resolved_station'] ?? $item['station'] }}
                                     </div>
                                 @endif

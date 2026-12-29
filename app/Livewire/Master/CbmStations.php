@@ -6,8 +6,10 @@ use App\Helpers\RoleHelper;
 use App\Models\Airport;
 use App\Models\CbmStation;
 use App\Models\User;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -23,6 +25,7 @@ class CbmStations extends Component
 
     public $statusFilter = '';
 
+    #[Locked]
     public $cbm_station_id;
 
     public $station_code = '';
@@ -53,13 +56,21 @@ class CbmStations extends Component
 
     public function mount(): void
     {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_cbm_stations');
+
         if (! app()->runningUnitTests() && CbmStation::withTrashed()->count() === 0) {
             CbmStation::syncFromKorhubDefaults();
         }
     }
 
+    public function hydrate(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_cbm_stations');
+    }
+
     public function syncFromKorhub(): void
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_cbm_stations');
         $result = CbmStation::syncFromKorhubDefaults();
         app(DashboardSummarySyncService::class)->invalidateAll();
         $msg = "Sinkronisasi Korhub selesai: {$result['created']} STA baru ditambahkan, {$result['updated']} STA diperbarui.";
@@ -105,6 +116,7 @@ class CbmStations extends Component
 
     public function create(): void
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_cbm_stations');
         $this->resetInputFields();
         $this->isOpen = true;
         $this->isEditMode = false;
@@ -117,6 +129,7 @@ class CbmStations extends Component
 
     public function edit(int $id): void
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_cbm_stations');
         $this->resetInputFields();
         $record = CbmStation::findOrFail($id);
         $this->cbm_station_id = $id;
@@ -165,6 +178,7 @@ class CbmStations extends Component
 
     public function save(): void
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_cbm_stations');
         if ($this->isEditMode) {
             $this->update();
         } else {
@@ -174,6 +188,7 @@ class CbmStations extends Component
 
     public function store(): void
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_cbm_stations');
         $this->station_code = strtoupper(trim((string) $this->station_code));
         $khTrimmed = trim((string) $this->korhub);
         if ($khTrimmed === '' || $khTrimmed === RoleHelper::KORHUB_PAINTING) {
@@ -206,6 +221,7 @@ class CbmStations extends Component
 
     public function update(): void
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_cbm_stations');
         $this->station_code = strtoupper(trim((string) $this->station_code));
         $khTrimmed = trim((string) $this->korhub);
         if ($khTrimmed === RoleHelper::KORHUB_PAINTING) {
@@ -238,6 +254,7 @@ class CbmStations extends Component
 
     public function delete(int $id): void
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_cbm_stations');
         $station = CbmStation::findOrFail($id);
         $code = $station->station_code;
         $station->delete();

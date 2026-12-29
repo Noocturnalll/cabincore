@@ -62,7 +62,7 @@
         .rp-hub .cbm-input:focus,
         .rp-hub .cbm-select-control:focus {
             outline: none;
-            border-color: var(--cbm-blue, #355BF5);
+            border-color: var(--cbm-blue, #3A4EFB);
             box-shadow: 0 0 0 3px rgba(53, 91, 245, 0.14);
         }
         .rp-hub input[type="file"].cbm-input {
@@ -76,7 +76,7 @@
             border-radius: 0.45rem;
             border: 1px solid rgba(53, 91, 245, 0.28);
             background: rgba(53, 91, 245, 0.1);
-            color: var(--cbm-blue, #355BF5);
+            color: var(--cbm-blue, #3A4EFB);
             font-weight: 700;
             font-size: 0.76rem;
             cursor: pointer;
@@ -179,7 +179,7 @@
                 style="display:inline-flex;align-items:center;gap:.5rem;"
             >
                 <span>{{ $divLabel }}</span>
-                <span style="font-size:.7rem;font-weight:800;padding:.12rem .45rem;border-radius:999px;{{ $allReported ? 'background:rgba(16,185,129,0.18);color:#10b981;border:1px solid rgba(16,185,129,0.35);' : 'background:rgba(239,68,68,0.15);color:#f87171;border:1px solid rgba(239,68,68,0.32);' }}">
+                <span style="font-size:.7rem;font-weight:800;padding:.12rem .45rem;border-radius:999px;{{ $allReported ? 'background:rgba(16,185,129,0.18);color:#3A4EFB;border:1px solid rgba(16,185,129,0.35);' : 'background:rgba(239,68,68,0.15);color:#f87171;border:1px solid rgba(239,68,68,0.32);' }}">
                     {{ $sum['reported'] }}/{{ $sum['total'] }} STA
                 </span>
             </button>
@@ -215,12 +215,12 @@
                 <button type="button" wire:click="setStationStatusFilter('all')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;{{ $stationStatusFilter === 'all' ? 'border-color:var(--cbm-blue);color:var(--cbm-blue);' : '' }}">
                     Semua ({{ $divisionStatus['total_stations'] }})
                 </button>
-                <button type="button" wire:click="setStationStatusFilter('reported')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;display:inline-flex;align-items:center;gap:.35rem;{{ $stationStatusFilter === 'reported' ? 'border-color:#10b981;color:#10b981;background:rgba(16,185,129,0.1);' : '' }}">
-                    <span style="width:.55rem;height:.55rem;border-radius:999px;background:#10b981;display:inline-block;"></span>
+                <button type="button" wire:click="setStationStatusFilter('reported')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;display:inline-flex;align-items:center;gap:.35rem;{{ $stationStatusFilter === 'reported' ? 'border-color:#3A4EFB;color:#3A4EFB;background:rgba(16,185,129,0.1);' : '' }}">
+                    <span style="width:.55rem;height:.55rem;border-radius:999px;background:#3A4EFB;display:inline-block;"></span>
                     Sudah Masuk ({{ $divisionStatus['reported_count'] }})
                 </button>
-                <button type="button" wire:click="setStationStatusFilter('missing')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;display:inline-flex;align-items:center;gap:.35rem;{{ $stationStatusFilter === 'missing' ? 'border-color:#ef4444;color:#f87171;background:rgba(239,68,68,0.1);' : '' }}">
-                    <span style="width:.55rem;height:.55rem;border-radius:999px;background:#ef4444;display:inline-block;"></span>
+                <button type="button" wire:click="setStationStatusFilter('missing')" class="mod-btn-outline" style="padding:.3rem .65rem;font-size:.74rem;display:inline-flex;align-items:center;gap:.35rem;{{ $stationStatusFilter === 'missing' ? 'border-color:#252943;color:#f87171;background:rgba(239,68,68,0.1);' : '' }}">
+                    <span style="width:.55rem;height:.55rem;border-radius:999px;background:#252943;display:inline-block;"></span>
                     Belum Masuk ({{ $divisionStatus['missing_count'] }})
                 </button>
             </div>
@@ -235,11 +235,11 @@
                 @foreach($filteredStations as $staRow)
                     @php
                         $isGreen = $staRow['has_data'];
-                        $dotColor = $isGreen ? '#10b981' : '#ef4444';
+                        $dotColor = $isGreen ? '#3A4EFB' : '#252943';
                         $bgStyle = $isGreen
                             ? 'background:rgba(16,185,129,0.10);border:1px solid rgba(16,185,129,0.38);'
                             : 'background:rgba(239,68,68,0.09);border:1px solid rgba(239,68,68,0.34);';
-                        $statusTextColor = $isGreen ? '#10b981' : '#f87171';
+                        $statusTextColor = $isGreen ? '#3A4EFB' : '#f87171';
                         $breakdownTitle = collect($staRow['breakdown'])
                             ->except('total')
                             ->map(fn ($v, $k) => strtoupper($k).': '.$v)
@@ -312,16 +312,16 @@
                         </button>
                     </form>
                 </div>
-                <div x-show="uploading" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                <div x-show="uploading" style="color:var(--cbm-blue,#3A4EFB);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
                     Sedang mengupload file Excel CBM ke server: <span x-text="progress + '%'"></span>
                 </div>
-                <div x-show="importing && !uploading && importStatus" x-text="importStatus" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;"></div>
-                <div x-show="ready && !uploading && !importing" style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                <div x-show="importing && !uploading && importStatus" x-text="importStatus" style="color:var(--cbm-blue,#3A4EFB);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;"></div>
+                <div x-show="ready && !uploading && !importing" style="color:var(--cbm-status-success,#3A4EFB);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
                     File siap diimport: <span x-text="readyName"></span>
                 </div>
-                <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.74rem;margin-top:.4rem;display:none;"></div>
+                <div x-show="uploadError" x-text="uploadError" style="color:#252943;font-size:.74rem;margin-top:.4rem;display:none;"></div>
             </div>
-            @error('cbmImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
+            @error('cbmImportFile') <div style="color:#252943;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
         </div>
 
         {{-- Input Manual CBM --}}
@@ -339,13 +339,13 @@
                     <div>
                         <label class="rp-field-label">Tanggal Laporan *</label>
                         <input type="date" wire:model.live="reportDate" class="cbm-input" style="width:100%;" required />
-                        @error('reportDate') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('reportDate') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
                         <label class="rp-field-label">A/C Registration *</label>
                         <input type="text" wire:model="aircraftRegistration" class="cbm-input" placeholder="Contoh: PK-LUV" style="width:100%;text-transform:uppercase;" required />
-                        @error('aircraftRegistration') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('aircraftRegistration') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
@@ -362,7 +362,7 @@
                             };
                         @endphp
                         <input type="text" wire:model="docNumber" data-nodoc-input class="cbm-input" placeholder="{{ $docPlaceholder }}" style="width:100%;text-transform:uppercase;" required />
-                        @error('docNumber') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('docNumber') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
@@ -373,7 +373,7 @@
                                 <option value="{{ $staCode }}"></option>
                             @endforeach
                         </datalist>
-                        @error('station') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('station') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     @if($reportType === 'wo')
@@ -441,7 +441,7 @@
                     <div>
                         <label class="rp-field-label">Deskripsi Pekerjaan / Temuan *</label>
                         <textarea wire:model="description" rows="3" class="cbm-input" style="width:100%;" placeholder="Uraikan pekerjaan atau temuan..." required></textarea>
-                        @error('description') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('description') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
@@ -576,15 +576,15 @@
                         </button>
                     </form>
                 </div>
-                <div x-show="uploading" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                <div x-show="uploading" style="color:var(--cbm-blue,#3A4EFB);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
                     Sedang mengupload file Excel Painting ke server: <span x-text="progress + '%'"></span>
                 </div>
-                <div x-show="ready && !uploading && !importing" style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                <div x-show="ready && !uploading && !importing" style="color:var(--cbm-status-success,#3A4EFB);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
                     File siap diimport: <span x-text="readyName"></span>
                 </div>
-                <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.74rem;margin-top:.4rem;display:none;"></div>
+                <div x-show="uploadError" x-text="uploadError" style="color:#252943;font-size:.74rem;margin-top:.4rem;display:none;"></div>
             </div>
-            @error('paintingImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
+            @error('paintingImportFile') <div style="color:#252943;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
         </div>
 
         {{-- Input Manual Painting --}}
@@ -597,7 +597,7 @@
                 <div style="display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap;">
                     <span style="font-size:.72rem;font-weight:700;color:var(--cbm-text-muted);">Quick Doc Type:</span>
                     @foreach(['CML', 'NSRDIL', 'AFML', 'WO', 'DMI'] as $quickDoc)
-                        <button type="button" wire:click="$set('paintingDocType', '{{ $quickDoc }}')" class="mod-btn-outline" style="padding:.22rem .55rem;font-size:.72rem;font-weight:700;{{ strtoupper($paintingDocType) === $quickDoc ? ($quickDoc === 'AFML' ? 'border-color:#f59e0b;color:#fbbf24;background:rgba(245,158,11,0.12);' : 'border-color:var(--cbm-blue);color:var(--cbm-blue);') : '' }}">
+                        <button type="button" wire:click="$set('paintingDocType', '{{ $quickDoc }}')" class="mod-btn-outline" style="padding:.22rem .55rem;font-size:.72rem;font-weight:700;{{ strtoupper($paintingDocType) === $quickDoc ? ($quickDoc === 'AFML' ? 'border-color:#33A4FA;color:#fbbf24;background:rgba(245,158,11,0.12);' : 'border-color:var(--cbm-blue);color:var(--cbm-blue);') : '' }}">
                             {{ $quickDoc }}
                         </button>
                     @endforeach
@@ -609,7 +609,7 @@
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Date *</label>
                         <input type="date" wire:model.live="reportDate" class="cbm-input" style="width:100%;" required />
-                        @error('reportDate') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('reportDate') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
@@ -630,7 +630,7 @@
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">AC Reg *</label>
                         <input type="text" wire:model="paintingAircraftRegistration" class="cbm-input" placeholder="Contoh: PK-SGD" style="width:100%;text-transform:uppercase;" required />
-                        @error('paintingAircraftRegistration') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('paintingAircraftRegistration') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
@@ -650,7 +650,7 @@
                                 <option value="{{ $staCode }}"></option>
                             @endforeach
                         </datalist>
-                        @error('paintingStation') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('paintingStation') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
@@ -687,7 +687,7 @@
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Doc Number *</label>
                         <input type="text" wire:model="paintingDocNumber" data-nodoc-input class="cbm-input" placeholder="Contoh: P137469" style="width:100%;text-transform:uppercase;" required />
-                        @error('paintingDocNumber') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('paintingDocNumber') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
@@ -723,7 +723,7 @@
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Defect Finding *</label>
                         <textarea wire:model="paintingDescription" rows="3" class="cbm-input" style="width:100%;" placeholder="Contoh: LH LOWER WING PAINT PEEL OFF" required></textarea>
-                        @error('paintingDescription') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('paintingDescription') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
@@ -852,15 +852,15 @@
                         </button>
                     </form>
                 </div>
-                <div x-show="uploading" style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                <div x-show="uploading" style="color:var(--cbm-blue,#3A4EFB);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
                     Sedang mengupload file Excel AIEC ke server: <span x-text="progress + '%'"></span>
                 </div>
-                <div x-show="ready && !uploading && !importing" style="color:var(--cbm-status-success,#10b981);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
+                <div x-show="ready && !uploading && !importing" style="color:var(--cbm-status-success,#3A4EFB);font-size:.75rem;font-weight:700;margin-top:.4rem;display:none;">
                     File siap diimport: <span x-text="readyName"></span>
                 </div>
-                <div x-show="uploadError" x-text="uploadError" style="color:#ef4444;font-size:.74rem;margin-top:.4rem;display:none;"></div>
+                <div x-show="uploadError" x-text="uploadError" style="color:#252943;font-size:.74rem;margin-top:.4rem;display:none;"></div>
             </div>
-            @error('aiecImportFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
+            @error('aiecImportFile') <div style="color:#252943;font-size:.74rem;margin-top:.4rem;">{{ $message }}</div> @enderror
         </div>
 
         {{-- Input Manual AIEC --}}
@@ -875,13 +875,13 @@
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Date *</label>
                         <input type="date" wire:model.live="reportDate" class="cbm-input" style="width:100%;" required />
-                        @error('reportDate') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('reportDate') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">A/C Reg *</label>
                         <input type="text" wire:model="aiecAircraftRegistration" class="cbm-input" placeholder="Contoh: PK-LUV" style="width:100%;text-transform:uppercase;" required />
-                        @error('aiecAircraftRegistration') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('aiecAircraftRegistration') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
@@ -902,7 +902,7 @@
                                 <option value="{{ $staCode }}"></option>
                             @endforeach
                         </datalist>
-                        @error('aiecStation') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
+                        @error('aiecStation') <div style="color:#252943;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>

@@ -82,7 +82,7 @@
                             </td>
                             <td style="text-align:right;"><div style="display:flex;justify-content:flex-end;gap:.5rem;">
                                 <button wire:click="edit({{ $record->id }})" class="mod-action-btn">Edit</button>
-                                <button wire:click="delete({{ $record->id }})" class="mod-action-btn" style="color: #ef4444; border-color: #ef4444;" wire:confirm="Yakin ingin menghapus lokasi ini?">Hapus</button>
+                                <button wire:click="delete({{ $record->id }})" class="mod-action-btn" style="color: #252943; border-color: #252943;" wire:confirm="Yakin ingin menghapus lokasi ini?">Hapus</button>
                             </div></td>
                         </tr>
                     @empty
@@ -136,7 +136,7 @@
                         @error('form.name') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>
                     <div>
-                        <label class="cbm-form-label">Peruntukan (IMS) *</label>
+                        <label class="cbm-form-label">Peruntukan — IMS *</label>
                         <select wire:model="form.scope_type" class="cbm-form-select">
                             <option value="station">IMS Station</option>
                             <option value="specialist_project">IMS Specialist Project</option>

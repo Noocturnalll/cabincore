@@ -3,12 +3,12 @@
     <style>
         .train-tabs { display:flex; flex-wrap:wrap; gap:.4rem; padding-bottom:.35rem; margin-bottom:.75rem; }
         .train-tab { position:relative; flex:0 0 auto; border:1px solid var(--cbm-card-border); background:var(--cbm-input-bg); color:var(--cbm-text-muted); border-radius:999px; padding:.42rem .95rem; font-size:.8rem; font-weight:700; cursor:pointer; transition:all .18s ease; white-space:nowrap; }
-        .train-tab:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #5B7FFF); }
+        .train-tab:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #33A4FA); }
         .train-tab span { margin-left:.35rem; font-weight:800; background:rgba(218,217,251,.12); padding:2px 7px; border-radius:999px; font-size:.72rem; }
         .cbm-light .train-tab span { background:#DEE0ED; color:#17161B; }
-        .train-tab.on { background:var(--cbm-lime, #D2FC59); color:#17161B; border-color:transparent; font-weight:800; box-shadow:0 2px 10px rgba(210,252,89,.22); }
+        .train-tab.on { background:var(--cbm-lime, #E3FF3B); color:#17161B; border-color:transparent; font-weight:800; box-shadow:0 2px 10px rgba(210,252,89,.22); }
         .cbm-light .train-tab.on { background:#17161B; color:#FFFFFF; border-color:#17161B; box-shadow:0 4px 12px rgba(23,22,27,.16); }
-        .train-tab.on span { background:#17161B; color:#D2FC59; opacity:1; }
+        .train-tab.on span { background:#17161B; color:#E3FF3B; opacity:1; }
         .cbm-light .train-tab.on span { background:#FFFFFF; color:#17161B; }
         .train-tab[role="tab"][aria-selected="true"]::after { display:none; }
 
@@ -31,7 +31,7 @@
         }
         .emp-kpi-card:hover { transform:translateY(-2px); border-color:var(--cbm-blue); }
         .emp-kpi-card.active {
-            background:linear-gradient(135deg, var(--cbm-blue-strong, #3F5FE0) 0%, var(--cbm-blue, #5B7FFF) 100%) !important;
+            background:linear-gradient(135deg, var(--cbm-blue-strong, #3F5FE0) 0%, var(--cbm-blue, #33A4FA) 100%) !important;
             border-color:transparent !important;
             color:#FFFFFF !important;
             box-shadow:0 8px 20px rgba(63,95,224,.28);
@@ -44,7 +44,7 @@
         .emp-kpi-card.active .wf-kpi-s { color:#FFFFFF !important; }
         .emp-kpi-exp {
             font-size:.68rem; font-weight:800; padding:.14rem .5rem; border-radius:999px;
-            background:#D2FC59; color:#17161B; letter-spacing:0;
+            background:#E3FF3B; color:#17161B; letter-spacing:0;
         }
         .emp-kpi-arrow {
             width:1.45rem; height:1.45rem; border-radius:999px;
@@ -52,8 +52,8 @@
             border:1px solid var(--cbm-card-border); color:var(--cbm-text-muted);
             font-size:.75rem; flex-shrink:0; transition:all .15s ease;
         }
-        .emp-kpi-card:hover .emp-kpi-arrow { border-color:#5B7FFF; color:#5B7FFF; }
-        .emp-kpi-card.active .emp-kpi-arrow { background:#D2FC59; border-color:#D2FC59; color:#17161B; }
+        .emp-kpi-card:hover .emp-kpi-arrow { border-color:#33A4FA; color:#33A4FA; }
+        .emp-kpi-card.active .emp-kpi-arrow { background:#E3FF3B; border-color:#E3FF3B; color:#17161B; }
 
         .cbm-kbd-hint { position:absolute; right:.6rem; top:50%; transform:translateY(-50%); font-size:.68rem; font-weight:700; color:var(--cbm-text-muted); background:rgba(148,163,184,.14); border:1px solid var(--cbm-input-border); border-radius:4px; padding:1px 6px; pointer-events:none; letter-spacing:.03em; }
         @keyframes cbmGlowPulse {
@@ -153,7 +153,7 @@
             <div class="wf-kpi-v">
                 {{ number_format($batchStats['total'] ?? ($trStats['pending'] ?? 0)) }}
                 @if(($batchStats['needs_ok'] ?? 0) > 0)
-                    <span class="emp-kpi-exp" style="background:#D2FC59;color:#17161B;">{{ $batchStats['needs_ok'] }} OK?</span>
+                    <span class="emp-kpi-exp" style="background:#E3FF3B;color:#17161B;">{{ $batchStats['needs_ok'] }} OK?</span>
                 @elseif(($batchStats['pending'] ?? 0) > 0)
                     <span class="emp-kpi-exp">{{ $batchStats['pending'] }} Due</span>
                 @endif
@@ -177,7 +177,7 @@
             <button type="button" role="tab" aria-selected="{{ $tab === 'assignments' ? 'true' : 'false' }}" wire:click="setTab('assignments')" class="train-tab {{ $tab === 'assignments' ? 'on' : '' }}">
                 3. Jadwal Batch &amp; Approval <span>{{ number_format($batchStats['total'] ?? ($trStats['pending'] ?? 0)) }}</span>
                 @if(($batchStats['needs_ok'] ?? 0) > 0)
-                    <span style="background:#D2FC59;color:#17161B;font-size:.68rem;font-weight:800;padding:.1rem .45rem;border-radius:999px;margin-left:.25rem;">{{ $batchStats['needs_ok'] }} OK?</span>
+                    <span style="background:#E3FF3B;color:#17161B;font-size:.68rem;font-weight:800;padding:.1rem .45rem;border-radius:999px;margin-left:.25rem;">{{ $batchStats['needs_ok'] }} OK?</span>
                 @endif
             </button>
             @if(in_array($tab, ['availability', 'pivot', 'by_name', 'dashboard'], true))
@@ -330,7 +330,7 @@
                         <div style="display:inline-flex;align-items:center;gap:.55rem;flex-wrap:wrap;">
                             <strong style="font-size:1.08rem;color:var(--cbm-text);">Jadwal Batch &amp; Approval Training</strong>
                             @if(($batchStats['needs_ok'] ?? 0) > 0)
-                                <span class="cbm-tier-badge" style="background:#D2FC59;color:#17161B;font-weight:800;border:1px solid #D2FC59;">
+                                <span class="cbm-tier-badge" style="background:#E3FF3B;color:#17161B;font-weight:800;border:1px solid #E3FF3B;">
                                     {{ $batchStats['needs_ok'] }} Batch Perlu Konfirmasi
                                 </span>
                             @endif
@@ -371,7 +371,7 @@
                     <button type="button" wire:click="setBatchStatusFilter('approved')" class="wf-btn wf-btn-xs {{ $batchStatusFilter === 'approved' ? 'wf-btn-primary' : '' }}" style="border-radius:999px;">
                         Terjadwal ({{ $batchStats['approved'] ?? 0 }})
                     </button>
-                    <button type="button" wire:click="setBatchStatusFilter('needs_ok')" class="wf-btn wf-btn-xs {{ $batchStatusFilter === 'needs_ok' ? 'wf-btn-primary' : '' }}" style="border-radius:999px; {{ ($batchStats['needs_ok'] ?? 0) > 0 ? 'background:#D2FC59;color:#17161B;font-weight:800;border-color:#D2FC59;' : '' }}">
+                    <button type="button" wire:click="setBatchStatusFilter('needs_ok')" class="wf-btn wf-btn-xs {{ $batchStatusFilter === 'needs_ok' ? 'wf-btn-primary' : '' }}" style="border-radius:999px; {{ ($batchStats['needs_ok'] ?? 0) > 0 ? 'background:#E3FF3B;color:#17161B;font-weight:800;border-color:#E3FF3B;' : '' }}">
                         Perlu Konfirmasi ({{ $batchStats['needs_ok'] ?? 0 }})
                     </button>
                     <button type="button" wire:click="setBatchStatusFilter('completed')" class="wf-btn wf-btn-xs {{ $batchStatusFilter === 'completed' ? 'wf-btn-primary' : '' }}" style="border-radius:999px;">
@@ -392,7 +392,7 @@
                             $attendeesCount = count($sess->scheduleRequests);
                             $sessCourse = $sess->course;
                         @endphp
-                        <div class="mod-card" wire:key="batch-card-{{ $sess->id }}" style="display:flex;flex-direction:column;justify-content:space-between;padding:1.15rem;border-radius:1rem; {{ $isPast && ! $isCompleted ? 'border:1.5px solid #355BF5;' : ($isCompleted ? 'border:1px solid rgba(16,185,129,0.4);' : 'border:1px solid var(--cbm-card-border);') }}">
+                        <div class="mod-card" wire:key="batch-card-{{ $sess->id }}" style="display:flex;flex-direction:column;justify-content:space-between;padding:1.15rem;border-radius:1rem; {{ $isPast && ! $isCompleted ? 'border:1.5px solid #3A4EFB;' : ($isCompleted ? 'border:1px solid rgba(16,185,129,0.4);' : 'border:1px solid var(--cbm-card-border);') }}">
                             <div>
                                 {{-- Card Header: Code, Category & Status Pill --}}
                                 <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.5rem;">
@@ -404,7 +404,7 @@
                                         @if($isCompleted)
                                             <span class="mod-badge-closed">COMPLETED</span>
                                         @elseif($isPast)
-                                            <span class="cbm-tier-badge" style="background:#D2FC59;color:#17161B;font-weight:800;border:1px solid #D2FC59;">PERLU KONFIRMASI</span>
+                                            <span class="cbm-tier-badge" style="background:#E3FF3B;color:#17161B;font-weight:800;border:1px solid #E3FF3B;">PERLU KONFIRMASI</span>
                                         @elseif(! $hasPending)
                                             <span class="mod-badge-info">APPROVED</span>
                                         @else
@@ -471,13 +471,13 @@
 
                                                             <div style="font-size:.68rem;margin-top:.15rem;color:var(--cbm-text-muted);font-weight:600;">
                                                                 @if(! $isAas && $isDgOrRamp)
-                                                                    <span style="color:#10b981;">Permanent</span>
+                                                                    <span style="color:#3A4EFB;">Permanent</span>
                                                                 @elseif(! $isAas && $isDst)
-                                                                    <span>2 Thn (Exempt if AVSEC)</span>
+                                                                    <span>2 Thn — Exempt if AVSEC</span>
                                                                 @elseif(! $isAas)
                                                                     <span>2 Tahun Recurrent</span>
                                                                 @elseif($isAas && $isHfSms)
-                                                                    <span>3 Tahun (36 Bln)</span>
+                                                                    <span>3 Tahun — 36 Bln</span>
                                                                 @else
                                                                     <span>2 Tahun Recurrent</span>
                                                                 @endif
@@ -530,7 +530,7 @@
                                             Edit Jadwal
                                         </button>
                                         @if($canApprove)
-                                            <button type="button" wire:click="rejectSessionBatch({{ $sess->id }})" class="wf-btn wf-btn-xs" style="color:#ef4444;" onclick="return confirm('Tolak batch training ini?')">
+                                            <button type="button" wire:click="rejectSessionBatch({{ $sess->id }})" class="wf-btn wf-btn-xs" style="color:#252943;" onclick="return confirm('Tolak batch training ini?')">
                                                 Tolak
                                             </button>
                                         @endif
@@ -551,7 +551,7 @@
                                     </div>
                                 @elseif($isCompleted)
                                     <div style="display:flex;justify-content:space-between;align-items:center;width:100%;flex-wrap:wrap;gap:.4rem;">
-                                        <span style="font-size:.75rem;color:#10b981;font-weight:700;">
+                                        <span style="font-size:.75rem;color:#3A4EFB;font-weight:700;">
                                             Batch Completed &bull; Sertifikat Valid
                                         </span>
                                         <button type="button" wire:click="openCompleteSessionModal({{ $sess->id }})" class="wf-btn wf-btn-xs">
@@ -872,7 +872,7 @@
                         </div>
 
                         <div class="mcard-sheet-field">
-                            <span class="mcard-sheet-label">Station (STA)</span>
+                            <span class="mcard-sheet-label">Station — STA</span>
                             <div class="cbm-select-wrap">
                                 <select wire:model.live="stationFilter" class="cbm-form-select" aria-label="Filter station">
                                     <option value="">All Stations</option>
@@ -1238,7 +1238,7 @@
                                                 <span class="mod-subtitle">{{ $empRow['nearest_expiry_label'] }} ({{ $empRow['worst_meta']['days_text'] }})</span>
                                             </div>
                                         @else
-                                            <span class="cbm-tier-badge cbm-tier-safe">Safe (No Expiring Date)</span>
+                                            <span class="cbm-tier-badge cbm-tier-safe">Safe — No Expiring Date</span>
                                         @endif
                                     </td>
                                     <td>
@@ -1388,7 +1388,7 @@
                                     @foreach($pivots['stations'] as $stnName => $stn)
                                         @php
                                             $pRate = $stn['compliance'];
-                                            $pColor = $pRate >= 95 ? '#10b981' : ($pRate >= 85 ? '#f59e0b' : '#ef4444');
+                                            $pColor = $pRate >= 95 ? '#3A4EFB' : ($pRate >= 85 ? '#33A4FA' : '#252943');
                                             $clickStn = in_array($stnName, ['Unassigned', 'Tanpa Station'], true) ? '' : $stnName;
                                         @endphp
                                         <tr>
@@ -1397,19 +1397,19 @@
                                                     {{ $stnName }}
                                                 </button>
                                             </td>
-                                            <td style="text-align:right;font-weight:600;color:#10b981;">{{ number_format($stn['valid']) }}</td>
-                                            <td style="text-align:right;font-weight:600;color:#f59e0b;">
+                                            <td style="text-align:right;font-weight:600;color:#3A4EFB;">{{ number_format($stn['valid']) }}</td>
+                                            <td style="text-align:right;font-weight:600;color:#33A4FA;">
                                                 @if($stn['expiring_soon'] > 0)
-                                                    <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('recurrent'); $set('statusFilter','expiring_soon')" style="background:none;border:none;padding:0;color:#f59e0b;cursor:pointer;font-weight:700;text-decoration:underline;">
+                                                    <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('recurrent'); $set('statusFilter','expiring_soon')" style="background:none;border:none;padding:0;color:#33A4FA;cursor:pointer;font-weight:700;text-decoration:underline;">
                                                         {{ number_format($stn['expiring_soon']) }}
                                                     </button>
                                                 @else
                                                     0
                                                 @endif
                                             </td>
-                                            <td style="text-align:right;font-weight:600;color:#ef4444;">
+                                            <td style="text-align:right;font-weight:600;color:#252943;">
                                                 @if($stn['expired'] > 0)
-                                                    <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('recurrent'); $set('statusFilter','expired')" style="background:none;border:none;padding:0;color:#ef4444;cursor:pointer;font-weight:700;text-decoration:underline;">
+                                                    <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('recurrent'); $set('statusFilter','expired')" style="background:none;border:none;padding:0;color:#252943;cursor:pointer;font-weight:700;text-decoration:underline;">
                                                         {{ number_format($stn['expired']) }}
                                                     </button>
                                                 @else
@@ -1427,9 +1427,9 @@
                                     @php $tot = $pivots['stationTotals']; @endphp
                                     <tr style="background:rgba(148,163,184,.08);font-weight:700;">
                                         <td>GRAND TOTAL</td>
-                                        <td style="text-align:right;color:#10b981;">{{ number_format($tot['valid']) }}</td>
-                                        <td style="text-align:right;color:#f59e0b;">{{ number_format($tot['expiring_soon']) }}</td>
-                                        <td style="text-align:right;color:#ef4444;">{{ number_format($tot['expired']) }}</td>
+                                        <td style="text-align:right;color:#3A4EFB;">{{ number_format($tot['valid']) }}</td>
+                                        <td style="text-align:right;color:#33A4FA;">{{ number_format($tot['expiring_soon']) }}</td>
+                                        <td style="text-align:right;color:#252943;">{{ number_format($tot['expired']) }}</td>
                                         <td style="text-align:right;color:#38bdf8;">{{ number_format($tot['scheduled']) }}</td>
                                         <td style="text-align:right;color:#94a3b8;">{{ number_format($tot['unscheduled']) }}</td>
                                         <td style="text-align:right;">{{ number_format($tot['total']) }}</td>
@@ -1443,7 +1443,7 @@
                                 @php
                                     $pRate = $stn['compliance'];
                                     $pTone = $pRate >= 95 ? 'ok' : ($pRate >= 85 ? 'warn' : 'danger');
-                                    $pColor = $pRate >= 95 ? '#10b981' : ($pRate >= 85 ? '#f59e0b' : '#ef4444');
+                                    $pColor = $pRate >= 95 ? '#3A4EFB' : ($pRate >= 85 ? '#33A4FA' : '#252943');
                                     $clickStn = in_array($stnName, ['Unassigned', 'Tanpa Station'], true) ? '' : $stnName;
                                 @endphp
                                 <x-mobile.card wire:key="mcard-piv-stn-{{ md5($stnName) }}" :tone="$pTone">
@@ -1456,9 +1456,9 @@
                                         <span style="font-size:.82rem;font-weight:800;color:{{ $pColor }};">{{ $pRate }}%</span>
                                     </x-slot:badge>
                                     <x-slot:summary>
-                                        <div class="mcard-stat"><span class="mcard-stat-k">Valid</span><span class="mcard-stat-v" style="color:#10b981;">{{ number_format($stn['valid']) }}</span></div>
-                                        <div class="mcard-stat"><span class="mcard-stat-k">Expiring</span><span class="mcard-stat-v" style="color:#f59e0b;">{{ number_format($stn['expiring_soon']) }}</span></div>
-                                        <div class="mcard-stat"><span class="mcard-stat-k">Expired</span><span class="mcard-stat-v" style="color:#ef4444;">{{ number_format($stn['expired']) }}</span></div>
+                                        <div class="mcard-stat"><span class="mcard-stat-k">Valid</span><span class="mcard-stat-v" style="color:#3A4EFB;">{{ number_format($stn['valid']) }}</span></div>
+                                        <div class="mcard-stat"><span class="mcard-stat-k">Expiring</span><span class="mcard-stat-v" style="color:#33A4FA;">{{ number_format($stn['expiring_soon']) }}</span></div>
+                                        <div class="mcard-stat"><span class="mcard-stat-k">Expired</span><span class="mcard-stat-v" style="color:#252943;">{{ number_format($stn['expired']) }}</span></div>
                                     </x-slot:summary>
                                     <div class="mcard-dl">
                                         <div class="mcard-kv"><span class="mcard-k">Scheduled</span><span class="mcard-v" style="color:#38bdf8;">{{ number_format($stn['scheduled']) }}</span></div>
@@ -1467,10 +1467,10 @@
                                     <x-slot:actions>
                                         <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('matrix')" class="wf-btn wf-btn-xs">Lihat Matrix</button>
                                         @if($stn['expiring_soon'] > 0)
-                                            <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('recurrent'); $set('statusFilter','expiring_soon')" class="wf-btn wf-btn-xs" style="color:#f59e0b;">Expiring ({{ number_format($stn['expiring_soon']) }})</button>
+                                            <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('recurrent'); $set('statusFilter','expiring_soon')" class="wf-btn wf-btn-xs" style="color:#33A4FA;">Expiring ({{ number_format($stn['expiring_soon']) }})</button>
                                         @endif
                                         @if($stn['expired'] > 0)
-                                            <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('recurrent'); $set('statusFilter','expired')" class="wf-btn wf-btn-xs" style="color:#ef4444;">Expired ({{ number_format($stn['expired']) }})</button>
+                                            <button type="button" wire:click="setStation('{{ $clickStn }}'); setTab('recurrent'); $set('statusFilter','expired')" class="wf-btn wf-btn-xs" style="color:#252943;">Expired ({{ number_format($stn['expired']) }})</button>
                                         @endif
                                     </x-slot:actions>
                                 </x-mobile.card>
@@ -1491,9 +1491,9 @@
                                     <thead>
                                         <tr>
                                             <th scope="col">CATEGORY</th>
-                                            <th scope="col" style="text-align:right;color:#10b981;">VALID</th>
-                                            <th scope="col" style="text-align:right;color:#f59e0b;">EXPIRING</th>
-                                            <th scope="col" style="text-align:right;color:#ef4444;">EXPIRED</th>
+                                            <th scope="col" style="text-align:right;color:#3A4EFB;">VALID</th>
+                                            <th scope="col" style="text-align:right;color:#33A4FA;">EXPIRING</th>
+                                            <th scope="col" style="text-align:right;color:#252943;">EXPIRED</th>
                                             <th scope="col" style="text-align:right;color:#38bdf8;">SCHED</th>
                                             <th scope="col" style="text-align:right;color:#94a3b8;">UNSCHED</th>
                                             <th scope="col" style="text-align:right;">TOTAL</th>
@@ -1508,9 +1508,9 @@
                                                         {{ $catName }}
                                                     </button>
                                                 </td>
-                                                <td style="text-align:right;color:#10b981;font-weight:600;">{{ number_format($cat['valid']) }}</td>
-                                                <td style="text-align:right;color:#f59e0b;font-weight:600;">{{ number_format($cat['expiring_soon']) }}</td>
-                                                <td style="text-align:right;color:#ef4444;font-weight:600;">{{ number_format($cat['expired']) }}</td>
+                                                <td style="text-align:right;color:#3A4EFB;font-weight:600;">{{ number_format($cat['valid']) }}</td>
+                                                <td style="text-align:right;color:#33A4FA;font-weight:600;">{{ number_format($cat['expiring_soon']) }}</td>
+                                                <td style="text-align:right;color:#252943;font-weight:600;">{{ number_format($cat['expired']) }}</td>
                                                 <td style="text-align:right;color:#38bdf8;font-weight:600;">{{ number_format($cat['scheduled']) }}</td>
                                                 <td style="text-align:right;color:#94a3b8;">{{ number_format($cat['unscheduled']) }}</td>
                                                 <td style="text-align:right;font-weight:700;">{{ number_format($cat['total']) }} <div class="mod-subtitle">{{ $cat['compliance'] }}%</div></td>
@@ -1527,9 +1527,9 @@
                                         <x-slot:title>{{ $catName }}</x-slot:title>
                                         <x-slot:badge><strong style="font-size:.82rem;">{{ $cat['compliance'] }}%</strong></x-slot:badge>
                                         <x-slot:summary>
-                                            <div class="mcard-stat"><span class="mcard-stat-k">Valid</span><span class="mcard-stat-v" style="color:#10b981;">{{ number_format($cat['valid']) }}</span></div>
-                                            <div class="mcard-stat"><span class="mcard-stat-k">Expiring</span><span class="mcard-stat-v" style="color:#f59e0b;">{{ number_format($cat['expiring_soon']) }}</span></div>
-                                            <div class="mcard-stat"><span class="mcard-stat-k">Expired</span><span class="mcard-stat-v" style="color:#ef4444;">{{ number_format($cat['expired']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Valid</span><span class="mcard-stat-v" style="color:#3A4EFB;">{{ number_format($cat['valid']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Expiring</span><span class="mcard-stat-v" style="color:#33A4FA;">{{ number_format($cat['expiring_soon']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Expired</span><span class="mcard-stat-v" style="color:#252943;">{{ number_format($cat['expired']) }}</span></div>
                                         </x-slot:summary>
                                         <div class="mcard-dl">
                                             <div class="mcard-kv"><span class="mcard-k">Scheduled</span><span class="mcard-v" style="color:#38bdf8;">{{ number_format($cat['scheduled']) }}</span></div>
@@ -1554,9 +1554,9 @@
                                     <thead>
                                         <tr>
                                             <th scope="col">DIVISION</th>
-                                            <th scope="col" style="text-align:right;color:#10b981;">VALID</th>
-                                            <th scope="col" style="text-align:right;color:#f59e0b;">EXPIRING</th>
-                                            <th scope="col" style="text-align:right;color:#ef4444;">EXPIRED</th>
+                                            <th scope="col" style="text-align:right;color:#3A4EFB;">VALID</th>
+                                            <th scope="col" style="text-align:right;color:#33A4FA;">EXPIRING</th>
+                                            <th scope="col" style="text-align:right;color:#252943;">EXPIRED</th>
                                             <th scope="col" style="text-align:right;color:#38bdf8;">SCHED</th>
                                             <th scope="col" style="text-align:right;color:#94a3b8;">UNSCHED</th>
                                             <th scope="col" style="text-align:right;">TOTAL</th>
@@ -1570,9 +1570,9 @@
                                                         {{ $dName }}
                                                     </button>
                                                 </td>
-                                                <td style="text-align:right;color:#10b981;font-weight:600;">{{ number_format($div['valid']) }}</td>
-                                                <td style="text-align:right;color:#f59e0b;font-weight:600;">{{ number_format($div['expiring_soon']) }}</td>
-                                                <td style="text-align:right;color:#ef4444;font-weight:600;">{{ number_format($div['expired']) }}</td>
+                                                <td style="text-align:right;color:#3A4EFB;font-weight:600;">{{ number_format($div['valid']) }}</td>
+                                                <td style="text-align:right;color:#33A4FA;font-weight:600;">{{ number_format($div['expiring_soon']) }}</td>
+                                                <td style="text-align:right;color:#252943;font-weight:600;">{{ number_format($div['expired']) }}</td>
                                                 <td style="text-align:right;color:#38bdf8;font-weight:600;">{{ number_format($div['scheduled']) }}</td>
                                                 <td style="text-align:right;color:#94a3b8;">{{ number_format($div['unscheduled']) }}</td>
                                                 <td style="text-align:right;font-weight:700;">{{ number_format($div['total']) }} <div class="mod-subtitle">{{ $div['compliance'] }}%</div></td>
@@ -1588,9 +1588,9 @@
                                         <x-slot:title>{{ $dName }}</x-slot:title>
                                         <x-slot:badge><strong style="font-size:.82rem;">{{ $div['compliance'] }}%</strong></x-slot:badge>
                                         <x-slot:summary>
-                                            <div class="mcard-stat"><span class="mcard-stat-k">Valid</span><span class="mcard-stat-v" style="color:#10b981;">{{ number_format($div['valid']) }}</span></div>
-                                            <div class="mcard-stat"><span class="mcard-stat-k">Expiring</span><span class="mcard-stat-v" style="color:#f59e0b;">{{ number_format($div['expiring_soon']) }}</span></div>
-                                            <div class="mcard-stat"><span class="mcard-stat-k">Expired</span><span class="mcard-stat-v" style="color:#ef4444;">{{ number_format($div['expired']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Valid</span><span class="mcard-stat-v" style="color:#3A4EFB;">{{ number_format($div['valid']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Expiring</span><span class="mcard-stat-v" style="color:#33A4FA;">{{ number_format($div['expiring_soon']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Expired</span><span class="mcard-stat-v" style="color:#252943;">{{ number_format($div['expired']) }}</span></div>
                                         </x-slot:summary>
                                         <div class="mcard-dl">
                                             <div class="mcard-kv"><span class="mcard-k">Scheduled</span><span class="mcard-v" style="color:#38bdf8;">{{ number_format($div['scheduled']) }}</span></div>
@@ -1652,7 +1652,7 @@
                                                     @endphp
                                                     <td style="text-align:right;">
                                                         @if($tot > 0)
-                                                            <div style="font-weight:700;color:{{ $yr <= (int)date('Y') ? '#ef4444' : ($yr == (int)date('Y') + 1 ? '#f59e0b' : '#38bdf8') }};">
+                                                            <div style="font-weight:700;color:{{ $yr <= (int)date('Y') ? '#252943' : ($yr == (int)date('Y') + 1 ? '#33A4FA' : '#38bdf8') }};">
                                                                 {{ number_format($tot) }}
                                                             </div>
                                                             <div style="font-size:.7rem;color:var(--cbm-text-muted);">
@@ -1713,8 +1713,8 @@
                                         <x-slot:title>{{ $cName }}</x-slot:title>
                                         <x-slot:badge><strong style="color:var(--cbm-blue);">{{ number_format($mRowTotal) }}</strong></x-slot:badge>
                                         <x-slot:summary>
-                                            <div class="mcard-stat"><span class="mcard-stat-k">&le; {{ $curYr }}</span><span class="mcard-stat-v" style="color:{{ $mDueNow > 0 ? '#ef4444' : 'var(--cbm-text)' }};">{{ number_format($mDueNow) }}</span></div>
-                                            <div class="mcard-stat"><span class="mcard-stat-k">{{ $curYr + 1 }}</span><span class="mcard-stat-v" style="color:#f59e0b;">{{ number_format($cData['forecast'][$curYr + 1]['TOTAL'] ?? 0) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">&le; {{ $curYr }}</span><span class="mcard-stat-v" style="color:{{ $mDueNow > 0 ? '#252943' : 'var(--cbm-text)' }};">{{ number_format($mDueNow) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">{{ $curYr + 1 }}</span><span class="mcard-stat-v" style="color:#33A4FA;">{{ number_format($cData['forecast'][$curYr + 1]['TOTAL'] ?? 0) }}</span></div>
                                             <div class="mcard-stat"><span class="mcard-stat-k">Total</span><span class="mcard-stat-v">{{ number_format($mRowTotal) }}</span></div>
                                         </x-slot:summary>
                                         <div class="mcard-dl">
@@ -1745,7 +1745,7 @@
                                         Rencana kuota batch pelatihan per bulan sepanjang 2027 (Sumber: CBM_Training_Plan_2027.xlsx)
                                     </div>
                                 </div>
-                                <span class="cbm-badge" style="background:rgba(16,185,129,.12);color:#10b981;border:1px solid rgba(16,185,129,.3);font-size:.78rem;font-weight:700;">
+                                <span class="cbm-badge" style="background:rgba(16,185,129,.12);color:#3A4EFB;border:1px solid rgba(16,185,129,.3);font-size:.78rem;font-weight:700;">
                                     Master Plan 2027
                                 </span>
                             </div>
@@ -1759,7 +1759,7 @@
                                             @foreach(['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'] as $mon)
                                                 <th scope="col" style="text-align:right;min-width:2.8rem;">{{ strtoupper($mon) }}</th>
                                             @endforeach
-                                            <th scope="col" style="text-align:right;color:#10b981;font-weight:700;">TOTAL PLAN</th>
+                                            <th scope="col" style="text-align:right;color:#3A4EFB;font-weight:700;">TOTAL PLAN</th>
                                             <th scope="col" style="text-align:right;color:var(--cbm-accent);font-weight:700;">TARGET</th>
                                         </tr>
                                     </thead>
@@ -1777,7 +1777,7 @@
                                                         @endif
                                                     </td>
                                                 @endforeach
-                                                <td style="text-align:right;font-weight:700;color:#10b981;">
+                                                <td style="text-align:right;font-weight:700;color:#3A4EFB;">
                                                     {{ number_format($plan['total_plan']) }}
                                                 </td>
                                                 <td style="text-align:right;font-weight:700;color:var(--cbm-accent);">
@@ -1794,7 +1794,7 @@
                                         <x-slot:eyebrow><span class="mcard-chip">Plan 2027</span></x-slot:eyebrow>
                                         <x-slot:title>{{ $plan['course'] }}</x-slot:title>
                                         <x-slot:summary>
-                                            <div class="mcard-stat"><span class="mcard-stat-k">Total Plan</span><span class="mcard-stat-v" style="color:#10b981;">{{ number_format($plan['total_plan']) }}</span></div>
+                                            <div class="mcard-stat"><span class="mcard-stat-k">Total Plan</span><span class="mcard-stat-v" style="color:#3A4EFB;">{{ number_format($plan['total_plan']) }}</span></div>
                                             <div class="mcard-stat"><span class="mcard-stat-k">Target</span><span class="mcard-stat-v" style="color:var(--cbm-blue);">{{ number_format($plan['target']) }}</span></div>
                                         </x-slot:summary>
                                         <div class="mcard-dl">
@@ -1816,11 +1816,11 @@
             @else
                 <div style="display:flex;justify-content:space-between;align-items:center;margin:.65rem 1rem .35rem;flex-wrap:wrap;gap:.5rem;">
                     <div style="display:flex;align-items:center;gap:.35rem;background:var(--cbm-bg-subtle, rgba(37,41,67,.06));padding:.22rem;border-radius:.6rem;border:1px solid rgba(222,224,237,.35);">
-                        <button type="button" wire:click="setViewMode('per_employee')" class="wf-btn wf-btn-xs" style="{{ $viewMode === 'per_employee' ? 'background:#5B7FFF;color:#FFFFFF;border-color:#5B7FFF;font-weight:700;' : 'background:transparent;color:var(--cbm-text-muted);border-color:transparent;' }}">
-                            1 Baris per Karyawan (Rapi)
+                        <button type="button" wire:click="setViewMode('per_employee')" class="wf-btn wf-btn-xs" style="{{ $viewMode === 'per_employee' ? 'background:#33A4FA;color:#FFFFFF;border-color:#33A4FA;font-weight:700;' : 'background:transparent;color:var(--cbm-text-muted);border-color:transparent;' }}">
+                            1 Baris per Karyawan — Rapi
                         </button>
-                        <button type="button" wire:click="setViewMode('all_records')" class="wf-btn wf-btn-xs" style="{{ $viewMode === 'all_records' ? 'background:#5B7FFF;color:#FFFFFF;border-color:#5B7FFF;font-weight:700;' : 'background:transparent;color:var(--cbm-text-muted);border-color:transparent;' }}">
-                            Semua Sertifikat (Detail)
+                        <button type="button" wire:click="setViewMode('all_records')" class="wf-btn wf-btn-xs" style="{{ $viewMode === 'all_records' ? 'background:#33A4FA;color:#FFFFFF;border-color:#33A4FA;font-weight:700;' : 'background:transparent;color:var(--cbm-text-muted);border-color:transparent;' }}">
+                            Semua Sertifikat — Detail
                         </button>
                     </div>
                     <div class="mod-subtitle" style="font-size:.76rem;">
@@ -1838,7 +1838,7 @@
                             {{ count($quickSelectedNiks) }} Peserta Dipilih ({{ implode(', ', array_slice($quickSelectedNiks, 0, 6)) }}{{ count($quickSelectedNiks) > 6 ? '...' : '' }})
                         </div>
                         <div style="display:flex;gap:.45rem;align-items:center;">
-                            <button type="button" wire:click="openQuickSchedule('', null)" class="wf-btn wf-btn-xs" style="background:#D2FC59;color:#17161B;border-color:transparent;font-weight:800;">
+                            <button type="button" wire:click="openQuickSchedule('', null)" class="wf-btn wf-btn-xs" style="background:#E3FF3B;color:#17161B;border-color:transparent;font-weight:800;">
                                 Ajukan Training Sekaligus ({{ count($quickSelectedNiks) }} Orang)
                             </button>
                             <button type="button" wire:click="clearQuickSelectedNiks" class="wf-btn wf-btn-xs" style="background:rgba(255,255,255,.18);color:#FFFFFF;border-color:transparent;">
@@ -1939,7 +1939,7 @@
                                         </td>
                                         <td style="text-align:right;white-space:nowrap;">
                                             <div style="display:inline-flex;gap:.28rem;">
-                                                <button type="button" wire:click="toggleExpandNik('{{ $empNikKey }}')" class="wf-btn wf-btn-xs" style="{{ $expandedNik === $empNikKey ? 'background:#5B7FFF;color:#FFFFFF;border-color:#5B7FFF;' : '' }}" title="Lihat semua modul training">
+                                                <button type="button" wire:click="toggleExpandNik('{{ $empNikKey }}')" class="wf-btn wf-btn-xs" style="{{ $expandedNik === $empNikKey ? 'background:#33A4FA;color:#FFFFFF;border-color:#33A4FA;' : '' }}" title="Lihat semua modul training">
                                                     {{ $expandedNik === $empNikKey ? 'Tutup' : 'Rincian ('.$emp['total_courses'].')' }}
                                                 </button>
                                                 @if($canRequest)
@@ -2516,7 +2516,7 @@
                                         {{ $mName }}: <strong>{{ $mTotal }} orang</strong>
                                     </span>
                                 @endforeach
-                                <span class="mod-subtitle" style="font-size:.71rem;">(Karyawan paling cepat expired otomatis di urutan teratas)</span>
+                                <span class="mod-subtitle" style="font-size:.71rem;"> — Karyawan paling cepat expired otomatis di urutan teratas</span>
                             </div>
                         @endif
 
@@ -2552,7 +2552,7 @@
                             <label class="cbm-form-label">3. Cek Kuota Batch Tersedia (Opsional — Klik untuk Pilih Jadwal Batch)</label>
                             <div style="display:flex;flex-direction:column;gap:.35rem;">
                                 @foreach($quickOpenSessions as $qs)
-                                    <label style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.5rem .7rem;border-radius:8px;border:1px solid {{ (int) $quickSessionId === (int) $qs['id'] ? '#5B7FFF' : 'var(--cbm-input-border)' }};background:{{ (int) $quickSessionId === (int) $qs['id'] ? 'rgba(58,78,251,.1)' : 'var(--cbm-input-bg)' }};cursor:pointer;font-size:.8rem;">
+                                    <label style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.5rem .7rem;border-radius:8px;border:1px solid {{ (int) $quickSessionId === (int) $qs['id'] ? '#33A4FA' : 'var(--cbm-input-border)' }};background:{{ (int) $quickSessionId === (int) $qs['id'] ? 'rgba(58,78,251,.1)' : 'var(--cbm-input-bg)' }};cursor:pointer;font-size:.8rem;">
                                         <span style="display:flex;align-items:center;gap:.45rem;">
                                             <input type="radio" wire:model.live="quickSessionId" value="{{ $qs['id'] }}">
                                             <span>
@@ -2571,7 +2571,7 @@
 
                     @if(!empty($quickSuggestedWindows))
                         <div>
-                            <label class="cbm-form-label">Rekomendasi Tanggal Kosong (90 Hari Ke Depan)</label>
+                            <label class="cbm-form-label">Rekomendasi Tanggal Kosong — 90 Hari Ke Depan</label>
                             <div style="display:flex;flex-wrap:wrap;gap:.4rem;">
                                 @foreach($quickSuggestedWindows as $win)
                                     <button type="button" wire:click="pickSuggestedWindow('{{ $win['start_date'] }}', '{{ $win['end_date'] }}')" class="wf-btn wf-btn-xs {{ ($quickStartDate === $win['start_date'] && $quickSessionId === null) ? 'wf-btn-primary' : '' }}">
@@ -2606,13 +2606,13 @@
                     </div>
 
                     @error('training_conflict')
-                        <div style="padding:.6rem .75rem;border-radius:8px;border:1px solid #5B7FFF;background:rgba(58,78,251,.09);font-size:.82rem;">
+                        <div style="padding:.6rem .75rem;border-radius:8px;border:1px solid #33A4FA;background:rgba(58,78,251,.09);font-size:.82rem;">
                             <strong>Conflict Detected:</strong> {{ $message }}
                         </div>
                     @enderror
 
                     @if(!$qConflict['ok'] || !empty($qConflict['cohort_warnings']))
-                        <div style="padding:.6rem .75rem;border-radius:8px;border:1px solid #5B7FFF;background:rgba(58,78,251,.08);font-size:.8rem;">
+                        <div style="padding:.6rem .75rem;border-radius:8px;border:1px solid #33A4FA;background:rgba(58,78,251,.08);font-size:.8rem;">
                             <strong>{{ $qConflict['has_hard_block'] ? 'Schedule Collision' : 'Station Operational Quorum Alert' }}</strong>
                             @if(!empty($qConflict['summary_message']))
                                 <div style="margin-top:.2rem;">{{ $qConflict['summary_message'] }}</div>
@@ -2705,15 +2705,15 @@
 
                     <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:.65rem;">
                         <div>
-                            <label class="cbm-form-label" for="tr-course-val">BAT / Default (Mo)</label>
+                            <label class="cbm-form-label" for="tr-course-val">BAT / Default — Mo</label>
                             <input id="tr-course-val" type="number" wire:model="courseValidityMonths" class="cbm-form-input" min="1" max="120" @disabled(!$courseIsRecurrent)>
                         </div>
                         <div>
-                            <label class="cbm-form-label" for="tr-course-aas-val">AAS / AIEC (Mo)</label>
+                            <label class="cbm-form-label" for="tr-course-aas-val">AAS / AIEC — Mo</label>
                             <input id="tr-course-aas-val" type="number" wire:model="courseAasValidityMonths" class="cbm-form-input" min="1" max="120" placeholder="Same as default" @disabled(!$courseIsRecurrent)>
                         </div>
                         <div>
-                            <label class="cbm-form-label" for="tr-course-lead">Notice Lead (Mo)</label>
+                            <label class="cbm-form-label" for="tr-course-lead">Notice Lead — Mo</label>
                             <input id="tr-course-lead" type="number" wire:model="courseRenewalLeadMonths" class="cbm-form-input" min="1" max="12" required>
                         </div>
                         <div>
@@ -2738,7 +2738,7 @@
                     </div>
 
                     <div>
-                        <label class="cbm-form-label" for="tr-course-incompat">Anti-Overlap Course Codes (Comma-separated)</label>
+                        <label class="cbm-form-label" for="tr-course-incompat">Anti-Overlap Course Codes — Comma-separated</label>
                         <input id="tr-course-incompat" type="text" wire:model="courseIncompatibleCodes" class="cbm-form-input" placeholder="e.g. SMS, DG, RAMP">
                         <div class="mod-subtitle">Comma-separated codes of other courses that must not overlap on dates to prevent cohort collisions.</div>
                     </div>
@@ -2971,7 +2971,7 @@
                                                     <span style="color:#38bdf8;font-weight:600;">{{ $item['schedule_status'] }}</span>
                                                 @endif
                                                 @if(!empty($item['certificate_file']))
-                                                    <a href="{{ asset('storage/'.$item['certificate_file']) }}" target="_blank" rel="noopener noreferrer" class="wf-btn wf-btn-xs" style="color:var(--cbm-accent);text-decoration:none;" title="View uploaded certificate file">Certificate</a>
+                                                    <a href="{{ \App\Services\Cloud\ModuleMediaDriveService::url($item['certificate_file']) }}" target="_blank" rel="noopener noreferrer" class="wf-btn wf-btn-xs" style="color:var(--cbm-accent);text-decoration:none;" title="View uploaded certificate file">Certificate</a>
                                                 @endif
                                                 @if($canManage || $canApprove)
                                                     <button type="button" wire:click="openEditCertModal({{ $item['id'] }})" class="wf-btn wf-btn-xs">Update Cert</button>
@@ -3053,7 +3053,7 @@
 
                 @if($importResult)
                     <div style="background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);border-radius:8px;padding:.85rem;font-size:.82rem;margin-bottom:.9rem;">
-                        <div style="font-weight:700;color:#10b981;margin-bottom:.35rem;">Import Summary</div>
+                        <div style="font-weight:700;color:#3A4EFB;margin-bottom:.35rem;">Import Summary</div>
                         <ul style="margin:0;padding-left:1.2rem;line-height:1.5;">
                             <li>Employees processed: <strong>{{ number_format($importResult['employees_processed']) }}</strong></li>
                             <li>Training records synced: <strong>{{ number_format($importResult['trainings_recorded']) }}</strong></li>
@@ -3098,7 +3098,7 @@
                             <div style="display:flex;justify-content:space-between;align-items:center;">
                                 <label class="cbm-form-label" for="tr-cert-rec">Last Recurrent Date</label>
                                 @if(! $allowManualCertDates)
-                                    <button type="button" wire:click="$set('allowManualCertDates', true)" style="background:none;border:none;color:#5B7FFF;cursor:pointer;font-size:.7rem;text-decoration:underline;padding:0;">Edit Manual</button>
+                                    <button type="button" wire:click="$set('allowManualCertDates', true)" style="background:none;border:none;color:#33A4FA;cursor:pointer;font-size:.7rem;text-decoration:underline;padding:0;">Edit Manual</button>
                                 @else
                                     <button type="button" wire:click="$set('allowManualCertDates', false)" style="background:none;border:none;color:var(--cbm-text-muted);cursor:pointer;font-size:.7rem;text-decoration:underline;padding:0;">Auto Lock</button>
                                 @endif
@@ -3141,7 +3141,7 @@
                         @if($existingCertFile)
                             <div style="display:flex;align-items:center;justify-content:space-between;padding:.45rem .65rem;border-radius:6px;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.25);margin-bottom:.4rem;font-size:.78rem;">
                                 <div>
-                                    Attached file: <a href="{{ asset('storage/'.$existingCertFile) }}" target="_blank" rel="noopener noreferrer" style="font-weight:700;color:var(--cbm-accent);text-decoration:underline;">View / Download Certificate</a>
+                                    Attached file: <a href="{{ \App\Services\Cloud\ModuleMediaDriveService::url($existingCertFile) }}" target="_blank" rel="noopener noreferrer" style="font-weight:700;color:var(--cbm-accent);text-decoration:underline;">View / Download Certificate</a>
                                 </div>
                                 <button type="button" wire:click="removeCertificateFile({{ $editingCertId }})" class="wf-btn wf-btn-xs wf-btn-danger" wire:confirm="Remove this attached certificate?">Delete File</button>
                             </div>

@@ -959,7 +959,7 @@ class SelfAudit extends Component
                 foreach ($this->roomFindings as $idx => $findingRow) {
                     $photoFile = $this->roomFindingPhotos[$idx] ?? null;
                     if ($photoFile && is_object($photoFile)) {
-                        $findingRow['photo_path'] = $photoFile->store('self-audit-defects', 'public');
+                        $findingRow['photo_path'] = app(\App\Services\Cloud\ModuleMediaDriveService::class)->store($photoFile, 'self-audit-defects', 'self-audit-defects', true);
                     }
                     $findingsPayload[] = $findingRow;
                 }
@@ -1008,7 +1008,7 @@ class SelfAudit extends Component
         foreach ($this->defectPhotos as $key => $files) {
             foreach ((array) $files as $defectIndex => $file) {
                 if ($file && is_object($file) && isset($this->defectsData[$key][$defectIndex])) {
-                    $this->defectsData[$key][$defectIndex]['photo_path'] = $file->store('self-audit-defects', 'public');
+                    $this->defectsData[$key][$defectIndex]['photo_path'] = app(\App\Services\Cloud\ModuleMediaDriveService::class)->store($file, 'self-audit-defects', 'self-audit-defects', true);
                 }
             }
         }
@@ -1134,11 +1134,12 @@ class SelfAudit extends Component
             'closedEvidencePhoto.max' => 'Closed evidence photo may not exceed 15 MB.',
         ]);
 
+        $mediaDrive = app(\App\Services\Cloud\ModuleMediaDriveService::class);
         $openPath = $this->openEvidencePhoto && is_object($this->openEvidencePhoto)
-            ? $this->openEvidencePhoto->store('self-audit-defects', 'public')
+            ? $mediaDrive->store($this->openEvidencePhoto, 'self-audit-defects', 'self-audit-defects', true)
             : null;
         $closedPath = $this->closedEvidencePhoto && is_object($this->closedEvidencePhoto)
-            ? $this->closedEvidencePhoto->store('self-audit-defects', 'public')
+            ? $mediaDrive->store($this->closedEvidencePhoto, 'self-audit-defects', 'self-audit-defects', true)
             : null;
         $remarks = trim($this->evidenceClosingRemarks);
 

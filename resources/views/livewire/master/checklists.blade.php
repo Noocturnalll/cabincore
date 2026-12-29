@@ -104,7 +104,7 @@
                                     <div style="display:flex;justify-content:flex-end;gap:.45rem;flex-wrap:wrap;">
                                         <button type="button" wire:click="edit({{ $row->id }})" class="mod-action-btn">Edit</button>
                                         <button type="button" wire:click="toggle({{ $row->id }})" class="mod-action-btn">{{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                        <button type="button" wire:click="delete({{ $row->id }})" wire:confirm="Hapus item checklist ini?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                        <button type="button" wire:click="delete({{ $row->id }})" wire:confirm="Hapus item checklist ini?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                     </div>
                                 </td>
                             @endif
@@ -134,13 +134,13 @@
                     @error('area_name') <span class="mod-field-error">{{ $message }}</span> @enderror
                 </div>
                 <div class="cbm-form-group">
-                    <label class="cbm-form-label" for="chk-weight">Bobot Area (%) *</label>
+                    <label class="cbm-form-label" for="chk-weight">Bobot Area — % *</label>
                     <input id="chk-weight" type="number" wire:model="area_weight" class="cbm-form-input" min="0" max="100">
                     @error('area_weight') <span class="mod-field-error">{{ $message }}</span> @enderror
                 </div>
             </div>
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="chk-group">Sub-Grup (Opsional, mis. Y CLASS SEAT)</label>
+                <label class="cbm-form-label" for="chk-group">Sub-Grup — Opsional, mis. Y CLASS SEAT</label>
                 <input id="chk-group" type="text" wire:model="group_label" class="cbm-form-input" placeholder="Kosongkan jika tidak ada sub-grup" style="text-transform:uppercase;">
                 @error('group_label') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>

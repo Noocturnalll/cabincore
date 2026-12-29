@@ -209,8 +209,8 @@
             color: #ffffff;
         }
         .aiec-mode-btn.is-active-closing {
-            background: #059669;
-            border-color: #059669;
+            background: #3A4EFB;
+            border-color: #3A4EFB;
             color: #ffffff;
         }
         .aiec-note-input {
@@ -422,12 +422,12 @@
             background: rgba(53, 91, 245, .12);
         }
         .aiec-matrix-cell-btn.is-ready {
-            color: #10b981;
+            color: #3A4EFB;
             background: rgba(16, 185, 129, .1);
             border-color: rgba(16, 185, 129, .24);
         }
         .aiec-matrix-cell-btn.is-low {
-            color: #f59e0b;
+            color: #33A4FA;
             background: rgba(245, 158, 11, .14);
             border-color: rgba(245, 158, 11, .35);
         }
@@ -437,7 +437,7 @@
             font-weight: 500;
         }
         .aiec-matrix-cell-btn.is-usage {
-            color: #f59e0b;
+            color: #33A4FA;
             background: rgba(245, 158, 11, .12);
             border-color: rgba(245, 158, 11, .28);
         }
@@ -634,7 +634,7 @@
                 <button type="button" wire:click="syncMasterItems" class="mod-btn-outline" title="Tarik item baru dari Item Master ke STA ini">
                     Tarik Item Master
                 </button>
-                <button type="button" wire:click="openWhatsappModal" class="mod-btn-outline" style="color:#10b981;border-color:rgba(16,185,129,.35);">
+                <button type="button" wire:click="openWhatsappModal" class="mod-btn-outline" style="color:#3A4EFB;border-color:rgba(16,185,129,.35);">
                     Format WhatsApp
                 </button>
                 <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel" class="mod-btn-outline" style="background:#107c41;color:#fff;border-color:#107c41;">
@@ -742,8 +742,8 @@
                 <div class="mod-subtitle">Terdaftar di STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}</div>
             </div>
             <div class="mod-card" style="padding:.9rem 1.05rem;">
-                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#10b981;">Available Stock</div>
-                <div class="aiec-stat-val" style="font-size:1.7rem;font-weight:900;color:#10b981;margin-top:.15rem;">{{ $stockStats['ready'] }}</div>
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#3A4EFB;">Available Stock</div>
+                <div class="aiec-stat-val" style="font-size:1.7rem;font-weight:900;color:#3A4EFB;margin-top:.15rem;">{{ $stockStats['ready'] }}</div>
                 <div class="mod-subtitle">Item dengan qty lebih dari nol</div>
             </div>
             <div class="mod-card" style="padding:.9rem 1.05rem;">
@@ -752,8 +752,8 @@
                 <div class="mod-subtitle">Item kosong saat ini</div>
             </div>
             <div class="mod-card" style="padding:.9rem 1.05rem;">
-                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#ef4444;">Below Minimum</div>
-                <div class="aiec-stat-val" style="font-size:1.7rem;font-weight:900;color:#ef4444;margin-top:.15rem;">{{ $stockStats['low'] }}</div>
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#252943;">Below Minimum</div>
+                <div class="aiec-stat-val" style="font-size:1.7rem;font-weight:900;color:#252943;margin-top:.15rem;">{{ $stockStats['low'] }}</div>
                 <div class="mod-subtitle">Perlu pengisian ulang</div>
             </div>
         </div>
@@ -829,7 +829,7 @@
                                         <th style="width:6%;">UNIT</th>
                                         <th style="width:7%;text-align:right;">OPENING</th>
                                         <th style="width:7%;text-align:right;">STOCK IN</th>
-                                        <th style="width:10%;text-align:right;">KEPAKE (USAGE)</th>
+                                        <th style="width:10%;text-align:right;">KEPAKE — USAGE</th>
                                         <th style="width:10%;text-align:right;">SISA STOK</th>
                                         <th style="width:5%;text-align:center;">NIL</th>
                                         <th style="width:9%;text-align:center;">STATUS</th>
@@ -886,7 +886,7 @@
                                                     aria-label="Tambah Qty {{ $mat?->name }}"
                                                 >
                                             </td>
-                                            <td style="text-align:right;font-weight:800;color:#10b981;font-variant-numeric:tabular-nums;">
+                                            <td style="text-align:right;font-weight:800;color:#3A4EFB;font-variant-numeric:tabular-nums;">
                                                 <span x-text="fmt(avail + parseDec(addInput))">{{ \App\Models\AiecMaterial::formatQty($availableVal, true) === 'NIL' ? '0' : \App\Models\AiecMaterial::formatQty($availableVal, true) }}</span>
                                             </td>
                                             <td style="text-align:center;white-space:nowrap;">
@@ -912,7 +912,7 @@
                                                     x-on:click="if (avail <= 0) { onUsageAttempt($event.target); }"
                                                     x-on:keydown="if (avail <= 0) { $event.preventDefault(); onUsageAttempt($event.target); }"
                                                     x-on:input="onUsageTyped($event.target.value, $event.target)"
-                                                    :style="avail <= 0 ? 'opacity:.6;cursor:not-allowed;background:rgba(148,163,184,0.12);border-color:rgba(148,163,184,0.3);color:var(--cbm-text-muted);' : 'border-color:rgba(245,158,11,.45);color:#f59e0b;font-weight:700;'"
+                                                    :style="avail <= 0 ? 'opacity:.6;cursor:not-allowed;background:rgba(148,163,184,0.12);border-color:rgba(148,163,184,0.3);color:var(--cbm-text-muted);' : 'border-color:rgba(245,158,11,.45);color:#33A4FA;font-weight:700;'"
                                                     placeholder="0"
                                                     class="cbm-input aiec-qty-input"
                                                     aria-label="Kepake Usage {{ $mat?->name }}"
@@ -925,7 +925,7 @@
                                                     :value="closingInput"
                                                     readonly
                                                     tabindex="-1"
-                                                    style="cursor:not-allowed;opacity:.85;background:rgba(148,163,184,0.12);border-color:rgba(16,185,129,.25);color:#10b981;font-weight:700;"
+                                                    style="cursor:not-allowed;opacity:.85;background:rgba(148,163,184,0.12);border-color:rgba(16,185,129,.25);color:#3A4EFB;font-weight:700;"
                                                     placeholder="0"
                                                     class="cbm-input aiec-qty-input"
                                                     title="Sisa Stok dihitung otomatis dari (Opening + Stock In) - Usage"
@@ -939,7 +939,7 @@
                                                         wire:model="stockEdits.{{ $stock->id }}.is_nil"
                                                         :disabled="avail <= 0"
                                                         x-on:change="toggleNil($event.target.checked)"
-                                                        style="width:1rem;height:1rem;accent-color:#ef4444;"
+                                                        style="width:1rem;height:1rem;accent-color:#252943;"
                                                         aria-label="Tandai NIL {{ $mat?->name }}"
                                                     >
                                                 </label>
@@ -967,7 +967,7 @@
                                         </td>
                                         <td style="text-align:right;white-space:nowrap;">
                                             <button type="button" wire:click="openRowModal({{ $stock->id }})" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;">Edit</button>
-                                            <button type="button" wire:click="removeStockRow({{ $stock->id }})" wire:confirm="Hapus baris {{ $mat?->name }} dari STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}? Item tetap tersedia di Item Master." class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="removeStockRow({{ $stock->id }})" wire:confirm="Hapus baris {{ $mat?->name }} dari STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}? Item tetap tersedia di Item Master." class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </td>
                                     </tr>
                                 @endforeach
@@ -1006,7 +1006,7 @@
                                         <div class="mod-subtitle" style="font-size:.7rem;margin-top:.15rem;">
                                             Open: <strong>{{ $openingVal > 0 ? \App\Models\AiecMaterial::formatQty($openingVal, true) : '0' }}</strong>
                                             &bull; In: <strong style="color:#38bdf8;">{{ $stockInVal > 0 ? '+'.\App\Models\AiecMaterial::formatQty($stockInVal, true) : '0' }}</strong>
-                                            &bull; Use: <strong style="color:#f59e0b;" x-text="usageInput">{{ $usageVal > 0 ? \App\Models\AiecMaterial::formatQty($usageVal, true) : '0' }}</strong>
+                                            &bull; Use: <strong style="color:#33A4FA;" x-text="usageInput">{{ $usageVal > 0 ? \App\Models\AiecMaterial::formatQty($usageVal, true) : '0' }}</strong>
                                         </div>
                                         @if($isLow)
                                             <span class="mod-badge-open" style="font-size:.66rem;margin-top:.15rem;">Min {{ \App\Models\AiecMaterial::formatQty($minVal) }} {{ $mat?->unit }}</span>
@@ -1017,13 +1017,13 @@
                                     </span>
                                 </div>
                                 @if($updateMode === 'closing')
-                                <label :style="avail <= 0 ? 'cursor:not-allowed;opacity:.5;' : 'cursor:pointer;'" style="display:inline-flex;align-items:center;gap:.4rem;font-size:.76rem;font-weight:700;margin-bottom:.5rem;color:{{ $isNilCard ? '#ef4444' : 'var(--cbm-text-muted)' }};">
+                                <label :style="avail <= 0 ? 'cursor:not-allowed;opacity:.5;' : 'cursor:pointer;'" style="display:inline-flex;align-items:center;gap:.4rem;font-size:.76rem;font-weight:700;margin-bottom:.5rem;color:{{ $isNilCard ? '#252943' : 'var(--cbm-text-muted)' }};">
                                     <input
                                         type="checkbox"
                                         wire:model="stockEdits.{{ $stock->id }}.is_nil"
                                         :disabled="avail <= 0"
                                         x-on:change="toggleNil($event.target.checked)"
-                                        style="width:1rem;height:1rem;accent-color:#ef4444;"
+                                        style="width:1rem;height:1rem;accent-color:#252943;"
                                     >
                                     <span>Tandai Stok NIL / Habis</span>
                                 </label>
@@ -1042,7 +1042,7 @@
                                 @else
                                     <div class="aiec-mcard-grid" style="margin-bottom:.45rem;">
                                         <div>
-                                            <label class="mod-subtitle" style="display:block;font-size:.7rem;margin-bottom:.15rem;color:#f59e0b;font-weight:700;">Kepake / Usage ({{ $mat?->unit }})</label>
+                                            <label class="mod-subtitle" style="display:block;font-size:.7rem;margin-bottom:.15rem;color:#33A4FA;font-weight:700;">Kepake / Usage ({{ $mat?->unit }})</label>
                                             <input
                                                 x-ref="mUsageQty"
                                                 type="text"
@@ -1053,19 +1053,19 @@
                                                 x-on:click="if (avail <= 0) { onUsageAttempt($event.target); }"
                                                 x-on:keydown="if (avail <= 0) { $event.preventDefault(); onUsageAttempt($event.target); }"
                                                 x-on:input="onUsageTyped($event.target.value, $event.target)"
-                                                :style="avail <= 0 ? 'font-weight:700;opacity:.6;cursor:not-allowed;background:rgba(148,163,184,0.12);border-color:rgba(148,163,184,0.3);color:var(--cbm-text-muted);' : 'font-weight:700;border-color:rgba(245,158,11,.45);color:#f59e0b;'"
+                                                :style="avail <= 0 ? 'font-weight:700;opacity:.6;cursor:not-allowed;background:rgba(148,163,184,0.12);border-color:rgba(148,163,184,0.3);color:var(--cbm-text-muted);' : 'font-weight:700;border-color:rgba(245,158,11,.45);color:#33A4FA;'"
                                                 placeholder="0"
                                                 class="cbm-input aiec-mcard-input">
                                         </div>
                                         <div>
-                                            <label class="mod-subtitle" style="display:block;font-size:.7rem;margin-bottom:.15rem;color:#10b981;font-weight:700;">Sisa Stok ({{ $mat?->unit }}) &bull; Otomatis</label>
+                                            <label class="mod-subtitle" style="display:block;font-size:.7rem;margin-bottom:.15rem;color:#3A4EFB;font-weight:700;">Sisa Stok ({{ $mat?->unit }}) &bull; Otomatis</label>
                                             <input
                                                 x-ref="mClosingQty"
                                                 type="text"
                                                 :value="closingInput"
                                                 readonly
                                                 tabindex="-1"
-                                                style="font-weight:700;cursor:not-allowed;opacity:.85;background:rgba(148,163,184,0.12);border-color:rgba(16,185,129,.25);color:#10b981;"
+                                                style="font-weight:700;cursor:not-allowed;opacity:.85;background:rgba(148,163,184,0.12);border-color:rgba(16,185,129,.25);color:#3A4EFB;"
                                                 placeholder="0"
                                                 class="cbm-input aiec-mcard-input">
                                         </div>
@@ -1077,7 +1077,7 @@
                                 @endif
                                 <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                     <button type="button" wire:click="openRowModal({{ $stock->id }})" class="mod-btn-outline aiec-mcard-btn">Edit</button>
-                                    <button type="button" wire:click="removeStockRow({{ $stock->id }})" wire:confirm="Hapus baris dari STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}?" class="mod-btn-outline aiec-mcard-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                    <button type="button" wire:click="removeStockRow({{ $stock->id }})" wire:confirm="Hapus baris dari STA {{ \App\Services\Aiec\AiecStockService::formatStationLabel($station) }}?" class="mod-btn-outline aiec-mcard-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                 </div>
                             </div>
                         @endforeach
@@ -1095,7 +1095,7 @@
                 </span>
             </div>
             <div style="display:flex;align-items:center;gap:.55rem;">
-                <button type="button" wire:click="openWhatsappModal" class="mod-btn-outline" style="color:#10b981;border-color:rgba(16,185,129,.35);">
+                <button type="button" wire:click="openWhatsappModal" class="mod-btn-outline" style="color:#3A4EFB;border-color:rgba(16,185,129,.35);">
                     Format WhatsApp
                 </button>
                 <button type="button" wire:click="saveDailyUpdate" wire:loading.attr="disabled" wire:target="saveDailyUpdate,saveAllStocks" class="mod-btn-primary">
@@ -1107,7 +1107,7 @@
 
         {{-- Sticky Bottom Bar for Mobile Stock Editing --}}
         <div class="aiec-mobile-sticky-bar">
-            <button type="button" wire:click="openWhatsappModal" class="mod-btn-outline" style="width:100%;color:#10b981;border-color:rgba(16,185,129,.35);padding:.5rem .65rem;font-size:.8rem;">
+            <button type="button" wire:click="openWhatsappModal" class="mod-btn-outline" style="width:100%;color:#3A4EFB;border-color:rgba(16,185,129,.35);padding:.5rem .65rem;font-size:.8rem;">
                 Format WhatsApp
             </button>
             <button type="button" wire:click="saveDailyUpdate" wire:loading.attr="disabled" wire:target="saveDailyUpdate,saveAllStocks" class="mod-btn-primary" style="width:100%;padding:.5rem .75rem;font-size:.8rem;">
@@ -1160,9 +1160,9 @@
                     <div>
                         <label class="mod-subtitle" style="display:block;font-size:.68rem;font-weight:800;text-transform:uppercase;margin-bottom:.2rem;">Periode</label>
                         <select wire:model.live="matrixPeriod" class="cbm-select-control" aria-label="Periode Matrix">
-                            <option value="daily">Daily (Hari Ini)</option>
-                            <option value="weekly">Weekly (Minggu Ini)</option>
-                            <option value="monthly">Monthly (Bulan Ini)</option>
+                            <option value="daily">Daily — Hari Ini</option>
+                            <option value="weekly">Weekly — Minggu Ini</option>
+                            <option value="monthly">Monthly — Bulan Ini</option>
                             <option value="quarterly">Quarterly</option>
                             <option value="yearly">Yearly</option>
                         </select>
@@ -1194,11 +1194,11 @@
             </div>
             <div class="aiec-matrix-toggles">
                 <label class="aiec-matrix-toggle-lbl">
-                    <input type="checkbox" wire:model.live="matrixOnlyFilledStations" style="width:1rem;height:1rem;accent-color:#355BF5;">
+                    <input type="checkbox" wire:model.live="matrixOnlyFilledStations" style="width:1rem;height:1rem;accent-color:#3A4EFB;">
                     <span>Hanya STA terisi</span>
                 </label>
                 <label class="aiec-matrix-toggle-lbl">
-                    <input type="checkbox" wire:model.live="matrixOnlyNonZeroItems" style="width:1rem;height:1rem;accent-color:#355BF5;">
+                    <input type="checkbox" wire:model.live="matrixOnlyNonZeroItems" style="width:1rem;height:1rem;accent-color:#3A4EFB;">
                     <span>Hanya item &gt; 0</span>
                 </label>
                 @if($matrixMetric !== 'stock')
@@ -1219,13 +1219,13 @@
                 <div class="mod-subtitle">{{ $mSummary['stations_with_value'] }} STA terisi {{ $matrixMetric === 'stock' ? 'stok' : $matrixMetric }}</div>
             </div>
             <div class="mod-card" style="padding:.9rem 1.05rem;">
-                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#10b981;">Total Akumulasi</div>
-                <div class="aiec-stat-val" style="font-size:1.65rem;font-weight:900;color:#10b981;margin-top:.15rem;">{{ $fmtMatrixNum((float) $mSummary['grand_total']) }}</div>
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#3A4EFB;">Total Akumulasi</div>
+                <div class="aiec-stat-val" style="font-size:1.65rem;font-weight:900;color:#3A4EFB;margin-top:.15rem;">{{ $fmtMatrixNum((float) $mSummary['grand_total']) }}</div>
                 <div class="mod-subtitle">{{ $metricLabel }} seluruh kolom STA</div>
             </div>
             <div class="mod-card" style="padding:.9rem 1.05rem;">
-                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#f59e0b;">Stok Below Min</div>
-                <div class="aiec-stat-val" style="font-size:1.65rem;font-weight:900;color:#f59e0b;margin-top:.15rem;">{{ $mSummary['low_cells'] }}</div>
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#33A4FA;">Stok Below Min</div>
+                <div class="aiec-stat-val" style="font-size:1.65rem;font-weight:900;color:#33A4FA;margin-top:.15rem;">{{ $mSummary['low_cells'] }}</div>
                 <div class="mod-subtitle">Sel STA di bawah minimum stok</div>
             </div>
         </div>
@@ -1386,14 +1386,14 @@
                 <div class="mod-subtitle">Penambahan barang periode {{ $usagePeriodLabel }}</div>
             </div>
             <div class="mod-card" style="padding:.95rem 1.05rem;">
-                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#f59e0b;">Total Daily Usage</div>
-                <div style="font-size:1.75rem;font-weight:900;color:#f59e0b;margin-top:.15rem;">
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#33A4FA;">Total Daily Usage</div>
+                <div style="font-size:1.75rem;font-weight:900;color:#33A4FA;margin-top:.15rem;">
                     {{ \App\Models\AiecMaterial::formatQty($dailyUsageSummary['total_usage'], true) === 'NIL' ? '0' : \App\Models\AiecMaterial::formatQty($dailyUsageSummary['total_usage'], true) }}
                 </div>
                 <div class="mod-subtitle">{{ $dailyUsageSummary['items_used'] }} item terpakai &bull; {{ $dailyUsageSummary['days_recorded'] }} hari</div>
             </div>
             <div class="mod-card" style="padding:.95rem 1.05rem;">
-                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#10b981;margin-bottom:.35rem;">Top Material Used</div>
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#3A4EFB;margin-bottom:.35rem;">Top Material Used</div>
                 @if(empty($dailyUsageSummary['top_items']))
                     <div class="mod-subtitle">Belum ada pemakaian pada periode ini.</div>
                 @else
@@ -1462,7 +1462,7 @@
                                     <td style="text-align:right;font-weight:700;">
                                         {{ $dLog->closing_qty !== null ? ((float) $dLog->closing_qty > 0 ? \App\Models\AiecMaterial::formatQty((float) $dLog->closing_qty, true) : 'NIL') : '-' }}
                                     </td>
-                                    <td style="text-align:right;font-weight:800;color:{{ (float) $dLog->usage_qty > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};">
+                                    <td style="text-align:right;font-weight:800;color:{{ (float) $dLog->usage_qty > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }};">
                                         {{ (float) $dLog->usage_qty > 0 ? \App\Models\AiecMaterial::formatQty((float) $dLog->usage_qty, true).' '.($dLog->material?->unit ?? '') : '0' }}
                                     </td>
                                     <td class="mod-subtitle" style="font-size:.75rem;">
@@ -1478,7 +1478,7 @@
                                     </td>
                                     <td class="mod-subtitle">{{ $dLog->note ?: '-' }}</td>
                                     <td style="text-align:right;white-space:nowrap;">
-                                        <button type="button" wire:click="deleteDailyLog({{ $dLog->id }})" wire:loading.attr="disabled" wire:target="deleteDailyLog({{ $dLog->id }})" wire:confirm="Hapus log mutasi harian ini dari riwayat dan kembalikan stok STA?" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                        <button type="button" wire:click="deleteDailyLog({{ $dLog->id }})" wire:loading.attr="disabled" wire:target="deleteDailyLog({{ $dLog->id }})" wire:confirm="Hapus log mutasi harian ini dari riwayat dan kembalikan stok STA?" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1494,7 +1494,7 @@
                                     <div class="mod-subtitle" style="font-size:.7rem;">{{ $dLog->log_date?->format('d M Y') }} &bull; {{ $dLog->material?->criteria ?? '-' }}</div>
                                     <strong style="font-size:.84rem;">{{ $dLog->material?->name ?? '-' }}</strong>
                                 </div>
-                                <strong style="color:#f59e0b;">
+                                <strong style="color:#33A4FA;">
                                     Use: {{ (float) $dLog->usage_qty > 0 ? \App\Models\AiecMaterial::formatQty((float) $dLog->usage_qty, true).' '.($dLog->material?->unit ?? '') : '0' }}
                                 </strong>
                             </div>
@@ -1505,7 +1505,7 @@
                             </div>
                             <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;">
                                 <span class="mod-subtitle" style="font-size:.72rem;">{{ $dLog->closingUser?->name ?? ($dLog->stockInUser?->name ?? '-') }}</span>
-                                <button type="button" wire:click="deleteDailyLog({{ $dLog->id }})" wire:loading.attr="disabled" wire:target="deleteDailyLog({{ $dLog->id }})" wire:confirm="Hapus log mutasi harian ini dan kembalikan stok STA?" class="mod-btn-outline aiec-mcard-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                <button type="button" wire:click="deleteDailyLog({{ $dLog->id }})" wire:loading.attr="disabled" wire:target="deleteDailyLog({{ $dLog->id }})" wire:confirm="Hapus log mutasi harian ini dan kembalikan stok STA?" class="mod-btn-outline aiec-mcard-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                             </div>
                         </div>
                     @endforeach
@@ -1550,7 +1550,7 @@
                                     <td style="font-weight:700;">{{ $uLog->aircraft_registration }}</td>
                                     <td><span class="mod-badge-closed" style="font-size:.7rem;">{{ $uLog->cleaning_type }}</span></td>
                                     <td>{{ $uLog->material?->name ?? '-' }}</td>
-                                    <td style="text-align:right;font-weight:800;color:#f59e0b;">
+                                    <td style="text-align:right;font-weight:800;color:#33A4FA;">
                                         {{ \App\Models\AiecMaterial::formatQty((float) $uLog->qty, true) }} {{ $uLog->material?->unit ?? '' }}
                                     </td>
                                     <td class="mod-subtitle" style="font-size:.75rem;">
@@ -1559,7 +1559,7 @@
                                     <td class="mod-subtitle">{{ $uLog->notes ?: '-' }}</td>
                                     <td style="text-align:right;white-space:nowrap;">
                                         <button type="button" wire:click="editUsage({{ $uLog->id }})" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;">Edit</button>
-                                        <button type="button" wire:click="deleteUsage({{ $uLog->id }})" wire:confirm="Hapus catatan pemakaian ini dan kembalikan stok STA?" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                        <button type="button" wire:click="deleteUsage({{ $uLog->id }})" wire:confirm="Hapus catatan pemakaian ini dan kembalikan stok STA?" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                     </td>
                                 </tr>
                             @endforeach
@@ -1600,9 +1600,9 @@
         <div class="mod-card aiec-filter-bar">
             <div class="aiec-filter-controls">
                 <select wire:model.live="comparePeriod" class="cbm-select-control" aria-label="Periode Perbandingan">
-                    <option value="daily">Daily (Hari Ini)</option>
-                    <option value="weekly">Weekly (Minggu Ini)</option>
-                    <option value="monthly">Monthly (Bulan Ini)</option>
+                    <option value="daily">Daily — Hari Ini</option>
+                    <option value="weekly">Weekly — Minggu Ini</option>
+                    <option value="monthly">Monthly — Bulan Ini</option>
                     <option value="quarterly">Quarterly</option>
                     <option value="yearly">Yearly</option>
                 </select>
@@ -1624,10 +1624,10 @@
         </div>
 
         <div class="aiec-stat-grid">
-            <div class="mod-card" style="padding:.95rem 1.05rem;border-left:3px solid #f59e0b;">
-                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#f59e0b;">STA Pemakaian Terbanyak (#1)</div>
+            <div class="mod-card" style="padding:.95rem 1.05rem;border-left:3px solid #33A4FA;">
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#33A4FA;">STA Pemakaian Terbanyak (#1)</div>
                 @if($cTopSta)
-                    <div class="aiec-stat-val" style="font-size:1.65rem;font-weight:900;color:#f59e0b;margin-top:.15rem;">
+                    <div class="aiec-stat-val" style="font-size:1.65rem;font-weight:900;color:#33A4FA;margin-top:.15rem;">
                         {{ $cTopSta['station'] }} &bull; {{ $fmtNum((float) $cTopSta['total_usage']) }}
                     </div>
                     <div class="mod-subtitle">
@@ -1663,9 +1663,9 @@
             </div>
 
             <div class="mod-card" style="padding:.95rem 1.05rem;">
-                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#10b981;">Material Paling Banyak Dipakai</div>
+                <div style="font-size:.7rem;font-weight:800;text-transform:uppercase;color:#3A4EFB;">Material Paling Banyak Dipakai</div>
                 @if($cTopMat)
-                    <div style="font-size:1.05rem;font-weight:900;color:#10b981;margin-top:.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $cTopMat['name'] }}">
+                    <div style="font-size:1.05rem;font-weight:900;color:#3A4EFB;margin-top:.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $cTopMat['name'] }}">
                         {{ $cTopMat['name'] }}
                     </div>
                     <div class="mod-subtitle" style="margin-top:.2rem;">
@@ -1717,7 +1717,7 @@
                                     $rankStyle = match ((int) $row['rank']) {
                                         1 => 'background:rgba(245,158,11,.2);color:#fbbf24;border:1px solid rgba(245,158,11,.45);',
                                         2 => 'background:rgba(148,163,184,.2);color:#e2e8f0;border:1px solid rgba(148,163,184,.4);',
-                                        3 => 'background:rgba(217,119,6,.2);color:#f59e0b;border:1px solid rgba(217,119,6,.4);',
+                                        3 => 'background:rgba(217,119,6,.2);color:#33A4FA;border:1px solid rgba(217,119,6,.4);',
                                         default => 'background:var(--cbm-nav-hover);color:var(--cbm-text-muted);border:1px solid var(--cbm-card-border);',
                                     };
                                     $hasUse = (float) $row['total_usage'] > 0.0;
@@ -1733,13 +1733,13 @@
                                     </td>
                                     <td>
                                         <div style="display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;margin-bottom:.25rem;">
-                                            <strong style="font-size:.88rem;color:{{ $hasUse ? ($row['rank'] === 1 ? '#f59e0b' : 'var(--cbm-text)') : 'var(--cbm-text-muted)' }};">
+                                            <strong style="font-size:.88rem;color:{{ $hasUse ? ($row['rank'] === 1 ? '#33A4FA' : 'var(--cbm-text)') : 'var(--cbm-text-muted)' }};">
                                                 {{ $fmtNum((float) $row['total_usage']) }}
                                             </strong>
                                             <span class="mod-subtitle" style="font-size:.72rem;font-weight:700;">{{ $row['share_pct'] }}%</span>
                                         </div>
                                         <div style="height:6px;width:100%;border-radius:999px;background:var(--cbm-nav-hover,rgba(255,255,255,.08));overflow:hidden;">
-                                            <div style="height:100%;width:{{ $row['bar_pct'] }}%;border-radius:999px;background:{{ $row['rank'] === 1 ? '#f59e0b' : '#355BF5' }};"></div>
+                                            <div style="height:100%;width:{{ $row['bar_pct'] }}%;border-radius:999px;background:{{ $row['rank'] === 1 ? '#33A4FA' : '#3A4EFB' }};"></div>
                                         </div>
                                     </td>
                                     <td>
@@ -1770,12 +1770,12 @@
                                         @endif
                                     </td>
                                     <td style="white-space:nowrap;font-size:.74rem;">
-                                        <span style="color:#10b981;font-weight:700;">{{ $row['stock_ready'] }} Ready</span>
+                                        <span style="color:#3A4EFB;font-weight:700;">{{ $row['stock_ready'] }} Ready</span>
                                         @if($row['stock_low'] > 0)
-                                            &bull; <span style="color:#f59e0b;font-weight:700;">{{ $row['stock_low'] }} Low</span>
+                                            &bull; <span style="color:#33A4FA;font-weight:700;">{{ $row['stock_low'] }} Low</span>
                                         @endif
                                         @if($row['stock_nil'] > 0)
-                                            &bull; <span style="color:#ef4444;font-weight:700;">{{ $row['stock_nil'] }} NIL</span>
+                                            &bull; <span style="color:#252943;font-weight:700;">{{ $row['stock_nil'] }} NIL</span>
                                         @endif
                                     </td>
                                     <td style="text-align:right;white-space:nowrap;">
@@ -1797,12 +1797,12 @@
                                     <strong style="font-size:.9rem;">#{{ $row['rank'] }} &bull; STA {{ $row['station'] }}</strong>
                                     <div class="mod-subtitle" style="font-size:.72rem;">{{ $row['items_used'] }} item &bull; {{ $row['days_recorded'] }} hari &bull; {{ $row['share_pct'] }}%</div>
                                 </div>
-                                <strong style="font-size:.92rem;color:{{ $row['rank'] === 1 ? '#f59e0b' : 'var(--cbm-text)' }};">
+                                <strong style="font-size:.92rem;color:{{ $row['rank'] === 1 ? '#33A4FA' : 'var(--cbm-text)' }};">
                                     {{ $fmtNum((float) $row['total_usage']) }}
                                 </strong>
                             </div>
                             <div style="height:6px;width:100%;border-radius:999px;background:var(--cbm-nav-hover,rgba(255,255,255,.08));overflow:hidden;margin-bottom:.45rem;">
-                                <div style="height:100%;width:{{ $row['bar_pct'] }}%;border-radius:999px;background:{{ $row['rank'] === 1 ? '#f59e0b' : '#355BF5' }};"></div>
+                                <div style="height:100%;width:{{ $row['bar_pct'] }}%;border-radius:999px;background:{{ $row['rank'] === 1 ? '#33A4FA' : '#3A4EFB' }};"></div>
                             </div>
                             @if($row['top_material'])
                                 <div class="mod-subtitle" style="font-size:.74rem;margin-bottom:.4rem;">
@@ -1859,7 +1859,7 @@
                                         @endif
                                     </td>
                                     <td>{{ $mRow['unit'] }}</td>
-                                    <td style="text-align:right;font-weight:900;color:#f59e0b;">
+                                    <td style="text-align:right;font-weight:900;color:#33A4FA;">
                                         {{ $fmtNum((float) $mRow['total_usage']) }} {{ $mRow['unit'] }}
                                     </td>
                                     <td>
@@ -1902,7 +1902,7 @@
                                     <div class="mod-subtitle" style="font-size:.7rem;">{{ $mRow['criteria'] }}</div>
                                     <strong style="font-size:.84rem;">{{ $mRow['name'] }}</strong>
                                 </div>
-                                <strong style="color:#f59e0b;white-space:nowrap;">{{ $fmtNum((float) $mRow['total_usage']) }} {{ $mRow['unit'] }}</strong>
+                                <strong style="color:#33A4FA;white-space:nowrap;">{{ $fmtNum((float) $mRow['total_usage']) }} {{ $mRow['unit'] }}</strong>
                             </div>
                             @if($mRow['top_station'])
                                 <div class="mod-subtitle" style="font-size:.74rem;margin-bottom:.35rem;">
@@ -1972,7 +1972,7 @@
                                 </td>
                                 <td style="text-align:right;white-space:nowrap;">
                                     <button type="button" wire:click="openMasterModal({{ $mat->id }})" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;">Edit</button>
-                                    <button type="button" wire:click="deleteMasterItem({{ $mat->id }})" wire:confirm="Hapus {{ $mat->name }} dari Item Master?" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                    <button type="button" wire:click="deleteMasterItem({{ $mat->id }})" wire:confirm="Hapus {{ $mat->name }} dari Item Master?" class="mod-btn-outline" style="padding:.24rem .55rem;font-size:.74rem;color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                 </td>
                             </tr>
                         @endforeach
@@ -1994,7 +1994,7 @@
                             <span class="mod-subtitle" style="font-size:.74rem;font-family:monospace;">{{ $mat->part_number ?: '-' }}</span>
                             <div style="display:flex;gap:.35rem;">
                                 <button type="button" wire:click="openMasterModal({{ $mat->id }})" class="mod-btn-outline aiec-mcard-btn">Edit</button>
-                                <button type="button" wire:click="deleteMasterItem({{ $mat->id }})" wire:confirm="Hapus dari Item Master?" class="mod-btn-outline aiec-mcard-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                <button type="button" wire:click="deleteMasterItem({{ $mat->id }})" wire:confirm="Hapus dari Item Master?" class="mod-btn-outline aiec-mcard-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                             </div>
                         </div>
                     </div>
@@ -2035,13 +2035,13 @@
                 <div class="mod-subtitle" style="font-size:.72rem;margin-bottom:.45rem;">
                     Saldo tersedia (Open + In): <strong>{{ $rowEditAvailable > 0 ? \App\Models\AiecMaterial::formatQty($rowEditAvailable, true) : '0' }} {{ $rowEditUnit }}</strong>
                 </div>
-                <label style="display:inline-flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:700;margin-bottom:.55rem;{{ $rowEditAvailable <= 0 ? 'cursor:not-allowed;opacity:.5;color:var(--cbm-text-muted);' : 'cursor:pointer;color:'.($rowEditIsNil ? '#ef4444' : 'var(--cbm-text)').';' }}">
-                    <input type="checkbox" wire:model.live="rowEditIsNil" @disabled($rowEditAvailable <= 0) style="width:1rem;height:1rem;accent-color:#ef4444;">
+                <label style="display:inline-flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:700;margin-bottom:.55rem;{{ $rowEditAvailable <= 0 ? 'cursor:not-allowed;opacity:.5;color:var(--cbm-text-muted);' : 'cursor:pointer;color:'.($rowEditIsNil ? '#252943' : 'var(--cbm-text)').';' }}">
+                    <input type="checkbox" wire:model.live="rowEditIsNil" @disabled($rowEditAvailable <= 0) style="width:1rem;height:1rem;accent-color:#252943;">
                     <span>Tandai Stok NIL / Habis</span>
                 </label>
                 <div class="aiec-form-2col">
                     <div>
-                        <label class="mod-subtitle" style="display:block;font-size:.74rem;font-weight:700;margin-bottom:.25rem;color:#f59e0b;">Kepake / Usage ({{ $rowEditUnit }})</label>
+                        <label class="mod-subtitle" style="display:block;font-size:.74rem;font-weight:700;margin-bottom:.25rem;color:#33A4FA;">Kepake / Usage ({{ $rowEditUnit }})</label>
                         @if($rowEditAvailable <= 0)
                             <input
                                 type="text"
@@ -2055,23 +2055,23 @@
                                 placeholder="0"
                             >
                         @else
-                            <input type="text" inputmode="decimal" wire:model.live.debounce.150ms="rowEditUsageQty" class="cbm-input" style="width:100%;font-weight:700;border-color:rgba(245,158,11,.45);color:#f59e0b;" placeholder="0">
+                            <input type="text" inputmode="decimal" wire:model.live.debounce.150ms="rowEditUsageQty" class="cbm-input" style="width:100%;font-weight:700;border-color:rgba(245,158,11,.45);color:#33A4FA;" placeholder="0">
                         @endif
                     </div>
                     <div>
-                        <label class="mod-subtitle" style="display:block;font-size:.74rem;font-weight:700;margin-bottom:.25rem;color:#10b981;">Sisa Stok / Closing ({{ $rowEditUnit }}) &bull; Otomatis</label>
+                        <label class="mod-subtitle" style="display:block;font-size:.74rem;font-weight:700;margin-bottom:.25rem;color:#3A4EFB;">Sisa Stok / Closing ({{ $rowEditUnit }}) &bull; Otomatis</label>
                         <input
                             type="text"
                             value="{{ $rowEditQty }}"
                             readonly
                             tabindex="-1"
                             class="cbm-input"
-                            style="width:100%;font-weight:700;cursor:not-allowed;opacity:.85;background:rgba(148,163,184,0.12);border-color:rgba(16,185,129,.25);color:#10b981;"
+                            style="width:100%;font-weight:700;cursor:not-allowed;opacity:.85;background:rgba(148,163,184,0.12);border-color:rgba(16,185,129,.25);color:#3A4EFB;"
                             title="Sisa Stok dihitung otomatis dari (Opening + Stock In) - Usage"
                         >
                     </div>
                 </div>
-                @error('rowEditUsageQty') <div style="color:#ef4444;font-size:.72rem;margin-top:.15rem;">{{ $message }}</div> @enderror
+                @error('rowEditUsageQty') <div style="color:#252943;font-size:.72rem;margin-top:.15rem;">{{ $message }}</div> @enderror
             </div>
             <div>
                 <label class="mod-subtitle" style="display:block;font-size:.74rem;font-weight:700;margin-bottom:.25rem;">Notes</label>
@@ -2113,7 +2113,7 @@
                 <div>
                     <label class="mod-subtitle" style="display:block;font-size:.74rem;font-weight:700;margin-bottom:.25rem;">Qty Used</label>
                     <input type="text" inputmode="decimal" wire:model="editUsageQty" class="cbm-input" style="width:100%;font-weight:700;" required>
-                    @error('editUsageQty') <div style="color:#ef4444;font-size:.72rem;margin-top:.15rem;">{{ $message }}</div> @enderror
+                    @error('editUsageQty') <div style="color:#252943;font-size:.72rem;margin-top:.15rem;">{{ $message }}</div> @enderror
                 </div>
             </div>
             <div class="aiec-form-2col">
@@ -2145,13 +2145,13 @@
                 <div>
                     <label class="mod-subtitle" style="display:block;font-size:.74rem;font-weight:700;margin-bottom:.25rem;">New Criteria Name</label>
                     <input type="text" wire:model="masterNewCriteria" class="cbm-input" style="width:100%;text-transform:uppercase;" placeholder="Contoh: SAFETY CONSUMABLE" required>
-                    @error('masterNewCriteria') <div style="color:#ef4444;font-size:.72rem;margin-top:.15rem;">{{ $message }}</div> @enderror
+                    @error('masterNewCriteria') <div style="color:#252943;font-size:.72rem;margin-top:.15rem;">{{ $message }}</div> @enderror
                 </div>
             @endif
             <div>
                 <label class="mod-subtitle" style="display:block;font-size:.74rem;font-weight:700;margin-bottom:.25rem;">Item Name</label>
                 <input type="text" wire:model="masterName" class="cbm-input" style="width:100%;" placeholder="Contoh: SAFETY CARD B737-900 LION AIR" required>
-                @error('masterName') <div style="color:#ef4444;font-size:.72rem;margin-top:.15rem;">{{ $message }}</div> @enderror
+                @error('masterName') <div style="color:#252943;font-size:.72rem;margin-top:.15rem;">{{ $message }}</div> @enderror
             </div>
             <div class="aiec-form-2col">
                 <div>

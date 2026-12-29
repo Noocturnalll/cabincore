@@ -20,28 +20,28 @@
                 <div>
                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Nama Role *</label>
                     <input type="text" wire:model="roleName" class="cbm-input" placeholder="Contoh: View Only Tier 1 - STA" style="width:100%;" required />
-                    @error('roleName') <div style="color:#ef4444;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
+                    @error('roleName') <div style="color:#252943;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
                 </div>
                 <div>
-                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Level Tingkatan (Tier) *</label>
+                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Level Tingkatan — Tier *</label>
                     <input type="number" min="1" max="10" wire:model="tierLevel" class="cbm-input" style="width:100%;" required />
                 </div>
                 <div>
                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Label Tingkatan *</label>
                     <input type="text" wire:model="tierName" class="cbm-input" placeholder="Contoh: Tier 1 — Dashboard & Profile STA" style="width:100%;" required />
-                    @error('tierName') <div style="color:#ef4444;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
+                    @error('tierName') <div style="color:#252943;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
                 </div>
                 <div>
-                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Acuan Scope Station (STA) *</label>
+                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Acuan Scope Station — STA *</label>
                     <select wire:model.live="staScopeMode" class="cbm-select-control" style="width:100%;">
-                        <option value="assigned_sta">Sesuai STA User (STA A hanya lihat STA A)</option>
-                        <option value="custom_stas">Daftar STA Tertentu (Multi-STA)</option>
-                        <option value="all">Semua Station (Nasional)</option>
+                        <option value="assigned_sta">Sesuai STA User — STA A hanya lihat STA A</option>
+                        <option value="custom_stas">Daftar STA Tertentu — Multi-STA</option>
+                        <option value="all">Semua Station — Nasional</option>
                     </select>
                 </div>
                 @if($staScopeMode === 'custom_stas')
                     <div>
-                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Kode STA Diizinkan (pisahkan koma)</label>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Kode STA Diizinkan — pisahkan koma</label>
                         <input type="text" wire:model="customStationsInput" class="cbm-input" placeholder="Contoh: CGK, SUB, DPS" style="width:100%;text-transform:uppercase;" />
                     </div>
                 @endif
@@ -51,12 +51,12 @@
                 </div>
                 <div style="display:flex;align-items:center;gap:.5rem;padding-top:1.4rem;">
                     <input type="checkbox" id="isViewOnlyCheck" wire:model="isViewOnly" />
-                    <label for="isViewOnlyCheck" style="font-size:.8rem;font-weight:700;cursor:pointer;">Kunci Mode View-Only (Blokir Tambah/Edit/Hapus)</label>
+                    <label for="isViewOnlyCheck" style="font-size:.8rem;font-weight:700;cursor:pointer;">Kunci Mode View-Only — Blokir Tambah/Edit/Hapus</label>
                 </div>
             </div>
 
             <div style="margin-top:1rem;">
-                <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.5rem;">Modul yang boleh dilihat (selain Dashboard):</label>
+                <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.5rem;">Modul yang boleh dilihat — selain Dashboard:</label>
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.5rem;">
                     @foreach($permissionCatalog as $permKey => $permLabel)
                         <label style="display:flex;align-items:center;gap:.5rem;padding:.45rem .65rem;border:1px solid var(--cbm-card-border);border-radius:8px;cursor:pointer;font-size:.78rem;">
@@ -120,7 +120,7 @@
                             </td>
                             <td style="text-align:right;">
                                 <button type="button" wire:click="editTier({{ $t->id }})" class="mod-btn-outline" style="padding:.25rem .6rem;font-size:.74rem;">Edit</button>
-                                <button type="button" wire:click="deleteTier({{ $t->id }})" wire:confirm="Hapus tier ini?" class="mod-btn-outline" style="padding:.25rem .6rem;font-size:.74rem;color:#ef4444;">Hapus</button>
+                                <button type="button" wire:click="deleteTier({{ $t->id }})" wire:confirm="Hapus tier ini?" class="mod-btn-outline" style="padding:.25rem .6rem;font-size:.74rem;color:#252943;">Hapus</button>
                             </td>
                         </tr>
                     @empty

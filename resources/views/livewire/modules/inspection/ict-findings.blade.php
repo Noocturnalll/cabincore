@@ -68,7 +68,7 @@
     </div>
 
     @if(session()->has('message'))
-    <div style="margin-bottom:1.25rem; padding:0.85rem 1.25rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#10b981; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between;">
+    <div style="margin-bottom:1.25rem; padding:0.85rem 1.25rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#3A4EFB; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between;">
         <span>{{ session('message') }}</span>
         <button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:inherit; cursor:pointer; font-size:1.1rem;">&times;</button>
     </div>
@@ -331,7 +331,7 @@
                                     @if($finding->photo_path)
                                         <div style="margin-top:0.25rem;">
                                             <button type="button"
-                                                    wire:click="openPhotoPreview('{{ Storage::url($finding->photo_path) }}', '{{ $finding->no_finding }}')"
+                                                    wire:click="openPhotoPreview('{{ \App\Services\Cloud\ModuleMediaDriveService::url($finding->photo_path) }}', '{{ $finding->no_finding }}')"
                                                     style="background:none; border:none; padding:0; font-size:0.72rem; font-weight:700; color:var(--cbm-blue); text-decoration:underline; cursor:pointer; display:inline-flex; align-items:center; gap:0.25rem;">
                                                 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                                                 Photo Evidence
@@ -348,7 +348,7 @@
                                 <td style="white-space:nowrap; font-size:0.78rem;">
                                     @if($finding->ownFinding)
                                         @php $ownDate = $finding->ownFinding->date ?: $finding->ownFinding->perform_date; @endphp
-                                        <div style="font-weight:800; color:#10b981;">{{ $finding->ownFinding->category === 'SELF_AUDIT' ? 'Self Audit' : 'PI' }} &bull; {{ $finding->ownFinding->nomor ?: $finding->ownFinding->no_finding }}</div>
+                                        <div style="font-weight:800; color:#3A4EFB;">{{ $finding->ownFinding->category === 'SELF_AUDIT' ? 'Self Audit' : 'PI' }} &bull; {{ $finding->ownFinding->nomor ?: $finding->ownFinding->no_finding }}</div>
                                         <div style="font-size:.7rem; color:var(--cbm-text-muted);">
                                             Found {{ $ownDate ? \Carbon\Carbon::parse($ownDate)->format('d M Y') : '-' }}
                                             @if(($finding->own_finding_lead_days ?? 0) > 0)
@@ -468,7 +468,7 @@
                 </div>
 
                 <div class="cbm-form-group">
-                    <label class="cbm-form-label">Photo Evidence (Optional)</label>
+                    <label class="cbm-form-label">Photo Evidence — Optional</label>
                     <input type="file" wire:model="photoFile" accept="image/*" class="cbm-input-control" style="width:100%; font-size:0.8rem;">
                     @error('photoFile') <span class="mod-field-error">{{ $message }}</span> @enderror
                 </div>

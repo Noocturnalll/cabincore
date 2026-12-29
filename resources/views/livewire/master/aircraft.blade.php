@@ -36,7 +36,7 @@
                             <td style="text-align:right;">
                                 <div style="display:flex;justify-content:flex-end;gap:.5rem;">
                                     <button type="button" wire:click="edit({{ $aircraft->id }})" class="mod-action-btn">Edit</button>
-                                    <button type="button" wire:click="delete({{ $aircraft->id }})" wire:confirm="Hapus pesawat {{ $aircraft->registration }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                    <button type="button" wire:click="delete({{ $aircraft->id }})" wire:confirm="Hapus pesawat {{ $aircraft->registration }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                 </div>
                             </td>
                         </tr>
@@ -83,7 +83,7 @@
             @error('maskapai') <span class="mod-field-error">{{ $message }}</span> @enderror
         </div>
         <div class="cbm-form-group">
-            <label class="cbm-form-label" for="ac-wg">Working Group (WG)</label>
+            <label class="cbm-form-label" for="ac-wg">Working Group — WG</label>
             <input id="ac-wg" type="text" wire:model="wg" class="cbm-form-input" maxlength="10" placeholder="contoh: WG 05" autocomplete="off">
             @error('wg') <span class="mod-field-error">{{ $message }}</span> @enderror
         </div>

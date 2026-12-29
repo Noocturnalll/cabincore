@@ -76,6 +76,12 @@ class LeaderDailyCheckin extends Component
     /** @var array<int, string> */
     public array $notes = [];
 
+    public bool $isWhatsappModalOpen = false;
+
+    public string $whatsappText = '';
+
+    public int $whatsappPendingCount = 0;
+
     public static function canAccess(?User $user): bool
     {
         if (! $user || strtolower(trim((string) $user->status)) === 'inactive') {
@@ -550,6 +556,156 @@ class LeaderDailyCheckin extends Component
         } else {
             $this->dispatch('notify', icon: 'info', title: 'All staff in the current filter already have an attendance status.');
         }
+    }
+
+    public function resetFilters(): void
+    {
+        $user = auth()->user();
+        $allowedStations = self::allowedStationsFor($user);
+        $this->stationFilter = (is_array($allowedStations) && count($allowedStations) === 1)
+            ? $allowedStations[0]
+            : '';
+        $this->divisionFilter = '';
+        $this->shiftFilter = '';
+        $this->search = '';
+        $this->stationStatusFilter = 'all';
+        $this->resetPage();
+    }
+
+    public function openWhatsappModal(): void
+    {
+        abort_unless(self::canAccess(auth()->user()), 403);
+
+        $this->whatsappText = $this->buildWhatsappReport();
+        $this->isWhatsappModalOpen = true;
+    }
+
+    public function closeWhatsappModal(): void
+    {
+        $this->isWhatsappModalOpen = false;
+    }
+
+    public function buildWhatsappReport(): string
+    {
+        $user = auth()->user();
+        abort_unless(self::canAccess($user), 403);
+
+        $dateStr = $this->normalizeDate($this->workDate);
+        $leaderShiftScope = self::resolveLeaderShiftScope($user, $dateStr);
+        $rows = $this->buildRows($user, $dateStr, $leaderShiftScope);
+        $allowedStations = self::allowedStationsFor($user);
+        $allowedDivisions = self::allowedDivisionsFor($user);
+
+        $this->whatsappPendingCount = $rows->where('status_code', '')->count();
+
+        if ($this->shiftFilter === 'PAGI') {
+            $greeting = 'Selamat Pagi,';
+        } elseif ($this->shiftFilter === 'SIANG') {
+            $greeting = 'Selamat Siang,';
+        } elseif ($this->shiftFilter === 'MALAM' || ($leaderShiftScope['status'] ?? '') === 'working_night') {
+            $greeting = 'Selamat Malam,';
+        } else {
+            $hour = (int) now('Asia/Jakarta')->hour;
+            $greeting = match (true) {
+                $hour >= 4 && $hour <= 10 => 'Selamat Pagi,',
+                $hour >= 11 && $hour <= 14 => 'Selamat Siang,',
+                $hour >= 15 && $hour <= 17 => 'Selamat Sore,',
+                default => 'Selamat Malam,',
+            };
+        }
+
+        $dateLabel = Carbon::parse($dateStr)->locale('id')->translatedFormat('l, d F Y');
+
+        $presentDay = $rows
+            ->filter(static fn (array $r): bool => $r['status_code'] === 'H' && in_array($r['shift'], ['PAGI', 'SIANG'], true))
+            ->values();
+        $presentNight = $rows
+            ->filter(static fn (array $r): bool => $r['status_code'] === 'H' && $r['shift'] === 'MALAM')
+            ->values();
+        $absentRows = $rows
+            ->filter(static fn (array $r): bool => in_array($r['status_code'], ['S', 'SPD', 'ASM', 'C'], true))
+            ->values();
+
+        $reasonLabels = [
+            'S' => 'Sakit',
+            'SPD' => 'SPD',
+            'ASM' => 'Assessment',
+            'C' => 'Cuti',
+        ];
+
+        $lines = [
+            $greeting,
+            $dateLabel,
+            '',
+        ];
+
+        if ($presentDay->isNotEmpty() || $presentNight->isEmpty()) {
+            $lines[] = 'Day Shift';
+            if ($presentDay->isEmpty()) {
+                $lines[] = '-';
+            } else {
+                foreach ($presentDay as $idx => $row) {
+                    $lines[] = ($idx + 1).'. '.trim((string) $row['name']).' / '.trim((string) $row['nik']);
+                }
+            }
+            $lines[] = '';
+        }
+
+        if ($presentNight->isNotEmpty()) {
+            $lines[] = 'Night Shift';
+            foreach ($presentNight as $idx => $row) {
+                $lines[] = ($idx + 1).'. '.trim((string) $row['name']).' / '.trim((string) $row['nik']);
+            }
+            $lines[] = '';
+        }
+
+        $lines[] = 'Tidak Hadir :';
+        if ($absentRows->isEmpty()) {
+            $lines[] = '-';
+        } else {
+            foreach ($absentRows as $idx => $row) {
+                $reason = $reasonLabels[$row['status_code']] ?? $row['status_code'];
+                $note = trim((string) ($row['notes'] ?? ''));
+                if ($note !== '' && ! str_starts_with($note, 'Bulk marked Present by')) {
+                    $reason .= ' - '.$note;
+                }
+                $lines[] = ($idx + 1).'. '.trim((string) $row['name']).' / '.trim((string) $row['nik']).' / '.$reason;
+            }
+        }
+
+        $lines[] = '';
+
+        if ($this->divisionFilter !== '') {
+            $divLabel = self::DIVISION_LABELS[$this->divisionFilter] ?? strtoupper($this->divisionFilter);
+        } else {
+            $unitLabels = $rows->pluck('unit_label')->map(static fn ($v) => trim((string) $v))->filter()->unique()->values();
+            if ($unitLabels->isNotEmpty()) {
+                $divLabel = $unitLabels->implode(' / ');
+            } else {
+                $divLabel = implode(' / ', array_map(static fn (string $d): string => self::DIVISION_LABELS[$d] ?? strtoupper($d), $allowedDivisions));
+            }
+        }
+
+        $selectedSta = strtoupper(trim($this->stationFilter));
+        if ($selectedSta !== '') {
+            $staLabel = $selectedSta;
+        } else {
+            $rowStations = $rows->pluck('station')->map(static fn ($v) => strtoupper(trim((string) $v)))->filter()->unique()->values();
+            if ($rowStations->count() >= 1 && $rowStations->count() <= 3) {
+                $staLabel = $rowStations->implode('/');
+            } elseif ($rowStations->count() > 3) {
+                $staLabel = 'ALL STA';
+            } elseif (is_array($allowedStations) && count($allowedStations) === 1) {
+                $staLabel = $allowedStations[0];
+            } else {
+                $staLabel = 'ALL STA';
+            }
+        }
+
+        $lines[] = 'Terimakasih';
+        $lines[] = trim($divLabel.' '.$staLabel);
+
+        return implode("\n", $lines);
     }
 
     /**

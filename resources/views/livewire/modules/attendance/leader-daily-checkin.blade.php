@@ -1,43 +1,56 @@
 <div class="cbm-page-container">
     <style>
         .la-summary { display:grid; grid-template-columns:repeat(auto-fit, minmax(112px, 1fr)); gap:.6rem; margin-bottom:1rem; }
-        .la-stat { background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:.85rem; padding:.75rem .9rem; }
+        .la-stat { background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:.95rem; padding:.8rem .95rem; color:var(--cbm-text); }
         .la-stat-label { font-size:.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--cbm-text-muted); }
         .la-stat-val { font-size:1.35rem; font-weight:900; margin-top:.15rem; color:var(--cbm-text); }
+        .la-stat-blue { background:linear-gradient(135deg, #3A4EFB 0%, #33A4FA 100%); border-color:transparent; color:#FFFFFF; }
+        .la-stat-blue .la-stat-label, .la-stat-blue .la-stat-val { color:#FFFFFF; }
+        .la-stat-lime { background:#E3FF3B; border-color:transparent; color:#252943; }
+        .la-stat-lime .la-stat-label, .la-stat-lime .la-stat-val { color:#252943; }
+        .la-stat-navy { background:#252943; border-color:#363C61; color:#FFFFFF; }
+        .la-stat-navy .la-stat-label, .la-stat-navy .la-stat-val { color:#FFFFFF; }
+        .la-stat-porcelain { background:#DEE0ED; border-color:#CFD3E4; color:#252943; }
+        .la-stat-porcelain .la-stat-label, .la-stat-porcelain .la-stat-val { color:#252943; }
+        :root:not(.cbm-light) .la-stat-porcelain { background:#2D3252; border-color:#3F4670; color:#FFFFFF; }
+        :root:not(.cbm-light) .la-stat-porcelain .la-stat-label, :root:not(.cbm-light) .la-stat-porcelain .la-stat-val { color:#FFFFFF; }
         .la-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem; padding:.85rem 1rem; border-radius:.9rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); margin-bottom:1rem; }
         .la-filter-group { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
         .la-pill { border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg-subtle, var(--cbm-card-bg)); color:var(--cbm-text-muted); border-radius:999px; padding:.34rem .78rem; font-size:.78rem; font-weight:700; cursor:pointer; transition:all .15s; white-space:nowrap; }
-        .la-pill:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #365CF5); }
-        .la-pill.on { background:var(--cbm-lime, #D2FC59); color:var(--cbm-lime-text, #17161B); border-color:transparent; font-weight:800; }
-        .cbm-light .la-pill.on { background:#17161B; color:#FFFFFF; border-color:#17161B; }
+        .la-pill:hover { color:var(--cbm-text); border-color:#3A4EFB; }
+        .la-pill.on { background:#E3FF3B; color:#252943; border-color:#252943; font-weight:800; }
+        .cbm-light .la-pill.on { background:#252943; color:#FFFFFF; border-color:#252943; }
 
         .la-radios { display:flex; flex-wrap:wrap; gap:.35rem; align-items:center; }
-        .la-radio { position:relative; display:inline-flex; align-items:center; justify-content:center; min-width:3rem; padding:.32rem .62rem; border-radius:.55rem; border:1.5px solid var(--cbm-card-border); background:var(--cbm-card-bg-subtle, var(--cbm-input-bg)); color:var(--cbm-text-muted); font-size:.76rem; font-weight:800; cursor:pointer; transition:all .14s; user-select:none; }
+        .la-radio { position:relative; display:inline-flex; align-items:center; justify-content:center; min-width:3rem; padding:.32rem .62rem; border-radius:.55rem; border:1.5px solid var(--cbm-card-border); background:var(--cbm-card-bg-subtle, var(--cbm-input-bg)); color:var(--cbm-text); font-size:.76rem; font-weight:800; cursor:pointer; transition:all .14s; user-select:none; }
         .la-radio input { position:absolute; opacity:0; width:1px; height:1px; pointer-events:none; }
-        .la-radio:hover { border-color:var(--cbm-blue, #365CF5); color:var(--cbm-text); }
-        .la-radio.is-active-H { background:var(--cbm-status-success-bg, rgba(16,185,129,.16)); border-color:var(--cbm-status-success, #10b981); color:var(--cbm-status-success-text, #065f46); }
-        .la-radio.is-active-S { background:var(--cbm-status-warning-bg, rgba(245,158,11,.16)); border-color:var(--cbm-status-warning, #f59e0b); color:var(--cbm-status-warning-text, #92400e); }
-        .la-radio.is-active-SPD { background:var(--cbm-status-info-bg, rgba(59,130,246,.16)); border-color:var(--cbm-blue, #3b82f6); color:var(--cbm-status-info-text, #1e40af); }
-        .la-radio.is-active-ASM { background:var(--cbm-lavender-surface, rgba(139,92,246,.16)); border-color:#8b5cf6; color:var(--cbm-lavender-text, #5b21b6); }
-        .la-radio.is-active-C { background:var(--cbm-status-danger-bg, rgba(239,68,68,.16)); border-color:var(--cbm-status-danger, #ef4444); color:var(--cbm-status-danger-text, #991b1b); }
+        .la-radio:hover { border-color:#3A4EFB; color:var(--cbm-text); }
+        .la-radio.is-active-H { background:#E3FF3B; border-color:#252943; color:#252943; }
+        .la-radio.is-active-SPD,
+        .la-radio.is-active-ASM { background:#3A4EFB; border-color:#3A4EFB; color:#FFFFFF; }
+        .la-radio.is-active-S,
+        .la-radio.is-active-C { background:#252943; border-color:#252943; color:#FFFFFF; }
+        :root:not(.cbm-light) .la-radio.is-active-S,
+        :root:not(.cbm-light) .la-radio.is-active-C { background:#DEE0ED; border-color:#DEE0ED; color:#252943; }
 
         .la-shift-badge { display:inline-flex; align-items:center; gap:.3rem; padding:.18rem .52rem; border-radius:999px; font-size:.7rem; font-weight:800; }
-        .la-shift-PAGI { background:var(--cbm-status-warning-bg); color:var(--cbm-status-warning-text); }
-        .la-shift-SIANG { background:var(--cbm-status-info-bg); color:var(--cbm-status-info-text); }
-        .la-shift-MALAM { background:var(--cbm-lavender-surface); color:var(--cbm-lavender-text); }
-        .la-unit-badge { display:inline-block; padding:.14rem .48rem; border-radius:.4rem; font-size:.69rem; font-weight:800; letter-spacing:.03em; background:var(--cbm-bg-subtle, rgba(148,163,184,.16)); color:var(--cbm-text); }
+        .la-shift-PAGI { background:#E3FF3B; color:#252943; }
+        .la-shift-SIANG { background:#33A4FA; color:#FFFFFF; }
+        .la-shift-MALAM { background:#252943; color:#FFFFFF; border:1px solid #3F4670; }
+        .la-unit-badge { display:inline-block; padding:.14rem .48rem; border-radius:.4rem; font-size:.69rem; font-weight:800; letter-spacing:.03em; background:var(--cbm-bg-subtle, #DEE0ED); color:var(--cbm-text); }
 
         .la-mobile-cards { display:none; }
         .la-compliance { background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:.9rem; margin-bottom:1rem; overflow:hidden; }
         .la-compliance summary { list-style:none; cursor:pointer; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; padding:.72rem 1rem; font-size:.82rem; font-weight:800; color:var(--cbm-text); }
         .la-compliance summary::-webkit-details-marker { display:none; }
         .la-comp-badge { display:inline-flex; align-items:center; gap:.25rem; padding:.16rem .56rem; border-radius:999px; font-size:.69rem; font-weight:800; white-space:nowrap; }
-        .la-comp-success { background:var(--cbm-status-success-bg, rgba(16,185,129,.16)); color:var(--cbm-status-success-text, #065f46); }
-        .la-comp-warning { background:var(--cbm-status-warning-bg, rgba(245,158,11,.16)); color:var(--cbm-status-warning-text, #92400e); }
-        .la-comp-danger { background:var(--cbm-status-danger-bg, rgba(239,68,68,.16)); color:var(--cbm-status-danger-text, #991b1b); }
+        .la-comp-success { background:#E3FF3B; color:#252943; }
+        .la-comp-warning { background:#DEE0ED; color:#252943; }
+        .la-comp-danger { background:#252943; color:#FFFFFF; }
+        :root:not(.cbm-light) .la-comp-danger { background:#2D3252; color:#FFFFFF; border:1px solid #E3FF3B; }
         .la-comp-row { cursor:pointer; transition:background .12s; }
-        .la-comp-row:hover { background:var(--cbm-nav-hover, rgba(148,163,184,.08)); }
-        .la-comp-row.is-selected { background:var(--cbm-status-info-bg, rgba(59,130,246,.12)); }
+        .la-comp-row:hover { background:var(--cbm-nav-hover, rgba(222,224,237,.12)); }
+        .la-comp-row.is-selected { background:rgba(58,78,251,.12); }
         .la-comp-bar { width:72px; height:6px; border-radius:999px; background:var(--cbm-card-border); overflow:hidden; display:inline-block; vertical-align:middle; margin-right:.4rem; }
         .la-comp-bar > span { display:block; height:100%; border-radius:999px; }
 
@@ -46,49 +59,68 @@
         .la-sta-title { font-weight:800; font-size:.94rem; color:var(--cbm-text); display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; }
         .la-sta-sub { font-size:.75rem; color:var(--cbm-text-muted); margin-top:.18rem; }
         .la-sta-filters { display:flex; align-items:center; gap:.42rem; flex-wrap:wrap; }
-        .la-sta-filter-btn { display:inline-flex; align-items:center; gap:.35rem; border:1px solid var(--cbm-card-border); background:transparent; color:var(--cbm-text-muted); border-radius:999px; padding:.28rem .72rem; font-size:.74rem; font-weight:700; cursor:pointer; transition:all .14s ease; white-space:nowrap; }
-        .la-sta-filter-btn:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #365CF5); }
-        .la-sta-filter-btn.is-active-all { border-color:var(--cbm-blue, #365CF5); color:var(--cbm-blue, #365CF5); background:rgba(54,92,245,0.10); }
-        .la-sta-filter-btn.is-active-reported { border-color:#10b981; color:#10b981; background:rgba(16,185,129,0.12); }
-        .la-sta-filter-btn.is-active-missing { border-color:#ef4444; color:#f87171; background:rgba(239,68,68,0.12); }
-        .cbm-light .la-sta-filter-btn.is-active-reported { color:#047857; }
-        .cbm-light .la-sta-filter-btn.is-active-missing { color:#dc2626; }
+        .la-sta-filter-btn { display:inline-flex; align-items:center; gap:.35rem; border:1px solid var(--cbm-card-border); background:transparent; color:var(--cbm-text); border-radius:999px; padding:.28rem .72rem; font-size:.74rem; font-weight:700; cursor:pointer; transition:all .14s ease; white-space:nowrap; }
+        .la-sta-filter-btn:hover { border-color:#3A4EFB; }
+        .la-sta-filter-btn.is-active-all { border-color:#3A4EFB; background:#3A4EFB; color:#FFFFFF; }
+        .la-sta-filter-btn.is-active-reported { border-color:#252943; background:#E3FF3B; color:#252943; }
+        .la-sta-filter-btn.is-active-missing { border-color:#252943; background:#252943; color:#FFFFFF; }
+        :root:not(.cbm-light) .la-sta-filter-btn.is-active-missing { border-color:#DEE0ED; background:#DEE0ED; color:#252943; }
         .la-sta-dot-sm { width:.52rem; height:.52rem; border-radius:999px; display:inline-block; flex-shrink:0; }
         .la-sta-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(148px, 1fr)); gap:.55rem; }
-        .la-sta-chip { border-radius:.6rem; padding:.55rem .7rem; text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:.22rem; transition:transform .12s ease, box-shadow .12s ease; color:var(--cbm-text); }
+        .la-sta-chip { border-radius:.65rem; padding:.55rem .7rem; text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:.22rem; transition:transform .12s ease, box-shadow .12s ease; color:var(--cbm-text); }
         .la-sta-chip:hover { transform:translateY(-1px); }
-        .la-sta-chip.is-green { background:rgba(16,185,129,0.11); border:1px solid rgba(16,185,129,0.40); }
-        .la-sta-chip.is-red { background:rgba(239,68,68,0.10); border:1px solid rgba(239,68,68,0.38); }
-        .la-sta-chip.is-selected { box-shadow:0 0 0 2px var(--cbm-blue, #365CF5); transform:translateY(-1px); }
+        .la-sta-chip.is-green { background:#E3FF3B; border:1.5px solid #252943; color:#252943; }
+        .la-sta-chip.is-green .la-sta-code,
+        .la-sta-chip.is-green .la-sta-mp,
+        .la-sta-chip.is-green .la-sta-status { color:#252943; }
+        .la-sta-chip.is-red { background:var(--cbm-card-bg-subtle, #DEE0ED); border:1.5px dashed var(--cbm-border, #9EA4C2); color:var(--cbm-text); }
+        .la-sta-chip.is-selected { box-shadow:0 0 0 2.5px #3A4EFB; transform:translateY(-1px); }
         .la-sta-chip-top { display:flex; align-items:center; justify-content:space-between; gap:.35rem; width:100%; }
         .la-sta-code { display:inline-flex; align-items:center; gap:.38rem; font-weight:800; font-size:.87rem; color:var(--cbm-text); }
         .la-sta-dot { width:.58rem; height:.58rem; border-radius:999px; display:inline-block; flex-shrink:0; }
-        .la-sta-chip.is-green .la-sta-dot { background:#10b981; }
-        .la-sta-chip.is-red .la-sta-dot { background:#ef4444; }
+        .la-sta-chip.is-green .la-sta-dot { background:#3A4EFB; }
+        .la-sta-chip.is-red .la-sta-dot { background:var(--cbm-text); opacity:.45; }
         .la-sta-mp { font-size:.67rem; font-weight:700; color:var(--cbm-text-muted); white-space:nowrap; }
-        .la-sta-status { font-size:.7rem; font-weight:700; line-height:1.25; }
-        .la-sta-chip.is-green .la-sta-status { color:#10b981; }
-        .la-sta-chip.is-red .la-sta-status { color:#f87171; }
-        .cbm-light .la-sta-chip.is-green .la-sta-status { color:#047857; }
-        .cbm-light .la-sta-chip.is-red .la-sta-status { color:#dc2626; }
+        .la-sta-status { font-size:.7rem; font-weight:700; line-height:1.25; color:var(--cbm-text); }
         .la-sta-empty { padding:.95rem; text-align:center; color:var(--cbm-text-muted); font-size:.81rem; border:1px dashed var(--cbm-card-border); border-radius:.55rem; }
 
-        .la-export-btn { background:#107c41; color:#fff; border:1px solid #107c41; border-radius:.65rem; padding:.48rem .9rem; font-size:.8rem; font-weight:700; cursor:pointer; transition:filter .15s; white-space:nowrap; }
+        .la-export-btn { background:#252943; color:#FFFFFF; border:1px solid #252943; border-radius:.65rem; padding:.48rem .9rem; font-size:.8rem; font-weight:700; cursor:pointer; transition:filter .15s, transform .14s; white-space:nowrap; }
+        :root:not(.cbm-light) .la-export-btn { background:#DEE0ED; color:#252943; border-color:#DEE0ED; }
         .la-export-btn:hover { filter:brightness(1.06); }
         .la-export-btn:disabled { opacity:.6; cursor:not-allowed; }
+        .la-wa-btn { display:inline-flex; align-items:center; justify-content:center; gap:.38rem; color:#FFFFFF; border-color:transparent; background:linear-gradient(135deg, #3A4EFB 0%, #33A4FA 100%); padding:.48rem .9rem; border-radius:.65rem; font-size:.8rem; font-weight:700; cursor:pointer; white-space:nowrap; }
+        .la-wa-btn:hover { filter:brightness(1.06); color:#FFFFFF; border-color:transparent; }
+        .la-mobile-sticky-bar { display:none; }
+        .la-loading-overlay { position:relative; }
+        .la-loading-bar { position:absolute; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; gap:.55rem; background:rgba(15,23,42,.38); backdrop-filter:blur(2px); font-size:.82rem; font-weight:700; color:#fff; }
+        .cbm-light .la-loading-bar { background:rgba(255,255,255,.72); color:#17161B; }
         .la-card-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem .9rem; padding:.72rem 1rem; border-bottom:1px solid var(--cbm-card-border); background:var(--cbm-card-bg-subtle, transparent); }
         .la-legend { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .9rem; font-size:.74rem; color:var(--cbm-text-muted); }
         @media (max-width: 768px) {
             .la-desktop-table { display:none; }
-            .la-mobile-cards { display:grid; gap:.65rem; padding:.75rem; }
+            .la-mobile-cards { display:grid; gap:.65rem; padding:.75rem; padding-bottom:5.25rem; }
             .la-mcard { border:1px solid var(--cbm-card-border); border-radius:.85rem; padding:.85rem; background:var(--cbm-card-bg-subtle, var(--cbm-card-bg)); display:grid; gap:.6rem; }
-            .la-radios { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:.3rem; width:100%; }
-            .la-radio { min-width:0; padding:.48rem .2rem; font-size:.74rem; }
+            .la-radios { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:.32rem; width:100%; }
+            .la-radio { min-width:0; min-height:44px; padding:.5rem .2rem; font-size:.78rem; }
             .la-toolbar { padding:.7rem; }
             .la-filter-group { width:100%; }
-            .la-filter-group input, .la-filter-group select { flex:1 1 8rem; min-width:0; }
+            .la-filter-group input, .la-filter-group select { flex:1 1 8rem; min-width:0; min-height:44px; }
             .la-card-head { padding:.7rem .75rem; }
-            .la-card-head .la-mark-all-btn { width:100%; justify-content:center; }
+            .la-card-head .la-mark-all-btn { width:100%; justify-content:center; min-height:44px; }
+            .la-mobile-sticky-bar {
+                position:fixed;
+                left:0;
+                right:0;
+                bottom:0;
+                z-index:45;
+                display:flex;
+                gap:.5rem;
+                padding:.65rem .85rem calc(.65rem + env(safe-area-inset-bottom, 0px));
+                background:var(--cbm-card-bg);
+                border-top:1px solid var(--cbm-card-border);
+                box-shadow:0 -8px 24px rgba(0,0,0,.18);
+            }
+            .la-mobile-sticky-bar > button { flex:1 1 0; min-height:46px; justify-content:center; }
         }
     </style>
 
@@ -109,6 +141,17 @@
             @if($hasAnyRows)
                 <button
                     type="button"
+                    wire:click="openWhatsappModal"
+                    wire:loading.attr="disabled"
+                    wire:target="openWhatsappModal"
+                    class="mod-btn-outline la-wa-btn"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M2 5a2 2 0 012-2h8a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2V5zm3 1a1 1 0 000 2h6a1 1 0 100-2H5zm0 4a1 1 0 100 2h6a1 1 0 100-2H5zm0 4a1 1 0 100 2h4a1 1 0 100-2H5z" clip-rule="evenodd"/></svg>
+                    <span wire:loading.remove wire:target="openWhatsappModal">Format WhatsApp</span>
+                    <span wire:loading wire:target="openWhatsappModal">Menyiapkan...</span>
+                </button>
+                <button
+                    type="button"
                     wire:click="exportExcel"
                     wire:loading.attr="disabled"
                     wire:target="exportExcel"
@@ -127,33 +170,33 @@
             <div class="la-stat-label">Scheduled</div>
             <div class="la-stat-val">{{ $summary['scheduled'] }}</div>
         </div>
-        <div class="la-stat">
+        <div class="la-stat la-stat-blue">
             <div class="la-stat-label">Recorded</div>
-            <div class="la-stat-val" style="color:var(--cbm-blue, #365CF5);">{{ $summary['filled'] }} / {{ $summary['scheduled'] }}</div>
+            <div class="la-stat-val">{{ $summary['filled'] }} / {{ $summary['scheduled'] }}</div>
         </div>
-        <div class="la-stat">
+        <div class="la-stat la-stat-navy">
             <div class="la-stat-label">Pending</div>
-            <div class="la-stat-val" style="color:{{ $summary['unfilled'] > 0 ? 'var(--cbm-status-warning-text, #f59e0b)' : 'var(--cbm-status-success-text, #10b981)' }};">{{ $summary['unfilled'] }}</div>
+            <div class="la-stat-val">{{ $summary['unfilled'] }}</div>
         </div>
-        <div class="la-stat">
+        <div class="la-stat la-stat-lime">
             <div class="la-stat-label">H · Present</div>
-            <div class="la-stat-val" style="color:var(--cbm-status-success-text, #10b981);">{{ $summary['H'] }}</div>
+            <div class="la-stat-val">{{ $summary['H'] }}</div>
         </div>
-        <div class="la-stat">
+        <div class="la-stat la-stat-porcelain">
             <div class="la-stat-label">S · Sick</div>
-            <div class="la-stat-val" style="color:var(--cbm-status-warning-text, #f59e0b);">{{ $summary['S'] }}</div>
+            <div class="la-stat-val">{{ $summary['S'] }}</div>
         </div>
-        <div class="la-stat">
+        <div class="la-stat la-stat-porcelain">
             <div class="la-stat-label">SPD</div>
-            <div class="la-stat-val" style="color:var(--cbm-status-info-text, #3b82f6);">{{ $summary['SPD'] }}</div>
+            <div class="la-stat-val">{{ $summary['SPD'] }}</div>
         </div>
-        <div class="la-stat">
+        <div class="la-stat la-stat-porcelain">
             <div class="la-stat-label">ASM · Assess</div>
-            <div class="la-stat-val" style="color:var(--cbm-lavender-text, #8b5cf6);">{{ $summary['ASM'] }}</div>
+            <div class="la-stat-val">{{ $summary['ASM'] }}</div>
         </div>
-        <div class="la-stat">
+        <div class="la-stat la-stat-porcelain">
             <div class="la-stat-label">C · Leave</div>
-            <div class="la-stat-val" style="color:var(--cbm-status-danger-text, #ef4444);">{{ $summary['C'] }}</div>
+            <div class="la-stat-val">{{ $summary['C'] }}</div>
         </div>
     </div>
 
@@ -189,7 +232,7 @@
                         wire:click="setStationStatusFilter('reported')"
                         class="la-sta-filter-btn {{ $stationStatusFilter === 'reported' ? 'is-active-reported' : '' }}"
                     >
-                        <span class="la-sta-dot-sm" style="background:#10b981;"></span>
+                        <span class="la-sta-dot-sm" style="background:#E3FF3B;border:1px solid #252943;"></span>
                         Reported ({{ $stationStatus['reported_count'] }})
                     </button>
                     <button
@@ -197,7 +240,7 @@
                         wire:click="setStationStatusFilter('missing')"
                         class="la-sta-filter-btn {{ $stationStatusFilter === 'missing' ? 'is-active-missing' : '' }}"
                     >
-                        <span class="la-sta-dot-sm" style="background:#ef4444;"></span>
+                        <span class="la-sta-dot-sm" style="background:#252943;border:1px solid #DEE0ED;"></span>
                         Not Reported ({{ $stationStatus['missing_count'] }})
                     </button>
                 </div>
@@ -290,7 +333,7 @@
                         @foreach($complianceRows as $comp)
                             @php
                                 $isSelectedRow = strtoupper($stationFilter) === $comp['station'] && strtolower($divisionFilter) === $comp['unit'];
-                                $barColor = $comp['status_tone'] === 'success' ? '#10b981' : ($comp['status_tone'] === 'danger' ? '#ef4444' : '#f59e0b');
+                                $barColor = $comp['status_tone'] === 'success' ? '#E3FF3B' : ($comp['status_tone'] === 'danger' ? '#252943' : '#3A4EFB');
                             @endphp
                             <tr
                                 wire:key="la-comp-{{ $comp['station'] }}-{{ $comp['unit'] }}"
@@ -300,8 +343,8 @@
                                 <td style="font-weight:800;">{{ $comp['station'] }}</td>
                                 <td><span class="la-unit-badge">{{ $comp['unit_label'] }}</span></td>
                                 <td style="text-align:right; font-weight:700;">{{ $comp['scheduled'] }}</td>
-                                <td style="text-align:right; color:var(--cbm-blue, #365CF5); font-weight:700;">{{ $comp['recorded'] }}</td>
-                                <td style="text-align:right; font-weight:800; color:{{ $comp['pending'] > 0 ? 'var(--cbm-status-warning-text, #f59e0b)' : 'var(--cbm-status-success-text, #10b981)' }};">{{ $comp['pending'] }}</td>
+                                <td style="text-align:right; color:var(--cbm-text); font-weight:800;">{{ $comp['recorded'] }}</td>
+                                <td style="text-align:right; font-weight:800; color:var(--cbm-text);">{{ $comp['pending'] }}</td>
                                 <td style="white-space:nowrap;">
                                     <span class="la-comp-bar"><span style="width:{{ min(100, max(0, $comp['completion_pct'])) }}%; background:{{ $barColor }};"></span></span>
                                     <span style="font-weight:700;">{{ number_format($comp['completion_pct'], 1) }}%</span>
@@ -368,10 +411,16 @@
     </div>
 
     {{-- Main Roster Check-in Card --}}
-    <div class="mod-card" style="overflow:hidden;">
+    <div class="mod-card la-loading-overlay" style="overflow:hidden;">
+        <div wire:loading.flex wire:target="workDate, stationFilter, divisionFilter, shiftFilter, search, setStationStatusFilter, selectStationCard, resetFilters" class="la-loading-bar" aria-live="polite">
+            <span>Memuat data kehadiran...</span>
+        </div>
         @if($rows->isEmpty())
-            <div style="padding:2.5rem 1.5rem; text-align:center;">
-                <div style="font-size:1rem; font-weight:800; color:var(--cbm-text); margin-bottom:.35rem;">
+            <div class="cbm-state-box cbm-state-empty">
+                <div class="cbm-state-icon" aria-hidden="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"/></svg>
+                </div>
+                <div class="cbm-state-title">
                     @if(is_array($allowedStations) && $allowedStations === [])
                         Account station is not assigned
                     @elseif(($leaderShiftScope['status'] ?? '') === 'off_duty')
@@ -380,7 +429,7 @@
                         No scheduled working staff found
                     @endif
                 </div>
-                <div style="font-size:.82rem; color:var(--cbm-text-muted);">
+                <div class="cbm-state-desc">
                     @if(is_array($allowedStations) && $allowedStations === [])
                         Contact an Administrator to assign a Station (STA) code to your account so your roster list can load.
                     @elseif(($leaderShiftScope['status'] ?? '') === 'off_duty')
@@ -389,6 +438,11 @@
                         Ensure roster data for <strong>{{ $workDate }}</strong> has been imported, or adjust the shift / unit filter.
                     @endif
                 </div>
+                @if($search !== '' || $divisionFilter !== '' || $shiftFilter !== '' || ($stationFilter !== '' && ($allowedStations === null || count($allowedStations) > 1)))
+                    <div class="cbm-state-actions">
+                        <button type="button" wire:click="resetFilters" class="mod-btn-outline">Reset Filter</button>
+                    </div>
+                @endif
             </div>
         @else
             <div class="la-card-head">
@@ -551,4 +605,103 @@
             @endif
         @endif
     </div>
+
+    {{-- Sticky Mobile Action Bar (Thumb-Friendly) --}}
+    @if($hasAnyRows)
+        <div class="la-mobile-sticky-bar">
+            <button type="button" wire:click="openWhatsappModal" class="mod-btn-outline la-wa-btn">
+                Format WhatsApp
+            </button>
+            @if($summary['unfilled'] > 0)
+                <button
+                    type="button"
+                    wire:click="markVisiblePresent"
+                    wire:loading.attr="disabled"
+                    wire:target="markVisiblePresent"
+                    class="mod-btn-primary"
+                >
+                    <span wire:loading.remove wire:target="markVisiblePresent">Hadir Semua ({{ $summary['unfilled'] }})</span>
+                    <span wire:loading wire:target="markVisiblePresent">Menyimpan...</span>
+                </button>
+            @endif
+        </div>
+    @endif
+
+    {{-- WhatsApp Format Preview & Copy Modal --}}
+    @if($isWhatsappModalOpen)
+        <div
+            class="cbm-modal-overlay"
+            x-data="{
+                copied: false,
+                copyError: '',
+                copyText() {
+                    const box = this.$refs.waBox;
+                    if (!box) return;
+                    const text = box.value;
+                    this.copyError = '';
+                    const done = () => {
+                        this.copied = true;
+                        setTimeout(() => this.copied = false, 2200);
+                    };
+                    if (navigator.clipboard && window.isSecureContext) {
+                        navigator.clipboard.writeText(text).then(done).catch(() => {
+                            try {
+                                box.focus();
+                                box.select();
+                                document.execCommand('copy');
+                                done();
+                            } catch (e) {
+                                this.copyError = 'Gagal menyalin otomatis. Tekan lama teks di atas lalu pilih Salin.';
+                            }
+                        });
+                    } else {
+                        try {
+                            box.focus();
+                            box.select();
+                            document.execCommand('copy');
+                            done();
+                        } catch (e) {
+                            this.copyError = 'Gagal menyalin otomatis. Tekan lama teks di atas lalu pilih Salin.';
+                        }
+                    }
+                }
+            }"
+            wire:keydown.escape="closeWhatsappModal"
+            @click.self="$wire.closeWhatsappModal()"
+        >
+            <div class="cbm-modal-panel" style="max-width:560px;">
+                <div class="cbm-modal-header">
+                    <div>
+                        <h3 class="cbm-modal-title">Salin Format WhatsApp</h3>
+                        <p class="cbm-modal-subtitle">Siap ditempel ke grup WhatsApp untuk laporan kehadiran harian.</p>
+                    </div>
+                    <button type="button" class="cbm-modal-close" wire:click="closeWhatsappModal" aria-label="Tutup">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+                <div class="cbm-modal-body" style="display:grid; gap:.65rem;">
+                    @if($whatsappPendingCount > 0)
+                        <div style="padding:.6rem .8rem; border-radius:.65rem; background:var(--cbm-status-warning-bg, rgba(245,158,11,.14)); border:1px solid rgba(245,158,11,.35); color:var(--cbm-status-warning-text, #92400e); font-size:.78rem; font-weight:600;">
+                            Masih ada <strong>{{ $whatsappPendingCount }}</strong> personel yang belum diisi status kehadirannya. Isi statusnya terlebih dahulu agar daftar lengkap.
+                        </div>
+                    @endif
+                    <textarea
+                        x-ref="waBox"
+                        readonly
+                        rows="15"
+                        class="mod-input"
+                        style="width:100%; font-family:monospace; font-size:.82rem; line-height:1.5; resize:vertical;"
+                    >{{ $whatsappText }}</textarea>
+                    <div x-show="copyError" x-cloak style="font-size:.76rem; color:var(--cbm-text); font-weight:700;" x-text="copyError"></div>
+                </div>
+                <div class="cbm-modal-footer">
+                    <button type="button" wire:click="closeWhatsappModal" class="mod-btn-outline">Tutup</button>
+                    <button type="button" class="mod-btn-primary" x-on:click="copyText()" style="background:linear-gradient(135deg, #3A4EFB 0%, #33A4FA 100%); border-color:transparent; color:#FFFFFF;">
+                        <span x-show="!copied">Salin Teks WhatsApp</span>
+                        <span x-show="copied" x-cloak>Tersalin ke Clipboard &#10003;</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>

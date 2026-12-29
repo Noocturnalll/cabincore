@@ -91,11 +91,11 @@ class GoogleDriveStorageService
     }
 
     /**
-     * Upload a JPEG into {base folder}/{subFolder} and return the Drive file id.
+     * Upload a file into {base folder}/{subFolder} and return the Drive file id.
      * Automatically uses Account 1 until the configured spillover ratio (default 85%) is reached,
      * then spillovers to Account 2 if configured.
      */
-    public function upload(string $contents, string $filename, string $subFolder, ?int $forceAccount = null): string
+    public function upload(string $contents, string $filename, string $subFolder, ?int $forceAccount = null, ?string $mimeType = 'image/jpeg'): string
     {
         $account = $forceAccount ?? $this->activeAccountForUpload();
         $baseFolder = (string) config('services.google_drive.folder', 'CBM_ACSC');
@@ -104,10 +104,43 @@ class GoogleDriveStorageService
 
         $file = $this->drive($account)->files->create(
             new DriveFile(['name' => $filename, 'parents' => [$parentId]]),
-            ['data' => $contents, 'mimeType' => 'image/jpeg', 'uploadType' => 'multipart', 'fields' => 'id']
+            ['data' => $contents, 'mimeType' => $mimeType ?: 'application/octet-stream', 'uploadType' => 'multipart', 'fields' => 'id']
         );
 
         return (string) $file->getId();
+    }
+
+    /**
+     * Download file bytes from Google Drive.
+     * If $account is specified, tries only that account.
+     * Otherwise attempts configured accounts in order and returns null if unavailable.
+     */
+    public function download(string $fileId, ?int $account = null): ?string
+    {
+        $accounts = $account !== null ? [$account] : $this->configuredAccounts();
+        if (empty($accounts)) {
+            $accounts = [1];
+        }
+
+        foreach ($accounts as $acc) {
+            try {
+                $response = $this->drive($acc)->files->get($fileId, ['alt' => 'media']);
+                $bytes = (string) $response->getBody();
+                if ($bytes !== '') {
+                    return $bytes;
+                }
+            } catch (GoogleServiceException $e) {
+                if (in_array((int) $e->getCode(), [403, 404], true)) {
+                    continue;
+                }
+
+                continue;
+            } catch (Throwable) {
+                continue;
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -507,7 +507,7 @@ class Index extends Component
             $this->validate([
                 'assetPhoto' => ['image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:5120'],
             ]);
-            $photoPath = $this->assetPhoto->store('assets/photos', 'public');
+            $photoPath = app(\App\Services\Cloud\ModuleMediaDriveService::class)->store($this->assetPhoto, 'assets-photos', 'assets/photos', true);
         }
 
         $asset = Asset::updateOrCreate(

@@ -2,7 +2,93 @@
     if (window.__cbmLayoutBound) {
         return;
     }
-    window.__cbmLayoutBound = true;
+    window.cbmLayoutBound = true;
+
+    // Universal Adaptive Popup (Desktop: Hover + optional click-pin; Mobile/Touch: Tap Bottom Sheet)
+    if (!window.__cbmAdaptivePopupRegistered) {
+        window.__cbmAdaptivePopupRegistered = true;
+        window.cbmAdaptivePopup = function (opts) {
+            opts = opts || {};
+            var closeTimer = null;
+            return {
+                open: false,
+                pinned: false,
+                isMobileSheet: false,
+                popStyle: '',
+                isHoverDevice() {
+                    return !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+                },
+                positionPopup() {
+                    if (!this.isHoverDevice()) {
+                        this.isMobileSheet = true;
+                        this.popStyle = '';
+                        return;
+                    }
+                    this.isMobileSheet = false;
+                    var trigger = this.$refs.trigger || this.$el;
+                    if (!trigger) return;
+                    var rect = trigger.getBoundingClientRect();
+                    var maxW = Math.min(opts.maxWidth || 360, window.innerWidth - 24);
+                    var left = Math.max(12, Math.min(rect.left, window.innerWidth - maxW - 12));
+                    var preferAbove = rect.top > 240;
+                    var top = preferAbove
+                        ? Math.max(12, rect.top - 8)
+                        : Math.min(window.innerHeight - 24, rect.bottom + 8);
+                    var transform = preferAbove ? 'translateY(-100%)' : 'none';
+                    this.popStyle = 'position:fixed;z-index:9999;left:' + Math.round(left) + 'px;top:' + Math.round(top) + 'px;width:' + Math.round(maxW) + 'px;transform:' + transform + ';';
+                },
+                onEnter() {
+                    if (!this.isHoverDevice()) return;
+                    clearTimeout(closeTimer);
+                    this.positionPopup();
+                    this.open = true;
+                },
+                onLeave() {
+                    if (!this.isHoverDevice() || this.pinned) return;
+                    var self = this;
+                    clearTimeout(closeTimer);
+                    closeTimer = setTimeout(function () {
+                        self.open = false;
+                    }, 140);
+                },
+                onPanelEnter() {
+                    if (!this.isHoverDevice()) return;
+                    clearTimeout(closeTimer);
+                },
+                onPanelLeave() {
+                    if (!this.isHoverDevice() || this.pinned) return;
+                    this.onLeave();
+                },
+                onTap(ev) {
+                    if (this.isHoverDevice()) {
+                        if (opts.clickPins) {
+                            this.pinned = !this.pinned;
+                            this.open = this.pinned;
+                            if (this.open) this.positionPopup();
+                        }
+                        return;
+                    }
+                    if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+                    this.open = !this.open;
+                    if (this.open) this.positionPopup();
+                },
+                close() {
+                    clearTimeout(closeTimer);
+                    this.open = false;
+                    this.pinned = false;
+                }
+            };
+        };
+
+        document.addEventListener('alpine:init', function () {
+            if (window.Alpine && typeof window.Alpine.data === 'function') {
+                window.Alpine.data('cbmAdaptivePopup', window.cbmAdaptivePopup);
+            }
+        });
+        if (window.Alpine && typeof window.Alpine.data === 'function') {
+            window.Alpine.data('cbmAdaptivePopup', window.cbmAdaptivePopup);
+        }
+    }
 
     function eachCbmChart(callback) {
         var source = window.cbmCharts;
@@ -367,6 +453,65 @@
         }
     });
 
+    // Lightweight Scroll Reveal (never hides above-the-fold elements)
+    var revealObserver = null;
+    var revealSafetyTimer = null;
+
+    function revealAllPending() {
+        var pending = document.querySelectorAll('.cbm-reveal-pending');
+        pending.forEach(function (el) {
+            el.classList.remove('cbm-reveal-pending');
+            el.classList.add('cbm-reveal-visible');
+            el.setAttribute('data-cbm-revealed', '1');
+        });
+    }
+
+    function initScrollReveal() {
+        var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (reduced || typeof window.IntersectionObserver !== 'function') {
+            return;
+        }
+
+        if (revealObserver) {
+            revealObserver.disconnect();
+        }
+        clearTimeout(revealSafetyTimer);
+
+        var targets = document.querySelectorAll('.cbm-kpi-card, .mod-card, .la-stat, .la-sta-panel, [data-reveal]');
+        var foldY = window.innerHeight * 0.96;
+        var pendingCount = 0;
+
+        revealObserver = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+                if (entry.isIntersecting) {
+                    var el = entry.target;
+                    el.classList.remove('cbm-reveal-pending');
+                    el.classList.add('cbm-reveal-visible');
+                    el.setAttribute('data-cbm-revealed', '1');
+                    revealObserver.unobserve(el);
+                }
+            });
+        }, { threshold: 0.04, rootMargin: '0px 0px -20px 0px' });
+
+        targets.forEach(function (el) {
+            if (el.getAttribute('data-cbm-revealed') === '1') {
+                return;
+            }
+            var rect = el.getBoundingClientRect();
+            if (rect.top > foldY && rect.height > 0) {
+                el.classList.add('cbm-reveal-pending');
+                revealObserver.observe(el);
+                pendingCount++;
+            } else {
+                el.setAttribute('data-cbm-revealed', '1');
+            }
+        });
+
+        if (pendingCount > 0) {
+            revealSafetyTimer = setTimeout(revealAllPending, 1800);
+        }
+    }
+
     document.addEventListener('livewire:navigated', function () {
         hidePageSkeleton();
         syncThemeFromStorage();
@@ -375,6 +520,7 @@
             window.cbmCloseSidebar();
         }
         restoreSidebarScroll();
+        requestAnimationFrame(initScrollReveal);
     });
 
     window.addEventListener('beforeunload', saveSidebarScroll);
@@ -390,9 +536,11 @@
             syncThemeFromStorage();
             syncSidebarCollapsedState();
             restoreSidebarScroll();
+            initScrollReveal();
         });
     } else {
         restoreSidebarScroll();
+        initScrollReveal();
     }
 
     function bindLivewireAlerts() {
@@ -1707,5 +1855,116 @@
             el.dispatchEvent(new Event('input', { bubbles: true }));
             delete el.dataset.nodocSync;
         }, true);
+    }
+
+    // Auto-upgrade long native title="..." hints into adaptive popups (desktop hover + mobile tap)
+    if (!window.__cbmAutoTitlePopupBound) {
+        window.__cbmAutoTitlePopupBound = true;
+        var autoPopEl = null;
+        var autoPopTimer = null;
+        var isHoverDev = function () {
+            return !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+        };
+        var ensureAutoPop = function () {
+            if (autoPopEl && autoPopEl.isConnected) return autoPopEl;
+            autoPopEl = document.createElement('div');
+            autoPopEl.className = 'cbm-auto-apop';
+            autoPopEl.setAttribute('role', 'tooltip');
+            autoPopEl.style.display = 'none';
+            autoPopEl.innerHTML = '<div class="cbm-auto-apop-card"><div class="cbm-auto-apop-text"></div><button type="button" class="cbm-auto-apop-close" aria-label="Tutup">Tutup</button></div>';
+            autoPopEl.addEventListener('click', function (ev) {
+                if (ev.target === autoPopEl || ev.target.classList.contains('cbm-auto-apop-close')) {
+                    hideAutoPop();
+                }
+            });
+            document.body.appendChild(autoPopEl);
+            return autoPopEl;
+        };
+        var hideAutoPop = function () {
+            clearTimeout(autoPopTimer);
+            if (autoPopEl) {
+                autoPopEl.style.display = 'none';
+                autoPopEl.classList.remove('is-sheet', 'is-floating');
+            }
+        };
+        var showAutoPop = function (target, text) {
+            if (!text) return;
+            var pop = ensureAutoPop();
+            var txt = pop.querySelector('.cbm-auto-apop-text');
+            if (txt) txt.textContent = text;
+            if (!isHoverDev()) {
+                pop.classList.remove('is-floating');
+                pop.classList.add('is-sheet');
+                pop.style.left = '';
+                pop.style.top = '';
+                pop.style.transform = '';
+                pop.style.display = 'flex';
+                return;
+            }
+            var rect = target.getBoundingClientRect();
+            var maxW = Math.min(340, window.innerWidth - 24);
+            var left = Math.max(12, Math.min(rect.left, window.innerWidth - maxW - 12));
+            var preferAbove = rect.top > 120;
+            var top = preferAbove ? Math.max(12, rect.top - 8) : Math.min(window.innerHeight - 24, rect.bottom + 8);
+            pop.classList.remove('is-sheet');
+            pop.classList.add('is-floating');
+            pop.style.width = maxW + 'px';
+            pop.style.left = Math.round(left) + 'px';
+            pop.style.top = Math.round(top) + 'px';
+            pop.style.transform = preferAbove ? 'translateY(-100%)' : 'none';
+            pop.style.display = 'block';
+        };
+        var upgradeTitles = function (root) {
+            var scope = root && root.querySelectorAll ? root : document;
+            var nodes = scope.querySelectorAll('[title]');
+            nodes.forEach(function (el) {
+                if (el.closest('[x-data*="cbmAdaptivePopup"]') || el.closest('.cbm-auto-apop')) return;
+                var raw = (el.getAttribute('title') || '').trim();
+                if (raw.length < 18) return;
+                var tag = (el.tagName || '').toUpperCase();
+                if (tag === 'IFRAME' || tag === 'SVG' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+                el.setAttribute('data-cbm-apop-title', raw);
+                el.removeAttribute('title');
+            });
+        };
+        document.addEventListener('mouseover', function (e) {
+            if (!isHoverDev()) return;
+            var el = e.target && e.target.closest ? e.target.closest('[data-cbm-apop-title]') : null;
+            if (!el) return;
+            clearTimeout(autoPopTimer);
+            showAutoPop(el, el.getAttribute('data-cbm-apop-title'));
+        });
+        document.addEventListener('mouseout', function (e) {
+            if (!isHoverDev()) return;
+            var el = e.target && e.target.closest ? e.target.closest('[data-cbm-apop-title]') : null;
+            if (!el) return;
+            autoPopTimer = setTimeout(hideAutoPop, 120);
+        });
+        document.addEventListener('click', function (e) {
+            if (isHoverDev()) return;
+            var el = e.target && e.target.closest ? e.target.closest('[data-cbm-apop-title]') : null;
+            if (!el) return;
+            var tag = (el.tagName || '').toUpperCase();
+            if (tag === 'A' || tag === 'BUTTON' || el.closest('a,button,[wire\\:click]')) return;
+            e.stopPropagation();
+            showAutoPop(el, el.getAttribute('data-cbm-apop-title'));
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') hideAutoPop();
+        });
+        document.addEventListener('scroll', hideAutoPop, { passive: true, capture: true });
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () { upgradeTitles(document); });
+        } else {
+            upgradeTitles(document);
+        }
+        document.addEventListener('livewire:navigated', function () { upgradeTitles(document); });
+        document.addEventListener('livewire:init', function () {
+            if (window.Livewire && typeof window.Livewire.hook === 'function') {
+                window.Livewire.hook('morphed', function (ctx) {
+                    upgradeTitles((ctx && ctx.el) ? ctx.el : document);
+                });
+            }
+        });
     }
 })();

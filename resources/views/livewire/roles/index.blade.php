@@ -85,7 +85,7 @@
                             </td>
                             <td>
                                 @if($role->name === \App\Helpers\RoleHelper::SUPER_ADMIN)
-                                    <span class="mod-badge-closed" style="background:rgba(16,185,129,.1);color:#10b981;border-color:rgba(16,185,129,.3);">Semua Hak Akses</span>
+                                    <span class="mod-badge-closed" style="background:rgba(16,185,129,.1);color:#3A4EFB;border-color:rgba(16,185,129,.3);">Semua Hak Akses</span>
                                 @else
                                     <span class="mod-badge-open" style="font-weight:700;">
                                         {{ $role->permissions_count }} hak akses
@@ -96,11 +96,11 @@
                                 @php
                                     $scopeBadge = $roleScopeBadges[$role->id] ?? ['label' => 'Default', 'tone' => 'default', 'work_label' => null, 'work_tone' => null];
                                     $toneCss = static fn (string $tone): string => match ($tone) {
-                                        'all' => 'background:rgba(16,185,129,.12);color:#059669;border-color:rgba(16,185,129,.3);',
-                                        'korhub' => 'background:rgba(139,92,246,.12);color:#7c3aed;border-color:rgba(139,92,246,.3);',
+                                        'all' => 'background:rgba(16,185,129,.12);color:#3A4EFB;border-color:rgba(16,185,129,.3);',
+                                        'korhub' => 'background:rgba(139,92,246,.12);color:#252943;border-color:rgba(139,92,246,.3);',
                                         'custom' => 'background:rgba(59,130,246,.12);color:#2563eb;border-color:rgba(59,130,246,.3);',
-                                        'single' => 'background:rgba(245,158,11,.12);color:#d97706;border-color:rgba(245,158,11,.3);',
-                                        'readonly' => 'background:rgba(239,68,68,.12);color:#dc2626;border-color:rgba(239,68,68,.3);',
+                                        'single' => 'background:rgba(245,158,11,.12);color:#252943;border-color:rgba(245,158,11,.3);',
+                                        'readonly' => 'background:rgba(239,68,68,.12);color:#252943;border-color:rgba(239,68,68,.3);',
                                         default => 'background:rgba(100,116,139,.1);color:var(--cbm-text-muted);border-color:var(--cbm-card-border);',
                                     };
                                 @endphp
@@ -127,7 +127,7 @@
                                             Edit
                                         </button>
                                         @if($role->users_count === 0)
-                                            <button type="button" wire:click="deleteRole({{ $role->id }})" wire:confirm="Hapus role '{{ $role->name }}'?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">
+                                            <button type="button" wire:click="deleteRole({{ $role->id }})" wire:confirm="Hapus role '{{ $role->name }}'?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">
                                                 Hapus
                                             </button>
                                         @endif
@@ -203,7 +203,7 @@
                         @endforeach
                     </select>
                 </div>
-                <span class="mod-hint-inline">Menentukan station mana yang boleh dikerjakan (input, ubah, close, hapus). Contoh: Lihat Semua STA, Kerja hanya CGK.</span>
+                <span class="mod-hint-inline">Menentukan station mana yang boleh dikerjakan — input, ubah, close, hapus. Contoh: Lihat Semua STA, Kerja hanya CGK.</span>
                 @error('roleWorkStaScopeMode') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
 
@@ -323,13 +323,13 @@
                     <input wire:model.live.debounce.250ms="permissionSearch" class="mod-search-input" type="search" placeholder="Cari nama modul, grup, atau kode akses..." aria-label="Cari hak akses">
                 </div>
                 <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
-                    <button type="button" wire:click="setAllModulesAccess('crud')" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:#059669;background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.3);">
+                    <button type="button" wire:click="setAllModulesAccess('crud')" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:#3A4EFB;background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.3);">
                         Semua CRUD
                     </button>
                     <button type="button" wire:click="setAllModulesAccess('read')" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:#2563eb;background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.3);">
                         Semua Read-Only
                     </button>
-                    <button type="button" wire:click="setAllModulesAccess('none')" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:#ef4444;background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.25);">
+                    <button type="button" wire:click="setAllModulesAccess('none')" class="mod-action-btn" style="font-size:.78rem;font-weight:700;color:#252943;background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.25);">
                         Kosongkan Semua
                     </button>
                 </div>
@@ -357,13 +357,13 @@
                             <div style="font-size:.78rem;color:var(--cbm-text-muted);margin-top:.15rem;">{{ $group['desc'] }}</div>
                         </div>
                         <div style="display:flex;gap:.4rem;flex-wrap:wrap;">
-                            <button type="button" wire:click="setCategoryAccess('{{ $groupKey }}', 'crud')" class="mod-action-btn" style="font-size:.73rem;padding:.25rem .55rem;color:#059669;border-color:rgba(16,185,129,.3);">
+                            <button type="button" wire:click="setCategoryAccess('{{ $groupKey }}', 'crud')" class="mod-action-btn" style="font-size:.73rem;padding:.25rem .55rem;color:#3A4EFB;border-color:rgba(16,185,129,.3);">
                                 CRUD
                             </button>
                             <button type="button" wire:click="setCategoryAccess('{{ $groupKey }}', 'read')" class="mod-action-btn" style="font-size:.73rem;padding:.25rem .55rem;color:#2563eb;border-color:rgba(59,130,246,.3);">
                                 Read-Only
                             </button>
-                            <button type="button" wire:click="setCategoryAccess('{{ $groupKey }}', 'none')" class="mod-action-btn" style="font-size:.73rem;padding:.25rem .55rem;color:#ef4444;border-color:rgba(239,68,68,.25);">
+                            <button type="button" wire:click="setCategoryAccess('{{ $groupKey }}', 'none')" class="mod-action-btn" style="font-size:.73rem;padding:.25rem .55rem;color:#252943;border-color:rgba(239,68,68,.25);">
                                 Kosongkan
                             </button>
                         </div>
@@ -395,7 +395,7 @@
                                 <div style="display:inline-flex;border:1px solid var(--cbm-card-border);border-radius:.55rem;overflow:hidden;flex-shrink:0;background:var(--cbm-bg-subtle, rgba(15,23,42,.03));">
                                     <button type="button"
                                         wire:click="setModuleAccess('{{ $modKey }}', 'none')"
-                                        style="padding:.35rem .7rem;font-size:.74rem;font-weight:700;border:0;cursor:pointer;transition:all .12s;{{ $level === 'none' ? 'background:#ef4444;color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
+                                        style="padding:.35rem .7rem;font-size:.74rem;font-weight:700;border:0;cursor:pointer;transition:all .12s;{{ $level === 'none' ? 'background:#252943;color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
                                         No Access
                                     </button>
                                     <button type="button"
@@ -406,7 +406,7 @@
                                     @if($supportsCrud)
                                         <button type="button"
                                             wire:click="setModuleAccess('{{ $modKey }}', 'crud')"
-                                            style="padding:.35rem .7rem;font-size:.74rem;font-weight:700;border:0;border-left:1px solid var(--cbm-card-border);cursor:pointer;transition:all .12s;{{ $level === 'crud' ? 'background:#059669;color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
+                                            style="padding:.35rem .7rem;font-size:.74rem;font-weight:700;border:0;border-left:1px solid var(--cbm-card-border);cursor:pointer;transition:all .12s;{{ $level === 'crud' ? 'background:#3A4EFB;color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
                                             CRUD
                                         </button>
                                     @endif

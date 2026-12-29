@@ -6,6 +6,7 @@ use App\Models\AcscDefect;
 use App\Services\Cloud\GoogleDriveStorageService;
 use GdImage;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -53,9 +54,89 @@ class AcscDefectPhotoService
         return "acsc-photos/{$id}/full.jpg";
     }
 
+    public function isValidPhotoKey(string $id): bool
+    {
+        return preg_match('/^[A-Za-z0-9_-]{8,128}$/', $id) === 1;
+    }
+
     public function hasPrintCopy(string $id): bool
     {
-        return Str::isUuid($id) && Storage::disk(self::DISK)->exists($this->printPath($id));
+        return $this->isValidPhotoKey($id) && Storage::disk(self::DISK)->exists($this->printPath($id));
+    }
+
+    /**
+     * Resolve printable JPEG bytes for a photo, fetching and caching from Google Drive when
+     * the local print copy is missing.
+     */
+    public function resolvePrintBytes(string $photoId, ?string $driveId = null): ?string
+    {
+        if (! $this->isValidPhotoKey($photoId)) {
+            return null;
+        }
+
+        $disk = Storage::disk(self::DISK);
+        if ($disk->exists($this->printPath($photoId))) {
+            return (string) $disk->get($this->printPath($photoId));
+        }
+
+        $targetDriveId = ($driveId !== null && $this->isValidPhotoKey($driveId))
+            ? $driveId
+            : (! Str::isUuid($photoId) ? $photoId : null);
+
+        if ($targetDriveId === null) {
+            return null;
+        }
+
+        $raw = null;
+        if ($this->drive->isConfigured()) {
+            $raw = $this->drive->download($targetDriveId);
+        }
+
+        if ($raw === null || $raw === '') {
+            $fallbackUrls = [
+                'https://drive.google.com/thumbnail?id='.rawurlencode($targetDriveId).'&sz=w1600',
+                'https://lh3.googleusercontent.com/d/'.rawurlencode($targetDriveId).'=w1600',
+            ];
+
+            foreach ($fallbackUrls as $url) {
+                try {
+                    $response = Http::timeout(12)->withOptions(['allow_redirects' => true])->get($url);
+                    $contentType = strtolower((string) $response->header('Content-Type'));
+                    if ($response->successful() && str_starts_with($contentType, 'image/') && $response->body() !== '') {
+                        $raw = $response->body();
+                        break;
+                    }
+                } catch (Throwable) {
+                    continue;
+                }
+            }
+        }
+
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+
+        $printBytes = null;
+        try {
+            $image = $this->readImage($raw);
+            $printBytes = $this->encode($image, self::PRINT_MAX_EDGE, self::PRINT_QUALITY);
+        } catch (Throwable) {
+            if (str_starts_with($raw, "\xFF\xD8\xFF")) {
+                $printBytes = $raw;
+            } elseif (str_starts_with($raw, "\x89PNG\r\n\x1A\n") || (str_starts_with($raw, 'RIFF') && substr($raw, 8, 4) === 'WEBP')) {
+                return null;
+            } else {
+                return null;
+            }
+        }
+
+        if ($printBytes === '') {
+            return null;
+        }
+
+        $disk->put($this->printPath($photoId), $printBytes);
+
+        return $printBytes;
     }
 
     /**

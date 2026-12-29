@@ -52,13 +52,13 @@
                 type="button"
                 wire:click="$set('capabilityFilter', '{{ $isActiveFilter ? '' : $capKey }}')"
                 class="mod-card"
-                style="text-align:left; padding:.85rem 1rem; cursor:pointer; border:{{ $isActiveFilter ? '1.5px solid var(--cbm-blue,#355BF5)' : '1px solid var(--cbm-card-border)' }}; transition:all .15s ease;"
+                style="text-align:left; padding:.85rem 1rem; cursor:pointer; border:{{ $isActiveFilter ? '1.5px solid var(--cbm-blue,#3A4EFB)' : '1px solid var(--cbm-card-border)' }}; transition:all .15s ease;"
             >
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:.5rem;">
-                    <span style="font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:{{ $meta['group'] === 'Approval' ? 'var(--cbm-blue,#5B7FFF)' : '#10b981' }};">
+                    <span style="font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.05em; color:{{ $meta['group'] === 'Approval' ? 'var(--cbm-blue,#33A4FA)' : '#3A4EFB' }};">
                         {{ $meta['group'] }}
                     </span>
-                    <span style="font-size:.68rem; padding:.15rem .45rem; border-radius:999px; font-weight:700; background:{{ $cnt > 0 ? 'rgba(16,185,129,.14)' : 'rgba(148,163,184,.16)' }}; color:{{ $cnt > 0 ? '#10b981' : 'var(--cbm-text-muted)' }};">
+                    <span style="font-size:.68rem; padding:.15rem .45rem; border-radius:999px; font-weight:700; background:{{ $cnt > 0 ? 'rgba(16,185,129,.14)' : 'rgba(148,163,184,.16)' }}; color:{{ $cnt > 0 ? '#3A4EFB' : 'var(--cbm-text-muted)' }};">
                         {{ $cnt > 0 ? 'Aktif' : 'Bawaan Role' }}
                     </span>
                 </div>
@@ -153,7 +153,7 @@
                             </td>
                             <td>
                                 @if($isSuper)
-                                    <span class="mod-badge-closed" style="font-size:.7rem;">Semua Station (Bypass)</span>
+                                    <span class="mod-badge-closed" style="font-size:.7rem;">Semua Station — Bypass</span>
                                 @elseif($uRows->isEmpty())
                                     <span style="font-size:.76rem; color:var(--cbm-text-sub);">-</span>
                                 @elseif($uStations === [])
@@ -170,17 +170,17 @@
                                 @php $checked = $isSuper || in_array($capKey, $uCaps, true); @endphp
                                 <td style="text-align:center;">
                                     @if($isSuper)
-                                        <input type="checkbox" checked disabled title="Super Admin otomatis memiliki semua kewenangan" style="width:1.05rem; height:1.05rem; accent-color:var(--cbm-blue,#355BF5); opacity:.6;">
+                                        <input type="checkbox" checked disabled title="Super Admin otomatis memiliki semua kewenangan" style="width:1.05rem; height:1.05rem; accent-color:var(--cbm-blue,#3A4EFB); opacity:.6;">
                                     @elseif($canManage)
                                         <input
                                             type="checkbox"
                                             wire:click="toggleCell({{ $u->id }}, '{{ $capKey }}')"
                                             @checked($checked)
                                             title="{{ $meta['label'] }} — {{ $u->name }}"
-                                            style="width:1.1rem; height:1.1rem; cursor:pointer; accent-color:{{ $meta['group'] === 'Approval' ? 'var(--cbm-blue,#355BF5)' : '#10b981' }};"
+                                            style="width:1.1rem; height:1.1rem; cursor:pointer; accent-color:{{ $meta['group'] === 'Approval' ? 'var(--cbm-blue,#3A4EFB)' : '#3A4EFB' }};"
                                         >
                                     @else
-                                        <span style="font-weight:800; color:{{ $checked ? '#10b981' : 'var(--cbm-text-sub)' }};">{{ $checked ? '✓' : '-' }}</span>
+                                        <span style="font-weight:800; color:{{ $checked ? '#3A4EFB' : 'var(--cbm-text-sub)' }};">{{ $checked ? '✓' : '-' }}</span>
                                     @endif
                                 </td>
                             @endforeach
@@ -250,7 +250,7 @@
                                 type="checkbox"
                                 value="{{ $capKey }}"
                                 wire:model="selectedCapabilities"
-                                style="width:1.05rem; height:1.05rem; margin-top:.15rem; accent-color:{{ $meta['group'] === 'Approval' ? 'var(--cbm-blue,#355BF5)' : '#10b981' }};"
+                                style="width:1.05rem; height:1.05rem; margin-top:.15rem; accent-color:{{ $meta['group'] === 'Approval' ? 'var(--cbm-blue,#3A4EFB)' : '#3A4EFB' }};"
                             >
                             <div>
                                 <div style="font-weight:800; font-size:.84rem; color:var(--cbm-text);">{{ $meta['label'] }}</div>
@@ -265,7 +265,7 @@
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.5rem; margin-bottom:.5rem;">
                     <span class="cbm-form-label" style="margin:0;">Cakupan Station</span>
                     <label style="display:inline-flex; align-items:center; gap:.4rem; font-size:.82rem; font-weight:700; cursor:pointer; color:var(--cbm-text);">
-                        <input type="checkbox" wire:model.live="allStations" style="width:1rem; height:1rem; accent-color:var(--cbm-blue,#355BF5);">
+                        <input type="checkbox" wire:model.live="allStations" style="width:1rem; height:1rem; accent-color:var(--cbm-blue,#3A4EFB);">
                         <span>Berlaku untuk Semua Station</span>
                     </label>
                 </div>
@@ -274,7 +274,7 @@
                     <div style="display:flex; flex-wrap:wrap; gap:.4rem; max-height:10rem; overflow-y:auto; padding:.6rem; border:1px solid var(--cbm-card-border); border-radius:.65rem;">
                         @foreach($stationOptions as $kode => $nama)
                             <label style="display:inline-flex; align-items:center; gap:.35rem; padding:.28rem .55rem; border-radius:.45rem; border:1px solid var(--cbm-card-border); font-size:.76rem; cursor:pointer;">
-                                <input type="checkbox" value="{{ $kode }}" wire:model="selectedStations" style="accent-color:var(--cbm-blue,#355BF5);">
+                                <input type="checkbox" value="{{ $kode }}" wire:model="selectedStations" style="accent-color:var(--cbm-blue,#3A4EFB);">
                                 <strong>{{ $kode }}</strong>
                             </label>
                         @endforeach
@@ -286,7 +286,7 @@
             </div>
 
             <div class="cbm-form-group" style="margin-bottom:0;">
-                <label class="cbm-form-label" for="appv-notes">Catatan (Opsional)</label>
+                <label class="cbm-form-label" for="appv-notes">Catatan — Opsional</label>
                 <input id="appv-notes" type="text" wire:model="notes" class="cbm-form-input" placeholder="Contoh: Approver SPD &amp; Training wilayah Korhub 1 / Pengatur Stok IMS BTH">
                 @error('notes') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>

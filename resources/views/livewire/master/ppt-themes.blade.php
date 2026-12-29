@@ -23,26 +23,26 @@
                 <div>
                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Nama Tema *</label>
                     <input type="text" wire:model="name" class="cbm-input" placeholder="Contoh: Tema Rapat BAT 2026" style="width:100%;" required />
-                    @error('name') <div style="color:#ef4444;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
+                    @error('name') <div style="color:#252943;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
                 </div>
                 <div>
                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Keterangan</label>
                     <input type="text" wire:model="description" class="cbm-input" placeholder="Digunakan untuk paparan KPI bulanan" style="width:100%;" />
                 </div>
                 <div>
-                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Background Slide (.png / .jpg 16:9)</label>
+                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Background Slide — .png / .jpg 16:9</label>
                     <input type="file" wire:model="backgroundImage" accept=".png,.jpg,.jpeg" class="cbm-input" style="width:100%;" />
-                    @error('backgroundImage') <div style="color:#ef4444;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
+                    @error('backgroundImage') <div style="color:#252943;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
                 </div>
                 <div>
-                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Template Corporate (.pptx opsional)</label>
+                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Template Corporate — .pptx opsional</label>
                     <input type="file" wire:model="pptxTemplate" accept=".pptx" class="cbm-input" style="width:100%;" />
-                    @error('pptxTemplate') <div style="color:#ef4444;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
+                    @error('pptxTemplate') <div style="color:#252943;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
                 </div>
                 <div>
-                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Logo Perusahaan (.png / .jpg opsional)</label>
+                    <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Logo Perusahaan — .png / .jpg opsional</label>
                     <input type="file" wire:model="logoFile" accept=".png,.jpg,.jpeg" class="cbm-input" style="width:100%;" />
-                    @error('logoFile') <div style="color:#ef4444;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
+                    @error('logoFile') <div style="color:#252943;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
                 </div>
                 <div>
                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Warna Dasar Slide</label>
@@ -117,7 +117,7 @@
                                 @if(! $theme->is_active)
                                     <button type="button" wire:click="activate({{ $theme->id }})" class="mod-btn-outline" style="padding:.25rem .6rem;font-size:.74rem;">Aktifkan</button>
                                 @endif
-                                <button type="button" wire:click="deleteTheme({{ $theme->id }})" wire:confirm="Hapus tema PPT ini?" class="mod-btn-outline" style="padding:.25rem .6rem;font-size:.74rem;color:#ef4444;">Hapus</button>
+                                <button type="button" wire:click="deleteTheme({{ $theme->id }})" wire:confirm="Hapus tema PPT ini?" class="mod-btn-outline" style="padding:.25rem .6rem;font-size:.74rem;color:#252943;">Hapus</button>
                             </td>
                         </tr>
                     @empty

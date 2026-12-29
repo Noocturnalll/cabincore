@@ -19,7 +19,7 @@
             transition: border-color .22s ease, background .22s ease, transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s ease;
         }
         .ppo-dropzone:hover {
-            border-color: var(--cbm-blue, #355BF5);
+            border-color: var(--cbm-blue, #3A4EFB);
             background: rgba(53, 91, 245, 0.05);
             transform: translateY(-2px);
             box-shadow: 0 10px 24px -10px rgba(53, 91, 245, 0.22);
@@ -29,7 +29,7 @@
             border-color: #CFD5EA;
         }
         .cbm-light .ppo-dropzone:hover {
-            border-color: #355BF5;
+            border-color: #3A4EFB;
             background: #F5F7FF;
         }
         .ppo-dropzone input[type="file"] {
@@ -54,11 +54,11 @@
         }
         .cbm-light .ppo-dz-icon {
             background: #E6E7FB;
-            color: #355BF5;
+            color: #3A4EFB;
         }
         .ppo-dropzone:hover .ppo-dz-icon {
             transform: scale(1.08);
-            background: #355BF5;
+            background: #3A4EFB;
             color: #FFFFFF;
         }
         .ppo-dz-title {
@@ -200,11 +200,11 @@
                 @endforeach
                 <span style="color: var(--cbm-divider);">&bull;</span>
                 <div style="color: var(--cbm-text-muted);">
-                    COMPLETED: <strong style="color: #10b981;">{{ $weeklyStats['completed'] }}</strong>
+                    COMPLETED: <strong style="color: #3A4EFB;">{{ $weeklyStats['completed'] }}</strong>
                 </div>
                 <span style="color: var(--cbm-divider);">&bull;</span>
                 <div style="color: var(--cbm-text-muted);">
-                    IN PROGRESS: <strong style="color: #f59e0b;">{{ $weeklyStats['in_progress'] }}</strong>
+                    IN PROGRESS: <strong style="color: #33A4FA;">{{ $weeklyStats['in_progress'] }}</strong>
                 </div>
                 <span style="color: var(--cbm-divider);">&bull;</span>
                 <div style="color: var(--cbm-text-muted);">
@@ -315,7 +315,7 @@
                                                 $el.style.opacity = '0.4';
                                             "
                                             x-on:dragend="$el.style.opacity = '1'"
-                                            style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-left: 3px solid {{ $plan->status === 'COMPLETED' ? '#10b981' : ($plan->status === 'IN_PROGRESS' ? '#f59e0b' : 'var(--cbm-blue)') }}; border-radius: 0.6rem; padding: 0.5rem; cursor: grab; box-shadow: var(--cbm-card-shadow);"
+                                            style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-left: 3px solid {{ $plan->status === 'COMPLETED' ? '#3A4EFB' : ($plan->status === 'IN_PROGRESS' ? '#33A4FA' : 'var(--cbm-blue)') }}; border-radius: 0.6rem; padding: 0.5rem; cursor: grab; box-shadow: var(--cbm-card-shadow);"
                                         >
                                             <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.25rem;">
                                                 <strong style="color: var(--cbm-text); font-size: 0.8rem;">
@@ -364,14 +364,14 @@
                                                 </span>
                                                 <div style="display: flex; gap: 0.25rem; align-items: center;">
                                                     @if($plan->status !== 'COMPLETED')
-                                                        <button type="button" wire:click="updateStatus({{ $plan->id }}, 'COMPLETED')" title="Mark Completed" style="background: rgba(16, 185, 129, 0.12); border: none; color: #10b981; cursor: pointer; width: 1.35rem; height: 1.35rem; border-radius: 0.35rem; display: inline-flex; align-items: center; justify-content: center;">
+                                                        <button type="button" wire:click="updateStatus({{ $plan->id }}, 'COMPLETED')" title="Mark Completed" style="background: rgba(16, 185, 129, 0.12); border: none; color: #3A4EFB; cursor: pointer; width: 1.35rem; height: 1.35rem; border-radius: 0.35rem; display: inline-flex; align-items: center; justify-content: center;">
                                                             <svg style="width:.75rem;height:.75rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd"/></svg>
                                                         </button>
                                                     @endif
                                                     <button type="button" wire:click="openScheduleModal({{ $plan->id }})" title="Edit / Photo Evidence" style="background: rgba(53, 91, 245, 0.12); border: none; color: var(--cbm-blue); cursor: pointer; width: 1.35rem; height: 1.35rem; border-radius: 0.35rem; display: inline-flex; align-items: center; justify-content: center;">
                                                         <svg style="width:.72rem;height:.72rem;" viewBox="0 0 20 20" fill="currentColor"><path d="M5.433 13.917l1.262-3.155A4 4 0 017.58 9.42l6.92-6.918a2.121 2.121 0 013 3l-6.92 6.918c-.383.383-.84.685-1.343.886l-3.154 1.262a.5.5 0 01-.65-.65z"/><path d="M3.5 5.75c0-.69.56-1.25 1.25-1.25H10A.75.75 0 0010 3H4.75A2.75 2.75 0 002 5.75v9.5A2.75 2.75 0 004.75 18h9.5A2.75 2.75 0 0017 15.25V10a.75.75 0 00-1.5 0v5.25c0 .69-.56 1.25-1.25 1.25h-9.5c-.69 0-1.25-.56-1.25-1.25v-9.5z"/></svg>
                                                     </button>
-                                                    <button type="button" wire:click="deleteSchedule({{ $plan->id }})" wire:confirm="Hapus jadwal PPO pesawat ini?" title="Hapus" style="background: rgba(239, 68, 68, 0.12); border: none; color: #ef4444; cursor: pointer; width: 1.35rem; height: 1.35rem; border-radius: 0.35rem; display: inline-flex; align-items: center; justify-content: center;">
+                                                    <button type="button" wire:click="deleteSchedule({{ $plan->id }})" wire:confirm="Hapus jadwal PPO pesawat ini?" title="Hapus" style="background: rgba(239, 68, 68, 0.12); border: none; color: #252943; cursor: pointer; width: 1.35rem; height: 1.35rem; border-radius: 0.35rem; display: inline-flex; align-items: center; justify-content: center;">
                                                         <svg style="width:.72rem;height:.72rem;" viewBox="0 0 20 20" fill="currentColor"><path d="M6.28 5.22a.75.75 0 00-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 101.06 1.06L10 11.06l3.72 3.72a.75.75 0 101.06-1.06L11.06 10l3.72-3.72a.75.75 0 00-1.06-1.06L10 8.94 6.28 5.22z"/></svg>
                                                     </button>
                                                 </div>
@@ -510,7 +510,7 @@
                     {{ $quarterData['achievement_pct'] }}%
                 </div>
                 <div style="margin-top: 0.45rem; background: rgba(255, 255, 255, 0.22); border-radius: 999px; height: 6px; overflow: hidden;">
-                    <div style="background: #D2FC59; height: 100%; width: {{ $quarterData['achievement_pct'] }}%;"></div>
+                    <div style="background: #E3FF3B; height: 100%; width: {{ $quarterData['achievement_pct'] }}%;"></div>
                 </div>
             </div>
 
@@ -597,8 +597,8 @@
                             <div style="background: var(--cbm-blue); height: 100%; width: {{ $df['percentage'] }}%;"></div>
                         </div>
                         <div style="font-size: 0.68rem; color: var(--cbm-text-muted); display: flex; justify-content: space-between;">
-                            <span>COMPLETED: <strong style="color: #10b981;">{{ $df['completed'] }}</strong></span>
-                            <span>OPEN / PLANNED: <strong style="color: #f59e0b;">{{ $df['count'] - $df['completed'] }}</strong></span>
+                            <span>COMPLETED: <strong style="color: #3A4EFB;">{{ $df['completed'] }}</strong></span>
+                            <span>OPEN / PLANNED: <strong style="color: #33A4FA;">{{ $df['count'] - $df['completed'] }}</strong></span>
                         </div>
                     </div>
                 @endforeach
@@ -619,12 +619,12 @@
                             <strong>{{ $aocStat['total'] }}</strong>
                         </div>
                         <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-top: 0.22rem;">
-                            <span style="color: #10b981;">COMPLETED:</span>
-                            <strong style="color: #10b981;">{{ $aocStat['completed'] }}</strong>
+                            <span style="color: #3A4EFB;">COMPLETED:</span>
+                            <strong style="color: #3A4EFB;">{{ $aocStat['completed'] }}</strong>
                         </div>
                         <div style="display: flex; justify-content: space-between; font-size: 0.75rem; margin-top: 0.22rem;">
-                            <span style="color: #f59e0b;">IN PROGRESS:</span>
-                            <strong style="color: #f59e0b;">{{ $aocStat['in_progress'] }}</strong>
+                            <span style="color: #33A4FA;">IN PROGRESS:</span>
+                            <strong style="color: #33A4FA;">{{ $aocStat['in_progress'] }}</strong>
                         </div>
                     </div>
                 @endforeach
@@ -744,7 +744,7 @@
                                         <button type="button" wire:click="openScheduleModal({{ $rec->id }})" class="wf-btn wf-btn-xs" title="Edit">
                                             Edit
                                         </button>
-                                        <button type="button" wire:click="deleteSchedule({{ $rec->id }})" wire:confirm="Hapus jadwal ini?" class="wf-btn wf-btn-xs" style="color: #ef4444;" title="Hapus">
+                                        <button type="button" wire:click="deleteSchedule({{ $rec->id }})" wire:confirm="Hapus jadwal ini?" class="wf-btn wf-btn-xs" style="color: #252943;" title="Hapus">
                                             Hapus
                                         </button>
                                     </div>
@@ -828,13 +828,13 @@
 
                         <div class="cbm-grid-2">
                             <div>
-                                <label class="cbm-form-label">Ground Time (Hours) *</label>
+                                <label class="cbm-form-label">Ground Time — Hours *</label>
                                 <input type="number" step="0.5" min="0.5" max="96" wire:model.live="m_ground_time" class="cbm-form-input" required>
                                 @error('m_ground_time') <span class="mod-field-error">{{ $message }}</span> @enderror
                             </div>
 
                             <div>
-                                <label class="cbm-form-label">Min. Curing Time (Hours) *</label>
+                                <label class="cbm-form-label">Min. Curing Time — Hours *</label>
                                 <input type="number" step="0.5" min="1" max="24" wire:model.live="m_curing_time" class="cbm-form-input" required>
                                 @error('m_curing_time') <span class="mod-field-error">{{ $message }}</span> @enderror
                             </div>
@@ -924,8 +924,8 @@
                                             <img src="{{ $photo_before_upload->temporaryUrl() }}" alt="Preview Before" class="ppo-dz-preview">
                                             <span class="ppo-dz-pill" style="color: var(--cbm-blue); border-color: var(--cbm-blue);">Before &bull; Siap Diunggah</span>
                                         @elseif($m_photo_before)
-                                            <img src="{{ Storage::url($m_photo_before) }}" alt="Foto Before" class="ppo-dz-preview">
-                                            <span class="ppo-dz-pill">Before &bull; Tersimpan (Klik untuk ganti)</span>
+                                            <img src="{{ \App\Services\Cloud\ModuleMediaDriveService::url($m_photo_before) }}" alt="Foto Before" class="ppo-dz-preview">
+                                            <span class="ppo-dz-pill">Before &bull; Tersimpan — Klik untuk ganti</span>
                                         @else
                                             <div class="ppo-dz-icon">
                                                 <svg style="width:1.15rem;height:1.15rem;" viewBox="0 0 20 20" fill="currentColor"><path d="M9.25 13.25a.75.75 0 001.5 0V4.636l2.955 3.129a.75.75 0 001.09-1.03l-4.25-4.5a.75.75 0 00-1.09 0l-4.25 4.5a.75.75 0 101.09 1.03L9.25 4.636v8.614z"/><path d="M3.5 12.75a.75.75 0 00-1.5 0v2.5A2.75 2.75 0 004.75 18h10.5A2.75 2.75 0 0018 15.25v-2.5a.75.75 0 00-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5z"/></svg>
@@ -947,10 +947,10 @@
                                         <input type="file" wire:model="photo_after_upload" accept="image/*">
                                         @if($photo_after_upload)
                                             <img src="{{ $photo_after_upload->temporaryUrl() }}" alt="Preview After" class="ppo-dz-preview">
-                                            <span class="ppo-dz-pill" style="color: #10b981; border-color: rgba(16,185,129,0.4);">After &bull; Siap Diunggah</span>
+                                            <span class="ppo-dz-pill" style="color: #3A4EFB; border-color: rgba(16,185,129,0.4);">After &bull; Siap Diunggah</span>
                                         @elseif($m_photo_after)
-                                            <img src="{{ Storage::url($m_photo_after) }}" alt="Foto After" class="ppo-dz-preview">
-                                            <span class="ppo-dz-pill">After &bull; Tersimpan (Klik untuk ganti)</span>
+                                            <img src="{{ \App\Services\Cloud\ModuleMediaDriveService::url($m_photo_after) }}" alt="Foto After" class="ppo-dz-preview">
+                                            <span class="ppo-dz-pill">After &bull; Tersimpan — Klik untuk ganti</span>
                                         @else
                                             <div class="ppo-dz-icon">
                                                 <svg style="width:1.15rem;height:1.15rem;" viewBox="0 0 20 20" fill="currentColor"><path d="M9.25 13.25a.75.75 0 001.5 0V4.636l2.955 3.129a.75.75 0 001.09-1.03l-4.25-4.5a.75.75 0 00-1.09 0l-4.25 4.5a.75.75 0 101.09 1.03L9.25 4.636v8.614z"/><path d="M3.5 12.75a.75.75 0 00-1.5 0v2.5A2.75 2.75 0 004.75 18h10.5A2.75 2.75 0 0018 15.25v-2.5a.75.75 0 00-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5z"/></svg>
@@ -1109,7 +1109,7 @@
                         <form wire:submit.prevent="saveStation">
                             <div class="cbm-grid-3" style="gap: 0.75rem; margin-bottom: 0.75rem;">
                                 <div>
-                                    <label class="cbm-form-label">Kode Station (3-4 Huruf) *</label>
+                                    <label class="cbm-form-label">Kode Station — 3-4 Huruf *</label>
                                     <input type="text" wire:model="sta_code" placeholder="KNO" class="cbm-form-input" style="text-transform: uppercase;" required>
                                     @error('sta_code') <span class="mod-field-error">{{ $message }}</span> @enderror
                                 </div>
@@ -1131,7 +1131,7 @@
                                     <input type="text" wire:model="sta_pic_lead" placeholder="Nama Supervisor" class="cbm-form-input">
                                 </div>
                                 <div>
-                                    <label class="cbm-form-label">Baseline Kapasitas (A/C / Q) *</label>
+                                    <label class="cbm-form-label">Baseline Kapasitas — A/C / Q *</label>
                                     <input type="number" min="1" max="500" wire:model="sta_baseline_capacity" class="cbm-form-input" required>
                                     @error('sta_baseline_capacity') <span class="mod-field-error">{{ $message }}</span> @enderror
                                 </div>
@@ -1200,7 +1200,7 @@
                                                     type="button"
                                                     wire:click="toggleStation({{ $st->id }})"
                                                     class="wf-badge"
-                                                    style="cursor: pointer; border: none; background: {{ $st->is_active ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.16)' }}; color: {{ $st->is_active ? '#10b981' : '#ef4444' }}; font-weight: 800;"
+                                                    style="cursor: pointer; border: none; background: {{ $st->is_active ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.16)' }}; color: {{ $st->is_active ? '#3A4EFB' : '#252943' }}; font-weight: 800;"
                                                     title="Klik untuk ubah status aktif"
                                                 >
                                                     {{ $st->is_active ? 'AKTIF' : 'NONAKTIF' }}
@@ -1211,7 +1211,7 @@
                                                     <button type="button" wire:click="editStation({{ $st->id }})" class="wf-btn wf-btn-xs" title="Edit Station">
                                                         Edit
                                                     </button>
-                                                    <button type="button" wire:click="deleteStation({{ $st->id }})" wire:confirm="Hapus station {{ $st->station_code }} dari Data Master?" class="wf-btn wf-btn-xs" style="color: #ef4444;" title="Hapus">
+                                                    <button type="button" wire:click="deleteStation({{ $st->id }})" wire:confirm="Hapus station {{ $st->station_code }} dari Data Master?" class="wf-btn wf-btn-xs" style="color: #252943;" title="Hapus">
                                                         Hapus
                                                     </button>
                                                 </div>

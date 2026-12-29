@@ -3,12 +3,12 @@
     <style>
         .emp-tabs { display:flex; flex-wrap:wrap; gap:.4rem; padding-bottom:.35rem; margin-bottom:.3rem; }
         .emp-tab { position:relative; flex:0 0 auto; border:1px solid var(--cbm-card-border); background:var(--cbm-input-bg); color:var(--cbm-text-muted); border-radius:999px; padding:.42rem .95rem; font-size:.8rem; font-weight:700; cursor:pointer; transition:all .18s ease; white-space:nowrap; }
-        .emp-tab:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #5B7FFF); }
+        .emp-tab:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #33A4FA); }
         .emp-tab span { margin-left:.35rem; font-weight:800; background:rgba(218,217,251,.12); padding:2px 7px; border-radius:999px; font-size:.72rem; }
         .cbm-light .emp-tab span { background:#DEE0ED; color:#17161B; }
-        .emp-tab.on { background:var(--cbm-lime, #D2FC59); color:#17161B; border-color:transparent; font-weight:800; box-shadow:0 2px 10px rgba(210,252,89,.22); }
+        .emp-tab.on { background:var(--cbm-lime, #E3FF3B); color:#17161B; border-color:transparent; font-weight:800; box-shadow:0 2px 10px rgba(210,252,89,.22); }
         .cbm-light .emp-tab.on { background:#17161B; color:#FFFFFF; border-color:#17161B; box-shadow:0 4px 12px rgba(23,22,27,.16); }
-        .emp-tab.on span { background:#17161B; color:#D2FC59; opacity:1; }
+        .emp-tab.on span { background:#17161B; color:#E3FF3B; opacity:1; }
         .cbm-light .emp-tab.on span { background:#FFFFFF; color:#17161B; }
         .emp-tab[role="tab"][aria-selected="true"]::after { display:none; }
 
@@ -48,11 +48,11 @@
             box-shadow:var(--cbm-card-shadow);
             transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease, background .18s ease;
         }
-        .emp-kpi-card:hover { transform:translateY(-2px); border-color:var(--cbm-blue, #365CF5); }
+        .emp-kpi-card:hover { transform:translateY(-2px); border-color:var(--cbm-blue, #3A4EFB); }
         .emp-kpi-card.active {
             position:relative;
             overflow:hidden;
-            background:linear-gradient(135deg, var(--cbm-blue-strong, #3F5FE0) 0%, var(--cbm-blue, #5B7FFF) 100%);
+            background:linear-gradient(135deg, var(--cbm-blue-strong, #3F5FE0) 0%, var(--cbm-blue, #33A4FA) 100%);
             border-color:transparent;
             color:#FFFFFF;
             box-shadow:0 10px 26px -6px rgba(63, 95, 224, .36);
@@ -76,7 +76,7 @@
         .emp-kpi-card.active .wf-kpi-s { color:#FFFFFF !important; }
         .emp-kpi-exp {
             font-size:.68rem; font-weight:800; padding:.14rem .5rem; border-radius:999px;
-            background:#D2FC59; color:#17161B; letter-spacing:0;
+            background:#E3FF3B; color:#17161B; letter-spacing:0;
         }
         .emp-kpi-arrow {
             width:1.65rem; height:1.65rem; border-radius:999px;
@@ -86,17 +86,17 @@
             font-size:.75rem; flex-shrink:0;
             transition:transform .26s cubic-bezier(.22, 1, .36, 1), background .2s ease, border-color .2s ease, color .2s ease;
         }
-        .emp-kpi-card:hover .emp-kpi-arrow { background:#D2FC59; border-color:#D2FC59; color:#17161B; transform:translate(1px, -1px) scale(1.06); }
-        .emp-kpi-card.active .emp-kpi-arrow { background:#D2FC59; border-color:#D2FC59; color:#17161B; }
+        .emp-kpi-card:hover .emp-kpi-arrow { background:#E3FF3B; border-color:#E3FF3B; color:#17161B; transform:translate(1px, -1px) scale(1.06); }
+        .emp-kpi-card.active .emp-kpi-arrow { background:#E3FF3B; border-color:#E3FF3B; color:#17161B; }
 
         .cbm-table-scroll { overflow-x:auto; outline:none; -webkit-overflow-scrolling:touch; }
-        .cbm-table-scroll:focus-visible { box-shadow:0 0 0 2px #5B7FFF inset; border-radius:8px; }
+        .cbm-table-scroll:focus-visible { box-shadow:0 0 0 2px #33A4FA inset; border-radius:8px; }
         .cbm-tier-badge { display:inline-flex; align-items:center; gap:.26rem; padding:.18rem .58rem; border-radius:999px; font-size:.72rem; font-weight:700; white-space:nowrap; border:1px solid transparent; }
         .exp-tier-expired,
         .exp-tier-critical { background:rgba(239,68,68,.14); color:#f87171; border-color:rgba(239,68,68,.3); }
         .cbm-light .exp-tier-expired,
-        .cbm-light .exp-tier-critical { background:rgba(220,38,38,.08); color:#dc2626; border-color:rgba(220,38,38,.22); }
-        .exp-tier-attention { background:#D2FC59; color:#17161B; border-color:transparent; }
+        .cbm-light .exp-tier-critical { background:rgba(220,38,38,.08); color:#252943; border-color:rgba(220,38,38,.22); }
+        .exp-tier-attention { background:#E3FF3B; color:#17161B; border-color:transparent; }
         .exp-tier-early,
         .exp-tier-safe { background:rgba(58,78,251,.12); color:#33A4FA; border-color:rgba(58,78,251,.25); }
         .cbm-light .exp-tier-early,
@@ -123,10 +123,10 @@
         .emp-table-sticky .wf-btn-primary,
         .emp-table-sticky .wf-btn-success { background: var(--cbm-input-bg); color: var(--cbm-text); border-color: var(--cbm-input-border); }
         .emp-table-sticky .wf-btn-primary:hover,
-        .emp-table-sticky .wf-btn-success:hover { border-color: #5B7FFF; background: var(--cbm-nav-hover); }
+        .emp-table-sticky .wf-btn-success:hover { border-color: #33A4FA; background: var(--cbm-nav-hover); }
         .emp-table-sticky .wf-btn-danger { background: transparent; color: var(--cbm-text-muted); border-color: var(--cbm-input-border); }
         .emp-table-sticky .wf-btn-danger:hover { color: #f87171; border-color: #f87171; }
-        .emp-table-sticky th button:hover { color: #5B7FFF; }
+        .emp-table-sticky th button:hover { color: #33A4FA; }
         .emp-muted { color: var(--cbm-text-muted); font-size: .74rem; }
     </style>
 
@@ -293,7 +293,7 @@
                     @endif
 
                     <div class="mcard-sheet-field">
-                        <span class="mcard-sheet-label">Station (STA)</span>
+                        <span class="mcard-sheet-label">Station — STA</span>
                         <div class="cbm-select-wrap">
                             <select wire:model.live="stationFilter" class="cbm-form-select" aria-label="Filter station">
                                 <option value="">All Stations</option>
@@ -309,13 +309,13 @@
                         <div class="cbm-select-wrap">
                             <select wire:model.live="expiryFilter" class="cbm-form-select" aria-label="Filter domain">
                                 <option value="">Semua Dokumen</option>
-                                <option value="any">Segera Habis / Expired (Terdekat)</option>
-                                <option value="pas">Airport Pass (Terdekat)</option>
-                                <option value="contract">Contract (Terdekat)</option>
-                                <option value="id_card">ID Card (Terdekat)</option>
-                                <option value="id_card_missing">ID Card (Belum Diisi)</option>
-                                <option value="assessment">Assessment (Terdekat)</option>
-                                <option value="passport">Passport (Terdekat)</option>
+                                <option value="any">Segera Habis / Expired — Terdekat</option>
+                                <option value="pas">Airport Pass — Terdekat</option>
+                                <option value="contract">Contract — Terdekat</option>
+                                <option value="id_card">ID Card — Terdekat</option>
+                                <option value="id_card_missing">ID Card — Belum Diisi</option>
+                                <option value="assessment">Assessment — Terdekat</option>
+                                <option value="passport">Passport — Terdekat</option>
                             </select>
                         </div>
                     </div>
@@ -353,11 +353,11 @@
                         <div class="cbm-select-wrap">
                             <select wire:model.live="sortBy" class="cbm-form-select" aria-label="Sort personnel">
                                 <option value="attention">Sort: Prioritas</option>
-                                <option value="pas">Sort: Airport Pass (Terdekat)</option>
-                                <option value="contract">Sort: Contract (Terdekat)</option>
-                                <option value="id_card">Sort: ID Card (Terdekat)</option>
-                                <option value="passport">Sort: Passport (Terdekat)</option>
-                                <option value="assessment">Sort: Assessment (Terdekat)</option>
+                                <option value="pas">Sort: Airport Pass — Terdekat</option>
+                                <option value="contract">Sort: Contract — Terdekat</option>
+                                <option value="id_card">Sort: ID Card — Terdekat</option>
+                                <option value="passport">Sort: Passport — Terdekat</option>
+                                <option value="assessment">Sort: Assessment — Terdekat</option>
                                 <option value="name">Sort: Nama (A–Z)</option>
                                 <option value="nik">Sort: ID</option>
                                 <option value="station">Sort: Station</option>
@@ -393,11 +393,11 @@
                     </button>
                 @endif
                 @if($viewMode === 'quick_expiry')
-                    <button type="button" wire:click="exportQuickExpiryExcel" class="wf-btn wf-btn-xs" style="border-color:rgba(58,78,251,.3);color:#5B7FFF;background:rgba(58,78,251,.04);font-weight:600;" title="Export Expiring Monitor (4–2–1 Mo) Action List to Excel">
+                    <button type="button" wire:click="exportQuickExpiryExcel" class="wf-btn wf-btn-xs" style="border-color:rgba(58,78,251,.3);color:#33A4FA;background:rgba(58,78,251,.04);font-weight:600;" title="Export Expiring Monitor (4–2–1 Mo) Action List to Excel">
                         Export Expiring List
                     </button>
                 @endif
-                <button type="button" wire:click="exportExcel" class="wf-btn wf-btn-xs" style="border-color:rgba(58,78,251,.3);color:#5B7FFF;background:rgba(58,78,251,.04);font-weight:600;">
+                <button type="button" wire:click="exportExcel" class="wf-btn wf-btn-xs" style="border-color:rgba(58,78,251,.3);color:#33A4FA;background:rgba(58,78,251,.04);font-weight:600;">
                     Export Excel
                 </button>
                 <span class="mod-record-count">
@@ -689,7 +689,7 @@
                             <button type="button" wire:click="setSortBy('nik')" style="background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;" title="Sort by Employee ID">
                                 ID
                                 @if($effectiveSort === 'nik')
-                                    <span style="color:#5B7FFF;font-weight:800;">&darr;</span>
+                                    <span style="color:#33A4FA;font-weight:800;">&darr;</span>
                                 @endif
                             </button>
                         </th>
@@ -697,7 +697,7 @@
                             <button type="button" wire:click="setSortBy('name')" style="background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;" title="Sort by Name (A–Z)">
                                 NAME
                                 @if($effectiveSort === 'name')
-                                    <span style="color:#5B7FFF;font-weight:800;">&darr;</span>
+                                    <span style="color:#33A4FA;font-weight:800;">&darr;</span>
                                 @endif
                             </button>
                         </th>
@@ -706,7 +706,7 @@
                             <button type="button" wire:click="setSortBy('station')" style="background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;" title="Sort by Station">
                                 STATION
                                 @if($effectiveSort === 'station')
-                                    <span style="color:#5B7FFF;font-weight:800;">&darr;</span>
+                                    <span style="color:#33A4FA;font-weight:800;">&darr;</span>
                                 @endif
                             </button>
                         </th>
@@ -716,7 +716,7 @@
                             <button type="button" wire:click="setSortBy('pas')" style="background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;" title="Sort: Airport Pass paling mendekati expired">
                                 AIRPORT PASS
                                 @if($effectiveSort === 'pas')
-                                    <span style="color:#5B7FFF;font-weight:800;">&darr; Terdekat</span>
+                                    <span style="color:#33A4FA;font-weight:800;">&darr; Terdekat</span>
                                 @endif
                             </button>
                         </th>
@@ -724,7 +724,7 @@
                             <button type="button" wire:click="setSortBy('contract')" style="background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;" title="Sort: Contract paling mendekati expired">
                                 CONTRACT
                                 @if($effectiveSort === 'contract')
-                                    <span style="color:#5B7FFF;font-weight:800;">&darr; Terdekat</span>
+                                    <span style="color:#33A4FA;font-weight:800;">&darr; Terdekat</span>
                                 @endif
                             </button>
                         </th>
@@ -732,7 +732,7 @@
                             <button type="button" wire:click="setSortBy('id_card')" style="background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;" title="Sort: ID Card paling mendekati expired">
                                 ID CARD
                                 @if($effectiveSort === 'id_card')
-                                    <span style="color:#5B7FFF;font-weight:800;">&darr; Terdekat</span>
+                                    <span style="color:#33A4FA;font-weight:800;">&darr; Terdekat</span>
                                 @endif
                             </button>
                         </th>
@@ -740,7 +740,7 @@
                             <button type="button" wire:click="setSortBy('passport')" style="background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;" title="Sort: Passport paling mendekati expired">
                                 PASSPORT
                                 @if($effectiveSort === 'passport')
-                                    <span style="color:#5B7FFF;font-weight:800;">&darr; Terdekat</span>
+                                    <span style="color:#33A4FA;font-weight:800;">&darr; Terdekat</span>
                                 @endif
                             </button>
                         </th>
@@ -748,7 +748,7 @@
                             <button type="button" wire:click="setSortBy('assessment')" style="background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;" title="Sort: Assessment paling mendekati expired">
                                 ASSESSMENT
                                 @if($effectiveSort === 'assessment')
-                                    <span style="color:#5B7FFF;font-weight:800;">&darr; Terdekat</span>
+                                    <span style="color:#33A4FA;font-weight:800;">&darr; Terdekat</span>
                                 @endif
                             </button>
                         </th>
@@ -756,7 +756,7 @@
                             <button type="button" wire:click="setSortBy('attention')" style="background:none;border:none;padding:0;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:.25rem;" title="Sort: Prioritas Urgensi Dokumen">
                                 STATUS
                                 @if($effectiveSort === 'attention')
-                                    <span style="color:#5B7FFF;font-weight:800;">&darr;</span>
+                                    <span style="color:#33A4FA;font-weight:800;">&darr;</span>
                                 @endif
                             </button>
                         </th>
@@ -1083,7 +1083,7 @@
     {{-- Tabbed Add / Edit Employee Modal (5 Expiring Domains + Independent 1-Click Updates) --}}
     <x-master.modal :show="$isOpen" :title="$employeeId ? 'Edit Data Karyawan' : 'Tambah Karyawan'" submit="save" submit-label="Save" cancel-label="Cancel" max-width="46rem">
         @if($errors->any())
-            <div style="margin-bottom:.75rem;padding:.55rem .8rem;border-radius:8px;border:1px solid #ef4444;background:rgba(239,68,68,.1);color:#f87171;font-size:.78rem;">
+            <div style="margin-bottom:.75rem;padding:.55rem .8rem;border-radius:8px;border:1px solid #252943;background:rgba(239,68,68,.1);color:#f87171;font-size:.78rem;">
                 Please review the required fields ({{ $errors->first() }}).
             </div>
         @endif
@@ -1169,7 +1169,7 @@
                 <label class="cbm-form-label" for="em-company">Company</label>
                 <div class="cbm-select-wrap">
                     <select id="em-company" wire:model="company" class="cbm-form-select">
-                        <option value="">Auto (Follow Division)</option>
+                        <option value="">Auto — Follow Division</option>
                         @foreach(app(\App\Services\Master\MasterSettings::class)->options('hr_entity', ['BAT' => 'BAT', 'AAS' => 'AAS']) as $entCode => $entLabel)
                             <option value="{{ $entCode }}">{{ $entLabel }}</option>
                         @endforeach
@@ -1374,11 +1374,11 @@
                             <input id="tr-sub-date" type="date" wire:model.live="trCourseDate" class="cbm-form-input">
                         </div>
                         <div>
-                            <label class="cbm-form-label" for="tr-sub-rec" style="font-size:.74rem;">Last Recurrent (Auto)</label>
+                            <label class="cbm-form-label" for="tr-sub-rec" style="font-size:.74rem;">Last Recurrent — Auto</label>
                             <input id="tr-sub-rec" type="date" wire:model.live="trLastRecurrentDate" class="cbm-form-input" readonly style="background:var(--cbm-card-bg);opacity:.9;cursor:not-allowed;" title="Auto-synced from Course Date">
                         </div>
                         <div>
-                            <label class="cbm-form-label" for="tr-sub-exp" style="font-size:.74rem;">Expiry Date (Auto)</label>
+                            <label class="cbm-form-label" for="tr-sub-exp" style="font-size:.74rem;">Expiry Date — Auto</label>
                             <input id="tr-sub-exp" type="date" wire:model="trExpiryDate" class="cbm-form-input" readonly style="background:var(--cbm-card-bg);opacity:.9;cursor:not-allowed;" title="Auto-calculated from Course Date + validity">
                         </div>
                         <div>
@@ -1483,7 +1483,7 @@
                     </div>
                 </div>
                 <div class="cbm-form-group">
-                    <label class="cbm-form-label" for="em-asm-date">Assessment Date (Roster Sync)</label>
+                    <label class="cbm-form-label" for="em-asm-date">Assessment Date — Roster Sync</label>
                     <input id="em-asm-date" type="date" wire:model="asm_date" class="cbm-form-input">
                     @error('asm_date') <span class="mod-field-error">{{ $message }}</span> @enderror
                 </div>
@@ -1606,7 +1606,7 @@
                             <label class="cbm-form-label">3. Cek Kuota Batch Tersedia</label>
                             <div style="display:flex;flex-direction:column;gap:.35rem;">
                                 @foreach($quickTrOpenSessions as $qs)
-                                    <label style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.45rem .65rem;border-radius:8px;border:1px solid {{ (int) $quickTrSessionId === (int) $qs['id'] ? '#5B7FFF' : 'var(--cbm-input-border)' }};background:{{ (int) $quickTrSessionId === (int) $qs['id'] ? 'rgba(58,78,251,.1)' : 'var(--cbm-input-bg)' }};cursor:pointer;font-size:.8rem;">
+                                    <label style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;padding:.45rem .65rem;border-radius:8px;border:1px solid {{ (int) $quickTrSessionId === (int) $qs['id'] ? '#33A4FA' : 'var(--cbm-input-border)' }};background:{{ (int) $quickTrSessionId === (int) $qs['id'] ? 'rgba(58,78,251,.1)' : 'var(--cbm-input-bg)' }};cursor:pointer;font-size:.8rem;">
                                         <span style="display:flex;align-items:center;gap:.4rem;">
                                             <input type="radio" wire:model.live="quickTrSessionId" value="{{ $qs['id'] }}">
                                             <span>
@@ -1660,13 +1660,13 @@
                     </div>
 
                     @error('training_conflict')
-                        <div style="padding:.55rem .75rem;border-radius:8px;border:1px solid #5B7FFF;background:rgba(58,78,251,.1);font-size:.8rem;">
+                        <div style="padding:.55rem .75rem;border-radius:8px;border:1px solid #33A4FA;background:rgba(58,78,251,.1);font-size:.8rem;">
                             <strong>Conflict Detected:</strong> {{ $message }}
                         </div>
                     @enderror
 
                     @if(!$qTrPreview['ok'] || !empty($qTrPreview['cohort_warnings']))
-                        <div style="padding:.55rem .75rem;border-radius:8px;border:1px solid #5B7FFF;background:rgba(58,78,251,.08);font-size:.79rem;">
+                        <div style="padding:.55rem .75rem;border-radius:8px;border:1px solid #33A4FA;background:rgba(58,78,251,.08);font-size:.79rem;">
                             <strong>{{ $qTrPreview['has_hard_block'] ? 'Schedule Conflict' : 'Station Operational Quorum Alert' }}</strong>
                             @if(!empty($qTrPreview['summary_message']))
                                 <div style="margin-top:.2rem;">{{ $qTrPreview['summary_message'] }}</div>
@@ -1725,9 +1725,9 @@
                         <input id="emp-file" type="file" wire:model="importFile" accept=".xlsx,.xls,.csv" class="cbm-form-input">
                         <div wire:loading wire:target="importFile" style="font-size:.75rem;color:var(--cbm-blue);margin-top:.35rem;">Uploading file...</div>
                         @if($importFile && method_exists($importFile, 'getClientOriginalName'))
-                            <div style="font-size:.75rem;color:var(--cbm-status-success,#10b981);font-weight:700;margin-top:.35rem;">File siap diimport: {{ $importFile->getClientOriginalName() }}</div>
+                            <div style="font-size:.75rem;color:var(--cbm-status-success,#3A4EFB);font-weight:700;margin-top:.35rem;">File siap diimport: {{ $importFile->getClientOriginalName() }}</div>
                         @endif
-                        <div x-show="uploadError" x-text="uploadError" style="font-size:.75rem;color:#ef4444;margin-top:.35rem;display:none;"></div>
+                        <div x-show="uploadError" x-text="uploadError" style="font-size:.75rem;color:#252943;margin-top:.35rem;display:none;"></div>
                         @error('importFile') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>
 

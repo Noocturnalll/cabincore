@@ -18,7 +18,7 @@
     {{-- Header --}}
     <div style="display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; padding:.8rem 1.1rem; background: rgba(53, 91, 245, 0.08); border-bottom: 1px solid var(--cbm-card-border);">
         <div style="display:flex; align-items:center; gap:.55rem; flex-wrap:wrap;">
-            <span style="display:inline-flex; align-items:center; gap:.35rem; padding:.24rem .65rem; border-radius:999px; background:var(--cbm-blue, #355BF5); color:#fff; font-size:.74rem; font-weight:800;">
+            <span style="display:inline-flex; align-items:center; gap:.35rem; padding:.24rem .65rem; border-radius:999px; background:var(--cbm-blue, #3A4EFB); color:#fff; font-size:.74rem; font-weight:800;">
                 <span x-text="selectedLabel"></span>
             </span>
             <span style="font-size:.76rem; font-weight:800; color:var(--cbm-text);">
@@ -26,13 +26,13 @@
             </span>
             <span
                 x-show="matchedOpenCount > 0"
-                style="font-size:.7rem; font-weight:800; padding:.16rem .5rem; border-radius:999px; background:rgba(245,158,11,.18); color:#d97706;"
+                style="font-size:.7rem; font-weight:800; padding:.16rem .5rem; border-radius:999px; background:rgba(245,158,11,.18); color:#252943;"
             >
                 <span x-text="matchedOpenCount"></span> Open
             </span>
             <span
                 x-show="matchedClosedCount > 0"
-                style="font-size:.7rem; font-weight:800; padding:.16rem .5rem; border-radius:999px; background:rgba(16,185,129,.16); color:#10b981;"
+                style="font-size:.7rem; font-weight:800; padding:.16rem .5rem; border-radius:999px; background:rgba(16,185,129,.16); color:#3A4EFB;"
             >
                 <span x-text="matchedClosedCount"></span> Selesai (Closed)
             </span>
@@ -40,9 +40,9 @@
 
         <div style="display:flex; align-items:center; gap:.4rem; flex-wrap:wrap;">
             <div style="display:inline-flex; gap:.15rem; padding:.15rem; border-radius:999px; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border);">
-                <button type="button" @click="panelFilter = 'all'" :style="{ background: panelFilter === 'all' ? 'var(--cbm-blue,#355BF5)' : 'transparent', color: panelFilter === 'all' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:none; border-radius:999px; padding:.22rem .62rem; font-size:.7rem; font-weight:700; cursor:pointer; transition:all .15s ease;">Semua</button>
-                <button type="button" @click="panelFilter = 'open'" :style="{ background: panelFilter === 'open' ? '#d97706' : 'transparent', color: panelFilter === 'open' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:none; border-radius:999px; padding:.22rem .62rem; font-size:.7rem; font-weight:700; cursor:pointer; transition:all .15s ease;">Open</button>
-                <button type="button" @click="panelFilter = 'closed'" :style="{ background: panelFilter === 'closed' ? '#10b981' : 'transparent', color: panelFilter === 'closed' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:none; border-radius:999px; padding:.22rem .62rem; font-size:.7rem; font-weight:700; cursor:pointer; transition:all .15s ease;">Closed</button>
+                <button type="button" @click="panelFilter = 'all'" :style="{ background: panelFilter === 'all' ? 'var(--cbm-blue,#3A4EFB)' : 'transparent', color: panelFilter === 'all' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:none; border-radius:999px; padding:.22rem .62rem; font-size:.7rem; font-weight:700; cursor:pointer; transition:all .15s ease;">Semua</button>
+                <button type="button" @click="panelFilter = 'open'" :style="{ background: panelFilter === 'open' ? '#252943' : 'transparent', color: panelFilter === 'open' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:none; border-radius:999px; padding:.22rem .62rem; font-size:.7rem; font-weight:700; cursor:pointer; transition:all .15s ease;">Open</button>
+                <button type="button" @click="panelFilter = 'closed'" :style="{ background: panelFilter === 'closed' ? '#3A4EFB' : 'transparent', color: panelFilter === 'closed' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:none; border-radius:999px; padding:.22rem .62rem; font-size:.7rem; font-weight:700; cursor:pointer; transition:all .15s ease;">Closed</button>
             </div>
             <button
                 type="button"
@@ -74,7 +74,7 @@
                             <span class="ach-sta-chip" style="font-size:.68rem;" x-text="'STA ' + rec.station"></span>
                             <span
                                 style="font-size:.68rem; font-weight:800; padding:.14rem .48rem; border-radius:999px;"
-                                :style="{ background: rec.state === 'open' ? 'rgba(245,158,11,.18)' : 'rgba(16,185,129,.16)', color: rec.state === 'open' ? '#d97706' : '#10b981' }"
+                                :style="{ background: rec.state === 'open' ? 'rgba(245,158,11,.18)' : 'rgba(16,185,129,.16)', color: rec.state === 'open' ? '#252943' : '#3A4EFB' }"
                                 x-text="rec.status || (rec.state === 'open' ? 'OPEN' : 'CLOSED')"
                             ></span>
                         </div>

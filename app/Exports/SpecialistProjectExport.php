@@ -94,6 +94,8 @@ class SpecialistProjectExport implements Export, WithMultipleSheets
         private readonly string $priorityFilter = '',
         private readonly string $dailyCheckDate = '',
         private readonly string $dailyCheckFilter = 'all',
+        /** @var array<int, string>|null */
+        private readonly ?array $allowedStations = null,
     ) {}
 
     /** @return array<int, DetailDataSheet|PivotRekapSheet> */
@@ -219,6 +221,7 @@ class SpecialistProjectExport implements Export, WithMultipleSheets
                         ->orWhere('repair_action', 'like', $term);
                 });
             })
+            ->when($this->allowedStations !== null, fn (Builder $q) => $q->whereIn('station', $this->allowedStations))
             ->when($station !== '', fn (Builder $q) => $q->where('station', 'like', '%'.$station.'%'))
             ->when($priority !== '', fn (Builder $q) => $q->where('priority', $priority))
             ->orderByDesc('id');
@@ -331,6 +334,7 @@ class SpecialistProjectExport implements Export, WithMultipleSheets
                         ->orWhere('rack_location', 'like', $term);
                 });
             })
+            ->when($this->allowedStations !== null, fn (Builder $q) => $q->whereIn('station', $this->allowedStations))
             ->when($station !== '', fn (Builder $q) => $q->where('station', 'like', '%'.$station.'%'))
             ->when($priority !== '', fn (Builder $q) => $q->where('priority', $priority))
             ->when($filter === 'unchecked', fn (Builder $q) => $q->whereDoesntHave('dailyChecks', fn (Builder $dq) => $dq->whereDate('check_date', $checkDate)))

@@ -41,11 +41,11 @@
 
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:1rem;">
                 <div class="cbm-form-group">
-                    <label class="cbm-form-label">Stok saat ini (sistem)</label>
+                    <label class="cbm-form-label">Stok saat ini — sistem</label>
                     <div class="mod-readonly">{{ $currentQty }}</div>
                 </div>
                 <div class="cbm-form-group">
-                    <label class="cbm-form-label" for="opn-new">Stok fisik (baru) *</label>
+                    <label class="cbm-form-label" for="opn-new">Stok fisik — baru *</label>
                     <input id="opn-new" type="number" wire:model.live="newQty" min="0" placeholder="Jumlah aktual" class="cbm-form-input">
                     @error('newQty') <span class="mod-field-error">{{ $message }}</span> @enderror
                 </div>

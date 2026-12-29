@@ -7,7 +7,10 @@ use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
 use App\Models\WoLog;
+use App\Services\Acsc\AcscFleetService;
+use App\Services\Acsc\AcscRotationStatusService;
 use App\Services\Dashboard\DashboardSummarySyncService;
+use App\Services\Ict\IctFindingMatcher;
 use Carbon\Carbon;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -228,11 +231,91 @@ class NsrdiOverdueSync
     }
 
     /**
+     * Resolve live operational aircraft status from the latest AC Rotation snapshot,
+     * falling back to the imported nsrdi_overdues.ac_status value.
+     *
+     * @param  array<string, mixed>|null  $rotationSnapshot
+     * @return array{
+     *     status: string,
+     *     code: string,
+     *     is_grounded: bool,
+     *     station: string,
+     *     route: string,
+     *     remarks: string,
+     *     flight_count: int,
+     *     rotation_date: ?string,
+     *     source: string
+     * }
+     */
+    public static function resolveLiveAcStatus(?string $registration, ?string $fallbackAcStatus = null, ?array $rotationSnapshot = null): array
+    {
+        $snapshot = $rotationSnapshot ?? app(AcscRotationStatusService::class)->getSnapshot();
+
+        if (($snapshot['has_rotation'] ?? false) && ! empty($snapshot['statuses'])) {
+            $regUpper = strtoupper(trim((string) $registration));
+            $regNorm = IctFindingMatcher::normalizeRegistration($registration);
+
+            $matchedKey = null;
+            if ($regUpper !== '' && isset($snapshot['statuses'][$regUpper])) {
+                $matchedKey = $regUpper;
+            } elseif ($regNorm !== '' && isset($snapshot['statuses_norm'][$regNorm])) {
+                $matchedKey = $snapshot['statuses_norm'][$regNorm];
+            }
+
+            if ($matchedKey !== null && isset($snapshot['statuses'][$matchedKey])) {
+                $entry = $snapshot['statuses'][$matchedKey];
+                $entry['source'] = 'rotation';
+
+                return $entry;
+            }
+        }
+
+        $fallback = trim((string) $fallbackAcStatus);
+
+        return [
+            'status' => $fallback,
+            'code' => strtoupper($fallback),
+            'is_grounded' => AcscFleetService::isGroundedStatus($fallback),
+            'station' => '',
+            'route' => '',
+            'remarks' => '',
+            'flight_count' => 0,
+            'rotation_date' => null,
+            'source' => $fallback !== '' ? 'imported' : 'none',
+        ];
+    }
+
+    private static function matchesAcStatusCode(string $candidateStatusOrCode, string $filterCode): bool
+    {
+        $cand = strtoupper(trim($candidateStatusOrCode));
+        $filter = strtoupper(trim($filterCode));
+
+        if ($cand === '' || $filter === '') {
+            return false;
+        }
+
+        if ($filter === 'MAINT' || $filter === 'MAINTENANCE') {
+            return $cand === 'MAINT' || $cand === 'MAINTENANCE' || str_contains($cand, 'MAINT');
+        }
+
+        if ($filter === 'STBY' || $filter === 'STANDBY') {
+            return $cand === 'STBY' || $cand === 'STANDBY';
+        }
+
+        if ($filter === 'OPERATE' || $filter === 'AKTIF') {
+            return $cand === 'OPERATE' || $cand === $filter;
+        }
+
+        return $cand === $filter;
+    }
+
+    /**
      * Apply shared tab & column filters for both the NSRDI Overdue UI table and Excel export.
      *
      * @param  array{operator?: ?string, monthDue?: ?string, acStatus?: ?string, area?: ?string, statusFinal?: ?string, search?: ?string}  $filters
+     * @param  array<string, mixed>|null  $rotationSnapshot
      */
-    public static function applyTableFilters(Builder $query, string $tab, array $filters, array $standardAocs = []): Builder
+    public static function applyTableFilters(Builder $query, string $tab, array $filters, array $standardAocs = [], ?array $rotationSnapshot = null): Builder
     {
         if ($tab === 'open') {
             self::scopeOpen($query);
@@ -256,10 +339,64 @@ class NsrdiOverdueSync
         }
 
         $acStatus = strtoupper(trim((string) ($filters['acStatus'] ?? '')));
-        if ($acStatus === 'MAINT') {
-            $query->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) LIKE ?", ['%MAINT%']);
-        } elseif ($acStatus !== '') {
-            $query->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) = ?", [$acStatus]);
+        if ($acStatus !== '') {
+            $snapshot = $rotationSnapshot ?? app(AcscRotationStatusService::class)->getSnapshot();
+            if (($snapshot['has_rotation'] ?? false) && ! empty($snapshot['statuses'])) {
+                $allRotatedNorms = [];
+                $matchingNorms = [];
+
+                foreach ($snapshot['statuses'] as $reg => $info) {
+                    $norm = IctFindingMatcher::normalizeRegistration((string) $reg);
+                    if ($norm === '') {
+                        continue;
+                    }
+                    $allRotatedNorms[$norm] = true;
+
+                    $code = (string) ($info['code'] ?? '');
+                    $status = (string) ($info['status'] ?? '');
+                    if (self::matchesAcStatusCode($code, $acStatus) || self::matchesAcStatusCode($status, $acStatus)) {
+                        $matchingNorms[$norm] = true;
+                    }
+                }
+
+                $allNormList = array_keys($allRotatedNorms);
+                $matchNormList = array_keys($matchingNorms);
+                $normSql = "REPLACE(REPLACE(UPPER(TRIM(COALESCE(aircraft_registration, ''))), '-', ''), ' ', '')";
+
+                if ($acStatus === 'NON_ROTATION') {
+                    if ($allNormList !== []) {
+                        $allPh = implode(', ', array_fill(0, count($allNormList), '?'));
+                        $query->whereRaw("{$normSql} NOT IN ({$allPh})", $allNormList);
+                    }
+                } else {
+                    $query->where(function (Builder $q) use ($normSql, $matchNormList, $allNormList, $acStatus): void {
+                        if ($matchNormList !== []) {
+                            $matchPh = implode(', ', array_fill(0, count($matchNormList), '?'));
+                            $q->whereRaw("{$normSql} IN ({$matchPh})", $matchNormList);
+                        }
+
+                        $fallbackMethod = $matchNormList !== [] ? 'orWhere' : 'where';
+                        $q->{$fallbackMethod}(function (Builder $fallbackQ) use ($normSql, $allNormList, $acStatus): void {
+                            if ($allNormList !== []) {
+                                $allPh = implode(', ', array_fill(0, count($allNormList), '?'));
+                                $fallbackQ->whereRaw("{$normSql} NOT IN ({$allPh})", $allNormList);
+                            }
+
+                            if ($acStatus === 'MAINT' || $acStatus === 'MAINTENANCE') {
+                                $fallbackQ->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) LIKE ?", ['%MAINT%']);
+                            } elseif ($acStatus === 'STBY' || $acStatus === 'STANDBY') {
+                                $fallbackQ->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) IN ('STBY', 'STANDBY')");
+                            } else {
+                                $fallbackQ->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) = ?", [$acStatus]);
+                            }
+                        });
+                    });
+                }
+            } elseif ($acStatus === 'MAINT') {
+                $query->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) LIKE ?", ['%MAINT%']);
+            } else {
+                $query->whereRaw("UPPER(TRIM(COALESCE(ac_status, ''))) = ?", [$acStatus]);
+            }
         }
 
         $area = trim((string) ($filters['area'] ?? ''));

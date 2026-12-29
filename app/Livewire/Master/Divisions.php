@@ -4,12 +4,24 @@ namespace App\Livewire\Master;
 
 use App\Models\Division;
 use App\Models\User;
+use App\Services\Auth\ModulePermissionService;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class Divisions extends Component
 {
     use WithPagination;
+
+    public function mount(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_divisions');
+    }
+
+    public function hydrate(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_divisions');
+    }
 
     public function updatingSearch()
     {
@@ -18,6 +30,7 @@ class Divisions extends Component
 
     public $search = '';
 
+    #[Locked]
     public $division_id;
 
     public $name;
@@ -34,6 +47,7 @@ class Divisions extends Component
 
     public function create()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_divisions');
         $this->resetInputFields();
         $this->isOpen = true;
         $this->isEditMode = false;
@@ -41,6 +55,7 @@ class Divisions extends Component
 
     public function edit($id)
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_divisions');
         $division = Division::findOrFail($id);
         $this->division_id = $id;
         $this->name = $division->name;
@@ -54,6 +69,7 @@ class Divisions extends Component
 
     public function store()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_divisions');
         $this->validate([
             'name' => 'required|string|max:100|unique:divisions,name',
             'status' => 'required|string|in:Aktif,Nonaktif',
@@ -85,6 +101,7 @@ class Divisions extends Component
 
     public function update()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_divisions');
         $this->validate([
             'name' => 'required|string|max:100|unique:divisions,name,'.$this->division_id,
             'status' => 'required|string|in:Aktif,Nonaktif',
@@ -117,6 +134,7 @@ class Divisions extends Component
 
     public function delete($id)
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_divisions');
         $division = Division::findOrFail($id);
         $userCount = $division->users()->count();
 

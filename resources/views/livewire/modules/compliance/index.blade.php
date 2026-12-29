@@ -43,10 +43,10 @@
     @php
         $isExtra = $unit === 'EXTRA';
         $unitLabel = $units[$unit]['label'] ?? $unit;
-        $pctColor = fn (?float $p): string => $p === null ? 'var(--cbm-text-muted)' : ($p < 50 ? '#ef4444' : ($p < 90 ? '#f59e0b' : '#10b981'));
+        $pctColor = fn (?float $p): string => $p === null ? 'var(--cbm-text-muted)' : ($p < 50 ? '#252943' : ($p < 90 ? '#33A4FA' : '#3A4EFB'));
         $pctBg = fn (?float $p): string => $p === null ? 'rgba(148,163,184,.14)' : ($p < 50 ? 'rgba(239,68,68,.15)' : ($p < 90 ? 'rgba(245,158,11,.16)' : 'rgba(16,185,129,.16)'));
         $pctTone = fn (?float $p): string => $p === null ? 'none' : ($p < 50 ? 'red' : ($p < 90 ? 'yellow' : 'green'));
-        $barColor = fn (?float $p): string => $p === null ? '#64748b' : ($p < 50 ? '#ef4444' : ($p < 90 ? '#f59e0b' : '#10b981'));
+        $barColor = fn (?float $p): string => $p === null ? '#64748b' : ($p < 50 ? '#252943' : ($p < 90 ? '#33A4FA' : '#3A4EFB'));
         $docSlots = [
             '5r' => ['label' => '5R', 'prop' => 'upFile5r', 'value' => $upFile5r],
             'att' => ['label' => 'Att List', 'prop' => 'upFileAtt', 'value' => $upFileAtt],
@@ -315,7 +315,7 @@
         }
         .cbm-light .cp-cell-ok {
             background: #d1fae5;
-            color: #059669;
+            color: #3A4EFB;
         }
         .cp-cell-part {
             background: rgba(245, 158, 11, 0.2);
@@ -323,7 +323,7 @@
         }
         .cbm-light .cp-cell-part {
             background: #fef3c7;
-            color: #d97706;
+            color: #252943;
         }
         .cp-cell-empty {
             color: var(--cbm-text-muted);
@@ -343,7 +343,7 @@
         }
         .cp-cell-off.is-manual {
             cursor: pointer;
-            color: #f59e0b;
+            color: #33A4FA;
         }
         .cp-cell-readonly { cursor: default; }
 
@@ -369,9 +369,9 @@
             border-radius: 0 3px 3px 0;
             background: var(--cbm-blue, #0284c7);
         }
-        .cp-kpi-card.tone-red::before { background: #ef4444; }
-        .cp-kpi-card.tone-yellow::before { background: #f59e0b; }
-        .cp-kpi-card.tone-green::before { background: #10b981; }
+        .cp-kpi-card.tone-red::before { background: #252943; }
+        .cp-kpi-card.tone-yellow::before { background: #33A4FA; }
+        .cp-kpi-card.tone-green::before { background: #3A4EFB; }
         .cp-kpi-label {
             font-size: 0.72rem;
             font-weight: 600;
@@ -420,7 +420,7 @@
         .cp-rk-badge.m1 { background: #fde68a; color: #92400e; }
         .cp-rk-badge.m2 { background: #e2e8f0; color: #334155; }
         .cp-rk-badge.m3 { background: #fed7aa; color: #9a3412; }
-        .cp-rk-badge.warn { background: rgba(239, 68, 68, 0.18); color: #ef4444; }
+        .cp-rk-badge.warn { background: rgba(239, 68, 68, 0.18); color: #252943; }
         .cp-meter {
             display: inline-block;
             width: 100%;
@@ -535,8 +535,8 @@
         .cp-slot { display: inline-flex; align-items: center; gap: 0.15rem; margin: 0 0.3rem 0.3rem 0; }
         .cp-slot .cp-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
         .cp-slot label { cursor: pointer; margin: 0; }
-        .cp-slot .cp-x { border: 0; background: transparent; color: #ef4444; cursor: pointer; padding: 0 0.25rem; font-size: 1rem; line-height: 1; }
-        .cp-miss { padding: 0.2rem 0.5rem; border-radius: 0.4rem; font-size: 0.75rem; color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+        .cp-slot .cp-x { border: 0; background: transparent; color: #252943; cursor: pointer; padding: 0 0.25rem; font-size: 1rem; line-height: 1; }
+        .cp-miss { padding: 0.2rem 0.5rem; border-radius: 0.4rem; font-size: 0.75rem; color: #252943; background: rgba(239, 68, 68, 0.12); }
         .cp-cell { white-space: normal; min-width: 11rem; }
 
         /* Lightbox */
@@ -727,7 +727,7 @@
                                     <td style="text-align:right; white-space:nowrap;">
                                         <button type="button" wire:click="openViewModal({{ $e->id }})" class="mod-action-btn">Lihat</button>
                                         @if($canUpload)
-                                            <button type="button" wire:click="deleteEntry({{ $e->id }})" wire:confirm="Hapus entry tambahan ini?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteEntry({{ $e->id }})" wire:confirm="Hapus entry tambahan ini?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         @endif
                                     </td>
                                 </tr>
@@ -861,11 +861,11 @@
             </div>
             <div class="mod-card cp-kpi-card {{ $dashboard['total_missing'] > 0 ? 'tone-red' : 'tone-green' }}">
                 <div class="cp-kpi-label">Belum dikirim</div>
-                <div class="cp-kpi-val" style="color:{{ $dashboard['total_missing'] > 0 ? '#ef4444' : 'var(--cbm-text)' }};">{{ $dashboard['total_missing'] }}</div>
+                <div class="cp-kpi-val" style="color:{{ $dashboard['total_missing'] > 0 ? '#252943' : 'var(--cbm-text)' }};">{{ $dashboard['total_missing'] }}</div>
             </div>
             <div class="mod-card cp-kpi-card {{ $dashboard['total_incomplete'] > 0 ? 'tone-yellow' : 'tone-green' }}">
                 <div class="cp-kpi-label">Foto belum lengkap</div>
-                <div class="cp-kpi-val" style="color:{{ $dashboard['total_incomplete'] > 0 ? '#f59e0b' : 'var(--cbm-text)' }};">{{ $dashboard['total_incomplete'] }}</div>
+                <div class="cp-kpi-val" style="color:{{ $dashboard['total_incomplete'] > 0 ? '#33A4FA' : 'var(--cbm-text)' }};">{{ $dashboard['total_incomplete'] }}</div>
             </div>
             <div class="mod-card cp-kpi-card tone-{{ $pctTone($lastDay['percent'] ?? null) }}">
                 <div class="cp-kpi-label">Lengkap {{ $dashboard['last_day_label'] }}</div>
@@ -933,10 +933,10 @@
                 <div class="cp-sum-row"><span>Avg Compliance</span><strong style="color:{{ $pctColor($avgComp) }};">{{ $avgComp !== null ? $avgComp.'%' : '-' }}</strong></div>
                 <div class="cp-sum-row"><span>Complete Reports (3/3)</span><strong>{{ $dTotal['complete'] }}</strong></div>
                 <div class="cp-sum-row"><span>Total Submitted</span><strong>{{ $dTotal['submitted'] }}</strong></div>
-                <div class="cp-sum-row"><span>Total Miss</span><strong style="color:{{ $dashboard['total_missing'] > 0 ? '#ef4444' : '#10b981' }};">{{ $dashboard['total_missing'] }}</strong></div>
-                <div class="cp-sum-row"><span>Incomplete Photos</span><strong style="color:{{ $dashboard['total_incomplete'] > 0 ? '#f59e0b' : '#10b981' }};">{{ $dashboard['total_incomplete'] }} Reports</strong></div>
-                <div class="cp-sum-row"><span>Top Performers</span><strong style="color:#10b981;">{{ !empty($dashboard['top_stations']) ? implode(', ', array_column($dashboard['top_stations'], 'station')) : '-' }}</strong></div>
-                <div class="cp-sum-row"><span>Needs Attention</span><strong style="color:#ef4444;">{{ !empty($dashboard['low_stations']) ? implode(', ', array_column($dashboard['low_stations'], 'station')) : '-' }}</strong></div>
+                <div class="cp-sum-row"><span>Total Miss</span><strong style="color:{{ $dashboard['total_missing'] > 0 ? '#252943' : '#3A4EFB' }};">{{ $dashboard['total_missing'] }}</strong></div>
+                <div class="cp-sum-row"><span>Incomplete Photos</span><strong style="color:{{ $dashboard['total_incomplete'] > 0 ? '#33A4FA' : '#3A4EFB' }};">{{ $dashboard['total_incomplete'] }} Reports</strong></div>
+                <div class="cp-sum-row"><span>Top Performers</span><strong style="color:#3A4EFB;">{{ !empty($dashboard['top_stations']) ? implode(', ', array_column($dashboard['top_stations'], 'station')) : '-' }}</strong></div>
+                <div class="cp-sum-row"><span>Needs Attention</span><strong style="color:#252943;">{{ !empty($dashboard['low_stations']) ? implode(', ', array_column($dashboard['low_stations'], 'station')) : '-' }}</strong></div>
             </div>
 
             <div class="mod-card mod-card-accent-blue" style="padding:0; overflow:hidden;">
@@ -948,7 +948,7 @@
                                 <th>STATION</th>
                                 <th>SHIFT</th>
                                 <th>COMPLIANCE</th>
-                                <th style="text-align:right;">REPORTS (3/3)</th>
+                                <th style="text-align:right;">REPORTS — 3/3</th>
                                 <th style="text-align:center;">INCOMPLETE</th>
                                 <th style="text-align:center;">STATUS</th>
                             </tr>
@@ -977,7 +977,7 @@
                                     </td>
                                     <td style="text-align:center;">
                                         @if($row['incomplete'] > 0)
-                                            <span style="display:inline-block; padding:0.15rem 0.55rem; border-radius:0.45rem; font-size:0.74rem; font-weight:700; background:rgba(245,158,11,.16); color:#f59e0b;">! {{ $row['incomplete'] }}</span>
+                                            <span style="display:inline-block; padding:0.15rem 0.55rem; border-radius:0.45rem; font-size:0.74rem; font-weight:700; background:rgba(245,158,11,.16); color:#33A4FA;">! {{ $row['incomplete'] }}</span>
                                         @else
                                             <span class="mod-subtitle">-</span>
                                         @endif
@@ -986,9 +986,9 @@
                                         @if($isExtra)
                                             <span class="mod-badge-info">Tambahan</span>
                                         @elseif($row['missing'] > 0)
-                                            <span style="display:inline-block; padding:0.15rem 0.55rem; border-radius:0.45rem; font-size:0.74rem; font-weight:700; background:rgba(239,68,68,.16); color:#ef4444;">{{ $row['missing'] }} Miss</span>
+                                            <span style="display:inline-block; padding:0.15rem 0.55rem; border-radius:0.45rem; font-size:0.74rem; font-weight:700; background:rgba(239,68,68,.16); color:#252943;">{{ $row['missing'] }} Miss</span>
                                         @else
-                                            <span style="display:inline-flex; align-items:center; gap:0.25rem; padding:0.15rem 0.55rem; border-radius:0.45rem; font-size:0.74rem; font-weight:700; background:rgba(16,185,129,.16); color:#10b981;">OK</span>
+                                            <span style="display:inline-flex; align-items:center; gap:0.25rem; padding:0.15rem 0.55rem; border-radius:0.45rem; font-size:0.74rem; font-weight:700; background:rgba(16,185,129,.16); color:#3A4EFB;">OK</span>
                                         @endif
                                     </td>
                                 </tr>
@@ -1055,7 +1055,7 @@
                                 <td><strong>{{ $le->station }}</strong></td>
                                 <td>{{ $le->shift }}</td>
                                 <td style="text-align:center;">
-                                    <span style="display:inline-block; padding:0.15rem 0.55rem; border-radius:999px; font-size:0.74rem; font-weight:700; background:{{ $cnt === 3 ? 'rgba(16,185,129,.16)' : 'rgba(245,158,11,.16)' }}; color:{{ $cnt === 3 ? '#10b981' : '#f59e0b' }};">
+                                    <span style="display:inline-block; padding:0.15rem 0.55rem; border-radius:999px; font-size:0.74rem; font-weight:700; background:{{ $cnt === 3 ? 'rgba(16,185,129,.16)' : 'rgba(245,158,11,.16)' }}; color:{{ $cnt === 3 ? '#3A4EFB' : '#33A4FA' }};">
                                         {{ $cnt }}/3
                                     </span>
                                 </td>
@@ -1068,7 +1068,7 @@
                                 <td style="text-align:right; white-space:nowrap;">
                                     <button type="button" wire:click="openViewModal({{ $le->id }})" class="mod-action-btn">Lihat</button>
                                     @if($canUpload)
-                                        <button type="button" wire:click="deleteEntry({{ $le->id }})" wire:confirm="Hapus entry {{ $le->station }} ({{ $le->work_date->format('Y-m-d') }} {{ $le->shift }})?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                        <button type="button" wire:click="deleteEntry({{ $le->id }})" wire:confirm="Hapus entry {{ $le->station }} ({{ $le->work_date->format('Y-m-d') }} {{ $le->shift }})?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                     @endif
                                 </td>
                             </tr>
@@ -1140,7 +1140,7 @@
 
                     @if($isExtra)
                         <div class="cbm-form-group" style="margin-bottom:1.1rem;">
-                            <label class="cbm-form-label" for="up-note">Keterangan (opsional)</label>
+                            <label class="cbm-form-label" for="up-note">Keterangan — opsional</label>
                             <input id="up-note" type="text" wire:model="upNote" class="cbm-form-input" maxlength="200" placeholder="Contoh: Audit mendadak">
                         </div>
                     @endif
@@ -1168,7 +1168,7 @@
                                     @if($tmpPreview)
                                         <img src="{{ $tmpPreview }}" alt="Preview {{ $slotMeta['label'] }}">
                                     @elseif($tmpFile)
-                                        <span style="font-size:0.78rem; font-weight:800; color:#10b981; text-align:center; padding:0.5rem;">
+                                        <span style="font-size:0.78rem; font-weight:800; color:#3A4EFB; text-align:center; padding:0.5rem;">
                                             File siap diunggah
                                         </span>
                                     @else
@@ -1180,7 +1180,7 @@
                                 <div class="cp-pic-acts">
                                     <span wire:loading wire:target="{{ $slotMeta['prop'] }}" class="mod-subtitle">Memuat...</span>
                                     @if($tmpFile)
-                                        <button type="button" wire:click="clearUploadSlot('{{ $docKey }}')" style="border:0; background:none; color:#ef4444; font-weight:700; cursor:pointer; padding:0;">Hapus</button>
+                                        <button type="button" wire:click="clearUploadSlot('{{ $docKey }}')" style="border:0; background:none; color:#252943; font-weight:700; cursor:pointer; padding:0;">Hapus</button>
                                     @endif
                                 </div>
                                 @error($slotMeta['prop'])<span class="mod-field-error">{{ $message }}</span>@enderror
@@ -1192,7 +1192,7 @@
                 <div class="cbm-modal-footer" style="justify-content:space-between; flex-wrap:wrap;">
                     <div>
                         @if(!$isExtra && $upStation !== '' && $upDate !== '' && $upShift !== '')
-                            <button type="button" wire:click="toggleCellOff('{{ $upStation }}', '{{ $upDate }}', '{{ $upShift }}')" class="mod-btn-outline" style="color:#f59e0b; border-color:rgba(245,158,11,.45);">
+                            <button type="button" wire:click="toggleCellOff('{{ $upStation }}', '{{ $upDate }}', '{{ $upShift }}')" class="mod-btn-outline" style="color:#33A4FA; border-color:rgba(245,158,11,.45);">
                                 Tandai OFF
                             </button>
                         @endif
@@ -1221,7 +1221,7 @@
                             {{ $unit }} &bull; {{ $viewerEntry->station }} &bull; {{ $viewerEntry->work_date->format('Y-m-d') }} &bull; {{ $viewerEntry->shift }}
                         </h3>
                         @if(!$viewerEntry->isComplete())
-                            <span style="font-size:0.7rem; font-weight:800; padding:0.15rem 0.55rem; border-radius:999px; background:rgba(245,158,11,.18); color:#f59e0b;">
+                            <span style="font-size:0.7rem; font-weight:800; padding:0.15rem 0.55rem; border-radius:999px; background:rgba(245,158,11,.18); color:#33A4FA;">
                                 Foto belum lengkap ({{ $viewerEntry->photoCount() }}/3)
                             </span>
                         @endif
@@ -1274,7 +1274,7 @@
                                             <input type="file" accept="image/*,application/pdf" wire:model="viewerFiles.{{ $docKey }}" class="cp-file-input">
                                         </label>
                                         @if($hasFile)
-                                            <button type="button" wire:click="removeDoc({{ $viewerEntry->id }}, '{{ $docKey }}')" wire:confirm="Hapus foto {{ $docLabel }}?" style="border:0; background:none; color:#ef4444; font-weight:700; cursor:pointer; padding:0;">Hapus</button>
+                                            <button type="button" wire:click="removeDoc({{ $viewerEntry->id }}, '{{ $docKey }}')" wire:confirm="Hapus foto {{ $docLabel }}?" style="border:0; background:none; color:#252943; font-weight:700; cursor:pointer; padding:0;">Hapus</button>
                                         @endif
                                     @elseif($openUrl)
                                         <a href="{{ $openUrl }}" target="_blank" rel="noopener noreferrer" style="color:var(--cbm-blue, #38bdf8); font-weight:700; text-decoration:none;">Buka tab baru</a>
@@ -1294,7 +1294,7 @@
                     </span>
                     <div style="display:flex; gap:0.5rem;">
                         @if($canUpload)
-                            <button type="button" wire:click="deleteEntry({{ $viewerEntry->id }})" wire:confirm="Hapus seluruh entry ini?" class="mod-btn-outline" style="color:#ef4444; border-color:rgba(239,68,68,.4);">
+                            <button type="button" wire:click="deleteEntry({{ $viewerEntry->id }})" wire:confirm="Hapus seluruh entry ini?" class="mod-btn-outline" style="color:#252943; border-color:rgba(239,68,68,.4);">
                                 Hapus Entry
                             </button>
                         @endif

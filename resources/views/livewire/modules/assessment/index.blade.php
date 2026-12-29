@@ -234,7 +234,7 @@
                         </div>
                     @endif
                     <div class="mcard-sheet-field">
-                        <span class="mcard-sheet-label">Station (STA)</span>
+                        <span class="mcard-sheet-label">Station — STA</span>
                         <select wire:model.live="scoreStationFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter Score Station">
                             <option value="">All Stations</option>
                             @foreach($stationOptions as $sta)
@@ -489,7 +489,7 @@
                     </div>
                     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.65rem;">
                         <div>
-                            <label class="cbm-form-label">Assessment Date (Roster Sync)</label>
+                            <label class="cbm-form-label">Assessment Date — Roster Sync</label>
                             <input type="date" wire:model="scoreForm.assessment_date" class="cbm-form-input">
                             @error('scoreForm.assessment_date') <span class="mod-field-error">{{ $message }}</span> @enderror
                         </div>

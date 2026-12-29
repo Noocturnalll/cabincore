@@ -327,6 +327,13 @@
             if (localStorage.getItem('cbm-sidebar-collapsed') === 'true' && window.innerWidth >= 1024) {
                 document.documentElement.classList.add('cbm-sidebar-collapsed');
             }
+            if (sessionStorage.getItem('cbm-login-launch') === '1') {
+                sessionStorage.removeItem('cbm-login-launch');
+                document.documentElement.classList.add('cbm-from-login');
+                setTimeout(function () {
+                    document.documentElement.classList.remove('cbm-from-login');
+                }, 750);
+            }
         } catch (e) {}
     </script>
 

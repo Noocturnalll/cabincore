@@ -5,8 +5,10 @@ namespace App\Livewire\Master;
 use App\Models\Aircraft as AircraftModel;
 use App\Models\Aoc;
 use App\Services\Audit\AircraftTypeNormalizer;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Master\MasterSettings;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -16,6 +18,7 @@ class Aircraft extends Component
 
     public $search = '';
 
+    #[Locked]
     public $aircraft_id;
 
     public $registration;
@@ -31,6 +34,16 @@ class Aircraft extends Component
     public $isEditMode = false;
 
     public $isOpen = false;
+
+    public function mount(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_aircraft');
+    }
+
+    public function hydrate(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_aircraft');
+    }
 
     public function updatingSearch()
     {
@@ -83,6 +96,7 @@ class Aircraft extends Component
 
     public function create()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_aircraft');
         $this->resetInputFields();
         $this->isOpen = true;
         $this->isEditMode = false;
@@ -90,6 +104,7 @@ class Aircraft extends Component
 
     public function edit($id)
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_aircraft');
         $aircraft = AircraftModel::findOrFail($id);
         $this->aircraft_id = $id;
         $this->registration = $aircraft->registration;
@@ -104,6 +119,7 @@ class Aircraft extends Component
 
     public function store()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_aircraft');
         $this->registration = strtoupper(trim((string) $this->registration));
         $this->validate([
             'registration' => 'required|string|max:20|unique:aircrafts,registration',
@@ -122,6 +138,7 @@ class Aircraft extends Component
 
     public function update()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_aircraft');
         $this->registration = strtoupper(trim((string) $this->registration));
         $this->validate([
             'registration' => 'required|string|max:20|unique:aircrafts,registration,'.$this->aircraft_id,
@@ -141,6 +158,7 @@ class Aircraft extends Component
 
     public function delete($id)
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_aircraft');
         AircraftModel::findOrFail($id)->delete();
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Aircraft berhasil dihapus.']);
     }

@@ -12,8 +12,10 @@ use App\Livewire\Traits\WithLogTable;
 use App\Models\CbmStation;
 use App\Models\DmiLog;
 use App\Notifications\SystemNotification;
+use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -35,17 +37,23 @@ class Index extends Component
 
     public function importDmi()
     {
+        RbacTierService::authorizeWrite();
+
         $this->validate([
             'file' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ]);
 
         try {
-            Excel::import(new DmiImport, $this->file);
+            $import = new DmiImport;
+            DB::transaction(function () use ($import): void {
+                Excel::import($import, $this->file);
+            });
             app(DashboardSummarySyncService::class)->invalidateAll();
             $this->isImportModalOpen = false;
             $this->file = null;
-            $this->dispatch('notify', ['icon' => 'success', 'message' => 'Data DMI berhasil diimport.']);
-            auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => 'Data DMI berhasil diimport.']));
+            $msg = "{$import->imported} baris DMI berhasil diimport, {$import->skipped} baris kosong atau duplikat dilewati.";
+            $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
+            auth()->user()->notify(new SystemNotification(['type' => 'success', 'title' => 'Sistem', 'message' => $msg]));
         } catch (\Exception $e) {
             session()->flash('error', 'Terjadi kesalahan saat mengimport data: '.$e->getMessage());
             $this->dispatch('notify', ['icon' => 'error', 'message' => 'Terjadi kesalahan saat mengimport data: '.$e->getMessage()]);

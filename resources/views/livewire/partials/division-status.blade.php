@@ -7,7 +7,7 @@
     $periodLabel = $status['period'] === 'day' ? $from->format('d M Y')
         : ($status['period'] === 'month' ? $from->format('F Y') : $from->format('d M').' – '.$to->format('d M Y'));
     $rateText = fn ($r) => $r === null ? '-' : rtrim(rtrim(number_format($r, 1), '0'), '.').'%';
-    $rateColor = fn ($r) => $r === null ? 'inherit' : ($r >= 95 ? '#34d399' : ($r >= 80 ? '#f59e0b' : '#ef4444'));
+    $rateColor = fn ($r) => $r === null ? 'inherit' : ($r >= 95 ? '#34d399' : ($r >= 80 ? '#33A4FA' : '#252943'));
     $delta = function ($now, $prev) {
         if ($now === null || $prev === null) {
             return '';
@@ -53,7 +53,7 @@
         <div style="display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));margin:.9rem 0 .4rem;">
             <div><div class="mod-subtitle" style="font-size:.75rem;">Jobs</div><div style="font-size:1.6rem;font-weight:800;">{{ $m['deploy'] }}</div></div>
             <div><div class="mod-subtitle" style="font-size:.75rem;">Closed</div><div style="font-size:1.6rem;font-weight:800;color:#34d399;">{{ $m['closed'] }}</div></div>
-            <div><div class="mod-subtitle" style="font-size:.75rem;">Open</div><div style="font-size:1.6rem;font-weight:800;color:{{ $m['open'] ? '#ef4444' : 'inherit' }};">{{ $m['open'] }}</div></div>
+            <div><div class="mod-subtitle" style="font-size:.75rem;">Open</div><div style="font-size:1.6rem;font-weight:800;color:{{ $m['open'] ? '#252943' : 'inherit' }};">{{ $m['open'] }}</div></div>
             <div>
                 <div class="mod-subtitle" style="font-size:.75rem;">Close Rate</div>
                 <div style="font-size:1.6rem;font-weight:800;color:{{ $rateColor($m['rate']) }};">{{ $rateText($m['rate']) }}</div>
@@ -79,7 +79,7 @@
                 <div style="display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr));margin:.4rem 0 .3rem;">
                     <div><div class="mod-subtitle" style="font-size:.75rem;">Deploy</div><div style="font-size:1.6rem;font-weight:800;">{{ $n['deploy'] }}</div></div>
                     <div><div class="mod-subtitle" style="font-size:.75rem;">Closed</div><div style="font-size:1.6rem;font-weight:800;color:#34d399;">{{ $n['closed'] }}</div></div>
-                    <div><div class="mod-subtitle" style="font-size:.75rem;">Open</div><div style="font-size:1.6rem;font-weight:800;color:{{ $n['open'] ? '#ef4444' : 'inherit' }};">{{ $n['open'] }}</div></div>
+                    <div><div class="mod-subtitle" style="font-size:.75rem;">Open</div><div style="font-size:1.6rem;font-weight:800;color:{{ $n['open'] ? '#252943' : 'inherit' }};">{{ $n['open'] }}</div></div>
                     <div>
                         <div class="mod-subtitle" style="font-size:.75rem;">Close Rate</div>
                         <div style="font-size:1.6rem;font-weight:800;color:{{ $rateColor($n['rate']) }};">{{ $rateText($n['rate']) }}</div>
@@ -117,7 +117,7 @@
                                     <td><strong>{{ $name }}</strong></td>
                                     <td style="text-align:right;">{{ $r['deploy'] }}</td>
                                     <td style="text-align:right;">{{ $r['closed'] }}</td>
-                                    <td style="text-align:right;{{ $r['open'] ? 'color:#ef4444;' : '' }}">{{ $r['open'] }}</td>
+                                    <td style="text-align:right;{{ $r['open'] ? 'color:#252943;' : '' }}">{{ $r['open'] }}</td>
                                     <td style="text-align:right;font-weight:700;color:{{ $rateColor($r['rate']) }};">{{ $rateText($r['rate']) }}</td>
                                 </tr>
                             @empty

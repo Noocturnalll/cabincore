@@ -21,10 +21,10 @@
         <div>
             <strong style="color: var(--cbm-text);">Sync terakhir:</strong>
             {{ $syncSetting->last_synced_at->format('d M Y H:i') }}
-            <span style="font-weight: 600; color: {{ $isSuccess ? '#059669' : '#DC2626' }};">({{ $isSuccess ? 'berhasil' : 'gagal' }})</span>
+            <span style="font-weight: 600; color: {{ $isSuccess ? '#3A4EFB' : '#252943' }};">({{ $isSuccess ? 'berhasil' : 'gagal' }})</span>
         </div>
         @if ($syncSetting->last_message)
-            <div style="color: {{ $isSuccess ? 'var(--cbm-text-muted)' : '#DC2626' }};">{{ $syncSetting->last_message }}</div>
+            <div style="color: {{ $isSuccess ? 'var(--cbm-text-muted)' : '#252943' }};">{{ $syncSetting->last_message }}</div>
         @endif
     @endif
 

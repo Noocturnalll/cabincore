@@ -3,9 +3,11 @@
 namespace App\Livewire\Master;
 
 use App\Models\Airport;
+use App\Services\Auth\ModulePermissionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -19,6 +21,7 @@ class Airports extends Component
 
     public $statusFilter = '';
 
+    #[Locked]
     public $airport_id;
 
     public $kode;
@@ -35,7 +38,18 @@ class Airports extends Component
 
     public $isOpen = false;
 
+    #[Locked]
     public $deleteId = null;
+
+    public function mount(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_airports');
+    }
+
+    public function hydrate(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_airports');
+    }
 
     public function updatingSearch()
     {
@@ -49,6 +63,7 @@ class Airports extends Component
 
     public function create()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_airports');
         $this->resetInputFields();
         $this->isOpen = true;
         $this->isEditMode = false;
@@ -56,6 +71,7 @@ class Airports extends Component
 
     public function edit($id)
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_airports');
         $this->resetInputFields();
         $airport = Airport::findOrFail($id);
         $this->airport_id = $id;
@@ -112,6 +128,7 @@ class Airports extends Component
 
     public function store()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_airports');
         $this->kode = strtoupper(trim((string) $this->kode));
         $this->validate();
 
@@ -124,6 +141,7 @@ class Airports extends Component
 
     public function update()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_airports');
         $this->kode = strtoupper(trim((string) $this->kode));
         $this->validate();
 
@@ -145,6 +163,7 @@ class Airports extends Component
 
     public function delete($id)
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_airports');
         $airport = Airport::findOrFail($id);
 
         if ($used = $this->usageOf($airport)) {

@@ -49,7 +49,7 @@
                 </div>
                 @if($showStaSelect)
                     <div class="mcard-sheet-field">
-                        <span class="mcard-sheet-label">Station (STA)</span>
+                        <span class="mcard-sheet-label">Station — STA</span>
                         <select wire:model.live="reqStationFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter request station">
                             <option value="">All Stations</option>
                             @foreach($reqOpts['stations'] as $stOpt)

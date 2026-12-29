@@ -36,9 +36,9 @@
                     <div>
                         <label class="cbm-form-label" for="wf-req-module">Request Type</label>
                         <select id="wf-req-module" wire:model.live="reqModuleType" class="cbm-form-select" @disabled($editingRequestId !== null)>
-                            <option value="training">Training (TR)</option>
-                            <option value="spd">Official Travel / SPD (SPD)</option>
-                            <option value="assessment">Assessment (ASM)</option>
+                            <option value="training">Training — TR</option>
+                            <option value="spd">Official Travel / SPD — SPD</option>
+                            <option value="assessment">Assessment — ASM</option>
                         </select>
                     </div>
                 @endif
@@ -55,7 +55,7 @@
                             </select>
                         </div>
                         <div>
-                            <label class="cbm-form-label" for="wf-req-session">Available Batch / Slot (Optional)</label>
+                            <label class="cbm-form-label" for="wf-req-session">Available Batch / Slot — Optional</label>
                             <select id="wf-req-session" wire:model.live="reqTrainingSessionId" class="cbm-form-select">
                                 <option value="">-- Manual Date Range --</option>
                                 @foreach($sessionOpts as $so)
@@ -146,7 +146,7 @@
                         @endforeach
                         @if($conflictPreview['has_station_block'] && !$conflictPreview['has_hard_block'] && $canApprove && $reqModuleType === 'training')
                             <div style="margin-top:.5rem;">
-                                <label class="cbm-form-label" for="wf-req-override" style="font-size:.76rem;">Approver Override Reason (Optional)</label>
+                                <label class="cbm-form-label" for="wf-req-override" style="font-size:.76rem;">Approver Override Reason — Optional</label>
                                 <input id="wf-req-override" type="text" wire:model="reqConflictOverrideReason" class="cbm-form-input" placeholder="Official operational reason if station quorum override is required...">
                             </div>
                         @endif
@@ -197,7 +197,7 @@
 
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:.65rem;">
                     <div>
-                        <label class="cbm-form-label" for="wf-req-station">Station Override (Optional)</label>
+                        <label class="cbm-form-label" for="wf-req-station">Station Override — Optional</label>
                         <input id="wf-req-station" type="text" wire:model="reqStation" class="cbm-form-input" placeholder="Auto from employee profile" {{ $seesAllStations ? '' : 'readonly' }}>
                     </div>
                     <div>
@@ -250,14 +250,14 @@
                     </div>
                     @if($decConflict['has_station_block'] && !$decConflict['has_hard_block'])
                         <div>
-                            <label class="cbm-form-label" for="wf-dec-override">Conflict Override Reason (Required to Override)</label>
+                            <label class="cbm-form-label" for="wf-dec-override">Conflict Override Reason — Required to Override</label>
                             <input id="wf-dec-override" type="text" wire:model="decisionOverrideReason" class="cbm-form-input" placeholder="Official operational reason for overriding station quorum...">
                         </div>
                     @endif
                 @endif
 
                 <div>
-                    <label class="cbm-form-label" for="wf-dec-notes">Decision Notes (Optional)</label>
+                    <label class="cbm-form-label" for="wf-dec-notes">Decision Notes — Optional</label>
                     <textarea id="wf-dec-notes" wire:model="decisionNotes" rows="3" class="cbm-form-input" placeholder="Enter approval or rejection notes..."></textarea>
                 </div>
                 <div style="display:flex;justify-content:flex-end;gap:.5rem;">

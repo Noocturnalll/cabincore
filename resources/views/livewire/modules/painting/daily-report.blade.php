@@ -167,7 +167,7 @@
                         <div style="font-size:1.75rem; font-weight:800; color:#a78bfa; margin-top:.35rem;">{{ $summaryData['rate'] ?? 0 }}%</div>
                         <div style="font-size:.75rem; color:#a78bfa; margin-top:.25rem;">Schedule: {{ number_format($summaryData['planned'] ?? 0) }} | Unschedule: {{ number_format($summaryData['unplanned'] ?? 0) }}</div>
                     </div>
-                    <div style="background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border); border-left:3px solid #f59e0b; border-radius:.75rem; padding:1.25rem;">
+                    <div style="background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border); border-left:3px solid #33A4FA; border-radius:.75rem; padding:1.25rem;">
                         <div style="font-size:.8rem; color:#fbbf24; font-weight:600; text-transform:uppercase;">Total AFML Painting</div>
                         <div style="font-size:1.75rem; font-weight:800; color:#fbbf24; margin-top:.35rem;">{{ number_format($summaryData['afml'] ?? 0) }}</div>
                         <div style="font-size:.75rem; color:var(--cbm-text-muted); margin-top:.25rem;">Closed: {{ number_format($summaryData['afmlClosed'] ?? 0) }} | Open: {{ number_format($summaryData['afmlOpen'] ?? 0) }}</div>
@@ -216,7 +216,7 @@
                 @if(!empty($summaryData['docTypeMatrix']))
                     <div style="background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border); border-radius:.75rem; padding:1rem; margin-bottom:1.5rem;">
                         <div style="font-weight:700; font-size:.95rem; color:var(--cbm-text); margin-bottom:.85rem; display:flex; align-items:center; justify-content:space-between;">
-                            <span>Matriks Station vs Doc Type (CML / NSRDIL / AFML / WO / DMI / MDDR / JOBCARD)</span>
+                            <span>Matriks Station vs Doc Type — CML / NSRDIL / AFML / WO / DMI / MDDR / JOBCARD</span>
                             <span style="font-size:.75rem; color:var(--cbm-text-muted);">{{ count($summaryData['docTypeMatrix']) }} station aktif</span>
                         </div>
                         <div style="overflow-x:auto;">
@@ -258,7 +258,7 @@
                 @if(!empty($summaryData['stationMatrix']))
                     <div style="background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border); border-radius:.75rem; padding:1rem; margin-bottom:1.5rem;">
                         <div style="font-weight:700; font-size:.95rem; color:var(--cbm-text); margin-bottom:.85rem; display:flex; align-items:center; justify-content:space-between;">
-                            <span>Matriks Station vs Jenis Task Pengecatan (PPO / Livery / Placard / Touch Up)</span>
+                            <span>Matriks Station vs Jenis Task Pengecatan — PPO / Livery / Placard / Touch Up</span>
                             <span style="font-size:.75rem; color:var(--cbm-text-muted);">{{ count($summaryData['stationMatrix']) }} station aktif</span>
                         </div>
                         <div style="overflow-x:auto;">
@@ -430,7 +430,7 @@
                                 <td style="font-weight:700;">{{ $sta }}</td>
                                 <td>
                                     @if($log->shift)
-                                        <span style="font-size:.72rem; font-weight:700; color:{{ strtoupper($log->shift) === 'NIGHT' ? '#818cf8' : '#f59e0b' }};">
+                                        <span style="font-size:.72rem; font-weight:700; color:{{ strtoupper($log->shift) === 'NIGHT' ? '#818cf8' : '#33A4FA' }};">
                                             {{ strtoupper($log->shift) }}
                                         </span>
                                     @else

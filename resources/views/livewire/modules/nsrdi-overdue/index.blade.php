@@ -4,10 +4,22 @@
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-purple">NSRDI Overdue Management</div>
             <div class="mod-title">NSRDI Overdue</div>
-            <div class="mod-subtitle">NSRDI overdue, due date, dan status otomatis dari Bank Data &amp; Daily Report.</div>
+            <div class="mod-subtitle" style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+                <span>NSRDI overdue, due date, dan status otomatis dari Bank Data &amp; Daily Report.</span>
+                @if($rotationSnapshot['has_rotation'] ?? false)
+                    @php
+                        $rotDateLabel = ! empty($rotationSnapshot['latest_date'])
+                            ? \Carbon\Carbon::parse($rotationSnapshot['latest_date'])->format('d M Y')
+                            : 'Aktif';
+                    @endphp
+                    <span style="display:inline-flex; align-items:center; gap:0.35rem; font-size:0.72rem; font-weight:700; padding:0.15rem 0.55rem; border-radius:999px; background:#E3FF3B; color:#252943; border:1px solid #252943;" title="Status A/C diambil secara live dari AC Rotation terbaru ({{ $rotationSnapshot['tracked_count'] ?? 0 }} pesawat)">
+                        Sync AC Rotation: {{ $rotDateLabel }}
+                    </span>
+                @endif
+            </div>
         </div>
         <div class="mod-actions" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
-            <button wire:click="syncData" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="syncData" style="color: #3b82f6; border-color: #3b82f6; display: inline-flex; align-items: center; justify-content: center; min-width: 8.5rem;" title="Sinkronkan nomor defect dengan Bank Data / Daily Report">
+            <button wire:click="syncData" class="mod-btn-outline" wire:loading.attr="disabled" wire:target="syncData" style="display: inline-flex; align-items: center; justify-content: center; min-width: 8.5rem;" title="Sinkronkan nomor defect dengan Bank Data / Daily Report">
                 <span wire:loading.remove wire:target="syncData">
                     <span style="display:inline-flex;align-items:center;gap:.4rem;">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.15rem;height:1.15rem;"><path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" /></svg>
@@ -44,40 +56,40 @@
 
     {{-- Executive Stat Summary Cards --}}
     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-bottom: 1.25rem;">
-        <div class="cbm-kpi-card cbm-kpi-orange">
+        <div class="cbm-kpi-card cbm-kpi-blue">
             <div class="cbm-kpi-header">
                 <span class="cbm-kpi-label">Open Defect</span>
                 <div class="cbm-kpi-icon-badge">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.15rem;height:1.15rem;"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-13a.75.75 0 00-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 000-1.5h-3.25V5z" clip-rule="evenodd" /></svg>
                 </div>
             </div>
-            <div class="cbm-kpi-value" style="color:#f59e0b;">{{ number_format($openCount) }}</div>
+            <div class="cbm-kpi-value">{{ number_format($openCount) }}</div>
             <div class="cbm-kpi-sub">Pending cabin action</div>
         </div>
 
-        <div class="cbm-kpi-card cbm-kpi-red">
+        <div class="cbm-kpi-card cbm-kpi-navy">
             <div class="cbm-kpi-header">
                 <span class="cbm-kpi-label">Past Due Date</span>
                 <div class="cbm-kpi-icon-badge">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.15rem;height:1.15rem;"><path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495zM10 5a.75.75 0 01.75.75v3.5a.75.75 0 01-1.5 0v-3.5A.75.75 0 0110 5zm0 9a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd" /></svg>
                 </div>
             </div>
-            <div class="cbm-kpi-value" style="color:#ef4444;">{{ number_format($overduePassCount) }}</div>
+            <div class="cbm-kpi-value">{{ number_format($overduePassCount) }}</div>
             <div class="cbm-kpi-sub">Past allowable due date</div>
         </div>
 
-        <div class="cbm-kpi-card cbm-kpi-green">
+        <div class="cbm-kpi-card cbm-kpi-lime">
             <div class="cbm-kpi-header">
                 <span class="cbm-kpi-label">Closed / Solved</span>
                 <div class="cbm-kpi-icon-badge">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.15rem;height:1.15rem;"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd" /></svg>
                 </div>
             </div>
-            <div class="cbm-kpi-value" style="color:#10b981;">{{ number_format($closedCount) }}</div>
+            <div class="cbm-kpi-value">{{ number_format($closedCount) }}</div>
             <div class="cbm-kpi-sub">Synced to Data Bank</div>
         </div>
 
-        <div class="cbm-kpi-card cbm-kpi-purple">
+        <div class="cbm-kpi-card cbm-kpi-porcelain">
             <div class="cbm-kpi-header">
                 <span class="cbm-kpi-label">Total Database</span>
                 <div class="cbm-kpi-icon-badge">
@@ -93,9 +105,9 @@
     <div x-data="{ openMatrix: true }" class="mod-card nsrdi-pivot-card" style="margin-bottom: 1.25rem;">
         <div class="nsrdi-pivot-header">
             <div style="display:flex; align-items:center; gap:0.5rem;">
-                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.25rem;height:1.25rem;color:#8b5cf6;"><path fill-rule="evenodd" d="M2 3.75A.75.75 0 012.75 3h14.5a.75.75 0 01.75.75v12.5a.75.75 0 01-.75.75H2.75a.75.75 0 01-.75-.75V3.75zm1.5 1.5v3.5h5.5v-3.5h-5.5zm7 0v3.5h6v-3.5h-6zm6 5h-6v3.5h6v-3.5zm0 5h-6v3.5h6v-3.5zm-7.5 3.5v-3.5h-5.5v3.5h5.5zm-5.5-5h5.5v-3.5h-5.5v3.5z" clip-rule="evenodd"/></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1.25rem;height:1.25rem;color:var(--cbm-text);"><path fill-rule="evenodd" d="M2 3.75A.75.75 0 012.75 3h14.5a.75.75 0 01.75.75v12.5a.75.75 0 01-.75.75H2.75a.75.75 0 01-.75-.75V3.75zm1.5 1.5v3.5h5.5v-3.5h-5.5zm7 0v3.5h6v-3.5h-6zm6 5h-6v3.5h6v-3.5zm0 5h-6v3.5h6v-3.5zm-7.5 3.5v-3.5h-5.5v3.5h5.5zm-5.5-5h5.5v-3.5h-5.5v3.5z" clip-rule="evenodd"/></svg>
                 <span style="font-weight:800; font-size:0.95rem; color:var(--cbm-text);">Overdue Pivot</span>
-                <span style="font-size:0.72rem; padding:0.15rem 0.5rem; border-radius:999px; background:rgba(139,92,246,0.15); color:var(--cbm-purple, #8b5cf6); font-weight:700;">Open Overdue Active</span>
+                <span style="font-size:0.72rem; padding:0.15rem 0.5rem; border-radius:999px; background:#DEE0ED; color:#252943; font-weight:700;">Open Overdue Active</span>
             </div>
             <button type="button" @click="openMatrix = !openMatrix" class="mod-btn-outline" style="font-size:0.75rem; padding:0.25rem 0.6rem;">
                 <span x-text="openMatrix ? 'Sembunyikan Pivot' : 'Tampilkan Pivot'">Sembunyikan Pivot</span>
@@ -109,8 +121,8 @@
              style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.25rem; margin-top: 0.85rem;">
             {{-- Pivot 1: Month Due Matrix --}}
             <div class="nsrdi-pivot-box">
-                <div style="font-size: 0.78rem; font-weight: 700; color: var(--cbm-blue, #3b82f6); margin-bottom: 0.5rem; display:flex; justify-content:space-between;">
-                    <span>Rekap Jatuh Tempo (Month Due)</span>
+                <div style="font-size: 0.78rem; font-weight: 700; color: var(--cbm-text); margin-bottom: 0.5rem; display:flex; justify-content:space-between;">
+                    <span>Rekap Jatuh Tempo — Month Due</span>
                     <span style="font-size:0.7rem; color:var(--cbm-text-muted);">Klik sel untuk filter</span>
                 </div>
                 <table style="width:100%; border-collapse: collapse; font-size: 0.75rem; text-align: center;">
@@ -120,7 +132,7 @@
                             @foreach($pivotMonthCols as $col)
                                 <th style="padding: 0.35rem 0.4rem;">{{ $col }}</th>
                             @endforeach
-                            <th style="padding: 0.35rem 0.5rem; font-weight: 800; color: var(--cbm-purple, #8b5cf6);">Total</th>
+                            <th style="padding: 0.35rem 0.5rem; font-weight: 800; color: var(--cbm-text);">Total</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -133,7 +145,7 @@
                                     @php $cnt = $monthMatrix[$aoc][$col] ?? 0; @endphp
                                     <td style="padding: 0.35rem 0.4rem;">
                                         @if($cnt > 0)
-                                            <span wire:click="filterByPivot('month', '{{ $aoc }}', '{{ $col }}')" style="cursor:pointer; font-weight:700; padding: 0.15rem 0.35rem; border-radius:4px; background: rgba(59,130,246,0.15); color: var(--cbm-blue, #3b82f6);" title="Filter {{ $aoc }} - {{ $col }}">{{ $cnt }}</span>
+                                            <span wire:click="filterByPivot('month', '{{ $aoc }}', '{{ $col }}')" style="cursor:pointer; font-weight:700; padding: 0.15rem 0.35rem; border-radius:4px; background: #3A4EFB; color: #FFFFFF;" title="Filter {{ $aoc }} - {{ $col }}">{{ $cnt }}</span>
                                         @else
                                             <span style="color:var(--cbm-text-muted); opacity:0.4;">-</span>
                                         @endif
@@ -147,9 +159,9 @@
                         <tr class="nsrdi-pivot-tfoot-row">
                             <td style="padding: 0.4rem 0.5rem; text-align: left; color: var(--cbm-text);">GRAND TOTAL</td>
                             @foreach($pivotMonthCols as $col)
-                                <td style="padding: 0.4rem 0.4rem; color: var(--cbm-blue, #3b82f6);">{{ $monthColTotals[$col] ?? 0 }}</td>
+                                <td style="padding: 0.4rem 0.4rem; color: var(--cbm-text); font-weight: 800;">{{ $monthColTotals[$col] ?? 0 }}</td>
                             @endforeach
-                            <td style="padding: 0.4rem 0.5rem; color: var(--cbm-purple, #8b5cf6);">{{ $monthGrandTotal }}</td>
+                            <td style="padding: 0.4rem 0.5rem; color: var(--cbm-text); font-weight: 800;">{{ $monthGrandTotal }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -157,8 +169,8 @@
 
             {{-- Pivot 2: Status Final TMM Matrix --}}
             <div class="nsrdi-pivot-box">
-                <div style="font-size: 0.78rem; font-weight: 700; color: var(--cbm-yellow, #d97706); margin-bottom: 0.5rem; display:flex; justify-content:space-between;">
-                    <span>Rekap Status Penahan (Status Final TMM)</span>
+                <div style="font-size: 0.78rem; font-weight: 700; color: var(--cbm-text); margin-bottom: 0.5rem; display:flex; justify-content:space-between;">
+                    <span>Rekap Status Penahan — Status Final TMM</span>
                     <span style="font-size:0.7rem; color:var(--cbm-text-muted);">Klik sel untuk filter</span>
                 </div>
                 <table style="width:100%; border-collapse: collapse; font-size: 0.75rem; text-align: center;">
@@ -168,7 +180,7 @@
                             @foreach($pivotStatusCols as $col)
                                 <th style="padding: 0.35rem 0.4rem; max-width: 80px; white-space: normal; line-height: 1.1;">{{ str_replace('WAITING ', 'W. ', $col) }}</th>
                             @endforeach
-                            <th style="padding: 0.35rem 0.5rem; font-weight: 800; color: var(--cbm-yellow, #d97706);">Total</th>
+                            <th style="padding: 0.35rem 0.5rem; font-weight: 800; color: var(--cbm-text);">Total</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -181,7 +193,7 @@
                                     @php $cnt = $statusMatrix[$aoc][$col] ?? 0; @endphp
                                     <td style="padding: 0.35rem 0.4rem;">
                                         @if($cnt > 0)
-                                            <span wire:click="filterByPivot('status', '{{ $aoc }}', '{{ $col }}')" style="cursor:pointer; font-weight:700; padding: 0.15rem 0.35rem; border-radius:4px; background: rgba(245,158,11,0.15); color: var(--cbm-yellow, #d97706);" title="Filter {{ $aoc }} - {{ $col }}">{{ $cnt }}</span>
+                                            <span wire:click="filterByPivot('status', '{{ $aoc }}', '{{ $col }}')" style="cursor:pointer; font-weight:700; padding: 0.15rem 0.35rem; border-radius:4px; background: #E3FF3B; color: #252943;" title="Filter {{ $aoc }} - {{ $col }}">{{ $cnt }}</span>
                                         @else
                                             <span style="color:var(--cbm-text-muted); opacity:0.4;">-</span>
                                         @endif
@@ -195,9 +207,9 @@
                         <tr class="nsrdi-pivot-tfoot-row">
                             <td style="padding: 0.4rem 0.5rem; text-align: left; color: var(--cbm-text);">GRAND TOTAL</td>
                             @foreach($pivotStatusCols as $col)
-                                <td style="padding: 0.4rem 0.4rem; color: var(--cbm-yellow, #d97706);">{{ $statusColTotals[$col] ?? 0 }}</td>
+                                <td style="padding: 0.4rem 0.4rem; color: var(--cbm-text); font-weight: 800;">{{ $statusColTotals[$col] ?? 0 }}</td>
                             @endforeach
-                            <td style="padding: 0.4rem 0.5rem; color: var(--cbm-yellow, #d97706);">{{ $statusGrandTotal }}</td>
+                            <td style="padding: 0.4rem 0.5rem; color: var(--cbm-text); font-weight: 800;">{{ $statusGrandTotal }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -209,11 +221,11 @@
     <div class="ch-tabs" style="margin-bottom:1.25rem;">
         <button type="button" wire:click="setTab('open')" class="ch-tab {{ $activeTab === 'open' ? 'on' : '' }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-13a.75.75 0 00-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 000-1.5h-3.25V5z" clip-rule="evenodd" /></svg>
-            Tab Open / Outstanding <span class="cbm-tab-count" style="background:rgba(245,158,11,0.2);color:#f59e0b;">{{ number_format($openCount) }}</span>
+            Tab Open / Outstanding <span class="cbm-tab-count" style="background:#3A4EFB;color:#FFFFFF;">{{ number_format($openCount) }}</span>
         </button>
         <button type="button" wire:click="setTab('closed')" class="ch-tab {{ $activeTab === 'closed' ? 'on' : '' }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clip-rule="evenodd" /></svg>
-            Tab Closed <span class="cbm-tab-count" style="background:rgba(16,185,129,0.2);color:#10b981;">{{ number_format($closedCount) }}</span>
+            Tab Closed <span class="cbm-tab-count" style="background:#E3FF3B;color:#252943;">{{ number_format($closedCount) }}</span>
         </button>
         <button type="button" wire:click="setTab('all')" class="ch-tab {{ $activeTab === 'all' ? 'on' : '' }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M2 4.75A.75.75 0 012.75 4h14.5a.75.75 0 010 1.5H2.75A.75.75 0 012 4.75zM2 10a.75.75 0 01.75-.75h14.5a.75.75 0 010 1.5H2.75A.75.75 0 012 10zm0 5.25a.75.75 0 01.75-.75h14.5a.75.75 0 010 1.5H2.75a.75.75 0 01-.75-.75z" clip-rule="evenodd" /></svg>
@@ -258,7 +270,7 @@
                     <select wire:model.live="filterAcStatus" style="padding:0.4rem 0.65rem; border:1px solid var(--cbm-border); border-radius:6px; background:var(--cbm-card-bg); color:var(--cbm-text-main); font-size:0.82rem; cursor:pointer;">
                         <option value="">All Status A/C</option>
                         @foreach($availableAcStatuses as $acSta)
-                            <option value="{{ $acSta }}">{{ $acSta }}</option>
+                            <option value="{{ $acSta }}">{{ $acSta === 'NON_ROTATION' ? 'Non-Rotasi' : $acSta }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -278,13 +290,13 @@
                 <div style="display:flex; align-items:center; gap:0.35rem;">
                     <span style="font-size:0.78rem; font-weight:600; color:var(--cbm-text-muted);">Urutan:</span>
                     <select wire:model.live="sortBy" style="padding:0.4rem 0.65rem; border:1px solid var(--cbm-border); border-radius:6px; background:var(--cbm-card-bg); color:var(--cbm-text-main); font-size:0.82rem; cursor:pointer;">
-                        <option value="due_date_asc">Jatuh Tempo Terdekat (Urgent)</option>
+                        <option value="due_date_asc">Jatuh Tempo Terdekat — Urgent</option>
                         <option value="latest">Input Terbaru</option>
                     </select>
                 </div>
 
                 @if($search || $filterOperator || $filterMonthDue || $filterAcStatus || $filterArea || $filterStatusFinal)
-                    <button type="button" wire:click="resetFilters" class="mod-btn-outline" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; color:#ef4444; border-color:rgba(239,68,68,0.3);">
+                    <button type="button" wire:click="resetFilters" class="mod-btn-outline" style="padding: 0.35rem 0.65rem; font-size: 0.75rem; color:var(--cbm-text); border-color:var(--cbm-border);">
                         Reset Filter
                     </button>
                 @endif
@@ -301,7 +313,7 @@
                         <th>PROVIDER</th>
                         <th>A/C</th>
                         <th>STATUS A/C</th>
-                        <th>DEFECT (NSRDI NO)</th>
+                        <th>DEFECT — NSRDI NO</th>
                         <th>MDDR</th>
                         <th>STATUS</th>
                         <th>AREA</th>
@@ -331,7 +343,38 @@
                                 <div class="mod-ac-badge">{{ $log->aircraft_registration ?? '-' }}</div>
                             </td>
                             <td>
-                                <span style="font-size: 0.8rem; color: var(--cbm-text-sub);">{{ $log->ac_status ?? '-' }}</span>
+                                @php
+                                    $liveAc = $acStatusMap[$log->id] ?? [
+                                        'status' => trim((string) ($log->ac_status ?? '')),
+                                        'source' => filled($log->ac_status) ? 'imported' : 'none',
+                                        'station' => '',
+                                        'remarks' => '',
+                                    ];
+                                    $liveStatusText = trim((string) ($liveAc['status'] ?? ''));
+                                @endphp
+                                @if($liveStatusText !== '')
+                                    @php
+                                        $acBadge = \App\Services\Acsc\AcscRotationStatusService::badgeMeta($liveStatusText);
+                                        $isFromRotation = ($liveAc['source'] ?? '') === 'rotation';
+                                        $acTooltip = $isFromRotation ? 'Live AC Rotation' : 'Data Import';
+                                        if ($isFromRotation && ! empty($liveAc['station'])) {
+                                            $acTooltip .= ' | STA: '.$liveAc['station'];
+                                        }
+                                        if ($isFromRotation && ! empty($liveAc['remarks'])) {
+                                            $acTooltip .= ' | '.$liveAc['remarks'];
+                                        }
+                                    @endphp
+                                    <div style="display:flex; flex-direction:column; align-items:flex-start; gap:0.15rem;">
+                                        <span title="{{ $acTooltip }}" style="display:inline-flex; align-items:center; padding:0.15rem 0.45rem; border-radius:4px; font-size:0.72rem; font-weight:700; letter-spacing:0.02em; background:{{ $acBadge['bg'] }}; color:{{ $acBadge['color'] }}; border:1px solid {{ $acBadge['border'] }};">
+                                            {{ $acBadge['label'] }}
+                                        </span>
+                                        @if($isFromRotation && ! empty($liveAc['station']))
+                                            <span style="font-size:0.68rem; color:var(--cbm-text-muted); line-height:1;">STA: {{ $liveAc['station'] }}</span>
+                                        @endif
+                                    </div>
+                                @else
+                                    <span style="font-size: 0.8rem; color: var(--cbm-text-muted);">-</span>
+                                @endif
                             </td>
                             <td style="font-weight: 600; font-family: monospace; color: var(--cbm-accent-purple);">
                                 {{ $log->nsrdi_number ?? '-' }}
@@ -345,7 +388,7 @@
                                         Closed
                                     </span>
                                 @elseif($isPassedDue)
-                                    <span class="mod-status-badge" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.3);">
+                                    <span class="mod-status-badge" style="background: #252943; color: #FFFFFF; border: 1px solid #252943;">
                                         Overdue
                                     </span>
                                 @else
@@ -359,7 +402,7 @@
                             <td>
                                 @if($dueDateObj)
                                     @if($isPassedDue)
-                                        <div style="display:inline-flex; align-items:center; gap:0.35rem; padding: 0.2rem 0.5rem; background: rgba(239, 68, 68, 0.12); border-radius: 4px; border: 1px solid rgba(239, 68, 68, 0.3); color: #ef4444; font-weight: 600;">
+                                        <div style="display:inline-flex; align-items:center; gap:0.35rem; padding: 0.2rem 0.5rem; background: #252943; border-radius: 4px; border: 1px solid #252943; color: #FFFFFF; font-weight: 700;">
                                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:0.875rem;height:0.875rem;"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-13a.75.75 0 00-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 000-1.5h-3.25V5z" clip-rule="evenodd" /></svg>
                                             {{ $dueDateObj->format('d M Y') }}
                                         </div>
@@ -368,7 +411,7 @@
                                     @endif
                                     @if(! $isClosed)
                                         @php $days = (int) now()->startOfDay()->diffInDays($dueDateObj->copy()->startOfDay(), false); @endphp
-                                        <div class="mod-subtitle" style="font-size:.72rem; color:{{ $days < 0 ? '#ef4444' : ($days <= 30 ? '#f59e0b' : 'inherit') }};">
+                                        <div class="mod-subtitle" style="font-size:.72rem; font-weight:{{ $days <= 30 ? '700' : '500' }}; color:var(--cbm-text-muted);">
                                             {{ $days < 0 ? 'terlambat '.abs($days).' hari' : ($days === 0 ? 'jatuh tempo hari ini' : $days.' hari lagi') }}
                                         </div>
                                     @endif
@@ -428,7 +471,7 @@
                             </td>
                             <td>
                                 @if($log->closed_at)
-                                    <span style="font-size: 0.8rem; color: #10b981;">
+                                    <span style="font-size: 0.8rem; font-weight: 700; color: var(--cbm-text);">
                                         {{ \Carbon\Carbon::parse($log->closed_at)->format($log->closed_via ? 'd M Y' : 'd M Y H:i') }}
                                     </span>
                                     @if($log->closed_via)
@@ -524,18 +567,18 @@
 
             <div style="padding:1.25rem 1.5rem; overflow-y:auto;">
                 @error('file')
-                    <div style="margin-bottom:1rem; padding:0.75rem; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:6px; color:#ef4444; font-size:0.875rem;">{{ $message }}</div>
+                    <div style="margin-bottom:1rem; padding:0.75rem; background:#DEE0ED; border:1.5px solid #252943; border-radius:6px; color:#252943; font-size:0.875rem; font-weight:600;">{{ $message }}</div>
                 @enderror
-                <div x-show="uploadError" x-text="uploadError" style="display:none; margin-bottom:1rem; padding:0.75rem; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:6px; color:#ef4444; font-size:0.875rem;"></div>
+                <div x-show="uploadError" x-text="uploadError" style="display:none; margin-bottom:1rem; padding:0.75rem; background:#DEE0ED; border:1.5px solid #252943; border-radius:6px; color:#252943; font-size:0.875rem; font-weight:600;"></div>
 
                 @if(! $importDone)
                     <div wire:ignore>
                         <label style="display:block; font-size:0.875rem; font-weight:500; color:var(--cbm-text); margin-bottom:0.5rem;">Pilih file NSRDI mingguan format xlsx, xls, xlsm, atau csv</label>
                         <input type="file" x-on:change="handleFileChange($event, $wire)" accept=".xlsx,.xls,.xlsm,.csv" style="display:block; width:100%; padding:0.5rem; border:1px solid var(--cbm-card-border); border-radius:6px; background:var(--cbm-input-bg); color:var(--cbm-text);">
-                        <div x-show="uploading" class="mod-subtitle" style="display:none; margin-top:.4rem; color:#3b82f6; font-weight:600;">
+                        <div x-show="uploading" class="mod-subtitle" style="display:none; margin-top:.4rem; color:var(--cbm-text); font-weight:700;">
                             Mengunggah file ke server: <span x-text="progress + '%'"></span>
                         </div>
-                        <div x-show="ready && !uploading" class="mod-subtitle" style="display:none; margin-top:.4rem; color:#10b981; font-weight:600;">
+                        <div x-show="ready && !uploading" class="mod-subtitle" style="display:none; margin-top:.4rem; color:var(--cbm-text); font-weight:700;">
                             File siap diproses: <span x-text="readyName"></span>
                         </div>
                     </div>
@@ -550,14 +593,14 @@
                     <div style="margin-top:1rem; font-weight:600; color:var(--cbm-text);">{{ $importDone ? 'Hasil import' : 'Hasil analisis (belum disimpan)' }}</div>
                     <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr)); gap:.55rem; margin-top:.55rem;">
                         @foreach([
-                            ['Dokumen unik', $an['unique'], '#60a5fa'],
-                            ['Baru', $an['created'], '#34d399'],
-                            ['Diperbarui', $an['updated'], '#94a3b8'],
-                            ['Ditutup otomatis', count($an['closed_by_bank']) + $an['closed_by_file'], '#34d399'],
-                            ['Masih open', $an['still_open'], '#f59e0b'],
-                            ['Lewat due date', $an['past_due'], '#ef4444'],
-                            ['Due ≤ 30 hari', $an['due_30'], '#f59e0b'],
-                            ['Tidak ada di file', $an['missing_from_file'], '#94a3b8'],
+                            ['Dokumen unik', $an['unique'], '#3A4EFB'],
+                            ['Baru', $an['created'], '#E3FF3B'],
+                            ['Diperbarui', $an['updated'], '#DEE0ED'],
+                            ['Ditutup otomatis', count($an['closed_by_bank']) + $an['closed_by_file'], '#E3FF3B'],
+                            ['Masih open', $an['still_open'], '#252943'],
+                            ['Lewat due date', $an['past_due'], '#252943'],
+                            ['Due ≤ 30 hari', $an['due_30'], '#33A4FA'],
+                            ['Tidak ada di file', $an['missing_from_file'], '#DEE0ED'],
                         ] as [$label, $value, $color])
                             <div style="padding:.6rem .7rem; border:1px solid var(--cbm-card-border); border-radius:.75rem;">
                                 <div style="font-size:.7rem; color:var(--cbm-text-muted);">{{ $label }}</div>
@@ -598,10 +641,10 @@
                         <div style="margin-top:1rem; font-weight:600; color:var(--cbm-text);">Masih open per AOC</div>
                         <div style="margin-top:.4rem; display:flex; gap:.4rem; flex-wrap:wrap;">
                             @foreach($an['by_operator'] as $op => $n)
-                                <span style="padding:.2rem .6rem; border-radius:999px; background:rgba(96,165,250,.14); font-size:.8rem;"><strong>{{ $op }}</strong> {{ number_format($n) }}</span>
+                                <span style="padding:.2rem .6rem; border-radius:999px; background:#DEE0ED; color:#252943; font-size:.8rem;"><strong>{{ $op }}</strong> {{ number_format($n) }}</span>
                             @endforeach
                             @foreach($an['by_month'] as $mo => $n)
-                                <span style="padding:.2rem .6rem; border-radius:999px; background:rgba(245,158,11,.14); font-size:.8rem;">due {{ $mo }}: <strong>{{ number_format($n) }}</strong></span>
+                                <span style="padding:.2rem .6rem; border-radius:999px; background:#3A4EFB; color:#FFFFFF; font-size:.8rem;">due {{ $mo }}: <strong>{{ number_format($n) }}</strong></span>
                             @endforeach
                         </div>
                     @endif
@@ -628,7 +671,7 @@
     @if($isImsModalOpen && $selectedImsItem)
     <div class="cbm-modal-backdrop" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); backdrop-filter:blur(4px); z-index:100; display:flex; align-items:center; justify-content:center; padding:1rem;" wire:keydown.escape="closeImsModal">
         <div class="cbm-modal-content" style="background:var(--cbm-card-bg); width:100%; max-width:36rem; border-radius:0.875rem; overflow:hidden; box-shadow:0 1.25rem 1.875rem -0.5rem rgba(0,0,0,0.3); border:1px solid var(--cbm-card-border);">
-            <div style="padding:1.15rem 1.5rem; border-bottom:1px solid var(--cbm-card-border); display:flex; justify-content:space-between; align-items:center; background:rgba(16,185,129,0.06);">
+            <div style="padding:1.15rem 1.5rem; border-bottom:1px solid var(--cbm-card-border); display:flex; justify-content:space-between; align-items:center; background:var(--cbm-card-bg-subtle);">
                 <div style="display:flex; align-items:center; gap:0.5rem;">
                     
                     <div>
@@ -683,8 +726,8 @@
                                             <span style="font-size:0.7rem; color:var(--cbm-text-muted); font-family:monospace;">({{ $stock->location?->code ?? '-' }})</span>
                                         </td>
                                         <td style="padding:0.55rem 0.75rem; text-align:center; font-family:monospace;">{{ $stock->qty_on_hand }}</td>
-                                        <td style="padding:0.55rem 0.75rem; text-align:center; font-family:monospace; color:#ef4444;">{{ $stock->qty_reserved }}</td>
-                                        <td style="padding:0.55rem 0.75rem; text-align:center; font-family:monospace; font-weight:700; color:{{ $stockAvail > 0 ? '#10b981' : '#f59e0b' }};">
+                                        <td style="padding:0.55rem 0.75rem; text-align:center; font-family:monospace; color:var(--cbm-text);">{{ $stock->qty_reserved }}</td>
+                                        <td style="padding:0.55rem 0.75rem; text-align:center; font-family:monospace; font-weight:800; color:var(--cbm-text);">
                                             {{ $stockAvail }}
                                         </td>
                                     </tr>
@@ -706,8 +749,8 @@
                                     <tr>
                                         <td style="padding:0.55rem 0.75rem;">Total Keseluruhan</td>
                                         <td style="padding:0.55rem 0.75rem; text-align:center; font-family:monospace;">{{ $totOnHand }}</td>
-                                        <td style="padding:0.55rem 0.75rem; text-align:center; font-family:monospace; color:#ef4444;">{{ $totRes }}</td>
-                                        <td style="padding:0.55rem 0.75rem; text-align:center; font-family:monospace; color:{{ $totAvail > 0 ? '#10b981' : '#f59e0b' }}; font-size:0.95rem;">
+                                        <td style="padding:0.55rem 0.75rem; text-align:center; font-family:monospace; color:var(--cbm-text);">{{ $totRes }}</td>
+                                        <td style="padding:0.55rem 0.75rem; text-align:center; font-family:monospace; color:var(--cbm-text); font-size:0.95rem;">
                                             {{ $totAvail }}
                                         </td>
                                     </tr>
@@ -754,13 +797,13 @@
                     <div>
                         <label style="display:block; font-size:0.8rem; font-weight:600; color:var(--cbm-text-main); margin-bottom:0.35rem;">Part Number *</label>
                         <input type="text" wire:model="newPartNumber" class="mod-search-input" style="width:100%; font-family:monospace; font-weight:700; text-transform:uppercase;" placeholder="Contoh: 123-456-789">
-                        @error('newPartNumber') <span style="color:#ef4444; font-size:0.75rem; margin-top:0.25rem; display:block;">{{ $message }}</span> @enderror
+                        @error('newPartNumber') <span style="color:#252943; font-size:0.75rem; margin-top:0.25rem; display:block;">{{ $message }}</span> @enderror
                     </div>
 
                     <div>
                         <label style="display:block; font-size:0.8rem; font-weight:600; color:var(--cbm-text-main); margin-bottom:0.35rem;">Nama Part / Item Name *</label>
                         <input type="text" wire:model="newName" class="mod-search-input" style="width:100%;" placeholder="Contoh: Passenger Seat Cushion / Recline Lock">
-                        @error('newName') <span style="color:#ef4444; font-size:0.75rem; margin-top:0.25rem; display:block;">{{ $message }}</span> @enderror
+                        @error('newName') <span style="color:#252943; font-size:0.75rem; margin-top:0.25rem; display:block;">{{ $message }}</span> @enderror
                     </div>
 
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
@@ -771,7 +814,7 @@
                                     <option value="{{ $cat->id }}">{{ $cat->name }}</option>
                                 @endforeach
                             </select>
-                            @error('newCategoryId') <span style="color:#ef4444; font-size:0.75rem; margin-top:0.25rem; display:block;">{{ $message }}</span> @enderror
+                            @error('newCategoryId') <span style="color:#252943; font-size:0.75rem; margin-top:0.25rem; display:block;">{{ $message }}</span> @enderror
                         </div>
                         <div>
                             <label style="display:block; font-size:0.8rem; font-weight:600; color:var(--cbm-text-main); margin-bottom:0.35rem;">Satuan (Unit) *</label>
@@ -780,7 +823,7 @@
                                     <option value="{{ $u->id }}">{{ $u->name }}</option>
                                 @endforeach
                             </select>
-                            @error('newUnitId') <span style="color:#ef4444; font-size:0.75rem; margin-top:0.25rem; display:block;">{{ $message }}</span> @enderror
+                            @error('newUnitId') <span style="color:#252943; font-size:0.75rem; margin-top:0.25rem; display:block;">{{ $message }}</span> @enderror
                         </div>
                     </div>
 
@@ -836,7 +879,7 @@
         }
         .ims-stock-badge.ready {
             background: rgba(16, 185, 129, 0.12);
-            color: #10b981;
+            color: #3A4EFB;
             border-color: rgba(16, 185, 129, 0.35);
         }
         .ims-stock-badge.ready:hover {
@@ -845,7 +888,7 @@
         }
         .ims-stock-badge.empty {
             background: rgba(245, 158, 11, 0.12);
-            color: #f59e0b;
+            color: #33A4FA;
             border-color: rgba(245, 158, 11, 0.35);
         }
         .ims-stock-badge.empty:hover {
@@ -854,7 +897,7 @@
         }
         .ims-stock-badge.not-found {
             background: rgba(139, 92, 246, 0.08);
-            color: #8b5cf6;
+            color: #3A4EFB;
             border: 1px dashed rgba(139, 92, 246, 0.45);
         }
         .ims-stock-badge.not-found:hover {

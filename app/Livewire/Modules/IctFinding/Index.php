@@ -7,7 +7,9 @@ use App\Imports\IctFindingImport;
 use App\Livewire\Traits\WithLogTable;
 use App\Models\IctFinding;
 use App\Notifications\SystemNotification;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Ict\IctFindingMatcher;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -40,6 +42,7 @@ class Index extends Component
     public $isImportModalOpen = false;
 
     // For editing
+    #[Locked]
     public $editingId = null;
 
     public $editRemarks = '';
@@ -48,8 +51,19 @@ class Index extends Component
 
     public $showEditModal = false;
 
+    public function mount(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'ict_findings');
+    }
+
+    public function hydrate(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'ict_findings');
+    }
+
     public function import()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'ict_findings');
         $this->validate([
             'file' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ]);
@@ -82,6 +96,7 @@ class Index extends Component
 
     public function matchDocuments(IctFindingMatcher $matcher): void
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'ict_findings');
         $stats = $matcher->run();
 
         $this->dispatch('notify', [
@@ -100,6 +115,7 @@ class Index extends Component
 
     public function editFinding($id)
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'ict_findings');
         $finding = IctFinding::where('category', $this->category)->find($id);
         if ($finding) {
             $this->editingId = $id;
@@ -116,6 +132,7 @@ class Index extends Component
 
     public function saveFinding()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'ict_findings');
         $this->validate([
             'editStatus' => 'required|in:Open,Closed',
             'editRemarks' => 'nullable|string|max:2000',

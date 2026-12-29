@@ -103,7 +103,7 @@
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editPainting({{ $row->id }})" class="mod-action-btn">Edit</button>
                                             <button type="button" wire:click="togglePainting({{ $row->id }})" class="mod-action-btn">{{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                            <button type="button" wire:click="deletePainting({{ $row->id }})" wire:confirm="Hapus {{ $row->station_code }} - {{ $row->aoc_code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deletePainting({{ $row->id }})" wire:confirm="Hapus {{ $row->station_code }} - {{ $row->aoc_code }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif
@@ -123,7 +123,7 @@
                             <th>STA</th>
                             <th style="text-align:center;">DCI CAP</th>
                             <th style="text-align:center;">DCE CAP</th>
-                            <th style="text-align:center;">TOTAL CAPACITY (DCIE)</th>
+                            <th style="text-align:center;">TOTAL CAPACITY — DCIE</th>
                             <th style="text-align:center;">GC CAP</th>
                             <th>KETERANGAN</th>
                             <th>STATUS</th>
@@ -152,7 +152,7 @@
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editAiec({{ $row->id }})" class="mod-action-btn">Edit</button>
                                             <button type="button" wire:click="toggleAiec({{ $row->id }})" class="mod-action-btn">{{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                            <button type="button" wire:click="deleteAiec({{ $row->id }})" wire:confirm="Hapus station {{ $row->station }} dari AIEC Capacity?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteAiec({{ $row->id }})" wire:confirm="Hapus station {{ $row->station }} dari AIEC Capacity?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif
@@ -170,7 +170,7 @@
     <x-master.modal :show="$isPaintingOpen" :title="$paintingId ? 'Edit Baris Painting Capacity' : 'Tambah Baris Painting Capacity'" subtitle="Mengatur baris STA, AOC, dan target QTY pada tabel PAINTING CAPACITY." submit="savePainting" max-width="30rem">
         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:.75rem;">
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="pc-sta">Station (STA) *</label>
+                <label class="cbm-form-label" for="pc-sta">Station — STA *</label>
                 <input id="pc-sta" type="text" wire:model="p_station" class="cbm-form-input" list="pc-airports" maxlength="10" style="text-transform:uppercase;">
                 <datalist id="pc-airports">
                     @foreach($airports as $ap)<option value="{{ $ap->kode }}">{{ $ap->nama }}</option>@endforeach
@@ -178,7 +178,7 @@
                 @error('p_station') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="pc-aoc">Maskapai (AOC) *</label>
+                <label class="cbm-form-label" for="pc-aoc">Maskapai — AOC *</label>
                 <div class="cbm-select-wrap">
                     <select id="pc-aoc" wire:model="p_aoc" class="cbm-form-select">
                         @foreach($aocOptions as $code => $name)
@@ -199,8 +199,8 @@
                 <label class="cbm-form-label" for="pc-mode">Mode QTY di Tabel *</label>
                 <div class="cbm-select-wrap">
                     <select id="pc-mode" wire:model="p_qty_mode" class="cbm-form-select">
-                        <option value="per_aoc">Per AOC (masing-masing baris, mis. CGK)</option>
-                        <option value="shared_station">Gabungan 1 Station (sel QTY di-merge, mis. SUB)</option>
+                        <option value="per_aoc">Per AOC — masing-masing baris, mis. CGK</option>
+                        <option value="shared_station">Gabungan 1 Station — sel QTY di-merge, mis. SUB</option>
                     </select>
                 </div>
             </div>
@@ -211,7 +211,7 @@
                 <input id="pc-sort" type="number" wire:model="p_sort_order" class="cbm-form-input" min="0">
             </div>
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="pc-notes">Catatan (Opsional)</label>
+                <label class="cbm-form-label" for="pc-notes">Catatan — Opsional</label>
                 <input id="pc-notes" type="text" wire:model="p_notes" class="cbm-form-input">
             </div>
         </div>
@@ -224,7 +224,7 @@
     <x-master.modal :show="$isAiecOpen" :title="$aiecId ? 'Edit Station AIEC Capacity' : 'Tambah Station AIEC Capacity'" subtitle="Total Capacity DCIE di tabel DCIE REPORT otomatis = DCI + DCE." submit="saveAiec" max-width="30rem">
         <div style="display:grid; grid-template-columns: 2fr 1fr; gap:.75rem;">
             <div class="cbm-form-group">
-                <label class="cbm-form-label" for="ac-sta">Station (STA) *</label>
+                <label class="cbm-form-label" for="ac-sta">Station — STA *</label>
                 <input id="ac-sta" type="text" wire:model="a_station" class="cbm-form-input" list="ac-airports" maxlength="10" style="text-transform:uppercase;">
                 <datalist id="ac-airports">
                     @foreach($airports as $ap)<option value="{{ $ap->kode }}">{{ $ap->nama }}</option>@endforeach

@@ -255,6 +255,15 @@ class IctFindingInspectionTest extends TestCase
         $this->assertSame('Closed', $finding->status);
     }
 
+    private function authorizedUser(): User
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        $user = User::factory()->create(['is_default_password' => false, 'status' => 'active']);
+        $user->assignRole(RoleHelper::SUPER_ADMIN);
+
+        return $user;
+    }
+
     public function test_importing_through_the_page_matches_documents_and_reports_it(): void
     {
         $this->nsrdi();
@@ -264,7 +273,7 @@ class IctFindingInspectionTest extends TestCase
             ',30/10/2026,PK-LQP,tanpa nomor,Open',
         ]);
 
-        Livewire::actingAs(User::factory()->create())
+        Livewire::actingAs($this->authorizedUser())
             ->test(IctIndex::class)
             ->set('file', $file)
             ->call('import')
@@ -278,7 +287,7 @@ class IctFindingInspectionTest extends TestCase
     {
         $file = $this->csv(['FOO,BAR', '1,2']);
 
-        Livewire::actingAs(User::factory()->create())
+        Livewire::actingAs($this->authorizedUser())
             ->test(IctIndex::class)
             ->set('file', $file)
             ->call('import')
@@ -291,7 +300,7 @@ class IctFindingInspectionTest extends TestCase
     {
         $this->finding(['no_finding' => 'PI-ONLY']);
         $this->finding(['no_finding' => 'QAA-ONLY', 'category' => 'QAA']);
-        $user = User::factory()->create();
+        $user = $this->authorizedUser();
 
         Livewire::actingAs($user)->test(IctIndex::class)
             ->assertSee('ICT Findings (PI)')
@@ -312,7 +321,7 @@ class IctFindingInspectionTest extends TestCase
             'INS-01,30/10/2026,PK-LQP,ISI QAA,Open',
         ]);
 
-        Livewire::actingAs(User::factory()->create())
+        Livewire::actingAs($this->authorizedUser())
             ->test(QaaIndex::class)
             ->set('file', $file)
             ->call('import');
@@ -326,7 +335,7 @@ class IctFindingInspectionTest extends TestCase
     {
         $qaa = $this->finding(['category' => 'QAA']);
 
-        Livewire::actingAs(User::factory()->create())
+        Livewire::actingAs($this->authorizedUser())
             ->test(IctIndex::class)
             ->call('editFinding', $qaa->id)
             ->assertSet('showEditModal', false);
@@ -396,7 +405,7 @@ class IctFindingInspectionTest extends TestCase
         $finding = $this->finding();
         $this->nsrdi();
 
-        Livewire::actingAs(User::factory()->create())
+        Livewire::actingAs($this->authorizedUser())
             ->test(IctIndex::class)
             ->call('matchDocuments')
             ->assertDispatched('notify');
@@ -408,7 +417,7 @@ class IctFindingInspectionTest extends TestCase
     {
         $this->finding(['no_doc' => 'NLA075509', 'doc_source' => 'NSRDI', 'doc_status' => 'Open', 'closed_sta' => 'CGK', 'defer' => 'INVESTIGATE', 'status' => 'Closed']);
 
-        Livewire::actingAs(User::factory()->create())
+        Livewire::actingAs($this->authorizedUser())
             ->test(IctIndex::class)
             ->assertSee('NO DOC')
             ->assertSee('CLOSED STA')

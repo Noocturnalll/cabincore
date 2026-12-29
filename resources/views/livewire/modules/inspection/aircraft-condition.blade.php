@@ -16,7 +16,7 @@
         /* ── Collapsible Formula Card ── */
         .acc-formula-card {
             margin-bottom: 1rem;
-            border-left: 3px solid var(--cbm-blue, #355BF5);
+            border-left: 3px solid var(--cbm-blue, #3A4EFB);
             animation: accFadeSlide 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
         .acc-formula-grid {
@@ -120,7 +120,7 @@
             color: var(--cbm-text);
         }
         .acc-seg-btn.is-active {
-            background: var(--cbm-blue, #355BF5);
+            background: var(--cbm-blue, #3A4EFB);
             color: #ffffff;
             box-shadow: 0 2px 8px rgba(53, 91, 245, 0.3);
         }
@@ -285,12 +285,12 @@
             box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
         }
         .acc-week-card.is-selected {
-            border-color: var(--cbm-blue, #355BF5);
+            border-color: var(--cbm-blue, #3A4EFB);
             background: rgba(53, 91, 245, 0.08);
             box-shadow: 0 4px 16px rgba(53, 91, 245, 0.16);
         }
         .acc-week-card.is-selected::before {
-            background: var(--cbm-blue, #355BF5);
+            background: var(--cbm-blue, #3A4EFB);
         }
         .cbm-light .acc-week-card.is-selected {
             background: #f0f5ff;
@@ -1023,10 +1023,10 @@
                             <th>Tipe</th>
                             <th>ACSC</th>
                             <th>Self Audit</th>
-                            <th>DMI (C/O/D)</th>
-                            <th>NSRDI (C/O/D)</th>
-                            <th>CML (C/O)</th>
-                            <th>Finding (C/O/D)</th>
+                            <th>DMI — C/O/D</th>
+                            <th>NSRDI — C/O/D</th>
+                            <th>CML — C/O</th>
+                            <th>Finding — C/O/D</th>
                             <th>Base</th>
                             <th>Penalti</th>
                             <th>Final Score</th>

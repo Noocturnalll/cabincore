@@ -46,7 +46,7 @@
 .kpi-badge-bad { background:#3A1A1C; color:#FF9E9E; border:1px solid rgba(255,107,107,.3); }
 .cbm-light .kpi-badge-ok { background:rgba(22,163,74,.10); color:#15803d; border-color:rgba(22,163,74,.25); }
 .cbm-light .kpi-badge-warn { background:rgba(217,119,6,.10); color:#b45309; border-color:rgba(217,119,6,.25); }
-.cbm-light .kpi-badge-bad { background:rgba(220,38,38,.10); color:#b91c1c; border-color:rgba(220,38,38,.25); }
+.cbm-light .kpi-badge-bad { background:rgba(220,38,38,.10); color:#252943; border-color:rgba(220,38,38,.25); }
 </style>
 
 <div id="sec-kpi" class="cbm-section-title cbm-section" style="scroll-margin-top:8.125rem;">
@@ -243,7 +243,7 @@
         make(document.getElementById('kpi-pie-chart'), {
             type: 'doughnut',
             data: { labels: compKeys, datasets: [{ data: compKeys.map(function (k) { return comp[k]; }),
-                    backgroundColor: ['#3b82f6', '#f59e0b', '#6366f1', '#14b8a6', '#10b981', '#0ea5e9'],
+                    backgroundColor: ['#3b82f6', '#33A4FA', '#6366f1', '#14b8a6', '#3A4EFB', '#0ea5e9'],
                     borderColor: light() ? '#ffffff' : '#0d1117', borderWidth: 3, hoverOffset: 8 }] },
             options: { responsive: true, maintainAspectRatio: false, cutout: '62%',
                        plugins: { legend: { position: 'right', labels: { color: muted(), usePointStyle: true, pointStyle: 'circle', font: { weight: '700', size: 11 } } },

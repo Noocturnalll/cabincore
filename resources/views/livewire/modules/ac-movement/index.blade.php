@@ -293,10 +293,10 @@
             <div style="padding:1.25rem 1.5rem; display:flex; flex-direction:column; gap:1rem;">
                 {{-- Status Banner --}}
                 <div style="display:flex; justify-content:space-between; align-items:center; padding:0.65rem 0.9rem; border-radius:0.5rem; 
-                    @if($selectedStretcher->status === 'REQUESTED') background:rgba(139,92,246,0.12); border:1px solid rgba(139,92,246,0.3); color:#8b5cf6;
+                    @if($selectedStretcher->status === 'REQUESTED') background:rgba(139,92,246,0.12); border:1px solid rgba(139,92,246,0.3); color:#3A4EFB;
                     @elseif($selectedStretcher->status === 'IN_TRANSIT') background:rgba(59,130,246,0.12); border:1px solid rgba(59,130,246,0.3); color:#3b82f6;
-                    @elseif($selectedStretcher->status === 'COMPLETED') background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#10b981;
-                    @else background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.3); color:#ef4444; @endif">
+                    @elseif($selectedStretcher->status === 'COMPLETED') background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#3A4EFB;
+                    @else background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.3); color:#252943; @endif">
                     <div style="display:flex; align-items:center; gap:0.4rem; font-weight:700; font-size:0.82rem;">
                         <span class="stretcher-pulse-dot" style="background:currentColor;"></span>
                         Status Tiket: {{ $selectedStretcher->status === 'REQUESTED' ? 'REQ STRETCHER (Dalam Permintaan)' : ($selectedStretcher->status === 'IN_TRANSIT' ? 'IN TRANSIT (Onboard / Terbang)' : $selectedStretcher->status) }}
@@ -327,8 +327,8 @@
                 </div>
 
                 {{-- Medical Notes --}}
-                <div style="background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.25); border-left:4px solid #ef4444; border-radius:0.5rem; padding:0.75rem 0.9rem;">
-                    <div style="font-size:0.72rem; font-weight:700; color:#ef4444; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem; display:flex; align-items:center; gap:0.35rem;">
+                <div style="background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.25); border-left:4px solid #252943; border-radius:0.5rem; padding:0.75rem 0.9rem;">
+                    <div style="font-size:0.72rem; font-weight:700; color:#252943; text-transform:uppercase; letter-spacing:0.04em; margin-bottom:0.25rem; display:flex; align-items:center; gap:0.35rem;">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:0.875rem;height:0.875rem;"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd" /></svg>
                         Kondisi / Catatan Medis Khusus
                     </div>
@@ -349,7 +349,7 @@
                         <div style="display:flex; gap:0.5rem;">
                             <span style="background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); padding:0.1rem 0.4rem; border-radius:0.3rem;">Type: {{ $selectedStretcher->stretcher->aircraft_type ?? 'B737' }}</span>
                             <span style="background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); padding:0.1rem 0.4rem; border-radius:0.3rem;">Kondisi: {{ $selectedStretcher->stretcher->condition ?? 'GOOD' }}</span>
-                            <span style="background:rgba(16,185,129,0.1); color:#10b981; border:1px solid rgba(16,185,129,0.25); padding:0.1rem 0.4rem; border-radius:0.3rem;">Posisi: {{ $selectedStretcher->stretcher->current_station }}</span>
+                            <span style="background:rgba(16,185,129,0.1); color:#3A4EFB; border:1px solid rgba(16,185,129,0.25); padding:0.1rem 0.4rem; border-radius:0.3rem;">Posisi: {{ $selectedStretcher->stretcher->current_station }}</span>
                         </div>
                     </div>
                 </div>
@@ -627,15 +627,15 @@
                         const oPt = [state.data.origin_coords.lat, state.data.origin_coords.lon];
                         bounds.push(oPt);
                         L.polyline([oPt, pt], { color: '#3F5FE0', weight: 2.5 }).addTo(state.layer);
-                        L.circleMarker(oPt, { radius: 4.5, color: '#10B981', fillColor: '#10B981', fillOpacity: 1 }).addTo(state.layer);
+                        L.circleMarker(oPt, { radius: 4.5, color: '#3A4EFB', fillColor: '#3A4EFB', fillOpacity: 1 }).addTo(state.layer);
                     }
                     if (state.data.destination_coords) {
                         const dPt = [state.data.destination_coords.lat, state.data.destination_coords.lon];
                         bounds.push(dPt);
                         L.polyline([pt, dPt], { color: '#94A3B8', weight: 2, dashArray: '5, 5' }).addTo(state.layer);
-                        L.circleMarker(dPt, { radius: 4.5, color: '#F59E0B', fillColor: '#F59E0B', fillOpacity: 1 }).addTo(state.layer);
+                        L.circleMarker(dPt, { radius: 4.5, color: '#33A4FA', fillColor: '#33A4FA', fillOpacity: 1 }).addTo(state.layer);
                     }
-                    const color = state.data.status === 'on_ground' ? '#f59e0b' : '#D2FC59';
+                    const color = state.data.status === 'on_ground' ? '#33A4FA' : '#E3FF3B';
                     const rot = Number(state.data.heading_deg || 0);
                     const icon = L.divIcon({
                         className: 'cbm-plane-icon',
@@ -782,7 +782,7 @@
         }
         .mod-stretcher-btn.requested:hover {
             background: rgba(139, 92, 246, 0.3);
-            border-color: #8b5cf6;
+            border-color: #3A4EFB;
             color: #c4b5fd;
             transform: translateY(-1px);
         }

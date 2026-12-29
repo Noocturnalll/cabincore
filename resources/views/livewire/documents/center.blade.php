@@ -4,23 +4,23 @@
         .doc-card { background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1rem; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; box-shadow: var(--cbm-card-shadow); }
         .doc-card:hover { transform: translateY(-3px); box-shadow: 0 8px 1.5rem var(--cbm-blue-glow); border-color: var(--cbm-blue); }
         .doc-icon { width: 3rem; height: 3rem; border-radius: .75rem; display: flex; align-items: center; justify-content: center; color: #fff; font-size: .75rem; font-weight: 800; letter-spacing: .03em; flex-shrink: 0; }
-        .doc-icon.xls { background: linear-gradient(135deg, #10b981, #059669); }
-        .doc-icon.pdf { background: linear-gradient(135deg, #f43f5e, #be123c); }
-        .doc-icon.doc { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
-        .doc-icon.ppt { background: linear-gradient(135deg, #fb923c, #ea580c); }
-        .doc-icon.other { background: linear-gradient(135deg, #64748b, #475569); }
+        .doc-icon.xls { background: #E3FF3B; color: #252943; }
+        .doc-icon.pdf { background: #252943; color: #FFFFFF; }
+        .doc-icon.doc { background: linear-gradient(135deg, #3A4EFB, #33A4FA); color: #FFFFFF; }
+        .doc-icon.ppt { background: #DEE0ED; color: #252943; }
+        .doc-icon.other { background: #252943; color: #FFFFFF; }
         .doc-title { font-size: 1rem; font-weight: 700; color: var(--cbm-text); line-height: 1.3; margin: 0; word-break: break-word; }
         .doc-meta { font-size: .75rem; color: var(--cbm-text-muted); display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
         .doc-btn { background: var(--cbm-nav-hover); color: var(--cbm-blue); border: 0; border-radius: .625rem; padding: .55rem; font-size: .8125rem; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: .375rem; text-decoration: none; transition: background .2s, color .2s; width: 100%; }
         .doc-btn:hover { background: var(--cbm-blue); color: #fff; }
-        .doc-btn.missing { color: #ef4444; cursor: not-allowed; pointer-events: none; }
+        .doc-btn.missing { color: #252943; opacity: .55; cursor: not-allowed; pointer-events: none; }
     </style>
 
     <div class="mod-header">
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-blue">Others</div>
             <h1 class="mod-title">Document Center</h1>
-            <p class="mod-subtitle">Template laporan, SOP, dan regulasi.</p>
+            <p class="mod-subtitle">Pusat SOP, template laporan, memo, dan regulasi umum. Untuk kartu kerja buka Task Cards, untuk AMM IPC CMM buka Manual, untuk pas bandara buka HR Documents.</p>
         </div>
         <div class="mod-actions">
             @hasrole(\App\Helpers\RoleHelper::SUPER_ADMIN)

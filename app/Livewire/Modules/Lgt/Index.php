@@ -20,6 +20,7 @@ use App\Services\Rotation\RotationLgtSyncService;
 use App\Support\ChunkUploadResolver;
 use Carbon\Carbon;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -65,6 +66,7 @@ class Index extends Component
     /** @var array{read: int, saved: int, skipped: int, from: ?string, to: ?string}|null */
     public ?array $importResult = null;
 
+    #[Locked]
     public ?int $recordId = null;
 
     public string $form_date = '';

@@ -42,8 +42,9 @@ class AcscDefectAttachmentService
                     : (! Str::isUuid($id) && preg_match('/^[A-Za-z0-9_-]{10,}$/', $id) ? $id : '');
 
                 if ($driveId !== '') {
+                    $proxyKey = $this->photoService->isValidPhotoKey($id) ? $id : $driveId;
                     $photos[] = [
-                        'url' => 'https://drive.google.com/thumbnail?id='.rawurlencode($driveId).'&sz=w1200',
+                        'url' => route('modules.inspection.acsc.photo', $proxyKey),
                         'label' => 'Foto Defect',
                         'drive_url' => 'https://drive.google.com/file/d/'.rawurlencode($driveId).'/view',
                     ];

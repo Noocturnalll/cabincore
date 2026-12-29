@@ -6,7 +6,7 @@
                 Inspection &bull; Production &amp; Line Surveillance
             </span>
             <h1 class="mod-title" style="margin-top: 0.25rem;">Production Surveillance</h1>
-            <p class="mod-subtitle">Production inspection findings (ICT PI) with automatic 85% matching to CML / NSRDI and AC Surveillance Score Rate.</p>
+            <p class="mod-subtitle">Production inspection findings — ICT PI with automatic 85% matching to CML / NSRDI and AC Surveillance Score Rate.</p>
         </div>
         <div class="mod-actions" style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
             <button type="button"
@@ -28,7 +28,7 @@
     </div>
 
     @if(session()->has('message'))
-    <div style="margin-bottom:1.25rem; padding:0.85rem 1.25rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#10b981; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between;">
+    <div style="margin-bottom:1.25rem; padding:0.85rem 1.25rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#3A4EFB; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between;">
         <span>{{ session('message') }}</span>
         <button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:inherit; cursor:pointer; font-size:1.1rem;">&times;</button>
     </div>
@@ -90,7 +90,7 @@
                         <th>OPERATOR / AC REG</th>
                         <th>STATION / AREA</th>
                         <th>DEFECT DESCRIPTION</th>
-                        <th>PEAK DOC (CML / NSRDI)</th>
+                        <th>PEAK DOC — CML / NSRDI</th>
                         <th style="text-align:center;">DOC STATUS</th>
                         <th>ICT STATUS</th>
                         <th style="text-align:right;">ACTION</th>
@@ -129,14 +129,14 @@
                                         <div style="font-size:0.7rem; color:var(--cbm-text-muted);">Defer: {{ $f->defer }}</div>
                                     @endif
                                 @elseif($f->match_hint)
-                                    <span style="font-size:0.72rem; color:#f59e0b; font-weight:600;">Hint: {{ $f->match_hint }}</span>
+                                    <span style="font-size:0.72rem; color:#33A4FA; font-weight:600;">Hint: {{ $f->match_hint }}</span>
                                 @else
                                     <span style="color:var(--cbm-text-muted);">-</span>
                                 @endif
                             </td>
                             <td style="text-align:center;">
                                 @if($f->no_doc)
-                                    <span style="font-size:0.7rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:4px; background:{{ strcasecmp((string)$f->doc_status, 'closed') === 0 ? 'rgba(16,185,129,0.18)' : 'rgba(245,158,11,0.18)' }}; color:{{ strcasecmp((string)$f->doc_status, 'closed') === 0 ? '#10b981' : '#f59e0b' }};">
+                                    <span style="font-size:0.7rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:4px; background:{{ strcasecmp((string)$f->doc_status, 'closed') === 0 ? 'rgba(16,185,129,0.18)' : 'rgba(245,158,11,0.18)' }}; color:{{ strcasecmp((string)$f->doc_status, 'closed') === 0 ? '#3A4EFB' : '#33A4FA' }};">
                                         {{ strtoupper($f->doc_status ?: 'OPEN') }}
                                     </span>
                                 @else
@@ -147,7 +147,7 @@
                                 @if($f->status === 'Closed')
                                     <span class="mod-badge-closed"><span class="mod-badge-dot"></span>Closed</span>
                                 @else
-                                    <span class="mod-badge-progress" style="background:rgba(239,68,68,0.15); color:#ef4444; border-color:rgba(239,68,68,0.3);"><span class="mod-badge-dot" style="background:#ef4444;"></span>Open</span>
+                                    <span class="mod-badge-progress" style="background:rgba(239,68,68,0.15); color:#252943; border-color:rgba(239,68,68,0.3);"><span class="mod-badge-dot" style="background:#252943;"></span>Open</span>
                                 @endif
                             </td>
                             <td style="text-align:right;">
@@ -199,7 +199,7 @@
                             <input type="date" wire:model="f_date" class="cbm-input-control" style="width:100%;">
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">
-                            <label class="cbm-form-label">Operator (AOC) *</label>
+                            <label class="cbm-form-label">Operator — AOC *</label>
                             <select wire:model="f_operator" class="cbm-select-control" style="width:100%;">
                                 @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
                                     <option value="{{ $aocCode }}">{{ $aocName }} ({{ $aocCode }})</option>

@@ -9,7 +9,7 @@
             transition: all 0.2s ease;
         }
         .cbm-pivot-select:focus, .cbm-pivot-input:focus {
-            border-color: var(--cbm-blue, #5B7FFF) !important;
+            border-color: var(--cbm-blue, #33A4FA) !important;
             box-shadow: 0 0 0 2px rgba(91, 127, 255, 0.25) !important;
         }
         .cbm-pivot-select option {
@@ -128,7 +128,7 @@
         <div class="cbm-kpi-card cbm-kpi-purple">
             <div class="cbm-kpi-header">
                 <span class="cbm-kpi-label">Weekly Closed</span>
-                <span style="font-size:.75rem; font-weight:800; padding:.2rem .55rem; border-radius:999px; background:rgba(168,85,247,.15); color:#a855f7;">
+                <span style="font-size:.75rem; font-weight:800; padding:.2rem .55rem; border-radius:999px; background:rgba(168,85,247,.15); color:#3A4EFB;">
                     Mingguan
                 </span>
             </div>
@@ -145,7 +145,7 @@
         <div class="cbm-kpi-card cbm-kpi-green">
             <div class="cbm-kpi-header">
                 <span class="cbm-kpi-label">Monthly Closed</span>
-                <span style="font-size:.75rem; font-weight:800; padding:.2rem .55rem; border-radius:999px; background:rgba(16,185,129,.15); color:#10b981;">
+                <span style="font-size:.75rem; font-weight:800; padding:.2rem .55rem; border-radius:999px; background:rgba(16,185,129,.15); color:#3A4EFB;">
                     Bulanan
                 </span>
             </div>
@@ -162,15 +162,15 @@
         <div class="cbm-kpi-card cbm-kpi-pink">
             <div class="cbm-kpi-header">
                 <span class="cbm-kpi-label">Month Close Rate</span>
-                <span style="font-size:.75rem; font-weight:800; padding:.2rem .55rem; border-radius:999px; background:rgba(236,72,153,.15); color:#ec4899;">
+                <span style="font-size:.75rem; font-weight:800; padding:.2rem .55rem; border-radius:999px; background:rgba(236,72,153,.15); color:#252943;">
                     {{ count($stationRows) }} Sta
                 </span>
             </div>
-            <div class="cbm-kpi-value" style="display:flex; align-items:baseline; gap:.4rem; color:{{ $monthlyRate >= 80 ? '#10b981' : ($monthlyRate >= 50 ? '#f59e0b' : '#ef4444') }};">
+            <div class="cbm-kpi-value" style="display:flex; align-items:baseline; gap:.4rem; color:{{ $monthlyRate >= 80 ? '#3A4EFB' : ($monthlyRate >= 50 ? '#33A4FA' : '#252943') }};">
                 {{ $monthlyRate }}%
             </div>
             <div class="cbm-kpi-sub" style="margin-top:.35rem;">
-                Closed: {{ number_format($monthlyClosed) }} &bull; Open: <strong style="color:{{ $monthlyOpen > 0 ? '#ef4444' : '#10b981' }};">{{ number_format($monthlyOpen) }}</strong>
+                Closed: {{ number_format($monthlyClosed) }} &bull; Open: <strong style="color:{{ $monthlyOpen > 0 ? '#252943' : '#3A4EFB' }};">{{ number_format($monthlyOpen) }}</strong>
             </div>
         </div>
     </div>
@@ -198,7 +198,7 @@
                             <th style="text-align:center; font-weight:800; color:#60a5fa;">DAILY CLOSED</th>
                             <th style="text-align:center; font-weight:800; color:#c084fc;">WEEKLY CLOSED</th>
                             <th style="text-align:center; font-weight:800; color:#34d399;">MONTHLY CLOSED</th>
-                            <th style="text-align:center; font-weight:800; color:#f87171;">OPEN (MONTH)</th>
+                            <th style="text-align:center; font-weight:800; color:#f87171;">OPEN — MONTH</th>
                             <th style="text-align:right;">CLOSE RATE</th>
                         </tr>
                     </thead>
@@ -212,17 +212,17 @@
                                 <td style="text-align:center; font-weight:800; font-size:.9rem; color:#3b82f6; background:rgba(59,130,246,0.03);">
                                     {{ $khRow['daily_closed'] > 0 ? $khRow['daily_closed'] : '-' }}
                                 </td>
-                                <td style="text-align:center; font-weight:800; font-size:.9rem; color:#a855f7; background:rgba(168,85,247,0.03);">
+                                <td style="text-align:center; font-weight:800; font-size:.9rem; color:#3A4EFB; background:rgba(168,85,247,0.03);">
                                     {{ $khRow['weekly_closed'] > 0 ? $khRow['weekly_closed'] : '-' }}
                                 </td>
-                                <td style="text-align:center; font-weight:800; font-size:.95rem; color:#10b981; background:rgba(16,185,129,0.03);">
+                                <td style="text-align:center; font-weight:800; font-size:.95rem; color:#3A4EFB; background:rgba(16,185,129,0.03);">
                                     {{ $khRow['monthly_closed'] > 0 ? $khRow['monthly_closed'] : '-' }}
                                 </td>
-                                <td style="text-align:center; font-weight:700; color:{{ $khRow['monthly_open'] > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">
+                                <td style="text-align:center; font-weight:700; color:{{ $khRow['monthly_open'] > 0 ? '#252943' : 'var(--cbm-text-muted)' }};">
                                     {{ $khRow['monthly_open'] }}
                                 </td>
                                 <td style="text-align:right;">
-                                    <span style="font-weight:700; padding:.2rem .55rem; border-radius:.375rem; font-size:.75rem; background:{{ $khRow['rate'] >= 80 ? 'rgba(16,185,129,.15)' : ($khRow['rate'] >= 50 ? 'rgba(245,158,11,.15)' : 'rgba(239,68,68,.15)') }}; color:{{ $khRow['rate'] >= 80 ? '#10b981' : ($khRow['rate'] >= 50 ? '#f59e0b' : '#ef4444') }}; display:inline-block;">
+                                    <span style="font-weight:700; padding:.2rem .55rem; border-radius:.375rem; font-size:.75rem; background:{{ $khRow['rate'] >= 80 ? 'rgba(16,185,129,.15)' : ($khRow['rate'] >= 50 ? 'rgba(245,158,11,.15)' : 'rgba(239,68,68,.15)') }}; color:{{ $khRow['rate'] >= 80 ? '#3A4EFB' : ($khRow['rate'] >= 50 ? '#33A4FA' : '#252943') }}; display:inline-block;">
                                         {{ $khRow['rate'] }}%
                                     </span>
                                 </td>
@@ -256,7 +256,7 @@
                         <th style="text-align:center; font-weight:800; color:#60a5fa;">DAILY CLOSED</th>
                         <th style="text-align:center; font-weight:800; color:#c084fc;">WEEKLY CLOSED</th>
                         <th style="text-align:center; font-weight:800; color:#34d399;">MONTHLY CLOSED</th>
-                        <th style="text-align:center; font-weight:800; color:#f87171;">OPEN (MONTH)</th>
+                        <th style="text-align:center; font-weight:800; color:#f87171;">OPEN — MONTH</th>
                         <th style="text-align:right;">CLOSE RATE</th>
                     </tr>
                 </thead>
@@ -293,17 +293,17 @@
                             <td style="text-align:center; font-weight:800; font-size:.9rem; color:#3b82f6; background:rgba(59,130,246,0.03);">
                                 {{ $row['daily_closed'] > 0 ? $row['daily_closed'] : '-' }}
                             </td>
-                            <td style="text-align:center; font-weight:800; font-size:.9rem; color:#a855f7; background:rgba(168,85,247,0.03);">
+                            <td style="text-align:center; font-weight:800; font-size:.9rem; color:#3A4EFB; background:rgba(168,85,247,0.03);">
                                 {{ $row['weekly_closed'] > 0 ? $row['weekly_closed'] : '-' }}
                             </td>
-                            <td style="text-align:center; font-weight:800; font-size:.95rem; color:#10b981; background:rgba(16,185,129,0.03);">
+                            <td style="text-align:center; font-weight:800; font-size:.95rem; color:#3A4EFB; background:rgba(16,185,129,0.03);">
                                 {{ $row['monthly_closed'] > 0 ? $row['monthly_closed'] : '-' }}
                             </td>
-                            <td style="text-align:center; font-weight:700; color:{{ $row['monthly_open'] > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">
+                            <td style="text-align:center; font-weight:700; color:{{ $row['monthly_open'] > 0 ? '#252943' : 'var(--cbm-text-muted)' }};">
                                 {{ $row['monthly_open'] }}
                             </td>
                             <td style="text-align:right;">
-                                <span style="font-weight:700; padding:.2rem .55rem; border-radius:.375rem; font-size:.75rem; background:{{ $row['rate'] >= 80 ? 'rgba(16,185,129,.15)' : ($row['rate'] >= 50 ? 'rgba(245,158,11,.15)' : 'rgba(239,68,68,.15)') }}; color:{{ $row['rate'] >= 80 ? '#10b981' : ($row['rate'] >= 50 ? '#f59e0b' : '#ef4444') }}; display:inline-block;">
+                                <span style="font-weight:700; padding:.2rem .55rem; border-radius:.375rem; font-size:.75rem; background:{{ $row['rate'] >= 80 ? 'rgba(16,185,129,.15)' : ($row['rate'] >= 50 ? 'rgba(245,158,11,.15)' : 'rgba(239,68,68,.15)') }}; color:{{ $row['rate'] >= 80 ? '#3A4EFB' : ($row['rate'] >= 50 ? '#33A4FA' : '#252943') }}; display:inline-block;">
                                     {{ $row['rate'] }}%
                                 </span>
                             </td>
@@ -321,10 +321,10 @@
                         <tr style="background:var(--cbm-bg-subtle, rgba(255,255,255,0.03)); font-weight:800; border-top:2px solid var(--cbm-card-border);">
                             <td colspan="3" style="text-align:left;">GRAND TOTAL</td>
                             <td style="text-align:center; color:#3b82f6; font-size:.95rem;">{{ $dailyClosed }}</td>
-                            <td style="text-align:center; color:#a855f7; font-size:.95rem;">{{ $weeklyClosed }}</td>
-                            <td style="text-align:center; color:#10b981; font-size:1rem;">{{ $monthlyClosed }}</td>
-                            <td style="text-align:center; color:#ef4444; font-size:.95rem;">{{ $monthlyOpen }}</td>
-                            <td style="text-align:right; color:#10b981; font-size:.95rem;">{{ $monthlyRate }}%</td>
+                            <td style="text-align:center; color:#3A4EFB; font-size:.95rem;">{{ $weeklyClosed }}</td>
+                            <td style="text-align:center; color:#3A4EFB; font-size:1rem;">{{ $monthlyClosed }}</td>
+                            <td style="text-align:center; color:#252943; font-size:.95rem;">{{ $monthlyOpen }}</td>
+                            <td style="text-align:right; color:#3A4EFB; font-size:.95rem;">{{ $monthlyRate }}%</td>
                         </tr>
                     </tfoot>
                 @endif
@@ -350,8 +350,8 @@
                             <th style="text-align:left; width:40px;">NO</th>
                             <th style="text-align:left;">OPERATOR / AOC</th>
                             <th style="text-align:center; font-weight:800; color:#3b82f6;">DAILY</th>
-                            <th style="text-align:center; font-weight:800; color:#a855f7;">WEEKLY</th>
-                            <th style="text-align:center; font-weight:800; color:#10b981;">MONTHLY</th>
+                            <th style="text-align:center; font-weight:800; color:#3A4EFB;">WEEKLY</th>
+                            <th style="text-align:center; font-weight:800; color:#3A4EFB;">MONTHLY</th>
                             <th style="text-align:right;">RATE</th>
                         </tr>
                     </thead>
@@ -364,14 +364,14 @@
                                 <td style="text-align:center; font-weight:800; font-size:.85rem; color:#3b82f6;">
                                     {{ $row['daily_closed'] > 0 ? $row['daily_closed'] : '-' }}
                                 </td>
-                                <td style="text-align:center; font-weight:800; font-size:.85rem; color:#a855f7;">
+                                <td style="text-align:center; font-weight:800; font-size:.85rem; color:#3A4EFB;">
                                     {{ $row['weekly_closed'] > 0 ? $row['weekly_closed'] : '-' }}
                                 </td>
-                                <td style="text-align:center; font-weight:800; font-size:.9rem; color:#10b981;">
+                                <td style="text-align:center; font-weight:800; font-size:.9rem; color:#3A4EFB;">
                                     {{ $row['monthly_closed'] > 0 ? $row['monthly_closed'] : '-' }}
                                 </td>
                                 <td style="text-align:right;">
-                                    <span style="font-weight:700; padding:.15rem .45rem; border-radius:.35rem; font-size:.72rem; background:{{ $row['rate'] >= 80 ? 'rgba(16,185,129,.15)' : ($row['rate'] >= 50 ? 'rgba(245,158,11,.15)' : 'rgba(239,68,68,.15)') }}; color:{{ $row['rate'] >= 80 ? '#10b981' : ($row['rate'] >= 50 ? '#f59e0b' : '#ef4444') }}; display:inline-block;">
+                                    <span style="font-weight:700; padding:.15rem .45rem; border-radius:.35rem; font-size:.72rem; background:{{ $row['rate'] >= 80 ? 'rgba(16,185,129,.15)' : ($row['rate'] >= 50 ? 'rgba(245,158,11,.15)' : 'rgba(239,68,68,.15)') }}; color:{{ $row['rate'] >= 80 ? '#3A4EFB' : ($row['rate'] >= 50 ? '#33A4FA' : '#252943') }}; display:inline-block;">
                                         {{ $row['rate'] }}%
                                     </span>
                                 </td>
@@ -393,7 +393,7 @@
             <div class="mod-card-header" style="flex-wrap:wrap; gap:.5rem; justify-content:space-between; align-items:center;">
                 <div>
                     <h3 class="mod-card-title">CML Closed per Defect Category</h3>
-                    <p class="mod-card-subtitle">Klasifikasi Cabin System yang terselesaikan (Closed)</p>
+                    <p class="mod-card-subtitle">Klasifikasi Cabin System yang terselesaikan — Closed</p>
                 </div>
             </div>
 
@@ -404,8 +404,8 @@
                             <th style="text-align:left; width:40px;">NO</th>
                             <th style="text-align:left;">CABIN SYSTEM</th>
                             <th style="text-align:center; font-weight:800; color:#3b82f6;">DAILY</th>
-                            <th style="text-align:center; font-weight:800; color:#a855f7;">WEEKLY</th>
-                            <th style="text-align:center; font-weight:800; color:#10b981;">MONTHLY</th>
+                            <th style="text-align:center; font-weight:800; color:#3A4EFB;">WEEKLY</th>
+                            <th style="text-align:center; font-weight:800; color:#3A4EFB;">MONTHLY</th>
                             <th style="text-align:right;">PORSI</th>
                         </tr>
                     </thead>
@@ -419,10 +419,10 @@
                                 <td style="text-align:center; font-weight:800; font-size:.85rem; color:#3b82f6;">
                                     {{ $row['daily_closed'] > 0 ? $row['daily_closed'] : '-' }}
                                 </td>
-                                <td style="text-align:center; font-weight:800; font-size:.85rem; color:#a855f7;">
+                                <td style="text-align:center; font-weight:800; font-size:.85rem; color:#3A4EFB;">
                                     {{ $row['weekly_closed'] > 0 ? $row['weekly_closed'] : '-' }}
                                 </td>
-                                <td style="text-align:center; font-weight:800; font-size:.9rem; color:#10b981;">
+                                <td style="text-align:center; font-weight:800; font-size:.9rem; color:#3A4EFB;">
                                     {{ $row['monthly_closed'] > 0 ? $row['monthly_closed'] : '-' }}
                                 </td>
                                 <td style="text-align:right;">

@@ -18,7 +18,7 @@
         .lg-top-scroll::-webkit-scrollbar { height:8px; display:block !important; }
         .lg-top-scroll::-webkit-scrollbar-track { background:transparent; }
         .lg-top-scroll::-webkit-scrollbar-thumb { background:var(--cbm-border, #34333C); border-radius:999px; }
-        .lg-top-scroll::-webkit-scrollbar-thumb:hover { background:var(--cbm-blue, #355BF5); }
+        .lg-top-scroll::-webkit-scrollbar-thumb:hover { background:var(--cbm-blue, #3A4EFB); }
         .lg-top-scroll-inner { height:1px; }
         .lg-table-wrap {
             width:100%;
@@ -39,11 +39,11 @@
     </style>
 
     @php
-        $tones = ['green' => '#34d399', 'yellow' => '#f59e0b', 'red' => '#ef4444', 'none' => '#94a3b8', 'blue' => '#60a5fa'];
+        $tones = ['green' => '#34d399', 'yellow' => '#33A4FA', 'red' => '#252943', 'none' => '#94a3b8', 'blue' => '#60a5fa'];
         $bgs = ['green' => 'rgba(52,211,153,.15)', 'yellow' => 'rgba(245,158,11,.17)', 'red' => 'rgba(239,68,68,.16)', 'none' => 'rgba(148,163,184,.13)', 'blue' => 'rgba(96,165,250,.16)'];
         $st = fn ($v) => \App\Services\Kpi\AchievementStatus::for($v, 100);
         $tone = ['CLOSED' => 'green', 'OPEN' => 'yellow', 'CANCEL' => 'red'];
-        $badge = fn ($s) => $s ? '<span class="kd-chip" style="min-width:0;color:'.$tones[$tone[$s]].';background:'.$bgs[$tone[$s]].';">'.$s.'</span>' : '<span class="kd-sub">–</span>';
+        $badge = fn ($s) => $s ? '<span class="kd-chip" style="min-width:0;color:'.($tones[$tone[$s] ?? 'none'] ?? $tones['none']).';background:'.($bgs[$tone[$s] ?? 'none'] ?? $bgs['none']).';">'.e($s).'</span>' : '<span class="kd-sub">–</span>';
         $hm = function ($min) { return $min === null ? '–' : intdiv($min, 60).'j '.str_pad($min % 60, 2, '0', STR_PAD_LEFT).'m'; };
     @endphp
 
@@ -153,13 +153,13 @@
                             <th>STA</th>
                             <th>STD</th>
                             <th>GROUND TIME</th>
-                            <th>ACTION TAKEN / REASON CANCEL (CBM)</th>
+                            <th>ACTION TAKEN / REASON CANCEL — CBM</th>
                             <th>MP INCH</th>
                             <th>STATUS</th>
-                            <th>ACTION TAKEN (AIEC)</th>
+                            <th>ACTION TAKEN — AIEC</th>
                             <th>MP INCH</th>
                             <th>STATUS</th>
-                            <th>REASON (IF OPEN)</th>
+                            <th>REASON — IF OPEN</th>
                             @if($canManage || $canPlan)<th></th>@endif
                         </tr>
                     </thead>
@@ -198,7 +198,7 @@
                                 <td><div class="lg-job">{{ $r->aiec_action ?: '–' }}</div></td>
                                 <td><div class="lg-mp">{{ $r->aiec_mp ?: '–' }}</div></td>
                                 <td>{!! $badge($r->aiec_status) !!}</td>
-                                <td><div class="lg-job" style="{{ $r->reason ? 'color:#f59e0b;' : '' }}">{{ $r->reason ?: '–' }}</div></td>
+                                <td><div class="lg-job" style="{{ $r->reason ? 'color:#33A4FA;' : '' }}">{{ $r->reason ?: '–' }}</div></td>
                                 @if($canManage || $canPlan)
                                     <td style="text-align:right;white-space:nowrap;">
                                         <div style="display:flex;gap:.35rem;justify-content:flex-end;flex-wrap:wrap;">
@@ -208,7 +208,7 @@
                                                 <button type="button" wire:click="create({{ $r->id }})" class="mod-action-btn" title="Task lain di A/C yang sama">+ Task</button>
                                             @endif
                                             <button type="button" wire:click="edit({{ $r->id }})" class="mod-action-btn">{{ $canManage && $isDraft ? 'Isi' : 'Edit' }}</button>
-                                            <button type="button" wire:click="delete({{ $r->id }})" wire:confirm="Hapus baris ini?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="delete({{ $r->id }})" wire:confirm="Hapus baris ini?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif
@@ -251,17 +251,17 @@
                 <form wire:submit="importExcel">
                     <div class="cbm-modal-body">
                         @error('importFile')
-                            <div style="margin-bottom:.85rem;padding:.7rem .85rem;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);border-radius:.6rem;color:#ef4444;font-size:.82rem;">{{ $message }}</div>
+                            <div style="margin-bottom:.85rem;padding:.7rem .85rem;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);border-radius:.6rem;color:#252943;font-size:.82rem;">{{ $message }}</div>
                         @enderror
-                        <div x-show="uploadError" x-text="uploadError" style="display:none;margin-bottom:.85rem;padding:.7rem .85rem;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);border-radius:.6rem;color:#ef4444;font-size:.82rem;"></div>
+                        <div x-show="uploadError" x-text="uploadError" style="display:none;margin-bottom:.85rem;padding:.7rem .85rem;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.35);border-radius:.6rem;color:#252943;font-size:.82rem;"></div>
 
                         <div class="cbm-form-group" wire:ignore>
-                            <label class="cbm-form-label" for="lgt-import-file">Pilih File Excel (.xlsx, .xls, .xlsm, .csv)</label>
+                            <label class="cbm-form-label" for="lgt-import-file">Pilih File Excel — .xlsx, .xls, .xlsm, .csv</label>
                             <input id="lgt-import-file" type="file" x-on:change="handleFileChange($event, $wire)" accept=".xlsx,.xls,.xlsm,.csv" class="cbm-form-input">
                             <div x-show="uploading" style="display:none;margin-top:.4rem;font-size:.8rem;color:var(--cbm-blue);font-weight:600;">
                                 Mengunggah ke server: <span x-text="progress + '%'"></span>
                             </div>
-                            <div x-show="ready && !uploading" style="display:none;margin-top:.4rem;font-size:.8rem;color:#10b981;font-weight:600;">
+                            <div x-show="ready && !uploading" style="display:none;margin-top:.4rem;font-size:.8rem;color:#3A4EFB;font-weight:600;">
                                 File siap diproses: <span x-text="readyName"></span>
                             </div>
                         </div>
@@ -340,7 +340,7 @@
             </div>
         </div>
         <div class="lg-team">
-            <h4>Tim AIEC (cleaning)</h4>
+            <h4>Tim AIEC — cleaning</h4>
             <div class="cbm-form-group"><label class="cbm-form-label" for="lg-aiec">Task Action</label><input id="lg-aiec" type="text" wire:model="aiec_action" class="cbm-form-input" maxlength="250"></div>
             <div class="lg-grid">
                 <div class="cbm-form-group" style="margin:0;"><label class="cbm-form-label" for="lg-aiec-mp">Pelaksana (ID / nama)</label><input id="lg-aiec-mp" type="text" wire:model="aiec_mp" class="cbm-form-input" maxlength="250"></div>

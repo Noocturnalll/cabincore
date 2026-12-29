@@ -65,7 +65,7 @@
                                 <td style="text-align:right;">
                                     @can('ims.repair.manage')
                                         @if($activeTab === 'intake')
-                                            <button type="button" wire:click="accept('{{ $row->repair_code }}')" wire:loading.attr="disabled" class="mod-action-btn" style="color:#10b981;border-color:rgba(16,185,129,.4);">ACC terima</button>
+                                            <button type="button" wire:click="accept('{{ $row->repair_code }}')" wire:loading.attr="disabled" class="mod-action-btn" style="color:#3A4EFB;border-color:rgba(16,185,129,.4);">ACC terima</button>
                                         @else
                                             <button type="button" wire:click="openStart('{{ $row->repair_code }}')" class="mod-action-btn">Mulai proses (ke Rak 2)</button>
                                         @endif
@@ -80,7 +80,7 @@
                                     @else - @endif
                                 </td>
                                 <td style="text-align:right;">
-                                    @can('ims.repair.manage')<button type="button" wire:click="openComplete('{{ $row->repair_code }}')" class="mod-action-btn" style="color:#10b981;border-color:rgba(16,185,129,.4);">Selesaikan</button>@endcan
+                                    @can('ims.repair.manage')<button type="button" wire:click="openComplete('{{ $row->repair_code }}')" class="mod-action-btn" style="color:#3A4EFB;border-color:rgba(16,185,129,.4);">Selesaikan</button>@endcan
                                 </td>
                             @else
                                 <td>
@@ -90,7 +90,7 @@
                                 <td style="white-space:nowrap;">{{ $row->completed_at?->format('d M Y H:i') }}</td>
                                 <td style="text-align:right;">
                                     @if($row->result === 'serviceable' && ! $row->returned_to_stock_at)
-                                        @can('ims.repair.back_stage')<button type="button" wire:click="openReturn('{{ $row->repair_code }}')" class="mod-action-btn" style="color:#10b981;border-color:rgba(16,185,129,.4);">Kembalikan ke stok</button>@endcan
+                                        @can('ims.repair.back_stage')<button type="button" wire:click="openReturn('{{ $row->repair_code }}')" class="mod-action-btn" style="color:#3A4EFB;border-color:rgba(16,185,129,.4);">Kembalikan ke stok</button>@endcan
                                     @endif
                                 </td>
                             @endif

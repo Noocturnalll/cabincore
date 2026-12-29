@@ -34,6 +34,9 @@ class Dashboard extends Component
     #[Url(as: 'top_m')]
     public string $topMonth = '';
 
+    #[Url(as: 'cal_m')]
+    public string $calendarMonth = '';
+
     #[Url(as: 'top_cat')]
     public string $topCategory = 'sakit';
 
@@ -56,6 +59,10 @@ class Dashboard extends Component
 
         if ($this->topMonth === '' || ! preg_match('/^\d{4}-\d{2}$/', $this->topMonth)) {
             $this->topMonth = Carbon::parse($this->activeDate)->format('Y-m');
+        }
+
+        if ($this->calendarMonth === '' || ! preg_match('/^\d{4}-\d{2}$/', $this->calendarMonth)) {
+            $this->calendarMonth = Carbon::parse($this->activeDate)->format('Y-m');
         }
     }
 
@@ -100,6 +107,36 @@ class Dashboard extends Component
     public function setTopCategory(string $category): void
     {
         $this->topCategory = strtolower(trim($category)) === 'cuti' ? 'cuti' : 'sakit';
+    }
+
+    public function prevCalendarMonth(): void
+    {
+        $current = preg_match('/^\d{4}-\d{2}$/', $this->calendarMonth)
+            ? $this->calendarMonth
+            : Carbon::parse($this->activeDate ?: now()->toDateString())->format('Y-m');
+        $this->calendarMonth = Carbon::parse($current.'-01')->subMonth()->format('Y-m');
+    }
+
+    public function nextCalendarMonth(): void
+    {
+        $current = preg_match('/^\d{4}-\d{2}$/', $this->calendarMonth)
+            ? $this->calendarMonth
+            : Carbon::parse($this->activeDate ?: now()->toDateString())->format('Y-m');
+        $this->calendarMonth = Carbon::parse($current.'-01')->addMonth()->format('Y-m');
+    }
+
+    public function goCalendarToday(): void
+    {
+        $this->calendarMonth = now()->format('Y-m');
+        $this->activeDate = now()->toDateString();
+    }
+
+    public function selectCalendarDate(string $dateStr): void
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($dateStr)) === 1) {
+            $this->activeDate = trim($dateStr);
+            $this->calendarMonth = substr($this->activeDate, 0, 7);
+        }
     }
 
     public function updatingStation(): void
@@ -193,6 +230,11 @@ class Dashboard extends Component
             RosterScheduleRequest::MODULE_ASSESSMENT => $this->workforceCategoriesFor(RosterScheduleRequest::MODULE_ASSESSMENT),
         ];
 
+        $calMonth = preg_match('/^\d{4}-\d{2}$/', trim($this->calendarMonth))
+            ? trim($this->calendarMonth)
+            : Carbon::parse($date)->format('Y-m');
+        $activeCalendar = $manpowerService->monthlyActiveAbsenceCalendar($calMonth, $staScope, $teamLimit);
+
         return view('livewire.modules.workforce.dashboard', [
             'date' => $date,
             'rangeFrom' => $rangeFrom,
@@ -224,6 +266,8 @@ class Dashboard extends Component
             'annualLeaveMap' => $annualLeaveMap,
             'monthlyRollup' => $monthlyRollup,
             'headcountStats' => $this->personnelHeadcountSummary($staScope),
+            'activeCalendar' => $activeCalendar,
+            'calendarMonth' => $calMonth,
         ])->layout('components.layouts.app', ['title' => 'Workforce Dashboard']);
     }
 

@@ -30,12 +30,15 @@ class Login extends Component
         $this->validate([
             'nik' => 'required|string',
             'password' => 'required|string',
+        ], [
+            'nik.required' => 'ID Karyawan wajib diisi. Masukkan nomor ID/NIK karyawan Anda (contoh: 212223).',
+            'password.required' => 'Password wajib diisi. Masukkan password akun Anda, atau hubungi administrator jika lupa.',
         ]);
 
         $ipKey = $this->ipThrottleKey();
         if (RateLimiter::tooManyAttempts($ipKey, 15)) {
             $seconds = RateLimiter::availableIn($ipKey);
-            $this->addError('nik', "Terlalu banyak request login dari IP Anda. Coba lagi dalam {$seconds} detik.");
+            $this->addError('nik', "Terlalu banyak percobaan login dari jaringan ini. Tunggu {$seconds} detik lalu coba lagi.");
 
             return;
         }
@@ -43,7 +46,7 @@ class Login extends Component
         $userKey = $this->throttleKey();
         if (RateLimiter::tooManyAttempts($userKey, 5)) {
             $seconds = RateLimiter::availableIn($userKey);
-            $this->addError('nik', "Terlalu banyak percobaan login gagal untuk akun ini. Coba lagi dalam {$seconds} detik.");
+            $this->addError('nik', "Terlalu banyak percobaan login gagal untuk ID Karyawan ini. Tunggu {$seconds} detik lalu coba lagi, atau hubungi administrator untuk reset password.");
 
             return;
         }
@@ -67,7 +70,7 @@ class Login extends Component
                     'status' => 'failed',
                 ]);
 
-                $this->addError('nik', 'Akun Anda dinonaktifkan. Hubungi administrator.');
+                $this->addError('nik', 'Akun Anda sedang dinonaktifkan. Hubungi administrator atau HC untuk mengaktifkan kembali akses Anda.');
 
                 return;
             }
@@ -77,13 +80,6 @@ class Login extends Component
 
             session()->regenerate();
             session()->regenerateToken();
-
-            LoginHistory::create([
-                'user_id' => $user->id,
-                'ip_address' => request()->ip(),
-                'user_agent' => request()->userAgent(),
-                'status' => 'success',
-            ]);
 
             if (\App\Helpers\RoleHelper::isStokerAiec($user)) {
                 return redirect()->route('modules.cleaning.materials');
@@ -102,7 +98,7 @@ class Login extends Component
             'status' => 'failed',
         ]);
 
-        $this->addError('nik', 'ID Karyawan atau password yang Anda masukkan salah.');
+        $this->addError('nik', 'ID Karyawan atau password tidak cocok. Periksa kembali ID Karyawan dan pastikan Caps Lock tidak aktif, atau hubungi administrator untuk reset password.');
     }
 
     public function render()

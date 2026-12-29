@@ -7,8 +7,8 @@
         .ros-group { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; }
         .ros-tabs { display:flex; flex-wrap:wrap; gap:.4rem; border-bottom:1px solid var(--cbm-divider); padding-bottom:.65rem; margin-bottom:.35rem; }
         .ros-tab { position:relative; flex:0 0 auto; border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg); color:var(--cbm-text-muted); border-radius:999px; padding:.42rem .95rem; font-size:.8rem; font-weight:700; cursor:pointer; transition:all .18s ease; white-space:nowrap; text-decoration:none; }
-        .ros-tab:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #365CF5); }
-        .ros-tab.on { background:var(--cbm-lime, #D2FC59); color:#17161B; border-color:transparent; font-weight:800; box-shadow:0 4px 12px rgba(210,252,89,.22); }
+        .ros-tab:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #3A4EFB); }
+        .ros-tab.on { background:var(--cbm-lime, #E3FF3B); color:#17161B; border-color:transparent; font-weight:800; box-shadow:0 4px 12px rgba(210,252,89,.22); }
         .cbm-light .ros-tab.on { background:#17161B; color:#FFFFFF; border-color:#17161B; box-shadow:0 4px 12px rgba(23,22,27,.14); }
         .ros-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 10.5rem),1fr)); gap:.8rem; }
         @media (max-width: 639px) {
@@ -34,9 +34,9 @@
             box-shadow:var(--cbm-card-shadow);
             transition:transform .24s cubic-bezier(.22, 1, .36, 1), border-color .2s ease, box-shadow .24s ease;
         }
-        .ros-kpi:hover { transform:translateY(-2px); border-color:var(--cbm-blue, #365CF5); }
+        .ros-kpi:hover { transform:translateY(-2px); border-color:var(--cbm-blue, #3A4EFB); }
         .ros-kpi-hero {
-            background:linear-gradient(135deg, var(--cbm-blue-strong, #3F5FE0) 0%, var(--cbm-blue, #5B7FFF) 100%) !important;
+            background:linear-gradient(135deg, var(--cbm-blue-strong, #3F5FE0) 0%, var(--cbm-blue, #33A4FA) 100%) !important;
             border-color:transparent !important;
             color:#FFFFFF !important;
             box-shadow:0 10px 26px -6px rgba(63, 95, 224, .34);
@@ -66,14 +66,14 @@
         .ros-kpi-t { font-size:.76rem; font-weight:700; color:var(--cbm-text-muted); text-transform:none; letter-spacing:0; }
         .ros-kpi-v { font-size:1.65rem; font-weight:800; color:var(--cbm-text); letter-spacing:-.025em; margin:.2rem 0; line-height:1.15; display:flex; align-items:baseline; gap:.45rem; }
         .ros-kpi-s { font-size:.72rem; color:var(--cbm-text-muted); display:flex; align-items:center; justify-content:space-between; gap:.4rem; }
-        .ros-badge-lime { background:#D2FC59; color:#17161B; font-size:.72rem; font-weight:800; padding:.14rem .5rem; border-radius:999px; }
+        .ros-badge-lime { background:#E3FF3B; color:#17161B; font-size:.72rem; font-weight:800; padding:.14rem .5rem; border-radius:999px; }
         .ros-btn { display:inline-flex; align-items:center; gap:.35rem; border:1px solid var(--cbm-input-border); background:var(--cbm-input-bg); color:var(--cbm-text); padding:.42rem .85rem; border-radius:999px; font-size:.8rem; font-weight:600; cursor:pointer; transition:all .15s; text-decoration:none; }
-        .ros-btn:hover { border-color:var(--cbm-blue, #365CF5); background:var(--cbm-nav-hover); color:var(--cbm-blue, #365CF5); }
-        .ros-btn-primary { background:var(--cbm-lime, #D2FC59); color:#17161B !important; border-color:transparent; font-weight:800; box-shadow:0 4px 12px rgba(210,252,89,.22); }
+        .ros-btn:hover { border-color:var(--cbm-blue, #3A4EFB); background:var(--cbm-nav-hover); color:var(--cbm-blue, #3A4EFB); }
+        .ros-btn-primary { background:var(--cbm-lime, #E3FF3B); color:#17161B !important; border-color:transparent; font-weight:800; box-shadow:0 4px 12px rgba(210,252,89,.22); }
         .cbm-light .ros-btn-primary { background:#17161B; color:#FFFFFF !important; box-shadow:0 4px 12px rgba(23,22,27,.15); }
         .ros-btn-primary:hover { filter:brightness(0.96); }
-        .ros-btn-outline-blue { border-color:rgba(54,92,245,.32); color:var(--cbm-blue, #365CF5); background:rgba(54,92,245,.06); font-weight:700; }
-        .ros-btn-outline-blue:hover { background:var(--cbm-blue, #365CF5); color:#FFFFFF; border-color:var(--cbm-blue, #365CF5); }
+        .ros-btn-outline-blue { border-color:rgba(54,92,245,.32); color:var(--cbm-blue, #3A4EFB); background:rgba(54,92,245,.06); font-weight:700; }
+        .ros-btn-outline-blue:hover { background:var(--cbm-blue, #3A4EFB); color:#FFFFFF; border-color:var(--cbm-blue, #3A4EFB); }
         .ros-badge { display:inline-flex; align-items:center; gap:.25rem; padding:.14rem .5rem; border-radius:999px; font-size:.72rem; font-weight:700; white-space:nowrap; }
         /* Shift codes clean neutral style - NO rainbow / warna-warni */
         .ros-cat-WORKING,
@@ -267,22 +267,22 @@
         .ros-cell-single { padding:.18rem .12rem !important; text-align:center; border-left:1px solid var(--cbm-card-border); }
         .ros-cell-weekend { background: rgba(239, 68, 68, .12) !important; }
         .cbm-light .ros-cell-weekend { background: #F5D5D5 !important; }
-        .ros-cell-mismatch { border-color:#ef4444 !important; }
+        .ros-cell-mismatch { border-color:#252943 !important; }
         .ros-matrix-cell { width:100%; min-width:2.3rem; text-align:center; padding:.2rem .1rem !important; font-size:.72rem; font-weight:700; cursor:pointer; border-radius:5px; transition:all .12s; border:1px solid transparent; }
         .ros-matrix-cell:hover { outline:2px solid #3A4EFB; }
         .ros-dual-cell { display:flex; flex-direction:column; align-items:center; gap:2px; }
         .ros-dual-r { font-size:.72rem; font-weight:700; line-height:1.1; }
         .ros-dual-h { display:flex; align-items:center; justify-content:center; }
         .ros-h-badge { font-size:.68rem; font-weight:800; padding:2px 5px; border-radius:3px; line-height:1; letter-spacing:.02em; display:inline-block; }
-        .ros-h-h { background:rgba(16,185,129,.18); color:#10b981; }
-        .ros-h-s { background:rgba(239,68,68,.18); color:#ef4444; }
-        .ros-h-c { background:rgba(245,158,11,.18); color:#f59e0b; }
+        .ros-h-h { background:rgba(16,185,129,.18); color:#3A4EFB; }
+        .ros-h-s { background:rgba(239,68,68,.18); color:#252943; }
+        .ros-h-c { background:rgba(245,158,11,.18); color:#33A4FA; }
         .ros-h-i { background:rgba(59,130,246,.18); color:#3b82f6; }
-        .ros-h-a { background:rgba(220,38,38,.25); color:#dc2626; font-weight:900; }
+        .ros-h-a { background:rgba(220,38,38,.25); color:#252943; font-weight:900; }
         .ros-h-off { background:rgba(148,163,184,.15); color:#94a3b8; }
         .ros-h-spd { background:rgba(6,182,212,.18); color:#06b6d4; }
         .ros-h-tr { background:rgba(99,102,241,.18); color:#6366f1; }
-        .ros-h-asm { background:rgba(139,92,246,.18); color:#8b5cf6; }
+        .ros-h-asm { background:rgba(139,92,246,.18); color:#3A4EFB; }
         .ros-h-none { color:var(--cbm-text-muted); font-size:.62rem; opacity:.4; }
         .ros-modal-backdrop { position:fixed; inset:0; background:rgba(2,6,23,.72); z-index:60; display:flex; align-items:center; justify-content:center; padding:1rem; }
         .ros-modal { width:100%; max-width:34rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:14px; padding:1.25rem; box-shadow:0 20px 50px rgba(0,0,0,.45); max-height:90vh; overflow-y:auto; }
@@ -306,7 +306,7 @@
             <strong>Roster Import Summary:</strong>
             {{ $lastImportStats['stations'] }} stations, {{ number_format($lastImportStats['entries']) }} entries ({{ $lastImportStats['from'] ?? '-' }} to {{ $lastImportStats['to'] ?? '-' }}), duplicates skipped: {{ $lastImportStats['duplicates'] }}.
             @if(!empty($lastImportStats['unknown_codes']))
-                <span style="color:#f59e0b;margin-left:.5rem;">Unknown codes: {{ implode(', ', array_keys($lastImportStats['unknown_codes'])) }}</span>
+                <span style="color:#33A4FA;margin-left:.5rem;">Unknown codes: {{ implode(', ', array_keys($lastImportStats['unknown_codes'])) }}</span>
             @endif
         </div>
     @endif
@@ -350,13 +350,13 @@
             <select wire:model.live="categoryFilter" class="cbm-form-select" style="width:auto;" aria-label="Filter Schedule Status">
                 <option value="">All Statuses</option>
                 <option value="WORKING">Working Shift</option>
-                <option value="TRAINING">Training (TR / TRN / P00)</option>
-                <option value="SPD">Official Travel (SPD)</option>
-                <option value="ASSESSMENT">Assessment (ASM)</option>
+                <option value="TRAINING">Training — TR / TRN / P00</option>
+                <option value="SPD">Official Travel — SPD</option>
+                <option value="ASSESSMENT">Assessment — ASM</option>
                 <option value="OFF">OFF / Rest</option>
-                <option value="CUTI">Leave (C)</option>
-                <option value="SAKIT">Sick Leave (S)</option>
-                <option value="MISMATCH">Mismatch (Active in DR while Non-Working)</option>
+                <option value="CUTI">Leave — C</option>
+                <option value="SAKIT">Sick Leave — S</option>
+                <option value="MISMATCH">Mismatch — Active in DR while Non-Working</option>
             </select>
 
             <input type="search" wire:model.live.debounce.250ms="search" class="cbm-form-input" style="min-width:11rem;width:auto;" placeholder="Search ID / Name / Position..." aria-label="Search employee">
@@ -386,11 +386,11 @@
             @if($tab === 'monthly')
                 @if(\App\Livewire\Modules\Attendance\LeaderDailyCheckin::canAccess(auth()->user()))
                 <a href="{{ route('modules.leader-attendance') }}" wire:navigate class="ros-btn ros-btn-outline-blue" style="text-decoration:none;" title="Record daily attendance directly from working roster">
-                    Daily Attendance (Roster)
+                    Daily Attendance — Roster
                 </a>
             @endif
             <button type="button" wire:click="exportMonthlyDual" class="ros-btn" style="background:#107c41;color:#fff;border-color:#107c41;" title="Export Excel format Dual (R.1 & 1, R.2 & 2...)">
-                    Export Dual Matrix (Excel)
+                    Export Dual Matrix — Excel
                 </button>
             @endif
             <button type="button" wire:click="exportActiveTab" class="ros-btn ros-btn-outline-blue">
@@ -408,13 +408,13 @@
             Daily
         </button>
         <button type="button" role="tab" wire:click="setTab('weekly')" class="ros-tab {{ $tab === 'weekly' ? 'on' : '' }}">
-            Weekly (7 Days)
+            Weekly — 7 Days
         </button>
         <button type="button" role="tab" wire:click="setTab('monthly')" class="ros-tab {{ $tab === 'monthly' ? 'on' : '' }}">
-            Monthly (Matrix)
+            Monthly — Matrix
         </button>
         <button type="button" role="tab" wire:click="setTab('daily_report')" class="ros-tab {{ $tab === 'daily_report' ? 'on' : '' }}">
-            Daily Report Linkage (CBM / Painting / AIEC)
+            Daily Report Linkage — CBM / Painting / AIEC
         </button>
     </nav>
 
@@ -577,7 +577,7 @@
                 <div class="ros-kpi-v">
                     {{ number_format($daily['kpis']['mismatch']) }}
                     @if($daily['kpis']['mismatch'] > 0)
-                        <span class="ros-badge-lime" style="background:rgba(239,68,68,.16);color:#ef4444;">{{ $daily['kpis']['mismatch'] }} Alert</span>
+                        <span class="ros-badge-lime" style="background:rgba(239,68,68,.16);color:#252943;">{{ $daily['kpis']['mismatch'] }} Alert</span>
                     @endif
                 </div>
                 <div class="ros-kpi-s">DR activity on non-working day</div>
@@ -626,7 +626,7 @@
                                 <td style="text-align:right;">{{ $s['assessment'] }}</td>
                                 <td style="text-align:right;" class="mod-subtitle">{{ $s['off'] + $s['cuti'] + $s['sakit'] }}</td>
                                 <td style="text-align:right;">{{ $s['dr_active'] }}</td>
-                                <td style="text-align:right;{{ $s['mismatch'] > 0 ? 'color:#ef4444;font-weight:800;' : 'opacity:.4;' }}">{{ $s['mismatch'] }}</td>
+                                <td style="text-align:right;{{ $s['mismatch'] > 0 ? 'color:#252943;font-weight:800;' : 'opacity:.4;' }}">{{ $s['mismatch'] }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="20"><div class="mod-empty"><div class="mod-empty-title">No roster entries found for this date</div></div></td></tr>
@@ -674,20 +674,20 @@
                                     <td style="text-align:right;">{{ $sp['pagi'] ?? 0 }}</td>
                                     <td style="text-align:right;">{{ $sp['siang'] ?? 0 }}</td>
                                     <td style="text-align:right;">{{ $sp['malam'] ?? 0 }}</td>
-                                    <td style="text-align:right;color:#059669;font-weight:700;">{{ $sp['working_total'] ?? 0 }}</td>
+                                    <td style="text-align:right;color:#3A4EFB;font-weight:700;">{{ $sp['working_total'] ?? 0 }}</td>
                                     <td style="text-align:right;color:{{ ($sp['training'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};font-weight:{{ ($sp['training'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $sp['training'] ?? 0 }}</td>
                                     <td style="text-align:right;color:{{ ($sp['spd'] ?? 0) > 0 ? '#0891b2' : 'inherit' }};">{{ $sp['spd'] ?? 0 }}</td>
-                                    <td style="text-align:right;color:{{ ($sp['assessment'] ?? 0) > 0 ? '#7c3aed' : 'inherit' }};font-weight:{{ ($sp['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $sp['assessment'] ?? 0 }}</td>
-                                    <td style="text-align:right;color:{{ ($sp['sakit'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};font-weight:{{ ($sp['sakit'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $sp['sakit'] ?? 0 }}</td>
-                                    <td style="text-align:right;color:{{ ($sp['cuti'] ?? 0) > 0 ? '#d97706' : 'inherit' }};font-weight:{{ ($sp['cuti'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $sp['cuti'] ?? 0 }}</td>
+                                    <td style="text-align:right;color:{{ ($sp['assessment'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($sp['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $sp['assessment'] ?? 0 }}</td>
+                                    <td style="text-align:right;color:{{ ($sp['sakit'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($sp['sakit'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $sp['sakit'] ?? 0 }}</td>
+                                    <td style="text-align:right;color:{{ ($sp['cuti'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($sp['cuti'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $sp['cuti'] ?? 0 }}</td>
                                     <td style="text-align:right;color:var(--cbm-text-muted);">{{ $sp['off'] ?? 0 }}</td>
-                                    <td style="text-align:right;font-weight:700;color:{{ ($sp['tidak_hadir'] ?? 0) > 0 ? '#ef4444' : '#64748b' }};">
+                                    <td style="text-align:right;font-weight:700;color:{{ ($sp['tidak_hadir'] ?? 0) > 0 ? '#252943' : '#64748b' }};">
                                         {{ $sp['tidak_hadir'] ?? 0 }}
                                     </td>
                                     <td style="text-align:right;">{{ $sp['dr_active'] ?? 0 }}</td>
                                     <td style="text-align:center;">
                                         @if($supervisor === $sp['supervisor'])
-                                            <button type="button" wire:click="$set('supervisor', '')" class="ros-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#ef4444;color:#fff;border-color:#ef4444;">
+                                            <button type="button" wire:click="$set('supervisor', '')" class="ros-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#252943;color:#fff;border-color:#252943;">
                                                 ✕ Reset
                                             </button>
                                         @else
@@ -706,14 +706,14 @@
                                 <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;">{{ collect($daily['supervisors'])->sum('pagi') }}</td>
                                 <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;">{{ collect($daily['supervisors'])->sum('siang') }}</td>
                                 <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;">{{ collect($daily['supervisors'])->sum('malam') }}</td>
-                                <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;color:#059669;">{{ collect($daily['supervisors'])->sum('working_total') }}</td>
+                                <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;color:#3A4EFB;">{{ collect($daily['supervisors'])->sum('working_total') }}</td>
                                 <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;">{{ collect($daily['supervisors'])->sum('training') }}</td>
                                 <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;">{{ collect($daily['supervisors'])->sum('spd') }}</td>
                                 <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;">{{ collect($daily['supervisors'])->sum('assessment') }}</td>
                                 <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;">{{ collect($daily['supervisors'])->sum('sakit') }}</td>
                                 <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;">{{ collect($daily['supervisors'])->sum('cuti') }}</td>
                                 <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;">{{ collect($daily['supervisors'])->sum('off') }}</td>
-                                <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;color:{{ collect($daily['supervisors'])->sum('tidak_hadir') > 0 ? '#ef4444' : 'inherit' }};">{{ collect($daily['supervisors'])->sum('tidak_hadir') }}</td>
+                                <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;color:{{ collect($daily['supervisors'])->sum('tidak_hadir') > 0 ? '#252943' : 'inherit' }};">{{ collect($daily['supervisors'])->sum('tidak_hadir') }}</td>
                                 <td style="padding:1rem .875rem 1.45rem;line-height:1.5;text-align:right;">{{ collect($daily['supervisors'])->sum('dr_active') }}</td>
                                 <td style="padding:1rem .875rem 1.45rem;line-height:1.5;"></td>
                             </tr>
@@ -744,7 +744,7 @@
                             <th>TEAM</th>
                             <th>CODE</th>
                             <th>SCHEDULE STATUS</th>
-                            <th>DAILY REPORT LINKAGE (CBM / PAINTING / AIEC)</th>
+                            <th>DAILY REPORT LINKAGE — CBM / PAINTING / AIEC</th>
                             <th>NOTES</th>
                             @if($canManage)<th style="text-align:right;">ACTION</th>@endif
                         </tr>
@@ -828,7 +828,7 @@
             </div>
             <div class="ros-kpi">
                 <div class="ros-kpi-t">DR Linked / Mismatch</div>
-                <div class="ros-kpi-v">{{ $weekly['kpis']['linked_dr'] }} / <span style="{{ $weekly['kpis']['mismatch'] > 0 ? 'color:#ef4444;' : '' }}">{{ $weekly['kpis']['mismatch'] }}</span></div>
+                <div class="ros-kpi-v">{{ $weekly['kpis']['linked_dr'] }} / <span style="{{ $weekly['kpis']['mismatch'] > 0 ? 'color:#252943;' : '' }}">{{ $weekly['kpis']['mismatch'] }}</span></div>
                 <div class="ros-kpi-s">DR active man-days vs mismatch</div>
             </div>
         </div>
@@ -869,7 +869,7 @@
                                 <td style="text-align:right;">{{ $day['cbm_dr'] }}</td>
                                 <td style="text-align:right;">{{ $day['painting_dr'] }}</td>
                                 <td style="text-align:right;">{{ $day['aiec_dr'] }}</td>
-                                <td style="text-align:right;{{ $day['mismatch'] > 0 ? 'color:#ef4444;font-weight:800;' : 'opacity:.4;' }}">{{ $day['mismatch'] }}</td>
+                                <td style="text-align:right;{{ $day['mismatch'] > 0 ? 'color:#252943;font-weight:800;' : 'opacity:.4;' }}">{{ $day['mismatch'] }}</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -907,7 +907,7 @@
                                 <td style="text-align:right;">{{ $s['assessment'] }}</td>
                                 <td style="text-align:right;" class="mod-subtitle">{{ $s['off'] + $s['cuti'] + $s['sakit'] }}</td>
                                 <td style="text-align:right;">{{ $s['linked_dr'] }}</td>
-                                <td style="text-align:right;{{ $s['mismatch'] > 0 ? 'color:#ef4444;font-weight:800;' : 'opacity:.4;' }}">{{ $s['mismatch'] }}</td>
+                                <td style="text-align:right;{{ $s['mismatch'] > 0 ? 'color:#252943;font-weight:800;' : 'opacity:.4;' }}">{{ $s['mismatch'] }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="10"><div class="mod-empty"><div class="mod-empty-title">No weekly data available</div></div></td></tr>
@@ -948,7 +948,7 @@
             </div>
             <div class="ros-kpi">
                 <div class="ros-kpi-t">Monthly Mismatch</div>
-                <div class="ros-kpi-v" style="color:{{ $monthly['kpis']['mismatch'] > 0 ? '#ef4444' : 'inherit' }};">{{ number_format($monthly['kpis']['mismatch']) }}</div>
+                <div class="ros-kpi-v" style="color:{{ $monthly['kpis']['mismatch'] > 0 ? '#252943' : 'inherit' }};">{{ number_format($monthly['kpis']['mismatch']) }}</div>
                 <div class="ros-kpi-s">DR activity on non-working days</div>
             </div>
         </div>
@@ -972,7 +972,7 @@
                             <tr>
                                 <th>ATASAN LANGSUNG</th>
                                 <th style="text-align:right;">TOTAL MP</th>
-                                <th style="text-align:right;">WORK (DAYS)</th>
+                                <th style="text-align:right;">WORK — DAYS</th>
                                 <th style="text-align:right;">TR</th>
                                 <th style="text-align:right;">SPD</th>
                                 <th style="text-align:right;">ASM</th>
@@ -1006,14 +1006,14 @@
                                         <div style="font-size:.66rem;color:var(--cbm-text-muted);">{{ $sp['supervisor'] }}</div>
                                     </td>
                                     <td style="text-align:right;font-weight:700;">{{ $sp['employees_count'] }}</td>
-                                    <td style="text-align:right;font-weight:700;color:#10b981;">{{ number_format($sp['working']) }}</td>
+                                    <td style="text-align:right;font-weight:700;color:#3A4EFB;">{{ number_format($sp['working']) }}</td>
                                     <td style="text-align:right;">{{ $sp['training'] ?: '-' }}</td>
                                     <td style="text-align:right;">{{ $sp['spd'] ?: '-' }}</td>
                                     <td style="text-align:right;">{{ $sp['assessment'] ?: '-' }}</td>
-                                    <td style="text-align:right;color:#f59e0b;">{{ $sp['cuti'] ?: '-' }}</td>
-                                    <td style="text-align:right;color:#ef4444;">{{ $sp['sakit'] ?: '-' }}</td>
+                                    <td style="text-align:right;color:#33A4FA;">{{ $sp['cuti'] ?: '-' }}</td>
+                                    <td style="text-align:right;color:#252943;">{{ $sp['sakit'] ?: '-' }}</td>
                                     <td style="text-align:right;color:var(--cbm-text-muted);">{{ number_format($sp['off']) }}</td>
-                                    <td style="text-align:right;font-weight:700;{{ $sp['tidak_hadir'] > 0 ? 'color:#ef4444;' : 'color:var(--cbm-text-muted);' }}">
+                                    <td style="text-align:right;font-weight:700;{{ $sp['tidak_hadir'] > 0 ? 'color:#252943;' : 'color:var(--cbm-text-muted);' }}">
                                         {{ number_format($sp['tidak_hadir']) }}
                                     </td>
                                 </tr>
@@ -1025,14 +1025,14 @@
                             <tr style="font-weight:800;background:var(--cbm-nav-hover);border-top:2px solid var(--cbm-divider);">
                                 <td>TOTAL SUMMARY</td>
                                 <td style="text-align:right;">{{ number_format($totSpvMp) }}</td>
-                                <td style="text-align:right;color:#10b981;">{{ number_format($totSpvWork) }}</td>
+                                <td style="text-align:right;color:#3A4EFB;">{{ number_format($totSpvWork) }}</td>
                                 <td style="text-align:right;">{{ number_format($totSpvTr) }}</td>
                                 <td style="text-align:right;">{{ number_format($totSpvSpd) }}</td>
                                 <td style="text-align:right;">{{ number_format($totSpvAsm) }}</td>
-                                <td style="text-align:right;color:#f59e0b;">{{ number_format($totSpvCuti) }}</td>
-                                <td style="text-align:right;color:#ef4444;">{{ number_format($totSpvSakit) }}</td>
+                                <td style="text-align:right;color:#33A4FA;">{{ number_format($totSpvCuti) }}</td>
+                                <td style="text-align:right;color:#252943;">{{ number_format($totSpvSakit) }}</td>
                                 <td style="text-align:right;color:var(--cbm-text-muted);">{{ number_format($totSpvOff) }}</td>
-                                <td style="text-align:right;color:#ef4444;">{{ number_format($totSpvTh) }}</td>
+                                <td style="text-align:right;color:#252943;">{{ number_format($totSpvTh) }}</td>
                             </tr>
                         </tfoot>
                     </table>
@@ -1056,7 +1056,7 @@
                             <tr>
                                 <th>STATION</th>
                                 <th style="text-align:right;">TOTAL MP</th>
-                                <th style="text-align:right;">WORK (DAYS)</th>
+                                <th style="text-align:right;">WORK — DAYS</th>
                                 <th style="text-align:right;">TR</th>
                                 <th style="text-align:right;">SPD</th>
                                 <th style="text-align:right;">ASM</th>
@@ -1088,14 +1088,14 @@
                                         <span class="mod-badge mod-badge-primary" style="font-weight:800;font-size:.76rem;">{{ $st['station'] }}</span>
                                     </td>
                                     <td style="text-align:right;font-weight:700;">{{ $st['employees_count'] }}</td>
-                                    <td style="text-align:right;font-weight:700;color:#10b981;">{{ number_format($st['working']) }}</td>
+                                    <td style="text-align:right;font-weight:700;color:#3A4EFB;">{{ number_format($st['working']) }}</td>
                                     <td style="text-align:right;">{{ $st['training'] ?: '-' }}</td>
                                     <td style="text-align:right;">{{ $st['spd'] ?: '-' }}</td>
                                     <td style="text-align:right;">{{ $st['assessment'] ?: '-' }}</td>
-                                    <td style="text-align:right;color:#f59e0b;">{{ $st['cuti'] ?: '-' }}</td>
-                                    <td style="text-align:right;color:#ef4444;">{{ $st['sakit'] ?: '-' }}</td>
+                                    <td style="text-align:right;color:#33A4FA;">{{ $st['cuti'] ?: '-' }}</td>
+                                    <td style="text-align:right;color:#252943;">{{ $st['sakit'] ?: '-' }}</td>
                                     <td style="text-align:right;color:var(--cbm-text-muted);">{{ number_format($st['off']) }}</td>
-                                    <td style="text-align:right;font-weight:700;{{ $st['tidak_hadir'] > 0 ? 'color:#ef4444;' : 'color:var(--cbm-text-muted);' }}">
+                                    <td style="text-align:right;font-weight:700;{{ $st['tidak_hadir'] > 0 ? 'color:#252943;' : 'color:var(--cbm-text-muted);' }}">
                                         {{ number_format($st['tidak_hadir']) }}
                                     </td>
                                 </tr>
@@ -1107,14 +1107,14 @@
                             <tr style="font-weight:800;background:var(--cbm-nav-hover);border-top:2px solid var(--cbm-divider);">
                                 <td>TOTAL SUMMARY</td>
                                 <td style="text-align:right;">{{ number_format($totStaMp) }}</td>
-                                <td style="text-align:right;color:#10b981;">{{ number_format($totStaWork) }}</td>
+                                <td style="text-align:right;color:#3A4EFB;">{{ number_format($totStaWork) }}</td>
                                 <td style="text-align:right;">{{ number_format($totStaTr) }}</td>
                                 <td style="text-align:right;">{{ number_format($totStaSpd) }}</td>
                                 <td style="text-align:right;">{{ number_format($totStaAsm) }}</td>
-                                <td style="text-align:right;color:#f59e0b;">{{ number_format($totStaCuti) }}</td>
-                                <td style="text-align:right;color:#ef4444;">{{ number_format($totStaSakit) }}</td>
+                                <td style="text-align:right;color:#33A4FA;">{{ number_format($totStaCuti) }}</td>
+                                <td style="text-align:right;color:#252943;">{{ number_format($totStaSakit) }}</td>
                                 <td style="text-align:right;color:var(--cbm-text-muted);">{{ number_format($totStaOff) }}</td>
-                                <td style="text-align:right;color:#ef4444;">{{ number_format($totStaTh) }}</td>
+                                <td style="text-align:right;color:#252943;">{{ number_format($totStaTh) }}</td>
                             </tr>
                         </tfoot>
                     </table>
@@ -1138,13 +1138,13 @@
                             Dual (R & Kehadiran)
                         </button>
                         <button type="button" wire:click="setMatrixViewMode('roster')" class="ros-btn {{ $matrixViewMode === 'roster' ? 'ros-btn-primary' : '' }}" style="padding:.22rem .65rem;font-size:.74rem;">
-                            Roster Shift (R)
+                            Roster Shift — R
                         </button>
                         <button type="button" wire:click="setMatrixViewMode('kehadiran')" class="ros-btn {{ $matrixViewMode === 'kehadiran' ? 'ros-btn-primary' : '' }}" style="padding:.22rem .65rem;font-size:.74rem;">
-                            Kehadiran (H)
+                            Kehadiran — H
                         </button>
                         <button type="button" wire:click="exportMonthlyDual" class="ros-btn" style="padding:.22rem .65rem;font-size:.74rem;background:#107c41;color:#fff;border-color:#107c41;" title="Export Excel Format Dual (R.1 & 1, R.2 & 2...)">
-                            Export Dual (Excel)
+                            Export Dual — Excel
                         </button>
                     </div>
                 </div>
@@ -1233,7 +1233,7 @@
                                                     wire:click="openEditCell('{{ $row['employee_id'] }}', '{{ $row['station'] }}', '{{ $d['date'] }}', '{{ $code ?? 'OFF' }}')"
                                                     class="ros-matrix-cell {{ $cls }} {{ $cell && $cell['mismatch'] ? 'ros-cell-mismatch' : '' }}"
                                                     title="{{ $code }}{{ !empty($cell['notes']) ? ' ('.$cell['notes'].')' : '' }}">
-                                                    {{ $code }}@if($cell && $cell['mismatch'])<span style="color:#ef4444;">!</span>@endif
+                                                    {{ $code }}@if($cell && $cell['mismatch'])<span style="color:#252943;">!</span>@endif
                                                 </button>
                                             @else
                                                 <span class="ros-badge {{ $cls }}" style="font-size:.68rem;padding:.1rem .3rem;">{{ $code }}</span>
@@ -1264,7 +1264,7 @@
                                                     wire:click="openEditCell('{{ $row['employee_id'] }}', '{{ $row['station'] }}', '{{ $d['date'] }}', '{{ $code ?? 'OFF' }}')"
                                                     class="ros-matrix-cell {{ $cls }} {{ $cell && $cell['mismatch'] ? 'ros-cell-mismatch' : '' }}"
                                                     title="{{ $code }}">
-                                                    {{ $code }}@if($cell && $cell['mismatch'])<span style="color:#ef4444;">!</span>@endif
+                                                    {{ $code }}@if($cell && $cell['mismatch'])<span style="color:#252943;">!</span>@endif
                                                 </button>
                                             @else
                                                 <span class="ros-badge {{ $cls }}">{{ $code }}</span>
@@ -1280,7 +1280,7 @@
                                 <td style="text-align:right;">{{ $row['dr']['cbm_jobs'] }}</td>
                                 <td style="text-align:right;">{{ $row['dr']['painting_jobs'] }}</td>
                                 <td style="text-align:right;">{{ $row['dr']['aiec_jobs'] }}</td>
-                                <td style="text-align:right;{{ $row['dr']['mismatch_days'] > 0 ? 'color:#ef4444;font-weight:800;' : 'opacity:.4;' }}">{{ $row['dr']['mismatch_days'] }}</td>
+                                <td style="text-align:right;{{ $row['dr']['mismatch_days'] > 0 ? 'color:#252943;font-weight:800;' : 'opacity:.4;' }}">{{ $row['dr']['mismatch_days'] }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="{{ $matrixTotalCols }}"><div class="mod-empty"><div class="mod-empty-title">No roster entries found for this month</div></div></td></tr>
@@ -1296,7 +1296,7 @@
                                     @php $t = $monthly['daily_totals'][$d['date']] ?? ['working' => 0]; @endphp
                                     @if($matrixViewMode === 'dual')
                                         <td class="{{ $d['is_weekend'] ? 'ros-cell-weekend' : '' }}" style="text-align:center;font-size:.7rem;border-left:1px solid var(--cbm-card-border);" title="Total Shift R.{{ $d['day'] }}">{{ $t['working'] }}</td>
-                                        <td class="{{ $d['is_weekend'] ? 'ros-cell-weekend' : '' }}" style="text-align:center;font-size:.7rem;color:#10b981;" title="Total Hadir Tgl {{ $d['day'] }}">{{ $monthly['att_daily_counts'][$d['date']]['H'] ?? '-' }}</td>
+                                        <td class="{{ $d['is_weekend'] ? 'ros-cell-weekend' : '' }}" style="text-align:center;font-size:.7rem;color:#3A4EFB;" title="Total Hadir Tgl {{ $d['day'] }}">{{ $monthly['att_daily_counts'][$d['date']]['H'] ?? '-' }}</td>
                                     @else
                                         <td class="{{ $d['is_weekend'] ? 'ros-cell-weekend' : '' }}" style="text-align:center;">{{ $matrixViewMode === 'kehadiran' ? ($monthly['att_daily_counts'][$d['date']]['H'] ?? '-') : $t['working'] }}</td>
                                     @endif
@@ -1523,7 +1523,7 @@
                             @error('editShiftCode') <span class="mod-field-error">{{ $message }}</span> @enderror
                         </div>
                         <div>
-                            <label class="cbm-form-label">Notes (optional)</label>
+                            <label class="cbm-form-label">Notes — optional</label>
                             <input type="text" wire:model="editNotes" class="cbm-form-input" placeholder="e.g. Human Factor Training / SPD to SUB">
                             @error('editNotes') <span class="mod-field-error">{{ $message }}</span> @enderror
                         </div>
@@ -1552,7 +1552,7 @@
 
                 <form wire:submit="saveBulkEdit" style="display:flex;flex-direction:column;gap:.75rem;">
                     <div>
-                        <label class="cbm-form-label">Employee (ID)</label>
+                        <label class="cbm-form-label">Employee — ID</label>
                         <select wire:model.live="bulkEmployeeId" class="cbm-form-select" required>
                             <option value="">-- Select Employee --</option>
                             @foreach($employeeDirectory as $dirEmp)
@@ -1602,7 +1602,7 @@
                     </div>
 
                     <div>
-                        <label class="cbm-form-label">Notes (optional)</label>
+                        <label class="cbm-form-label">Notes — optional</label>
                         <input type="text" wire:model="bulkNotes" class="cbm-form-input" placeholder="e.g. Type Rating B737 / SPD Support SUB">
                     </div>
 
@@ -1621,7 +1621,7 @@
             <div class="ros-modal">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;">
                     <div>
-                        <h3 style="margin:0;font-size:1.05rem;font-weight:800;">Import Monthly Roster (.xlsx)</h3>
+                        <h3 style="margin:0;font-size:1.05rem;font-weight:800;">Import Monthly Roster — .xlsx</h3>
                         <div class="mod-subtitle">Supports Monthly Cluster Dual workbooks (<code>NOVEMBER 2026</code>, <code>DESEMBER 2026</code>, <code>R.1 / 1</code> headers, and Dual/Monthly Export files) as well as legacy per-station workbooks.</div>
                     </div>
                     <button type="button" wire:click="$set('showImportModal', false)" class="ros-btn">&times;</button>

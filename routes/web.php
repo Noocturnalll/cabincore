@@ -9,6 +9,7 @@ use App\Http\Controllers\DashboardExportController;
 use App\Http\Controllers\ExecutivePdfReportController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\ManualPdfController;
+use App\Http\Controllers\MediaProxyController;
 use App\Http\Controllers\ReportTemplateController;
 use App\Http\Controllers\SelfAuditDefectPhotoController;
 use App\Http\Controllers\SelfAuditPdfReportController;
@@ -190,10 +191,10 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
         ->middleware(['module.access:specialist', 'throttle:exports'])
         ->name('modules.specialist.export');
     Route::get('/modules/specialist-project/{project}/repair-order', [App\Http\Controllers\SpecialistDocumentController::class, 'repairOrder'])
-        ->middleware('module.access:specialist')
+        ->middleware(['module.access:specialist', 'throttle:60,1'])
         ->name('modules.specialist.ro-print');
     Route::get('/modules/specialist-project/{project}/us-tag', [App\Http\Controllers\SpecialistDocumentController::class, 'usTag'])
-        ->middleware('module.access:specialist')
+        ->middleware(['module.access:specialist', 'throttle:60,1'])
         ->name('modules.specialist.us-tag-print');
     Route::get('/modules/fumigation', App\Livewire\Modules\Fumigation\Index::class)->middleware('module.access:fumigation')->name('modules.fumigation');
 
@@ -201,7 +202,7 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
     Route::get('/modules/inspection/ac-surveillance', AcSurveillance::class)->middleware('module.access:ac_surveillance')->name('modules.inspection.ac-surveillance');
     Route::get('/modules/inspection/aircraft-condition', AircraftCondition::class)->middleware('module.access:aircraft_condition')->name('modules.inspection.aircraft-condition');
     Route::get('/modules/inspection/acsc/pdf/{id}', AcscPdfReportController::class)->middleware(['module.access:ac_surveillance', 'throttle:exports'])->name('modules.inspection.acsc.pdf');
-    Route::get('/modules/inspection/acsc/photo/{photoId}', AcscDefectPhotoController::class)->whereUuid('photoId')->middleware(['module.access:ac_surveillance', 'throttle:60,1'])->name('modules.inspection.acsc.photo');
+    Route::get('/modules/inspection/acsc/photo/{photoId}', AcscDefectPhotoController::class)->where('photoId', '[A-Za-z0-9_-]{8,128}')->middleware(['module.access:ac_surveillance', 'throttle:180,1'])->name('modules.inspection.acsc.photo');
     Route::get('/modules/inspection/self-audit', SelfAudit::class)->middleware('module.access:self_audit')->name('modules.inspection.self-audit');
     Route::get('/modules/inspection/self-audit/pdf/{id}', SelfAuditPdfReportController::class)->middleware(['module.access:self_audit', 'throttle:exports'])->name('modules.inspection.self-audit.pdf');
     Route::get('/modules/inspection/self-audit/defect-photo/{defect}/{type?}', SelfAuditDefectPhotoController::class)->whereIn('type', ['open', 'closed'])->middleware(['module.access:self_audit', 'throttle:120,1'])->name('modules.inspection.self-audit.defect-photo');
@@ -382,7 +383,8 @@ CSS;
     Route::get('/notifications', App\Livewire\Notifications\Index::class)->name('notifications.index');
     Route::get('/force-password-reset', ForcePasswordReset::class)->name('force-password-reset');
 
-    Route::post('/uploads/chunk', [ChunkUploadController::class, 'store'])->name('uploads.chunk');
+    Route::get('/media/drive/{driveId}', MediaProxyController::class)->where('driveId', '[A-Za-z0-9_-]{8,128}')->middleware('throttle:180,1')->name('media.drive');
+    Route::post('/uploads/chunk', [ChunkUploadController::class, 'store'])->middleware('throttle:120,1')->name('uploads.chunk');
     Route::post('/import/aircraft-rotation', [ImportController::class, 'aircraftRotation'])->middleware(['module.access:aircraft_rotation,manage', 'throttle:imports'])->name('import.aircraft-rotation');
 });
 

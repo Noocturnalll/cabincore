@@ -55,6 +55,10 @@ class StationJobEvidenceService
             return $trimmed;
         }
 
+        if (str_starts_with($trimmed, 'gdrive:')) {
+            return \App\Services\Cloud\ModuleMediaDriveService::url($trimmed);
+        }
+
         if (str_starts_with($trimmed, '/storage/') || str_starts_with($trimmed, 'storage/')) {
             return asset(ltrim($trimmed, '/'));
         }
@@ -90,7 +94,7 @@ class StationJobEvidenceService
         $cleanRemarks = trim((string) $remarks);
         $oldPath = $log->evidence_path ?: $log->photo_evidence_path;
 
-        $storedPath = $photo->store("evidence/jobs/{$source}", 'public');
+        $storedPath = app(\App\Services\Cloud\ModuleMediaDriveService::class)->store($photo, "job-evidence/{$source}", "evidence/jobs/{$source}", true);
 
         $payload = [
             'status' => 'Closed',
@@ -295,7 +299,7 @@ class StationJobEvidenceService
         $actionTaken = trim((string) ($data['action_taken'] ?? ''));
         $activeDate = DjaPersister::activeDate();
 
-        $storedPath = $photo->store('evidence/jobs/nsrdi', 'public');
+        $storedPath = app(\App\Services\Cloud\ModuleMediaDriveService::class)->store($photo, 'job-evidence/nsrdi', 'evidence/jobs/nsrdi', true);
         $aircraft = Aircraft::where('registration', $reg)->first();
         $aoc = app(AocResolver::class)->resolve($reg, null)?->code;
 
@@ -470,8 +474,9 @@ class StationJobEvidenceService
             return;
         }
 
-        if (str_starts_with($oldPath, 'evidence/jobs/') && Storage::disk('public')->exists($oldPath)) {
-            Storage::disk('public')->delete($oldPath);
+        $media = app(\App\Services\Cloud\ModuleMediaDriveService::class);
+        if ($media->isDrivePath($oldPath) || str_starts_with($oldPath, 'evidence/jobs/')) {
+            $media->delete($oldPath);
         }
     }
 }

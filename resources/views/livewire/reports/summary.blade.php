@@ -31,7 +31,7 @@
             background: var(--cbm-nav-hover);
         }
         .summary-tab-btn.active {
-            background: var(--cbm-lime, #D2FC59);
+            background: var(--cbm-lime, #E3FF3B);
             border-color: transparent;
             color: #17161B !important;
             font-weight: 800;
@@ -69,12 +69,12 @@
         }
         .badge-chip-green {
             background: var(--cbm-status-success-bg, rgba(16, 185, 129, 0.12));
-            color: var(--cbm-status-success-text, #10b981);
+            color: var(--cbm-status-success-text, #3A4EFB);
             border: 1px solid transparent;
         }
         .badge-chip-red {
             background: var(--cbm-status-danger-bg, rgba(239, 68, 68, 0.12));
-            color: var(--cbm-status-danger-text, #ef4444);
+            color: var(--cbm-status-danger-text, #252943);
             border: 1px solid transparent;
         }
         .badge-chip-blue,
@@ -86,7 +86,7 @@
         }
         .badge-chip-amber {
             background: var(--cbm-status-warning-bg, rgba(245, 158, 11, 0.12));
-            color: var(--cbm-status-warning-text, #d97706);
+            color: var(--cbm-status-warning-text, #252943);
             border: 1px solid transparent;
         }
 
@@ -130,7 +130,7 @@
         {{-- Header Section --}}
         <div class="cbm-page-header no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1.25rem; margin-bottom:1.5rem;">
             <div style="display:flex; align-items:center; gap:1.25rem;">
-                <div style="width:3.5rem; height:3.5rem; border-radius:1rem; background:linear-gradient(135deg, #355BF5, #4C73FF); display:flex; align-items:center; justify-content:center; color:white; flex-shrink:0; box-shadow:0 8px 16px rgba(53,91,245,0.28);">
+                <div style="width:3.5rem; height:3.5rem; border-radius:1rem; background:linear-gradient(135deg, #3A4EFB, #4C73FF); display:flex; align-items:center; justify-content:center; color:white; flex-shrink:0; box-shadow:0 8px 16px rgba(53,91,245,0.28);">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" style="width:1.85rem; height:1.85rem;">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z" />
                     </svg>
@@ -337,7 +337,7 @@
                         </div>
                     </div>
                     <div style="width:100%; height:0.4rem; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); border-radius:999px; margin-top:0.75rem; overflow:hidden;">
-                        <div style="width:{{ min(100, $summary['consolidated']['achievement_rate']) }}%; height:100%; background:var(--cbm-blue, #365CF5); border-radius:999px;"></div>
+                        <div style="width:{{ min(100, $summary['consolidated']['achievement_rate']) }}%; height:100%; background:var(--cbm-blue, #3A4EFB); border-radius:999px;"></div>
                     </div>
                     <div style="font-size:0.72rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.45rem;">
                         {{ $summary['consolidated']['achievement_rate'] >= 80 ? 'Target Achieved' : 'Masih ada open task' }} &middot; Closed vs Total Task
@@ -1262,7 +1262,7 @@
                                     <td style="text-align:center;">
                                         <div style="display:flex; align-items:center; justify-content:center; gap:0.4rem;">
                                             <div style="width:60px; height:6px; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); border-radius:999px; overflow:hidden;">
-                                                <div style="width:{{ min(100, $pct * 2.5) }}%; height:100%; background:var(--cbm-blue, #365CF5); border-radius:999px;"></div>
+                                                <div style="width:{{ min(100, $pct * 2.5) }}%; height:100%; background:var(--cbm-blue, #3A4EFB); border-radius:999px;"></div>
                                             </div>
                                             <span style="font-size:0.75rem; font-weight:700;">{{ $pct }}%</span>
                                         </div>

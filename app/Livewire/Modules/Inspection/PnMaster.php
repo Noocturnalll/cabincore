@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\Inspection;
 
 use App\Models\PnMaster as PnMasterModel;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -41,6 +42,7 @@ class PnMaster extends Component
     public bool $showImportModal = false;
 
     // Create / Edit Form Fields
+    #[Locked]
     public ?int $editingId = null;
 
     public string $form_part_number = '';

@@ -22,7 +22,7 @@
                 Inspection &bull; EMRO &amp; NSRDI Part Verification
             </span>
             <h1 class="mod-title" style="margin-top: 0.25rem;">P/N Investigation</h1>
-            <p class="mod-subtitle">Support ticket &amp; request system for NSRDI defects with missing or mismatched Part Numbers (IPC / CMM / AMM lookup).</p>
+            <p class="mod-subtitle">Support ticket &amp; request system for NSRDI defects with missing or mismatched Part Numbers — IPC / CMM / AMM lookup.</p>
         </div>
         <div class="mod-actions" style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
             <button type="button"
@@ -35,7 +35,7 @@
             <button type="button"
                     wire:click="openRequestModal"
                     class="mod-btn-primary"
-                    style="background: #dc2626; border-color: #b91c1c; display: inline-flex; align-items: center; gap: 0.4rem; font-weight:700;">
+                    style="background: #252943; border-color: #252943; display: inline-flex; align-items: center; gap: 0.4rem; font-weight:700;">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1.1rem; height: 1.1rem;">
                     <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
                 </svg>
@@ -45,7 +45,7 @@
     </div>
 
     @if(session()->has('message'))
-    <div style="margin-bottom:1.25rem; padding:0.85rem 1.25rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#10b981; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between;">
+    <div style="margin-bottom:1.25rem; padding:0.85rem 1.25rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#3A4EFB; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between;">
         <span>{{ session('message') }}</span>
         <button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:inherit; cursor:pointer; font-size:1.1rem;">&times;</button>
     </div>
@@ -135,7 +135,7 @@
                                 </div>
                             </td>
                             <td>
-                                <span style="font-size:0.72rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:4px; background:{{ $i->issue_type === \App\Models\PnInvestigation::ISSUE_PN_MISMATCH ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)' }}; color:{{ $i->issue_type === \App\Models\PnInvestigation::ISSUE_PN_MISMATCH ? '#ef4444' : '#f59e0b' }};">
+                                <span style="font-size:0.72rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:4px; background:{{ $i->issue_type === \App\Models\PnInvestigation::ISSUE_PN_MISMATCH ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)' }}; color:{{ $i->issue_type === \App\Models\PnInvestigation::ISSUE_PN_MISMATCH ? '#252943' : '#33A4FA' }};">
                                     {{ $i->issue_type }}
                                 </span>
                                 @if($i->reported_pn)
@@ -149,7 +149,7 @@
                                 @if($i->photo_path)
                                 <div style="margin-top:0.25rem;">
                                     <button type="button"
-                                            wire:click="openPhotoPreview('{{ Storage::url($i->photo_path) }}', '{{ $i->ticket_no }} - Defect Photo')"
+                                            wire:click="openPhotoPreview('{{ \App\Services\Cloud\ModuleMediaDriveService::url($i->photo_path) }}', '{{ $i->ticket_no }} - Defect Photo')"
                                             style="background:none; border:none; padding:0; font-size:0.72rem; font-weight:700; color:#0284c7; text-decoration:underline; cursor:pointer; display:inline-flex; align-items:center; gap:0.25rem;">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                                         Photo Evidence
@@ -159,7 +159,7 @@
                             </td>
                             <td style="text-align: left; white-space: normal; max-width: 200px;">
                                 @if($i->valid_pn)
-                                    <div style="font-weight: 800; color: #10b981; font-size: 0.85rem;">{{ $i->valid_pn }}</div>
+                                    <div style="font-weight: 800; color: #3A4EFB; font-size: 0.85rem;">{{ $i->valid_pn }}</div>
                                     <div style="font-size: 0.76rem; font-weight: 600; color: var(--cbm-text);">{{ $i->part_name }}</div>
                                     @if($i->alternate_pn)
                                         <div style="font-size: 0.68rem; color: var(--cbm-text-muted);">Alt P/N: {{ $i->alternate_pn }}</div>
@@ -181,16 +181,16 @@
                                 @if($i->store_status === 'Ready at Store')
                                     <span class="mod-badge-closed" style="border-color:rgba(16,185,129,0.4);"><span class="mod-badge-dot" style="background:#34d399;"></span>Ready at Store</span>
                                 @else
-                                    <span class="mod-badge-open" style="border-color:rgba(245,158,11,0.4);"><span class="mod-badge-dot" style="background:#f59e0b;"></span>Waiting Store</span>
+                                    <span class="mod-badge-open" style="border-color:rgba(245,158,11,0.4);"><span class="mod-badge-dot" style="background:#33A4FA;"></span>Waiting Store</span>
                                 @endif
                             </td>
                             <td>
                                 @if(in_array($i->status, ['Solved', 'Closed', 'Answered'], true))
-                                    <span class="mod-badge-closed" style="background:rgba(16,185,129,0.18); color:#10b981; border-color:rgba(16,185,129,0.3);"><span class="mod-badge-dot" style="background:#10b981;"></span>Solved</span>
+                                    <span class="mod-badge-closed" style="background:rgba(16,185,129,0.18); color:#3A4EFB; border-color:rgba(16,185,129,0.3);"><span class="mod-badge-dot" style="background:#3A4EFB;"></span>Solved</span>
                                 @elseif($i->status === 'In Progress')
                                     <span class="mod-badge-progress"><span class="mod-badge-dot"></span>In Progress</span>
                                 @else
-                                    <span class="mod-badge-progress" style="background:rgba(239,68,68,0.15); color:#ef4444; border-color:rgba(239,68,68,0.3);"><span class="mod-badge-dot" style="background:#ef4444;"></span>Open</span>
+                                    <span class="mod-badge-progress" style="background:rgba(239,68,68,0.15); color:#252943; border-color:rgba(239,68,68,0.3);"><span class="mod-badge-dot" style="background:#252943;"></span>Open</span>
                                 @endif
                             </td>
                             <td style="text-align:right; white-space:nowrap;">
@@ -205,7 +205,7 @@
                                             wire:click="deleteTicket({{ $i->id }})"
                                             wire:confirm="Are you sure you want to delete ticket {{ $i->ticket_no }}?"
                                             title="Delete Ticket"
-                                            style="padding:0.28rem 0.45rem; font-size:0.75rem; border-radius:6px; border:1px solid rgba(239,68,68,0.3); background:rgba(239,68,68,0.08); color:#ef4444; cursor:pointer;">
+                                            style="padding:0.28rem 0.45rem; font-size:0.75rem; border-radius:6px; border:1px solid rgba(239,68,68,0.3); background:rgba(239,68,68,0.08); color:#252943; cursor:pointer;">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                                     </button>
                                 </div>
@@ -254,7 +254,7 @@
                             <input type="date" wire:model="r_request_date" class="cbm-input-control" style="width:100%;">
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">
-                            <label class="cbm-form-label">NSRDI Number (Auto-Fill)</label>
+                            <label class="cbm-form-label">NSRDI Number — Auto-Fill</label>
                             <input type="text" wire:model.live.debounce.400ms="r_nsrdi_number" data-nodoc-input placeholder="e.g. NBA-047649" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">
@@ -263,7 +263,7 @@
                             @error('r_ac_reg') <span style="color:#f87171;font-size:.72rem;">{{ $message }}</span> @enderror
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">
-                            <label class="cbm-form-label">Operator (AOC)</label>
+                            <label class="cbm-form-label">Operator — AOC</label>
                             <select wire:model="r_aoc" class="cbm-select-control" style="width:100%;">
                                 @foreach(\App\Models\Aoc::activeOptions() as $aocCode => $aocName)
                                     <option value="{{ $aocCode }}">{{ $aocName }} ({{ $aocCode }})</option>
@@ -275,7 +275,7 @@
                             <input type="text" wire:model="r_station" placeholder="e.g. CGK" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
                         </div>
                         <div class="cbm-form-group" style="grid-column:1 / -1; margin-bottom:0;">
-                            <label class="cbm-form-label">Issue Situation (Support Ticket Reason) *</label>
+                            <label class="cbm-form-label">Issue Situation — Support Ticket Reason *</label>
                             <select wire:model="r_issue_type" class="cbm-select-control" style="width:100%;">
                                 @foreach(\App\Models\PnInvestigation::getIssueTypes() as $key => $label)
                                     <option value="{{ $key }}">{{ $label }}</option>
@@ -283,7 +283,7 @@
                             </select>
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">
-                            <label class="cbm-form-label">Reported / Mismatched P/N (If Any)</label>
+                            <label class="cbm-form-label">Reported / Mismatched P/N — If Any</label>
                             <input type="text" wire:model="r_reported_pn" placeholder="e.g. 132-15421-000" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
                         </div>
                         <div class="cbm-form-group" style="grid-column:1 / -1; margin-bottom:0;">
@@ -296,7 +296,7 @@
                             <input type="text" wire:model="r_requested_by" class="cbm-input-control" style="width:100%;">
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">
-                            <label class="cbm-form-label">Part / Defect Photo (Optional)</label>
+                            <label class="cbm-form-label">Part / Defect Photo — Optional</label>
                             <input type="file" wire:model="r_photo" accept="image/*" style="font-size:0.75rem; color:var(--cbm-text-muted);">
                         </div>
                     </div>
@@ -334,12 +334,12 @@
                         <div style="font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; font-size:0.68rem; margin-bottom:0.2rem;">Defect Description:</div>
                         <div style="font-weight:600; color:var(--cbm-text);">{{ $selectedTicket->defect_description }}</div>
                         @if($selectedTicket->reported_pn)
-                            <div style="margin-top:0.3rem; color:#f59e0b;">Reported / Mismatched P/N: <strong>{{ $selectedTicket->reported_pn }}</strong></div>
+                            <div style="margin-top:0.3rem; color:#33A4FA;">Reported / Mismatched P/N: <strong>{{ $selectedTicket->reported_pn }}</strong></div>
                         @endif
                         @if($selectedTicket->photo_path)
                             <div style="margin-top:0.4rem;">
                                 <button type="button"
-                                        wire:click="openPhotoPreview('{{ Storage::url($selectedTicket->photo_path) }}', '{{ $selectedTicket->ticket_no }} - Defect Photo')"
+                                        wire:click="openPhotoPreview('{{ \App\Services\Cloud\ModuleMediaDriveService::url($selectedTicket->photo_path) }}', '{{ $selectedTicket->ticket_no }} - Defect Photo')"
                                         style="background:none; border:none; padding:0; font-size:0.72rem; font-weight:700; color:#0284c7; text-decoration:underline; cursor:pointer; display:inline-flex; align-items:center; gap:0.25rem;">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                                     View Attached Photo
@@ -350,7 +350,7 @@
 
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.85rem;">
                         <div class="cbm-form-group" style="margin-bottom:0;">
-                            <label class="cbm-form-label">Valid Part Number (P/N) *</label>
+                            <label class="cbm-form-label">Valid Part Number — P/N *</label>
                             <input type="text" wire:model="a_valid_pn" placeholder="e.g. 9237R-428" class="cbm-input-control" style="width:100%; font-weight:800; text-transform:uppercase;">
                             @error('a_valid_pn') <span style="color:#f87171;font-size:.72rem;">{{ $message }}</span> @enderror
                         </div>
@@ -378,15 +378,15 @@
                         <div class="cbm-form-group" style="margin-bottom:0;">
                             <label class="cbm-form-label">Physical Store Status *</label>
                             <select wire:model="a_store_status" class="cbm-select-control" style="width:100%;">
-                                <option value="Waiting Store">Waiting Store (Part Not Yet at Store)</option>
-                                <option value="Ready at Store">Ready at Store (Physical Part Available)</option>
+                                <option value="Waiting Store">Waiting Store — Part Not Yet at Store</option>
+                                <option value="Ready at Store">Ready at Store — Physical Part Available</option>
                             </select>
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">
                             <label class="cbm-form-label">Ticket Status</label>
                             <select wire:model="a_status" class="cbm-select-control" style="width:100%;">
                                 <option value="Solved">Solved (P/N Identified &amp; Solved)</option>
-                                <option value="In Progress">In Progress (Still Investigating)</option>
+                                <option value="In Progress">In Progress — Still Investigating</option>
                                 <option value="Open">Open</option>
                             </select>
                         </div>

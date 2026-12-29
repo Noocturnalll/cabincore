@@ -1,5 +1,5 @@
 <div>
-    <x-master.page-header title="Manual Reference (AMM / IPC / CMM)" subtitle="Query isi dokumen PDF AMM, IPC, dan CMM halaman demi halaman serta indeks referensi Google Drive." accent="blue" eyebrow="Supporting">
+    <x-master.page-header title="Manual Reference AMM IPC CMM" subtitle="Cari isi dokumen PDF AMM, IPC, dan CMM halaman demi halaman serta indeks referensi Google Drive." accent="blue" eyebrow="Supporting">
         @if($canManagePdfs)
             <x-slot name="actions">
                 <button type="button" wire:click="openUploadModal" class="mod-btn mod-btn-primary" style="display:inline-flex;align-items:center;gap:.45rem;">
@@ -15,17 +15,17 @@
         <div style="padding:1.1rem 1.25rem; border-bottom:1px solid var(--cbm-card-border); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem;">
             <div>
                 <div style="font-size:.95rem; font-weight:700; color:var(--cbm-text);">
-                    Query Dokumen PDF (AMM / IPC / CMM)
+                    Pencarian Dokumen PDF AMM IPC CMM
                 </div>
                 <div class="mod-subtitle" style="margin-top:.15rem;">
                     Ketik Part Number, ATA Chapter, komponen, atau prosedur untuk mencari langsung ke isi halaman PDF.
                 </div>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:.4rem; align-items:center;">
-                <span style="padding:.22rem .6rem; border-radius:999px; font-size:.72rem; font-weight:700; background:rgba(37,99,235,.12); color:#2563eb;">
+                <span style="padding:.22rem .6rem; border-radius:999px; font-size:.72rem; font-weight:700; background:linear-gradient(135deg,#3A4EFB,#33A4FA); color:#FFFFFF;">
                     {{ number_format($pdfStats['total_docs']) }} Dokumen PDF
                 </span>
-                <span style="padding:.22rem .6rem; border-radius:999px; font-size:.72rem; font-weight:700; background:rgba(16,185,129,.12); color:#059669;">
+                <span style="padding:.22rem .6rem; border-radius:999px; font-size:.72rem; font-weight:700; background:#E3FF3B; color:#252943;">
                     {{ number_format($pdfStats['total_pages']) }} Halaman Terindeks
                 </span>
                 @foreach(['AMM', 'IPC', 'CMM'] as $tCode)
@@ -43,7 +43,7 @@
             <input type="search" wire:model.live.debounce.350ms="pdfQuery" class="cbm-form-input" placeholder="Query isi PDF: P/N, ATA 25-21, roller blind, tray table, torque ...">
 
             <select wire:model.live="docTypeFilter" class="cbm-form-input" aria-label="Filter tipe dokumen">
-                <option value="">Semua Tipe (AMM/IPC/CMM)</option>
+                <option value="">Semua Tipe — AMM/IPC/CMM</option>
                 @foreach($docTypes as $code => $label)
                     <option value="{{ $code }}">{{ $code }}</option>
                 @endforeach
@@ -85,7 +85,7 @@
                                         {{ $hit['aircraft_type'] }}
                                     </span>
                                     @if($hit['ata_chapter'])
-                                        <span style="padding:.12rem .45rem; border-radius:.35rem; font-size:.68rem; font-weight:700; background:rgba(16,185,129,.12); color:#059669;">
+                                        <span style="padding:.12rem .45rem; border-radius:.35rem; font-size:.68rem; font-weight:700; background:rgba(16,185,129,.12); color:#3A4EFB;">
                                             ATA {{ $hit['ata_chapter'] }}
                                         </span>
                                     @endif
@@ -165,7 +165,7 @@
                             <td>{{ $doc->revision_no ?: '—' }}</td>
                             <td>
                                 @if($doc->status === 'indexed')
-                                    <span style="display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; background:rgba(16,185,129,.12); color:#059669;">
+                                    <span style="display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; background:rgba(16,185,129,.12); color:#3A4EFB;">
                                         {{ $doc->indexed_pages }}/{{ $doc->page_count }} hal. terindeks
                                     </span>
                                 @elseif($doc->status === 'empty_text')
@@ -173,7 +173,7 @@
                                         {{ $doc->page_count }} hal. (Scan/Gambar)
                                     </span>
                                 @else
-                                    <span style="display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; background:rgba(239,68,68,.12); color:#dc2626;" title="{{ $doc->index_notes }}">
+                                    <span style="display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; background:rgba(239,68,68,.12); color:#252943;" title="{{ $doc->index_notes }}">
                                         Gagal Indeks
                                     </span>
                                 @endif
@@ -184,7 +184,7 @@
                                 <a href="{{ route('manual.pdfs.download', $doc->id) }}" class="mod-action-btn">Unduh</a>
                                 @if($canManagePdfs)
                                     <button type="button" wire:click="reindexPdf({{ $doc->id }})" class="mod-action-btn" title="Ekstrak ulang teks PDF">Re-index</button>
-                                    <button type="button" wire:click="deletePdf({{ $doc->id }})" wire:confirm="Hapus dokumen PDF {{ $doc->title }} dan indeks pencariannya?" class="mod-action-btn" style="color:#dc2626;">Hapus</button>
+                                    <button type="button" wire:click="deletePdf({{ $doc->id }})" wire:confirm="Hapus dokumen PDF {{ $doc->title }} dan indeks pencariannya?" class="mod-action-btn" style="color:#252943;">Hapus</button>
                                 @endif
                             </td>
                         </tr>
@@ -321,7 +321,7 @@
                     </div>
 
                     <div>
-                        <label class="cbm-form-label">File PDF (Maks. 50 MB) *</label>
+                        <label class="cbm-form-label">File PDF — Maks. 50 MB *</label>
                         <input type="file" wire:model="uploadFile" accept="application/pdf,.pdf" class="cbm-form-input">
                         <div wire:loading wire:target="uploadFile" style="font-size:.75rem; color:#2563eb; margin-top:.3rem;">Mengunggah file PDF...</div>
                         @error('uploadFile')<div class="cbm-form-error">{{ $message }}</div>@enderror

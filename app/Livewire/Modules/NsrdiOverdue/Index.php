@@ -11,10 +11,12 @@ use App\Models\Ims\Location;
 use App\Models\Ims\Stock;
 use App\Models\Ims\Unit;
 use App\Models\NsrdiOverdue;
+use App\Services\Acsc\AcscRotationStatusService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Nsrdi\NsrdiOverdueSync;
 use App\Support\ChunkUploadResolver;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -30,6 +32,7 @@ class Index extends Component
 
     public $isEditModalOpen = false;
 
+    #[Locked]
     public $selectedId = null;
 
     public $editStatus = 'Open';
@@ -511,19 +514,45 @@ class Index extends Component
             ->pluck('status_final')
             ->values();
 
-        $availableAcStatuses = collect(['OPERATE', 'MAINT'])
-            ->merge(
-                NsrdiOverdue::visibleInTable()
-                    ->whereNotNull('ac_status')
-                    ->where('ac_status', '!=', '')
-                    ->distinct()
-                    ->orderBy('ac_status')
-                    ->pluck('ac_status')
-                    ->map(fn ($v) => strtoupper(trim((string) $v)))
-            )
-            ->filter()
-            ->unique()
-            ->values();
+        $rotationSnapshot = app(AcscRotationStatusService::class)->getSnapshot();
+        $hasRotation = (bool) ($rotationSnapshot['has_rotation'] ?? false);
+
+        $dbAcStatuses = NsrdiOverdue::visibleInTable()
+            ->whereNotNull('ac_status')
+            ->where('ac_status', '!=', '')
+            ->distinct()
+            ->orderBy('ac_status')
+            ->pluck('ac_status')
+            ->map(fn ($v) => strtoupper(trim((string) $v)));
+
+        if ($hasRotation) {
+            $normalizeCode = static function (string $val): string {
+                $upper = strtoupper(trim($val));
+
+                return match ($upper) {
+                    'STBY' => 'STANDBY',
+                    'MAINT' => 'MAINTENANCE',
+                    default => $upper,
+                };
+            };
+
+            $liveCodes = collect($rotationSnapshot['statuses'] ?? [])
+                ->map(fn (array $entry): string => $normalizeCode((string) ($entry['code'] ?? ($entry['status'] ?? ''))));
+
+            $availableAcStatuses = collect(['OPERATE', 'STANDBY', 'MAINTENANCE', 'AOG', 'GROUNDED', 'DEREG'])
+                ->merge($liveCodes)
+                ->merge($dbAcStatuses->map($normalizeCode))
+                ->push('NON_ROTATION')
+                ->filter()
+                ->unique()
+                ->values();
+        } else {
+            $availableAcStatuses = collect(['OPERATE', 'MAINT'])
+                ->merge($dbAcStatuses)
+                ->filter()
+                ->unique()
+                ->values();
+        }
 
         $availableAreas = NsrdiOverdue::visibleInTable()
             ->whereNotNull('area')
@@ -635,7 +664,8 @@ class Index extends Component
                 'statusFinal' => $this->filterStatusFinal,
                 'search' => $this->search,
             ],
-            $standardAocs
+            $standardAocs,
+            $rotationSnapshot
         );
 
         if ($this->sortBy === 'due_date_asc') {
@@ -645,6 +675,15 @@ class Index extends Component
         }
 
         $paginatedLogs = $query->scrollPaginate(25);
+
+        $acStatusMap = [];
+        foreach ($paginatedLogs as $log) {
+            $acStatusMap[$log->id] = NsrdiOverdueSync::resolveLiveAcStatus(
+                $log->aircraft_registration,
+                $log->ac_status,
+                $rotationSnapshot
+            );
+        }
 
         // Preload IMS items for part numbers in current page
         $partNumbers = $paginatedLogs->pluck('part_number')
@@ -682,6 +721,8 @@ class Index extends Component
             'statusGrandTotal' => $statusGrandTotal,
             'pivotStatusCols' => $pivotStatusCols,
             'standardAocs' => $standardAocs,
+            'acStatusMap' => $acStatusMap,
+            'rotationSnapshot' => $rotationSnapshot,
         ])->layout('components.layouts.app', ['title' => 'NSRDI Overdue']);
     }
 }

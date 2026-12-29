@@ -5,16 +5,16 @@
 
     {{-- 4 Tab Utama (CBM | Painting | AIEC | Unit Kerja & Effective MH) --}}
     <div style="display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:1.1rem; padding-bottom:.85rem; border-bottom:1px solid var(--cbm-card-border, rgba(255,255,255,.08));">
-        <button type="button" wire:click="setDivisionTab('cbm')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'cbm' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);font-weight:800;' : '' }}">
+        <button type="button" wire:click="setDivisionTab('cbm')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'cbm' ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;border-color:var(--cbm-blue,#3A4EFB);font-weight:800;' : '' }}">
             Capacity CBM
         </button>
-        <button type="button" wire:click="setDivisionTab('painting')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'painting' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);font-weight:800;' : '' }}">
+        <button type="button" wire:click="setDivisionTab('painting')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'painting' ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;border-color:var(--cbm-blue,#3A4EFB);font-weight:800;' : '' }}">
             Capacity Painting
         </button>
-        <button type="button" wire:click="setDivisionTab('aiec')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'aiec' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);font-weight:800;' : '' }}">
+        <button type="button" wire:click="setDivisionTab('aiec')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'aiec' ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;border-color:var(--cbm-blue,#3A4EFB);font-weight:800;' : '' }}">
             Capacity AIEC
         </button>
-        <button type="button" wire:click="setDivisionTab('work_units')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'work_units' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);font-weight:800;' : '' }}">
+        <button type="button" wire:click="setDivisionTab('work_units')" class="mod-action-btn" style="padding:.5rem 1.05rem; font-size:.84rem; {{ $divisionTab === 'work_units' ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;border-color:var(--cbm-blue,#3A4EFB);font-weight:800;' : '' }}">
             Unit Kerja &amp; Effective MH
         </button>
     </div>
@@ -40,7 +40,7 @@
                 <table class="mod-table">
                     <thead>
                         <tr>
-                            <th>UNIT KERJA (DIVISI)</th>
+                            <th>UNIT KERJA — DIVISI</th>
                             <th style="text-align:center;">KARYAWAN AKTIF</th>
                             <th style="text-align:right;width:11rem;">EFFECTIVE DAYS / THN</th>
                             <th style="text-align:right;width:11rem;">EFFECTIVE HOURS / HARI</th>
@@ -84,7 +84,7 @@
                                 </td>
                                 <td style="text-align:right;font-weight:700;color:var(--cbm-blue,#38bdf8);">{{ number_format($dailyMh, 1) }} MH</td>
                                 <td style="text-align:right;font-weight:700;">{{ number_format($monthlyMh, 1) }} MH</td>
-                                <td style="text-align:right;font-weight:800;color:#10b981;">{{ number_format($annualMh, 1) }} MH</td>
+                                <td style="text-align:right;font-weight:800;color:#3A4EFB;">{{ number_format($annualMh, 1) }} MH</td>
                             </tr>
                         @empty
                             <tr>
@@ -105,14 +105,14 @@
                             <td colspan="2" style="text-align:right;color:var(--cbm-text-muted);font-weight:600;font-size:.78rem;">Formula: MP Aktif &times; Hari Efektif &times; Jam Efektif</td>
                             <td style="text-align:right;color:var(--cbm-blue,#38bdf8);">{{ number_format($liveTotalDaily, 1) }} MH</td>
                             <td style="text-align:right;">{{ number_format($liveTotalMonthly, 1) }} MH</td>
-                            <td style="text-align:right;color:#10b981;">{{ number_format($liveTotalAnnual, 1) }} MH</td>
+                            <td style="text-align:right;color:#3A4EFB;">{{ number_format($liveTotalAnnual, 1) }} MH</td>
                         </tr>
                     </tfoot>
                     @endif
                 </table>
             </div>
             @if(($unitCapacity['unassigned_active_employees'] ?? 0) > 0)
-                <div style="padding:.75rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.8rem;color:#f59e0b;">
+                <div style="padding:.75rem 1rem;border-top:1px solid var(--cbm-divider);font-size:.8rem;color:#33A4FA;">
                     Catatan: Terdapat <strong>{{ number_format($unitCapacity['unassigned_active_employees']) }}</strong> karyawan aktif di Employee Database yang belum memiliki Unit Kerja / Divisi sehingga belum masuk ke perhitungan Available Man-Hours di atas.
                 </div>
             @endif
@@ -155,7 +155,7 @@
                                 <td style="text-align:right;">
                                     <div style="display:flex;justify-content:flex-end;gap:.5rem;">
                                         <button type="button" wire:click="editStation({{ $s->id }})" class="mod-action-btn">Edit</button>
-                                        <button type="button" wire:click="deleteStation({{ $s->id }})" wire:confirm="Hapus station {{ $s->station_code }} dari daftar capacity?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                        <button type="button" wire:click="deleteStation({{ $s->id }})" wire:confirm="Hapus station {{ $s->station_code }} dari daftar capacity?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                     </div>
                                 </td>
                             </tr>
@@ -247,22 +247,22 @@
             <form wire:submit="updateSurveillanceTargets">
                 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr));gap:1rem;margin-bottom:1.25rem;">
                     <div class="cbm-form-group">
-                        <label class="cbm-form-label" for="surv-id">ID (Batik Air)</label>
+                        <label class="cbm-form-label" for="surv-id">ID — Batik Air</label>
                         <input id="surv-id" type="number" min="0" wire:model="target_surv_id" class="cbm-form-input">
                         @error('target_surv_id') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>
                     <div class="cbm-form-group">
-                        <label class="cbm-form-label" for="surv-jt">JT (Lion Air)</label>
+                        <label class="cbm-form-label" for="surv-jt">JT — Lion Air</label>
                         <input id="surv-jt" type="number" min="0" wire:model="target_surv_jt" class="cbm-form-input">
                         @error('target_surv_jt') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>
                     <div class="cbm-form-group">
-                        <label class="cbm-form-label" for="surv-iu">IU (Super Air Jet)</label>
+                        <label class="cbm-form-label" for="surv-iu">IU — Super Air Jet</label>
                         <input id="surv-iu" type="number" min="0" wire:model="target_surv_iu" class="cbm-form-input">
                         @error('target_surv_iu') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>
                     <div class="cbm-form-group">
-                        <label class="cbm-form-label" for="surv-iw">IW (Wings Air)</label>
+                        <label class="cbm-form-label" for="surv-iw">IW — Wings Air</label>
                         <input id="surv-iw" type="number" min="0" wire:model="target_surv_iw" class="cbm-form-input">
                         @error('target_surv_iw') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>
@@ -277,7 +277,7 @@
                 <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:0.75rem;background:var(--cbm-input-bg, #1e2a40);border:1px solid var(--cbm-card-border);border-radius:0.5rem;padding:0.85rem;margin-bottom:1.25rem;text-align:center;">
                     <div>
                         <div style="font-size:0.68rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;">TOTAL PER BULAN</div>
-                        <div style="font-size:1.35rem;font-weight:800;color:#10b981;margin-top:0.2rem;">{{ $totMonth }} <span style="font-size:0.75rem;color:var(--cbm-text-muted);">A/C</span></div>
+                        <div style="font-size:1.35rem;font-weight:800;color:#3A4EFB;margin-top:0.2rem;">{{ $totMonth }} <span style="font-size:0.75rem;color:var(--cbm-text-muted);">A/C</span></div>
                     </div>
                     <div>
                         <div style="font-size:0.68rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;">TOTAL PER KUARTAL</div>
@@ -285,7 +285,7 @@
                     </div>
                     <div>
                         <div style="font-size:0.68rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;">TOTAL PER TAHUN</div>
-                        <div style="font-size:1.35rem;font-weight:800;color:#f59e0b;margin-top:0.2rem;">{{ $totYear }} <span style="font-size:0.75rem;color:var(--cbm-text-muted);">A/C</span></div>
+                        <div style="font-size:1.35rem;font-weight:800;color:#33A4FA;margin-top:0.2rem;">{{ $totYear }} <span style="font-size:0.75rem;color:var(--cbm-text-muted);">A/C</span></div>
                     </div>
                 </div>
 

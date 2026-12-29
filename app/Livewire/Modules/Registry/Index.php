@@ -212,16 +212,31 @@ class Index extends Component
         abort_unless($this->module === 'form', 404);
         $record = $this->scoped()->findOrFail($id);
         $path = (string) ($record->data['file_path'] ?? '');
+        abort_if($path === '', 404, 'Attached form file not found.');
+
+        $downloadName = basename((string) ($record->data['file_name'] ?? basename($path)));
+        $media = app(\App\Services\Cloud\ModuleMediaDriveService::class);
+        if ($media->isDrivePath($path)) {
+            $driveId = $media->extractDriveId($path);
+            abort_if($driveId === null, 404, 'Attached form file not found.');
+            $resolved = $media->resolveMedia($driveId);
+            abort_if($resolved === null, 404, 'Attached form file not found.');
+
+            return response()->streamDownload(static function () use ($resolved): void {
+                echo $resolved['bytes'];
+            }, $downloadName, [
+                'Content-Type' => $resolved['mime'],
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
         abort_if(
-            $path === ''
-            || ! str_starts_with($path, 'registry-forms/')
+            ! str_starts_with($path, 'registry-forms/')
             || str_contains($path, '..')
             || ! Storage::disk('public')->exists($path),
             404,
             'Attached form file not found.'
         );
-
-        $downloadName = basename((string) ($record->data['file_name'] ?? basename($path)));
 
         return Storage::disk('public')->download($path, $downloadName, [
             'X-Content-Type-Options' => 'nosniff',
@@ -292,10 +307,11 @@ class Index extends Component
 
         if ($this->module === 'form') {
             if ($this->attachmentFile !== null) {
-                if ($this->existingFilePath && Storage::disk('public')->exists($this->existingFilePath)) {
-                    Storage::disk('public')->delete($this->existingFilePath);
+                $media = app(\App\Services\Cloud\ModuleMediaDriveService::class);
+                if ($this->existingFilePath) {
+                    $media->delete($this->existingFilePath);
                 }
-                $storedPath = $this->attachmentFile->store('registry-forms', 'public');
+                $storedPath = $media->store($this->attachmentFile, 'registry-forms', 'registry-forms', false);
                 $data['file_path'] = $storedPath;
                 $data['file_name'] = $this->attachmentFile->getClientOriginalName();
             } else {
@@ -329,10 +345,7 @@ class Index extends Component
         abort_unless($this->canManage(), 403);
         $rec = $this->scoped()->findOrFail($id);
         if ($this->module === 'form' && ! empty($rec->data['file_path'])) {
-            $path = (string) $rec->data['file_path'];
-            if (Storage::disk('public')->exists($path)) {
-                Storage::disk('public')->delete($path);
-            }
+            app(\App\Services\Cloud\ModuleMediaDriveService::class)->delete((string) $rec->data['file_path']);
         }
         $rec->delete();
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Record deleted.']);

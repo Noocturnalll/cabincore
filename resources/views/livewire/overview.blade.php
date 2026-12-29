@@ -3,9 +3,9 @@
 
     @php
         $num = fn ($v) => $v === null ? '-' : rtrim(rtrim(number_format((float) $v, 1), '0'), '.');
-        $toneColor = ['red' => '#ef4444', 'yellow' => '#f59e0b', 'green' => '#34d399', 'blue' => '#60a5fa', 'none' => '#94a3b8'];
+        $toneColor = ['red' => '#252943', 'yellow' => '#33A4FA', 'green' => '#34d399', 'blue' => '#60a5fa', 'none' => '#94a3b8'];
         $routeOk = fn (?string $r) => $r && \Illuminate\Support\Facades\Route::has($r);
-        $statusColor = fn (?string $s) => $s === 'HITS' ? '#34d399' : ($s === 'MISSES' ? '#ef4444' : '#94a3b8');
+        $statusColor = fn (?string $s) => $s === 'HITS' ? '#34d399' : ($s === 'MISSES' ? '#252943' : '#94a3b8');
     @endphp
 
     <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:.75rem; flex-wrap:wrap; margin-bottom:.5rem;">
@@ -71,7 +71,7 @@
             <div style="display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));">
                 <div>
                     <div class="mod-subtitle" style="font-size:.74rem;">Active Working MP</div>
-                    <div style="font-size:1.25rem;font-weight:800;color:#10b981;">{{ number_format($workforceWidget['working']) }}</div>
+                    <div style="font-size:1.25rem;font-weight:800;color:#3A4EFB;">{{ number_format($workforceWidget['working']) }}</div>
                 </div>
                 <div>
                     <div class="mod-subtitle" style="font-size:.74rem;">Training (TR)</div>
@@ -83,7 +83,7 @@
                 </div>
                 <div>
                     <div class="mod-subtitle" style="font-size:.74rem;">Assessment (ASM)</div>
-                    <div style="font-size:1.25rem;font-weight:800;color:#f59e0b;">{{ number_format($workforceWidget['assessment']) }}</div>
+                    <div style="font-size:1.25rem;font-weight:800;color:#33A4FA;">{{ number_format($workforceWidget['assessment']) }}</div>
                 </div>
                 <div>
                     <div class="mod-subtitle" style="font-size:.74rem;">Leave / Sick</div>
@@ -91,11 +91,11 @@
                 </div>
                 <div>
                     <div class="mod-subtitle" style="font-size:.74rem;">Pending Approvals</div>
-                    <div style="font-size:1.25rem;font-weight:800;color:{{ $workforceWidget['pending_requests'] > 0 ? '#f59e0b' : 'inherit' }};">{{ number_format($workforceWidget['pending_requests']) }}</div>
+                    <div style="font-size:1.25rem;font-weight:800;color:{{ $workforceWidget['pending_requests'] > 0 ? '#33A4FA' : 'inherit' }};">{{ number_format($workforceWidget['pending_requests']) }}</div>
                 </div>
                 <div>
                     <div class="mod-subtitle" style="font-size:.74rem;">Unrecorded Alerts</div>
-                    <div style="font-size:1.25rem;font-weight:800;color:{{ $workforceWidget['unresolved_alerts'] > 0 ? '#ef4444' : '#34d399' }};">{{ number_format($workforceWidget['unresolved_alerts']) }}</div>
+                    <div style="font-size:1.25rem;font-weight:800;color:{{ $workforceWidget['unresolved_alerts'] > 0 ? '#252943' : '#34d399' }};">{{ number_format($workforceWidget['unresolved_alerts']) }}</div>
                 </div>
             </div>
         </section>
@@ -127,7 +127,7 @@
             <div style="display:grid;gap:.75rem;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));">
                 <div>
                     <div class="mod-subtitle" style="font-size:.74rem;">R00 Part Readiness</div>
-                    <div style="font-size:1.25rem;font-weight:800;color:#10b981;">{{ $supportWidget['r00_rate'] }}% <span class="mod-subtitle" style="font-size:.78rem;">({{ number_format($supportWidget['r00_total']) }})</span></div>
+                    <div style="font-size:1.25rem;font-weight:800;color:#3A4EFB;">{{ $supportWidget['r00_rate'] }}% <span class="mod-subtitle" style="font-size:.78rem;">({{ number_format($supportWidget['r00_total']) }})</span></div>
                 </div>
                 <div>
                     <div class="mod-subtitle" style="font-size:.74rem;">Transit Checks</div>
@@ -139,7 +139,7 @@
                 </div>
                 <div>
                     <div class="mod-subtitle" style="font-size:.74rem;">Tools Ready</div>
-                    <div style="font-size:1.25rem;font-weight:800;color:#f59e0b;">{{ number_format($supportWidget['tools_available']) }}</div>
+                    <div style="font-size:1.25rem;font-weight:800;color:#33A4FA;">{{ number_format($supportWidget['tools_available']) }}</div>
                 </div>
                 <div>
                     <div class="mod-subtitle" style="font-size:.74rem;">Controlled Docs</div>
@@ -154,14 +154,14 @@
                     <span class="mod-subtitle">&middot;</span>
                     <span class="mod-subtitle">Repair {{ number_format($supportWidget['specialist_in_repair'] ?? 0) }}</span>
                     <span class="mod-subtitle">&middot;</span>
-                    <span style="color:#10b981;font-weight:700;">Ready {{ number_format($supportWidget['specialist_ready'] ?? 0) }}</span>
+                    <span style="color:#3A4EFB;font-weight:700;">Ready {{ number_format($supportWidget['specialist_ready'] ?? 0) }}</span>
                     @if(($supportWidget['specialist_aog'] ?? 0) > 0)
                         <span class="mod-subtitle">&middot;</span>
                         <span style="color:#ef4444;font-weight:800;">AOG {{ number_format($supportWidget['specialist_aog']) }}</span>
                     @endif
                     @if(($supportWidget['specialist_us_issues'] ?? 0) > 0)
                         <span class="mod-subtitle">&middot;</span>
-                        <span style="color:#f59e0b;font-weight:700;">U/S Issue {{ number_format($supportWidget['specialist_us_issues']) }}</span>
+                        <span style="color:#33A4FA;font-weight:700;">U/S Issue {{ number_format($supportWidget['specialist_us_issues']) }}</span>
                     @endif
                 </div>
                 <div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;">
@@ -242,7 +242,7 @@
                 <div><div class="mod-subtitle" style="font-size:.75rem;">Capacity</div><div style="font-size:1.3rem;font-weight:800;">{{ $picked['capacity'] }}</div></div>
                 <div>
                     <div class="mod-subtitle" style="font-size:.75rem;">Achievement</div>
-                    <div style="font-size:1.3rem;font-weight:800;color:{{ $picked['pct'] === null ? 'inherit' : ($picked['pct'] >= 95 ? '#34d399' : ($picked['pct'] >= 80 ? '#f59e0b' : '#ef4444')) }};">{{ $picked['pct'] === null ? '-' : $num($picked['pct']).'%' }}</div>
+                    <div style="font-size:1.3rem;font-weight:800;color:{{ $picked['pct'] === null ? 'inherit' : ($picked['pct'] >= 95 ? '#34d399' : ($picked['pct'] >= 80 ? '#33A4FA' : '#252943')) }};">{{ $picked['pct'] === null ? '-' : $num($picked['pct']).'%' }}</div>
                 </div>
             </div>
 

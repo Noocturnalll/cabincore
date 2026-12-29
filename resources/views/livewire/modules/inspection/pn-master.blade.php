@@ -54,7 +54,7 @@
     </div>
 
     @if(session()->has('message'))
-    <div style="margin-bottom:1.25rem; padding:0.85rem 1.25rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#10b981; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between;">
+    <div style="margin-bottom:1.25rem; padding:0.85rem 1.25rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#3A4EFB; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between;">
         <span>{{ session('message') }}</span>
         <button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:inherit; cursor:pointer; font-size:1.1rem;">&times;</button>
     </div>
@@ -107,7 +107,7 @@
                 {{-- Fast Action / Reset --}}
                 <div style="display: flex; gap: 0.5rem; align-items: center;">
                     @if($search || $aocFilter || $acTypeFilter || $categoryFilter || $catalogFilter)
-                    <button type="button" wire:click="resetFilters" class="mod-btn-outline" style="font-size: 0.8rem; padding: 0.4rem 0.75rem; color: #ef4444; border-color: rgba(239, 68, 68, 0.4);">
+                    <button type="button" wire:click="resetFilters" class="mod-btn-outline" style="font-size: 0.8rem; padding: 0.4rem 0.75rem; color: #252943; border-color: rgba(239, 68, 68, 0.4);">
                         Reset Filter
                     </button>
                     @endif
@@ -123,7 +123,7 @@
 
                 {{-- AOC Filter --}}
                 <select wire:model.live="aocFilter" class="cbm-select-control" style="font-size: 0.825rem; max-width: 180px;">
-                    <option value="">Semua Operator (AOC)</option>
+                    <option value="">Semua Operator — AOC</option>
                     @foreach($aocOptions as $code => $label)
                         <option value="{{ $code }}">{{ $label }}</option>
                     @endforeach
@@ -158,11 +158,11 @@
         {{-- If Search Yields Zero Results (Not Avail State Banner) --}}
         @if($records->total() === 0 && trim($search) !== '')
         <div style="padding: 2.5rem 1.5rem; text-align: center; background: rgba(239, 68, 68, 0.04); border-bottom: 1px solid rgba(239, 68, 68, 0.2);">
-            <div style="display: inline-flex; align-items: center; justify-content: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; background: rgba(239, 68, 68, 0.12); color: #ef4444; margin-bottom: 1rem;">
+            <div style="display: inline-flex; align-items: center; justify-content: center; width: 3.5rem; height: 3.5rem; border-radius: 50%; background: rgba(239, 68, 68, 0.12); color: #252943; margin-bottom: 1rem;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
             </div>
             <h3 style="font-size: 1.25rem; font-weight: 800; color: var(--cbm-text); margin-bottom: 0.35rem;">
-                Part Number &ldquo;<span style="color: #ef4444; font-family: monospace;">{{ $search }}</span>&rdquo; Tidak Tersedia di Database Master
+                Part Number &ldquo;<span style="color: #252943; font-family: monospace;">{{ $search }}</span>&rdquo; Tidak Tersedia di Database Master
             </h3>
             <p style="max-width: 650px; margin: 0 auto 1.25rem auto; font-size: 0.875rem; color: var(--cbm-text-muted); line-height: 1.5;">
                 Setiap operator (AOC) atau OEM catalog memiliki nomor part number yang berbeda-beda. Part number ini belum terdata di referensi resmi <strong>AMM / CMM / IPC Master</strong> saat ini.
@@ -171,7 +171,7 @@
                 <a href="{{ route('modules.inspection.pn-investigate', ['prefill_pn' => $search, 'prefill_desc' => 'P/N ' . $search . ' tidak ditemukan di Master Catalog. Mohon verifikasi IPC / CMM untuk part ini.']) }}"
                    wire:navigate
                    class="mod-btn-primary"
-                   style="background: #dc2626; border-color: #b91c1c; display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700; text-decoration: none;">
+                   style="background: #252943; border-color: #252943; display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700; text-decoration: none;">
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                     Ajukan Investigasi Tiket P/N
                 </a>
@@ -192,10 +192,10 @@
                 <thead>
                     <tr>
                         <th style="width: 50px; text-align: center;">NO</th>
-                        <th style="min-width: 170px;">P/N (PART NUMBER)</th>
+                        <th style="min-width: 170px;">P/N — PART NUMBER</th>
                         <th style="min-width: 240px;">DESCRIPTION</th>
                         <th style="min-width: 190px;">EFFECTIVITY (AOC &amp; TYPE)</th>
-                        <th style="min-width: 210px;">MANUAL REFERENCE (AMM / CMM / IPC)</th>
+                        <th style="min-width: 210px;">MANUAL REFERENCE — AMM / CMM / IPC</th>
                         <th style="min-width: 150px;">ALTERNATE P/N</th>
                         <th style="min-width: 120px; text-align: center;">AKSI</th>
                     </tr>
@@ -263,10 +263,10 @@
                                         @php $aocItem = trim($aocItem); @endphp
                                         @if($aocItem)
                                         <span style="font-size: 0.7rem; font-weight: 800; padding: 0.1rem 0.4rem; border-radius: 4px;
-                                            @if($aocItem === 'JT') background: rgba(220, 38, 38, 0.12); color: #dc2626; border: 1px solid rgba(220, 38, 38, 0.25);
+                                            @if($aocItem === 'JT') background: rgba(220, 38, 38, 0.12); color: #252943; border: 1px solid rgba(220, 38, 38, 0.25);
                                             @elseif($aocItem === 'ID') background: rgba(147, 51, 234, 0.12); color: #9333ea; border: 1px solid rgba(147, 51, 234, 0.25);
-                                            @elseif($aocItem === 'IW') background: rgba(234, 88, 12, 0.12); color: #ea580c; border: 1px solid rgba(234, 88, 12, 0.25);
-                                            @elseif($aocItem === 'IU') background: rgba(217, 119, 6, 0.12); color: #d97706; border: 1px solid rgba(217, 119, 6, 0.25);
+                                            @elseif($aocItem === 'IW') background: rgba(234, 88, 12, 0.12); color: #252943; border: 1px solid rgba(234, 88, 12, 0.25);
+                                            @elseif($aocItem === 'IU') background: rgba(217, 119, 6, 0.12); color: #252943; border: 1px solid rgba(217, 119, 6, 0.25);
                                             @else background: rgba(100, 116, 139, 0.12); color: var(--cbm-text-muted); border: 1px solid rgba(100, 116, 139, 0.25);
                                             @endif">
                                             {{ $aocItem }}
@@ -290,7 +290,7 @@
                             <div style="display: flex; flex-direction: column; gap: 3px; font-size: 0.775rem;">
                                 @if($row->cmm_ref)
                                 <div style="display: flex; align-items: center; gap: 0.35rem;">
-                                    <span style="font-size: 0.65rem; font-weight: 800; padding: 0.1rem 0.35rem; border-radius: 3px; background: rgba(16, 185, 129, 0.15); color: #059669;">CMM</span>
+                                    <span style="font-size: 0.65rem; font-weight: 800; padding: 0.1rem 0.35rem; border-radius: 3px; background: rgba(16, 185, 129, 0.15); color: #3A4EFB;">CMM</span>
                                     <span style="font-family: monospace; font-weight: 700; color: var(--cbm-text);">{{ $row->cmm_ref }}</span>
                                 </div>
                                 @endif
@@ -304,7 +304,7 @@
 
                                 @if($row->amm_ref)
                                 <div style="display: flex; align-items: center; gap: 0.35rem;">
-                                    <span style="font-size: 0.65rem; font-weight: 800; padding: 0.1rem 0.35rem; border-radius: 3px; background: rgba(245, 158, 11, 0.15); color: #d97706;">AMM</span>
+                                    <span style="font-size: 0.65rem; font-weight: 800; padding: 0.1rem 0.35rem; border-radius: 3px; background: rgba(245, 158, 11, 0.15); color: #252943;">AMM</span>
                                     <span style="font-family: monospace; font-weight: 700; color: var(--cbm-text);">{{ $row->amm_ref }}</span>
                                 </div>
                                 @endif
@@ -320,7 +320,7 @@
                         {{-- Alternate P/N --}}
                         <td>
                             @if($row->alternate_pn)
-                            <div style="font-family: monospace; font-size: 0.775rem; font-weight: 700; color: #059669;">
+                            <div style="font-family: monospace; font-size: 0.775rem; font-weight: 700; color: #3A4EFB;">
                                 {{ $row->alternate_pn }}
                             </div>
                             <span style="font-size: 0.65rem; color: var(--cbm-text-muted); text-transform: uppercase;">Interchangeable</span>
@@ -405,7 +405,7 @@
                         </span>
                         @endif
                         @if($selectedPn->vendor_name)
-                        <span style="font-size:0.75rem; font-weight:700; padding:0.2rem 0.5rem; border-radius:4px; background:rgba(16,185,129,0.12); color:#059669;">
+                        <span style="font-size:0.75rem; font-weight:700; padding:0.2rem 0.5rem; border-radius:4px; background:rgba(16,185,129,0.12); color:#3A4EFB;">
                             Vendor: {{ $selectedPn->vendor_name }}
                         </span>
                         @endif
@@ -419,7 +419,7 @@
                     </h4>
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:0.75rem;">
                         <div style="padding:0.85rem 1rem; border-radius:0.5rem; border:1px solid rgba(245,158,11,0.3); background:rgba(245,158,11,0.05);">
-                            <div style="font-size:0.7rem; font-weight:800; color:#d97706; text-transform:uppercase;">AMM Reference</div>
+                            <div style="font-size:0.7rem; font-weight:800; color:#252943; text-transform:uppercase;">AMM Reference</div>
                             <div style="font-size:0.95rem; font-weight:800; color:var(--cbm-text); margin-top:3px; font-family:monospace;">
                                 {{ $selectedPn->amm_ref ?: 'Per AMM Chapter ' . ($selectedPn->ata_chapter ?? '25') }}
                             </div>
@@ -427,7 +427,7 @@
                         </div>
 
                         <div style="padding:0.85rem 1rem; border-radius:0.5rem; border:1px solid rgba(16,185,129,0.3); background:rgba(16,185,129,0.05);">
-                            <div style="font-size:0.7rem; font-weight:800; color:#059669; text-transform:uppercase;">CMM Reference &amp; Rev</div>
+                            <div style="font-size:0.7rem; font-weight:800; color:#3A4EFB; text-transform:uppercase;">CMM Reference &amp; Rev</div>
                             <div style="font-size:0.95rem; font-weight:800; color:var(--cbm-text); margin-top:3px; font-family:monospace;">
                                 {{ $selectedPn->cmm_ref ?: 'Standard Component Manual' }}
                             </div>
@@ -479,7 +479,7 @@
                         Part Number Pengganti / Interchangeable (Alternate P/N)
                     </h4>
                     <div style="padding:0.85rem 1rem; border-radius:0.5rem; background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.25);">
-                        <div style="font-family:monospace; font-weight:800; font-size:0.95rem; color:#059669;">
+                        <div style="font-family:monospace; font-weight:800; font-size:0.95rem; color:#3A4EFB;">
                             {{ $selectedPn->alternate_pn }}
                         </div>
                         <div style="font-size:0.75rem; color:var(--cbm-text-muted); margin-top:4px;">
@@ -536,11 +536,11 @@
             {{-- Header --}}
             <div style="padding:1.25rem 1.5rem; border-bottom:1px solid var(--cbm-card-border); background:rgba(239,68,68,0.06); display:flex; justify-content:space-between; align-items:center;">
                 <div style="display:flex; align-items:center; gap:0.6rem;">
-                    <div style="width:2rem; height:2rem; border-radius:50%; background:rgba(239,68,68,0.15); color:#ef4444; display:flex; align-items:center; justify-content:center;">
+                    <div style="width:2rem; height:2rem; border-radius:50%; background:rgba(239,68,68,0.15); color:#252943; display:flex; align-items:center; justify-content:center;">
                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                     </div>
                     <div>
-                        <div style="font-size:0.75rem; font-weight:800; text-transform:uppercase; color:#ef4444;">Pemberitahuan Master Catalog</div>
+                        <div style="font-size:0.75rem; font-weight:800; text-transform:uppercase; color:#252943;">Pemberitahuan Master Catalog</div>
                         <h3 style="font-size:1.15rem; font-weight:800; color:var(--cbm-text); margin:0;">Part Number Tidak Tersedia</h3>
                     </div>
                 </div>
@@ -551,7 +551,7 @@
             <div style="padding:1.5rem; display:flex; flex-direction:column; gap:1rem;">
                 <div style="padding:0.85rem 1rem; border-radius:0.5rem; background:rgba(239,68,68,0.05); border:1px solid rgba(239,68,68,0.2);">
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted); font-weight:700;">Part Number yang dicari:</div>
-                    <div style="font-size:1.25rem; font-weight:800; color:#ef4444; font-family:monospace; margin-top:2px;">
+                    <div style="font-size:1.25rem; font-weight:800; color:#252943; font-family:monospace; margin-top:2px;">
                         {{ $notAvailPnQuery }}
                     </div>
                 </div>
@@ -579,7 +579,7 @@
                     <a href="{{ route('modules.inspection.pn-investigate', ['prefill_pn' => $notAvailPnQuery, 'prefill_desc' => 'P/N ' . $notAvailPnQuery . ' tidak ditemukan di Master Catalog. Mohon investigasi IPC / CMM.']) }}"
                        wire:navigate
                        class="mod-btn-primary"
-                       style="background:#dc2626; border-color:#b91c1c; font-size:0.825rem; font-weight:700; text-decoration:none; display:inline-flex; align-items:center; gap:0.4rem;">
+                       style="background:#252943; border-color:#252943; font-size:0.825rem; font-weight:700; text-decoration:none; display:inline-flex; align-items:center; gap:0.4rem;">
                         Ajukan Investigasi Tiket P/N &rarr;
                     </a>
                 </div>
@@ -611,37 +611,37 @@
             <form wire:submit.prevent="savePn" style="padding:1.5rem; display:flex; flex-direction:column; gap:1rem;">
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
                     <div>
-                        <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">PART NUMBER (P/N) <span style="color:#ef4444;">*</span></label>
+                        <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">PART NUMBER (P/N) <span style="color:#252943;">*</span></label>
                         <input type="text" wire:model="form_part_number" class="cbm-input-control" placeholder="Contoh: 1011908, 15-0158-1..." required style="font-family:monospace; font-weight:700; text-transform:uppercase;">
-                        @error('form_part_number') <span style="color:#ef4444; font-size:0.75rem;">{{ $message }}</span> @enderror
+                        @error('form_part_number') <span style="color:#252943; font-size:0.75rem;">{{ $message }}</span> @enderror
                     </div>
                     <div>
-                        <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">KATEGORI KOMPONEN <span style="color:#ef4444;">*</span></label>
+                        <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">KATEGORI KOMPONEN <span style="color:#252943;">*</span></label>
                         <select wire:model="form_category" class="cbm-select-control" required>
                             @foreach($categoryOptions as $code => $label)
                                 <option value="{{ $code }}">{{ $label }}</option>
                             @endforeach
                         </select>
-                        @error('form_category') <span style="color:#ef4444; font-size:0.75rem;">{{ $message }}</span> @enderror
+                        @error('form_category') <span style="color:#252943; font-size:0.75rem;">{{ $message }}</span> @enderror
                     </div>
                 </div>
 
                 <div>
-                    <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">DESKRIPSI LENGKAP PART <span style="color:#ef4444;">*</span></label>
+                    <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">DESKRIPSI LENGKAP PART <span style="color:#252943;">*</span></label>
                     <input type="text" wire:model="form_description" class="cbm-input-control" placeholder="Contoh: PASSENGER READING LIGHT LED ASSEMBLY ROW..." required style="text-transform:uppercase;">
-                    @error('form_description') <span style="color:#ef4444; font-size:0.75rem;">{{ $message }}</span> @enderror
+                    @error('form_description') <span style="color:#252943; font-size:0.75rem;">{{ $message }}</span> @enderror
                 </div>
 
                 <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:0.75rem;">
                     <div>
-                        <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">EFFECTIVITY AOC <span style="color:#ef4444;">*</span></label>
+                        <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">EFFECTIVITY AOC <span style="color:#252943;">*</span></label>
                         <input type="text" wire:model="form_effectivity_aoc" class="cbm-input-control" placeholder="JT, ID, IW, IU..." required style="text-transform:uppercase; font-weight:700;">
-                        @error('form_effectivity_aoc') <span style="color:#ef4444; font-size:0.75rem;">{{ $message }}</span> @enderror
+                        @error('form_effectivity_aoc') <span style="color:#252943; font-size:0.75rem;">{{ $message }}</span> @enderror
                     </div>
                     <div>
-                        <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">TIPE PESAWAT <span style="color:#ef4444;">*</span></label>
+                        <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">TIPE PESAWAT <span style="color:#252943;">*</span></label>
                         <input type="text" wire:model="form_effectivity_ac_type" class="cbm-input-control" placeholder="B737-800, B737-900ER, A320..." required style="font-weight:700;">
-                        @error('form_effectivity_ac_type') <span style="color:#ef4444; font-size:0.75rem;">{{ $message }}</span> @enderror
+                        @error('form_effectivity_ac_type') <span style="color:#252943; font-size:0.75rem;">{{ $message }}</span> @enderror
                     </div>
                     <div>
                         <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">ATA CHAPTER</label>
@@ -671,7 +671,7 @@
 
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
                     <div>
-                        <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">ALTERNATE P/N (INTERCHANGEABLE)</label>
+                        <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">ALTERNATE P/N — INTERCHANGEABLE</label>
                         <input type="text" wire:model="form_alternate_pn" class="cbm-input-control" placeholder="Contoh: 15-0158-3, 15-0158-5...">
                     </div>
                     <div>
@@ -727,7 +727,7 @@
                 <div>
                     <label class="cbm-label" style="font-weight:700; font-size:0.825rem;">Paste Data Teks CSV / Excel di sini:</label>
                     <textarea wire:model="importText" class="cbm-input-control" rows="8" placeholder="Tempel baris data P/N Anda di sini... (satu baris per part number)" style="font-family:monospace; font-size:0.8rem;"></textarea>
-                    @error('importText') <span style="color:#ef4444; font-size:0.75rem;">{{ $message }}</span> @enderror
+                    @error('importText') <span style="color:#252943; font-size:0.75rem;">{{ $message }}</span> @enderror
                 </div>
             </div>
 

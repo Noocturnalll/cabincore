@@ -7,44 +7,44 @@
 ============================================================ */
 
 .cl {
-    --canvas: #131218;
-    --sheet-top: rgba(29, 28, 36, 0.84);
-    --sheet-mid: rgba(27, 26, 34, 0.95);
-    --sheet-solid: #1B1A22;
-    --sheet-border: rgba(218, 217, 251, 0.16);
+    --canvas: #181A2C;
+    --sheet-top: rgba(37, 41, 67, 0.90);
+    --sheet-mid: rgba(37, 41, 67, 0.96);
+    --sheet-solid: #252943;
+    --sheet-border: rgba(222, 224, 237, 0.16);
     --sheet-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-    --sheet-grid: rgba(218, 217, 251, 0.055);
-    --orb-a: rgba(91, 127, 255, 0.22);
-    --orb-b: rgba(198, 196, 247, 0.12);
-    --orb-c: rgba(210, 252, 89, 0.14);
-    --ring-bd: rgba(218, 217, 251, 0.08);
-    --card-bg: rgba(34, 33, 43, 0.72);
-    --card-bd: rgba(218, 217, 251, 0.12);
+    --sheet-grid: rgba(222, 224, 237, 0.055);
+    --orb-a: rgba(58, 78, 251, 0.28);
+    --orb-b: rgba(51, 164, 250, 0.18);
+    --orb-c: rgba(227, 255, 59, 0.12);
+    --ring-bd: rgba(222, 224, 237, 0.10);
+    --card-bg: rgba(37, 41, 67, 0.88);
+    --card-bd: rgba(222, 224, 237, 0.18);
     --card-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.42);
-    --badge-bg: rgba(91, 127, 255, 0.14);
-    --badge-bd: rgba(198, 196, 247, 0.22);
-    --badge-txt: #DAD9FB;
-    --txt: #F5F5F7;
-    --muted: #A09FAB;
-    --subtle: #6B6A75;
-    --input-bg: rgba(19, 18, 24, 0.78);
-    --input-bd: #34333F;
-    --input-hover: #525068;
-    --blue: #5B7FFF;
-    --blue-glow: rgba(91, 127, 255, 0.20);
-    --lavender: #DAD9FB;
-    --cta-bg: #D2FC59;
-    --cta-bg-hover: #C6F347;
-    --cta-txt: #17161B;
-    --cta-arrow-bg: #17161B;
-    --cta-arrow-txt: #D2FC59;
-    --cta-shadow: 0 10px 26px rgba(210, 252, 89, 0.22);
-    --red: #FF7B7B;
-    --note-bg: rgba(91, 127, 255, 0.11);
-    --note-bd: rgba(91, 127, 255, 0.24);
-    --note-txt: #C8D4FF;
-    --skel-a: #2C2B33;
-    --skel-b: #3A3945;
+    --badge-bg: rgba(58, 78, 251, 0.22);
+    --badge-bd: rgba(51, 164, 250, 0.40);
+    --badge-txt: #FFFFFF;
+    --txt: #FFFFFF;
+    --muted: #C8CCE0;
+    --subtle: #9EA4C2;
+    --input-bg: #181A2C;
+    --input-bd: #363C61;
+    --input-hover: #33A4FA;
+    --blue: #33A4FA;
+    --blue-glow: rgba(51, 164, 250, 0.24);
+    --lavender: #DEE0ED;
+    --cta-bg: #E3FF3B;
+    --cta-bg-hover: #D8F52E;
+    --cta-txt: #252943;
+    --cta-arrow-bg: #252943;
+    --cta-arrow-txt: #E3FF3B;
+    --cta-shadow: 0 10px 26px rgba(227, 255, 59, 0.24);
+    --red: #E3FF3B;
+    --note-bg: rgba(58, 78, 251, 0.16);
+    --note-bd: rgba(51, 164, 250, 0.35);
+    --note-txt: #DEE0ED;
+    --skel-a: #2D3252;
+    --skel-b: #363C61;
 
     min-height: 100vh;
     min-height: 100svh;
@@ -66,45 +66,45 @@
 }
 
 /* --- LIGHT MODE (FocusFlow Calibrated Porcelain, Periwinkle, Cobalt & Soft Lime) --- */
-.cl.lt {
-    --canvas: #E8ECF8;
-    --sheet-top: rgba(246, 247, 253, 0.86);
-    --sheet-mid: rgba(248, 249, 254, 0.95);
-    --sheet-solid: #F4F6FC;
-    --sheet-border: rgba(255, 255, 255, 0.92);
+html.cl-light .cl {
+    --canvas: #DEE0ED;
+    --sheet-top: rgba(244, 245, 250, 0.90);
+    --sheet-mid: rgba(244, 245, 250, 0.96);
+    --sheet-solid: #F4F5FA;
+    --sheet-border: #FFFFFF;
     --sheet-shadow: 0 24px 64px rgba(37, 41, 67, 0.14), 0 4px 16px rgba(37, 41, 67, 0.06);
-    --sheet-grid: rgba(53, 91, 245, 0.075);
-    --orb-a: rgba(53, 91, 245, 0.15);
-    --orb-b: rgba(198, 196, 247, 0.42);
-    --orb-c: rgba(210, 252, 89, 0.28);
-    --ring-bd: rgba(53, 91, 245, 0.10);
-    --card-bg: rgba(255, 255, 255, 0.86);
-    --card-bd: rgba(207, 212, 238, 0.85);
-    --card-shadow: 0 20px 44px -14px rgba(37, 41, 67, 0.10), 0 2px 10px -2px rgba(37, 41, 67, 0.04);
-    --badge-bg: #E6E7FB;
-    --badge-bd: #CFCFF8;
-    --badge-txt: #2E2D5E;
-    --txt: #17161B;
-    --muted: #5A607F;
-    --subtle: #7E85A6;
-    --input-bg: #F8F9FD;
-    --input-bd: #CFD5EA;
-    --input-hover: #8E99C0;
-    --blue: #355BF5;
-    --blue-glow: rgba(53, 91, 245, 0.13);
-    --lavender: #38366B;
-    --cta-bg: #17161B;
-    --cta-bg-hover: #26252E;
+    --sheet-grid: rgba(58, 78, 251, 0.075);
+    --orb-a: rgba(58, 78, 251, 0.16);
+    --orb-b: rgba(51, 164, 250, 0.18);
+    --orb-c: rgba(227, 255, 59, 0.28);
+    --ring-bd: rgba(58, 78, 251, 0.12);
+    --card-bg: #FFFFFF;
+    --card-bd: #DEE0ED;
+    --card-shadow: 0 20px 44px -14px rgba(37, 41, 67, 0.10), 0 2px 10px -2px rgba(37, 41, 67, 0.05);
+    --badge-bg: #DEE0ED;
+    --badge-bd: #CFD3E4;
+    --badge-txt: #252943;
+    --txt: #252943;
+    --muted: #4A5070;
+    --subtle: #616787;
+    --input-bg: #FFFFFF;
+    --input-bd: #CFD3E4;
+    --input-hover: #3A4EFB;
+    --blue: #3A4EFB;
+    --blue-glow: rgba(58, 78, 251, 0.16);
+    --lavender: #252943;
+    --cta-bg: #252943;
+    --cta-bg-hover: #1D2138;
     --cta-txt: #FFFFFF;
-    --cta-arrow-bg: #D2FC59;
-    --cta-arrow-txt: #17161B;
-    --cta-shadow: 0 12px 28px rgba(23, 22, 27, 0.20);
-    --red: #DC2626;
-    --note-bg: #ECEEFA;
-    --note-bd: #D5D8F2;
-    --note-txt: #3F466B;
-    --skel-a: #E5E8F5;
-    --skel-b: #F7F8FD;
+    --cta-arrow-bg: #E3FF3B;
+    --cta-arrow-txt: #252943;
+    --cta-shadow: 0 12px 28px rgba(37, 41, 67, 0.22);
+    --red: #252943;
+    --note-bg: #DEE0ED;
+    --note-bd: #CFD3E4;
+    --note-txt: #252943;
+    --skel-a: #DEE0ED;
+    --skel-b: #F4F5FA;
 }
 
 /* --- Theme Toggle Button --- */
@@ -134,13 +134,13 @@
     border-color: rgba(255, 255, 255, 0.45);
 }
 @media (min-width: 640px) {
-    .cl.lt .cl-theme {
+    html.cl-light .cl .cl-theme {
         background: rgba(255, 255, 255, 0.85);
         border-color: #DEE0ED;
         color: #17161B;
         box-shadow: 0 4px 12px rgba(37, 41, 67, 0.08);
     }
-    .cl.lt .cl-theme:hover {
+    html.cl-light .cl .cl-theme:hover {
         background: #FFFFFF;
         border-color: #3760F9;
     }
@@ -418,8 +418,8 @@
     width: 0.42rem;
     height: 0.42rem;
     border-radius: 999px;
-    background: #355BF5;
-    box-shadow: 0 0 0 2px rgba(210, 252, 89, 0.85);
+    background: #3A4EFB;
+    box-shadow: 0 0 0 2px #E3FF3B;
 }
 
 /* Sheet Heading */
@@ -634,41 +634,206 @@
     cursor: wait;
 }
 
-/* Skeleton Mask Loading State (No Spinners!) */
-@keyframes clSkelShimmer {
-    0%   { background-position: -200% 0; }
-    100% { background-position: 200% 0; }
+/* Field error highlight & subtle horizontal shake */
+@keyframes clFieldShake {
+    0%, 100% { transform: translateX(0); }
+    20%, 60% { transform: translateX(-5px); }
+    40%, 80% { transform: translateX(5px); }
 }
-.cl-skel-bar {
-    display: inline-block;
-    width: 6.5rem;
-    height: 0.7rem;
-    border-radius: 999px;
-    background: linear-gradient(90deg, rgba(255,255,255,0.22) 25%, rgba(255,255,255,0.62) 50%, rgba(255,255,255,0.22) 75%);
-    background-size: 200% 100%;
-    animation: clSkelShimmer 1.3s ease-in-out infinite;
+.cl-iw.is-error {
+    border-color: var(--red) !important;
+    box-shadow: 0 0 0 3.5px rgba(255, 123, 123, 0.18) !important;
+    animation: clFieldShake 0.32s ease;
 }
-.cl:not(.lt) .cl-skel-bar {
-    background: linear-gradient(90deg, rgba(23,22,27,0.18) 25%, rgba(23,22,27,0.48) 50%, rgba(23,22,27,0.18) 75%);
-    background-size: 200% 100%;
+.cl-iw.is-error .cl-iw-ic {
+    color: var(--red) !important;
 }
-.cl-form-skel {
+
+/* Instant top-edge card progress bar during login request */
+.cl-card-box {
+    overflow: hidden;
+}
+.cl-card-progress {
     position: absolute;
-    inset: -0.25rem;
-    z-index: 10;
-    background: var(--sheet-solid);
-    border-radius: 1.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.15rem;
-    padding: 0.25rem;
-}
-.cl-skel-line {
-    border-radius: 999px;
-    background: linear-gradient(90deg, var(--skel-a) 25%, var(--skel-b) 50%, var(--skel-a) 75%);
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, transparent 0%, #3A4EFB 40%, #33A4FA 65%, #E3FF3B 85%, transparent 100%);
     background-size: 200% 100%;
-    animation: clSkelShimmer 1.4s ease-in-out infinite;
+    animation: clCardProgressSlide 1.05s ease-in-out infinite;
+    z-index: 5;
 }
+@keyframes clCardProgressSlide {
+    0%   { background-position: 100% 0; }
+    100% { background-position: -100% 0; }
+}
+
+/* Inline button loading spinner */
+@keyframes clSpin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+}
+.cl-btn-loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+.cl-spinner {
+    width: 1rem;
+    height: 1rem;
+    animation: clSpin 0.75s linear infinite;
+    display: block;
+}
+
+/* Smooth Login -> Dashboard Launch Transition */
+.cl-stage {
+    transition: opacity 0.28s ease, transform 0.34s cubic-bezier(.16, 1, .3, 1);
+}
+.cl-stage.cl-leaving {
+    opacity: 0;
+    transform: scale(0.975);
+    pointer-events: none;
+}
+.cl-launch {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background-color: var(--canvas);
+    background-image:
+        radial-gradient(circle at 20% 25%, var(--orb-a) 0%, transparent 45%),
+        radial-gradient(circle at 80% 20%, var(--orb-b) 0%, transparent 42%),
+        radial-gradient(circle at 75% 82%, var(--orb-c) 0%, transparent 46%),
+        radial-gradient(var(--sheet-grid) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 24px 24px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.3s cubic-bezier(.16, 1, .3, 1), visibility 0.3s ease;
+}
+.cl-launch.is-active {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+.cl-launch-card {
+    width: 100%;
+    max-width: 21rem;
+    padding: 2rem 1.75rem;
+    border-radius: 1.75rem;
+    background: var(--card-bg);
+    border: 1px solid var(--card-bd);
+    box-shadow: var(--sheet-shadow);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    text-align: center;
+    transform: translateY(14px) scale(0.96);
+    opacity: 0;
+    transition: transform 0.36s cubic-bezier(.16, 1, .3, 1), opacity 0.28s ease;
+}
+.cl-launch.is-active .cl-launch-card {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+}
+.cl-launch-brand {
+    width: 3rem;
+    height: 3rem;
+    margin: 0 auto 1rem;
+    border-radius: 0.9rem;
+    background: rgba(53, 91, 245, 0.14);
+    border: 1px solid var(--badge-bd);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.45rem;
+}
+.cl-launch-brand img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+.cl-launch-check {
+    width: 3.1rem;
+    height: 3.1rem;
+    margin: 0 auto 0.9rem;
+    display: block;
+}
+.cl-launch-ring {
+    fill: rgba(58, 78, 251, 0.12);
+    stroke: #3A4EFB;
+    stroke-width: 2.5;
+    stroke-dasharray: 150;
+    stroke-dashoffset: 150;
+}
+.cl-launch-tick {
+    fill: none;
+    stroke: #252943;
+    stroke-width: 3.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 42;
+    stroke-dashoffset: 42;
+}
+html:not(.cl-light) .cl-launch-ring {
+    fill: rgba(227, 255, 59, 0.16);
+    stroke: #E3FF3B;
+}
+html:not(.cl-light) .cl-launch-tick {
+    stroke: #E3FF3B;
+}
+@keyframes clDrawStroke {
+    to { stroke-dashoffset: 0; }
+}
+@keyframes clLaunchBar {
+    from { width: 12%; }
+    to   { width: 100%; }
+}
+.cl-launch.is-active .cl-launch-ring {
+    animation: clDrawStroke 0.34s cubic-bezier(.16, 1, .3, 1) forwards;
+}
+.cl-launch.is-active .cl-launch-tick {
+    animation: clDrawStroke 0.26s cubic-bezier(.16, 1, .3, 1) 0.14s forwards;
+}
+.cl-launch-title {
+    font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--txt);
+    margin: 0 0 0.25rem;
+    letter-spacing: -0.02em;
+}
+.cl-launch-sub {
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin: 0 0 1.25rem;
+}
+.cl-launch-track {
+    width: 100%;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--input-bd);
+    overflow: hidden;
+}
+.cl-launch-progress {
+    height: 100%;
+    width: 12%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #3A4EFB 0%, #33A4FA 60%, #E3FF3B 100%);
+}
+.cl-launch.is-active .cl-launch-progress {
+    animation: clLaunchBar 0.48s cubic-bezier(.16, 1, .3, 1) forwards;
+}
+
+/* Theme toggle icon synced strictly via html.cl-light (immune to Livewire morphs) */
+#clSun { display: block !important; }
+#clMoon { display: none !important; }
+html.cl-light #clSun { display: none !important; }
+html.cl-light #clMoon { display: block !important; }
 
 /* First-Login Info Note */
 .cl-note {
@@ -947,8 +1112,8 @@
         width: 7px;
         height: 7px;
         border-radius: 999px;
-        background: #D2FC59;
-        box-shadow: 0 0 10px rgba(210, 252, 89, 0.85);
+        background: #E3FF3B;
+        box-shadow: 0 0 10px rgba(227, 255, 59, 0.85);
     }
     .cl-h1 {
         font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
@@ -960,7 +1125,7 @@
         margin: 0 0 1rem;
     }
     .cl-h1 span {
-        color: #D2FC59;
+        color: #E3FF3B;
     }
     .cl-hero-p {
         color: rgba(245, 245, 247, 0.82);
@@ -1158,8 +1323,17 @@
     .cl-sheet::after,
     .cl-sheet-rings,
     .cl-visual-body,
-    .cl-card-box {
+    .cl-card-box,
+    .cl-spinner,
+    .cl-launch.is-active .cl-launch-ring,
+    .cl-launch.is-active .cl-launch-tick,
+    .cl-launch.is-active .cl-launch-progress {
         animation: none !important;
+    }
+    .cl-stage,
+    .cl-launch,
+    .cl-launch-card {
+        transition: none !important;
     }
 }
 </style>
@@ -1167,7 +1341,7 @@
 
 <div class="cl" id="clRoot">
     {{-- Theme Toggle --}}
-    <button type="button" class="cl-theme" aria-label="Toggle theme" onclick="clToggle()">
+    <button type="button" class="cl-theme" aria-label="Toggle theme" wire:ignore onclick="clToggle()">
         <svg id="clSun" style="width:1.05rem;height:1.05rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.772 17.303a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 001.061-1.06l-1.59-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 5.106a.75.75 0 011.06 1.06L5.636 7.756a.75.75 0 01-1.061-1.06l1.59-1.59z"/></svg>
         <svg id="clMoon" style="width:1.05rem;height:1.05rem;display:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M9.528 1.718a.75.75 0 01.162.819A8.97 8.97 0 009 6a9 9 0 009 9 8.97 8.97 0 003.463-.69.75.75 0 01.981.98 10.503 10.503 0 01-9.694 6.46c-5.799 0-10.5-4.701-10.5-10.5 0-4.368 2.667-8.112 6.46-9.694a.75.75 0 01.818.162z" clip-rule="evenodd"/></svg>
     </button>
@@ -1232,6 +1406,7 @@
 
                     <div class="cl-sheet-inner">
                         <div class="cl-card-box">
+                            <div wire:loading wire:target="login" class="cl-card-progress" aria-hidden="true"></div>
                             <div class="cl-hdr">
                                 <div class="cl-hdr-badge">
                                     <span class="cl-hdr-badge-dot"></span>
@@ -1242,30 +1417,17 @@
                             </div>
 
                             <form wire:submit="login" class="cl-form" novalidate>
-                                {{-- Skeleton Mask while Authenticating --}}
-                                <div wire:loading.flex wire:target="login" class="cl-form-skel" aria-hidden="true">
-                                    <div style="display:flex;flex-direction:column;gap:.5rem;">
-                                        <div class="cl-skel-line" style="width:5.5rem;height:.75rem;"></div>
-                                        <div class="cl-skel-line" style="width:100%;height:3.1rem;"></div>
-                                    </div>
-                                    <div style="display:flex;flex-direction:column;gap:.5rem;">
-                                        <div class="cl-skel-line" style="width:4.5rem;height:.75rem;"></div>
-                                        <div class="cl-skel-line" style="width:100%;height:3.1rem;"></div>
-                                    </div>
-                                    <div class="cl-skel-line" style="width:100%;height:3.2rem;margin-top:.45rem;"></div>
-                                </div>
-
                                 {{-- ID Karyawan --}}
                                 <div class="cl-fld">
                                     <div class="cl-lbl-row">
                                         <label for="nik" class="cl-lbl">ID Karyawan</label>
                                     </div>
-                                    <div class="cl-iw" id="clNik">
+                                    <div class="cl-iw @error('nik') is-error @enderror" id="clNik">
                                         <div class="cl-iw-ic">
                                             <svg style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7.5 6a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM3.751 20.105a8.25 8.25 0 0116.498 0 .75.75 0 01-.437.695A18.683 18.683 0 0112 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 01-.437-.695z" clip-rule="evenodd"/></svg>
                                         </div>
-                                        <input wire:model="nik" type="text" id="nik" class="cl-inp"
-                                            placeholder="Masukkan ID karyawan Anda" autocomplete="username"
+                                        <input wire:model="nik" wire:loading.attr="disabled" wire:target="login" type="text" id="nik" class="cl-inp"
+                                            placeholder="Masukkan ID karyawan Anda" autocomplete="username" @error('nik') aria-invalid="true" @enderror
                                             onfocus="this.closest('.cl-iw').classList.add('f')"
                                             onblur="this.closest('.cl-iw').classList.remove('f')">
                                     </div>
@@ -1283,15 +1445,15 @@
                                         <label for="password" class="cl-lbl">Password</label>
                                         <span class="cl-forgot" title="Hubungi administrator untuk reset password">Lupa? Hubungi admin</span>
                                     </div>
-                                    <div class="cl-iw" id="clPw">
+                                    <div class="cl-iw @error('password') is-error @enderror" id="clPw">
                                         <div class="cl-iw-ic">
                                             <svg style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 1.5a5.25 5.25 0 00-5.25 5.25v3a3 3 0 00-3 3v6.75a3 3 0 003 3h10.5a3 3 0 003-3v-6.75a3 3 0 00-3-3v-3c0-2.9-2.35-5.25-5.25-5.25zm3.75 8.25v-3a3.75 3.75 0 10-7.5 0v3h7.5z" clip-rule="evenodd"/></svg>
                                         </div>
-                                        <input wire:model="password" type="password" id="password" class="cl-inp"
-                                            placeholder="Masukkan password Anda" autocomplete="current-password"
+                                        <input wire:model="password" wire:loading.attr="disabled" wire:target="login" type="password" id="password" class="cl-inp"
+                                            placeholder="Masukkan password Anda" autocomplete="current-password" @error('password') aria-invalid="true" @enderror
                                             onfocus="this.closest('.cl-iw').classList.add('f')"
                                             onblur="this.closest('.cl-iw').classList.remove('f')">
-                                        <button type="button" class="cl-eye" aria-label="Toggle password"
+                                        <button type="button" class="cl-eye" wire:ignore aria-label="Toggle password"
                                             onclick="var i=document.getElementById('password'),a=document.getElementById('clEyeS'),b=document.getElementById('clEyeH');if(i.type==='password'){i.type='text';a.style.display='none';b.style.display='block'}else{i.type='password';a.style.display='block';b.style.display='none'}">
                                             <svg id="clEyeS" style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path fill-rule="evenodd" d="M1.323 11.447C2.811 6.976 7.028 3.75 12.001 3.75c4.97 0 9.185 3.223 10.675 7.69.12.362.12.752 0 1.113-1.487 4.471-5.705 7.697-10.677 7.697-4.97 0-9.186-3.223-10.675-7.69a1.762 1.762 0 010-1.113zM17.25 12a5.25 5.25 0 11-10.5 0 5.25 5.25 0 0110.5 0z" clip-rule="evenodd"/></svg>
                                             <svg id="clEyeH" style="width:1rem;height:1rem;display:none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M3.53 2.47a.75.75 0 00-1.06 1.06l18 18a.75.75 0 101.06-1.06l-18-18zM22.676 12.553a11.249 11.249 0 01-2.631 4.31l-3.099-3.099a5.25 5.25 0 00-6.71-6.71L7.759 4.577a11.217 11.217 0 014.242-.827c4.97 0 9.185 3.223 10.675 7.69.12.362.12.752 0 1.113z"/><path d="M15.75 12c0 .18-.013.357-.037.53l-4.244-4.243A3.75 3.75 0 0115.75 12zM12.22 15.713l-4.243-4.244a3.75 3.75 0 004.243 4.243z"/></svg>
@@ -1308,7 +1470,13 @@
                                 {{-- Pill Submit Button with FocusFlow Soft Lime Circular Arrow --}}
                                 <button type="submit" class="cl-btn" id="clSubmit" wire:loading.attr="disabled" wire:target="login">
                                     <span wire:loading.remove wire:target="login">Masuk</span>
-                                    <span wire:loading wire:target="login" class="cl-skel-bar" aria-label="Memproses"></span>
+                                    <span wire:loading.inline-flex wire:target="login" class="cl-btn-loading">
+                                        <svg class="cl-spinner" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity="0.25"></circle>
+                                            <path fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" opacity="0.9"></path>
+                                        </svg>
+                                        <span>Memverifikasi...</span>
+                                    </span>
                                     <span class="cl-btn-arrow" aria-hidden="true">
                                         <svg style="width:1rem;height:1rem;display:block" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clip-rule="evenodd"/></svg>
                                     </span>
@@ -1328,12 +1496,30 @@
 
         </div>
     </div>
+
+    {{-- Smooth Login -> Dashboard Transition Overlay --}}
+    <div id="clLaunch" class="cl-launch" wire:ignore aria-hidden="true">
+        <div class="cl-launch-card">
+            <div class="cl-launch-brand">
+                <img src="{{ asset('images/lion-logo.png') }}" alt="Cluster Cabin Maintenance">
+            </div>
+            <svg class="cl-launch-check" viewBox="0 0 52 52" aria-hidden="true">
+                <circle class="cl-launch-ring" cx="26" cy="26" r="23"></circle>
+                <path class="cl-launch-tick" d="M16 26.8l6.8 6.8 13.6-14.4"></path>
+            </svg>
+            <h2 class="cl-launch-title">Login Berhasil</h2>
+            <p class="cl-launch-sub">Menyiapkan Dashboard...</p>
+            <div class="cl-launch-track">
+                <div class="cl-launch-progress"></div>
+            </div>
+        </div>
+    </div>
 </div>
 
 @push('scripts')
 <script>
 (function(){
-    var r=document.getElementById('clRoot'),s=document.getElementById('clSun'),m=document.getElementById('clMoon'),raf=null;
+    var html=document.documentElement,r=document.getElementById('clRoot'),s=document.getElementById('clSun'),m=document.getElementById('clMoon'),raf=null;
     function pop(el){
         if(!el)return;
         el.classList.remove('cl-icon-pop');
@@ -1342,19 +1528,55 @@
     }
     function set(t,animateIcon){
         if(raf){cancelAnimationFrame(raf);raf=null;}
-        r.classList.add('cl-no-trans');
-        if(t==='light'){r.classList.add('lt');if(s)s.style.display='none';if(m)m.style.display='block';}
-        else{r.classList.remove('lt');if(s)s.style.display='block';if(m)m.style.display='none';}
-        void r.offsetHeight;
+        if(r)r.classList.add('cl-no-trans');
+        if(t==='light'){html.classList.add('cl-light');}
+        else{html.classList.remove('cl-light');}
+        if(r)void r.offsetHeight;
         raf=requestAnimationFrame(function(){
-            r.classList.remove('cl-no-trans');
+            if(r)r.classList.remove('cl-no-trans');
             raf=null;
             if(animateIcon){pop(t==='light'?m:s);}
         });
     }
-    var sv=localStorage.getItem('cbm-theme');
+    var sv=null;
+    try{sv=localStorage.getItem('cbm-theme');}catch(e){}
     if(sv){set(sv,false);}else if(window.matchMedia&&window.matchMedia('(prefers-color-scheme:light)').matches){set('light',false);}else{set('dark',false);}
-    window.clToggle=function(){var n=r.classList.contains('lt')?'dark':'light';try{localStorage.setItem('cbm-theme',n);}catch(e){}set(n,true);};
+    window.clToggle=function(){var n=html.classList.contains('cl-light')?'dark':'light';try{localStorage.setItem('cbm-theme',n);}catch(e){}set(n,true);};
+
+    function bindLaunchRedirect(){
+        if(window.__clRedirectBound||!window.Livewire||typeof window.Livewire.interceptRequest!=='function')return;
+        window.__clRedirectBound=true;
+        window.Livewire.interceptRequest(function(ctx){
+            if(!ctx||typeof ctx.onRedirect!=='function')return;
+            ctx.onRedirect(function(payload){
+                if(!payload||!payload.url)return;
+                payload.preventDefault();
+                try{sessionStorage.setItem('cbm-login-launch','1');}catch(e){}
+                var stage=document.querySelector('.cl-stage');
+                var launch=document.getElementById('clLaunch');
+                if(stage)stage.classList.add('cl-leaving');
+                if(launch){
+                    launch.setAttribute('aria-hidden','false');
+                    launch.classList.add('is-active');
+                }
+                var reduced=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                setTimeout(function(){
+                    window.location.assign(payload.url);
+                },reduced?60:140);
+            });
+            if(typeof ctx.onFinish==='function'){
+                ctx.onFinish(function(){
+                    setTimeout(function(){
+                        var errInp=document.querySelector('.cl-iw.is-error .cl-inp');
+                        if(errInp){try{errInp.focus();}catch(e){}}
+                    },40);
+                });
+            }
+        });
+    }
+    document.addEventListener('livewire:init',bindLaunchRedirect);
+    bindLaunchRedirect();
+
     if(r){
         r.addEventListener('focusin',function(ev){
             if(window.innerWidth>=860)return;

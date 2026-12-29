@@ -382,16 +382,17 @@ class Index extends Component
         $ac = Aircraft::where('registration', $reg)->first();
         $date = Carbon::parse($this->m_date);
 
+        $mediaDrive = app(\App\Services\Cloud\ModuleMediaDriveService::class);
         // Handle Photo Before upload
         $photoBeforePath = $this->m_photo_before;
         if ($this->photo_before_upload) {
-            $photoBeforePath = $this->photo_before_upload->store('ppo_photos', 'public');
+            $photoBeforePath = $mediaDrive->store($this->photo_before_upload, 'ppo-photos', 'ppo_photos', true);
         }
 
         // Handle Photo After upload
         $photoAfterPath = $this->m_photo_after;
         if ($this->photo_after_upload) {
-            $photoAfterPath = $this->photo_after_upload->store('ppo_photos', 'public');
+            $photoAfterPath = $mediaDrive->store($this->photo_after_upload, 'ppo-photos', 'ppo_photos', true);
         }
 
         $leadFallback = PpoStation::where('station_code', $this->m_station)->value('pic_lead_name') ?: 'Painting Lead';

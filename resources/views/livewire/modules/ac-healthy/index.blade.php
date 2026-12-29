@@ -49,7 +49,7 @@
             <div style="font-size: 1.05rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.35rem; display: flex; gap: 0.35rem; flex-wrap: wrap;">
                 @foreach($stats['active_stations'] as $stn => $cnt)
                     <span style="background: var(--cbm-nav-hover); border: 1px solid var(--cbm-card-border); padding: 0.15rem 0.45rem; border-radius: 0.35rem; font-size: 0.75rem;">
-                        {{ $stn }}: <strong style="color: var(--cbm-green, #10b981);">{{ number_format($cnt) }}</strong>
+                        {{ $stn }}: <strong style="color: var(--cbm-green, #3A4EFB);">{{ number_format($cnt) }}</strong>
                     </span>
                 @endforeach
             </div>

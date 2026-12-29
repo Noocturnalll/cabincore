@@ -89,7 +89,7 @@
                                         {{ $finding->doc_source }} &middot; {{ $finding->doc_status }}@if($finding->closed_date_doc) &middot; {{ $finding->closed_date_doc->format('d M Y') }}@endif
                                     </div>
                                 @elseif($finding->match_hint)
-                                    <span title="Mirip, tapi belum cukup untuk ditutup otomatis" style="font-size:.72rem;color:#f59e0b;font-weight:600;">Mirip: {{ $finding->match_hint }}</span>
+                                    <span title="Mirip, tapi belum cukup untuk ditutup otomatis" style="font-size:.72rem;color:#33A4FA;font-weight:600;">Mirip: {{ $finding->match_hint }}</span>
                                 @else
                                     -
                                 @endif
@@ -147,7 +147,7 @@
                     @error('editStatus') <span style="color:#f87171;font-size:.75rem;font-weight:600;">{{ $message }}</span> @enderror
                 </div>
                 <div class="cbm-form-group" style="margin-bottom:0;">
-                    <label class="cbm-form-label">Remarks (alasan / tindak lanjut)</label>
+                    <label class="cbm-form-label">Remarks — alasan / tindak lanjut</label>
                     <textarea wire:model="editRemarks" class="cbm-form-textarea" placeholder="Tuliskan alasan atau tindak lanjut..."></textarea>
                     @error('editRemarks') <span style="color:#f87171;font-size:.75rem;font-weight:600;">{{ $message }}</span> @enderror
                 </div>

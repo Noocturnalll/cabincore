@@ -8,21 +8,21 @@
             </div>
             <div>
                 <h1 class="cbm-greeting" style="font-size: 1.5rem;">Audit Trail</h1>
-                <p class="cbm-greeting-sub">Riwayat aktivitas dan perubahan data sistem (Append-Only HMAC-SHA256 Hash Chain)</p>
+                <p class="cbm-greeting-sub">Riwayat aktivitas dan perubahan data sistem — Append-Only HMAC-SHA256 Hash Chain</p>
             </div>
         </div>
         @if(! empty($ledgerStatus))
             <div style="margin-top: 1rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 1rem; border-radius: 0.75rem; border: 1px solid {{ $ledgerStatus['valid'] ? 'rgba(16,185,129,0.35)' : 'rgba(239,68,68,0.4)' }}; background: {{ $ledgerStatus['valid'] ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)' }};">
                 <div style="font-size: 0.8125rem; color: var(--cbm-text);">
                     @if($ledgerStatus['valid'])
-                        <strong style="color: #10b981;">Integritas Ledger Terverifikasi:</strong>
+                        <strong style="color: #3A4EFB;">Integritas Ledger Terverifikasi:</strong>
                         @if(($ledgerStatus['checked'] ?? 0) > 0)
                             {{ number_format($ledgerStatus['checked']) }} blok rantai hash valid
                         @else
                             Rantai hash aktif &amp; valid
                         @endif
                     @else
-                        <strong style="color: #ef4444;">Peringatan Integritas Ledger:</strong>
+                        <strong style="color: #252943;">Peringatan Integritas Ledger:</strong>
                         {{ $ledgerStatus['reason'] ?? 'Anomali terdeteksi' }}
                         @if(! empty($ledgerStatus['tampered_id']))
                             (ID #{{ $ledgerStatus['tampered_id'] }})

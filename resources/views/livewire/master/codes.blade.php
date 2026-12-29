@@ -61,7 +61,7 @@
                                     <td style="text-align:right;">
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editDefect({{ $d->id }})" class="mod-action-btn">Edit</button>
-                                            <button type="button" wire:click="deleteDefect({{ $d->id }})" wire:confirm="Hapus kode defect {{ $d->code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteDefect({{ $d->id }})" wire:confirm="Hapus kode defect {{ $d->code }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif
@@ -95,7 +95,7 @@
                                     <td style="text-align:right;">
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editShift({{ $s->id }})" class="mod-action-btn">Edit</button>
-                                            <button type="button" wire:click="deleteShift({{ $s->id }})" wire:confirm="Hapus kode shift {{ $s->code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteShift({{ $s->id }})" wire:confirm="Hapus kode shift {{ $s->code }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif
@@ -145,7 +145,7 @@
             @error('d_defect_title') <span class="mod-field-error">{{ $message }}</span> @enderror
         </div>
         <div class="cbm-form-group" style="margin-bottom:0;">
-            <label class="cbm-form-label" for="def-act">Saran Tindakan (Opsional)</label>
+            <label class="cbm-form-label" for="def-act">Saran Tindakan — Opsional</label>
             <textarea id="def-act" wire:model="d_suggested_action" class="cbm-form-input" rows="2"></textarea>
         </div>
     </x-master.modal>

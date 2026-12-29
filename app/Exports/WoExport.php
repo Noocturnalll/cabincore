@@ -85,7 +85,7 @@ class WoExport implements Export, FromCollection, WithHeadings, WithMultipleShee
         $tables = [$matrixStation, $breakdownOperator, $breakdownWorkGroup, $breakdownCategory];
 
         return [
-            new PivotRekapSheet('Pivot Rekapitulasi', 'REKAPITULASI & PIVOT WORK ORDER (WO) LOGS', $metadata, $tables),
+            new PivotRekapSheet('Pivot Rekapitulasi', 'REKAPITULASI DAN PIVOT WORK ORDER LOGS', $metadata, $tables),
             new DetailDataSheet($data, $this->headings(), 'Data Detail WO'),
         ];
     }
@@ -134,22 +134,67 @@ class WoExport implements Export, FromCollection, WithHeadings, WithMultipleShee
             }
         }
 
-        return $query->orderByRaw('COALESCE(close_date, date, plan_date) DESC')->orderByDesc('id')->get()->map(function ($item) {
-            return $item->makeHidden(['id', 'dja_id', 'created_at', 'updated_at']);
+        return $query->orderByRaw('COALESCE(close_date, date, plan_date) DESC')->orderByDesc('id')->get()->map(function (WoLog $item): array {
+            return [
+                'date' => $item->date ? $item->date->format('Y-m-d') : '-',
+                'plan_date' => $item->plan_date ? $item->plan_date->format('Y-m-d') : '-',
+                'close_date' => $item->close_date ? $item->close_date->format('Y-m-d') : '-',
+                'due_date_wo' => $item->due_date_wo ? $item->due_date_wo->format('Y-m-d') : '-',
+                'work_group' => $item->work_group ?: '-',
+                'operator' => $item->operator ?: '-',
+                'aircraft_registration' => $item->aircraft_registration ?: '-',
+                'type' => $item->type ?: '-',
+                'wo_number' => $item->wo_number ?: '-',
+                'wo_category' => $item->wo_category ?: '-',
+                'class_wo' => $item->class_wo ?: '-',
+                'ata' => $item->ata ?: '-',
+                'task_card' => $item->task_card ?: '-',
+                'task_card_description' => $item->task_card_description ?: '-',
+                'description' => $item->description ?: '-',
+                'pn_picklist' => $item->pn_picklist ?: '-',
+                'materials' => $item->materials ?: '-',
+                'tools' => $item->tools ?: '-',
+                'plan_station' => $item->plan_station ?: '-',
+                'act_station' => $item->act_station ?: '-',
+                'man_power' => $item->man_power ?? '-',
+                'man_hour' => $item->man_hour ?? '-',
+                'status' => $item->status ?: '-',
+                'code_open' => $item->code_open ?: '-',
+                'reason_open' => $item->reason_open ?: '-',
+                'remarks_ppc_to_lm' => $item->remarks_ppc_to_lm ?: '-',
+            ];
         });
     }
 
     public function headings(): array
     {
-        $dummy = new WoLog;
-        $hidden = ['id', 'dja_id', 'created_at', 'updated_at'];
-        $keys = array_diff(array_keys($dummy->getAttributes() ?: (\Schema::getColumnListing($dummy->getTable()))), $hidden);
-
-        $headings = [];
-        foreach ($keys as $key) {
-            $headings[] = strtoupper(str_replace('_', ' ', $key));
-        }
-
-        return $headings;
+        return [
+            'TANGGAL',
+            'PLAN DATE',
+            'CLOSE DATE',
+            'DUE DATE WO',
+            'WORK GROUP',
+            'OPERATOR',
+            'REGISTRASI PESAWAT',
+            'TIPE PESAWAT',
+            'NOMOR WO',
+            'KATEGORI WO',
+            'CLASS WO',
+            'ATA',
+            'TASK CARD',
+            'DESKRIPSI TASK CARD',
+            'DESKRIPSI PEKERJAAN',
+            'PN PICKLIST',
+            'MATERIALS',
+            'TOOLS',
+            'PLAN STATION',
+            'ACT STATION',
+            'JUMLAH MP',
+            'TOTAL MAN HOUR',
+            'STATUS',
+            'KODE OPEN',
+            'ALASAN OPEN',
+            'REMARKS PPC KE LM',
+        ];
     }
 }

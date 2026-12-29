@@ -10,6 +10,7 @@ use App\Models\Division;
 use App\Models\EvidenceSubmission;
 use App\Models\NsrdiLog;
 use App\Models\User;
+use App\Services\Acsc\AcscDefectAttachmentService;
 use App\Services\Acsc\AcscDefectPhotoService;
 use App\Services\Acsc\AcscInspectionService;
 use App\Services\Cloud\GoogleDriveStorageService;
@@ -311,5 +312,45 @@ class AcscDefectPhotoTest extends TestCase
 
         $this->assertNull($inspection->defects()->first()->photos[0]['drive_id']);
         Storage::disk('local')->assertExists(app(AcscDefectPhotoService::class)->fullPath($photo['id']));
+    }
+
+    public function test_photo_route_proxies_and_caches_drive_only_photo_with_drive_id(): void
+    {
+        $user = $this->getManagerUser();
+        $driveId = '1B0LMOO9k5tTXgPnI23LzMtkh-AdxaCQh';
+        $inspection = $this->createInspectionWithDefect([
+            ['id' => $driveId, 'drive_id' => $driveId],
+        ]);
+
+        // Generate valid JPEG bytes for mock Drive download
+        $im = imagecreatetruecolor(120, 80);
+        imagefill($im, 0, 0, imagecolorallocate($im, 20, 120, 220));
+        ob_start();
+        imagejpeg($im, null, 80);
+        $jpegBytes = (string) ob_get_clean();
+
+        $this->mock(GoogleDriveStorageService::class, function (MockInterface $drive) use ($driveId, $jpegBytes) {
+            $drive->shouldReceive('isConfigured')->andReturnTrue();
+            $drive->shouldReceive('download')->once()->with($driveId)->andReturn($jpegBytes);
+        });
+
+        $url = route('modules.inspection.acsc.photo', $driveId);
+
+        // Attachment service returns the CBM proxy URL + original Google Drive view link
+        $attachments = app(AcscDefectAttachmentService::class)->forInspection($inspection->fresh('defects'));
+        $this->assertSame($url, $attachments[0][0]['url']);
+        $this->assertStringContainsString($driveId, (string) $attachments[0][0]['drive_url']);
+
+        // First request fetches from Google Drive and caches locally
+        $response = $this->actingAs($user)->get($url);
+        $response->assertOk();
+        $this->assertStringContainsString('image/jpeg', (string) $response->headers->get('Content-Type'));
+        Storage::disk('local')->assertExists(app(AcscDefectPhotoService::class)->printPath($driveId));
+
+        // Second request serves directly from local cache (download mock expects ->once())
+        $this->actingAs($user)->get($url)->assertOk();
+
+        // Unlinked arbitrary Drive ID must return 404
+        $this->actingAs($user)->get(route('modules.inspection.acsc.photo', '1UnknownDriveIdNotInDatabase123'))->assertNotFound();
     }
 }

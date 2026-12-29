@@ -217,8 +217,8 @@
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:0.85rem; margin-bottom:1.25rem;">
         @foreach([
             'daily' => ['title' => 'Produksi Harian', 'accent' => '#3b82f6'],
-            'weekly' => ['title' => 'Produksi Mingguan', 'accent' => '#8b5cf6'],
-            'monthly' => ['title' => 'Produksi Bulanan', 'accent' => '#10b981'],
+            'weekly' => ['title' => 'Produksi Mingguan', 'accent' => '#3A4EFB'],
+            'monthly' => ['title' => 'Produksi Bulanan', 'accent' => '#3A4EFB'],
         ] as $horizonKey => $meta)
             @php
                 $hp = $productionSummary[$horizonKey] ?? ['from' => now()->toDateString(), 'to' => now()->toDateString(), 'incoming' => 0, 'completed' => 0, 'robbing' => 0, 'output' => 0, 'daily_checks' => 0];
@@ -375,7 +375,7 @@
                                 </td>
                                 <td style="white-space:nowrap;">
                                     @if($item->has_physical_label)
-                                        <span class="wf-badge" style="font-size:0.68rem; background:rgba(16,185,129,.16); color:#10b981; border:1px solid rgba(16,185,129,.35);">
+                                        <span class="wf-badge" style="font-size:0.68rem; background:rgba(16,185,129,.16); color:#3A4EFB; border:1px solid rgba(16,185,129,.35);">
                                             Label Terpasang
                                         </span>
                                     @else
@@ -411,7 +411,7 @@
                                         </button>
                                         @if($item->ims_repair_code)
                                             @php $imsMeta = $imsRepairMap[$item->ims_repair_code] ?? null; @endphp
-                                            <a href="{{ route('ims.repairs') }}" wire:navigate class="wf-btn wf-btn-xs" style="color:#10b981;border-color:rgba(16,185,129,.35);" title="Lihat di IMS Repair">
+                                            <a href="{{ route('ims.repairs') }}" wire:navigate class="wf-btn wf-btn-xs" style="color:#3A4EFB;border-color:rgba(16,185,129,.35);" title="Lihat di IMS Repair">
                                                 {{ $item->ims_repair_code }}@if($imsMeta) &middot; {{ $imsMeta['stage'] }}@endif
                                             </a>
                                         @else
@@ -502,14 +502,14 @@
                                         <div style="font-size: 0.66rem; color: var(--cbm-text-muted); font-weight: 700;">{{ $item->ro_number }}</div>
                                     @endif
                                     @if($item->us_tag_number && in_array($item->condition, [SpecialistProject::COND_UNSERVICEABLE, SpecialistProject::COND_IN_REPAIR], true))
-                                        <div style="font-size: 0.65rem; color: {{ $item->has_physical_label ? '#10b981' : '#f87171' }}; font-weight: 700;">
+                                        <div style="font-size: 0.65rem; color: {{ $item->has_physical_label ? '#3A4EFB' : '#f87171' }}; font-weight: 700;">
                                             {{ $item->us_tag_number }}{{ $item->has_physical_label ? '' : ' · Tanpa Label' }}
                                         </div>
                                     @endif
                                     @if($item->ims_repair_code)
                                         @php $imsMeta = $imsRepairMap[$item->ims_repair_code] ?? null; @endphp
                                         <div style="margin-top: 2px;">
-                                            <a href="{{ route('ims.repairs') }}" wire:navigate style="font-size: 0.64rem; color: #10b981; font-weight: 800; text-decoration: none;">
+                                            <a href="{{ route('ims.repairs') }}" wire:navigate style="font-size: 0.64rem; color: #3A4EFB; font-weight: 800; text-decoration: none;">
                                                 IMS: {{ $item->ims_repair_code }}@if($imsMeta) &middot; {{ $imsMeta['stage'] }}@endif
                                             </a>
                                         </div>
@@ -580,7 +580,7 @@
                                                 wire:click="deleteItem({{ $item->id }})"
                                                 wire:confirm="Hapus data {{ $item->code }}? Tindakan ini tidak dapat dibatalkan."
                                                 class="wf-btn wf-btn-xs"
-                                                style="color:#ef4444;border-color:rgba(239,68,68,.35);"
+                                                style="color:#252943;border-color:rgba(239,68,68,.35);"
                                                 title="Hapus item">
                                             Hapus
                                         </button>
@@ -648,7 +648,7 @@
                                 <button type="button" wire:click="openEditModal({{ $item->id }})" class="wf-btn wf-btn-xs">Edit</button>
                                 <a href="{{ route('modules.specialist.ro-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs">RO</a>
                                 <a href="{{ route('modules.specialist.us-tag-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs">Label U/S</a>
-                                <button type="button" wire:click="deleteItem({{ $item->id }})" wire:confirm="Hapus data {{ $item->code }}?" class="wf-btn wf-btn-xs" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                <button type="button" wire:click="deleteItem({{ $item->id }})" wire:confirm="Hapus data {{ $item->code }}?" class="wf-btn wf-btn-xs" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                             </div>
                         </div>
                     </div>
@@ -694,7 +694,7 @@
                                 @error('m_title') <span class="mod-field-error">{{ $message }}</span> @enderror
                             </div>
                             <div>
-                                <label class="cbm-form-label">WO Number (Optional)</label>
+                                <label class="cbm-form-label">WO Number — Optional</label>
                                 <input type="text" wire:model="m_wo_number" data-nodoc-input placeholder="WO-2026-1180" class="cbm-form-input" style="text-transform: uppercase;">
                             </div>
                         </div>
@@ -702,7 +702,7 @@
                         <div style="background: var(--cbm-lavender-surface); border: 1px solid var(--cbm-lavender-border); border-radius: 0.85rem; padding: 0.8rem;">
                             <label class="cbm-form-label" style="color: var(--cbm-lavender-text);">Master Component Catalog (Auto-Fill)</label>
                             <select wire:model.live="selected_catalog_id" class="cbm-form-select">
-                                <option value="">Pilih dari Master Katalog (atau isi manual)</option>
+                                <option value="">Pilih dari Master Katalog — atau isi manual</option>
                                 @foreach($catalogItems->groupBy('category') as $category => $itemsInCat)
                                     <optgroup label="{{ $category }}">
                                         @foreach($itemsInCat as $cItem)
@@ -730,11 +730,11 @@
 
                         <div class="cbm-grid-2">
                             <div>
-                                <label class="cbm-form-label">Part Number (P/N)</label>
+                                <label class="cbm-form-label">Part Number — P/N</label>
                                 <input type="text" wire:model="m_part_number" placeholder="184500-11" class="cbm-form-input">
                             </div>
                             <div>
-                                <label class="cbm-form-label">Serial Number (S/N)</label>
+                                <label class="cbm-form-label">Serial Number — S/N</label>
                                 <input type="text" wire:model="m_serial_number" placeholder="SN-88291" class="cbm-form-input">
                             </div>
                         </div>
@@ -910,11 +910,11 @@
 
                         <div class="cbm-grid-2">
                             <div>
-                                <label class="cbm-form-label">Part Number (P/N)</label>
+                                <label class="cbm-form-label">Part Number — P/N</label>
                                 <input type="text" wire:model="m_part_number" placeholder="C-8841-01" class="cbm-form-input">
                             </div>
                             <div>
-                                <label class="cbm-form-label">Serial Number (S/N)</label>
+                                <label class="cbm-form-label">Serial Number — S/N</label>
                                 <input type="text" wire:model="m_serial_number" placeholder="SN-4991" class="cbm-form-input">
                             </div>
                         </div>
@@ -994,10 +994,10 @@
                 <form wire:submit.prevent="saveProgress">
                     <div class="cbm-modal-body" style="display: flex; flex-direction: column; gap: 0.9rem;">
                         <div>
-                            <label class="cbm-form-label">Progress (%) *</label>
+                            <label class="cbm-form-label">Progress — % *</label>
                             <div style="display: flex; align-items: center; gap: 0.75rem;">
                                 <input type="range" wire:model.live="m_progress" min="0" max="100" step="5" style="flex: 1; accent-color: var(--cbm-blue);">
-                                <div style="font-size: 1.05rem; font-weight: 800; color: {{ $m_progress == 100 ? '#10b981' : 'var(--cbm-blue)' }}; width: 52px; text-align: right;">
+                                <div style="font-size: 1.05rem; font-weight: 800; color: {{ $m_progress == 100 ? '#3A4EFB' : 'var(--cbm-blue)' }}; width: 52px; text-align: right;">
                                     {{ $m_progress }}%
                                 </div>
                             </div>
@@ -1009,7 +1009,7 @@
                                 <option value="In Progress">In Progress</option>
                                 <option value="QC Inspection">QC Inspection</option>
                                 <option value="Awaiting Parts">Awaiting Parts</option>
-                                <option value="Completed">Completed (Serviceable)</option>
+                                <option value="Completed">Completed — Serviceable</option>
                             </select>
                         </div>
 
@@ -1071,8 +1071,8 @@
                                         <div style="font-size: 0.7rem; color: var(--cbm-text-muted);">Line / Hangar installation</div>
                                     </div>
                                 </label>
-                                <label style="cursor: pointer; display: flex; align-items: center; gap: 0.55rem; padding: 0.7rem; border-radius: 0.75rem; border: 1.5px solid {{ $dispatch_action === 'WAREHOUSE' ? '#10b981' : 'var(--cbm-card-border)' }}; background: {{ $dispatch_action === 'WAREHOUSE' ? 'rgba(16, 185, 129, 0.08)' : 'var(--cbm-input-bg)' }};">
-                                    <input type="radio" wire:model.live="dispatch_action" value="WAREHOUSE" style="accent-color: #10b981;">
+                                <label style="cursor: pointer; display: flex; align-items: center; gap: 0.55rem; padding: 0.7rem; border-radius: 0.75rem; border: 1.5px solid {{ $dispatch_action === 'WAREHOUSE' ? '#3A4EFB' : 'var(--cbm-card-border)' }}; background: {{ $dispatch_action === 'WAREHOUSE' ? 'rgba(16, 185, 129, 0.08)' : 'var(--cbm-input-bg)' }};">
+                                    <input type="radio" wire:model.live="dispatch_action" value="WAREHOUSE" style="accent-color: #3A4EFB;">
                                     <div>
                                         <div style="font-size: 0.82rem; font-weight: 700; color: var(--cbm-text);">Warehouse Stock</div>
                                         <div style="font-size: 0.7rem; color: var(--cbm-text-muted);">Simpan di rak inventory</div>
@@ -1251,7 +1251,7 @@
 
                         <div class="cbm-grid-2">
                             <div>
-                                <label class="cbm-form-label">Progress (%) *</label>
+                                <label class="cbm-form-label">Progress — % *</label>
                                 <input type="number" wire:model="m_progress" min="0" max="100" class="cbm-form-input" required>
                             </div>
                             <div>

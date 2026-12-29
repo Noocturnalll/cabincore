@@ -2,15 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Exports\NsrdiOverdueExport;
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\NsrdiOverdue\Index as NsrdiOverdueIndex;
 use App\Models\NsrdiLog;
 use App\Models\NsrdiOverdue;
+use App\Models\Rotation;
 use App\Models\User;
+use App\Services\Acsc\AcscRotationStatusService;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class NsrdiOverdueTest extends TestCase
@@ -292,5 +299,152 @@ class NsrdiOverdueTest extends TestCase
 
         $this->assertSame('', $component->get('filterAcStatus'));
         $this->assertSame('', $component->get('filterArea'));
+    }
+
+    /**
+     * @param  array<string, array<int, array<int, mixed>>>  $sheets
+     */
+    private function createRotationWorkbook(string $title, string $filename, array $sheets): Rotation
+    {
+        $spreadsheet = new Spreadsheet;
+        $sheetIndex = 0;
+
+        foreach ($sheets as $sheetTitle => $rows) {
+            $sheet = $sheetIndex === 0
+                ? $spreadsheet->getActiveSheet()
+                : $spreadsheet->createSheet();
+            $sheet->setTitle($sheetTitle);
+            $sheet->fromArray($rows);
+            $sheetIndex++;
+        }
+
+        $relPath = 'rotations/'.$filename;
+        $absPath = Storage::path($relPath);
+        @mkdir(dirname($absPath), 0777, true);
+        (new Xlsx($spreadsheet))->save($absPath);
+        $spreadsheet->disconnectWorksheets();
+
+        return Rotation::create([
+            'title' => $title,
+            'file_path' => $relPath,
+            'html_path' => '',
+        ]);
+    }
+
+    public function test_syncs_ac_status_display_filter_and_export_from_live_ac_rotation(): void
+    {
+        Storage::fake('local');
+        Cache::flush();
+        app(AcscRotationStatusService::class)->clearMemoryCache();
+
+        $user = $this->adminUser();
+        $this->actingAs($user);
+
+        $this->createRotationWorkbook(
+            'AIRCRAFT ROTATION 02 OKT 2026',
+            'all-aoc-02okt2026.xlsx',
+            [
+                'LION AIR' => [
+                    ['LION AIR 02 OKT 2026'],
+                    [],
+                    [],
+                    [null, null, null, null, null, '610', null, null, '611'],
+                    ['LJQ', null, null, 'CGK', null, null, 'SUB', null, null, 'CGK'],
+                    [],
+                    [null, '1', null, null, '08:00', null, '09:30', '10:30', null, '11:45'],
+                    [],
+                    ['LAF', null, null, 'CGK', null, null, 'C-CHECK'],
+                    [],
+                    ['LHF', null, null, 'SUB', null, null, 'AOG ENGINE'],
+                    [],
+                    ['BGF', null, null, 'UPG', null, null, 'STBY'],
+                ],
+            ]
+        );
+
+        Cache::flush();
+        app(AcscRotationStatusService::class)->clearMemoryCache();
+
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LJQ',
+            'ac_status' => 'MAINT',
+            'nsrdi_number' => 'DEF-ROT-OPR',
+            'status' => 'Open',
+            'due_date' => now()->addDays(2),
+        ]);
+
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LAF',
+            'ac_status' => null,
+            'nsrdi_number' => 'DEF-ROT-MNT',
+            'status' => 'Open',
+            'due_date' => now()->addDays(3),
+        ]);
+
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-LHF',
+            'ac_status' => 'OPERATE',
+            'nsrdi_number' => 'DEF-ROT-AOG',
+            'status' => 'Open',
+            'due_date' => now()->addDays(4),
+        ]);
+
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-BGF',
+            'ac_status' => 'OPERATE',
+            'nsrdi_number' => 'DEF-ROT-STB',
+            'status' => 'Open',
+            'due_date' => now()->addDays(5),
+        ]);
+
+        NsrdiOverdue::create([
+            'operator' => 'JT',
+            'aircraft_registration' => 'PK-OLD',
+            'ac_status' => 'PARKED',
+            'nsrdi_number' => 'DEF-ROT-OLD',
+            'status' => 'Open',
+            'due_date' => now()->addDays(6),
+        ]);
+
+        Livewire::test(NsrdiOverdueIndex::class)
+            ->assertSee('Sync AC Rotation:')
+            ->assertSee('OPERATE')
+            ->assertSee('MAINTENANCE')
+            ->assertSee('AOG')
+            ->assertSee('STANDBY')
+            ->assertSee('PARKED')
+            ->assertSee('STA: CGK')
+            ->set('filterAcStatus', 'MAINTENANCE')
+            ->assertSee('DEF-ROT-MNT')
+            ->assertDontSee('DEF-ROT-OPR')
+            ->assertDontSee('DEF-ROT-AOG')
+            ->set('filterAcStatus', 'OPERATE')
+            ->assertSee('DEF-ROT-OPR')
+            ->assertDontSee('DEF-ROT-MNT')
+            ->assertDontSee('DEF-ROT-AOG')
+            ->set('filterAcStatus', 'AOG')
+            ->assertSee('DEF-ROT-AOG')
+            ->assertDontSee('DEF-ROT-OPR')
+            ->set('filterAcStatus', 'STANDBY')
+            ->assertSee('DEF-ROT-STB')
+            ->assertDontSee('DEF-ROT-OPR')
+            ->set('filterAcStatus', 'NON_ROTATION')
+            ->assertSee('DEF-ROT-OLD')
+            ->assertDontSee('DEF-ROT-OPR')
+            ->assertDontSee('DEF-ROT-MNT');
+
+        $export = new NsrdiOverdueExport('', 'open');
+        $detailSheet = $export->sheets()[1];
+        $byReg = $detailSheet->collection()->keyBy('aircraft_registration');
+
+        $this->assertSame('Operate', $byReg['PK-LJQ']['ac_status']);
+        $this->assertSame('Maintenance', $byReg['PK-LAF']['ac_status']);
+        $this->assertSame('AOG', $byReg['PK-LHF']['ac_status']);
+        $this->assertSame('Standby', $byReg['PK-BGF']['ac_status']);
+        $this->assertSame('PARKED', $byReg['PK-OLD']['ac_status']);
     }
 }

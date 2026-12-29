@@ -151,22 +151,67 @@ class CmlExport implements Export, FromCollection, WithHeadings, WithMultipleShe
             default => $query->withoutAfml(),
         };
 
-        return $query->orderBy('id', 'desc')->get()->map(function ($item) {
-            return $item->makeHidden(['id', 'dja_id', 'created_at', 'updated_at']);
+        $rows = $query->orderBy('id', 'desc')->get();
+
+        return $rows->map(function (CmlLog $item): array {
+            return [
+                'date' => $item->date ? (string) $item->date : '-',
+                'shift' => $item->shift ?: '-',
+                'operator' => $item->operator ?: '-',
+                'aircraft_registration' => $item->aircraft_registration ?: '-',
+                'ac_type' => $item->ac_type ?: '-',
+                'ac_status' => $item->ac_status ?: '-',
+                'station' => $item->station ?: '-',
+                'doc_type' => $item->doc_type ?: '-',
+                'no_doc' => $item->no_doc ?: '-',
+                'kind' => $item->kind ?: '-',
+                'task_type' => $item->task_type ?: '-',
+                'description' => $item->description ?: '-',
+                'start_perform' => $item->start_perform ?: '-',
+                'finish_perform' => $item->finish_perform ?: '-',
+                'man_power' => $item->man_power ?? '-',
+                'individual_mhrs' => $item->individual_mhrs ?? '-',
+                'man_hour' => $item->man_hour ?? '-',
+                'mp1' => $item->mp1 ?: '-',
+                'mp2' => $item->mp2 ?: '-',
+                'mp3' => $item->mp3 ?: '-',
+                'mp4' => $item->mp4 ?: '-',
+                'mp5' => $item->mp5 ?: '-',
+                'status' => $item->status ?: '-',
+                'hold_reason_category' => $item->hold_reason_category ?: '-',
+                'hold_remarks' => $item->hold_remarks ?: '-',
+            ];
         });
     }
 
     public function headings(): array
     {
-        $dummy = new CmlLog;
-        $hidden = ['id', 'dja_id', 'created_at', 'updated_at'];
-        $keys = array_diff(array_keys($dummy->getAttributes() ?: (\Schema::getColumnListing($dummy->getTable()))), $hidden);
-
-        $headings = [];
-        foreach ($keys as $key) {
-            $headings[] = strtoupper(str_replace('_', ' ', $key));
-        }
-
-        return $headings;
+        return [
+            'TANGGAL',
+            'SHIFT',
+            'OPERATOR',
+            'REGISTRASI PESAWAT',
+            'TIPE PESAWAT',
+            'STATUS PESAWAT',
+            'STATION',
+            'JENIS DOKUMEN',
+            'NOMOR DOKUMEN',
+            'KATEGORI LOG',
+            'TIPE TASK',
+            'DESKRIPSI PEKERJAAN',
+            'MULAI',
+            'SELESAI',
+            'JUMLAH MP',
+            'JAM PER ORANG',
+            'TOTAL MAN HOUR',
+            'TEKNISI 1',
+            'TEKNISI 2',
+            'TEKNISI 3',
+            'TEKNISI 4',
+            'TEKNISI 5',
+            'STATUS',
+            'KATEGORI HOLD',
+            'CATATAN HOLD',
+        ];
     }
 }

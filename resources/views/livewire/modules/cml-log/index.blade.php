@@ -77,12 +77,12 @@
                         <button type="button" wire:click="moveSelectedToKind('CML')" class="mod-btn-primary" style="background:#0f766e;border-color:#0d9488;padding:.35rem .8rem;font-size:.78rem;">&rarr; CML Defect</button>
                         <button type="button" wire:click="moveSelectedToKind('TRANSIT')" class="mod-btn-primary" style="background:#0d9488;border-color:#14b8a6;padding:.35rem .8rem;font-size:.78rem;">&rarr; Transit Check (CBM)</button>
                         <button type="button" wire:click="moveSelectedToKind('DBI')" class="mod-btn-primary" style="background:#115e59;border-color:#0d9488;padding:.35rem .8rem;font-size:.78rem;">&rarr; DBI</button>
-                        <button type="button" wire:click="moveSelectedToKind('AFML')" class="mod-btn-primary" style="background:#b45309;border-color:#d97706;padding:.35rem .8rem;font-size:.78rem;">&rarr; AFML</button>
+                        <button type="button" wire:click="moveSelectedToKind('AFML')" class="mod-btn-primary" style="background:#b45309;border-color:#252943;padding:.35rem .8rem;font-size:.78rem;">&rarr; AFML</button>
                         <button type="button" wire:click="moveSelectedToKind('OTHER')" class="mod-btn-outline" style="padding:.35rem .8rem;font-size:.78rem;">&rarr; Lainnya</button>
                         @if($canDelete ?? false)
                             <button type="button" wire:click="deleteSelectedLogs"
                                     wire:confirm="Hapus {{ count($selectedLogs) }} data CML terpilih dari database lokal CBM saja? Data di Google Spreadsheet R01 TIDAK akan terhapus."
-                                    class="mod-btn-primary" style="background:#dc2626;border-color:#ef4444;padding:.35rem .8rem;font-size:.78rem;">
+                                    class="mod-btn-primary" style="background:#252943;border-color:#252943;padding:.35rem .8rem;font-size:.78rem;">
                                 Hapus Terpilih
                             </button>
                         @endif

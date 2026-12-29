@@ -1,4 +1,9 @@
 <div class="cbm-page-container">
+    <x-flow-guide
+        id="job_desk"
+        title="Alur Job"
+        :steps="['Cek Absensi Harian', 'Pilih Tugas Aktif', 'Upload Bukti dan Tutup Job']"
+    />
     {{-- Header --}}
     <div class="mod-header">
         <div class="mod-title-block">
@@ -13,8 +18,8 @@
                 @if($divisionFilter !== '' && isset($divisions[$divisionFilter]))
                     @php
                         $hdrDivColor = match ($divisionFilter) {
-                            'aiec' => '#10b981',
-                            'painting' => '#8b5cf6',
+                            'aiec' => '#3A4EFB',
+                            'painting' => '#3A4EFB',
                             default => '#3b82f6',
                         };
                     @endphp
@@ -39,7 +44,7 @@
                 </button>
             @elseif(in_array($sourceFilter, ['findings', 'ict', 'acsc'], true) && ($canManageModules['ict'] ?? false))
                 <button type="button" wire:click="openCreateModuleModal('ict')" class="mod-btn-primary">
-                    + Input Finding (ICT)
+                    + Input Finding — ICT
                 </button>
             @elseif($sourceFilter === 'fumigation' && ($canManageModules['fumigation'] ?? false))
                 <button type="button" wire:click="openCreateModuleModal('fumigation')" class="mod-btn-primary">
@@ -78,7 +83,7 @@
                     <button type="button"
                         wire:click="selectStation('')"
                         class="mod-btn-outline"
-                        style="padding:.3rem .7rem;font-size:.76rem;border-radius:9999px;{{ $stationFilter === '' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:transparent;' : '' }}">
+                        style="padding:.3rem .7rem;font-size:.76rem;border-radius:9999px;{{ $stationFilter === '' ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;border-color:transparent;' : '' }}">
                         Semua STA ({{ number_format(array_sum($stationCounts)) }})
                     </button>
                 @endif
@@ -86,7 +91,7 @@
                     <button type="button"
                         wire:click="selectStation('{{ $staCode }}')"
                         class="mod-btn-outline"
-                        style="padding:.3rem .7rem;font-size:.76rem;border-radius:9999px;{{ $stationFilter === $staCode ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:transparent;' : '' }}">
+                        style="padding:.3rem .7rem;font-size:.76rem;border-radius:9999px;{{ $stationFilter === $staCode ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;border-color:transparent;' : '' }}">
                         <strong>{{ $staCode }}</strong>
                         <span style="opacity:.85;">({{ number_format($cnt) }})</span>
                     </button>
@@ -113,8 +118,8 @@
                 @php
                     $lockedDiv = $allowedDivisions[0];
                     $lockedDivColor = match ($lockedDiv) {
-                        'aiec' => '#10b981',
-                        'painting' => '#8b5cf6',
+                        'aiec' => '#3A4EFB',
+                        'painting' => '#3A4EFB',
                         default => '#3b82f6',
                     };
                 @endphp
@@ -135,8 +140,8 @@
                     @if(in_array($divKey, $allowedDivisions, true))
                         @php
                             $divColor = match ($divKey) {
-                                'aiec' => '#10b981',
-                                'painting' => '#8b5cf6',
+                                'aiec' => '#3A4EFB',
+                                'painting' => '#3A4EFB',
                                 default => '#3b82f6',
                             };
                             $isDivActive = $divisionFilter === $divKey;
@@ -167,7 +172,7 @@
 
             @if($allowedStations === null && ($unassignedPlanSta['total'] ?? 0) > 0)
                 <div style="padding:.55rem .8rem;margin-bottom:.7rem;border-radius:.55rem;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.35);font-size:.76rem;color:var(--cbm-text);">
-                    <strong style="color:#f59e0b;">Perhatian Plan STA Kosong / Tidak Valid:</strong>
+                    <strong style="color:#33A4FA;">Perhatian Plan STA Kosong / Tidak Valid:</strong>
                     Terdapat <strong>{{ number_format($unassignedPlanSta['total']) }}</strong> job Open tanpa Plan STA valid
                     (WO: <strong>{{ number_format($unassignedPlanSta['wo']) }}</strong>,
                     DMI: <strong>{{ number_format($unassignedPlanSta['dmi']) }}</strong>,
@@ -195,7 +200,7 @@
                                 <tr wire:key="plan-sta-recap-{{ $rec['station'] }}" style="{{ $stationFilter === $rec['station'] ? 'background:rgba(59,130,246,.08);' : '' }}">
                                     <td style="white-space:nowrap;">
                                         <button type="button" wire:click="selectStation('{{ $rec['station'] }}')" class="mod-btn-outline"
-                                            style="padding:.16rem .52rem;font-size:.73rem;font-weight:800;{{ $stationFilter === $rec['station'] ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:transparent;' : '' }}">
+                                            style="padding:.16rem .52rem;font-size:.73rem;font-weight:800;{{ $stationFilter === $rec['station'] ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;border-color:transparent;' : '' }}">
                                             {{ $rec['station'] }}
                                         </button>
                                     </td>
@@ -225,7 +230,7 @@
                                     </td>
                                     <td style="text-align:center;white-space:nowrap;">
                                         @if($rec['pending_status'] > 0)
-                                            <span class="badge" style="background:rgba(245,158,11,.16);color:#f59e0b;border:1px solid rgba(245,158,11,.4);font-size:.7rem;font-weight:800;">{{ number_format($rec['pending_status']) }}</span>
+                                            <span class="badge" style="background:rgba(245,158,11,.16);color:#33A4FA;border:1px solid rgba(245,158,11,.4);font-size:.7rem;font-weight:800;">{{ number_format($rec['pending_status']) }}</span>
                                         @else
                                             <span style="color:var(--cbm-text-muted);">0</span>
                                         @endif
@@ -257,29 +262,29 @@
             <div style="font-size:.74rem;color:var(--cbm-text-muted);margin-top:.15rem;">Penugasan langsung dari DJA</div>
         </div>
         <div class="mod-card" style="padding:.9rem 1.1rem;">
-            <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#8b5cf6;">
+            <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#3A4EFB;">
                 Sumber Lain / Non-DJA
             </div>
-            <div style="font-size:1.55rem;font-weight:800;color:#8b5cf6;margin-top:.2rem;">{{ number_format($summary['non_dja']) }}</div>
+            <div style="font-size:1.55rem;font-weight:800;color:#3A4EFB;margin-top:.2rem;">{{ number_format($summary['non_dja']) }}</div>
             <div style="font-size:.74rem;color:var(--cbm-text-muted);margin-top:.15rem;">Unplanned, LGT, PPO, AIEC, CML, dll</div>
         </div>
         <div class="mod-card" style="padding:.9rem 1.1rem;">
-            <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#f59e0b;">
+            <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#33A4FA;">
                 Open / Belum Selesai
             </div>
-            <div style="font-size:1.55rem;font-weight:800;color:#f59e0b;margin-top:.2rem;">{{ number_format($summary['open']) }}</div>
+            <div style="font-size:1.55rem;font-weight:800;color:#33A4FA;margin-top:.2rem;">{{ number_format($summary['open']) }}</div>
             <div style="font-size:.74rem;color:var(--cbm-text-muted);margin-top:.15rem;">Closed di filter ini: {{ number_format($summary['closed']) }}</div>
         </div>
     </div>
 
     {{-- Empty Status Notification Banner --}}
     @if(($summary['pending_status'] ?? 0) > 0 || $onlyEmptyStatus)
-        <div class="mod-card" style="padding:.75rem 1.05rem;margin-bottom:1rem;border-left:4px solid #f59e0b;background:rgba(245,158,11,.1);display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;">
+        <div class="mod-card" style="padding:.75rem 1.05rem;margin-bottom:1rem;border-left:4px solid #33A4FA;background:rgba(245,158,11,.1);display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;">
             <div style="font-size:.8rem;color:var(--cbm-text);font-weight:600;">
-                <strong style="color:#f59e0b;">Perhatian Status Kosong:</strong>
+                <strong style="color:#33A4FA;">Perhatian Status Kosong:</strong>
                 Terdapat <strong>{{ number_format($summary['pending_status'] ?? 0) }}</strong> pekerjaan WO / DMI / NSRDI yang statusnya masih kosong (belum dipilih <strong>Closed</strong> atau <strong>Open + Reason</strong>).
             </div>
-            <button type="button" wire:click="toggleOnlyEmptyStatus" class="mod-btn-outline" style="padding:.3rem .75rem;font-size:.75rem;border-color:#f59e0b;color:#f59e0b;font-weight:700;">
+            <button type="button" wire:click="toggleOnlyEmptyStatus" class="mod-btn-outline" style="padding:.3rem .75rem;font-size:.75rem;border-color:#33A4FA;color:#33A4FA;font-weight:700;">
                 {{ $onlyEmptyStatus ? 'Tampilkan Semua Job' : 'Filter Belum Diisi ('.number_format($summary['pending_status'] ?? 0).')' }}
             </button>
         </div>
@@ -332,19 +337,19 @@
             <div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;flex:1;">
                 <div style="display:inline-flex;align-items:center;border:1px solid var(--cbm-card-border);border-radius:.55rem;overflow:hidden;background:var(--cbm-card-bg);flex-shrink:0;">
                     <button type="button" wire:click="setTab('active')"
-                        style="border:0;padding:.32rem .62rem;font-size:.73rem;font-weight:700;cursor:pointer;{{ $activeTab === 'active' ? 'background:var(--cbm-blue,#355BF5);color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
-                        Aktif (Open)
+                        style="border:0;padding:.32rem .62rem;font-size:.73rem;font-weight:700;cursor:pointer;{{ $activeTab === 'active' ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
+                        Aktif — Open
                     </button>
                     <button type="button" wire:click="setTab('planned')"
-                        style="border:0;border-left:1px solid var(--cbm-card-border);padding:.32rem .62rem;font-size:.73rem;font-weight:700;cursor:pointer;{{ $activeTab === 'planned' ? 'background:var(--cbm-blue,#355BF5);color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
+                        style="border:0;border-left:1px solid var(--cbm-card-border);padding:.32rem .62rem;font-size:.73rem;font-weight:700;cursor:pointer;{{ $activeTab === 'planned' ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
                         Dari DJA
                     </button>
                     <button type="button" wire:click="setTab('other')"
-                        style="border:0;border-left:1px solid var(--cbm-card-border);padding:.32rem .62rem;font-size:.73rem;font-weight:700;cursor:pointer;{{ $activeTab === 'other' ? 'background:var(--cbm-blue,#355BF5);color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
+                        style="border:0;border-left:1px solid var(--cbm-card-border);padding:.32rem .62rem;font-size:.73rem;font-weight:700;cursor:pointer;{{ $activeTab === 'other' ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
                         Non-DJA
                     </button>
                     <button type="button" wire:click="setTab('all')"
-                        style="border:0;border-left:1px solid var(--cbm-card-border);padding:.32rem .62rem;font-size:.73rem;font-weight:700;cursor:pointer;{{ $activeTab === 'all' ? 'background:var(--cbm-blue,#355BF5);color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
+                        style="border:0;border-left:1px solid var(--cbm-card-border);padding:.32rem .62rem;font-size:.73rem;font-weight:700;cursor:pointer;{{ $activeTab === 'all' ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;' : 'background:transparent;color:var(--cbm-text-muted);' }}">
                         Semua Status
                     </button>
                 </div>
@@ -453,7 +458,7 @@
                             <th>PN PICKLIST</th>
                             <th style="min-width:135px;">REMARKS PPC WG TO LM</th>
                             <th>PLAN STA</th>
-                            <th style="text-align:right;min-width:175px;">STATUS (CLOSED / OPEN)</th>
+                            <th style="text-align:right;min-width:175px;">STATUS — CLOSED / OPEN</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -500,7 +505,7 @@
                             <th>PN REQUIRED</th>
                             <th>PLAN STA</th>
                             <th style="min-width:135px;">REMARKS</th>
-                            <th style="text-align:right;min-width:175px;">STATUS (CLOSED / OPEN)</th>
+                            <th style="text-align:right;min-width:175px;">STATUS — CLOSED / OPEN</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -550,7 +555,7 @@
                             <th>PART DESCRIPTION</th>
                             <th>PLAN STA</th>
                             <th style="min-width:135px;">REMARKS</th>
-                            <th style="text-align:right;min-width:175px;">STATUS (CLOSED / OPEN)</th>
+                            <th style="text-align:right;min-width:175px;">STATUS — CLOSED / OPEN</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -605,7 +610,7 @@
                     <tbody>
                         @forelse($jobs as $job)
                             @php
-                                $lgtDivColor = $job['division'] === 'aiec' ? '#10b981' : '#3b82f6';
+                                $lgtDivColor = $job['division'] === 'aiec' ? '#3A4EFB' : '#3b82f6';
                             @endphp
                             <tr wire:key="jobdesk-lgt-{{ $job['uid'] }}">
                                 <td style="font-weight:700;font-family:monospace;white-space:nowrap;">{{ $job['aircraft_registration'] ?: '-' }}</td>
@@ -672,7 +677,7 @@
                         @forelse($jobs as $job)
                             <tr wire:key="jobdesk-finding-{{ $job['uid'] }}">
                                 <td style="white-space:nowrap;">
-                                    <span class="badge" style="font-size:.66rem;font-weight:800;{{ $job['source_key'] === 'ict' ? 'background:rgba(59,130,246,.14);color:#3b82f6;border:1px solid rgba(59,130,246,.35);' : 'background:rgba(139,92,246,.14);color:#8b5cf6;border:1px solid rgba(139,92,246,.35);' }}">
+                                    <span class="badge" style="font-size:.66rem;font-weight:800;{{ $job['source_key'] === 'ict' ? 'background:rgba(59,130,246,.14);color:#3b82f6;border:1px solid rgba(59,130,246,.35);' : 'background:rgba(139,92,246,.14);color:#3A4EFB;border:1px solid rgba(139,92,246,.35);' }}">
                                         {{ $job['source_key'] === 'ict' ? 'ICT' : 'ACSC' }}
                                     </span>
                                 </td>
@@ -931,8 +936,8 @@
                         @forelse($jobs as $job)
                             @php
                                 $jobDivColor = match ($job['division']) {
-                                    'aiec' => '#10b981',
-                                    'painting' => '#8b5cf6',
+                                    'aiec' => '#3A4EFB',
+                                    'painting' => '#3A4EFB',
                                     default => '#3b82f6',
                                 };
                             @endphp
@@ -966,7 +971,7 @@
                                         @if($job['is_planned'])
                                             <span class="badge" style="font-size:.66rem;background:rgba(59,130,246,.14);color:#3b82f6;border:1px solid rgba(59,130,246,.3);">DJA</span>
                                         @else
-                                            <span class="badge" style="font-size:.66rem;background:rgba(139,92,246,.14);color:#8b5cf6;border:1px solid rgba(139,92,246,.3);">Non-DJA</span>
+                                            <span class="badge" style="font-size:.66rem;background:rgba(139,92,246,.14);color:#3A4EFB;border:1px solid rgba(139,92,246,.3);">Non-DJA</span>
                                         @endif
                                     </div>
                                 </td>
@@ -1011,7 +1016,7 @@
                                                 </div>
                                             @endif
                                         @else
-                                            <span class="badge" style="background:rgba(245,158,11,.16);color:#f59e0b;border:1px solid rgba(245,158,11,.45);">Belum Diisi</span>
+                                            <span class="badge" style="background:rgba(245,158,11,.16);color:#33A4FA;border:1px solid rgba(245,158,11,.45);">Belum Diisi</span>
                                         @endif
                                     @else
                                         <div>
@@ -1025,7 +1030,7 @@
                                     @if(! empty($job['evidence_url']))
                                         <div style="margin-top:.28rem;">
                                             <a href="{{ $job['evidence_url'] }}" target="_blank" rel="noopener noreferrer"
-                                                style="font-size:.72rem;font-weight:700;color:#10b981;text-decoration:none;display:inline-flex;align-items:center;gap:.2rem;">
+                                                style="font-size:.72rem;font-weight:700;color:#3A4EFB;text-decoration:none;display:inline-flex;align-items:center;gap:.2rem;">
                                                 Lihat Evidence ↗
                                             </a>
                                         </div>
@@ -1075,8 +1080,8 @@
             @forelse($jobs as $job)
                 @php
                     $jobDivColor = match ($job['division']) {
-                        'aiec' => '#10b981',
-                        'painting' => '#8b5cf6',
+                        'aiec' => '#3A4EFB',
+                        'painting' => '#3A4EFB',
                         default => '#3b82f6',
                     };
                 @endphp
@@ -1100,7 +1105,7 @@
                             @elseif($job['leader_status'] === 'open')
                                 <span class="badge badge-warning" style="font-size:.66rem;">Open &bull; {{ $job['reason_code'] }}</span>
                             @else
-                                <span class="badge" style="font-size:.66rem;background:rgba(245,158,11,.16);color:#f59e0b;border:1px solid rgba(245,158,11,.45);">Belum Diisi</span>
+                                <span class="badge" style="font-size:.66rem;background:rgba(245,158,11,.16);color:#33A4FA;border:1px solid rgba(245,158,11,.45);">Belum Diisi</span>
                             @endif
                         @elseif($job['is_closed'])
                             <span class="badge badge-success" style="font-size:.66rem;">{{ $job['status'] }}</span>
@@ -1196,7 +1201,7 @@
                             <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
                                 @if(! empty($job['evidence_url']))
                                     <a href="{{ $job['evidence_url'] }}" target="_blank" rel="noopener noreferrer"
-                                        style="font-size:.72rem;font-weight:700;color:#10b981;text-decoration:none;">
+                                        style="font-size:.72rem;font-weight:700;color:#3A4EFB;text-decoration:none;">
                                         Evidence ↗
                                     </a>
                                 @endif
@@ -1280,14 +1285,14 @@
 
                     <div>
                         <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.35rem;color:var(--cbm-text);">
-                            Foto Evidence (JPG / PNG / WEBP, maks. 10 MB) <span style="color:#ef4444;">*</span>
+                            Foto Evidence (JPG / PNG / WEBP, maks. 10 MB) <span style="color:#252943;">*</span>
                         </label>
                         <input type="file" wire:model="evidencePhoto" accept="image/jpeg,image/png,image/webp" class="cbm-input" style="width:100%;">
                         <div wire:loading wire:target="evidencePhoto" style="margin-top:.35rem;font-size:.76rem;color:var(--cbm-text-muted);">
                             Mengunggah pratinjau foto...
                         </div>
                         @error('evidencePhoto')
-                            <span style="color:#ef4444;font-size:.75rem;font-weight:600;display:block;margin-top:.3rem;">{{ $message }}</span>
+                            <span style="color:#252943;font-size:.75rem;font-weight:600;display:block;margin-top:.3rem;">{{ $message }}</span>
                         @enderror
                         @if($evidencePhoto && method_exists($evidencePhoto, 'isPreviewable') && $evidencePhoto->isPreviewable())
                             <div style="margin-top:.6rem;">
@@ -1298,11 +1303,11 @@
 
                     <div>
                         <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.35rem;color:var(--cbm-text);">
-                            Catatan / Action Taken (Opsional)
+                            Catatan / Action Taken — Opsional
                         </label>
                         <textarea wire:model="evidenceRemarks" rows="3" class="cbm-input" placeholder="Isi catatan perbaikan atau action taken jika perlu..." style="width:100%;"></textarea>
                         @error('evidenceRemarks')
-                            <span style="color:#ef4444;font-size:.75rem;font-weight:600;display:block;margin-top:.3rem;">{{ $message }}</span>
+                            <span style="color:#252943;font-size:.75rem;font-weight:600;display:block;margin-top:.3rem;">{{ $message }}</span>
                         @enderror
                     </div>
                 </div>
@@ -1341,7 +1346,7 @@
                 <div class="cbm-modal-body" style="display:flex;flex-direction:column;gap:.85rem;">
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;">
                         <div>
-                            <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Station <span style="color:#ef4444;">*</span></label>
+                            <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Station <span style="color:#252943;">*</span></label>
                             <select wire:model="unplannedStation" class="cbm-select-control" style="width:100%;">
                                 @php
                                     $unplannedStaCodes = $stationOptions->pluck('kode')->all();
@@ -1353,10 +1358,10 @@
                                     <option value="{{ $staOpt->kode }}">{{ $staOpt->kode }}</option>
                                 @endforeach
                             </select>
-                            @error('unplannedStation') <span style="color:#ef4444;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
+                            @error('unplannedStation') <span style="color:#252943;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
                         </div>
                         <div>
-                            <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Kategori <span style="color:#ef4444;">*</span></label>
+                            <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Kategori <span style="color:#252943;">*</span></label>
                             <select wire:model="unplannedCategory" class="cbm-select-control" style="width:100%;">
                                 @if(in_array('cbm', $allowedDivisions, true))
                                     <option value="CBM">CBM</option>
@@ -1365,41 +1370,41 @@
                                     <option value="PAINTING">PAINTING</option>
                                 @endif
                             </select>
-                            @error('unplannedCategory') <span style="color:#ef4444;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
+                            @error('unplannedCategory') <span style="color:#252943;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
                         </div>
                     </div>
 
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;">
                         <div>
-                            <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">A/C Reg <span style="color:#ef4444;">*</span></label>
+                            <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">A/C Reg <span style="color:#252943;">*</span></label>
                             <input type="text" wire:model="unplannedAcReg" placeholder="Contoh: PK-LFF" class="cbm-input" style="width:100%;text-transform:uppercase;">
-                            @error('unplannedAcReg') <span style="color:#ef4444;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
+                            @error('unplannedAcReg') <span style="color:#252943;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
                         </div>
                         <div>
-                            <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">No. NSRDI <span style="color:#ef4444;">*</span></label>
+                            <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">No. NSRDI <span style="color:#252943;">*</span></label>
                             <input type="text" wire:model="unplannedDocNo" data-nodoc-input placeholder="Contoh: E0400999" class="cbm-input" style="width:100%;text-transform:uppercase;">
-                            @error('unplannedDocNo') <span style="color:#ef4444;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
+                            @error('unplannedDocNo') <span style="color:#252943;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
                         </div>
                     </div>
 
                     <div>
-                        <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Deskripsi Temuan <span style="color:#ef4444;">*</span></label>
+                        <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Deskripsi Temuan <span style="color:#252943;">*</span></label>
                         <input type="text" wire:model="unplannedDescription" placeholder="Contoh: Tray table latch row 14 broken" class="cbm-input" style="width:100%;">
-                        @error('unplannedDescription') <span style="color:#ef4444;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
+                        @error('unplannedDescription') <span style="color:#252943;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
                     </div>
 
                     <div>
-                        <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Action Taken / Remarks (Opsional)</label>
+                        <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Action Taken / Remarks — Opsional</label>
                         <textarea wire:model="unplannedActionTaken" rows="2" placeholder="Tindakan perbaikan yang sudah dilakukan..." class="cbm-input" style="width:100%;"></textarea>
                     </div>
 
                     <div>
-                        <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Foto Evidence <span style="color:#ef4444;">*</span></label>
+                        <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Foto Evidence <span style="color:#252943;">*</span></label>
                         <input type="file" wire:model="unplannedPhoto" accept="image/jpeg,image/png,image/webp" class="cbm-input" style="width:100%;">
                         <div wire:loading wire:target="unplannedPhoto" style="margin-top:.35rem;font-size:.76rem;color:var(--cbm-text-muted);">
                             Mengunggah pratinjau foto...
                         </div>
-                        @error('unplannedPhoto') <span style="color:#ef4444;font-size:.73rem;font-weight:600;display:block;margin-top:.25rem;">{{ $message }}</span> @enderror
+                        @error('unplannedPhoto') <span style="color:#252943;font-size:.73rem;font-weight:600;display:block;margin-top:.25rem;">{{ $message }}</span> @enderror
                         @if($unplannedPhoto && method_exists($unplannedPhoto, 'isPreviewable') && $unplannedPhoto->isPreviewable())
                             <div style="margin-top:.55rem;">
                                 <img src="{{ $unplannedPhoto->temporaryUrl() }}" alt="Preview Evidence" style="max-height:150px;border-radius:.55rem;border:1px solid var(--cbm-card-border);object-fit:contain;">
@@ -1448,7 +1453,7 @@
 
                     <div>
                         <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">
-                            Code Reason <span style="color:#ef4444;">*</span>
+                            Code Reason <span style="color:#252943;">*</span>
                         </label>
                         <select wire:model="holdReasonCategory" class="cbm-select-control" style="width:100%;">
                             <option value="">-- Pilih Code Reason --</option>
@@ -1457,17 +1462,17 @@
                             @endforeach
                         </select>
                         @error('holdReasonCategory')
-                            <span style="color:#ef4444;font-size:.74rem;font-weight:600;display:block;margin-top:.25rem;">{{ $message }}</span>
+                            <span style="color:#252943;font-size:.74rem;font-weight:600;display:block;margin-top:.25rem;">{{ $message }}</span>
                         @enderror
                     </div>
 
                     <div>
                         <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">
-                            Reason / Keterangan Open <span style="color:#ef4444;">*</span>
+                            Reason / Keterangan Open <span style="color:#252943;">*</span>
                         </label>
                         <textarea wire:model="holdRemarks" rows="3" placeholder="Jelaskan alasan job masih Open (contoh: No spare part / pending ground time)..." class="cbm-input" style="width:100%;"></textarea>
                         @error('holdRemarks')
-                            <span style="color:#ef4444;font-size:.74rem;font-weight:600;display:block;margin-top:.25rem;">{{ $message }}</span>
+                            <span style="color:#252943;font-size:.74rem;font-weight:600;display:block;margin-top:.25rem;">{{ $message }}</span>
                         @enderror
                     </div>
                 </div>
@@ -1527,7 +1532,7 @@
                             <div>
                                 <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Tanggal *</label>
                                 <input type="date" wire:model="modDate" class="cbm-input" style="width:100%;">
-                                @error('modDate') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('modDate') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Station *</label>
@@ -1539,31 +1544,31 @@
                                         <option value="{{ $staOpt->kode }}">{{ $staOpt->kode }}</option>
                                     @endforeach
                                 </select>
-                                @error('modStation') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('modStation') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">A/C Reg *</label>
                                 <input type="text" wire:model="modAcReg" placeholder="PK-LFF" class="cbm-input" style="width:100%;text-transform:uppercase;">
-                                @error('modAcReg') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('modAcReg') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                         </div>
                         <div style="display:grid;grid-template-columns:1fr 1fr;gap:.65rem;">
                             <div>
-                                <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">STA (HH:MM)</label>
+                                <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">STA — HH:MM</label>
                                 <input type="text" wire:model="modLgtStaTime" placeholder="22:00" class="cbm-input" style="width:100%;">
-                                @error('modLgtStaTime') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('modLgtStaTime') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
-                                <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">STD (HH:MM)</label>
+                                <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">STD — HH:MM</label>
                                 <input type="text" wire:model="modLgtStdTime" placeholder="05:00" class="cbm-input" style="width:100%;">
-                                @error('modLgtStdTime') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('modLgtStdTime') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                         </div>
                         @if(in_array('cbm', $allowedDivisions, true))
                         <div style="padding:.65rem;border:1px solid var(--cbm-card-border);border-radius:.6rem;background:var(--cbm-bg-subtle);display:flex;flex-direction:column;gap:.5rem;">
                             <div style="font-size:.74rem;font-weight:800;color:#3b82f6;">CBM Task</div>
                             <input type="text" wire:model="modLgtCbmAction" placeholder="Action / task CBM..." class="cbm-input" style="width:100%;">
-                            @error('modLgtCbmAction') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                            @error('modLgtCbmAction') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                             <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;">
                                 <input type="text" wire:model="modLgtCbmMp" placeholder="MP CBM (opsional)" class="cbm-input" style="width:100%;">
                                 <select wire:model="modLgtCbmStatus" class="cbm-select-control" style="width:100%;">
@@ -1576,9 +1581,9 @@
                         @endif
                         @if(in_array('aiec', $allowedDivisions, true))
                         <div style="padding:.65rem;border:1px solid var(--cbm-card-border);border-radius:.6rem;background:var(--cbm-bg-subtle);display:flex;flex-direction:column;gap:.5rem;">
-                            <div style="font-size:.74rem;font-weight:800;color:#10b981;">AIEC Task</div>
+                            <div style="font-size:.74rem;font-weight:800;color:#3A4EFB;">AIEC Task</div>
                             <input type="text" wire:model="modLgtAiecAction" placeholder="Action / task AIEC..." class="cbm-input" style="width:100%;">
-                            @error('modLgtAiecAction') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                            @error('modLgtAiecAction') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                             <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem;">
                                 <input type="text" wire:model="modLgtAiecMp" placeholder="MP AIEC (opsional)" class="cbm-input" style="width:100%;">
                                 <select wire:model="modLgtAiecStatus" class="cbm-select-control" style="width:100%;">
@@ -1590,9 +1595,9 @@
                         </div>
                         @endif
                         <div>
-                            <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Reason (Wajib jika CANCEL)</label>
+                            <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Reason — Wajib jika CANCEL</label>
                             <textarea wire:model="modLgtReason" rows="2" class="cbm-input" style="width:100%;" placeholder="Keterangan tambahan atau alasan cancel..."></textarea>
-                            @error('modLgtReason') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                            @error('modLgtReason') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                         </div>
                     @elseif($moduleFormSource === 'ict')
                         @if($moduleFormId === null)
@@ -1624,7 +1629,7 @@
                                 <div>
                                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">A/C Reg *</label>
                                     <input type="text" wire:model="modAcReg" placeholder="PK-LFF" class="cbm-input" style="width:100%;text-transform:uppercase;">
-                                    @error('modAcReg') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                                    @error('modAcReg') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                                 </div>
                                 <div>
                                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">No Finding</label>
@@ -1642,12 +1647,12 @@
                                 <option value="Open">Open</option>
                                 <option value="Closed">Closed</option>
                             </select>
-                            @error('modStatus') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                            @error('modStatus') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                         </div>
                         <div>
                             <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Deskripsi Temuan {{ $moduleFormId === null ? '*' : '' }}</label>
                             <textarea wire:model="modDescription" rows="2" class="cbm-input" style="width:100%;" placeholder="Deskripsi temuan ICT..."></textarea>
-                            @error('modDescription') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                            @error('modDescription') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                         </div>
                         <div>
                             <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Remarks / Action Taken</label>
@@ -1660,7 +1665,7 @@
                                 <option value="Open">Open</option>
                                 <option value="Closed">Closed</option>
                             </select>
-                            @error('modStatus') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                            @error('modStatus') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                         </div>
                         <div>
                             <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Deskripsi Defect</label>
@@ -1671,12 +1676,12 @@
                             <div>
                                 <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">No. WO *</label>
                                 <input type="text" wire:model="modDocNo" data-nodoc-input placeholder="WO-FUM-001" class="cbm-input" style="width:100%;text-transform:uppercase;">
-                                @error('modDocNo') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('modDocNo') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">A/C Reg *</label>
                                 <input type="text" wire:model="modAcReg" placeholder="PK-LFF" class="cbm-input" style="width:100%;text-transform:uppercase;">
-                                @error('modAcReg') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('modAcReg') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Station *</label>
@@ -1722,7 +1727,7 @@
                             <div>
                                 <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">A/C Reg *</label>
                                 <input type="text" wire:model="modAcReg" placeholder="PK-LFF" class="cbm-input" style="width:100%;text-transform:uppercase;">
-                                @error('modAcReg') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('modAcReg') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Station *</label>
@@ -1759,7 +1764,7 @@
                             </select>
                         </div>
                         <div>
-                            <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Ref No (Opsional)</label>
+                            <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Ref No — Opsional</label>
                             <input type="text" wire:model="modDocNo" data-nodoc-input class="cbm-input" style="width:100%;">
                         </div>
                         <div>
@@ -1771,7 +1776,7 @@
                             <div>
                                 <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">A/C Reg *</label>
                                 <input type="text" wire:model="modAcReg" placeholder="PK-LFF" class="cbm-input" style="width:100%;text-transform:uppercase;">
-                                @error('modAcReg') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('modAcReg') <span style="color:#252943;font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Station *</label>

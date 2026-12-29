@@ -54,11 +54,11 @@ class StretcherExport implements Export, FromCollection, WithHeadings, WithMulti
             '1. Matriks Rekapitulasi: Rute Penerbangan vs Status Transaksi'
         );
 
-        // 2. Breakdown: Origin Station (Bandara Keberangkatan)
+        // 2. Breakdown: Origin Station
         $breakdownOrigin = PivotBuilder::buildBreakdown(
             $data,
             'origin_station',
-            'Bandara Asal (Origin)',
+            'Bandara Asal',
             '2. Rekapitulasi Pemakaian per Bandara Keberangkatan'
         );
 
@@ -143,7 +143,7 @@ class StretcherExport implements Export, FromCollection, WithHeadings, WithMulti
             'DESTINATION STA',
             'RUTE',
             'NAMA PASIEN',
-            'POB (10 LBS)',
+            'POB 10 LBS',
             'CATATAN MEDIS',
             'STATUS',
             'PIC / PETUGAS',

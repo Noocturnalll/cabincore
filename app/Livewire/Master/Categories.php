@@ -4,7 +4,9 @@ namespace App\Livewire\Master;
 
 use App\Models\Division;
 use App\Models\JobCategory;
+use App\Services\Auth\ModulePermissionService;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -14,6 +16,7 @@ class Categories extends Component
 
     public $search = '';
 
+    #[Locked]
     public $category_id;
 
     public $kode;
@@ -27,6 +30,16 @@ class Categories extends Component
     public $isEditMode = false;
 
     public $isOpen = false;
+
+    public function mount(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_categories');
+    }
+
+    public function hydrate(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_categories');
+    }
 
     public function updatingSearch()
     {
@@ -42,6 +55,7 @@ class Categories extends Component
 
     public function create()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_categories');
         $this->resetInputFields();
         $this->isOpen = true;
         $this->isEditMode = false;
@@ -49,6 +63,7 @@ class Categories extends Component
 
     public function edit($id)
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_categories');
         $category = JobCategory::findOrFail($id);
         $this->category_id = $id;
         $this->kode = $category->kode;
@@ -62,6 +77,7 @@ class Categories extends Component
 
     public function store()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_categories');
         $this->kode = strtoupper(trim((string) $this->kode));
         $this->validate([
             'kode' => 'required|string|max:50|unique:job_categories,kode',
@@ -84,6 +100,7 @@ class Categories extends Component
 
     public function update()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_categories');
         $this->kode = strtoupper(trim((string) $this->kode));
         $this->validate([
             'kode' => 'required|string|max:50|unique:job_categories,kode,'.$this->category_id,
@@ -107,6 +124,7 @@ class Categories extends Component
 
     public function delete($id)
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_categories');
         JobCategory::findOrFail($id)->delete();
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Kategori berhasil dihapus.']);
     }

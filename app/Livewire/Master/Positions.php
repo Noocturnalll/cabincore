@@ -4,12 +4,24 @@ namespace App\Livewire\Master;
 
 use App\Models\Position;
 use App\Models\User;
+use App\Services\Auth\ModulePermissionService;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
 class Positions extends Component
 {
     use WithPagination;
+
+    public function mount(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_positions');
+    }
+
+    public function hydrate(): void
+    {
+        ModulePermissionService::authorizeView(auth()->user(), 'master_positions');
+    }
 
     public function updatingSearch()
     {
@@ -18,6 +30,7 @@ class Positions extends Component
 
     public $search = '';
 
+    #[Locked]
     public $position_id;
 
     public $name;
@@ -30,6 +43,7 @@ class Positions extends Component
 
     public function create()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_positions');
         $this->resetInputFields();
         $this->isOpen = true;
         $this->isEditMode = false;
@@ -37,6 +51,7 @@ class Positions extends Component
 
     public function edit($id)
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_positions');
         $position = Position::findOrFail($id);
         $this->position_id = $id;
         $this->name = $position->name;
@@ -48,6 +63,7 @@ class Positions extends Component
 
     public function store()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_positions');
         $this->validate([
             'name' => 'required|string|max:100|unique:positions,name',
             'status' => 'required|string|in:Aktif,Nonaktif',
@@ -65,6 +81,7 @@ class Positions extends Component
 
     public function update()
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_positions');
         $this->validate([
             'name' => 'required|string|max:100|unique:positions,name,'.$this->position_id,
             'status' => 'required|string|in:Aktif,Nonaktif',
@@ -83,6 +100,7 @@ class Positions extends Component
 
     public function delete($id)
     {
+        ModulePermissionService::authorizeManage(auth()->user(), 'master_positions');
         $position = Position::findOrFail($id);
         $userCount = $position->users()->count();
 

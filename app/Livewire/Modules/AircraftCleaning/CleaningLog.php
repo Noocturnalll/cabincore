@@ -16,6 +16,7 @@ use App\Support\DocNoNormalizer;
 use App\Support\DocTypeNormalizer;
 use Carbon\Carbon;
 use Illuminate\Validation\Rule;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
@@ -44,8 +45,10 @@ abstract class CleaningLog extends Component
 
     public $isModalOpen = false;
 
+    #[Locked]
     public $deleteId = null;
 
+    #[Locked]
     public $cleaningId;
 
     public $aircraft_registration = '';

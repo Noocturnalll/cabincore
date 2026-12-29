@@ -8,6 +8,7 @@ use App\Services\Ict\IctFindingMatcher;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Support\DocNoNormalizer;
 use Carbon\Carbon;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -23,6 +24,7 @@ class ProductionSurveillance extends Component
 
     public bool $showCreateModal = false;
 
+    #[Locked]
     public ?int $editingId = null;
 
     public string $f_no_finding = '';

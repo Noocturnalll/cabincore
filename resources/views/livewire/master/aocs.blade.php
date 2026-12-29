@@ -80,7 +80,7 @@
                                     <div style="display:flex;justify-content:flex-end;gap:.5rem;flex-wrap:wrap;">
                                         <button type="button" wire:click="edit({{ $aoc->id }})" class="mod-action-btn">Edit</button>
                                         <button type="button" wire:click="toggle({{ $aoc->id }})" class="mod-action-btn">{{ $aoc->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                        <button type="button" wire:click="delete({{ $aoc->id }})" wire:confirm="Hapus maskapai {{ $aoc->code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                        <button type="button" wire:click="delete({{ $aoc->id }})" wire:confirm="Hapus maskapai {{ $aoc->code }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
                                     </div>
                                 </td>
                             @endif
@@ -112,7 +112,7 @@
             </div>
         </div>
         <div class="cbm-form-group">
-            <label class="cbm-form-label" for="aoc-aliases">Nama Lain / Alias (pisahkan dengan koma)</label>
+            <label class="cbm-form-label" for="aoc-aliases">Nama Lain / Alias — pisahkan dengan koma</label>
             <input id="aoc-aliases" type="text" wire:model="aliasesText" class="cbm-form-input" placeholder="LION, LNI, PT Lion Mentari Airlines">
             @error('aliasesText') <span class="mod-field-error">{{ $message }}</span> @enderror
         </div>

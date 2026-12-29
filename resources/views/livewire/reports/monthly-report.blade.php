@@ -41,7 +41,7 @@
                         type="button"
                         wire:click="setPeriodMode('{{ $pKey }}')"
                         class="mod-btn-outline"
-                        style="padding:.3rem .65rem;font-size:.76rem;border:none;{{ $periodMode === $pKey ? 'background:var(--cbm-lime, #D2FC59);color:var(--cbm-lime-text, #17161B);font-weight:800;' : '' }}"
+                        style="padding:.3rem .65rem;font-size:.76rem;border:none;{{ $periodMode === $pKey ? 'background:var(--cbm-lime, #E3FF3B);color:var(--cbm-lime-text, #17161B);font-weight:800;' : '' }}"
                     >
                         {{ $pLbl }}
                     </button>
@@ -174,11 +174,11 @@
 
     {{-- Section Filter Pills --}}
     <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem;">
-        <button type="button" wire:click="setSection('all')" class="mod-btn-outline" style="padding:.32rem .75rem;font-size:.76rem;{{ $activeSection === 'all' ? 'background:var(--cbm-lime, #D2FC59);color:var(--cbm-lime-text, #17161B);border-color:var(--cbm-lime, #D2FC59);font-weight:800;' : '' }}">
+        <button type="button" wire:click="setSection('all')" class="mod-btn-outline" style="padding:.32rem .75rem;font-size:.76rem;{{ $activeSection === 'all' ? 'background:var(--cbm-lime, #E3FF3B);color:var(--cbm-lime-text, #17161B);border-color:var(--cbm-lime, #E3FF3B);font-weight:800;' : '' }}">
             All Categories &middot; {{ count($report['scorecard']) }}
         </button>
         @foreach($report['section_summaries'] as $secKey => $secSum)
-            <button type="button" wire:click="setSection('{{ $secKey }}')" class="mod-btn-outline" style="padding:.32rem .75rem;font-size:.76rem;{{ $activeSection === $secKey ? 'background:var(--cbm-lime, #D2FC59);color:var(--cbm-lime-text, #17161B);border-color:var(--cbm-lime, #D2FC59);font-weight:800;' : '' }}">
+            <button type="button" wire:click="setSection('{{ $secKey }}')" class="mod-btn-outline" style="padding:.32rem .75rem;font-size:.76rem;{{ $activeSection === $secKey ? 'background:var(--cbm-lime, #E3FF3B);color:var(--cbm-lime-text, #17161B);border-color:var(--cbm-lime, #E3FF3B);font-weight:800;' : '' }}">
                 {{ $secSum['name'] }} &middot; {{ $secSum['hits'] }}/{{ $secSum['total'] }}
             </button>
         @endforeach

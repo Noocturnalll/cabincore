@@ -503,4 +503,70 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
             ->assertSee('CGK AIEC Only')
             ->assertDontSee('SUB AIEC Other');
     }
+
+    public function test_whatsapp_format_modal_generates_attendance_summary_with_present_and_absent_reasons(): void
+    {
+        $leader = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK');
+
+        $rDayPresent = $this->seedRosterPerson('WA101', 'Budi Santoso', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+        $rDaySick = $this->seedRosterPerson('WA102', 'Siti Aminah', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+        $rDayLeave = $this->seedRosterPerson('WA103', 'Andi Wijaya', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+        $rNightPresent = $this->seedRosterPerson('WA104', 'Dedi Pratama', 'CGK', 'AIEC', $this->divAiec, 'MALAM', 'M40');
+
+        AttendanceRecord::create([
+            'employee_nik' => $rDayPresent->employee_id,
+            'employee_name' => $rDayPresent->employee_name,
+            'station' => 'CGK',
+            'work_date' => $this->date,
+            'status_code' => 'H',
+            'status_group' => 'hadir',
+            'source' => 'LEADER_CHECKIN',
+        ]);
+        AttendanceRecord::create([
+            'employee_nik' => $rDaySick->employee_id,
+            'employee_name' => $rDaySick->employee_name,
+            'station' => 'CGK',
+            'work_date' => $this->date,
+            'status_code' => 'S',
+            'status_group' => 'sakit',
+            'source' => 'LEADER_CHECKIN',
+            'notes' => 'Demam tinggi',
+        ]);
+        AttendanceRecord::create([
+            'employee_nik' => $rDayLeave->employee_id,
+            'employee_name' => $rDayLeave->employee_name,
+            'station' => 'CGK',
+            'work_date' => $this->date,
+            'status_code' => 'C',
+            'status_group' => 'cuti',
+            'source' => 'LEADER_CHECKIN',
+        ]);
+        AttendanceRecord::create([
+            'employee_nik' => $rNightPresent->employee_id,
+            'employee_name' => $rNightPresent->employee_name,
+            'station' => 'CGK',
+            'work_date' => $this->date,
+            'status_code' => 'H',
+            'status_group' => 'hadir',
+            'source' => 'LEADER_CHECKIN',
+        ]);
+
+        $component = Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('openWhatsappModal')
+            ->assertSet('isWhatsappModalOpen', true)
+            ->assertSee('Salin Format WhatsApp');
+
+        $waText = (string) $component->get('whatsappText');
+        $this->assertStringContainsString('Selamat Pagi,', $waText);
+        $this->assertStringContainsString('Day Shift', $waText);
+        $this->assertStringContainsString('1. Budi Santoso / WA101', $waText);
+        $this->assertStringContainsString('Night Shift', $waText);
+        $this->assertStringContainsString('1. Dedi Pratama / WA104', $waText);
+        $this->assertStringContainsString('Tidak Hadir :', $waText);
+        $this->assertStringContainsString('Siti Aminah / WA102 / Sakit - Demam tinggi', $waText);
+        $this->assertStringContainsString('Andi Wijaya / WA103 / Cuti', $waText);
+        $this->assertStringContainsString('Terimakasih', $waText);
+        $this->assertStringContainsString('AIEC CGK', $waText);
+    }
 }

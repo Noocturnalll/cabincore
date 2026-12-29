@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DocNoNormalizer;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,6 +30,15 @@ class SelfAuditDefect extends Model
         'closed_at',
         'closed_by',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $model): void {
+            if ($model->no_finding !== null) {
+                $model->no_finding = DocNoNormalizer::normalize($model->no_finding);
+            }
+        });
+    }
 
     protected function casts(): array
     {

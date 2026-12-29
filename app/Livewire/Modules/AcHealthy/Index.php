@@ -120,8 +120,8 @@ class Index extends Component
             ->all();
 
         if ($this->activeTab === 'fleet') {
-            // Grouped by Aircraft Registration: Showing the latest healthy cleaning report per A/C
-            $latestIdsSubquery = (clone $baseQuery)
+            // Grouped by Aircraft Registration: Showing the latest healthy cleaning report per A/C by date DESC, id DESC
+            $latestIds = (clone $baseQuery)
                 ->when($this->search, function ($q) {
                     $q->where(function ($sub) {
                         $sub->where('aircraft_registration', 'like', '%'.$this->search.'%')
@@ -133,11 +133,15 @@ class Index extends Component
                 ->when($this->operatorFilter, fn ($q) => $q->where('operator', $this->operatorFilter))
                 ->when($this->cleaningTypeFilter, fn ($q) => $q->where('type', $this->cleaningTypeFilter))
                 ->when($this->dateFilter, fn ($q) => $q->whereDate('date', $this->dateFilter))
-                ->select(DB::raw('MAX(id) as id'))
-                ->groupBy('aircraft_registration');
+                ->orderByDesc('date')
+                ->orderByDesc('id')
+                ->get(['id', 'aircraft_registration'])
+                ->unique(fn ($row) => strtoupper(trim((string) $row->aircraft_registration)))
+                ->pluck('id')
+                ->all();
 
             $records = AircraftCleaning::query()
-                ->whereIn('id', $latestIdsSubquery)
+                ->whereIn('id', $latestIds === [] ? [-1] : $latestIds)
                 ->orderByDesc('date')
                 ->orderBy('aircraft_registration')
                 ->scrollPaginate(50);

@@ -33,6 +33,7 @@
             <button type="button" wire:click="setTab('all-painting')" class="cbm-tab {{ $activeTab === 'all-painting' ? 'active' : '' }}">All Report Painting</button>
             <button type="button" wire:click="setTab('dja-painting')" class="cbm-tab {{ $activeTab === 'dja-painting' ? 'active' : '' }}">Schedule / DJA Painting</button>
             <button type="button" wire:click="setTab('unplanned-painting')" class="cbm-tab {{ $activeTab === 'unplanned-painting' ? 'active' : '' }}">Unschedule Painting</button>
+            <button type="button" wire:click="setTab('afml-painting')" class="cbm-tab {{ $activeTab === 'afml-painting' ? 'active' : '' }}">AFML Painting</button>
             <button type="button" wire:click="setTab('summary')" class="cbm-tab {{ $activeTab === 'summary' ? 'active' : '' }}">Summary &amp; Rekap Korhub</button>
         </div>
 
@@ -100,9 +101,15 @@
 
                 <div>
                     <label style="font-size:.68rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted); display:block; margin-bottom:.25rem;">Doc Type</label>
+                    @php
+                        $paintingDocTypeOptions = app(\App\Services\Master\MasterSettings::class)->options('maintenance_doc_type');
+                        if (! array_key_exists('AFML', $paintingDocTypeOptions)) {
+                            $paintingDocTypeOptions['AFML'] = 'AFML';
+                        }
+                    @endphp
                     <select wire:model.live="docTypeFilter" style="width:100%; font-size:.8rem; padding:.38rem .55rem; border-radius:.4rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); color:var(--cbm-text);">
                         <option value="">All Doc Type</option>
-                        @foreach(app(\App\Services\Master\MasterSettings::class)->options('maintenance_doc_type') as $docCode => $docLabel)
+                        @foreach($paintingDocTypeOptions as $docCode => $docLabel)
                             <option value="{{ $docCode }}">{{ $docLabel }}</option>
                         @endforeach
                     </select>
@@ -124,7 +131,11 @@
 
             @if($activeTab !== 'summary')
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-top:.65rem; font-size:.78rem; color:var(--cbm-text-muted);">
-                    <span>Struktur kolom disamakan dengan format standar <strong>REPORT OF AIRCRAFT PAINTING</strong>.</span>
+                    @if($activeTab === 'afml-painting')
+                        <span>Menampilkan khusus laporan <strong>AFML Aircraft Painting</strong> (<code>DOC TYPE = AFML</code>).</span>
+                    @else
+                        <span>Struktur kolom disamakan dengan format standar <strong>REPORT OF AIRCRAFT PAINTING</strong>.</span>
+                    @endif
                     <strong style="color:var(--cbm-text);">
                         {{ $logs instanceof \Illuminate\Pagination\LengthAwarePaginator ? number_format($logs->total()) : count($logs) }} baris data
                     </strong>
@@ -156,6 +167,11 @@
                         <div style="font-size:1.75rem; font-weight:800; color:#a78bfa; margin-top:.35rem;">{{ $summaryData['rate'] ?? 0 }}%</div>
                         <div style="font-size:.75rem; color:#a78bfa; margin-top:.25rem;">Schedule: {{ number_format($summaryData['planned'] ?? 0) }} | Unschedule: {{ number_format($summaryData['unplanned'] ?? 0) }}</div>
                     </div>
+                    <div style="background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border); border-left:3px solid #f59e0b; border-radius:.75rem; padding:1.25rem;">
+                        <div style="font-size:.8rem; color:#fbbf24; font-weight:600; text-transform:uppercase;">Total AFML Painting</div>
+                        <div style="font-size:1.75rem; font-weight:800; color:#fbbf24; margin-top:.35rem;">{{ number_format($summaryData['afml'] ?? 0) }}</div>
+                        <div style="font-size:.75rem; color:var(--cbm-text-muted); margin-top:.25rem;">Closed: {{ number_format($summaryData['afmlClosed'] ?? 0) }} | Open: {{ number_format($summaryData['afmlOpen'] ?? 0) }}</div>
+                    </div>
                 </div>
 
                 {{-- Rekapitulasi per KORHUB --}}
@@ -172,6 +188,7 @@
                                         <th style="text-align:left;">KORHUB</th>
                                         <th style="text-align:left;">CAKUPAN STATION</th>
                                         <th style="text-align:right;">TOTAL</th>
+                                        <th style="text-align:right;">AFML</th>
                                         <th style="text-align:right;">CLOSED</th>
                                         <th style="text-align:right;">OPEN</th>
                                         <th style="text-align:right;">CLOSE RATE</th>
@@ -183,6 +200,7 @@
                                             <td style="font-weight:800; color:#60a5fa;">{{ $kh['korhub'] }}</td>
                                             <td style="color:var(--cbm-text-muted); font-size:.78rem;">{{ $kh['stations'] }}</td>
                                             <td style="text-align:right; font-weight:700;">{{ number_format($kh['total']) }}</td>
+                                            <td style="text-align:right; color:#fbbf24; font-weight:700;">{{ number_format($kh['afml'] ?? 0) }}</td>
                                             <td style="text-align:right; color:#34d399; font-weight:700;">{{ number_format($kh['closed']) }}</td>
                                             <td style="text-align:right; color:{{ $kh['open'] > 0 ? '#f87171' : 'var(--cbm-text-muted)' }}; font-weight:700;">{{ number_format($kh['open']) }}</td>
                                             <td style="text-align:right; font-weight:700; color:#a78bfa;">{{ $kh['rate'] }}%</td>
@@ -292,6 +310,7 @@
                                         <th>STATION</th>
                                         <th>KORHUB</th>
                                         <th style="text-align:right;">TOTAL</th>
+                                        <th style="text-align:right;">AFML</th>
                                         <th style="text-align:right;">CLOSED</th>
                                         <th style="text-align:right;">OPEN</th>
                                         <th style="text-align:right;">RATE</th>
@@ -303,12 +322,13 @@
                                             <td style="font-weight:700;">{{ $st['station'] }}</td>
                                             <td><span class="mod-badge-info" style="font-size:.68rem;">{{ $st['korhub'] }}</span></td>
                                             <td style="text-align:right;">{{ number_format($st['total']) }}</td>
+                                            <td style="text-align:right; color:#fbbf24; font-weight:600;">{{ number_format($st['afml'] ?? 0) }}</td>
                                             <td style="text-align:right; color:#34d399; font-weight:600;">{{ number_format($st['closed']) }}</td>
                                             <td style="text-align:right; color:{{ $st['open'] > 0 ? '#f87171' : 'inherit' }}; font-weight:600;">{{ number_format($st['open']) }}</td>
                                             <td style="text-align:right; font-weight:700; color:#a78bfa;">{{ $st['rate'] }}%</td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="6" style="text-align:center; color:var(--cbm-text-muted);">Belum ada data station</td></tr>
+                                        <tr><td colspan="7" style="text-align:center; color:var(--cbm-text-muted);">Belum ada data station</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>
@@ -423,7 +443,8 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <span style="font-size:.7rem; font-weight:800; padding:.12rem .42rem; border-radius:.25rem; background:rgba(56,189,248,0.14); color:#38bdf8;">
+                                    @php $isAfmlDoc = strtoupper($docTypeDisplay) === 'AFML'; @endphp
+                                    <span style="font-size:.7rem; font-weight:800; padding:.12rem .42rem; border-radius:.25rem; background:{{ $isAfmlDoc ? 'rgba(245,158,11,0.18)' : 'rgba(56,189,248,0.14)' }}; color:{{ $isAfmlDoc ? '#fbbf24' : '#38bdf8' }};">
                                         {{ $docTypeDisplay }}
                                     </span>
                                 </td>
@@ -454,7 +475,7 @@
                             <tr>
                                 <td colspan="22">
                                     <div class="mod-empty">
-                                        <div class="mod-empty-title">Belum ada data Report Aircraft Painting untuk filter ini</div>
+                                        <div class="mod-empty-title">{{ $activeTab === 'afml-painting' ? 'Belum ada data AFML Aircraft Painting untuk filter ini' : 'Belum ada data Report Aircraft Painting untuk filter ini' }}</div>
                                         <div class="mod-empty-sub">Ubah filter pencarian/tanggal atau import file Excel Painting melalui menu Input / Import Report Painting.</div>
                                     </div>
                                 </td>

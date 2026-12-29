@@ -6,13 +6,16 @@ use App\Exports\AssetRequestsExport;
 use App\Exports\AssetRequestTemplateExport;
 use App\Exports\AssetsExport;
 use App\Exports\AssetTemplateExport;
+use App\Helpers\RoleHelper;
 use App\Models\Asset;
 use App\Models\AssetAssignment;
 use App\Models\AssetMaintenanceLog;
 use App\Models\AssetRequest;
+use App\Models\CbmStation;
 use App\Models\Division;
 use App\Models\Employee;
 use App\Services\Asset\QrCodeService;
+use App\Services\Auth\StationScopeService;
 use App\Services\Hr\EmployeeSqlExporter;
 use App\Services\Master\MasterSettings;
 use Illuminate\Validation\Rule;
@@ -345,20 +348,45 @@ class Index extends Component
 
     private function seesAll(): bool
     {
-        return (bool) auth()->user()->can('registry.view_all');
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->can('registry.view_all') || StationScopeService::isExplicitAllStations($user)) {
+            return true;
+        }
+
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            return false;
+        }
+
+        return $user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES);
     }
 
     private function scoped()
     {
         $user = auth()->user();
+        if ($this->seesAll()) {
+            return Asset::query();
+        }
 
-        return Asset::query()->when(! $this->seesAll(), fn ($q) => $q->where(function ($w) use ($user) {
-            $w->when($user->division_id, fn ($x) => $x->orWhere('division_id', $user->division_id))
-                ->when($user->station, fn ($x) => $x->orWhere('station', strtoupper($user->station)));
-            if (! $user->division_id && ! $user->station) {
+        $allowedStations = CbmStation::operationalStationsForUser($user);
+
+        return Asset::query()->where(function ($w) use ($user, $allowedStations): void {
+            if ($user->division_id) {
+                $w->orWhere('division_id', $user->division_id);
+            }
+            if ($allowedStations !== null && $allowedStations !== []) {
+                $w->orWhereIn('station', $allowedStations);
+            } elseif ($allowedStations === null && filled($user->station)) {
+                $w->orWhere('station', strtoupper(trim((string) $user->station)));
+            }
+            if (! $user->division_id && ($allowedStations === null ? ! filled($user->station) : $allowedStations === [])) {
                 $w->whereRaw('1 = 0');
             }
-        }));
+        });
     }
 
     // ==========================================

@@ -89,6 +89,10 @@ class DocTypeNormalizer
             return 'WO';
         }
 
+        if (in_array($clean, ['AIRCRAFT FLIGHT MAINTENANCE LOG', 'A/F/M/L'], true)) {
+            return 'AFML';
+        }
+
         return mb_substr($clean, 0, 60);
     }
 
@@ -138,6 +142,10 @@ class DocTypeNormalizer
                 $no = $doc;
                 $doc = 'WO';
             }
+        }
+
+        if ($no !== '') {
+            $no = DocNoNormalizer::normalizeOrEmpty($no);
         }
 
         return [

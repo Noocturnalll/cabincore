@@ -28,7 +28,7 @@
         }
         .summary-tab-btn:hover {
             color: var(--cbm-text, #f8fafc);
-            background: rgba(255, 255, 255, 0.04);
+            background: var(--cbm-nav-hover);
         }
         .summary-tab-btn.active {
             background: var(--cbm-lime, #D2FC59);
@@ -103,25 +103,25 @@
             text-transform: uppercase;
             letter-spacing: 0.05em;
             color: var(--cbm-text-muted, #94a3b8);
-            border-bottom: 1px solid var(--cbm-card-border, rgba(255, 255, 255, 0.08));
-            background: rgba(0, 0, 0, 0.15);
+            border-bottom: 1px solid var(--cbm-card-border);
+            background: var(--cbm-bg-subtle);
             white-space: nowrap;
         }
         .data-table-v2 td {
             padding: 0.85rem 1rem;
-            border-bottom: 1px solid var(--cbm-card-border, rgba(255, 255, 255, 0.05));
+            border-bottom: 1px solid var(--cbm-divider);
             color: var(--cbm-text, #f8fafc);
             vertical-align: middle;
             font-variant-numeric: tabular-nums;
         }
         .data-table-v2 tbody tr:hover td {
-            background: rgba(255, 255, 255, 0.02);
+            background: var(--cbm-nav-hover);
         }
         .data-table-v2 tfoot td {
             padding: 0.85rem 1rem;
             font-weight: 800;
-            background: rgba(0, 0, 0, 0.25);
-            border-top: 2px solid var(--cbm-card-border, rgba(255, 255, 255, 0.15));
+            background: var(--cbm-nav-hover);
+            border-top: 2px solid var(--cbm-card-border);
             color: var(--cbm-text, #f8fafc);
         }
     </style>
@@ -147,8 +147,8 @@
                             Latest Data: {{ \Carbon\Carbon::parse($summary['meta']['latest_operational_date'])->format('d M Y') }}
                         </span>
                     </div>
-                    <p style="font-size:0.875rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem; margin-bottom:0;">
-                        Rekap gabungan dan per stream untuk WO, DMI, NSRDI, CML, dan DBI beserta pencapaian closed dan status DJA.
+                    <p style="font-size:0.875rem; color:var(--cbm-text-muted); margin-top:0.35rem; margin-bottom:0;">
+                        Rekap gabungan dan per stream untuk WO, DMI, NSRDI, CML, dan DBI.
                     </p>
                 </div>
             </div>
@@ -160,7 +160,7 @@
                     </svg>
                     Print View
                 </button>
-                <a href="{{ route('reports.executive') }}" wire:navigate style="padding:0.45rem 0.85rem; font-size:0.82rem; border-radius:0.45rem; background:rgba(59,130,246,0.12); border:1px solid rgba(59,130,246,0.3); color:#60a5fa; text-decoration:none; display:inline-flex; align-items:center; gap:0.4rem;">
+                <a href="{{ route('reports.executive') }}" wire:navigate style="padding:0.45rem 0.85rem; font-size:0.82rem; border-radius:0.45rem; background:var(--cbm-status-info-bg); border:1px solid var(--cbm-blue); color:var(--cbm-status-info-text); text-decoration:none; display:inline-flex; align-items:center; gap:0.4rem;">
                     Executive Dashboard &rarr;
                 </a>
             </div>
@@ -219,11 +219,11 @@
                 </div>
             </div>
 
-            <div style="margin-top:0.65rem; padding-top:0.65rem; border-top:1px solid rgba(255,255,255,0.05); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8);">
+            <div style="margin-top:0.65rem; padding-top:0.65rem; border-top:1px solid var(--cbm-divider); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; font-size:0.75rem; color:var(--cbm-text-muted);">
                 <div>
-                    <strong style="color:var(--cbm-text, #f8fafc);">Periode Aktif:</strong> {{ $summary['meta']['label'] }} ({{ $summary['meta']['days_count'] }} hari)
+                    <strong style="color:var(--cbm-text);">Periode Aktif:</strong> {{ $summary['meta']['label'] }} &middot; {{ $summary['meta']['days_count'] }} hari
                     @if($summary['meta']['filter_station'])
-                        &bull; Filter Station: <strong style="color:#60a5fa;">{{ $summary['meta']['filter_station'] }}</strong>
+                        &bull; Filter Station: <strong style="color:var(--cbm-blue);">{{ $summary['meta']['filter_station'] }}</strong>
                     @endif
                 </div>
                 <div style="display:flex; gap:0.75rem;">
@@ -269,7 +269,7 @@
                 <button type="button" wire:click="setTab('dbi')" class="summary-tab-btn {{ $activeTab === 'dbi' ? 'active' : '' }}">
                     <span>DBI</span>
                     <span style="font-size:0.72rem; padding:0.15rem 0.45rem; border-radius:999px; background:var(--cbm-bg-subtle, rgba(148,163,184,0.14)); color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
-                        {{ $summary['streams']['dbi']['total'] }} ({{ $summary['streams']['dbi']['station_count'] }} STA)
+                        {{ $summary['streams']['dbi']['total'] }} &middot; {{ $summary['streams']['dbi']['station_count'] }} STA
                     </span>
                 </button>
                 <button type="button" wire:click="setTab('manhours')" class="summary-tab-btn {{ $activeTab === 'manhours' ? 'active' : '' }}">
@@ -340,7 +340,7 @@
                         <div style="width:{{ min(100, $summary['consolidated']['achievement_rate']) }}%; height:100%; background:var(--cbm-blue, #365CF5); border-radius:999px;"></div>
                     </div>
                     <div style="font-size:0.72rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.45rem;">
-                        {{ $summary['consolidated']['achievement_rate'] >= 80 ? 'Target Achieved' : 'Masih ada open task' }} (Closed vs Total Task)
+                        {{ $summary['consolidated']['achievement_rate'] >= 80 ? 'Target Achieved' : 'Masih ada open task' }} &middot; Closed vs Total Task
                     </div>
                 </div>
 
@@ -349,7 +349,7 @@
                     <div style="display:flex; justify-content:space-between; align-items:flex-start;">
                         <div>
                             <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8); letter-spacing:0.05em;">
-                                DJA Matching Rate (Planned)
+                                DJA Matching Rate
                             </span>
                             <div style="font-size:2.2rem; font-weight:800; color:var(--cbm-text, #f8fafc); margin-top:0.25rem; line-height:1.1; font-variant-numeric:tabular-nums;">
                                 {{ $summary['consolidated']['matching_rate'] }}%
@@ -362,7 +362,7 @@
                         </div>
                     </div>
                     <div style="display:flex; flex-wrap:wrap; gap:0.35rem 0.65rem; margin-top:0.75rem; font-size:0.75rem; color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
-                        <span>Planned (DJA): <strong style="color:var(--cbm-text);">{{ number_format($summary['consolidated']['total_planned']) }}</strong></span>
+                        <span>Planned DJA: <strong style="color:var(--cbm-text);">{{ number_format($summary['consolidated']['total_planned']) }}</strong></span>
                         <span>&middot;</span>
                         <span>Unplanned: <strong style="color:var(--cbm-text);">{{ number_format($summary['consolidated']['total_unplanned']) }}</strong></span>
                     </div>
@@ -386,7 +386,7 @@
                         </div>
                     </div>
                     <div style="display:flex; flex-wrap:wrap; gap:0.35rem 0.65rem; margin-top:0.75rem; font-size:0.75rem; color:var(--cbm-text-muted); font-variant-numeric:tabular-nums;">
-                        <span><strong style="color:var(--cbm-text);">{{ $summary['streams']['dbi']['total'] }}</strong> DBI ({{ $summary['streams']['dbi']['station_count'] }} STA)</span>
+                        <span><strong style="color:var(--cbm-text);">{{ $summary['streams']['dbi']['total'] }}</strong> DBI &middot; {{ $summary['streams']['dbi']['station_count'] }} STA</span>
                         <span>&middot;</span>
                         <span><strong style="color:var(--cbm-text);">{{ $summary['consolidated']['stations_with_activity'] }}</strong> Station Aktif</span>
                     </div>
@@ -397,8 +397,8 @@
             <div style="margin-bottom:1.5rem;">
                 <h3 style="font-size:1.05rem; font-weight:800; margin-bottom:0.75rem; color:var(--cbm-text, #f8fafc); display:flex; align-items:center; gap:0.5rem;">
                     <span>Production Stream Breakdown</span>
-                    <span style="font-size:0.75rem; font-weight:600; color:var(--cbm-text-muted, #94a3b8);">
-                        (Klik tab di atas untuk melihat detail per stream)
+                    <span style="font-size:0.75rem; font-weight:600; color:var(--cbm-text-muted);">
+                        Klik tab di atas untuk melihat detail per stream
                     </span>
                 </h3>
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:1rem;">
@@ -585,7 +585,7 @@
                                         @elseif($row['total_work'] > 0)
                                             <span class="badge-chip badge-chip-amber">In Progress</span>
                                         @else
-                                            <span class="badge-chip" style="background:rgba(255,255,255,0.05); color:var(--cbm-text-muted, #94a3b8);">No Work</span>
+                                            <span class="badge-chip" style="background:var(--cbm-bg-subtle); color:var(--cbm-text-muted);">No Work</span>
                                         @endif
                                     </td>
                                 </tr>
@@ -643,7 +643,7 @@
                     </div>
                 </div>
                 <div class="kpi-card-v2">
-                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">WO Closed (Achieved)</span>
+                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted);">WO Closed</span>
                     <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['wo']['closed']) }}
                     </div>
@@ -652,7 +652,7 @@
                     </div>
                 </div>
                 <div class="kpi-card-v2">
-                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">WO Open (Pending)</span>
+                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted);">WO Open</span>
                     <div style="font-size:2rem; font-weight:800; color:{{ $summary['streams']['wo']['open'] > 0 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-text-muted)' }}; margin-top:0.25rem;">
                         {{ number_format($summary['streams']['wo']['open']) }}
                     </div>
@@ -799,7 +799,7 @@
                     </div>
                 </div>
                 <div class="kpi-card-v2">
-                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">DMI Closed (Achieved)</span>
+                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted);">DMI Closed</span>
                     <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['dmi']['closed']) }}
                     </div>
@@ -808,7 +808,7 @@
                     </div>
                 </div>
                 <div class="kpi-card-v2">
-                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">DMI Open (Holding)</span>
+                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted);">DMI Open</span>
                     <div style="font-size:2rem; font-weight:800; color:{{ $summary['streams']['dmi']['open'] > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-text-muted)' }}; margin-top:0.25rem;">
                         {{ number_format($summary['streams']['dmi']['open']) }}
                     </div>
@@ -951,7 +951,7 @@
                     </div>
                 </div>
                 <div class="kpi-card-v2">
-                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">NSRDI Closed (Achieved)</span>
+                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted);">NSRDI Closed</span>
                     <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['streams']['nsrdi']['closed']) }}
                     </div>
@@ -1100,7 +1100,7 @@
                         {{ number_format($summary['streams']['cml']['total']) }}
                     </div>
                     <div style="font-size:0.75rem; color:var(--cbm-text-muted, #94a3b8); margin-top:0.35rem;">
-                        Cabin Maintenance Log (CML)
+                        Cabin Maintenance Log
                     </div>
                 </div>
                 <div class="kpi-card-v2">
@@ -1437,7 +1437,7 @@
                     </div>
                 </div>
                 <div class="kpi-card-v2">
-                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted, #94a3b8);">Target Periode ({{ $summary['meta']['days_count'] }} Hari)</span>
+                    <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted);">Target Periode {{ $summary['meta']['days_count'] }} Hari</span>
                     <div style="font-size:2rem; font-weight:800; color:var(--cbm-text); margin-top:0.25rem;">
                         {{ number_format($summary['capacity']['target_period']) }}
                     </div>

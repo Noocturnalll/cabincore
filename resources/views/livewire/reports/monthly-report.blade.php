@@ -31,7 +31,7 @@
             <div class="mod-title-accent mod-title-accent-blue">Cabin Maintenance KPI &bull; {{ $report['quarter'] }}</div>
             <div class="mod-title">Performance Report &mdash; {{ $report['period_label'] ?? $report['month_label'] }}</div>
             <div class="mod-subtitle">
-                Ringkasan capaian KPI dan volume produksi Cabin Maintenance sesuai periode yang dipilih.
+                Capaian KPI dan volume produksi Cabin Maintenance.
             </div>
         </div>
         <div class="mod-actions" style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
@@ -41,7 +41,7 @@
                         type="button"
                         wire:click="setPeriodMode('{{ $pKey }}')"
                         class="mod-btn-outline"
-                        style="padding:.3rem .65rem;font-size:.76rem;border:none;{{ $periodMode === $pKey ? 'background:var(--cbm-blue,#355BF5);color:#fff;' : '' }}"
+                        style="padding:.3rem .65rem;font-size:.76rem;border:none;{{ $periodMode === $pKey ? 'background:var(--cbm-lime, #D2FC59);color:var(--cbm-lime-text, #17161B);font-weight:800;' : '' }}"
                     >
                         {{ $pLbl }}
                     </button>
@@ -87,17 +87,17 @@
             <div class="mod-subtitle">{{ count($report['scorecard']) }} Categories &bull; {{ $report['quarter'] }}</div>
         </div>
         <div class="mod-card" style="padding:1rem 1.15rem;">
-            <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;color:#10b981;">HITS</div>
-            <div style="font-size:1.85rem;font-weight:900;color:#10b981;margin-top:.2rem;">{{ $report['summary']['hits'] }}</div>
+            <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;color:var(--cbm-status-success-text);">HITS</div>
+            <div style="font-size:1.85rem;font-weight:900;color:var(--cbm-status-success-text);margin-top:.2rem;">{{ $report['summary']['hits'] }}</div>
             <div class="mod-subtitle">Target tercapai pada {{ $report['period_label'] ?? $report['month_label'] }}</div>
         </div>
         <div class="mod-card" style="padding:1rem 1.15rem;">
-            <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;color:#ef4444;">MISSES</div>
-            <div style="font-size:1.85rem;font-weight:900;color:#ef4444;margin-top:.2rem;">{{ $report['summary']['misses'] }}</div>
+            <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;color:var(--cbm-status-danger-text);">MISSES</div>
+            <div style="font-size:1.85rem;font-weight:900;color:var(--cbm-status-danger-text);margin-top:.2rem;">{{ $report['summary']['misses'] }}</div>
             <div class="mod-subtitle">Belum mencapai target</div>
         </div>
         <div class="mod-card" style="padding:1rem 1.15rem;">
-            <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;color:#355BF5;">Overall Hit Rate</div>
+            <div style="font-size:.72rem;font-weight:800;text-transform:uppercase;color:var(--cbm-blue);">Overall Hit Rate</div>
             <div style="font-size:1.85rem;font-weight:900;margin-top:.2rem;">{{ $report['summary']['hit_rate'] }}%</div>
             <div class="mod-subtitle">Dari {{ $report['summary']['evaluated'] }} KPI terevaluasi</div>
         </div>
@@ -174,11 +174,11 @@
 
     {{-- Section Filter Pills --}}
     <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem;">
-        <button type="button" wire:click="setSection('all')" class="mod-btn-outline" style="padding:.32rem .75rem;font-size:.76rem;{{ $activeSection === 'all' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);' : '' }}">
+        <button type="button" wire:click="setSection('all')" class="mod-btn-outline" style="padding:.32rem .75rem;font-size:.76rem;{{ $activeSection === 'all' ? 'background:var(--cbm-lime, #D2FC59);color:var(--cbm-lime-text, #17161B);border-color:var(--cbm-lime, #D2FC59);font-weight:800;' : '' }}">
             All Categories &middot; {{ count($report['scorecard']) }}
         </button>
         @foreach($report['section_summaries'] as $secKey => $secSum)
-            <button type="button" wire:click="setSection('{{ $secKey }}')" class="mod-btn-outline" style="padding:.32rem .75rem;font-size:.76rem;{{ $activeSection === $secKey ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:var(--cbm-blue,#355BF5);' : '' }}">
+            <button type="button" wire:click="setSection('{{ $secKey }}')" class="mod-btn-outline" style="padding:.32rem .75rem;font-size:.76rem;{{ $activeSection === $secKey ? 'background:var(--cbm-lime, #D2FC59);color:var(--cbm-lime-text, #17161B);border-color:var(--cbm-lime, #D2FC59);font-weight:800;' : '' }}">
                 {{ $secSum['name'] }} &middot; {{ $secSum['hits'] }}/{{ $secSum['total'] }}
             </button>
         @endforeach
@@ -200,9 +200,9 @@
                         <strong style="font-size:.95rem;">{{ $section['name'] }}</strong>
                     </div>
                     <div style="font-size:.76rem;font-weight:700;">
-                        <span style="color:#10b981;">HITS: {{ $report['section_summaries'][$secKey]['hits'] ?? 0 }}</span>
+                        <span style="color:var(--cbm-status-success-text);">HITS: {{ $report['section_summaries'][$secKey]['hits'] ?? 0 }}</span>
                         &nbsp;&bull;&nbsp;
-                        <span style="color:#ef4444;">MISSES: {{ $report['section_summaries'][$secKey]['misses'] ?? 0 }}</span>
+                        <span style="color:var(--cbm-status-danger-text);">MISSES: {{ $report['section_summaries'][$secKey]['misses'] ?? 0 }}</span>
                     </div>
                 </div>
                 <div class="mod-table-wrap mr-desktop-table">

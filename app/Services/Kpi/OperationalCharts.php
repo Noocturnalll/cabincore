@@ -10,9 +10,9 @@ namespace App\Services\Kpi;
  */
 class OperationalCharts
 {
-    private const PALETTE = ['#10b981', '#34d399', '#059669', '#6ee7b7', '#0d9488', '#2dd4bf', '#84cc16', '#a7f3d0'];
+    private const PALETTE = ['#5B7FFF', '#3DDC97', '#FFB84D', '#DAD9FB', '#FF6B6B', '#3F5FE0', '#D2FC59', '#9DB2FF'];
 
-    private const TONES = ['green' => '#34d399', 'yellow' => '#fbbf24', 'red' => '#f87171', 'none' => '#94a3b8'];
+    private const TONES = ['green' => '#3DDC97', 'yellow' => '#FFB84D', 'red' => '#FF6B6B', 'none' => '#A09FAB'];
 
     /** Stations drawn in the per-station charts (the busiest ones) so the chart stays readable. */
     private const TOP_STATIONS = 12;
@@ -153,7 +153,7 @@ class OperationalCharts
         if ($rows->isEmpty()) {
             return [];
         }
-        $series = [['utilisation', 'Man Hours Utilisation', '#10b981'], ['accuracy', 'Document Accuracy', '#2dd4bf'], ['compliance', 'Compliance', '#6ee7b7']];
+        $series = [['utilisation', 'Man Hours Utilisation', '#5B7FFF'], ['accuracy', 'Document Accuracy', '#3DDC97'], ['compliance', 'Compliance', '#FFB84D']];
         $datasets = [];
         foreach ($series as [$key, $label, $color]) {
             $data = $rows->map(fn ($r) => $r[$key] ?? null)->all();

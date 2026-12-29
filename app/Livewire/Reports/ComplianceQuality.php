@@ -6,6 +6,8 @@ use App\Models\CbmStation;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Reports\ComplianceQualityAnalyticsService;
+use App\Services\Reports\ReportDateResolver;
+use Carbon\Carbon;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -39,6 +41,16 @@ class ComplianceQuality extends Component
         }
         if ($this->startDate === '' || $this->endDate === '') {
             $this->applyPreset($this->preset);
+            $resolver = app(ReportDateResolver::class);
+            $sources = ['compliance', 'acsc', 'wo', 'nsrdi_all'];
+            if (! $resolver->hasDataInRange($sources, $this->startDate, $this->endDate)) {
+                $latest = $resolver->latestDateFor($sources);
+                if ($latest !== null) {
+                    $latestCarbon = Carbon::parse($latest);
+                    $this->endDate = $latestCarbon->toDateString();
+                    $this->startDate = $latestCarbon->copy()->subDays(6)->toDateString();
+                }
+            }
         }
     }
 

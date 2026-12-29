@@ -11,6 +11,7 @@ use App\Services\Auth\RbacTierService;
 use App\Services\Fumigation\FumigationMonitoringService;
 use App\Services\Fumigation\FumigationWoSyncService;
 use App\Services\Master\MasterSettings;
+use App\Support\DocNoNormalizer;
 use App\Support\ScrollPaginator;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -396,6 +397,7 @@ class Index extends Component
     public function save(): void
     {
         $this->authorizeManage();
+        $this->wo_number = DocNoNormalizer::normalizeOrEmpty($this->wo_number);
 
         $allowedStations = CbmStation::operationalStationsForUser(auth()->user());
 

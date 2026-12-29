@@ -332,12 +332,37 @@ class DailyReportExport implements Export, FromCollection, WithHeadings, WithMul
 
                 return $query->orderByRaw('COALESCE(plan_date, report_date, created_at) DESC')->orderBy('id')->get();
 
+            case 'afml':
+                $query = CmlLog::query()->afml();
+                if ($user) {
+                    CbmStation::applyOperationalStationScope($query, $user, 'station');
+                }
+                if ($this->dateFilter !== '') {
+                    $query->whereDate('date', $this->dateFilter);
+                } else {
+                    $query->whereDate('date', '<', $activeDate);
+                }
+                if ($this->search) {
+                    $term = '%'.$this->search.'%';
+                    $query->where(function ($q) use ($term) {
+                        $q->where('aircraft_registration', 'like', $term)
+                            ->orWhere('status', 'like', $term)
+                            ->orWhere('doc_type', 'like', $term)
+                            ->orWhere('no_doc', 'like', $term)
+                            ->orWhere('station', 'like', $term)
+                            ->orWhere('operator', 'like', $term)
+                            ->orWhere('description', 'like', $term);
+                    });
+                }
+
+                return $query->orderBy('date', 'desc')->orderByDesc('id')->get();
+
             case 'dbi':
             case 'cml':
             default:
                 $query = $this->activeTab === 'dbi'
-                    ? CmlLog::where('kind', 'DBI')
-                    : CmlLog::where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', 'DBI'));
+                    ? CmlLog::query()->withoutAfml()->where('kind', 'DBI')
+                    : CmlLog::query()->withoutAfml()->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', 'DBI'));
                 if ($user) {
                     CbmStation::applyOperationalStationScope($query, $user, 'station');
                 }

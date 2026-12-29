@@ -165,7 +165,7 @@
 
     {{-- Division Main Tabs (CBM | Painting | AIEC) --}}
     <div class="ch-tabs" role="tablist" aria-label="Pilih Divisi Reporting" style="margin-bottom:1.15rem;">
-        @foreach(['cbm' => 'CBM (Cabin Maintenance)', 'painting' => 'Painting (Aircraft Painting)', 'aiec' => 'AIEC (Aircraft Cleaning)'] as $divKey => $divLabel)
+        @foreach(['cbm' => 'CBM · Cabin Maintenance', 'painting' => 'Painting · Aircraft Painting', 'aiec' => 'AIEC · Aircraft Cleaning'] as $divKey => $divLabel)
             @php
                 $sum = $divisionSummaries[$divKey] ?? ['reported' => 0, 'total' => 0, 'missing' => 0];
                 $allReported = $sum['total'] > 0 && $sum['missing'] === 0;
@@ -295,7 +295,7 @@
             >
                 <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
                     <div>
-                        <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; CBM &middot; WO, DMI, NSRDI, CML, DBI</div>
+                        <div style="font-weight:800;font-size:.92rem;color:var(--cbm-text);">Import Excel &mdash; CBM &middot; WO, DMI, NSRDI, CML, DBI, AFML</div>
                         <div style="font-size:.76rem;color:var(--cbm-text-muted);margin-top:.2rem;">
                             Header Standar STA: <code>DATE</code>, <code>REG A/C</code>, <code>STA</code>, <code>DOC TYPE</code>, <code>STATUS</code>, <code>NO. DOC</code>, <code>ACTION TAKEN / REASON</code>, <code>MP 1&ndash;MP 5</code>, <code>ACTUAL MH</code>.
                         </div>
@@ -327,10 +327,11 @@
         {{-- Input Manual CBM --}}
         <div class="mod-card mod-card-accent-blue" style="margin-bottom:1.25rem;">
             <div class="cbm-tabs" role="tablist" aria-label="Pilih Jenis Laporan CBM">
-                <button type="button" wire:click="$set('reportType', 'wo')" class="cbm-tab {{ $reportType === 'wo' ? 'active' : '' }}">Work Order (WO)</button>
+                <button type="button" wire:click="$set('reportType', 'wo')" class="cbm-tab {{ $reportType === 'wo' ? 'active' : '' }}">Work Order</button>
                 <button type="button" wire:click="$set('reportType', 'dmi')" class="cbm-tab {{ $reportType === 'dmi' ? 'active' : '' }}">DMI</button>
                 <button type="button" wire:click="$set('reportType', 'nsrdi')" class="cbm-tab {{ $reportType === 'nsrdi' ? 'active' : '' }}">NSRDI</button>
                 <button type="button" wire:click="$set('reportType', 'cml')" class="cbm-tab {{ $reportType === 'cml' ? 'active' : '' }}">CML / DBI</button>
+                <button type="button" wire:click="$set('reportType', 'afml')" class="cbm-tab {{ $reportType === 'afml' ? 'active' : '' }}">AFML</button>
             </div>
 
             <form wire:submit="submitReport" style="padding:1.35rem;">
@@ -351,12 +352,21 @@
                         <label class="rp-field-label">
                             No. Dokumen ({{ strtoupper($reportType) }}) *
                         </label>
-                        <input type="text" wire:model="docNumber" class="cbm-input" placeholder="Contoh: WO-2026-001" style="width:100%;text-transform:uppercase;" required />
+                        @php
+                            $docPlaceholder = match ($reportType) {
+                                'dmi' => 'Contoh: DMI-2026-001',
+                                'nsrdi' => 'Contoh: NSRDI-2026-001',
+                                'cml' => 'Contoh: CML-2026-001',
+                                'afml' => 'Contoh: AFML-2026-001',
+                                default => 'Contoh: WO-2026-001',
+                            };
+                        @endphp
+                        <input type="text" wire:model="docNumber" data-nodoc-input class="cbm-input" placeholder="{{ $docPlaceholder }}" style="width:100%;text-transform:uppercase;" required />
                         @error('docNumber') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
                     <div>
-                        <label class="rp-field-label">Station (STA CBM) *</label>
+                        <label class="rp-field-label">Station CBM *</label>
                         <input type="text" wire:model="station" list="reportingCbmStationsList" class="cbm-input" placeholder="Contoh: CGK" style="width:100%;text-transform:uppercase;" required />
                         <datalist id="reportingCbmStationsList">
                             @foreach($stations as $staCode)
@@ -392,6 +402,11 @@
                                 <option value="DBI">DBI</option>
                             </select>
                         </div>
+                    @elseif($reportType === 'afml')
+                        <div class="rp-span-2-lg">
+                            <label class="rp-field-label">Task Type / Kategori AFML</label>
+                            <input type="text" wire:model="category" class="cbm-input" placeholder="Contoh: AFML / CABIN DEFECT" style="width:100%;text-transform:uppercase;" />
+                        </div>
                     @else
                         <div class="rp-span-2-lg">
                             <label class="rp-field-label">Kategori DMI</label>
@@ -414,7 +429,7 @@
                         </div>
                     @endif
 
-                    @if(in_array($reportType, ['wo', 'nsrdi', 'cml'], true))
+                    @if(in_array($reportType, ['wo', 'nsrdi', 'cml', 'afml'], true))
                         <div>
                             <label class="rp-field-label">Man Hours</label>
                             <input type="number" step="0.1" min="0" wire:model="manHour" class="cbm-input" placeholder="0.5" style="width:100%;" />
@@ -447,7 +462,7 @@
         {{-- Recent Submitted CBM Entries --}}
         <div class="mod-card">
             <div class="mod-toolbar">
-                <strong>Entri Reporting CBM Terbaru (Masuk ke Daily Report CBM)</strong>
+                <strong>Entri Reporting CBM Terbaru · Daily Report CBM</strong>
                 <span class="mod-subtitle">Menampilkan 5 entri terakhir per kategori</span>
             </div>
             <div class="mod-table-wrap">
@@ -500,6 +515,17 @@
                         @foreach($recentCml as $r)
                             <tr>
                                 <td><strong>{{ $r->kind ?: 'CML' }}</strong></td>
+                                <td>{{ $r->date }}</td>
+                                <td><strong>{{ $r->aircraft_registration }}</strong></td>
+                                <td>{{ $r->no_doc }}</td>
+                                <td>{{ $r->station }}</td>
+                                <td>{{ \Illuminate\Support\Str::limit($r->description, 70) }}</td>
+                                <td><span class="{{ $r->status === 'Closed' ? 'mod-badge-closed' : 'mod-badge-open' }}">{{ $r->status }}</span></td>
+                            </tr>
+                        @endforeach
+                        @foreach($recentAfml ?? [] as $r)
+                            <tr>
+                                <td><strong style="color:#fbbf24;">AFML</strong></td>
                                 <td>{{ $r->date }}</td>
                                 <td><strong>{{ $r->aircraft_registration }}</strong></td>
                                 <td>{{ $r->no_doc }}</td>
@@ -563,9 +589,19 @@
 
         {{-- Input Manual Painting --}}
         <div class="mod-card mod-card-accent-purple" style="margin-bottom:1.25rem;">
-            <div class="mod-toolbar">
-                <strong>Input Laporan Harian Aircraft Painting</strong>
-                <span class="mod-subtitle">Format kolom disamakan dengan Report of Aircraft Painting</span>
+            <div class="mod-toolbar" style="flex-wrap:wrap;gap:.5rem;">
+                <div>
+                    <strong>Input Laporan Harian Aircraft Painting</strong>
+                    <span class="mod-subtitle">Format kolom mengikuti Report of Aircraft Painting untuk CML, NSRDIL, AFML, WO, DMI, MDDR, JOBCARD</span>
+                </div>
+                <div style="display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap;">
+                    <span style="font-size:.72rem;font-weight:700;color:var(--cbm-text-muted);">Quick Doc Type:</span>
+                    @foreach(['CML', 'NSRDIL', 'AFML', 'WO', 'DMI'] as $quickDoc)
+                        <button type="button" wire:click="$set('paintingDocType', '{{ $quickDoc }}')" class="mod-btn-outline" style="padding:.22rem .55rem;font-size:.72rem;font-weight:700;{{ strtoupper($paintingDocType) === $quickDoc ? ($quickDoc === 'AFML' ? 'border-color:#f59e0b;color:#fbbf24;background:rgba(245,158,11,0.12);' : 'border-color:var(--cbm-blue);color:var(--cbm-blue);') : '' }}">
+                            {{ $quickDoc }}
+                        </button>
+                    @endforeach
+                </div>
             </div>
 
             <form wire:submit="submitPaintingReport" style="padding:1.35rem;">
@@ -579,7 +615,7 @@
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Operator</label>
                         <select wire:model="paintingOperator" class="cbm-select-control" style="width:100%;">
-                            <option value="">Auto (dari AC Reg)</option>
+                            <option value="">Auto dari AC Reg</option>
                             @foreach(\App\Models\Aoc::activeUpperNames() as $opName)
                                 <option value="{{ $opName }}">{{ $opName }}</option>
                             @endforeach
@@ -635,8 +671,14 @@
 
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Doc Type</label>
+                        @php
+                            $paintingDocOptions = app(\App\Services\Master\MasterSettings::class)->options('maintenance_doc_type');
+                            if (! array_key_exists('AFML', $paintingDocOptions)) {
+                                $paintingDocOptions['AFML'] = 'AFML';
+                            }
+                        @endphp
                         <select wire:model="paintingDocType" class="cbm-select-control" style="width:100%;">
-                            @foreach(app(\App\Services\Master\MasterSettings::class)->options('maintenance_doc_type') as $docCode => $docLabel)
+                            @foreach($paintingDocOptions as $docCode => $docLabel)
                                 <option value="{{ $docCode }}">{{ $docLabel }}</option>
                             @endforeach
                         </select>
@@ -644,7 +686,7 @@
 
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Doc Number *</label>
-                        <input type="text" wire:model="paintingDocNumber" class="cbm-input" placeholder="Contoh: P137469" style="width:100%;text-transform:uppercase;" required />
+                        <input type="text" wire:model="paintingDocNumber" data-nodoc-input class="cbm-input" placeholder="Contoh: P137469" style="width:100%;text-transform:uppercase;" required />
                         @error('paintingDocNumber') <div style="color:#ef4444;font-size:.74rem;margin-top:.25rem;">{{ $message }}</div> @enderror
                     </div>
 
@@ -853,7 +895,7 @@
                     </div>
 
                     <div>
-                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Station (STA AIEC) *</label>
+                        <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Station AIEC *</label>
                         <input type="text" wire:model="aiecStation" list="reportingAiecStationsList" class="cbm-input" placeholder="Contoh: CGK" style="width:100%;text-transform:uppercase;" required />
                         <datalist id="reportingAiecStationsList">
                             @foreach($stations as $staCode)
@@ -892,7 +934,7 @@
 
                     <div>
                         <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">No. Doc / Ref</label>
-                        <input type="text" wire:model="aiecRefNo" class="cbm-input" placeholder="Opsional" style="width:100%;text-transform:uppercase;" />
+                        <input type="text" wire:model="aiecRefNo" data-nodoc-input class="cbm-input" placeholder="Opsional" style="width:100%;text-transform:uppercase;" />
                     </div>
 
                     <div>

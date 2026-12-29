@@ -3,11 +3,16 @@
 namespace App\Livewire\Modules\AircraftCleaning;
 
 use App\Exports\AircraftCleaningExport;
+use App\Exports\SpecialistProjectExport;
 use App\Livewire\Traits\WithLogTable;
 use App\Models\AircraftCleaning;
 use App\Models\Airport;
+use App\Models\CbmStation;
 use App\Notifications\SystemNotification;
+use App\Services\Auth\RbacTierService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Support\DashboardScope;
+use App\Support\DocNoNormalizer;
 use App\Support\DocTypeNormalizer;
 use Carbon\Carbon;
 use Illuminate\Validation\Rule;
@@ -99,7 +104,9 @@ abstract class CleaningLog extends Component
     /** Stations the current user may see/edit; null = all stations. */
     protected function allowedStations(): ?array
     {
-        return DashboardScope::for(auth()->user())->stations;
+        $user = auth()->user();
+
+        return CbmStation::operationalStationsForUser($user) ?? DashboardScope::for($user)->stations;
     }
 
     protected function scopedQuery()
@@ -178,7 +185,14 @@ abstract class CleaningLog extends Component
 
     public function save(): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         $this->aircraft_registration = strtoupper(trim($this->aircraft_registration));
+        $this->station = strtoupper(trim((string) $this->station));
+        $allowed = $this->allowedStations();
+        if ($allowed !== null && $this->station !== '') {
+            abort_unless(in_array($this->station, $allowed, true), 403, 'Station berada di luar kewenangan operasional Anda.');
+        }
+        $this->ref_no = DocNoNormalizer::normalizeOrEmpty($this->ref_no);
         $this->validate();
 
         // Same key the Excel import uses (registration + date + type) must stay unique
@@ -208,7 +222,7 @@ abstract class CleaningLog extends Component
 
         [$cleanDocType, $cleanRefNo] = DocTypeNormalizer::normalizePair($this->doc_type, $this->ref_no, $this->type());
 
-        $record->fill([
+        $payload = [
             'aircraft_registration' => $this->aircraft_registration,
             'station' => $this->station,
             'date' => $this->date,
@@ -220,7 +234,16 @@ abstract class CleaningLog extends Component
             'operator' => $this->operator ?: null,
             'start_at' => $start,
             'end_at' => $end,
-        ])->save();
+        ];
+
+        if ($start && $end) {
+            $hours = round(Carbon::parse($start)->diffInMinutes(Carbon::parse($end)) / 60, 2);
+            $mpCount = max(1, (int) ($record->man_power ?: 1));
+            $payload['man_hour'] = round($hours * $mpCount, 2);
+        }
+
+        $record->fill($payload)->save();
+        app(DashboardSummarySyncService::class)->invalidateAll();
 
         $this->notifyUser('success', 'Data '.$this->title().' berhasil disimpan!');
         $this->closeModal();
@@ -259,9 +282,11 @@ abstract class CleaningLog extends Component
 
     public function delete(): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         if ($this->deleteId) {
             $this->scopedQuery()->whereKey($this->deleteId)->delete();
             $this->deleteId = null;
+            app(DashboardSummarySyncService::class)->invalidateAll();
             $this->notifyUser('success', 'Data berhasil dihapus!');
         }
     }
@@ -305,7 +330,9 @@ abstract class CleaningLog extends Component
     {
         return Excel::download(
             new AircraftCleaningExport($this->search, $this->dateFilter, $this->type()),
-            $this->type().' Cleaning Export '.date('Y-m-d').'.xlsx'
+            $this->type().' Cleaning Export '.date('Y-m-d').'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 

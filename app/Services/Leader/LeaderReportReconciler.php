@@ -50,6 +50,7 @@ class LeaderReportReconciler
         'DMI' => [DmiLog::class, 'dmi_number', 'dmi_logs'],
         'NSRDI' => [NsrdiLog::class, 'nsrdi_number', 'nsrdi_logs'],
         'CML' => [CmlLog::class, 'no_doc', 'cml_logs'],
+        'AFML' => [CmlLog::class, 'no_doc', 'cml_logs'],
     ];
 
     /** Planner-sheet tab per document type, the same tabs the log pages write their status to. */
@@ -224,7 +225,7 @@ class LeaderReportReconciler
     private function decide(LeaderReportRow $row): array
     {
         if (! $row->doc_type || ! isset(self::MODELS[$row->doc_type])) {
-            return ['skipped', 'Jenis dokumen tidak dikenali (bukan WO / NSRDI / DMI / CML).', null];
+            return ['skipped', 'Jenis dokumen tidak dikenali (bukan WO / NSRDI / DMI / CML / AFML).', null];
         }
         if (! $row->doc_no) {
             return ['skipped', 'Nomor dokumen kosong.', null];
@@ -232,7 +233,7 @@ class LeaderReportReconciler
 
         [$model, $column] = self::MODELS[$row->doc_type];
 
-        if ($row->doc_type === 'CML') {
+        if (in_array($row->doc_type, ['CML', 'AFML'], true)) {
             $existing = $model::where($column, $row->doc_no)->first();
             if (! $existing && ! $row->aircraft_registration) {
                 return ['skipped', 'Registrasi pesawat kosong.', null];
@@ -296,7 +297,7 @@ class LeaderReportReconciler
         // who did the job: the many-to-many between jobs and people
         if ($row->crew) {
             app(CrewWriter::class)->replace(
-                ['WO' => 'wo_log', 'DMI' => 'dmi_log', 'NSRDI' => 'nsrdi_log', 'CML' => 'cml_log'][$row->doc_type],
+                ['WO' => 'wo_log', 'DMI' => 'dmi_log', 'NSRDI' => 'nsrdi_log', 'CML' => 'cml_log', 'AFML' => 'cml_log'][$row->doc_type],
                 $log->id, $row->crew, $row->man_hour, $row->work_date?->toDateString() ?? now()->toDateString(), $row->station
             );
         }
@@ -330,11 +331,14 @@ class LeaderReportReconciler
 
     private function updateExisting(Model $log, LeaderReportRow $row, array $measure): Model
     {
+        $isCmlFamily = in_array($row->doc_type, ['CML', 'AFML'], true);
         $log->fill($measure + array_filter([
             'status' => $row->status,
             'description' => $row->description,
-            'act_station' => $row->doc_type === 'CML' ? null : $row->station,
-            'station' => $row->doc_type === 'CML' ? $row->station : null,
+            'act_station' => $isCmlFamily ? null : $row->station,
+            'station' => $isCmlFamily ? $row->station : null,
+            'doc_type' => $row->doc_type === 'AFML' ? 'AFML' : null,
+            'kind' => $row->doc_type === 'AFML' ? 'AFML' : null,
         ], fn ($v) => $v !== null));
         if ($log instanceof NsrdiLog) {
             if ($row->status === 'Closed') {
@@ -361,6 +365,7 @@ class LeaderReportReconciler
             'WO' => ['date' => $row->work_date, 'act_station' => $row->station, 'plan_station' => $row->plan_station, 'operator' => $row->operator, 'dja_id' => null, 'is_submitted' => false],
             'DMI' => ['date' => $row->work_date, 'act_station' => $row->station, 'plan_station' => $row->plan_station, 'dja_id' => null, 'is_submitted' => false],
             'NSRDI' => ['category' => $row->category ?: app(DjaClassifier::class)->inferNsrdiCategory($row->description), 'refresh_date' => $row->work_date, 'close_date' => $status === 'Closed' ? $row->work_date : null, 'act_station' => $row->station, 'plan_station' => $row->plan_station, 'aoc' => $row->operator, 'dja_id' => null, 'is_submitted' => false, 'import_source' => 'unplanned'],
+            'AFML' => ['date' => $row->work_date, 'station' => $row->station, 'operator' => $row->operator, 'doc_type' => 'AFML', 'kind' => 'AFML', 'dja_id' => null],
             default => ['date' => $row->work_date, 'station' => $row->station, 'operator' => $row->operator, 'doc_type' => 'CML', 'dja_id' => null],
         };
 

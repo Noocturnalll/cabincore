@@ -180,7 +180,7 @@ class StationCapabilityService
         if ($month) {
             $query->where('date', 'like', "$month%");
         } elseif ($startDate && $endDate) {
-            $query->whereBetween('date', [$startDate, $endDate]);
+            $query->whereDate('date', '>=', $startDate)->whereDate('date', '<=', $endDate);
         } elseif ($startDate) {
             $query->whereDate('date', '>=', $startDate);
         }
@@ -190,7 +190,7 @@ class StationCapabilityService
             DB::raw('COUNT(*) as total_count'),
             DB::raw("SUM(CASE WHEN type = 'DCI' THEN 1 ELSE 0 END) as dci_count"),
             DB::raw("SUM(CASE WHEN type = 'DCE' THEN 1 ELSE 0 END) as dce_count"),
-            DB::raw("SUM(CASE WHEN type IN ('General', 'GCI') THEN 1 ELSE 0 END) as general_count"),
+            DB::raw("SUM(CASE WHEN type IN ('General', 'GCI', 'GCE', 'General Exterior') THEN 1 ELSE 0 END) as general_count"),
             DB::raw("SUM(CASE WHEN type = 'Transit' THEN 1 ELSE 0 END) as transit_count"),
             DB::raw('COUNT(DISTINCT date) as active_days'),
             DB::raw('SUM(COALESCE(man_hour, 0)) as total_mhrs'),
@@ -522,7 +522,8 @@ class StationCapabilityService
 
         // Ambil data aktivitas cleaning untuk rentang tanggal
         $records = AircraftCleaning::aiec()
-            ->whereBetween('date', [$start, $end])
+            ->whereDate('date', '>=', $start)
+            ->whereDate('date', '<=', $end)
             ->get();
 
         // Cari station tambahan jika ada yang beraktivitas di luar baseStations

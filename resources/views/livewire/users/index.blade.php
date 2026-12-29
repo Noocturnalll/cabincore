@@ -76,10 +76,35 @@
                                 <div class="mod-aircraft-sub">{{ $user->division->name ?? '-' }}</div>
                             </td>
                             <td>
+                                @php
+                                    $uScope = $userScopeBadges[$user->id] ?? ['label' => 'Lihat: -', 'detail' => 'Default', 'tone' => 'default', 'work_label' => null, 'work_detail' => null, 'work_tone' => null];
+                                    $uToneCss = static fn (string $tone): string => match ($tone) {
+                                        'all' => 'background:rgba(16,185,129,.12);color:#059669;border:1px solid rgba(16,185,129,.3);',
+                                        'custom' => 'background:rgba(59,130,246,.12);color:#2563eb;border:1px solid rgba(59,130,246,.3);',
+                                        'readonly' => 'background:rgba(239,68,68,.12);color:#dc2626;border:1px solid rgba(239,68,68,.3);',
+                                        default => 'background:rgba(245,158,11,.12);color:#d97706;border:1px solid rgba(245,158,11,.3);',
+                                    };
+                                @endphp
                                 <div style="font-weight:700;">{{ $user->station ?: 'All' }}@if($user->aiec_aoc) <span class="mod-badge-info" style="font-size:.66rem;padding:.08rem .38rem;margin-left:.25rem;">AOC {{ $user->aiec_aoc }}</span>@endif</div>
                                 @if($user->korhub)
                                     <div class="mod-aircraft-sub">{{ $user->korhub }}</div>
                                 @endif
+                                <div style="margin-top:.25rem;display:flex;flex-direction:column;gap:.2rem;align-items:flex-start;">
+                                    <span title="Sumber scope lihat: {{ $uScope['detail'] }}" style="display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .42rem;border-radius:999px;font-size:.66rem;font-weight:700;{{ $uToneCss($uScope['tone']) }}">
+                                        {{ $uScope['label'] }}
+                                        @if($uScope['detail'] === 'Override User')
+                                            <span style="opacity:.8;">&middot; Override</span>
+                                        @endif
+                                    </span>
+                                    @if(! empty($uScope['work_label']))
+                                        <span title="Sumber scope pengerjaan: {{ $uScope['work_detail'] ?? 'Role' }}" style="display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .42rem;border-radius:999px;font-size:.64rem;font-weight:700;{{ $uToneCss($uScope['work_tone'] ?? 'default') }}">
+                                            {{ $uScope['work_label'] }}
+                                            @if(($uScope['work_detail'] ?? '') === 'Override User')
+                                                <span style="opacity:.8;">&middot; Override</span>
+                                            @endif
+                                        </span>
+                                    @endif
+                                </div>
                             </td>
                             <td>
                                 <div>{{ $user->supervisor->name ?? '-' }}</div>
@@ -190,7 +215,7 @@
                         <a href="{{ route('master.cbm-stations') }}" wire:navigate style="color:var(--cbm-blue);text-decoration:underline;">Master STA CBM Station &amp; Korhub</a>.
                     </span>
                 @else
-                    <span class="mod-hint-inline">Daftar station diambil dari Master STA CBM Station &amp; Korhub.</span>
+                    <span class="mod-hint-inline">Station base/penempatan pengguna. Cakupan akses data mengikuti Role atau Override Scope di bawah.</span>
                 @endif
                 @error('station') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
@@ -207,6 +232,60 @@
                 <span class="mod-hint-inline">Menentukan wilayah STA untuk PIC dan Leader.</span>
                 @error('korhub') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
+            <div class="cbm-form-group">
+                <label class="cbm-form-label" for="u-sta-scope">Override Scope Lihat / Monitoring</label>
+                <div class="cbm-select-wrap">
+                    <select id="u-sta-scope" wire:model.live="sta_scope_mode" class="cbm-form-select">
+                        @foreach($stationScopeOptions as $modeKey => $modeLabel)
+                            <option value="{{ $modeKey }}">{{ $modeLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <span class="mod-hint-inline">Station mana saja yang boleh dipantau/dilihat user ini.</span>
+                @error('sta_scope_mode') <span class="mod-field-error">{{ $message }}</span> @enderror
+            </div>
+            <div class="cbm-form-group">
+                <label class="cbm-form-label" for="u-work-sta-scope">Override Scope Pengerjaan</label>
+                <div class="cbm-select-wrap">
+                    <select id="u-work-sta-scope" wire:model.live="work_sta_scope_mode" class="cbm-form-select">
+                        @foreach($workStationScopeOptions as $modeKey => $modeLabel)
+                            <option value="{{ $modeKey }}">{{ $modeLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <span class="mod-hint-inline">Station mana saja yang boleh diinput/edit. Contoh: Lihat Semua STA, Kerja CGK saja.</span>
+                @error('work_sta_scope_mode') <span class="mod-field-error">{{ $message }}</span> @enderror
+            </div>
+            @if($sta_scope_mode === \App\Services\Auth\StationScopeService::MODE_CUSTOM_STAS)
+                <div class="cbm-form-group" style="grid-column:1/-1;">
+                    <label class="cbm-form-label">Pilih Station Lihat yang Diizinkan *</label>
+                    <div style="display:flex;flex-wrap:wrap;gap:.4rem;padding:.6rem;border-radius:.75rem;background:var(--cbm-input-bg);border:1px solid var(--cbm-input-border);max-height:10rem;overflow-y:auto;">
+                        @foreach($stations as $stOpt)
+                            @php $isUStChecked = in_array($stOpt->kode, $allowed_stations ?? [], true); @endphp
+                            <label style="display:inline-flex;align-items:center;gap:.35rem;padding:.28rem .58rem;border-radius:.5rem;cursor:pointer;font-size:.76rem;font-weight:700;border:1px solid {{ $isUStChecked ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }};background:{{ $isUStChecked ? 'var(--cbm-lavender-surface)' : 'var(--cbm-card-bg)' }};color:{{ $isUStChecked ? 'var(--cbm-lavender-text)' : 'var(--cbm-text)' }};">
+                                <input type="checkbox" wire:model.live="allowed_stations" value="{{ $stOpt->kode }}" style="accent-color:var(--cbm-blue);width:.85rem;height:.85rem;">
+                                <span>{{ $stOpt->kode }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    @error('allowed_stations') <span class="mod-field-error">{{ $message }}</span> @enderror
+                </div>
+            @endif
+            @if($work_sta_scope_mode === \App\Services\Auth\StationScopeService::MODE_CUSTOM_STAS)
+                <div class="cbm-form-group" style="grid-column:1/-1;">
+                    <label class="cbm-form-label">Pilih Station Pengerjaan yang Diizinkan *</label>
+                    <div style="display:flex;flex-wrap:wrap;gap:.4rem;padding:.6rem;border-radius:.75rem;background:var(--cbm-input-bg);border:1px solid var(--cbm-input-border);max-height:10rem;overflow-y:auto;">
+                        @foreach($stations as $stOpt)
+                            @php $isUWStChecked = in_array($stOpt->kode, $work_allowed_stations ?? [], true); @endphp
+                            <label style="display:inline-flex;align-items:center;gap:.35rem;padding:.28rem .58rem;border-radius:.5rem;cursor:pointer;font-size:.76rem;font-weight:700;border:1px solid {{ $isUWStChecked ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }};background:{{ $isUWStChecked ? 'var(--cbm-lavender-surface)' : 'var(--cbm-card-bg)' }};color:{{ $isUWStChecked ? 'var(--cbm-lavender-text)' : 'var(--cbm-text)' }};">
+                                <input type="checkbox" wire:model.live="work_allowed_stations" value="{{ $stOpt->kode }}" style="accent-color:var(--cbm-blue);width:.85rem;height:.85rem;">
+                                <span>{{ $stOpt->kode }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    @error('work_allowed_stations') <span class="mod-field-error">{{ $message }}</span> @enderror
+                </div>
+            @endif
             @php
                 $showAiecAocField = strtoupper(trim((string) $station)) === 'CGK'
                     || in_array(\App\Helpers\RoleHelper::LEADER_AIEC, $selectedRoles ?? [], true)

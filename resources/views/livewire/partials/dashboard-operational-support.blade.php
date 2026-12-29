@@ -76,6 +76,10 @@
         <div class="cbm-stat-value">{{ number_format($supportSummary['specialist']['total'] ?? 0) }}</div>
         <div class="cbm-stat-sub-row" style="margin-bottom: 0.5rem;">
             <span class="cbm-stat-chip">In Progress: {{ $supportSummary['specialist']['on_progress'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="color:var(--cbm-status-success-text);">Ready: {{ $supportSummary['specialist']['ready'] ?? 0 }}</span>
+            @if(($supportSummary['specialist']['aog_active'] ?? 0) > 0)
+                <span class="cbm-stat-chip" style="color:#f87171;">AOG: {{ $supportSummary['specialist']['aog_active'] }}</span>
+            @endif
             <span class="cbm-stat-chip" style="color:var(--cbm-status-success-text);">Completed: {{ $supportSummary['specialist']['completed'] ?? 0 }}</span>
         </div>
         <div class="cbm-progress-bar-wrap">
@@ -302,6 +306,115 @@
                 <a href="{{ route('compliance.daily') }}" wire:navigate style="font-size:.73rem;font-weight:700;color:var(--cbm-blue);text-decoration:none;">Open 5R Compliance &rarr;</a>
             </div>
         @endif
+    </div>
+</div>
+
+{{-- ── Specialist Project Workshop — Ringkasan & Produksi ── --}}
+@php
+    $spMini = $supportSummary['specialist'] ?? [];
+    $spProd = $spMini['production'] ?? [];
+    $spActivePeriodKey = match ($period ?? 'daily') {
+        'weekly' => 'weekly',
+        'monthly' => 'monthly',
+        default => 'daily',
+    };
+    $spFmtQty = static function (int $count, int $qty): string {
+        return $qty > $count
+            ? number_format($count).' ('.number_format($qty).' pcs)'
+            : number_format($count);
+    };
+@endphp
+<div class="cbm-stat-card" style="margin-top: 1rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:.75rem; flex-wrap:wrap; margin-bottom:.9rem;">
+        <div>
+            <div style="font-size:.88rem; font-weight:800; color:var(--cbm-text);">Specialist Project Workshop — Ringkasan &amp; Produksi</div>
+            <div style="font-size:.74rem; color:var(--cbm-text-muted);">Snapshot antrean workshop, status AOG/U/S, dan capaian produksi Harian, Mingguan, &amp; Bulanan.</div>
+        </div>
+        @if(\App\Services\Auth\ModulePermissionService::canView(auth()->user(), 'specialist'))
+            <a href="{{ route('modules.specialist') }}" wire:navigate style="font-size:.74rem; font-weight:700; color:var(--cbm-lavender-text); text-decoration:none; white-space:nowrap;">Buka Specialist Workshop &rarr;</a>
+        @endif
+    </div>
+
+    {{-- 6 Mini-Dashboard Tiles --}}
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:.65rem; margin-bottom:1rem;">
+        <div style="padding:.7rem .85rem; border-radius:.65rem; border:1px solid var(--cbm-card-border); background:rgba(148,163,184,.05);">
+            <div style="font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--cbm-text-muted);">Incoming Queue</div>
+            <div style="font-size:1.3rem; font-weight:800; color:var(--cbm-text); font-variant-numeric:tabular-nums;">{{ number_format($spMini['incoming'] ?? 0) }}</div>
+            <div style="font-size:.68rem; color:var(--cbm-text-muted);">Antrean U/S masuk</div>
+        </div>
+        <div style="padding:.7rem .85rem; border-radius:.65rem; border:1px solid var(--cbm-card-border); background:rgba(148,163,184,.05);">
+            <div style="font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--cbm-lavender-text);">Workshop Repair</div>
+            <div style="font-size:1.3rem; font-weight:800; color:var(--cbm-text); font-variant-numeric:tabular-nums;">{{ number_format($spMini['in_repair'] ?? 0) }}</div>
+            <div style="font-size:.68rem; color:var(--cbm-text-muted);">Avg {{ $spMini['avg_progress'] ?? 0 }}% progress</div>
+        </div>
+        <div style="padding:.7rem .85rem; border-radius:.65rem; border:1px solid var(--cbm-card-border); background:rgba(148,163,184,.05);">
+            <div style="font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#f59e0b;">Part Robbing</div>
+            <div style="font-size:1.3rem; font-weight:800; color:var(--cbm-text); font-variant-numeric:tabular-nums;">{{ number_format($spMini['robbing'] ?? 0) }}</div>
+            <div style="font-size:.68rem; color:var(--cbm-text-muted);">Total kanibalisasi</div>
+        </div>
+        <div style="padding:.7rem .85rem; border-radius:.65rem; border:1px solid var(--cbm-card-border); background:rgba(148,163,184,.05);">
+            <div style="font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#10b981;">Ready Stock</div>
+            <div style="font-size:1.3rem; font-weight:800; color:#10b981; font-variant-numeric:tabular-nums;">{{ number_format($spMini['ready'] ?? 0) }}</div>
+            <div style="font-size:.68rem; color:var(--cbm-text-muted);">Serviceable siap pakai</div>
+        </div>
+        <div style="padding:.7rem .85rem; border-radius:.65rem; border:1px solid {{ ($spMini['aog_active'] ?? 0) > 0 ? 'rgba(239,68,68,.45)' : 'var(--cbm-card-border)' }}; background:{{ ($spMini['aog_active'] ?? 0) > 0 ? 'rgba(239,68,68,.08)' : 'rgba(148,163,184,.05)' }};">
+            <div style="font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#f87171;">AOG / Urgent</div>
+            <div style="font-size:1.3rem; font-weight:800; color:{{ ($spMini['aog_active'] ?? 0) > 0 ? '#f87171' : 'var(--cbm-text)' }}; font-variant-numeric:tabular-nums;">{{ number_format($spMini['aog_active'] ?? 0) }} <span style="font-size:.78rem; font-weight:600; color:var(--cbm-text-muted);">/ {{ number_format($spMini['urgent_active'] ?? 0) }}</span></div>
+            <div style="font-size:.68rem; color:var(--cbm-text-muted);">AOG / Urgent aktif</div>
+        </div>
+        <div style="padding:.7rem .85rem; border-radius:.65rem; border:1px solid {{ ($spMini['us_issues'] ?? 0) > 0 ? 'rgba(239,68,68,.45)' : 'var(--cbm-card-border)' }}; background:rgba(148,163,184,.05);">
+            <div style="font-size:.66rem; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:{{ ($spMini['us_issues'] ?? 0) > 0 ? '#f87171' : 'var(--cbm-blue)' }};">Daily U/S Control</div>
+            <div style="font-size:1.3rem; font-weight:800; color:var(--cbm-text); font-variant-numeric:tabular-nums;">{{ number_format($spMini['us_checked_today'] ?? 0) }}/{{ number_format($spMini['us_total'] ?? 0) }}</div>
+            <div style="font-size:.68rem; color:{{ ($spMini['us_issues'] ?? 0) > 0 ? '#f87171' : 'var(--cbm-text-muted)' }}; font-weight:{{ ($spMini['us_issues'] ?? 0) > 0 ? '700' : '400' }};">
+                @if(($spMini['us_issues'] ?? 0) > 0)
+                    {{ number_format($spMini['us_issues']) }} temuan / tanpa label
+                @else
+                    Semua label terkontrol
+                @endif
+            </div>
+        </div>
+    </div>
+
+    {{-- 3-Row Production Summary Table --}}
+    <div style="overflow-x:auto;">
+        <table style="width:100%; border-collapse:collapse; font-size:.76rem;">
+            <thead>
+                <tr style="border-bottom:1px solid var(--cbm-card-border); text-align:left; font-size:.66rem; letter-spacing:.05em; color:var(--cbm-text-muted); text-transform:uppercase;">
+                    <th style="padding:.5rem .6rem;">Periode</th>
+                    <th style="padding:.5rem .6rem;">Rentang</th>
+                    <th style="padding:.5rem .6rem; text-align:right;">Masuk (Incoming)</th>
+                    <th style="padding:.5rem .6rem; text-align:right;">Selesai Repair</th>
+                    <th style="padding:.5rem .6rem; text-align:right;">Part Robbing</th>
+                    <th style="padding:.5rem .6rem; text-align:right;">Total Produksi</th>
+                    <th style="padding:.5rem .6rem; text-align:right;">Cek Harian U/S</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach(['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan'] as $pKey => $pLabel)
+                    @php
+                        $row = $spProd[$pKey] ?? ['from' => now()->toDateString(), 'to' => now()->toDateString(), 'incoming' => 0, 'incoming_qty' => 0, 'completed' => 0, 'completed_qty' => 0, 'robbing' => 0, 'robbing_qty' => 0, 'output' => 0, 'output_qty' => 0, 'daily_checks' => 0];
+                        $isActiveRow = $spActivePeriodKey === $pKey;
+                        $rangeLabel = $row['from'] === $row['to']
+                            ? \Carbon\Carbon::parse($row['from'])->format('d M Y')
+                            : \Carbon\Carbon::parse($row['from'])->format('d M').' - '.\Carbon\Carbon::parse($row['to'])->format('d M Y');
+                    @endphp
+                    <tr style="border-bottom:1px solid var(--cbm-card-border); {{ $isActiveRow ? 'background:rgba(91,127,255,.10); font-weight:700;' : '' }}">
+                        <td style="padding:.55rem .6rem; color:{{ $isActiveRow ? 'var(--cbm-lavender-text)' : 'var(--cbm-text)' }};">
+                            {{ $pLabel }}
+                            @if($isActiveRow)
+                                <span style="margin-left:.35rem; font-size:.6rem; font-weight:800; padding:.1rem .38rem; border-radius:999px; background:rgba(91,127,255,.22); color:var(--cbm-lavender-text);">Aktif</span>
+                            @endif
+                        </td>
+                        <td style="padding:.55rem .6rem; color:var(--cbm-text-muted);">{{ $rangeLabel }}</td>
+                        <td style="padding:.55rem .6rem; text-align:right; font-variant-numeric:tabular-nums;">{{ $spFmtQty((int) ($row['incoming'] ?? 0), (int) ($row['incoming_qty'] ?? 0)) }}</td>
+                        <td style="padding:.55rem .6rem; text-align:right; font-variant-numeric:tabular-nums; color:#10b981;">{{ $spFmtQty((int) ($row['completed'] ?? 0), (int) ($row['completed_qty'] ?? 0)) }}</td>
+                        <td style="padding:.55rem .6rem; text-align:right; font-variant-numeric:tabular-nums; color:#f59e0b;">{{ $spFmtQty((int) ($row['robbing'] ?? 0), (int) ($row['robbing_qty'] ?? 0)) }}</td>
+                        <td style="padding:.55rem .6rem; text-align:right; font-weight:800; font-variant-numeric:tabular-nums; color:var(--cbm-lavender-text);">{{ $spFmtQty((int) ($row['output'] ?? 0), (int) ($row['output_qty'] ?? 0)) }}</td>
+                        <td style="padding:.55rem .6rem; text-align:right; font-variant-numeric:tabular-nums;">{{ number_format((int) ($row['daily_checks'] ?? 0)) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
     </div>
 </div>
 

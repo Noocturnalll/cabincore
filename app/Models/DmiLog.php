@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\NormalizesStations;
 use App\Services\Nsrdi\NsrdiOverdueSync;
+use App\Support\DocNoNormalizer;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -43,11 +44,21 @@ class DmiLog extends Model
     protected static function booted(): void
     {
         static::saving(function (self $log) {
-            if (empty($log->dja_id)) {
+            if ($log->dmi_number !== null) {
+                $log->dmi_number = DocNoNormalizer::normalize($log->dmi_number);
+            }
+            if ($log->wo_number !== null) {
+                $log->wo_number = DocNoNormalizer::normalize($log->wo_number);
+            }
+            $isReportingDirect = (string) $log->import_source === 'reporting';
+            if (empty($log->dja_id) && ! $isReportingDirect) {
                 $log->status = 'Closed';
                 $log->is_submitted = true;
                 $log->hold_reason_category = null;
                 $log->hold_remarks = null;
+            } elseif ($isReportingDirect) {
+                $log->status = strcasecmp(trim((string) $log->status), 'open') === 0 ? 'Open' : 'Closed';
+                $log->is_submitted = true;
             }
         });
 

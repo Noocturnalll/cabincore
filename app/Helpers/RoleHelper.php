@@ -128,6 +128,15 @@ class RoleHelper
         self::ADMIN_COD,
     ];
 
+    /** National admin roles that operate across all stations by default (unless explicitly scoped) */
+    public const NATIONAL_ADMIN_ROLES = [
+        self::DEPUTY,
+        self::ADMIN_ICT,
+        self::ADMIN_HC,
+        self::ADMIN_DOCUMENT,
+        self::ADMIN_AIEC,
+    ];
+
     /** Roles authorized to approve Development & General requests (Training, SPD, Assessment, Cuti, Workforce) */
     public const DEVELOPMENT_APPROVER_ROLES = [
         self::SUPER_ADMIN,

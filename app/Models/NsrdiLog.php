@@ -6,6 +6,7 @@ use App\Models\Concerns\NormalizesStations;
 use App\Services\Acsc\AcscInspectionService;
 use App\Services\Ict\IctFindingMatcher;
 use App\Services\Nsrdi\NsrdiOverdueSync;
+use App\Support\DocNoNormalizer;
 use App\Support\ManHours;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -65,17 +66,20 @@ class NsrdiLog extends Model
     protected static function booted(): void
     {
         static::saving(function (NsrdiLog $log) {
-            $isPaintingDirectReport = strtoupper((string) $log->category) === 'PAINTING'
-                && in_array((string) $log->import_source, ['painting_report', 'reporting'], true);
+            if ($log->nsrdi_number !== null) {
+                $log->nsrdi_number = DocNoNormalizer::normalize($log->nsrdi_number);
+            }
+            $isDirectReport = (string) $log->import_source === 'reporting'
+                || (strtoupper((string) $log->category) === 'PAINTING' && (string) $log->import_source === 'painting_report');
 
-            if (empty($log->dja_id) && ! $isPaintingDirectReport) {
+            if (empty($log->dja_id) && ! $isDirectReport) {
                 $log->status = 'Closed';
                 $log->is_submitted = true;
                 $log->hold_reason_category = null;
                 $log->hold_remarks = null;
                 $log->code_open = null;
                 $log->reason_open = null;
-            } elseif ($isPaintingDirectReport) {
+            } elseif ($isDirectReport) {
                 $log->status = strcasecmp(trim((string) $log->status), 'open') === 0 ? 'Open' : 'Closed';
                 $log->is_submitted = true;
             }

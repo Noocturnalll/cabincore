@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\Stretcher;
 
+use App\Exports\SpecialistProjectExport;
 use App\Exports\StretcherExport;
 use App\Helpers\RoleHelper;
 use App\Models\Airport;
@@ -227,6 +228,9 @@ class Index extends Component
 
     public function saveTransaction(): void
     {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+
         try {
             $this->validate([
                 'stretcher_id' => 'required|exists:stretchers,id',
@@ -260,11 +264,20 @@ class Index extends Component
 
         $destStation = strtoupper(trim($this->destination_station));
         $origStation = strtoupper(trim($this->origin_station));
+        $allowedStations = $user ? CbmStation::operationalStationsForUser($user) : null;
+        if ($allowedStations !== null) {
+            abort_unless(
+                in_array($origStation, $allowedStations, true) || in_array($destStation, $allowedStations, true),
+                403,
+                'Anda tidak memiliki akses untuk mencatat transaksi stretcher milik rute station lain.'
+            );
+        }
         $acReg = strtoupper(trim($this->aircraft_registration));
         $flightNo = strtoupper(trim($this->flight_number));
         $routeStr = strtoupper(trim($this->route ?: "{$origStation} - {$destStation}"));
 
-        DB::transaction(function () use ($destStation, $origStation, $acReg, $flightNo, $routeStr) {
+        $currentStation = $destStation;
+        DB::transaction(function () use ($destStation, $origStation, $acReg, $flightNo, $routeStr, $allowedStations, &$currentStation) {
             $data = [
                 'stretcher_id' => $this->stretcher_id,
                 'date' => $this->date,
@@ -284,12 +297,22 @@ class Index extends Component
 
             if ($this->editingTransactionId) {
                 $trx = StretcherTransaction::findOrFail($this->editingTransactionId);
+                if ($allowedStations !== null) {
+                    $existingOrig = strtoupper(trim((string) $trx->origin_station));
+                    $existingDest = strtoupper(trim((string) $trx->destination_station));
+                    abort_unless(
+                        in_array($existingOrig, $allowedStations, true) || in_array($existingDest, $allowedStations, true),
+                        403,
+                        'Anda tidak memiliki akses untuk mengubah transaksi stretcher milik rute station lain.'
+                    );
+                }
                 $oldStretcherId = $trx->stretcher_id;
                 $trx->update($data);
 
                 // Update current station of stretcher
                 $stretcher = Stretcher::find($this->stretcher_id);
                 $stretcher?->syncCurrentStation();
+                $currentStation = $stretcher?->fresh()?->current_station ?? $destStation;
 
                 if ($oldStretcherId != $this->stretcher_id) {
                     Stretcher::find($oldStretcherId)?->syncCurrentStation();
@@ -297,21 +320,17 @@ class Index extends Component
             } else {
                 StretcherTransaction::create($data);
 
-                // Update current location/station of the stretcher to the new destination (End Point)
+                // Recalculate current station from the latest non-cancelled transaction
                 $stretcher = Stretcher::find($this->stretcher_id);
-                if ($stretcher) {
-                    $stretcher->update([
-                        'current_station' => $destStation,
-                        'status' => in_array($this->status, ['IN_TRANSIT', 'REQUESTED']) ? 'IN_USE' : 'AVAILABLE',
-                    ]);
-                }
+                $stretcher?->syncCurrentStation();
+                $currentStation = $stretcher?->fresh()?->current_station ?? $destStation;
             }
         });
 
         $this->closeTransactionModal();
         $this->dispatch('notify', [
             'icon' => 'success',
-            'message' => "Transaksi berhasil disimpan. Posisi unit saat ini di {$destStation}.",
+            'message' => "Transaksi berhasil disimpan. Posisi unit saat ini di {$currentStation}.",
         ]);
     }
 
@@ -351,7 +370,7 @@ class Index extends Component
 
         DB::transaction(function () use ($id, $user) {
             $t = StretcherTransaction::findOrFail($id);
-            $allowedStations = $user ? CbmStation::operationalStationsForUser($user) : null;
+            $allowedStations = $user ? CbmStation::writableStationsForUser($user) : null;
             if ($allowedStations !== null) {
                 $orig = strtoupper(trim((string) $t->origin_station));
                 $dest = strtoupper(trim((string) $t->destination_station));
@@ -552,7 +571,9 @@ class Index extends Component
     {
         return Excel::download(
             new StretcherExport($this->search, $this->stretcherFilter, $this->stationFilter, $this->dateFilter),
-            'Stretcher Tracking '.date('Y-m-d').'.xlsx'
+            'Stretcher Tracking '.date('Y-m-d').'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 }

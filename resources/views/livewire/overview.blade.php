@@ -146,6 +146,33 @@
                     <div style="font-size:1.25rem;font-weight:800;color:#06b6d4;">{{ number_format($supportWidget['documents_active']) }}</div>
                 </div>
             </div>
+
+            <div style="margin-top:.8rem;padding-top:.7rem;border-top:1px solid var(--cbm-card-border, rgba(148,163,184,.2));display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;font-size:.78rem;">
+                <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+                    <strong style="font-size:.76rem;">Specialist Workshop:</strong>
+                    <span class="mod-subtitle">In {{ number_format($supportWidget['specialist_incoming'] ?? 0) }}</span>
+                    <span class="mod-subtitle">&middot;</span>
+                    <span class="mod-subtitle">Repair {{ number_format($supportWidget['specialist_in_repair'] ?? 0) }}</span>
+                    <span class="mod-subtitle">&middot;</span>
+                    <span style="color:#10b981;font-weight:700;">Ready {{ number_format($supportWidget['specialist_ready'] ?? 0) }}</span>
+                    @if(($supportWidget['specialist_aog'] ?? 0) > 0)
+                        <span class="mod-subtitle">&middot;</span>
+                        <span style="color:#ef4444;font-weight:800;">AOG {{ number_format($supportWidget['specialist_aog']) }}</span>
+                    @endif
+                    @if(($supportWidget['specialist_us_issues'] ?? 0) > 0)
+                        <span class="mod-subtitle">&middot;</span>
+                        <span style="color:#f59e0b;font-weight:700;">U/S Issue {{ number_format($supportWidget['specialist_us_issues']) }}</span>
+                    @endif
+                </div>
+                <div style="display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;">
+                    <span class="mod-subtitle">Produksi:</span>
+                    <span style="font-weight:700;">Harian <span style="color:#6366f1;">{{ number_format($supportWidget['specialist_daily_output'] ?? 0) }}</span></span>
+                    <span class="mod-subtitle">&middot;</span>
+                    <span style="font-weight:700;">Mingguan <span style="color:#6366f1;">{{ number_format($supportWidget['specialist_weekly_output'] ?? 0) }}</span></span>
+                    <span class="mod-subtitle">&middot;</span>
+                    <span style="font-weight:700;">Bulanan <span style="color:#6366f1;">{{ number_format($supportWidget['specialist_monthly_output'] ?? 0) }}</span></span>
+                </div>
+            </div>
         </section>
     @endif
 

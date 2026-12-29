@@ -10,6 +10,7 @@ use App\Models\StandardDefectCode;
 use App\Models\WoLog;
 use App\Services\Audit\AocResolver;
 use App\Services\Auth\RbacTierService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Dja\DjaPersister;
 use App\Services\Dja\UnplannedSheetPusher;
 use App\Services\Leader\LeaderReportParser;
@@ -102,7 +103,7 @@ trait QuickUnplannedEntry
 
             $ac = Aircraft::where('registration', $reg)->first();
             $sta = strtoupper($r['ACT STA']) ?: null;
-            $allowedStations = auth()->check() ? CbmStation::operationalStationsForUser(auth()->user()) : null;
+            $allowedStations = auth()->check() ? CbmStation::writableStationsForUser(auth()->user()) : null;
             if ($allowedStations !== null) {
                 if ($sta === null && count($allowedStations) === 1) {
                     $sta = $allowedStations[0];
@@ -146,6 +147,10 @@ trait QuickUnplannedEntry
 
             app(UnplannedSheetPusher::class)->push($log);   // silent on failure
             $created++;
+        }
+
+        if ($created > 0) {
+            app(DashboardSummarySyncService::class)->invalidateAll();
         }
 
         $this->quickText = '';

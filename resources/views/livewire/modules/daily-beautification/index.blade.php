@@ -493,7 +493,7 @@
                         </div>
                         <div class="cbm-form-group">
                             <label class="cbm-form-label" for="cln-ref-no">No. Doc</label>
-                            <input id="cln-ref-no" type="text" wire:model="ref_no" class="cbm-form-input" placeholder="Nomor dokumen">
+                            <input id="cln-ref-no" type="text" wire:model="ref_no" data-nodoc-input class="cbm-form-input" placeholder="Nomor dokumen">
                             @error('ref_no') <span style="color:#f87171;font-size:.75rem;font-weight:600;">{{ $message }}</span> @enderror
                         </div>
                         <div class="cbm-form-group">

@@ -130,15 +130,15 @@ class NsrdiPivot extends Component
     public function render(NsrdiPivotService $service)
     {
         $user = auth()->user();
-        $userStations = CbmStation::stationsForUser($user);
-        $isGeneral = $userStations === null && ($user->can('registry.view_all') || $user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES));
+        $userStations = CbmStation::operationalStationsForUser($user);
+        $isGeneral = $userStations === null;
 
         if ($userStations !== null) {
             $stations = $userStations;
         } elseif ($this->korhub !== '') {
             $stations = CbmStation::stationsForAreaOrKorhub($this->korhub);
         } else {
-            $stations = ! $user->can('registry.view_all') && $user->station ? [strtoupper($user->station)] : null;
+            $stations = null;
         }
 
         $start = NsrdiPivotService::weekStart(Carbon::parse($this->date ?: now()));

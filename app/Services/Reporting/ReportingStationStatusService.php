@@ -390,12 +390,23 @@ class ReportingStationStatusService
         }
 
         $cmlRows = CmlLog::query()
+            ->withoutAfml()
             ->whereDate('date', $date)
             ->selectRaw("UPPER(TRIM(COALESCE(station, ''))) as sta, COUNT(*) as cnt")
             ->groupBy('sta')
             ->get();
         foreach ($cmlRows as $r) {
             $add($r->sta, 'cml', (int) $r->cnt);
+        }
+
+        $afmlRows = CmlLog::query()
+            ->afml()
+            ->whereDate('date', $date)
+            ->selectRaw("UPPER(TRIM(COALESCE(station, ''))) as sta, COUNT(*) as cnt")
+            ->groupBy('sta')
+            ->get();
+        foreach ($afmlRows as $r) {
+            $add($r->sta, 'afml', (int) $r->cnt);
         }
 
         return $map;
@@ -736,7 +747,7 @@ class ReportingStationStatusService
         return match ($division) {
             self::DIVISION_PAINTING => ['nsrdi' => 0, 'ppo' => 0, 'total' => 0],
             self::DIVISION_AIEC => ['cleaning' => 0, 'total' => 0],
-            default => ['wo' => 0, 'dmi' => 0, 'nsrdi' => 0, 'cml' => 0, 'total' => 0],
+            default => ['wo' => 0, 'dmi' => 0, 'nsrdi' => 0, 'cml' => 0, 'afml' => 0, 'total' => 0],
         };
     }
 }

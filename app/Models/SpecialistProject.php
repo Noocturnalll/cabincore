@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DocNoNormalizer;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -134,6 +135,15 @@ class SpecialistProject extends Model
 
     protected static function booted(): void
     {
+        static::saving(function (self $project): void {
+            if ($project->wo_number !== null) {
+                $project->wo_number = DocNoNormalizer::normalize($project->wo_number);
+            }
+            if ($project->source_doc_ref !== null) {
+                $project->source_doc_ref = DocNoNormalizer::normalize($project->source_doc_ref);
+            }
+        });
+
         static::creating(function (self $project): void {
             if (empty($project->ro_number) && $project->category !== self::CAT_ROBBING) {
                 $project->ro_number = self::generateRoNumber();

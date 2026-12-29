@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\WoLog;
 
+use App\Exports\SpecialistProjectExport;
 use App\Exports\WoExport;
 use App\Imports\WoImport;
 use App\Livewire\Traits\ManagesLogStatus;
@@ -164,7 +165,9 @@ class Index extends Component
 
         return Excel::download(
             new WoExport($search, $dateFilter, $activeTab, $this->woCategoryFilter),
-            'WO Export '.date('Y-m-d').'.xlsx'
+            'WO Export '.date('Y-m-d').'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 
@@ -206,7 +209,8 @@ class Index extends Component
 
     public function render()
     {
-        $query = WoLog::query();
+        $query = WoLog::query()
+            ->where(fn ($q) => $q->whereNull('dja_id')->orWhereHas('dailyJobAssignment'));
         CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
         // A chosen date replaces the default "active date" (otherwise other dates could never be viewed)
         $activeDate = $this->dateFilter

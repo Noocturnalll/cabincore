@@ -10,6 +10,7 @@ use App\Models\RosterEntry;
 use App\Models\ShiftCode;
 use App\Models\User;
 use App\Services\Auth\ModulePermissionService;
+use App\Services\Auth\StationScopeService;
 use App\Services\JobDesk\StationJobAggregator;
 use App\Services\Reporting\ReportingStationStatusService;
 use App\Support\DashboardScope;
@@ -147,8 +148,21 @@ class LeaderDailyCheckin extends Component
             return [];
         }
 
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            if ($explicit['stations'] === null) {
+                return null;
+            }
+
+            return array_values(array_filter(array_map(
+                static fn ($s): string => strtoupper(trim((string) $s)),
+                $explicit['stations']
+            ), static fn (string $s): bool => $s !== '' && $s !== '__NO_STATION__'));
+        }
+
         $allStationRoles = array_values(array_unique(array_merge(
             RoleHelper::GENERAL_SCOPE_ROLES,
+            RoleHelper::NATIONAL_ADMIN_ROLES,
             [
                 RoleHelper::SUPER_ADMIN,
                 RoleHelper::MANAGER,

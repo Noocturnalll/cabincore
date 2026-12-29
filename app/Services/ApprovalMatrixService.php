@@ -6,6 +6,7 @@ use App\Helpers\RoleHelper;
 use App\Models\ApprovalAssignment;
 use App\Models\RosterScheduleRequest;
 use App\Models\User;
+use App\Services\Auth\StationScopeService;
 use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
@@ -347,6 +348,15 @@ class ApprovalMatrixService
     /** @return array<int, string> */
     private function inferUserStations(User $user): array
     {
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            if ($explicit['stations'] === null) {
+                return [];
+            }
+
+            return array_values(array_filter($explicit['stations'], static fn (string $s): bool => $s !== '__NO_STATION__'));
+        }
+
         if ($user->hasAnyRole([RoleHelper::SUPER_ADMIN, RoleHelper::MANAGER, RoleHelper::DEPUTY, RoleHelper::PEMBINA, RoleHelper::PIC_CBM_PRODUCTION, RoleHelper::PIC_CBM_DEVELOPMENT])) {
             return [];
         }

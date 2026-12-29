@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\DmiLog;
 
 use App\Exports\DmiExport;
+use App\Exports\SpecialistProjectExport;
 use App\Imports\DmiImport;
 use App\Livewire\Traits\ManagesLogStatus;
 use App\Livewire\Traits\QuickUnplannedEntry;
@@ -66,11 +67,12 @@ class Index extends Component
     {
         if ($status === 'Closed') {
             $opDate = $this->operationalDate();
+            $updates = ['close_date' => $opDate];
+            if (empty($log->date)) {
+                $updates['date'] = $opDate;
+            }
 
-            return [
-                'close_date' => $opDate,
-                'date' => $opDate,
-            ];
+            return $updates;
         }
 
         return ['close_date' => null];
@@ -82,12 +84,18 @@ class Index extends Component
         $dateFilter = property_exists($this, 'dateFilter') ? $this->dateFilter : '';
         $activeTab = property_exists($this, 'activeTab') ? $this->activeTab : '';
 
-        return Excel::download(new DmiExport($search, $dateFilter, $activeTab), 'DMI Export '.date('Y-m-d').'.xlsx');
+        return Excel::download(
+            new DmiExport($search, $dateFilter, $activeTab),
+            'DMI Export '.date('Y-m-d').'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
+        );
     }
 
     public function render()
     {
-        $query = DmiLog::query();
+        $query = DmiLog::query()
+            ->where(fn ($q) => $q->whereNull('dja_id')->orWhereHas('dailyJobAssignment'));
         CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
         // A chosen date replaces the default "active date" (otherwise other dates could never be viewed)
         $activeDate = $this->dateFilter

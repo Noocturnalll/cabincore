@@ -10,13 +10,14 @@ use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
-/** One workbook for the Aircraft Painting report: Summary Painting plus All Report, Schedule, and Unschedule tabs. */
+/** One workbook for the Aircraft Painting report: Summary Painting plus All Report, Schedule, Unschedule, and AFML tabs. */
 class PaintingDailyReportDayExport implements Export, WithMultipleSheets
 {
     public const TABS = [
         'all-painting' => 'All Report',
         'dja-painting' => 'Schedule DJA',
         'unplanned-painting' => 'Unschedule',
+        'afml-painting' => 'AFML',
     ];
 
     public function __construct(
@@ -83,12 +84,13 @@ class PaintingDailyReportDayExport implements Export, WithMultipleSheets
             });
         }
 
-        $items = $query->get(['id', 'dja_id', 'plan_station', 'act_station', 'task_type', 'status']);
+        $items = $query->get(['id', 'dja_id', 'plan_station', 'act_station', 'task_type', 'doc_type', 'status']);
 
         $byStation = [];
         $totTotal = 0;
         $totSchedule = 0;
         $totUnschedule = 0;
+        $totAfml = 0;
         $totClosed = 0;
         $totOpen = 0;
 
@@ -103,6 +105,7 @@ class PaintingDailyReportDayExport implements Export, WithMultipleSheets
                     'total' => 0,
                     'schedule' => 0,
                     'unschedule' => 0,
+                    'afml' => 0,
                     'closed' => 0,
                     'open' => 0,
                 ];
@@ -118,6 +121,11 @@ class PaintingDailyReportDayExport implements Export, WithMultipleSheets
             } else {
                 $byStation[$sta]['unschedule']++;
                 $totUnschedule++;
+            }
+
+            if (strtoupper(trim((string) ($item->doc_type ?? ''))) === 'AFML') {
+                $byStation[$sta]['afml']++;
+                $totAfml++;
             }
 
             if (strtoupper((string) ($item->status ?? '')) === 'CLOSED') {
@@ -140,6 +148,7 @@ class PaintingDailyReportDayExport implements Export, WithMultipleSheets
                 $row['total'],
                 $row['schedule'],
                 $row['unschedule'],
+                $row['afml'],
                 $row['closed'],
                 $row['open'],
                 $rate,
@@ -147,11 +156,11 @@ class PaintingDailyReportDayExport implements Export, WithMultipleSheets
         });
 
         $overallRate = $totTotal > 0 ? round(($totClosed / $totTotal) * 100, 1).'%' : '0%';
-        $footerRow = ['TOTAL OVERALL', '', $totTotal, $totSchedule, $totUnschedule, $totClosed, $totOpen, $overallRate];
+        $footerRow = ['TOTAL OVERALL', '', $totTotal, $totSchedule, $totUnschedule, $totAfml, $totClosed, $totOpen, $overallRate];
 
         return new DetailDataSheet(
             $rows,
-            ['KORHUB', 'STATION', 'TOTAL', 'SCHEDULE', 'UNSCHEDULE', 'CLOSED', 'OPEN', '% CLOSED'],
+            ['KORHUB', 'STATION', 'TOTAL', 'SCHEDULE', 'UNSCHEDULE', 'AFML', 'CLOSED', 'OPEN', '% CLOSED'],
             'Summary Painting',
             $footerRow
         );

@@ -591,7 +591,7 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem 1rem;">
             <div class="cbm-form-group">
                 <label class="cbm-form-label" for="doc-emp-num">{{ $docMode === 'passport' ? 'Passport Number' : 'ID Card Number' }}</label>
-                <input id="doc-emp-num" type="text" wire:model="docNumber" class="cbm-form-input" maxlength="50" autocomplete="off">
+                <input id="doc-emp-num" type="text" wire:model="docNumber" data-nodoc-input class="cbm-form-input" maxlength="50" autocomplete="off">
                 @error('docNumber') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
             <div class="cbm-form-group">

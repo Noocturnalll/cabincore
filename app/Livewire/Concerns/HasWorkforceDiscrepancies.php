@@ -3,6 +3,7 @@
 namespace App\Livewire\Concerns;
 
 use App\Exports\WorkforceAlertsExport;
+use App\Models\CbmStation;
 use App\Models\RosterDiscrepancy;
 use App\Services\Roster\RosterManpowerService;
 use App\Support\ScrollPaginator;
@@ -268,10 +269,17 @@ trait HasWorkforceDiscrepancies
         $toDate = trim($to) !== '' ? trim($to) : $fromDate;
 
         $user = auth()->user();
-        $seesAll = $user !== null && ($user->can('registry.view_all') || ! $user->station);
-        $staLimit = (! $seesAll && $user?->station)
-            ? strtoupper(trim((string) $user->station))
-            : (trim($station) !== '' ? strtoupper(trim($station)) : null);
+        $allowedStations = CbmStation::hrStationsForUser($user);
+        $requestedStation = trim($station) !== '' ? strtoupper(trim($station)) : null;
+        if ($allowedStations === null) {
+            $staLimit = $requestedStation;
+        } elseif (count($allowedStations) === 1) {
+            $staLimit = $allowedStations[0];
+        } elseif ($requestedStation !== null && in_array($requestedStation, $allowedStations, true)) {
+            $staLimit = $requestedStation;
+        } else {
+            $staLimit = $allowedStations[0] ?? null;
+        }
         $teamLimit = trim($team) !== '' ? strtoupper(trim($team)) : null;
 
         $alerts = $service->unrecordedRosterAlerts($fromDate, $toDate, $staLimit, $teamLimit, capAtToday: false);
@@ -411,8 +419,8 @@ trait HasWorkforceDiscrepancies
     protected function guardDiscrepancyStation(string $station): void
     {
         $user = auth()->user();
-        $seesAll = $user !== null && ($user->can('registry.view_all') || ! $user->station);
-        if (! $seesAll && $user?->station && strtoupper(trim($station)) !== strtoupper(trim((string) $user->station))) {
+        $allowedStations = CbmStation::hrStationsForUser($user);
+        if ($allowedStations !== null && ! in_array(strtoupper(trim($station)), $allowedStations, true)) {
             abort(403);
         }
     }

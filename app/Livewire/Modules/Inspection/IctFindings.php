@@ -12,6 +12,7 @@ use App\Services\Auth\RbacTierService;
 use App\Services\Ict\IctFindingFileImporter;
 use App\Services\Ict\IctFindingMatcher;
 use App\Services\Ict\QaaOverlapService;
+use App\Support\DocNoNormalizer;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -211,7 +212,7 @@ class IctFindings extends Component
         }
 
         if ($user && $station !== null) {
-            $allowedStations = CbmStation::operationalStationsForUser($user);
+            $allowedStations = CbmStation::writableStationsForUser($user);
             if ($allowedStations !== null) {
                 $sta = strtoupper(trim($station));
                 abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403, 'Anda tidak memiliki akses ke station temuan ini.');
@@ -223,6 +224,7 @@ class IctFindings extends Component
     {
         $this->authorizeIctWrite($this->f_station);
         $this->f_ac_reg = strtoupper(trim($this->f_ac_reg));
+        $this->f_no_finding = DocNoNormalizer::normalizeOrEmpty($this->f_no_finding);
 
         $this->validate([
             'f_category' => 'required|in:PI,QAA',

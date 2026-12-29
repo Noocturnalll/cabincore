@@ -1638,4 +1638,74 @@
     }
     document.addEventListener('livewire:initialized', bindLivewireEnhancers);
     bindLivewireEnhancers();
+
+    // Prevent any whitespace inside document-number inputs (leading, middle, trailing)
+    if (!window.__cbmNoDocInputBound) {
+        window.__cbmNoDocInputBound = true;
+        var NO_DOC_WS_RE = /[\s\u00A0\u200B-\u200D\uFEFF]+/g;
+
+        document.addEventListener('keydown', function (e) {
+            var el = e.target;
+            if (!el || !el.matches || !el.matches('[data-nodoc-input]')) {
+                return;
+            }
+            if (e.key === ' ' || e.code === 'Space') {
+                e.preventDefault();
+            }
+        }, true);
+
+        document.addEventListener('paste', function (e) {
+            var el = e.target;
+            if (!el || !el.matches || !el.matches('[data-nodoc-input]')) {
+                return;
+            }
+            var pasted = (e.clipboardData || window.clipboardData)
+                ? (e.clipboardData || window.clipboardData).getData('text')
+                : '';
+            if (typeof pasted !== 'string') {
+                return;
+            }
+            var cleaned = pasted.replace(NO_DOC_WS_RE, '').toUpperCase();
+            e.preventDefault();
+            var start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+            var end = typeof el.selectionEnd === 'number' ? el.selectionEnd : el.value.length;
+            var next = (el.value.slice(0, start) + cleaned + el.value.slice(end)).replace(NO_DOC_WS_RE, '').toUpperCase();
+            el.value = next;
+            var caret = Math.min(next.length, start + cleaned.length);
+            try {
+                el.setSelectionRange(caret, caret);
+            } catch (err) {}
+            el.dataset.nodocSync = '1';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            delete el.dataset.nodocSync;
+        }, true);
+
+        document.addEventListener('input', function (e) {
+            var el = e.target;
+            if (!el || !el.matches || !el.matches('[data-nodoc-input]')) {
+                return;
+            }
+            if (el.dataset.nodocSync === '1') {
+                return;
+            }
+            var original = el.value;
+            if (typeof original !== 'string') {
+                return;
+            }
+            var cleaned = original.replace(NO_DOC_WS_RE, '').toUpperCase();
+            if (cleaned === original) {
+                return;
+            }
+            var pos = typeof el.selectionStart === 'number' ? el.selectionStart : cleaned.length;
+            var removedBefore = original.slice(0, pos).length - original.slice(0, pos).replace(NO_DOC_WS_RE, '').length;
+            el.value = cleaned;
+            var caret = Math.max(0, Math.min(cleaned.length, pos - removedBefore));
+            try {
+                el.setSelectionRange(caret, caret);
+            } catch (err) {}
+            el.dataset.nodocSync = '1';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            delete el.dataset.nodocSync;
+        }, true);
+    }
 })();

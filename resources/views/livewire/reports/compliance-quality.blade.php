@@ -25,7 +25,7 @@
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-blue">Analytics &amp; Reporting</div>
             <h1 class="mod-title">Compliance &amp; Quality Analytics</h1>
-            <p class="mod-subtitle">Gabungan kepatuhan pelaporan harian STA, presensi, Briefing &amp; 5R, kualitas kabin, fumigasi, dan aging backlog lintas modul.</p>
+            <p class="mod-subtitle">Kepatuhan laporan harian STA, presensi, Briefing &amp; 5R, kualitas kabin, fumigasi, dan aging backlog.</p>
         </div>
         <div class="mod-actions" style="display:flex; gap:.45rem; flex-wrap:wrap;">
             @if(Route::has('dashboard.export.pptx'))
@@ -97,22 +97,22 @@
             <div class="cq-kpi">
                 <div class="cq-kpi-label">Active Stations</div>
                 <div class="cq-kpi-val">{{ number_format($cs['total_stations']) }}</div>
-                <div class="cq-kpi-sub">{{ $analytics['range']['days'] }} hari dipantau ({{ $analytics['range']['from'] }} s/d {{ $analytics['range']['to'] }})</div>
+                <div class="cq-kpi-sub">{{ $analytics['range']['days'] }} hari &middot; {{ $analytics['range']['from'] }} s/d {{ $analytics['range']['to'] }}</div>
             </div>
             <div class="cq-kpi">
                 <div class="cq-kpi-label">Avg Daily Report</div>
-                <div class="cq-kpi-val" style="color:{{ $cs['avg_report_pct'] >= 85 ? '#10b981' : ($cs['avg_report_pct'] >= 60 ? '#f59e0b' : '#ef4444') }};">{{ number_format($cs['avg_report_pct'], 1) }}%</div>
-                <div class="cq-kpi-sub">Hari ada laporan WO/DMI/NSRDI/CML/AIEC</div>
+                <div class="cq-kpi-val" style="color:{{ $cs['avg_report_pct'] >= 85 ? 'var(--cbm-status-success-text)' : ($cs['avg_report_pct'] >= 60 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-status-danger-text)') }};">{{ number_format($cs['avg_report_pct'], 1) }}%</div>
+                <div class="cq-kpi-sub">Hari ada laporan WO, DMI, NSRDI, CML, AIEC</div>
             </div>
             <div class="cq-kpi">
                 <div class="cq-kpi-label">Avg Daily Attendance</div>
-                <div class="cq-kpi-val" style="color:{{ $cs['avg_att_pct'] >= 85 ? '#10b981' : ($cs['avg_att_pct'] >= 60 ? '#f59e0b' : '#ef4444') }};">{{ number_format($cs['avg_att_pct'], 1) }}%</div>
+                <div class="cq-kpi-val" style="color:{{ $cs['avg_att_pct'] >= 85 ? 'var(--cbm-status-success-text)' : ($cs['avg_att_pct'] >= 60 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-status-danger-text)') }};">{{ number_format($cs['avg_att_pct'], 1) }}%</div>
                 <div class="cq-kpi-sub">Staf kerja tercatat vs roster</div>
             </div>
             <div class="cq-kpi">
-                <div class="cq-kpi-label">Avg 5R Complete (3/3)</div>
-                <div class="cq-kpi-val" style="color:{{ $cs['avg_comp_pct'] >= 85 ? '#10b981' : ($cs['avg_comp_pct'] >= 60 ? '#f59e0b' : '#ef4444') }};">{{ number_format($cs['avg_comp_pct'], 1) }}%</div>
-                <div class="cq-kpi-sub">{{ $cs['attention_count'] }} station perlu perhatian (&lt;60%)</div>
+                <div class="cq-kpi-label">Avg 5R Complete</div>
+                <div class="cq-kpi-val" style="color:{{ $cs['avg_comp_pct'] >= 85 ? 'var(--cbm-status-success-text)' : ($cs['avg_comp_pct'] >= 60 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-status-danger-text)') }};">{{ number_format($cs['avg_comp_pct'], 1) }}%</div>
+                <div class="cq-kpi-sub">{{ $cs['attention_count'] }} station perlu perhatian di bawah 60%</div>
             </div>
         </div>
 
@@ -137,7 +137,7 @@
                     <tbody>
                         @forelse($analytics['sta_compliance']['rows'] as $row)
                             @php
-                                $barCol = $row['tone'] === 'green' ? '#10b981' : ($row['tone'] === 'yellow' ? '#f59e0b' : '#ef4444');
+                                $barCol = $row['tone'] === 'green' ? 'var(--cbm-status-success)' : ($row['tone'] === 'yellow' ? 'var(--cbm-status-warning)' : 'var(--cbm-status-danger)');
                             @endphp
                             <tr wire:key="cq-sta-{{ $row['station'] }}">
                                 <td><strong>{{ $row['station'] }}</strong></td>
@@ -191,7 +191,7 @@
         <div class="cq-kpi-grid">
             <div class="cq-kpi">
                 <div class="cq-kpi-label">AC Surveillance Avg</div>
-                <div class="cq-kpi-val" style="color:{{ $acscTot['avg_score'] === null ? 'var(--cbm-text-muted)' : ($acscTot['avg_score'] >= 90 ? '#10b981' : ($acscTot['avg_score'] >= 80 ? '#f59e0b' : '#ef4444')) }};">
+                <div class="cq-kpi-val" style="color:{{ $acscTot['avg_score'] === null ? 'var(--cbm-text-muted)' : ($acscTot['avg_score'] >= 90 ? 'var(--cbm-status-success-text)' : ($acscTot['avg_score'] >= 80 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-status-danger-text)')) }};">
                     {{ $acscTot['avg_score'] !== null ? number_format($acscTot['avg_score'], 1) : '-' }}
                 </div>
                 <div class="cq-kpi-sub">{{ $acscTot['inspections'] }} inspeksi · {{ $acscTot['open_defects'] }} open defects</div>
@@ -208,7 +208,7 @@
             </div>
             <div class="cq-kpi">
                 <div class="cq-kpi-label">Fumigation Compliance</div>
-                <div class="cq-kpi-val" style="color:{{ $fumSum['compliance_pct'] >= 90 ? '#10b981' : ($fumSum['compliance_pct'] >= 70 ? '#f59e0b' : '#ef4444') }};">{{ number_format($fumSum['compliance_pct'], 1) }}%</div>
+                <div class="cq-kpi-val" style="color:{{ $fumSum['compliance_pct'] >= 90 ? 'var(--cbm-status-success-text)' : ($fumSum['compliance_pct'] >= 70 ? 'var(--cbm-status-warning-text)' : 'var(--cbm-status-danger-text)') }};">{{ number_format($fumSum['compliance_pct'], 1) }}%</div>
                 <div class="cq-kpi-sub">{{ $fumSum['overdue'] }} overdue · {{ $fumSum['due_soon'] }} due soon</div>
             </div>
         </div>
@@ -240,7 +240,7 @@
                                             -
                                         @endif
                                     </td>
-                                    <td style="text-align:right; color:{{ $row['open_defects'] > 0 ? '#ef4444' : '#10b981' }}; font-weight:700;">{{ number_format($row['open_defects']) }}</td>
+                                    <td style="text-align:right; color:{{ $row['open_defects'] > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-status-success-text)' }}; font-weight:700;">{{ number_format($row['open_defects']) }}</td>
                                 </tr>
                             @empty
                                 <tr><td colspan="4" style="text-align:center; padding:1.75rem; color:var(--cbm-text-muted);">Belum ada inspeksi AC Surveillance pada periode ini.</td></tr>
@@ -269,9 +269,9 @@
                                 <tr wire:key="cq-fum-{{ $row['code'] }}">
                                     <td><strong>{{ $row['code'] }}</strong> <span style="font-size:.72rem; color:var(--cbm-text-muted);">{{ $row['name'] }}</span></td>
                                     <td style="text-align:right;">{{ $row['interval_months'] }} bln</td>
-                                    <td style="text-align:right; color:#10b981; font-weight:700;">{{ $row['compliant'] }}</td>
-                                    <td style="text-align:right; color:#f59e0b; font-weight:700;">{{ $row['due_soon'] }}</td>
-                                    <td style="text-align:right; color:{{ $row['overdue'] > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }}; font-weight:700;">{{ $row['overdue'] }}</td>
+                                    <td style="text-align:right; color:var(--cbm-status-success-text); font-weight:700;">{{ $row['compliant'] }}</td>
+                                    <td style="text-align:right; color:var(--cbm-status-warning-text); font-weight:700;">{{ $row['due_soon'] }}</td>
+                                    <td style="text-align:right; color:{{ $row['overdue'] > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-text-muted)' }}; font-weight:700;">{{ $row['overdue'] }}</td>
                                     <td style="text-align:right;"><strong>{{ number_format($row['compliant_pct'] ?? 0, 1) }}%</strong></td>
                                 </tr>
                             @empty
@@ -298,18 +298,18 @@
             </div>
             <div class="cq-kpi">
                 <div class="cq-kpi-label">0 - 7 Hari</div>
-                <div class="cq-kpi-val" style="color:#10b981;">{{ number_format($agTot['b0_3'] + $agTot['b4_7']) }}</div>
+                <div class="cq-kpi-val" style="color:var(--cbm-status-success-text);">{{ number_format($agTot['b0_3'] + $agTot['b4_7']) }}</div>
                 <div class="cq-kpi-sub">Backlog operasional baru</div>
             </div>
             <div class="cq-kpi">
                 <div class="cq-kpi-label">8 - 30 Hari</div>
-                <div class="cq-kpi-val" style="color:#f59e0b;">{{ number_format($agTot['b8_14'] + $agTot['b15_30']) }}</div>
+                <div class="cq-kpi-val" style="color:var(--cbm-status-warning-text);">{{ number_format($agTot['b8_14'] + $agTot['b15_30']) }}</div>
                 <div class="cq-kpi-sub">Perlu eskalasi tindak lanjut</div>
             </div>
             <div class="cq-kpi">
                 <div class="cq-kpi-label">&gt; 30 Hari</div>
-                <div class="cq-kpi-val" style="color:{{ $agTot['b30_plus'] > 0 ? '#ef4444' : '#10b981' }};">{{ number_format($agTot['b30_plus']) }}</div>
-                <div class="cq-kpi-sub">Backlog kronis / prioritas utama</div>
+                <div class="cq-kpi-val" style="color:{{ $agTot['b30_plus'] > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-status-success-text)' }};">{{ number_format($agTot['b30_plus']) }}</div>
+                <div class="cq-kpi-sub">Backlog kronis</div>
             </div>
         </div>
 
@@ -334,9 +334,9 @@
                                 <td><strong>{{ $row['source'] }}</strong></td>
                                 <td style="text-align:right;">{{ number_format($row['b0_3']) }}</td>
                                 <td style="text-align:right;">{{ number_format($row['b4_7']) }}</td>
-                                <td style="text-align:right; color:{{ $row['b8_14'] > 0 ? '#f59e0b' : 'inherit' }};">{{ number_format($row['b8_14']) }}</td>
-                                <td style="text-align:right; color:{{ $row['b15_30'] > 0 ? '#f59e0b' : 'inherit' }};">{{ number_format($row['b15_30']) }}</td>
-                                <td style="text-align:right; color:{{ $row['b30_plus'] > 0 ? '#ef4444' : 'inherit' }}; font-weight:700;">{{ number_format($row['b30_plus']) }}</td>
+                                <td style="text-align:right; color:{{ $row['b8_14'] > 0 ? 'var(--cbm-status-warning-text)' : 'inherit' }};">{{ number_format($row['b8_14']) }}</td>
+                                <td style="text-align:right; color:{{ $row['b15_30'] > 0 ? 'var(--cbm-status-warning-text)' : 'inherit' }};">{{ number_format($row['b15_30']) }}</td>
+                                <td style="text-align:right; color:{{ $row['b30_plus'] > 0 ? 'var(--cbm-status-danger-text)' : 'inherit' }}; font-weight:700;">{{ number_format($row['b30_plus']) }}</td>
                                 <td style="text-align:right;"><strong>{{ number_format($row['total']) }}</strong></td>
                             </tr>
                         @endforeach
@@ -348,7 +348,7 @@
                             <td style="text-align:right;">{{ number_format($agTot['b4_7']) }}</td>
                             <td style="text-align:right;">{{ number_format($agTot['b8_14']) }}</td>
                             <td style="text-align:right;">{{ number_format($agTot['b15_30']) }}</td>
-                            <td style="text-align:right; color:{{ $agTot['b30_plus'] > 0 ? '#ef4444' : 'inherit' }};">{{ number_format($agTot['b30_plus']) }}</td>
+                            <td style="text-align:right; color:{{ $agTot['b30_plus'] > 0 ? 'var(--cbm-status-danger-text)' : 'inherit' }};">{{ number_format($agTot['b30_plus']) }}</td>
                             <td style="text-align:right;">{{ number_format($agTot['total']) }}</td>
                         </tr>
                     </tfoot>
@@ -357,14 +357,14 @@
         </div>
 
         <div class="mod-card mod-card-accent-yellow" style="padding:1rem 1.2rem;">
-            <strong style="display:block; margin-bottom:.75rem;">Top 10 Holding Reasons (WO + NSRDI + DMI Open)</strong>
+            <strong style="display:block; margin-bottom:.75rem;">Top 10 Holding Reasons</strong>
             @forelse($ag['reasons'] as $r)
                 <div class="cq-reason-row" wire:key="cq-rsn-{{ $r['reason'] }}">
                     <div style="font-weight:700;">{{ $r['reason'] }}</div>
                     <div class="cq-reason-bar" style="height:8px; border-radius:999px; background:var(--cbm-card-border); overflow:hidden;">
-                        <div style="height:100%; width:{{ min(100, max(2, $r['pct'])) }}%; background:#f59e0b; border-radius:999px;"></div>
+                        <div style="height:100%; width:{{ min(100, max(2, $r['pct'])) }}%; background:var(--cbm-status-warning); border-radius:999px;"></div>
                     </div>
-                    <div style="text-align:right; font-weight:700;">{{ number_format($r['count']) }} <span style="color:var(--cbm-text-muted); font-size:.72rem;">({{ number_format($r['pct'], 1) }}%)</span></div>
+                    <div style="text-align:right; font-weight:700;">{{ number_format($r['count']) }} <span style="color:var(--cbm-text-muted); font-size:.72rem;">&middot; {{ number_format($r['pct'], 1) }}%</span></div>
                 </div>
             @empty
                 <div style="padding:1.25rem; text-align:center; color:var(--cbm-text-muted); font-size:.82rem;">Tidak ada task Open saat ini.</div>

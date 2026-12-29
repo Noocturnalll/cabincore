@@ -8,6 +8,7 @@ use App\Models\ComplianceEntry;
 use App\Models\ComplianceShiftOff;
 use App\Models\ComplianceStationConfig;
 use App\Models\SyncSetting;
+use App\Services\Auth\StationScopeService;
 use App\Services\Compliance\ComplianceReport;
 use App\Services\Compliance\ComplianceSyncService;
 use App\Services\Master\MasterSettings;
@@ -126,7 +127,22 @@ class Index extends Component
     private function allowedStations(): ?array
     {
         $user = auth()->user();
-        $follows = $user->hasAnyRole([...RoleHelper::ALL_PIC, ...RoleHelper::COD_DESK, RoleHelper::ADMIN_CGK]);
+        if (! $user) {
+            return null;
+        }
+
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            return $explicit['stations'];
+        }
+
+        $follows = $user->hasAnyRole([
+            ...RoleHelper::GENERAL_SCOPE_ROLES,
+            ...RoleHelper::NATIONAL_ADMIN_ROLES,
+            ...RoleHelper::ALL_PIC,
+            ...RoleHelper::COD_DESK,
+            RoleHelper::ADMIN_CGK,
+        ]);
         if ($user->can('registry.view_all') || $follows || ! $user->station) {
             return null;
         }

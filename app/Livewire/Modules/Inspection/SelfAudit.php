@@ -20,6 +20,7 @@ use App\Services\Inspection\SelfAuditPlanService;
 use App\Services\Inspection\SelfAuditService;
 use App\Services\Inspection\SelfAuditStationMonitorService;
 use App\Services\Kpi\NsrdiPivotService;
+use App\Support\DocNoNormalizer;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -905,7 +906,7 @@ class SelfAudit extends Component
         }
 
         if ($user && $station !== null) {
-            $allowedStations = CbmStation::operationalStationsForUser($user);
+            $allowedStations = CbmStation::writableStationsForUser($user);
             if ($allowedStations !== null) {
                 $sta = strtoupper(trim($station));
                 abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403, 'You do not have permission to modify Self Audit records at this station.');
@@ -964,8 +965,9 @@ class SelfAudit extends Component
                 }
             }
 
+            $this->f_no_rec = DocNoNormalizer::normalizeOrEmpty($this->f_no_rec);
             $savedAudit = $service->storeRoomAudit([
-                'no_rec' => $this->f_no_rec ?: $service->generateNoRec(),
+                'no_rec' => $this->f_no_rec !== '' ? $this->f_no_rec : $service->generateNoRec(),
                 'schedule_type' => $this->f_schedule_type,
                 'objectivity' => $this->f_objectivity ?: 'SELF_AUDIT',
                 'insp_svr_no' => $this->f_insp_svr_no,
@@ -1011,8 +1013,9 @@ class SelfAudit extends Component
             }
         }
 
+        $this->f_no_rec = DocNoNormalizer::normalizeOrEmpty($this->f_no_rec);
         $headerData = [
-            'no_rec' => $this->f_no_rec ?: $service->generateNoRec(),
+            'no_rec' => $this->f_no_rec !== '' ? $this->f_no_rec : $service->generateNoRec(),
             'schedule_type' => $this->f_schedule_type,
             'objectivity' => $this->f_objectivity,
             'insp_svr_no' => $this->f_insp_svr_no,

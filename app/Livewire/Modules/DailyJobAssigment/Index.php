@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\DailyJobAssigment;
 
 use App\Exports\DjaExport;
+use App\Exports\SpecialistProjectExport;
 use App\Helpers\RoleHelper;
 use App\Imports\DjaImport;
 use App\Livewire\Traits\WithLogTable;
@@ -949,7 +950,12 @@ class Index extends Component
 
     public function exportExcel()
     {
-        return Excel::download(new DjaExport($this->search, $this->dateFilter, $this->activeTab), 'DJA Export '.date('Y-m-d').'.xlsx');
+        return Excel::download(
+            new DjaExport($this->search, $this->dateFilter, $this->activeTab),
+            'DJA Export '.date('Y-m-d').'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
+        );
     }
 
     /** DJA rows the user may see (same station rule as the dashboard), with the current filters. */

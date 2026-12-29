@@ -4,8 +4,12 @@ namespace App\Livewire\Roles;
 
 use App\Helpers\RoleHelper;
 use App\Models\AuditLog;
+use App\Models\CbmStation;
 use App\Services\Auth\ModulePermissionService;
+use App\Services\Auth\StationScopeService;
+use App\Support\DashboardScope;
 use App\Support\Security\ModuleAccessRegistry;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -29,6 +33,16 @@ class Index extends Component
 
     public string $roleName = '';
 
+    public string $roleStaScopeMode = '';
+
+    /** @var array<int, string> */
+    public array $roleAllowedStations = [];
+
+    public string $roleWorkStaScopeMode = '';
+
+    /** @var array<int, string> */
+    public array $roleWorkAllowedStations = [];
+
     // Modal Permission Matrix
     public bool $isMatrixModalOpen = false;
 
@@ -36,6 +50,16 @@ class Index extends Component
     public ?int $matrixRoleId = null;
 
     public string $matrixRoleName = '';
+
+    public string $matrixStaScopeMode = '';
+
+    /** @var array<int, string> */
+    public array $matrixAllowedStations = [];
+
+    public string $matrixWorkStaScopeMode = '';
+
+    /** @var array<int, string> */
+    public array $matrixWorkAllowedStations = [];
 
     public string $permissionSearch = '';
 
@@ -60,12 +84,28 @@ class Index extends Component
     {
         return [
             'roleName' => ['required', 'string', 'min:2', 'max:50', 'unique:roles,name,'.($this->editingRoleId ?? 'NULL').',id'],
+            'roleStaScopeMode' => ['nullable', 'string', Rule::in(StationScopeService::MODES)],
+            'roleAllowedStations' => ['array', Rule::requiredIf(fn (): bool => $this->roleStaScopeMode === StationScopeService::MODE_CUSTOM_STAS)],
+            'roleAllowedStations.*' => ['string', Rule::in(CbmStation::masterStationCodes())],
+            'roleWorkStaScopeMode' => ['nullable', 'string', Rule::in(StationScopeService::WORK_MODES)],
+            'roleWorkAllowedStations' => ['array', Rule::requiredIf(fn (): bool => $this->roleWorkStaScopeMode === StationScopeService::MODE_CUSTOM_STAS)],
+            'roleWorkAllowedStations.*' => ['string', Rule::in(CbmStation::masterStationCodes())],
         ];
     }
 
     protected function validationAttributes(): array
     {
-        return ['roleName' => 'nama role'];
+        return [
+            'roleName' => 'nama role',
+            'roleStaScopeMode' => 'scope lihat station',
+            'roleAllowedStations' => 'daftar station lihat',
+            'roleWorkStaScopeMode' => 'scope pengerjaan station',
+            'roleWorkAllowedStations' => 'daftar station pengerjaan',
+            'matrixStaScopeMode' => 'scope lihat station',
+            'matrixAllowedStations' => 'daftar station lihat',
+            'matrixWorkStaScopeMode' => 'scope pengerjaan station',
+            'matrixWorkAllowedStations' => 'daftar station pengerjaan',
+        ];
     }
 
     private function authorizeView(): void
@@ -104,6 +144,10 @@ class Index extends Component
         $this->resetValidation();
         $this->editingRoleId = null;
         $this->roleName = '';
+        $this->roleStaScopeMode = '';
+        $this->roleAllowedStations = [];
+        $this->roleWorkStaScopeMode = '';
+        $this->roleWorkAllowedStations = [];
         $this->isEditRoleMode = false;
         $this->isRoleModalOpen = true;
     }
@@ -122,6 +166,10 @@ class Index extends Component
 
         $this->editingRoleId = $role->id;
         $this->roleName = $role->name;
+        $this->roleStaScopeMode = (string) ($role->sta_scope_mode ?? '');
+        $this->roleAllowedStations = StationScopeService::normalizeStations($role->allowed_stations ?? null);
+        $this->roleWorkStaScopeMode = (string) ($role->work_sta_scope_mode ?? '');
+        $this->roleWorkAllowedStations = StationScopeService::normalizeStations($role->work_allowed_stations ?? null);
         $this->isEditRoleMode = true;
         $this->isRoleModalOpen = true;
     }
@@ -129,6 +177,10 @@ class Index extends Component
     public function saveRole(): void
     {
         $this->authorizeManage();
+        $this->roleStaScopeMode = trim($this->roleStaScopeMode);
+        $this->roleAllowedStations = StationScopeService::normalizeStations($this->roleAllowedStations);
+        $this->roleWorkStaScopeMode = trim($this->roleWorkStaScopeMode);
+        $this->roleWorkAllowedStations = StationScopeService::normalizeStations($this->roleWorkAllowedStations);
         $this->validate();
 
         $trimmedName = trim($this->roleName);
@@ -147,22 +199,40 @@ class Index extends Component
             }
             $oldName = $role->name;
             $role->update(['name' => $trimmedName]);
+            StationScopeService::saveRoleScope(
+                $role,
+                $this->roleStaScopeMode ?: null,
+                $this->roleAllowedStations,
+                $this->roleWorkStaScopeMode ?: null,
+                $this->roleWorkAllowedStations,
+            );
+            $scopeInfo = StationScopeService::describeRoleScope($role->fresh());
+            $scopeLabel = $scopeInfo['label'].($scopeInfo['work_label'] ? ' | '.$scopeInfo['work_label'] : '');
             AuditLog::create([
                 'user_id' => auth()->id(),
                 'action' => 'Ubah Role',
-                'description' => "Role '{$oldName}' -> '{$role->name}'",
+                'description' => "Role '{$oldName}' -> '{$role->name}' (Scope: {$scopeLabel})",
                 'ip_address' => request()->ip(),
             ]);
-            session()->flash('message', "Role '{$oldName}' berhasil diubah menjadi '{$role->name}'.");
+            session()->flash('message', "Role '{$role->name}' berhasil diperbarui (Scope: {$scopeLabel}).");
         } else {
             $role = Role::create([
                 'name' => $trimmedName,
                 'guard_name' => 'web',
             ]);
+            StationScopeService::saveRoleScope(
+                $role,
+                $this->roleStaScopeMode ?: null,
+                $this->roleAllowedStations,
+                $this->roleWorkStaScopeMode ?: null,
+                $this->roleWorkAllowedStations,
+            );
+            $scopeInfo = StationScopeService::describeRoleScope($role->fresh());
+            $scopeLabel = $scopeInfo['label'].($scopeInfo['work_label'] ? ' | '.$scopeInfo['work_label'] : '');
             AuditLog::create([
                 'user_id' => auth()->id(),
                 'action' => 'Tambah Role',
-                'description' => "Role '{$role->name}' dibuat",
+                'description' => "Role '{$role->name}' dibuat (Scope: {$scopeLabel})",
                 'ip_address' => request()->ip(),
             ]);
             session()->flash('message', "Role '{$role->name}' berhasil dibuat. Silakan atur hak aksesnya.");
@@ -176,7 +246,7 @@ class Index extends Component
     {
         $this->isRoleModalOpen = false;
         $this->resetValidation();
-        $this->reset(['roleName', 'editingRoleId', 'isEditRoleMode']);
+        $this->reset(['roleName', 'roleStaScopeMode', 'roleAllowedStations', 'roleWorkStaScopeMode', 'roleWorkAllowedStations', 'editingRoleId', 'isEditRoleMode']);
     }
 
     public function closeMatrixModal(): void
@@ -185,6 +255,10 @@ class Index extends Component
         $this->reset([
             'matrixRoleId',
             'matrixRoleName',
+            'matrixStaScopeMode',
+            'matrixAllowedStations',
+            'matrixWorkStaScopeMode',
+            'matrixWorkAllowedStations',
             'permissionSearch',
             'selectedPermissions',
             'moduleAccess',
@@ -236,6 +310,10 @@ class Index extends Component
         $role = Role::with('permissions')->findOrFail($roleId);
         $this->matrixRoleId = $role->id;
         $this->matrixRoleName = $role->name;
+        $this->matrixStaScopeMode = (string) ($role->sta_scope_mode ?? '');
+        $this->matrixAllowedStations = StationScopeService::normalizeStations($role->allowed_stations ?? null);
+        $this->matrixWorkStaScopeMode = (string) ($role->work_sta_scope_mode ?? '');
+        $this->matrixWorkAllowedStations = StationScopeService::normalizeStations($role->work_allowed_stations ?? null);
         $this->permissionSearch = '';
 
         $access = [];
@@ -341,6 +419,19 @@ class Index extends Component
             return;
         }
 
+        $this->matrixStaScopeMode = trim($this->matrixStaScopeMode);
+        $this->matrixAllowedStations = StationScopeService::normalizeStations($this->matrixAllowedStations);
+        $this->matrixWorkStaScopeMode = trim($this->matrixWorkStaScopeMode);
+        $this->matrixWorkAllowedStations = StationScopeService::normalizeStations($this->matrixWorkAllowedStations);
+        $this->validate([
+            'matrixStaScopeMode' => ['nullable', 'string', Rule::in(StationScopeService::MODES)],
+            'matrixAllowedStations' => ['array', Rule::requiredIf(fn (): bool => $this->matrixStaScopeMode === StationScopeService::MODE_CUSTOM_STAS)],
+            'matrixAllowedStations.*' => ['string', Rule::in(CbmStation::masterStationCodes())],
+            'matrixWorkStaScopeMode' => ['nullable', 'string', Rule::in(StationScopeService::WORK_MODES)],
+            'matrixWorkAllowedStations' => ['array', Rule::requiredIf(fn (): bool => $this->matrixWorkStaScopeMode === StationScopeService::MODE_CUSTOM_STAS)],
+            'matrixWorkAllowedStations.*' => ['string', Rule::in(CbmStation::masterStationCodes())],
+        ]);
+
         $role = Role::findOrFail($this->matrixRoleId);
         if ($role->name === RoleHelper::SUPER_ADMIN) {
             session()->flash('error', 'Hak akses role Super Admin dilindungi.');
@@ -348,9 +439,52 @@ class Index extends Component
             return;
         }
 
+        $oldMode = (string) ($role->sta_scope_mode ?? '');
+        $oldStations = StationScopeService::normalizeStations($role->allowed_stations ?? null);
+        $oldWorkMode = (string) ($role->work_sta_scope_mode ?? '');
+        $oldWorkStations = StationScopeService::normalizeStations($role->work_allowed_stations ?? null);
+        $scopeChanged = $oldMode !== $this->matrixStaScopeMode
+            || ($this->matrixStaScopeMode === StationScopeService::MODE_CUSTOM_STAS && $oldStations !== $this->matrixAllowedStations)
+            || $oldWorkMode !== $this->matrixWorkStaScopeMode
+            || ($this->matrixWorkStaScopeMode === StationScopeService::MODE_CUSTOM_STAS && $oldWorkStations !== $this->matrixWorkAllowedStations);
+
+        StationScopeService::saveRoleScope(
+            $role,
+            $this->matrixStaScopeMode ?: null,
+            $this->matrixAllowedStations,
+            $this->matrixWorkStaScopeMode ?: null,
+            $this->matrixWorkAllowedStations,
+        );
+
         $useGranular = $this->granularMatrixTouched
             || $this->moduleAccess !== $this->initialModuleAccess
             || $this->selectedSpecialPermissions !== $this->initialSpecialPermissions;
+
+        $initialLegacyFlat = [];
+        foreach ($role->permissions as $existingPerm) {
+            $initialLegacyFlat[] = $existingPerm->name;
+        }
+        sort($initialLegacyFlat);
+        $submittedLegacyFlat = $this->flattenPermissions($this->selectedPermissions);
+        sort($submittedLegacyFlat);
+        $legacyChanged = $initialLegacyFlat !== $submittedLegacyFlat;
+
+        if (! $useGranular && ! $legacyChanged && $scopeChanged) {
+            DashboardScope::flushCache();
+            StationScopeService::flushCache();
+            $scopeLabel = StationScopeService::describeRoleScope($role->fresh())['label'];
+            AuditLog::create([
+                'user_id' => auth()->id(),
+                'action' => 'Ubah Scope Station Role',
+                'description' => "Role '{$role->name}': scope station diperbarui menjadi {$scopeLabel}",
+                'ip_address' => request()->ip(),
+            ]);
+
+            session()->flash('message', "Scope station untuk role '{$role->name}' berhasil diperbarui menjadi {$scopeLabel}.");
+            $this->closeMatrixModal();
+
+            return;
+        }
 
         if ($useGranular) {
             $requestedPerms = [ModuleAccessRegistry::GRANULAR_MARKER];
@@ -388,16 +522,19 @@ class Index extends Component
 
         // Sync only registered permissions
         $role->syncPermissions($validPerms);
+        DashboardScope::flushCache();
+        StationScopeService::flushCache();
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
+        $scopeLabel = StationScopeService::describeRoleScope($role->fresh())['label'];
         AuditLog::create([
             'user_id' => auth()->id(),
             'action' => 'Ubah Hak Akses Role',
-            'description' => "Role '{$role->name}': ".count($validPerms).' hak akses disimpan',
+            'description' => "Role '{$role->name}': ".count($validPerms)." hak akses disimpan (Scope: {$scopeLabel})",
             'ip_address' => request()->ip(),
         ]);
 
-        session()->flash('message', "Hak akses untuk role '{$role->name}' (".count($validPerms).' hak akses) berhasil diperbarui.');
+        session()->flash('message', "Hak akses untuk role '{$role->name}' (".count($validPerms)." hak akses, Scope: {$scopeLabel}) berhasil diperbarui.");
         $this->closeMatrixModal();
     }
 
@@ -422,10 +559,18 @@ class Index extends Component
         $this->isMatrixModalOpen = false;
         $this->reset([
             'roleName',
+            'roleStaScopeMode',
+            'roleAllowedStations',
+            'roleWorkStaScopeMode',
+            'roleWorkAllowedStations',
             'editingRoleId',
             'isEditRoleMode',
             'matrixRoleId',
             'matrixRoleName',
+            'matrixStaScopeMode',
+            'matrixAllowedStations',
+            'matrixWorkStaScopeMode',
+            'matrixWorkAllowedStations',
             'selectedPermissions',
             'moduleAccess',
             'initialModuleAccess',
@@ -681,8 +826,17 @@ class Index extends Component
             ->orderBy('name')
             ->scrollPaginate(50);
 
+        $roleScopeBadges = [];
+        foreach ($roles as $r) {
+            $roleScopeBadges[$r->id] = StationScopeService::describeRoleScope($r);
+        }
+
         return view('livewire.roles.index', [
             'roles' => $roles,
+            'roleScopeBadges' => $roleScopeBadges,
+            'stationScopeOptions' => StationScopeService::modeOptions(false),
+            'workStationScopeOptions' => StationScopeService::workModeOptions(false),
+            'stationOptions' => CbmStation::masterStationOptions(),
             'groups' => $this->permissionGroups(),
             'moduleGroups' => $this->moduleGroups(),
             'specialPermissions' => ModuleAccessRegistry::extraSpecialPermissions(),

@@ -5,6 +5,7 @@ namespace App\Services\Acsc;
 use App\Models\AcscDefect;
 use App\Models\AcscInspection;
 use App\Models\Aircraft;
+use App\Support\DocNoNormalizer;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -231,7 +232,7 @@ class AcscExcelImporter
                     $defectsBatch = [];
 
                     foreach ($entry['findings'] as $fRow) {
-                        $noDoc = trim((string) ($fRow['no. doc'] ?? $fRow['no doc'] ?? $fRow['no_doc'] ?? ''));
+                        $noDoc = DocNoNormalizer::normalizeOrEmpty($fRow['no. doc'] ?? $fRow['no doc'] ?? $fRow['no_doc'] ?? '');
                         $rawStatus = trim((string) ($fRow['status'] ?? ''));
                         $status = $this->statusResolver->resolve($noDoc, $rawStatus !== '' ? $rawStatus : null, $statusLookup);
                         $photos = $this->extractDrivePhotos($fRow);

@@ -1334,12 +1334,56 @@
         </div>
 
         <div class="mod-card">
+            {{-- Region Tabs (auto-default sesuai lokasi user; Smart Search tetap lintas region) --}}
+            @if(! empty($regionTabs))
+                <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.65rem;padding:0.8rem 1rem;border-bottom:1px solid var(--cbm-card-border);background:var(--cbm-bg-subtle);">
+                    <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;" role="tablist" aria-label="Filter region pesawat">
+                        @foreach($regionTabs as $rt)
+                            @php $isRegActive = ($activeRegion === $rt['code']); @endphp
+                            <button
+                                type="button"
+                                wire:key="reg-tab-{{ $rt['code'] }}"
+                                wire:click="setRegion('{{ $rt['code'] }}')"
+                                style="display:inline-flex;align-items:center;gap:0.4rem;padding:0.38rem 0.78rem;border-radius:999px;font-size:0.76rem;font-weight:700;cursor:pointer;transition:all .15s ease;border:1px solid {{ $isRegActive ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }};background:{{ $isRegActive ? 'var(--cbm-blue)' : 'var(--cbm-card-bg)' }};color:{{ $isRegActive ? '#fff' : 'var(--cbm-text)' }};"
+                            >
+                                <span>{{ $rt['name'] }}@if($rt['prefix'] !== '') <span style="opacity:.82;">({{ $rt['prefix'] }})</span>@endif</span>
+                                <span style="font-size:0.68rem;padding:0.08rem 0.42rem;border-radius:999px;background:{{ $isRegActive ? 'rgba(255,255,255,.22)' : 'var(--cbm-bg-subtle)' }};color:{{ $isRegActive ? '#fff' : 'var(--cbm-text-muted)' }};">
+                                    {{ number_format($rt['count']) }}
+                                </span>
+                            </button>
+                        @endforeach
+                    </div>
+
+                    @if($activeRegion !== 'ALL' && ! empty($foreignRegsInRegion) && $search === '')
+                        <button
+                            type="button"
+                            wire:click="toggleForeignInRegion"
+                            style="display:inline-flex;align-items:center;gap:0.4rem;padding:0.34rem 0.72rem;border-radius:999px;font-size:0.73rem;font-weight:700;cursor:pointer;border:1px solid {{ $includeForeignInRegion ? '#d97706' : 'rgba(245,158,11,.45)' }};background:{{ $includeForeignInRegion ? 'rgba(245,158,11,.2)' : 'rgba(245,158,11,.08)' }};color:#d97706;"
+                        >
+                            <span>Pesawat asing dikerjakan di {{ $activeRegionName }} ({{ count($foreignRegsInRegion) }})</span>
+                            @if($includeForeignInRegion)
+                                <span>&#10003;</span>
+                            @endif
+                        </button>
+                    @endif
+                </div>
+            @endif
+
+            @if($isCrossRegionSearch)
+                <div style="padding:0.5rem 1rem;background:rgba(59,130,246,.08);border-bottom:1px solid rgba(59,130,246,.2);font-size:0.75rem;color:var(--cbm-blue);font-weight:600;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;">
+                    <span>Hasil pencarian &ldquo;{{ $search }}&rdquo; menampilkan pesawat dari lintas region.</span>
+                    <button type="button" wire:click="setRegion('ALL')" style="background:none;border:none;color:var(--cbm-blue);text-decoration:underline;font-weight:700;cursor:pointer;font-size:0.74rem;">
+                        Buka Semua Region
+                    </button>
+                </div>
+            @endif
+
             {{-- Toolbar Filter --}}
             <div class="mod-toolbar">
                 <div class="mod-filters" style="align-items: center;">
                     <div class="mod-field mod-field-search ach-search-field">
                         <svg viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd"/></svg>
-                        <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari registrasi misal PK-LQP..." class="mod-search-input">
+                        <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari registrasi (lintas region)..." class="mod-search-input">
                     </div>
 
                     <select wire:model.live="filterAoc" class="cbm-select-control">
@@ -1356,7 +1400,18 @@
                         @endforeach
                     </select>
 
-                    @if($search !== '' || $filterAoc !== '' || $filterType !== '')
+                    @if($rotationSnapshot['has_rotation'] ?? false)
+                        <select wire:model.live="filterRotationStatus" class="cbm-select-control">
+                            <option value="">Semua Status Rotasi</option>
+                            <option value="in_rotation">Di Rotasi (Semua)</option>
+                            <option value="operate">Operate</option>
+                            <option value="standby">Standby</option>
+                            <option value="aog_maint">AOG / Maintenance</option>
+                            <option value="non_rotation">Non-Rotasi</option>
+                        </select>
+                    @endif
+
+                    @if($search !== '' || $filterAoc !== '' || $filterType !== '' || $filterRotationStatus !== '' || $includeForeignInRegion)
                         <button type="button" wire:click="resetFilters" class="wf-btn wf-btn-xs">
                             Reset
                         </button>
@@ -1365,7 +1420,7 @@
 
                 <div class="mod-meta">
                     <span class="mod-record-count">
-                        {{ number_format($fleetList->total()) }} Pesawat Terdaftar
+                        {{ number_format($fleetList->total()) }} Pesawat
                     </span>
                 </div>
             </div>
@@ -1391,6 +1446,14 @@
                                 $type = $ac->canonical_type ?: ($ac->tipe ?: ($ac->type_raw ?: '-'));
                                 $operator = $ac->maskapai ?: 'LION GROUP';
                                 $acStat = $fleetOpenStats[$regKey] ?? ['nsrdi_open' => 0, 'cml_open' => 0, 'total_mh' => 0.0];
+                                $rotInfo = $fleetRotationMap[$regKey] ?? null;
+                                $isNonRot = (bool) ($rotInfo['is_non_rotation'] ?? false);
+                                $rotMeta = ($rotationSnapshot['has_rotation'] ?? false) && $rotInfo
+                                    ? ($isNonRot
+                                        ? ['label' => 'NON-ROTASI', 'bg' => 'rgba(100,116,139,0.16)', 'color' => '#64748b', 'border' => 'rgba(100,116,139,0.32)']
+                                        : \App\Services\Acsc\AcscRotationStatusService::badgeMeta($rotInfo['status']))
+                                    : null;
+                                $showCountryBadge = $activeRegion === 'ALL' || $isCrossRegionSearch || ($ac->worked_in_region ?? false) || ($ac->country_code !== $activeRegion);
                                 $cond = $fleetConditionMap[\App\Services\Ict\IctFindingMatcher::normalizeRegistration($reg)] ?? null;
                                 $condColor = $cond ? match ($cond['grade']) {
                                     'A' => '#10b981',
@@ -1401,9 +1464,28 @@
                             @endphp
                             <tr wire:key="ac-{{ $reg }}" wire:click="inspectAircraft('{{ $reg }}')" class="ach-fleet-row">
                                 <td>
-                                    <span style="font-family: monospace; font-size: 0.95rem; font-weight: 800; letter-spacing: 0.04em; color: var(--cbm-blue);">
-                                        {{ $reg }}
-                                    </span>
+                                    <div style="display:flex;flex-direction:column;gap:0.2rem;align-items:flex-start;">
+                                        <span style="font-family: monospace; font-size: 0.95rem; font-weight: 800; letter-spacing: 0.04em; color: var(--cbm-blue);">
+                                            {{ $reg }}
+                                        </span>
+                                        <div style="display:flex;align-items:center;gap:0.28rem;flex-wrap:wrap;">
+                                            @if($rotMeta)
+                                                <span style="display:inline-flex;align-items:center;padding:0.08rem 0.42rem;border-radius:999px;font-size:0.62rem;font-weight:800;background:{{ $rotMeta['bg'] }};color:{{ $rotMeta['color'] }};border:1px solid {{ $rotMeta['border'] }};">
+                                                    {{ $rotMeta['label'] }}
+                                                </span>
+                                            @endif
+                                            @if($showCountryBadge)
+                                                <span class="ach-sta-chip" style="font-size:0.6rem;padding:0.06rem 0.36rem;">
+                                                    {{ $ac->country_label }}
+                                                </span>
+                                            @endif
+                                            @if(($ac->worked_in_region ?? false) && $ac->country_code !== $activeRegion)
+                                                <span style="font-size:0.6rem;font-weight:700;padding:0.06rem 0.36rem;border-radius:999px;background:rgba(245,158,11,.15);color:#d97706;border:1px solid rgba(245,158,11,.35);">
+                                                    Dikerjakan di {{ $activeRegionName }}
+                                                </span>
+                                            @endif
+                                        </div>
+                                    </div>
                                 </td>
                                 <td>
                                     <span class="ach-sta-chip" style="font-size: 0.74rem;">
@@ -1491,6 +1573,14 @@
                         $type = $ac->canonical_type ?: ($ac->tipe ?: ($ac->type_raw ?: '-'));
                         $operator = $ac->maskapai ?: 'LION GROUP';
                         $acStat = $fleetOpenStats[$regKey] ?? ['nsrdi_open' => 0, 'cml_open' => 0, 'total_mh' => 0.0];
+                        $rotInfoM = $fleetRotationMap[$regKey] ?? null;
+                        $isNonRotM = (bool) ($rotInfoM['is_non_rotation'] ?? false);
+                        $rotMetaM = ($rotationSnapshot['has_rotation'] ?? false) && $rotInfoM
+                            ? ($isNonRotM
+                                ? ['label' => 'NON-ROTASI', 'bg' => 'rgba(100,116,139,0.16)', 'color' => '#64748b', 'border' => 'rgba(100,116,139,0.32)']
+                                : \App\Services\Acsc\AcscRotationStatusService::badgeMeta($rotInfoM['status']))
+                            : null;
+                        $showCountryBadgeM = $activeRegion === 'ALL' || $isCrossRegionSearch || ($ac->worked_in_region ?? false) || ($ac->country_code !== $activeRegion);
                         $cond = $fleetConditionMap[\App\Services\Ict\IctFindingMatcher::normalizeRegistration($reg)] ?? null;
                         $condColor = $cond ? match ($cond['grade']) {
                             'A' => '#10b981',
@@ -1501,8 +1591,20 @@
                     @endphp
                     <div wire:key="ac-card-{{ $reg }}" wire:click="inspectAircraft('{{ $reg }}')" class="ach-fleet-card">
                         <div style="min-width: 0; flex: 1;">
-                            <div style="font-family: monospace; font-size: 1rem; font-weight: 800; letter-spacing: 0.04em; color: var(--cbm-blue);">
-                                {{ $reg }}
+                            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                                <span style="font-family: monospace; font-size: 1rem; font-weight: 800; letter-spacing: 0.04em; color: var(--cbm-blue);">
+                                    {{ $reg }}
+                                </span>
+                                @if($rotMetaM)
+                                    <span style="display:inline-flex;align-items:center;padding:0.08rem 0.42rem;border-radius:999px;font-size:0.62rem;font-weight:800;background:{{ $rotMetaM['bg'] }};color:{{ $rotMetaM['color'] }};border:1px solid {{ $rotMetaM['border'] }};">
+                                        {{ $rotMetaM['label'] }}
+                                    </span>
+                                @endif
+                                @if($showCountryBadgeM)
+                                    <span class="ach-sta-chip" style="font-size:0.6rem;padding:0.06rem 0.36rem;">
+                                        {{ $ac->country_label }}
+                                    </span>
+                                @endif
                             </div>
                             <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; margin-top: 0.3rem;">
                                 <span class="ach-sta-chip" style="font-size: 0.72rem;">{{ $type }}</span>
@@ -1797,6 +1899,19 @@
 
                 <div style="display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap;">
                     <h1 class="mod-title" style="margin: 0; font-size: 1.85rem; letter-spacing: -0.02em;">{{ $selectedReg }}</h1>
+                    @if(($rotationSnapshot['has_rotation'] ?? false) && ! empty($selectedRotationStatus))
+                        @php
+                            $dRotMeta = ($selectedRotationStatus['is_non_rotation'] ?? false)
+                                ? ['label' => 'NON-ROTASI', 'bg' => 'rgba(100,116,139,0.16)', 'color' => '#64748b', 'border' => 'rgba(100,116,139,0.32)']
+                                : \App\Services\Acsc\AcscRotationStatusService::badgeMeta($selectedRotationStatus['status'] ?? 'Aktif');
+                        @endphp
+                        <span style="display:inline-flex;align-items:center;padding:0.16rem 0.56rem;border-radius:999px;font-size:0.7rem;font-weight:800;background:{{ $dRotMeta['bg'] }};color:{{ $dRotMeta['color'] }};border:1px solid {{ $dRotMeta['border'] }};">
+                            {{ $dRotMeta['label'] }}
+                        </span>
+                    @endif
+                    @if(! empty($selectedCountry['label']))
+                        <span class="ach-sta-chip" style="font-size:0.68rem;">{{ $selectedCountry['label'] }}</span>
+                    @endif
                     <span style="font-size: 0.78rem; font-weight: 700; color: var(--cbm-text-muted);">
                         Aircraft History &bull; {{ $acOperator ?: 'Lion Group' }}
                     </span>

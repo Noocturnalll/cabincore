@@ -4,6 +4,7 @@ namespace App\Livewire\Modules\NsrdiLog;
 
 use App\Exports\NsrdiExport;
 use App\Exports\PaintingDailyReportExport;
+use App\Exports\SpecialistProjectExport;
 use App\Livewire\Traits\ManagesLogStatus;
 use App\Livewire\Traits\QuickUnplannedEntry;
 use App\Livewire\Traits\ShowsCarryOver;
@@ -80,7 +81,7 @@ class Index extends Component
         RbacTierService::authorizeWrite();
 
         $this->validate([
-            'file' => 'required|mimes:xlsx,xls,xlsm,csv|max:51200',
+            'file' => 'required|file|extensions:xlsx,xls,xlsm,csv|max:51200',
         ]);
 
         try {
@@ -123,11 +124,12 @@ class Index extends Component
         // Capacity Management counts NSRDI by close date, so closing must stamp it (and re-opening clears it)
         if ($status === 'Closed') {
             $opDate = $this->operationalDate();
+            $updates = ['close_date' => $opDate];
+            if (empty($log->plan_date)) {
+                $updates['plan_date'] = $opDate;
+            }
 
-            return [
-                'close_date' => $opDate,
-                'plan_date' => $opDate,
-            ];
+            return $updates;
         }
 
         return ['close_date' => null];
@@ -148,11 +150,18 @@ class Index extends Component
 
             return Excel::download(
                 new PaintingDailyReportExport($search, $dateFilter, $paintTab),
-                'Report Aircraft Painting '.date('Y-m-d').'.xlsx'
+                'Report Aircraft Painting '.date('Y-m-d').'.xlsx',
+                \Maatwebsite\Excel\Excel::XLSX,
+                SpecialistProjectExport::XLSX_HEADERS
             );
         }
 
-        return Excel::download(new NsrdiExport($search, $dateFilter, $activeTab, $this->category), 'NSRDI Export '.date('Y-m-d').'.xlsx');
+        return Excel::download(
+            new NsrdiExport($search, $dateFilter, $activeTab, $this->category),
+            'NSRDI Export '.date('Y-m-d').'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
+        );
     }
 
     protected function nsrdiCarryOverCount(): int
@@ -175,7 +184,8 @@ class Index extends Component
 
     public function render()
     {
-        $query = NsrdiLog::query();
+        $query = NsrdiLog::query()
+            ->where(fn ($q) => $q->whereNull('dja_id')->orWhereHas('dailyJobAssignment'));
         CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
 
         if ($this->category === 'PAINTING') {
@@ -195,6 +205,7 @@ class Index extends Component
                     ->orWhere(function ($q2) use ($targetDate) {
                         $q2->whereNull('close_date')->where(function ($q3) use ($targetDate) {
                             $q3->whereDate('plan_date', $targetDate)
+                                ->orWhere(fn ($q4) => $q4->whereNull('plan_date')->whereDate('report_date', $targetDate))
                                 ->orWhereHas('dailyJobAssignment', fn ($q4) => $q4->whereDate('date', $targetDate));
                         });
                     })
@@ -213,6 +224,7 @@ class Index extends Component
                     ->orWhere(function ($q2) use ($activeDate) {
                         $q2->whereNull('close_date')->where(function ($q3) use ($activeDate) {
                             $q3->whereDate('plan_date', $activeDate)
+                                ->orWhere(fn ($q4) => $q4->whereNull('plan_date')->whereDate('report_date', $activeDate))
                                 ->orWhereHas('dailyJobAssignment', fn ($q4) => $q4->whereDate('date', $activeDate));
                         });
                     })

@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\DailyBeautification;
 
 use App\Exports\DbiExport;
+use App\Exports\SpecialistProjectExport;
 use App\Livewire\Modules\AircraftCleaning\CleaningLog;
 use App\Models\AircraftCleaning;
 use App\Models\Airport;
@@ -133,7 +134,9 @@ class Index extends CleaningLog
 
         return Excel::download(
             new DbiExport($filtered),
-            'DBI Export '.date('Y-m-d').'.xlsx'
+            'DBI Export '.date('Y-m-d').'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 

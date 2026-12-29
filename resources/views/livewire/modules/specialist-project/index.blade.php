@@ -72,9 +72,11 @@
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: .45rem;
             }
-            .sp-header-actions button {
+            .sp-header-actions button,
+            .sp-header-actions a {
                 width: 100%;
                 justify-content: center;
+                text-align: center;
             }
         }
     </style>
@@ -107,14 +109,22 @@
                 <svg style="width:1rem;height:1rem;" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M13.2 2.24a.75.75 0 00.04 1.06l2.1 1.95H6.75a.75.75 0 000 1.5h8.59l-2.1 1.95a.75.75 0 101.02 1.1l3.5-3.25a.75.75 0 000-1.1l-3.5-3.25a.75.75 0 00-1.06.04zm-6.4 8a.75.75 0 00-1.06-.04l-3.5 3.25a.75.75 0 000 1.1l3.5 3.25a.75.75 0 101.02-1.1l-2.1-1.95h8.59a.75.75 0 000-1.5H4.66l2.1-1.95a.75.75 0 00.04-1.06z" clip-rule="evenodd"/></svg>
                 Part Robbing
             </button>
-            <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel" class="mod-btn-outline" style="background:#107c41;color:#fff;border-color:#107c41;" title="Ekspor tabel tab aktif ke Excel">
-                <span wire:loading.remove wire:target="exportExcel">Export Excel</span>
-                <span wire:loading wire:target="exportExcel">Mengekspor...</span>
-            </button>
-            <button type="button" wire:click="exportAllTabs" wire:loading.attr="disabled" wire:target="exportAllTabs" class="mod-btn-outline" title="Ekspor seluruh 4 tab dan Pivot Rekapitulasi ke Excel">
-                <span wire:loading.remove wire:target="exportAllTabs">Export Semua Tab</span>
-                <span wire:loading wire:target="exportAllTabs">Mengekspor...</span>
-            </button>
+            @php
+                $exportBaseParams = [
+                    'tab' => $activeTab,
+                    'search' => $search,
+                    'station' => $stationFilter,
+                    'priority' => $priorityFilter,
+                    'check_date' => $dailyCheckDate,
+                    'check_filter' => $dailyCheckFilter,
+                ];
+            @endphp
+            <a href="{{ route('modules.specialist.export', array_merge($exportBaseParams, ['scope' => 'current'])) }}" class="mod-btn-outline" style="background:#107c41;color:#fff;border-color:#107c41;text-decoration:none;display:inline-flex;align-items:center;" title="Ekspor tabel tab aktif ke Excel">
+                Export Excel
+            </a>
+            <a href="{{ route('modules.specialist.export', array_merge($exportBaseParams, ['scope' => 'all'])) }}" class="mod-btn-outline" style="text-decoration:none;display:inline-flex;align-items:center;" title="Ekspor seluruh 4 tab dan Pivot Rekapitulasi ke Excel">
+                Export Semua Tab
+            </a>
         </div>
     </div>
 
@@ -201,6 +211,40 @@
                 @endif
             </div>
         </div>
+    </div>
+
+    {{-- Ringkasan Produksi (Harian · Mingguan · Bulanan) --}}
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:0.85rem; margin-bottom:1.25rem;">
+        @foreach([
+            'daily' => ['title' => 'Produksi Harian', 'accent' => '#3b82f6'],
+            'weekly' => ['title' => 'Produksi Mingguan', 'accent' => '#8b5cf6'],
+            'monthly' => ['title' => 'Produksi Bulanan', 'accent' => '#10b981'],
+        ] as $horizonKey => $meta)
+            @php
+                $hp = $productionSummary[$horizonKey] ?? ['from' => now()->toDateString(), 'to' => now()->toDateString(), 'incoming' => 0, 'completed' => 0, 'robbing' => 0, 'output' => 0, 'daily_checks' => 0];
+                $rangeText = $hp['from'] === $hp['to']
+                    ? \Carbon\Carbon::parse($hp['from'])->format('d M Y')
+                    : \Carbon\Carbon::parse($hp['from'])->format('d M').' - '.\Carbon\Carbon::parse($hp['to'])->format('d M Y');
+            @endphp
+            <div class="mod-card" style="padding:0.9rem 1.1rem; border-left:3px solid {{ $meta['accent'] }};">
+                <div style="display:flex; justify-content:space-between; align-items:baseline; gap:0.5rem; margin-bottom:0.5rem;">
+                    <span style="font-size:0.72rem; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:{{ $meta['accent'] }};">{{ $meta['title'] }}</span>
+                    <span style="font-size:0.68rem; color:var(--cbm-text-muted);">{{ $rangeText }}</span>
+                </div>
+                <div style="display:flex; align-items:baseline; justify-content:space-between; gap:0.5rem; margin-bottom:0.55rem;">
+                    <div>
+                        <span style="font-size:1.5rem; font-weight:800; color:var(--cbm-text); font-variant-numeric:tabular-nums;">{{ number_format($hp['output'] ?? 0) }}</span>
+                        <span style="font-size:0.72rem; font-weight:600; color:var(--cbm-text-muted);">Total Produksi</span>
+                    </div>
+                    <span style="font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted);">Cek U/S: {{ number_format($hp['daily_checks'] ?? 0) }}</span>
+                </div>
+                <div style="display:flex; gap:0.4rem; flex-wrap:wrap; font-size:0.7rem;">
+                    <span style="padding:0.15rem 0.45rem; border-radius:999px; background:rgba(59,130,246,.12); color:#60a5fa; font-weight:700;">Masuk: {{ number_format($hp['incoming'] ?? 0) }}</span>
+                    <span style="padding:0.15rem 0.45rem; border-radius:999px; background:rgba(16,185,129,.12); color:#34d399; font-weight:700;">Selesai: {{ number_format($hp['completed'] ?? 0) }}</span>
+                    <span style="padding:0.15rem 0.45rem; border-radius:999px; background:rgba(245,158,11,.12); color:#fbbf24; font-weight:700;">Robbing: {{ number_format($hp['robbing'] ?? 0) }}</span>
+                </div>
+            </div>
+        @endforeach
     </div>
 
     {{-- Tabs Navigation --}}
@@ -651,7 +695,7 @@
                             </div>
                             <div>
                                 <label class="cbm-form-label">WO Number (Optional)</label>
-                                <input type="text" wire:model="m_wo_number" placeholder="WO-2026-1180" class="cbm-form-input" style="text-transform: uppercase;">
+                                <input type="text" wire:model="m_wo_number" data-nodoc-input placeholder="WO-2026-1180" class="cbm-form-input" style="text-transform: uppercase;">
                             </div>
                         </div>
 
@@ -776,7 +820,7 @@
                                 </div>
                                 <div>
                                     <label class="cbm-form-label">Referensi WO / CML / NSRDI</label>
-                                    <input type="text" wire:model="m_source_doc_ref" placeholder="CML-B10221 / NSRDI-..." class="cbm-form-input" style="text-transform: uppercase;">
+                                    <input type="text" wire:model="m_source_doc_ref" data-nodoc-input placeholder="CML-B10221 / NSRDI-..." class="cbm-form-input" style="text-transform: uppercase;">
                                 </div>
                             </div>
                             <div class="cbm-grid-2">
@@ -826,7 +870,7 @@
                         <div class="cbm-grid-2">
                             <div>
                                 <label class="cbm-form-label">WO Number *</label>
-                                <input type="text" wire:model="m_wo_number" placeholder="WO-ROB-2026-098" class="cbm-form-input" style="text-transform: uppercase;" required>
+                                <input type="text" wire:model="m_wo_number" data-nodoc-input placeholder="WO-ROB-2026-098" class="cbm-form-input" style="text-transform: uppercase;" required>
                                 @error('m_wo_number') <span class="mod-field-error">{{ $message }}</span> @enderror
                             </div>
                             <div>
@@ -1098,7 +1142,7 @@
                             </div>
                             <div>
                                 <label class="cbm-form-label">WO Number</label>
-                                <input type="text" wire:model="m_wo_number" class="cbm-form-input" style="text-transform: uppercase;">
+                                <input type="text" wire:model="m_wo_number" data-nodoc-input class="cbm-form-input" style="text-transform: uppercase;">
                                 @error('m_wo_number') <span class="mod-field-error">{{ $message }}</span> @enderror
                             </div>
                         </div>

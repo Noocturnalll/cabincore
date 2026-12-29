@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\AircraftCleaning;
 
 use App\Exports\AircraftCleaningExport;
+use App\Exports\SpecialistProjectExport;
 use App\Livewire\Traits\WithLogTable;
 use App\Models\AircraftCleaning;
 use App\Services\Aiec\StationCapabilityService;
@@ -104,7 +105,9 @@ class DailyReport extends Component
                 $this->dailyStaEndDate,
                 true,
             ),
-            'AIEC Report Export '.date('Y-m-d His').'.xlsx'
+            'AIEC Report Export '.date('Y-m-d His').'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 

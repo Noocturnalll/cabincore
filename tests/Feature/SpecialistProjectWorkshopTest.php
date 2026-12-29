@@ -601,4 +601,103 @@ class SpecialistProjectWorkshopTest extends TestCase
         $this->assertTrue($project->has_physical_label);
         $this->assertSame(\App\Models\SpecialistUsDailyCheck::STATUS_OK_TAGGED, $project->last_daily_check_status);
     }
+
+    public function test_direct_http_export_route_and_daily_us_tab_export(): void
+    {
+        $repairItem = SpecialistProject::create([
+            'code' => 'SP-HTTP-01',
+            'wo_number' => 'WO-HTTP-01',
+            'title' => 'Repair Meal Trolley HTTP',
+            'part_name' => 'Meal Trolley HTTP',
+            'part_number' => 'MT-HTTP-1',
+            'serial_number' => 'SN-HTTP-1',
+            'quantity' => 2,
+            'reg' => 'PK-LFF',
+            'donor_reg' => 'PK-LFF',
+            'type' => 'Cabin Component Repair',
+            'category' => SpecialistProject::CAT_REPAIR,
+            'station' => 'CGK',
+            'rack_location' => 'Bench A-01',
+            'start_date' => '2026-12-28',
+            'target_date' => '2026-12-30',
+            'progress' => 40,
+            'lead' => 'Teknisi HTTP',
+            'status' => SpecialistProject::STATUS_IN_PROGRESS,
+            'condition' => SpecialistProject::COND_IN_REPAIR,
+            'priority' => SpecialistProject::PRIORITY_URGENT,
+            'has_physical_label' => false,
+            'damage_description' => 'Roda macet',
+        ]);
+
+        \App\Models\SpecialistUsDailyCheck::create([
+            'specialist_project_id' => $repairItem->id,
+            'check_date' => '2026-12-28',
+            'shift' => 'Pagi',
+            'label_attached' => false,
+            'location_verified' => true,
+            'physical_status' => \App\Models\SpecialistUsDailyCheck::STATUS_MISSING_LABEL,
+            'actual_rack_location' => 'Bench A-01',
+            'remarks' => 'Perlu cetak ulang tag U/S',
+            'checked_by' => $this->user->id,
+            'checked_by_name' => $this->user->name,
+        ]);
+
+        $currentResponse = $this->actingAs($this->user)
+            ->get(route('modules.specialist.export', [
+                'scope' => 'current',
+                'tab' => 'in_repair',
+                'search' => 'Meal',
+            ]));
+
+        $currentResponse->assertOk()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertStringContainsString('attachment;', (string) $currentResponse->headers->get('Content-Disposition'));
+        $currentBinary = file_get_contents($currentResponse->getFile()->getPathname());
+        $this->assertSame("PK\x03\x04", substr((string) $currentBinary, 0, 4));
+
+        $allResponse = $this->actingAs($this->user)
+            ->get(route('modules.specialist.export', ['scope' => 'all']));
+
+        $allResponse->assertOk()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $allBinary = file_get_contents($allResponse->getFile()->getPathname());
+        $this->assertSame("PK\x03\x04", substr((string) $allBinary, 0, 4));
+
+        $dailyHttpResponse = $this->actingAs($this->user)
+            ->get(route('modules.specialist.export', [
+                'scope' => 'current',
+                'tab' => 'daily_us',
+                'check_date' => '2026-12-28',
+                'check_filter' => 'issue',
+            ]));
+
+        $dailyHttpResponse->assertOk()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $tmpPath = storage_path('app/tmp/test_sp_daily_us.xlsx');
+        @mkdir(dirname($tmpPath), 0775, true);
+        @unlink($tmpPath);
+
+        $raw = Excel::raw(
+            new SpecialistProjectExport('current', 'daily_us', '', '', '', '2026-12-28', 'issue'),
+            \Maatwebsite\Excel\Excel::XLSX
+        );
+        file_put_contents($tmpPath, $raw);
+
+        $spreadsheet = IOFactory::load($tmpPath);
+        $this->assertSame(['Daily Control US', 'Pivot Rekapitulasi'], $spreadsheet->getSheetNames());
+
+        $sheet = $spreadsheet->getSheetByName('Daily Control US');
+        $headers = [];
+        for ($c = 1; $c <= count(SpecialistProjectExport::DAILY_US_HEADINGS); $c++) {
+            $headers[] = $sheet->getCell([$c, 1])->getValue();
+        }
+        $this->assertSame(SpecialistProjectExport::DAILY_US_HEADINGS, $headers);
+        $this->assertSame($repairItem->ro_number, $sheet->getCell('B2')->getValue());
+        $this->assertSame('TANPA LABEL', $sheet->getCell('L2')->getValue());
+        $this->assertSame('Tanpa Label / Tag Lepas', $sheet->getCell('M2')->getValue());
+        $this->assertSame('TOTAL', $sheet->getCell('A3')->getValue());
+
+        @unlink($tmpPath);
+    }
 }

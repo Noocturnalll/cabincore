@@ -11,6 +11,7 @@ use App\Models\SyncSetting;
 use App\Models\TerminalMovement;
 use App\Notifications\SystemNotification;
 use App\Services\AcMovementSyncService;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\FlightTracking\LiveAircraftTrackerService;
 use Carbon\Carbon;
@@ -87,7 +88,7 @@ class Index extends Component
         $setting = SyncSetting::for(SyncSetting::AcMovement);
         $user = auth()->user();
 
-        if ($setting->spreadsheet_id !== null && $setting->spreadsheet_id !== '' && ! RbacTierService::isViewOnly($user)) {
+        if ($setting->spreadsheet_id !== null && $setting->spreadsheet_id !== '' && $user !== null && ! RbacTierService::isViewOnly($user) && ModulePermissionService::canManage($user, 'ac_movement')) {
             $result = $syncService->pullSync($setting->spreadsheet_id);
             $cleanMessage = str_replace(['(', ')'], ['· ', ''], $result['message']);
             $cleanMessage = trim((string) preg_replace('/\s+/', ' ', $cleanMessage));

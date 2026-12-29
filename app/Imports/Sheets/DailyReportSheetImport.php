@@ -477,6 +477,9 @@ class DailyReportSheetImport implements OnEachRow
             if ($inferred === 'nsrdi') {
                 return 'unplanned_nsrdi';
             }
+            if ($inferred === 'afml') {
+                return 'unplanned_afml';
+            }
 
             return 'unplanned_'.$this->detectStreamType($data);
         }
@@ -491,6 +494,7 @@ class DailyReportSheetImport implements OnEachRow
             'NSRDI' => 'nsrdi',
             'CML' => 'cml',
             'DBI' => 'dbi',
+            'AFML' => 'afml',
             default => $this->detectStreamType($data),
         };
     }
@@ -500,6 +504,9 @@ class DailyReportSheetImport implements OnEachRow
         $taskType = strtoupper(trim((string) ($data['task_type'] ?? '')));
         if ($taskType === 'DBI') {
             return 'dbi';
+        }
+        if ($taskType === 'AFML') {
+            return 'afml';
         }
 
         $explicitType = strtoupper(trim((string) ($data['doc_type'] ?? $data['type'] ?? '')));
@@ -515,7 +522,10 @@ class DailyReportSheetImport implements OnEachRow
         if (in_array($explicitType, ['DBI', 'DAILY BEAUTIFICATION'], true)) {
             return 'dbi';
         }
-        if (in_array($explicitType, ['CML', 'CABIN LOG', 'AFML'], true)) {
+        if (in_array($explicitType, ['AFML', 'AIRCRAFT FLIGHT MAINTENANCE LOG'], true)) {
+            return 'afml';
+        }
+        if (in_array($explicitType, ['CML', 'CABIN LOG'], true)) {
             return 'cml';
         }
 
@@ -527,6 +537,9 @@ class DailyReportSheetImport implements OnEachRow
         }
         if (! empty($data['nsrdi']) || ! empty($data['nsrdi_number']) || ! empty($data['nsrdi_no']) || ! empty($data['mddr'])) {
             return 'nsrdi';
+        }
+        if (! empty($data['afml']) || ! empty($data['afml_no']) || ! empty($data['afml_number']) || ! empty($data['no_afml'])) {
+            return 'afml';
         }
 
         $noDoc = trim((string) ($data['no_doc'] ?? $data['doc_no'] ?? $data['doc_number'] ?? $data['defect'] ?? ''));
@@ -546,7 +559,10 @@ class DailyReportSheetImport implements OnEachRow
             if (preg_match('/^(WO|R01|R\d+)/i', $noDoc)) {
                 return 'wo';
             }
-            if ((str_starts_with(strtoupper($noDoc), 'E') && is_numeric(substr($noDoc, 1))) || str_starts_with(strtoupper($noDoc), 'AFML')) {
+            if (str_starts_with(strtoupper($noDoc), 'AFML')) {
+                return 'afml';
+            }
+            if (str_starts_with(strtoupper($noDoc), 'E') && is_numeric(substr($noDoc, 1))) {
                 return 'cml';
             }
         }
@@ -563,7 +579,8 @@ class DailyReportSheetImport implements OnEachRow
             'unplanned_wo' => $this->storeWo($data, true),
             'dmi' => $this->storeDmi($data, false),
             'unplanned_dmi' => $this->storeDmi($data, true),
-            'cml', 'unplanned_cml' => $this->storeCml($data),
+            'cml', 'unplanned_cml' => $this->storeCml($data, false),
+            'afml', 'unplanned_afml' => $this->storeCml($data, true),
             'dbi', 'unplanned_dbi' => $this->storeDbi($data),
             default => $this->stats['unhandled'] = ($this->stats['unhandled'] ?? 0) + 1,
         };
@@ -1287,14 +1304,18 @@ class DailyReportSheetImport implements OnEachRow
         $this->recordSaved($date);
     }
 
-    private function storeCml(array $row): void
+    private function storeCml(array $row, bool $forceAfml = false): void
     {
         $acReg = $this->resolveReg($row);
         if (empty($acReg)) {
             return;
         }
 
-        $noDoc = $row['no_doc'] ?? $row['doc_no'] ?? $row['doc_number'] ?? null;
+        $rawDocType = strtoupper(trim((string) ($row['doc_type'] ?? '')));
+        $isAfml = $forceAfml || in_array($rawDocType, ['AFML', 'AIRCRAFT FLIGHT MAINTENANCE LOG'], true);
+        $streamKey = $isAfml ? 'afml' : 'cml';
+
+        $noDoc = $row['afml'] ?? $row['afml_no'] ?? $row['afml_number'] ?? $row['no_afml'] ?? $row['no_doc'] ?? $row['doc_no'] ?? $row['doc_number'] ?? null;
         $date = $row['date'] ?? $row['plan_date'] ?? $row['tanggal'] ?? null;
         $status = $this->status($row['status'] ?? 'Closed') ?? 'Closed';
         $mhInfo = $this->computeCrewAndManHours($row);
@@ -1312,7 +1333,7 @@ class DailyReportSheetImport implements OnEachRow
                 }
                 $prevDate = $this->formatDisplayDate($existing->date ?? $existing->created_at);
                 $this->handleExistingClosedRecord(
-                    'cml',
+                    $streamKey,
                     $noDoc,
                     [$this->formatDateString($existing->date)],
                     $date,
@@ -1332,7 +1353,7 @@ class DailyReportSheetImport implements OnEachRow
 
         if ($status !== 'Closed') {
             if ($noDoc) {
-                $this->recordOpenHeld('cml', $noDoc, $row);
+                $this->recordOpenHeld($streamKey, $noDoc, $row);
             }
             $this->stats['skipped']++;
 
@@ -1346,12 +1367,12 @@ class DailyReportSheetImport implements OnEachRow
             'aircraft_registration' => $acReg,
             'ac_status' => $row['ac_stat'] ?? $row['a_c_stat'] ?? $row['ac_status'] ?? $row['a_c_status'] ?? null,
             'station' => $station,
-            'doc_type' => $row['doc_type'] ?? 'CML',
-            'kind' => 'CML',
+            'doc_type' => $isAfml ? 'AFML' : ($row['doc_type'] ?? 'CML'),
+            'kind' => $isAfml ? CmlKind::AFML : CmlKind::CML,
             'no_doc' => $noDoc,
             'ac_type' => $row['ac_type'] ?? $row['a_c_type'] ?? null,
             'shift' => $row['shift'] ?? null,
-            'task_type' => $row['task_type'] ?? null,
+            'task_type' => $row['task_type'] ?? ($isAfml ? 'AFML' : null),
             'start_perform' => $row['start_perform'] ?? null,
             'finish_perform' => $row['finish_perform'] ?? null,
             'mp1' => $row['mp_1'] ?? $row['mp1'] ?? null,
@@ -1365,8 +1386,8 @@ class DailyReportSheetImport implements OnEachRow
             'status' => 'Closed',
         ]);
         if ($noDoc) {
-            $this->resolveOpenHeld('cml', $noDoc);
-            $this->markSeenInBatch('cml', $noDoc, $date);
+            $this->resolveOpenHeld($streamKey, $noDoc);
+            $this->markSeenInBatch($streamKey, $noDoc, $date);
         }
         $this->syncCrew('cml_log', $logRecord->id, $mhInfo, $date, $logRecord->station);
         $this->recordSaved($date);

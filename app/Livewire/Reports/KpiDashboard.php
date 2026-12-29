@@ -5,6 +5,7 @@ namespace App\Livewire\Reports;
 use App\Helpers\RoleHelper;
 use App\Models\CbmStation;
 use App\Services\Auth\ModulePermissionService;
+use App\Services\Auth\StationScopeService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Kpi\AttentionList;
 use App\Services\Kpi\CapacityOverview;
@@ -15,6 +16,7 @@ use App\Services\Kpi\ReportPeriod;
 use App\Services\Kpi\StationKpiService;
 use App\Services\Master\MasterSettings;
 use App\Services\Reporting\ReportingStationStatusService;
+use App\Services\Reports\ReportDateResolver;
 use Carbon\Carbon;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
@@ -49,14 +51,31 @@ class KpiDashboard extends Component
     public function mount(): void
     {
         ModulePermissionService::authorizeView(auth()->user(), 'kpi_dashboard');
-        $this->date = $this->date ?: now()->toDateString();
+        if ($this->date === '') {
+            $period = ReportPeriod::of($this->kind, now());
+            $this->date = app(ReportDateResolver::class)->resolveDefaultDate(
+                ['wo', 'dmi', 'nsrdi_cbm', 'cleaning'],
+                $period->from,
+                $period->to
+            );
+        }
     }
 
     private function seesAll(): bool
     {
         $user = auth()->user();
+        if ($user === null) {
+            return false;
+        }
 
-        return $user !== null && ($user->can('registry.view_all') || $user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES));
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            return $explicit['stations'] === null;
+        }
+
+        return $user->can('registry.view_all')
+            || $user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES)
+            || $user->hasAnyRole(RoleHelper::NATIONAL_ADMIN_ROLES);
     }
 
     /** The PICs and the COD desk follow their division across stations, but only their own team. */
@@ -69,6 +88,27 @@ class KpiDashboard extends Component
     private function scope(): array
     {
         $user = auth()->user();
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            $explicitStations = $explicit['stations'];
+            if ($explicitStations === null) {
+                if ($this->station !== '') {
+                    return [[strtoupper($this->station)], $this->teamPick];
+                }
+                if ($this->korhub !== '') {
+                    return [CbmStation::stationsForAreaOrKorhub($this->korhub), $this->teamPick];
+                }
+
+                return [null, $this->teamPick];
+            }
+
+            $chosen = $this->station !== '' && in_array(strtoupper($this->station), $explicitStations, true)
+                ? [strtoupper($this->station)]
+                : $explicitStations;
+
+            return [$chosen, $this->teamPick];
+        }
+
         $userKorhubs = CbmStation::korhubsForUser($user);
 
         // Korhub users (without General role) are always locked to their Korhub's stations
@@ -193,13 +233,17 @@ class KpiDashboard extends Component
         $key = in_array($this->sort, $sortable, true) ? $this->sort : 'capacity';
         $rows = collect($data['rows'])->sortBy(fn ($r) => $r[$key] ?? ($this->dir === 'asc' ? PHP_INT_MAX : -1), SORT_NATURAL, $this->dir === 'desc')->values();
 
+        $explicit = StationScopeService::resolveExplicitScope($user);
         $userKorhubs = CbmStation::korhubsForUser($user);
-        $isKorhubScoped = ! empty($userKorhubs) && ! $user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES);
-        $stationOptions = $isKorhubScoped
-            ? collect(CbmStation::stationsForUser($user) ?? [])->sort()->values()
-            : ($this->korhub !== ''
-                ? collect(CbmStation::stationsForAreaOrKorhub($this->korhub))->sort()->values()
-                : collect(CbmStation::masterStationCodes())->merge(array_keys((array) config('compliance.stations', [])))->unique()->sort()->values());
+        $isKorhubScoped = ! $explicit['explicit'] && ! empty($userKorhubs) && ! $user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES);
+        $explicitScopedMulti = $explicit['explicit'] && is_array($explicit['stations']) && count($explicit['stations']) > 1;
+        $stationOptions = $explicit['explicit'] && is_array($explicit['stations'])
+            ? collect($explicit['stations'])->filter(fn (string $s): bool => $s !== '__NO_STATION__')->sort()->values()
+            : ($isKorhubScoped
+                ? collect(CbmStation::stationsForUser($user) ?? [])->sort()->values()
+                : ($this->korhub !== ''
+                    ? collect(CbmStation::stationsForAreaOrKorhub($this->korhub))->sort()->values()
+                    : collect(CbmStation::masterStationCodes())->merge(array_keys((array) config('compliance.stations', [])))->unique()->sort()->values()));
 
         $korhubDate = $this->date ?: now()->toDateString();
         $korhubReportingCard = $syncService->getOrCompute(
@@ -226,7 +270,7 @@ class KpiDashboard extends Component
             'attention' => $attention,
             'pivot' => $pivot,
             'charts' => $charts,
-            'canPickStation' => $this->seesAll() || $this->leadsDivision(),
+            'canPickStation' => $this->seesAll() || $this->leadsDivision() || $explicitScopedMulti,
             'isGeneralScope' => $this->seesAll() && ! $isKorhubScoped,
             'userKorhubs' => $userKorhubs,
             'korhubOptions' => CbmStation::korhubStationMap(),
@@ -240,7 +284,9 @@ class KpiDashboard extends Component
             'seesAll' => $this->seesAll(),
             'teamOptions' => ['ALL' => 'Semua tim'] + array_intersect_key(app(MasterSettings::class)->teamLabels(), array_flip(['CBM', 'AIEC', 'PAINTING', 'IRREG', 'SUPPORTING'])),
             'stationOptions' => $stationOptions,
-            'lockedStation' => (! $this->seesAll() && ! $this->leadsDivision()) ? ($user->station ?: null) : null,
+            'lockedStation' => ($explicit['explicit'] && is_array($explicit['stations']) && count($explicit['stations']) === 1 && $explicit['stations'][0] !== '__NO_STATION__')
+                ? $explicit['stations'][0]
+                : ((! $this->seesAll() && ! $this->leadsDivision() && ! $explicitScopedMulti) ? ($user->station ?: null) : null),
         ])->layout('components.layouts.app', ['title' => 'Dashboard KPI']);
     }
 }

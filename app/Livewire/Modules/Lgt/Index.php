@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\Lgt;
 
 use App\Exports\LgtExport;
+use App\Exports\SpecialistProjectExport;
 use App\Helpers\RoleHelper;
 use App\Models\Aircraft;
 use App\Models\CbmStation;
@@ -11,6 +12,7 @@ use App\Models\RosterEntry;
 use App\Models\Rotation;
 use App\Services\Audit\AocResolver;
 use App\Services\Auth\RbacTierService;
+use App\Services\Auth\StationScopeService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Ims\ImsNotifier;
 use App\Services\Kpi\KpiExcelImporter;
@@ -125,6 +127,11 @@ class Index extends Component
             return null;
         }
 
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            return $explicit['stations'];
+        }
+
         if (
             $user->hasAnyRole(array_merge(RoleHelper::GENERAL_SCOPE_ROLES, [RoleHelper::DEPUTY]))
             || $user->can('registry.view_all')
@@ -150,6 +157,10 @@ class Index extends Component
 
         if ($user->hasRole(RoleHelper::ADMIN_CGK)) {
             return ['CGK'];
+        }
+
+        if ($user->hasAnyRole(array_merge(RoleHelper::NATIONAL_ADMIN_ROLES, [RoleHelper::PIC_CBM_DEVELOPMENT], RoleHelper::ALL_PIC, [RoleHelper::PIC_CBM]))) {
+            return null;
         }
 
         $sta = strtoupper(trim((string) ($user->station ?? '')));
@@ -231,7 +242,9 @@ class Index extends Component
 
         return Excel::download(
             new LgtExport($this->date, $this->station, $this->statusFilter, $allowed, $this->search),
-            $filename
+            $filename,
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 
@@ -390,12 +403,20 @@ class Index extends Component
     public function save(): void
     {
         $u = auth()->user();
+        RbacTierService::authorizeWrite($u);
         $draft = ! $u->can('lgt.manage');   // plan-only: the jobs and statuses are not theirs to write
         abort_unless($u->can('lgt.manage') || $u->can('lgt.plan'), 403);
         $this->aircraft_registration = strtoupper(trim($this->aircraft_registration));
         $this->form_station = strtoupper(trim($this->form_station));
 
-        $allowed = $this->allowedStations();
+        $allowed = CbmStation::writableStationsForUser($u);
+        if ($allowed !== null) {
+            abort_unless(
+                $this->form_station !== '' && in_array($this->form_station, $allowed, true),
+                403,
+                'Akses pengerjaan Anda tidak mencakup station ini.'
+            );
+        }
         $this->validate($draft ? [
             'form_date' => ['required', 'date'],
             'form_station' => ['required', 'string', 'max:10', $allowed !== null ? Rule::in($allowed) : 'string'],
@@ -436,6 +457,7 @@ class Index extends Component
 
         if ($this->recordId) {
             $record = $this->scoped()->findOrFail($this->recordId);
+            CbmStation::authorizeStationWrite($u, $record->station);
             $record->update($data + (! $draft && ($data['cbm_action'] || $data['aiec_action']) && ! $record->filled_at ? ['filled_by' => $u->id, 'filled_at' => now()] : []));
         } else {
             $isDraft = $draft || (empty($data['cbm_action']) && empty($data['aiec_action']));
@@ -454,11 +476,13 @@ class Index extends Component
     }
 
     /** One-click Closed for one team of one job. */
-    public function close_(int $id, string $team): void
+    public function markTeamClosed(int $id, string $team): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         abort_unless(auth()->user()->can('lgt.manage'), 403);
         abort_unless(in_array($team, ['cbm', 'aiec'], true), 422);
         $r = $this->scoped()->findOrFail($id);
+        CbmStation::authorizeStationWrite(auth()->user(), $r->station);
         abort_unless($r->{$team.'_action'}, 422);
 
         $r->update([$team.'_status' => 'CLOSED']);
@@ -466,8 +490,11 @@ class Index extends Component
 
     public function delete(int $id): void
     {
+        RbacTierService::authorizeWrite(auth()->user());
         abort_unless(auth()->user()->can('lgt.manage') || auth()->user()->can('lgt.plan'), 403);
-        $this->scoped()->findOrFail($id)->delete();
+        $r = $this->scoped()->findOrFail($id);
+        CbmStation::authorizeStationWrite(auth()->user(), $r->station);
+        $r->delete();
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Baris LGT dihapus.']);
     }
 

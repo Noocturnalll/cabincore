@@ -8,6 +8,7 @@ use App\Models\Aircraft;
 use App\Models\NsrdiLog;
 use App\Models\PnInvestigation;
 use App\Services\Auth\RbacTierService;
+use App\Support\DocNoNormalizer;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -204,9 +205,10 @@ class PnInvestigate extends Component
 
         $ticketNo = trim($this->r_ticket_no) !== '' ? trim($this->r_ticket_no) : $this->generateTicketNo();
 
-        $nsrdiNumber = strtoupper(trim($this->r_nsrdi_number));
+        $nsrdiNumber = DocNoNormalizer::normalizeOrEmpty($this->r_nsrdi_number);
+        $this->r_nsrdi_number = $nsrdiNumber;
         if ($nsrdiNumber !== '' && ! $this->r_nsrdi_log_id) {
-            $matchedNsrdi = NsrdiLog::whereRaw('UPPER(TRIM(nsrdi_number)) = ?', [$nsrdiNumber])->latest('id')->first();
+            $matchedNsrdi = NsrdiLog::whereRaw("REPLACE(UPPER(TRIM(nsrdi_number)), ' ', '') = ?", [$nsrdiNumber])->latest('id')->first();
             if ($matchedNsrdi) {
                 $this->r_nsrdi_log_id = $matchedNsrdi->id;
             }

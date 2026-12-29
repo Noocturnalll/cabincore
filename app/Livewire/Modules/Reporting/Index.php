@@ -20,6 +20,8 @@ use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Painting\PaintingReportImporter;
 use App\Services\Reporting\ReportingStationStatusService;
 use App\Support\ChunkUploadResolver;
+use App\Support\CmlKind;
+use App\Support\DocNoNormalizer;
 use App\Support\DocTypeNormalizer;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -47,7 +49,7 @@ class Index extends Component
     public string $reportDate = '';
 
     // ── CBM Manual Entry State (backward-compatible with R6/R9) ───────
-    public string $reportType = 'wo'; // wo | dmi | nsrdi | cml
+    public string $reportType = 'wo'; // wo | dmi | nsrdi | cml | afml
 
     public string $aircraftRegistration = '';
 
@@ -243,9 +245,10 @@ class Index extends Component
     {
         RbacTierService::authorizeWrite();
         $this->errorMessage = '';
+        $this->docNumber = DocNoNormalizer::normalizeOrEmpty($this->docNumber);
 
         $this->validate([
-            'reportType' => 'required|in:wo,dmi,nsrdi,cml',
+            'reportType' => 'required|in:wo,dmi,nsrdi,cml,afml',
             'reportDate' => 'required|date',
             'aircraftRegistration' => 'required|string|max:30',
             'docNumber' => 'required|string|max:80',
@@ -262,6 +265,7 @@ class Index extends Component
         $reg = strtoupper(trim($this->aircraftRegistration));
         $doc = strtoupper(trim($this->docNumber));
         $sta = strtoupper(trim($this->station));
+        $this->assertStationInScope($sta, 'station');
         $ac = Aircraft::where('registration', $reg)->first();
         $aoc = app(AocResolver::class)->resolve($reg, null)?->code;
         $date = $this->reportDate;
@@ -284,6 +288,7 @@ class Index extends Component
                 'man_hour' => $this->manHour,
                 'status' => $this->status,
                 'remarks_ppc_to_lm' => trim($this->remarks) !== '' ? trim($this->remarks) : null,
+                'import_source' => 'reporting',
                 'is_submitted' => true,
             ]),
             'dmi' => DmiLog::create([
@@ -301,6 +306,7 @@ class Index extends Component
                 'work_group' => $ac?->wg ?? 'CBM',
                 'remarks' => trim($this->remarks) !== '' ? trim($this->remarks) : null,
                 'status' => $this->status,
+                'import_source' => 'reporting',
                 'is_submitted' => true,
             ]),
             'nsrdi' => NsrdiLog::create([
@@ -330,12 +336,30 @@ class Index extends Component
                 'date' => $date,
                 'aircraft_registration' => $reg,
                 'doc_type' => DocTypeNormalizer::normalize($this->cmlDocType) ?? strtoupper($this->cmlDocType),
+                'task_type' => strtoupper($this->cmlDocType) === 'DBI' ? 'DBI' : 'CML DEFECT',
                 'no_doc' => $doc,
-                'kind' => strtoupper($this->cmlDocType) === 'DBI' ? 'DBI' : 'CML',
+                'kind' => strtoupper($this->cmlDocType) === 'DBI' ? CmlKind::DBI : CmlKind::CML,
                 'station' => $sta,
                 'operator' => $aoc ?? $ac?->maskapai,
+                'ac_type' => $ac?->fleet ?? $ac?->tipe,
                 'description' => trim($this->description),
-                'remarks' => trim($this->remarks) !== '' ? trim($this->remarks) : null,
+                'hold_remarks' => trim($this->remarks) !== '' ? trim($this->remarks) : null,
+                'man_hour' => $this->manHour,
+                'man_power' => $this->manPower,
+                'status' => $this->status,
+            ]),
+            'afml' => CmlLog::create([
+                'date' => $date,
+                'aircraft_registration' => $reg,
+                'doc_type' => 'AFML',
+                'task_type' => trim($this->category) !== '' ? strtoupper(trim($this->category)) : 'AFML',
+                'no_doc' => $doc,
+                'kind' => CmlKind::AFML,
+                'station' => $sta,
+                'operator' => $aoc ?? $ac?->maskapai,
+                'ac_type' => $ac?->fleet ?? $ac?->tipe,
+                'description' => trim($this->description),
+                'hold_remarks' => trim($this->remarks) !== '' ? trim($this->remarks) : null,
                 'man_hour' => $this->manHour,
                 'man_power' => $this->manPower,
                 'status' => $this->status,
@@ -357,6 +381,7 @@ class Index extends Component
     {
         RbacTierService::authorizeWrite();
         $this->errorMessage = '';
+        $this->paintingDocNumber = DocNoNormalizer::normalizeOrEmpty($this->paintingDocNumber);
 
         $this->validate([
             'reportDate' => 'required|date',
@@ -389,6 +414,7 @@ class Index extends Component
         $reg = strtoupper(trim($this->paintingAircraftRegistration));
         $doc = strtoupper(trim($this->paintingDocNumber));
         $sta = PaintingReportImporter::normalizeStation($this->paintingStation) ?: strtoupper(trim($this->paintingStation));
+        $this->assertStationInScope($sta, 'paintingStation');
         $ac = Aircraft::where('registration', $reg)->first();
         $opResolved = PaintingReportImporter::resolveOperator(
             $this->paintingOperator !== '' ? $this->paintingOperator : ($ac?->maskapai ?? app(AocResolver::class)->resolve($reg, null)?->code),
@@ -476,6 +502,7 @@ class Index extends Component
     {
         RbacTierService::authorizeWrite();
         $this->errorMessage = '';
+        $this->aiecRefNo = DocNoNormalizer::normalizeOrEmpty($this->aiecRefNo);
 
         $this->validate([
             'reportDate' => 'required|date',
@@ -495,6 +522,7 @@ class Index extends Component
 
         $reg = strtoupper(trim($this->aiecAircraftRegistration));
         $sta = strtoupper(trim($this->aiecStation));
+        $this->assertStationInScope($sta, 'aiecStation');
         $ac = Aircraft::where('registration', $reg)->first();
         $aoc = app(AocResolver::class)->resolve($reg, null)?->code;
 
@@ -529,6 +557,15 @@ class Index extends Component
         $this->reset(['aiecAircraftRegistration', 'aiecAircraftType', 'aiecOperator', 'aiecRefNo', 'aiecManHour', 'aiecRemarks']);
         $this->aiecManPower = 4;
         $this->aiecStatus = 'Closed';
+    }
+
+    private function assertStationInScope(string $station, string $field): void
+    {
+        $allowed = CbmStation::writableStationsForUser(auth()->user());
+        if ($allowed !== null && ! in_array(strtoupper(trim($station)), $allowed, true)) {
+            $this->addError($field, 'Station berada di luar kewenangan operasional Anda.');
+            abort(403, 'Station berada di luar kewenangan operasional Anda.');
+        }
     }
 
     /**
@@ -737,6 +774,11 @@ class Index extends Component
                 now()->toDateString(), 'LION AIR', 'B739ER', 'PK-LGP', 'RON', 'CGK', 'MALAM',
                 'REPAINT', 'PPO', 'P137469', 'CLOSED', 'LH LOWER WING PAINT PEEL OFF',
                 'PERFORM REPAINT LH LOWER WING', '22:00', '01:00', '23100301', '23100302', '', '', '', '',
+            ],
+            [
+                now()->toDateString(), 'BATIK AIR', 'A320', 'PK-LAM', 'RON', 'SUB', 'MALAM',
+                'UNSCHEDULE', 'AFML', 'AFML-PNT-001', 'CLOSED', 'NOSE CONE RADOME PAINT PEEL OFF',
+                'TOUCH UP & SEAL RADOME PAINT PER AMM', '23:00', '00:30', '23100303', '23100304', '', '', '', '',
             ],
         ];
 
@@ -1220,6 +1262,7 @@ class Index extends Component
         $recentDmi = collect();
         $recentNsrdi = collect();
         $recentCml = collect();
+        $recentAfml = collect();
         $recentPainting = collect();
         $recentAiec = collect();
 
@@ -1246,6 +1289,13 @@ class Index extends Component
                 ->get();
 
             $recentCml = CmlLog::query()
+                ->withoutAfml()
+                ->latest('id')
+                ->limit(5)
+                ->get();
+
+            $recentAfml = CmlLog::query()
+                ->afml()
                 ->latest('id')
                 ->limit(5)
                 ->get();
@@ -1272,6 +1322,7 @@ class Index extends Component
             'recentDmi' => $recentDmi,
             'recentNsrdi' => $recentNsrdi,
             'recentCml' => $recentCml,
+            'recentAfml' => $recentAfml,
             'recentPainting' => $recentPainting,
             'recentAiec' => $recentAiec,
         ])->layout('components.layouts.app', ['title' => 'Reporting — Pintu Utama Daily Report']);

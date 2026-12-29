@@ -17,6 +17,7 @@ use App\Services\Audit\AocResolver;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Ict\IctFindingMatcher;
+use App\Support\DocNoNormalizer;
 use Carbon\Carbon;
 
 /**
@@ -104,7 +105,7 @@ class StationJobModuleSyncService
      */
     public function authorizeStation(User $user, array|string $stations): void
     {
-        $allowedStations = CbmStation::operationalStationsForUser($user);
+        $allowedStations = CbmStation::writableStationsForUser($user);
         if ($allowedStations === null) {
             return;
         }
@@ -279,7 +280,7 @@ class StationJobModuleSyncService
             $category = 'PI';
         }
 
-        $noFinding = trim((string) ($data['no_finding'] ?? ''));
+        $noFinding = DocNoNormalizer::normalizeOrEmpty($data['no_finding'] ?? '');
         if ($noFinding === '') {
             $noFinding = 'ICT-'.$category.'-'.now()->format('Ym').'-'.str_pad((string) (IctFinding::count() + 1), 4, '0', STR_PAD_LEFT);
         }
@@ -377,7 +378,7 @@ class StationJobModuleSyncService
         };
 
         $payload = [
-            'wo_number' => FumigationWo::normalizeWoNumber($data['wo_number'] ?? '') ?? '',
+            'wo_number' => DocNoNormalizer::normalizeOrEmpty($data['wo_number'] ?? ''),
             'aircraft_registration' => strtoupper(trim((string) ($data['aircraft_registration'] ?? ''))),
             'date' => (string) ($data['date'] ?? now()->toDateString()),
             'station' => $station,
@@ -436,7 +437,7 @@ class StationJobModuleSyncService
             'date' => (string) ($data['date'] ?? now()->toDateString()),
             'type' => $type,
             'shift' => $shift,
-            'ref_no' => trim((string) ($data['ref_no'] ?? '')) ?: null,
+            'ref_no' => DocNoNormalizer::normalize($data['ref_no'] ?? null),
             'remarks' => trim((string) ($data['remarks'] ?? '')) ?: null,
             'status' => $status,
         ];

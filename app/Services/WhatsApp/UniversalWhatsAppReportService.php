@@ -343,7 +343,7 @@ class UniversalWhatsAppReportService
             ? Carbon::parse($startDate)->format('d M Y')
             : Carbon::parse($startDate)->format('d/m/Y').' - '.Carbon::parse($endDate)->format('d/m/Y');
 
-        $query = CmlLog::whereDate('date', '>=', $startDate)->whereDate('date', '<=', $endDate);
+        $query = CmlLog::query()->withoutAfml()->whereDate('date', '>=', $startDate)->whereDate('date', '<=', $endDate);
         if ($station) {
             $query->where('station', $station);
         }

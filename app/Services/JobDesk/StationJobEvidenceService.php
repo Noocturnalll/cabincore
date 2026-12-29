@@ -20,6 +20,7 @@ use App\Services\Dja\DjaPersister;
 use App\Services\Dja\UnplannedSheetPusher;
 use App\Services\GoogleSheetsSyncService;
 use App\Services\Leader\LeaderReportParser;
+use App\Support\DocNoNormalizer;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -276,13 +277,13 @@ class StationJobEvidenceService
         abort_unless($canCreate, 403, 'Anda tidak memiliki akses untuk membuat Unplanned NSRDI.');
 
         $station = strtoupper(trim($data['station']));
-        $allowedStations = CbmStation::operationalStationsForUser($user);
+        $allowedStations = CbmStation::writableStationsForUser($user);
         if ($allowedStations !== null) {
             abort_unless($station !== '' && in_array($station, $allowedStations, true), 403, 'Station berada di luar kewenangan station Anda.');
         }
 
         $reg = strtoupper(trim($data['aircraft_registration']));
-        $docNo = LeaderReportParser::normalizeDocNo($data['nsrdi_number']) ?: strtoupper(trim($data['nsrdi_number']));
+        $docNo = DocNoNormalizer::normalize($data['nsrdi_number']) ?? '';
         $category = strtoupper(trim((string) ($data['category'] ?? 'CBM'))) === 'PAINTING' ? 'PAINTING' : 'CBM';
         $requiredDiv = $category === 'PAINTING' ? 'painting' : 'cbm';
         abort_unless(
@@ -391,7 +392,7 @@ class StationJobEvidenceService
         };
         abort_unless($permOk, 403, 'Anda tidak memiliki izin untuk mengubah item ini.');
 
-        $allowedStations = CbmStation::operationalStationsForUser($user);
+        $allowedStations = CbmStation::writableStationsForUser($user);
         if ($allowedStations !== null) {
             $djaSta = $log->dja_id
                 ? (string) DailyJobAssignment::whereKey($log->dja_id)->value('station')

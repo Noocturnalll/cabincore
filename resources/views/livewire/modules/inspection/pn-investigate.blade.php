@@ -255,7 +255,7 @@
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">
                             <label class="cbm-form-label">NSRDI Number (Auto-Fill)</label>
-                            <input type="text" wire:model.live.debounce.400ms="r_nsrdi_number" placeholder="e.g. NBA-047649" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
+                            <input type="text" wire:model.live.debounce.400ms="r_nsrdi_number" data-nodoc-input placeholder="e.g. NBA-047649" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">
                             <label class="cbm-form-label">AC Reg *</label>

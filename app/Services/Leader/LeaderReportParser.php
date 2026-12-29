@@ -3,6 +3,7 @@
 namespace App\Services\Leader;
 
 use App\Services\Crew\CrewWriter;
+use App\Support\DocNoNormalizer;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
@@ -29,6 +30,7 @@ class LeaderReportParser
         'wo' => ['wo', 'wo_no', 'wo_number', 'no_wo'],
         'dmi' => ['dmi_no', 'dmi_number', 'no_dmi'],
         'nsrdi' => ['nsrdi', 'nsrdi_no', 'nsrdi_number', 'no_nsrdi'],
+        'afml' => ['afml', 'afml_no', 'afml_number', 'no_afml'],
         'doc_type' => ['doc_type', 'tipe_dokumen', 'jenis_dokumen', 'type_doc'],
         'reg' => ['ac_reg', 'a_c_reg', 'reg', 'registration', 'aircraft_registration', 'a_c_reg', 'registrasi'],
         'station' => ['act_sta', 'sta', 'station', 'act_station', 'stasiun'],
@@ -81,7 +83,7 @@ class LeaderReportParser
         $headerRow = null;
         for ($r = 1; $r <= min(20, $highestRow); $r++) {
             $found = $this->mapHeader($sheet, $r, $highestCol);
-            $hasDoc = isset($found['doc_no']) || isset($found['wo']) || isset($found['dmi']) || isset($found['nsrdi']);
+            $hasDoc = isset($found['doc_no']) || isset($found['wo']) || isset($found['dmi']) || isset($found['nsrdi']) || isset($found['afml']);
             if ($hasDoc && isset($found['reg'])) {
                 $map = $found;
                 $headerRow = $r;
@@ -187,10 +189,10 @@ class LeaderReportParser
         return $map;
     }
 
-    /** @return array{0: ?string, 1: ?string} document number and WO / DMI / NSRDI / CML */
+    /** @return array{0: ?string, 1: ?string} document number and WO / DMI / NSRDI / CML / AFML */
     private function document(callable $get, string $sheetName): array
     {
-        foreach (['wo' => 'WO', 'dmi' => 'DMI', 'nsrdi' => 'NSRDI'] as $field => $type) {
+        foreach (['wo' => 'WO', 'dmi' => 'DMI', 'nsrdi' => 'NSRDI', 'afml' => 'AFML'] as $field => $type) {
             $no = $this->docNo($get($field));
             if ($no !== null) {
                 return [$no, $type];
@@ -206,6 +208,7 @@ class LeaderReportParser
         $type = match (true) {
             str_contains($declared, 'NSRDI') => 'NSRDI',
             str_contains($declared, 'DMI') => 'DMI',
+            str_contains($declared, 'AFML') => 'AFML',
             str_contains($declared, 'CML') => 'CML',
             $declared === 'WO' || str_contains($declared, 'WORK') => 'WO',
             default => $this->typeFromSheet($sheetName),
@@ -221,6 +224,7 @@ class LeaderReportParser
         return match (true) {
             str_contains($n, 'NSRDI') => 'NSRDI',
             str_contains($n, 'DMI') => 'DMI',
+            str_contains($n, 'AFML') => 'AFML',
             str_contains($n, 'CML') => 'CML',
             (bool) preg_match('/\bWO\b/', $n) => 'WO',
             default => null,
@@ -235,19 +239,9 @@ class LeaderReportParser
 
     private function docNo(mixed $value): ?string
     {
-        if ($value === null) {
-            return null;
-        }
-        if (is_float($value) && floor($value) === $value) {
-            $value = (int) $value;
-        }
-        $text = strtoupper(trim(preg_replace('/\s+/', '', (string) $value)));
-        $text = ltrim($text, "'");
-        if (preg_match('/^\d+\.0+$/', $text)) {
-            $text = preg_replace('/\.0+$/', '', $text);
-        }
+        $text = DocNoNormalizer::normalize($value);
 
-        return $text === '' || in_array($text, ['-', '--', '---', 'N/A', 'NA'], true) ? null : $text;
+        return $text === null || in_array($text, ['-', '--', '---', 'N/A', 'NA'], true) ? null : $text;
     }
 
     private function text(mixed $value): ?string

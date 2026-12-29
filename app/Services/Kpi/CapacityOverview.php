@@ -3,6 +3,8 @@
 namespace App\Services\Kpi;
 
 use App\Services\Aiec\StationCapabilityService;
+use App\Support\CmlKind;
+use App\Support\TaskStation;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 class CapacityOverview
 {
     /** team => label */
-    public const DIVISIONS = ['CBM' => 'Cabin Maintenance', 'PAINTING' => 'Aircraft Painting', 'AIEC' => 'Aircraft Cleaning (AIEC)', 'IRREG' => 'Team Irreg', 'SUPPORTING' => 'Supporting'];
+    public const DIVISIONS = ['CBM' => 'Cabin Maintenance', 'PAINTING' => 'Aircraft Painting', 'AIEC' => 'Aircraft Cleaning AIEC', 'IRREG' => 'Team Irreg', 'SUPPORTING' => 'Supporting'];
 
     /**
      * @param  array<string, array{hours?: float, mp_avg?: float}>  $teams  the roster capacity per team (StationKpiService)
@@ -57,17 +59,30 @@ class CapacityOverview
     {
         $in = fn ($q, string $col) => $stations === null ? $q : $q->whereIn(DB::raw("UPPER($col)"), $stations);
         $sum = fn ($q) => (float) $q->sum('man_hour');
+        $staExpr = TaskStation::unplannedSql();
 
-        $wo = $sum($in(DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'COALESCE(act_station, plan_station)'));
-        $dmi = $sum($in(DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'COALESCE(act_station, plan_station)'));
-        $cml = $sum($in(DB::table('cml_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'station'));
+        $wo = $sum($in(DB::table('wo_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), $staExpr));
+        $dmi = $sum($in(DB::table('dmi_logs')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), $staExpr));
+        $cml = $sum($in(
+            DB::table('cml_logs')
+                ->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', CmlKind::AFML))
+                ->whereDate('date', '>=', $from)
+                ->whereDate('date', '<=', $to),
+            'station'
+        ));
         $nsrdi = fn (bool $paint) => $sum($in(
-            DB::table('nsrdi_logs')->whereDate('plan_date', '>=', $from)->whereDate('plan_date', '<=', $to)->where('category', $paint ? '=' : '!=', 'PAINTING'),
-            'COALESCE(act_station, plan_station)'
+            DB::table('nsrdi_logs')
+                ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to])
+                ->whereRaw($paint ? "UPPER(TRIM(COALESCE(category, ''))) = 'PAINTING'" : "UPPER(TRIM(COALESCE(category, 'CBM'))) <> 'PAINTING'"),
+            $staExpr
         ));
 
-        $cleaning = 0.0;
-        $q = $in(DB::table('aircraft_cleanings')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to)->whereNotNull('start_at')->whereNotNull('end_at'), 'station');
+        $cleanBase = $in(DB::table('aircraft_cleanings')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'station');
+        $cleaning = (float) (clone $cleanBase)->where('man_hour', '>', 0)->sum('man_hour');
+        $q = (clone $cleanBase)
+            ->where(fn ($w) => $w->whereNull('man_hour')->orWhere('man_hour', '<=', 0))
+            ->whereNotNull('start_at')
+            ->whereNotNull('end_at');
         $q->select('start_at', 'end_at')->orderBy('start_at')->each(function ($r) use (&$cleaning) {
             $d = strtotime($r->end_at) - strtotime($r->start_at);
             if ($d > 0 && $d <= (int) config('kpi.max_job_hours', 14) * 3600) {

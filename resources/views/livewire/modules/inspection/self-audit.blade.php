@@ -2200,7 +2200,7 @@
                         <div class="sa-form-grid">
                             <div>
                                 <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">No. Rec</label>
-                                <input type="text" wire:model="f_no_rec" class="cbm-input-control" style="width:100%;">
+                                <input type="text" wire:model="f_no_rec" data-nodoc-input class="cbm-input-control" style="width:100%;">
                             </div>
 
                             <div>
@@ -2478,7 +2478,7 @@
                         <div class="sa-form-grid">
                             <div>
                                 <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">No. Rec</label>
-                                <input type="text" wire:model="f_no_rec" class="cbm-input-control" style="width:100%;">
+                                <input type="text" wire:model="f_no_rec" data-nodoc-input class="cbm-input-control" style="width:100%;">
                             </div>
 
                             <div>

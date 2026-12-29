@@ -9,6 +9,7 @@ use App\Models\AcscInspectionItem;
 use App\Models\Aircraft;
 use App\Models\IctFinding;
 use App\Services\Ict\IctFindingMatcher;
+use App\Support\DocNoNormalizer;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -101,7 +102,7 @@ class AcscInspectionService
                     'inspection_id' => $insp->id,
                     'area' => $df['area'] ?? 'CABIN',
                     'doc_type' => $df['docType'] ?? 'CML',
-                    'no_doc' => trim($df['noDoc'] ?? ''),
+                    'no_doc' => DocNoNormalizer::normalizeOrEmpty($df['noDoc'] ?? ''),
                     'status' => $status,
                     'closed_at' => $closedAt,
                     'description' => $df['description'] ?? '',

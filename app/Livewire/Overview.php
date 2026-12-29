@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Models\CbmStation;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Kpi\DivisionStatus;
 use App\Services\Kpi\RoleOverview;
@@ -127,9 +128,10 @@ class Overview extends Component
             'kpi.view', 'hr.view', 'attendance.view', 'workforce.request', 'workforce.approve',
             'menu.production', 'menu.painting', 'menu.cleaning',
         ])) {
-            $wfStation = is_array($scopeStations) && count($scopeStations) === 1
-                ? strtoupper(trim((string) $scopeStations[0]))
-                : (! $user->can('registry.view_all') && $user->station ? strtoupper(trim((string) $user->station)) : null);
+            $hrStations = CbmStation::hrStationsForUser($user);
+            $wfStation = is_array($hrStations) && count($hrStations) === 1 && $hrStations[0] !== '__NO_STATION__'
+                ? $hrStations[0]
+                : null;
 
             $workforceWidget = $syncService->getOrCompute(
                 DashboardSummarySyncService::MODULE_WORKFORCE,

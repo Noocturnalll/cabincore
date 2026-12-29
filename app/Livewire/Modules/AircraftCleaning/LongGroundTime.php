@@ -142,7 +142,7 @@ class LongGroundTime extends Component
     private function findScopedRecord(int $id): LgtRecord
     {
         $record = LgtRecord::query()->findOrFail($id);
-        $allowed = CbmStation::operationalStationsForUser(auth()->user());
+        $allowed = CbmStation::writableStationsForUser(auth()->user());
         if (is_array($allowed)) {
             $sta = strtoupper(trim((string) $record->station));
             abort_unless(in_array($sta, $allowed, true), 403, 'Station berada di luar cakupan Anda.');

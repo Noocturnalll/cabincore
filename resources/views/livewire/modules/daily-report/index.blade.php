@@ -4,7 +4,7 @@
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-blue">Database Utama CBM</div>
             <div class="mod-title">Daily Report &mdash; CBM</div>
-            <div class="mod-subtitle">Ringkasan dan arsip harian WO, DMI, NSRDI, CML, dan DBI Cabin Maintenance.</div>
+            <div class="mod-subtitle">Ringkasan dan arsip harian WO, DMI, NSRDI, CML, DBI, dan AFML Cabin Maintenance.</div>
         </div>
         <div class="mod-actions">
             @if(Route::has('modules.reporting'))
@@ -62,6 +62,7 @@
             <button type="button" wire:click="setTab('dmi')" class="cbm-tab {{ in_array($activeTab, ['dmi', 'dja-dmi', 'unplanned-dmi'], true) ? 'active' : '' }}">DMI</button>
             <button type="button" wire:click="setTab('nsrdi')" class="cbm-tab {{ in_array($activeTab, ['nsrdi', 'dja-nsrdi', 'unplanned-nsrdi'], true) ? 'active' : '' }}">NSRDI</button>
             <button type="button" wire:click="setTab('cml')" class="cbm-tab {{ in_array($activeTab, ['cml', 'dbi'], true) ? 'active' : '' }}">CML &amp; DBI</button>
+            <button type="button" wire:click="setTab('afml')" class="cbm-tab {{ $activeTab === 'afml' ? 'active' : '' }}">AFML</button>
             <button type="button" wire:click="setTab('station-feedback')" class="cbm-tab {{ $activeTab === 'station-feedback' ? 'active' : '' }}">Feedback Station</button>
             <button type="button" wire:click="setTab('anomalies')" class="cbm-tab {{ $activeTab === 'anomalies' ? 'active' : '' }}">
                 Review Duplikasi &amp; Hold
@@ -107,6 +108,12 @@
                         DBI
                     </button>
                 </div>
+            </div>
+        @elseif($activeTab === 'afml')
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem; padding:.75rem 1.25rem 0;">
+                <span style="font-size:.75rem; color:var(--cbm-text-muted);">
+                    Daftar dokumen <strong>AFML (Aircraft Flight Maintenance Log)</strong> Cabin Maintenance &mdash; terpisah dari tab dan perhitungan CML &amp; DBI.
+                </span>
             </div>
         @elseif($activeTab === 'anomalies')
             <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem; padding:.75rem 1.25rem 0;">
@@ -189,7 +196,7 @@
                             <span style="background:rgba(16, 185, 129, 0.16); color:#10b981; font-size:.75rem; font-weight:800; padding:.15rem .5rem; border-radius:999px;">{{ $logs['percentage'] ?? 0 }}%</span>
                         </div>
                         <div style="font-size:1.75rem; font-weight:800; color:#10b981; margin-top:.35rem;">{{ $logs['submitted_count'] ?? 0 }}</div>
-                        <div style="font-size:.75rem; color:var(--cbm-text-muted); margin-top:.2rem;">Laporan WO / DMI / NSRDI / CML masuk</div>
+                        <div style="font-size:.75rem; color:var(--cbm-text-muted); margin-top:.2rem;">Laporan WO / DMI / NSRDI / CML / AFML masuk</div>
                     </div>
 
                     <div style="background:rgba(248, 81, 73, 0.08); border:1px solid rgba(248, 81, 73, 0.3); border-radius:.75rem; padding:1rem;">
@@ -226,6 +233,7 @@
                                 <th style="text-align:center;">DMI</th>
                                 <th style="text-align:center;">NSRDI</th>
                                 <th style="text-align:center;">CML</th>
+                                <th style="text-align:center;">AFML</th>
                                 <th style="text-align:center; background:var(--cbm-bg-subtle);">TOTAL REKOR</th>
                             </tr>
                         </thead>
@@ -256,13 +264,14 @@
                                     <td style="text-align:center;">{{ $r['dmi'] ?: '-' }}</td>
                                     <td style="text-align:center;">{{ $r['nsrdi'] ?: '-' }}</td>
                                     <td style="text-align:center;">{{ $r['cml'] ?: '-' }}</td>
+                                    <td style="text-align:center;">{{ ($r['afml'] ?? 0) ?: '-' }}</td>
                                     <td style="text-align:center; font-weight:800; background:var(--cbm-bg-subtle); font-size:.92rem;">
                                         {{ $r['total'] ?: '-' }}
                                     </td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="9" style="text-align:center; padding:2rem; color:var(--cbm-text-muted);">
+                                    <td colspan="10" style="text-align:center; padding:2rem; color:var(--cbm-text-muted);">
                                         Tidak ada station yang cocok dengan filter atau pencarian.
                                     </td>
                                 </tr>
@@ -276,7 +285,7 @@
         @if($activeTab === 'summary')
             <x-log-toolbar mode="date" :active="(bool) $dateFilter" />
             @php
-                $cbmTotals = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'DBI' => 0, 'TOTAL' => 0];
+                $cbmTotals = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'DBI' => 0, 'AFML' => 0, 'TOTAL' => 0];
                 foreach (is_iterable($logs) ? $logs : [] as $rowSum) {
                     if (is_array($rowSum)) {
                         $cbmTotals['WO'] += (int) ($rowSum['WO'] ?? 0);
@@ -284,6 +293,7 @@
                         $cbmTotals['NSRDI'] += (int) ($rowSum['NSRDI'] ?? 0);
                         $cbmTotals['CML'] += (int) ($rowSum['CML'] ?? 0);
                         $cbmTotals['DBI'] += (int) ($rowSum['DBI'] ?? 0);
+                        $cbmTotals['AFML'] += (int) ($rowSum['AFML'] ?? 0);
                         $cbmTotals['TOTAL'] += (int) ($rowSum['TOTAL'] ?? 0);
                     }
                 }
@@ -309,6 +319,10 @@
                     <div style="font-size:.7rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase;">Total DBI</div>
                     <div style="font-size:1.35rem; font-weight:800; color:var(--cbm-text); margin-top:.15rem;">{{ number_format($cmlBreakdown['dbi'] ?? 0) }}</div>
                 </div>
+                <div style="background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border); border-radius:.65rem; padding:.75rem .95rem; border-left:3px solid #f59e0b;">
+                    <div style="font-size:.7rem; font-weight:700; color:#fbbf24; text-transform:uppercase;">Total AFML</div>
+                    <div style="font-size:1.35rem; font-weight:800; color:#fbbf24; margin-top:.15rem;">{{ number_format($cbmTotals['AFML']) }}</div>
+                </div>
                 <div style="background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border); border-radius:.65rem; padding:.75rem .95rem; border-left:3px solid #355BF5;">
                     <div style="font-size:.7rem; font-weight:700; color:#60a5fa; text-transform:uppercase;">Total Dokumen CBM</div>
                     <div style="font-size:1.35rem; font-weight:800; color:#60a5fa; margin-top:.15rem;">{{ number_format($cbmTotals['TOTAL']) }}</div>
@@ -318,7 +332,7 @@
             <x-log-toolbar :logs="$logs" mode="date" :active="(bool) ($search || $dateFilter)" placeholder="Cari data..." />
         @endif
 
-        @if(($canDelete ?? false) && in_array($activeTab, ['wo', 'dja-wo', 'unplanned-wo', 'dmi', 'dja-dmi', 'unplanned-dmi', 'nsrdi', 'dja-nsrdi', 'unplanned-nsrdi', 'cml', 'dbi'], true) && count($selectedLogs ?? []) > 0)
+        @if(($canDelete ?? false) && in_array($activeTab, ['wo', 'dja-wo', 'unplanned-wo', 'dmi', 'dja-dmi', 'unplanned-dmi', 'nsrdi', 'dja-nsrdi', 'unplanned-nsrdi', 'cml', 'dbi', 'afml'], true) && count($selectedLogs ?? []) > 0)
             <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;background:rgba(248,113,113,0.1);border:1px solid rgba(248,113,113,0.35);border-radius:.65rem;padding:.75rem 1rem;margin:.85rem 1.25rem 0;flex-wrap:wrap;">
                 <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
                     <span style="font-weight:700;color:var(--cbm-text);font-size:.84rem;">
@@ -654,8 +668,8 @@
                         @endforelse
                     </tbody>
 
-                {{-- 4. CML Format --}}
-                @elseif(in_array($activeTab, ['cml', 'dbi'], true))
+                {{-- 4. CML / DBI / AFML Format --}}
+                @elseif(in_array($activeTab, ['cml', 'dbi', 'afml'], true))
                     <thead>
                         <tr>
                             @if($canDelete ?? false)<th style="width:2.5rem;text-align:center;">PILIH</th>@endif
@@ -722,8 +736,8 @@
                                 <td>{{ $log->man_hour !== null ? number_format((float) $log->man_hour, 2) : '' }}</td>
                                 @if($canDelete ?? false)
                                     <td style="text-align:right;">
-                                        <button type="button" wire:click="deleteLog('cml', {{ $log->id }})"
-                                                wire:confirm="Hapus {{ strtoupper((string) ($log->kind ?: 'CML')) }} {{ $log->no_doc ?: '#'.$log->id }}{{ $log->aircraft_registration ? ' ('.$log->aircraft_registration.')' : '' }} dari database lokal CBM saja? Data di Google Spreadsheet R01 TIDAK akan terhapus."
+                                        <button type="button" wire:click="deleteLog('{{ $activeTab === 'afml' ? 'afml' : 'cml' }}', {{ $log->id }})"
+                                                wire:confirm="Hapus {{ strtoupper((string) ($log->kind ?: ($activeTab === 'afml' ? 'AFML' : 'CML'))) }} {{ $log->no_doc ?: '#'.$log->id }}{{ $log->aircraft_registration ? ' ('.$log->aircraft_registration.')' : '' }} dari database lokal CBM saja? Data di Google Spreadsheet R01 TIDAK akan terhapus."
                                                 class="mod-action-btn" style="color:#f87171;border-color:rgba(248,113,113,.4);"
                                                 title="Hapus dari database lokal saja (tidak mengubah Google Sheet R01)">
                                             Hapus
@@ -738,7 +752,7 @@
                                         <div class="mod-empty-icon">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
                                         </div>
-                                        <div class="mod-empty-title">Belum ada data CML</div>
+                                        <div class="mod-empty-title">{{ $activeTab === 'afml' ? 'Belum ada data AFML' : 'Belum ada data CML' }}</div>
                                     </div>
                                 </td>
                             </tr>
@@ -756,12 +770,13 @@
                             <th style="text-align: center;">TOTAL NSRDI</th>
                             <th style="text-align: center;">TOTAL CML</th>
                             <th style="text-align: center;">TOTAL DBI</th>
+                            <th style="text-align: center;">TOTAL AFML</th>
                             <th style="text-align: center; background: rgba(255, 255, 255, 0.05);">GRAND TOTAL</th>
                         </tr>
                     </thead>
                     <tbody>
                         @php
-                            $sumWO = 0; $sumDMI = 0; $sumNSRDI = 0; $sumCML = 0; $sumDBI = 0; $sumTotal = 0;
+                            $sumWO = 0; $sumDMI = 0; $sumNSRDI = 0; $sumCML = 0; $sumDBI = 0; $sumAFML = 0; $sumTotal = 0;
                             $idx = 1;
                         @endphp
                         @forelse($logs as $sta => $data)
@@ -771,6 +786,7 @@
                                 $sumNSRDI += $data['NSRDI'];
                                 $sumCML += $data['CML'];
                                 $sumDBI += ($data['DBI'] ?? 0);
+                                $sumAFML += ($data['AFML'] ?? 0);
                                 $sumTotal += $data['TOTAL'];
                             @endphp
                             <tr>
@@ -781,11 +797,12 @@
                                 <td style="text-align: center;">{{ $data['NSRDI'] ?: '-' }}</td>
                                 <td style="text-align: center;">{{ $data['CML'] ?: '-' }}</td>
                                 <td style="text-align: center;">{{ ($data['DBI'] ?? 0) ?: '-' }}</td>
+                                <td style="text-align: center;">{{ ($data['AFML'] ?? 0) ?: '-' }}</td>
                                 <td style="text-align: center; font-weight: bold; background: rgba(255, 255, 255, 0.02);">{{ $data['TOTAL'] ?: '-' }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8">
+                                <td colspan="9">
                                     <div class="mod-empty">
                                         <div class="mod-empty-icon">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
@@ -805,6 +822,7 @@
                                 <td style="text-align: center;">{{ $sumNSRDI }}</td>
                                 <td style="text-align: center;">{{ $sumCML }}</td>
                                 <td style="text-align: center;">{{ $sumDBI }}</td>
+                                <td style="text-align: center;">{{ $sumAFML }}</td>
                                 <td style="text-align: center; font-size: 1.1em;">{{ $sumTotal }}</td>
                             </tr>
                         </tfoot>

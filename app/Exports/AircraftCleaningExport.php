@@ -6,6 +6,7 @@ use App\Exports\Helpers\PivotBuilder;
 use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
 use App\Models\AircraftCleaning;
+use App\Models\CbmStation;
 use App\Services\Aiec\StationCapabilityService;
 use App\Support\DocTypeNormalizer;
 use Illuminate\Support\Collection;
@@ -225,6 +226,10 @@ class AircraftCleaningExport implements Export, FromCollection, WithHeadings, Wi
     public function collection(): Collection
     {
         $query = AircraftCleaning::aiec();
+
+        if (auth()->check()) {
+            CbmStation::applyOperationalStationScope($query, auth()->user(), 'station');
+        }
 
         if ($this->search) {
             $query->where(function ($q) {

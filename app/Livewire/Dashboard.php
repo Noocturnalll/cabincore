@@ -18,6 +18,7 @@ use App\Services\Kpi\KpiScorecard;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Services\Reporting\ReportingStationStatusService;
 use App\Services\Roster\RosterManpowerService;
+use App\Services\Specialist\SpecialistSummaryService;
 use App\Support\DashboardScope;
 use App\Support\SchemaCache;
 use Carbon\Carbon;
@@ -2396,33 +2397,10 @@ class Dashboard extends Component
             ->summaryCounts(null, $transitStations);
 
         // 3. Specialist Projects
-        $specialist = [
-            'total' => 0,
-            'on_progress' => 0,
-            'completed' => 0,
-            'avg_progress' => 0,
-        ];
-        if ($this->tableExists('specialist_projects')) {
-            $spQuery = DB::table('specialist_projects');
-            if ($singleStation) {
-                $spQuery->whereRaw('UPPER(station) = ?', [$singleStation]);
-            } elseif ($scope->stations !== null && $scope->stations !== []) {
-                $spQuery->whereIn(DB::raw('UPPER(station)'), array_map('strtoupper', $scope->stations));
-            }
-            $spAgg = $spQuery->selectRaw("
-                COUNT(*) as total,
-                SUM(CASE WHEN status = 'On Progress' THEN 1 ELSE 0 END) as progress_count,
-                SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) as completed_count,
-                AVG(COALESCE(progress, 0)) as avg_prog
-            ")->first();
-
-            $specialist = [
-                'total' => (int) ($spAgg->total ?? 0),
-                'on_progress' => (int) ($spAgg->progress_count ?? 0),
-                'completed' => (int) ($spAgg->completed_count ?? 0),
-                'avg_progress' => round((float) ($spAgg->avg_prog ?? 0)),
-            ];
-        }
+        $spStations = $singleStation !== null
+            ? [$singleStation]
+            : ($scope->stations !== null ? $scope->stations : null);
+        $specialist = app(SpecialistSummaryService::class)->summary($spStations, now());
 
         // 4. Tools & Equipment
         $tools = [

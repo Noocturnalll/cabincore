@@ -8,6 +8,7 @@ use App\Models\AcscCalendarOverride;
 use App\Models\AcscDefect;
 use App\Models\AcscInspection;
 use App\Models\Aircraft;
+use App\Models\AuditLog;
 use App\Models\CbmStation;
 use App\Models\IctFinding;
 use App\Models\InspectionChecklistItem;
@@ -25,6 +26,7 @@ use App\Services\Acsc\AcscSummaryService;
 use App\Services\Auth\RbacTierService;
 use App\Services\Ict\IctFindingMatcher;
 use App\Services\Master\MasterSettings;
+use App\Support\DocNoNormalizer;
 use Carbon\Carbon;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
@@ -142,6 +144,11 @@ class AcSurveillance extends Component
     public bool $showKpiPersonModal = false;
 
     public ?string $selectedKpiPerson = null;
+
+    // Filters for Non-Rotasi Tab (aircraft in Master DB not present in latest AC Rotation)
+    public string $nonRotSearch = '';
+
+    public string $nonRotAoc = '';
 
     // Input Form state
     public string $f_acreg = '';
@@ -440,6 +447,12 @@ class AcSurveillance extends Component
             return;
         }
 
+        $normalizedDefects = array_map(static function (array $df): array {
+            $df['noDoc'] = DocNoNormalizer::normalizeOrEmpty($df['noDoc'] ?? '');
+
+            return $df;
+        }, $this->defects);
+
         $payload = [
             'acReg' => $this->f_acreg,
             'operator' => $this->f_operator,
@@ -449,7 +462,7 @@ class AcSurveillance extends Component
             'surveyor' => $this->f_surveyor,
             'remarks' => $this->f_remarks,
             'items' => $items,
-            'defects' => $this->defects,
+            'defects' => $normalizedDefects,
         ];
 
         $saved = $inspectionService->saveInspection($payload, $this->editingInspectionId);
@@ -740,11 +753,45 @@ class AcSurveillance extends Component
         ]);
     }
 
+    public function deleteNonRotationAircraft(int $aircraftId, AcscFleetService $fleetService): void
+    {
+        $this->authorizeAcscAdmin();
+        $ac = Aircraft::findOrFail($aircraftId);
+
+        if ($fleetService->isTrackedInRotation((string) $ac->registration)) {
+            $this->dispatch('swal:modal', [
+                'title' => 'Tidak Dapat Dihapus',
+                'text' => "Pesawat {$ac->registration} masih aktif terdaftar pada AC Rotation terbaru.",
+                'icon' => 'warning',
+            ]);
+
+            return;
+        }
+
+        $reg = (string) $ac->registration;
+        $operator = (string) ($ac->maskapai ?? '-');
+        $ac->delete();
+        $fleetService->clearMemoryCache();
+
+        AuditLog::create([
+            'user_id' => auth()->id(),
+            'action' => 'Hapus Pesawat Non-Rotasi',
+            'description' => "Menghapus {$reg} ({$operator}) dari Database Pesawat (tidak ada di AC Rotation)",
+            'ip_address' => request()->ip(),
+        ]);
+
+        $this->dispatch('swal:modal', [
+            'title' => 'Berhasil Dihapus',
+            'text' => "Pesawat {$reg} berhasil dihapus dari Database Pesawat. Riwayat inspeksi & log lama tetap tersimpan.",
+            'icon' => 'success',
+        ]);
+    }
+
     public function deleteInspection(int $id, AcscInspectionService $inspectionService): void
     {
         $this->authorizeAcscAdmin();
         $insp = AcscInspection::findOrFail($id);
-        $allowedStations = CbmStation::operationalStationsForUser(auth()->user());
+        $allowedStations = CbmStation::writableStationsForUser(auth()->user());
         if ($allowedStations !== null) {
             $sta = strtoupper(trim((string) $insp->sta_sector));
             abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403);
@@ -996,7 +1043,7 @@ class AcSurveillance extends Component
         RbacTierService::authorizeWrite($user);
 
         $defect = AcscDefect::with('inspection:id,ac_reg,sta_sector')->findOrFail($defectId);
-        $allowedStations = CbmStation::operationalStationsForUser($user);
+        $allowedStations = CbmStation::writableStationsForUser($user);
         if ($allowedStations !== null && $defect->inspection !== null) {
             $sta = strtoupper(trim((string) $defect->inspection->sta_sector));
             abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403);
@@ -1109,7 +1156,7 @@ class AcSurveillance extends Component
         $user = auth()->user();
         RbacTierService::authorizeWrite($user);
 
-        $allowedStations = CbmStation::operationalStationsForUser($user);
+        $allowedStations = CbmStation::writableStationsForUser($user);
         $result = $reconciler->batchCloseMatchedDefects($allowedStations);
 
         $this->dispatch('swal:modal', [
@@ -1131,7 +1178,7 @@ class AcSurveillance extends Component
         $path = $this->ictUploadFile->getRealPath();
         try {
             $importStats = $reconciler->importIctMonitorExcel($path);
-            $allowedStations = CbmStation::operationalStationsForUser($user);
+            $allowedStations = CbmStation::writableStationsForUser($user);
             $closeStats = $reconciler->batchCloseMatchedDefects($allowedStations);
             $this->ictUploadFile = null;
             $this->ictSubTab = 'reconcile';
@@ -1459,8 +1506,13 @@ class AcSurveillance extends Component
 
         $lastDataUpdate = AcscInspection::max('updated_at');
 
+        $nonRotationCount = $fleetService->countNonRotationFleet();
+        $nonRotationFleet = $this->activeTab === 'non_rotation'
+            ? $fleetService->getNonRotationFleet($this->nonRotSearch, $this->nonRotAoc)
+            : [];
+
         $aircraftOptions = ($this->activeTab === 'input' || $this->showAddPlanModal)
-            ? Aircraft::orderBy('registration')->pluck('registration')->all()
+            ? $fleetService->getRotationRegistrations()
             : [];
 
         return view('livewire.modules.inspection.ac-surveillance', [
@@ -1480,6 +1532,8 @@ class AcSurveillance extends Component
             'detailData' => $detailData,
             'currentEstimateScore' => $currentEstimateScore,
             'aircraftOptions' => $aircraftOptions,
+            'nonRotationCount' => $nonRotationCount,
+            'nonRotationFleet' => $nonRotationFleet,
             'ictList' => $ictList,
             'ictStats' => $ictStats,
             'canWrite' => $canWrite,

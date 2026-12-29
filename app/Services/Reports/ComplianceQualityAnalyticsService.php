@@ -244,18 +244,26 @@ class ComplianceQualityAnalyticsService
         };
 
         $djaTables = [
-            ['wo_logs', 'date', 'is_submitted'],
-            ['dmi_logs', 'date', 'is_submitted'],
-            ['nsrdi_logs', 'COALESCE(plan_date, report_date)', 'is_submitted'],
+            ['wo_logs', 'date'],
+            ['dmi_logs', 'date'],
+            ['nsrdi_logs', 'COALESCE(plan_date, report_date)'],
         ];
 
-        foreach ($djaTables as [$table, $dateExpr, $submittedCol]) {
+        foreach ($djaTables as [$table, $dateExpr]) {
             if (! SchemaCache::hasTable($table)) {
                 continue;
             }
             $staExpr = "UPPER(TRIM(COALESCE(NULLIF(TRIM(act_station), ''), plan_station, '')))";
             $q = DB::table($table)
-                ->where($submittedCol, true)
+                ->where(function ($w) use ($table): void {
+                    $w->whereNull("{$table}.dja_id")
+                        ->orWhereExists(function ($sub) use ($table): void {
+                            $sub->select(DB::raw(1))
+                                ->from('daily_job_assignments as _dja')
+                                ->whereColumn('_dja.id', "{$table}.dja_id")
+                                ->whereNull('_dja.deleted_at');
+                        });
+                })
                 ->whereRaw("DATE({$dateExpr}) >= ? AND DATE({$dateExpr}) <= ?", [$from, $to]);
             $this->applyStationIn($q, $staExpr, $stations);
             $register($q->selectRaw("{$staExpr} as sta, DATE({$dateExpr}) as day")->distinct()->get());
@@ -589,8 +597,21 @@ class ComplianceQualityAnalyticsService
         }
 
         if (SchemaCache::hasTable('specialist_projects')) {
-            $spQ = DB::table('specialist_projects')->where('status', 'On Progress');
-            $this->applyStationIn($spQ, "UPPER(TRIM(COALESCE(station, '')))", $stations);
+            $spQ = DB::table('specialist_projects')->whereIn('status', ['In Progress', 'On Progress', 'Queued', 'Awaiting Parts', 'QC Inspection']);
+            if ($stations !== null) {
+                if ($stations === []) {
+                    $spQ->whereRaw('1 = 0');
+                } else {
+                    $spStaExpr = "UPPER(TRIM(COALESCE(station, '')))";
+                    $spQ->where(static function ($sq) use ($stations, $spStaExpr): void {
+                        foreach ($stations as $code) {
+                            $sq->orWhereRaw("{$spStaExpr} = ?", [$code])
+                                ->orWhereRaw("{$spStaExpr} LIKE ?", [$code.' %'])
+                                ->orWhereRaw("{$spStaExpr} LIKE ?", [$code.'(%']);
+                        }
+                    });
+                }
+            }
             $spAgg = $spQ->selectRaw('
                     SUM(CASE WHEN DATE(created_at) >= ? THEN 1 ELSE 0 END) as b0_3,
                     SUM(CASE WHEN DATE(created_at) < ? AND DATE(created_at) >= ? THEN 1 ELSE 0 END) as b4_7,

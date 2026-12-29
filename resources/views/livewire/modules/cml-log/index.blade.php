@@ -46,6 +46,9 @@
         <button type="button" wire:click="setTab('dbi')" class="ch-tab {{ $activeTab === 'dbi' ? 'on' : '' }}" title="DBI">
             DBI <span class="cbm-tab-count">{{ number_format($dbiCount) }}</span>
         </button>
+        <button type="button" wire:click="setTab('afml')" class="ch-tab {{ $activeTab === 'afml' ? 'on' : '' }}" title="AFML (Terpisah dari perhitungan CML)">
+            AFML <span class="cbm-tab-count">{{ number_format($afmlCount ?? 0) }}</span>
+        </button>
         <button type="button" wire:click="setTab('other')" class="ch-tab {{ $activeTab === 'other' ? 'on' : '' }}" title="Lainnya">
             Lainnya <span class="cbm-tab-count">{{ number_format($otherCount ?? 0) }}</span>
         </button>
@@ -59,7 +62,7 @@
     </div>
 
     {{-- TAB 1: LOG TABLE --}}
-    @if(in_array($activeTab, ['logs', 'transit', 'dbi', 'other', 'all'], true))
+    @if(in_array($activeTab, ['logs', 'transit', 'dbi', 'afml', 'other', 'all'], true))
         <div class="mod-card mod-card-accent-blue">
             @if(count($selectedLogs) > 0)
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;background:rgba(13,148,136,0.1);border:1px solid rgba(20,184,166,0.35);border-radius:.65rem;padding:.75rem 1rem;margin-bottom:1rem;flex-wrap:wrap;">
@@ -74,6 +77,7 @@
                         <button type="button" wire:click="moveSelectedToKind('CML')" class="mod-btn-primary" style="background:#0f766e;border-color:#0d9488;padding:.35rem .8rem;font-size:.78rem;">&rarr; CML Defect</button>
                         <button type="button" wire:click="moveSelectedToKind('TRANSIT')" class="mod-btn-primary" style="background:#0d9488;border-color:#14b8a6;padding:.35rem .8rem;font-size:.78rem;">&rarr; Transit Check (CBM)</button>
                         <button type="button" wire:click="moveSelectedToKind('DBI')" class="mod-btn-primary" style="background:#115e59;border-color:#0d9488;padding:.35rem .8rem;font-size:.78rem;">&rarr; DBI</button>
+                        <button type="button" wire:click="moveSelectedToKind('AFML')" class="mod-btn-primary" style="background:#b45309;border-color:#d97706;padding:.35rem .8rem;font-size:.78rem;">&rarr; AFML</button>
                         <button type="button" wire:click="moveSelectedToKind('OTHER')" class="mod-btn-outline" style="padding:.35rem .8rem;font-size:.78rem;">&rarr; Lainnya</button>
                         @if($canDelete ?? false)
                             <button type="button" wire:click="deleteSelectedLogs"

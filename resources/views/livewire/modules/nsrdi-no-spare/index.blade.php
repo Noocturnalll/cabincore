@@ -42,7 +42,7 @@
                 </div>
                 <input wire:model.live="dateFilter" type="date" class="mod-search-input">
             </div>
-            <span class="mod-record-count">{{ $logs->count() }} records</span>
+            <span class="mod-record-count">{{ $logs->total() }} records</span>
         </div>
         <div class="mod-table-wrap">
             <table class="mod-table" style="white-space: nowrap;">
@@ -156,6 +156,11 @@
                 </tbody>
             </table>
         </div>
+        @if($logs->hasPages())
+            <div style="padding: .75rem 1rem; border-top: 1px solid var(--cbm-border, rgba(148,163,184,.18));">
+                {{ $logs->links() }}
+            </div>
+        @endif
     </div>
 
     {{-- ═══════ Status Open modal ═══════ --}}

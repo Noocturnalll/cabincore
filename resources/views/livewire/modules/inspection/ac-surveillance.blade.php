@@ -1129,6 +1129,19 @@
             </svg>
             <span>KPI Personel</span>
         </button>
+
+        <button type="button"
+                @click="setTab('non_rotation')"
+                :class="{ 'is-active': tab === 'non_rotation' }"
+                class="cbm-fluid-tab-btn {{ $activeTab === 'non_rotation' ? 'is-active-init' : '' }}">
+            <svg class="cbm-tab-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+            <span>Non-Rotasi</span>
+            @if(($nonRotationCount ?? 0) > 0)
+                <span class="cbm-tab-count-badge" style="background:rgba(245,158,11,.18);color:#d97706;">{{ $nonRotationCount }}</span>
+            @endif
+        </button>
     </div>
 
     {{-- ════════════════════════════════════════════════════════════════════════ --}}
@@ -1957,7 +1970,7 @@
                         </div>
                         <div>
                             <label style="font-size:0.7rem; font-weight:700; color:var(--cbm-text-muted); display:block; margin-bottom:0.25rem;">NO. DOC</label>
-                            <input type="text" wire:model="defects.{{ $idx }}.noDoc" placeholder="e.g. NSAJ030913..." class="cbm-input-control" style="width:100%; padding-top:0.35rem; padding-bottom:0.35rem;">
+                            <input type="text" wire:model="defects.{{ $idx }}.noDoc" data-nodoc-input placeholder="e.g. NSAJ030913..." class="cbm-input-control" style="width:100%; padding-top:0.35rem; padding-bottom:0.35rem;">
                         </div>
                     </div>
                     <div>
@@ -3452,6 +3465,109 @@
             </div>
         </div>
         @endif
+    </div>
+    @endif
+
+    {{-- ════════════════════════════════════════════════════════════════════════ --}}
+    {{-- TAB 8: PESAWAT NON-ROTASI (MASTER DB VS AC ROTATION)                     --}}
+    {{-- ════════════════════════════════════════════════════════════════════════ --}}
+    @if($activeTab === 'non_rotation')
+    <div class="cbm-tab-pane-animated">
+        <div class="cbm-panel-card" style="padding: 1rem 1.25rem; margin-bottom: 1rem; border-left: 4px solid #f59e0b;">
+            <div style="font-size:0.95rem; font-weight:800; color:var(--cbm-text); margin-bottom:0.25rem;">
+                Pesawat Tidak Ada di AC Rotation Terbaru
+            </div>
+            <div style="font-size:0.78rem; color:var(--cbm-text-muted); line-height:1.5;">
+                @if($rotationSnapshot['has_rotation'] ?? false)
+                    Pesawat berikut masih tercatat di Database Pesawat (<code>aircrafts</code>), namun <strong>tidak muncul pada AC Rotation terbaru</strong> ({{ $rotationSnapshot['latest_date'] ?? '-' }}) sehingga otomatis dikeluarkan dari target aktif AC Surveillance. Jika sudah berbulan-bulan tidak beroperasi, Admin/PIC dapat menghapusnya dari Database Pesawat &mdash; seluruh histori inspeksi &amp; log lama tetap aman.
+                @else
+                    Belum ada file AC Rotation yang diunggah, sehingga seluruh armada saat ini masih mengacu pada status Master Fleet.
+                @endif
+            </div>
+        </div>
+
+        <div class="cbm-panel-card" style="padding: 0.85rem 1.25rem; margin-bottom: 1rem;">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.75rem;">
+                <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+                    <input type="text" wire:model.live.debounce.300ms="nonRotSearch" placeholder="Cari registrasi, tipe, operator..." class="cbm-input-control" style="min-width:15rem;">
+                    <select wire:model.live="nonRotAoc" class="cbm-select-control">
+                        <option value="">Semua AOC</option>
+                        @foreach(\App\Services\Acsc\AcscFleetService::AOC_LIST as $aocOpt)
+                            <option value="{{ $aocOpt }}">{{ $aocOpt }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <span style="font-size:0.78rem; font-weight:700; color:var(--cbm-text-muted);">
+                    {{ count($nonRotationFleet ?? []) }} pesawat
+                </span>
+            </div>
+        </div>
+
+        <div class="cbm-panel-card" style="overflow-x:auto;">
+            <table class="mod-table" style="width:100%; font-size:0.8rem;">
+                <thead>
+                    <tr>
+                        <th>Registrasi</th>
+                        <th>Tipe</th>
+                        <th>AOC / Operator</th>
+                        <th>Status Master</th>
+                        <th>Inspeksi Terakhir</th>
+                        <th>Aktivitas Log Terakhir</th>
+                        <th style="text-align:right;">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($nonRotationFleet ?? [] as $nr)
+                        <tr wire:key="nonrot-{{ $nr['id'] }}">
+                            <td style="font-family:monospace; font-weight:800; color:var(--cbm-blue);">{{ $nr['reg'] }}</td>
+                            <td>{{ $nr['type'] }}</td>
+                            <td>
+                                <div style="font-weight:700;">{{ $nr['aoc'] }}</div>
+                                <div style="font-size:0.72rem; color:var(--cbm-text-muted);">{{ $nr['operator'] }}</div>
+                            </td>
+                            <td>
+                                @php $nrMeta = \App\Services\Acsc\AcscRotationStatusService::badgeMeta($nr['status']); @endphp
+                                <span style="display:inline-flex;align-items:center;padding:0.16rem 0.5rem;border-radius:999px;font-size:0.68rem;font-weight:800;background:{{ $nrMeta['bg'] }};color:{{ $nrMeta['color'] }};border:1px solid {{ $nrMeta['border'] }};">
+                                    {{ $nrMeta['label'] }}
+                                </span>
+                            </td>
+                            <td>{{ $nr['last_inspection_date'] ?? '-' }}</td>
+                            <td>
+                                <div>{{ $nr['last_activity_date'] ?? '-' }}</div>
+                                <div style="font-size:0.72rem; font-weight:700; color:{{ ($nr['idle_days'] ?? 0) >= 60 ? '#ef4444' : 'var(--cbm-text-muted)' }};">
+                                    {{ $nr['idle_label'] }}
+                                </div>
+                            </td>
+                            <td style="text-align:right; white-space:nowrap;">
+                                <div style="display:inline-flex; gap:0.4rem; align-items:center;">
+                                    <a href="{{ route('aircraft.history', ['reg' => $nr['reg']]) }}" class="mod-action-btn" style="text-decoration:none; font-size:0.72rem;">
+                                        History
+                                    </a>
+                                    @if($canWrite)
+                                        <button type="button" wire:click="openFleetStatusModal('{{ $nr['reg'] }}')" class="mod-action-btn" style="font-size:0.72rem;">
+                                            Status
+                                        </button>
+                                        <button type="button"
+                                                wire:click="deleteNonRotationAircraft({{ $nr['id'] }})"
+                                                wire:confirm="Hapus {{ $nr['reg'] }} dari Database Pesawat? Riwayat inspeksi dan log lama tetap tersimpan."
+                                                class="mod-action-btn"
+                                                style="font-size:0.72rem; color:#ef4444; border-color:rgba(239,68,68,.35);">
+                                            Hapus DB
+                                        </button>
+                                    @endif
+                                </div>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="7" style="text-align:center; padding:2rem; color:var(--cbm-text-muted);">
+                                {{ ($rotationSnapshot['has_rotation'] ?? false) ? 'Semua pesawat pada filter ini terdaftar aktif di AC Rotation terbaru.' : 'Belum ada data AC Rotation untuk dibandingkan.' }}
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
     @endif
 

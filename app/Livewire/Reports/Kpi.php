@@ -5,6 +5,8 @@ namespace App\Livewire\Reports;
 use App\Services\Kpi\ManHourService;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Services\Kpi\ReportPeriod;
+use App\Services\Reports\ReportDateResolver;
+use App\Support\CmlKind;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
@@ -18,7 +20,12 @@ class Kpi extends Component
 
     public function mount(): void
     {
-        $this->date = now()->toDateString();
+        $week = ReportPeriod::week(now());
+        $this->date = app(ReportDateResolver::class)->resolveDefaultDate(
+            ['wo', 'dmi', 'nsrdi_all', 'cml', 'cleaning'],
+            $week->from,
+            $week->to
+        );
     }
 
     public function setKind(string $kind): void
@@ -54,9 +61,13 @@ class Kpi extends Component
         foreach ($tables as $label => [$table, $col]) {
             if (in_array($table, ['wo_logs', 'dmi_logs', 'nsrdi_logs'], true)) {
                 $staExpr = "UPPER(COALESCE(NULLIF(TRIM({$table}.act_station), ''), NULLIF(TRIM({$table}.plan_station), ''), NULLIF(TRIM(d.station), '')))";
+                $dateExpr = $table === 'nsrdi_logs'
+                    ? "COALESCE({$table}.plan_date, {$table}.report_date)"
+                    : "{$table}.{$col}";
                 $base = DB::table($table)
                     ->leftJoin('daily_job_assignments as d', 'd.id', '=', "{$table}.dja_id")
-                    ->whereBetween("{$table}.{$col}", [$from, $to])
+                    ->where(fn ($q) => $q->whereNull("{$table}.dja_id")->orWhereNull('d.deleted_at'))
+                    ->whereRaw("DATE({$dateExpr}) >= ? AND DATE({$dateExpr}) <= ?", [$from, $to])
                     ->where(function ($q) use ($table) {
                         $q->whereNull("{$table}.hold_reason_category")
                             ->orWhereRaw("UPPER(TRIM({$table}.hold_reason_category)) <> 'IRR'");
@@ -69,11 +80,14 @@ class Kpi extends Component
                     })
                     ->whereIn(DB::raw($staExpr), $allowedStations);
                 $total = (clone $base)->count();
-                $closed = (clone $base)->whereIn("{$table}.status", ['Closed', 'Selesai'])->count();
+                $closed = (clone $base)->whereRaw("LOWER(COALESCE({$table}.status, '')) IN ('closed', 'selesai')")->count();
             } else {
-                $base = DB::table($table)->whereBetween($col, [$from, $to]);
+                $base = DB::table($table)->whereRaw("DATE({$col}) >= ? AND DATE({$col}) <= ?", [$from, $to]);
+                if ($table === 'cml_logs') {
+                    $base->whereIn('kind', CmlKind::CML_CALC_KINDS);
+                }
                 $total = (clone $base)->count();
-                $closed = (clone $base)->whereIn('status', ['Closed', 'Selesai'])->count();
+                $closed = (clone $base)->whereRaw("LOWER(COALESCE(status, '')) IN ('closed', 'selesai')")->count();
             }
             $rows[] = ['label' => $label, 'total' => $total, 'closed' => $closed, 'open' => $total - $closed, 'rate' => $total ? round($closed / $total * 100) : null];
         }

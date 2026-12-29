@@ -76,6 +76,8 @@
         .la-export-btn { background:#107c41; color:#fff; border:1px solid #107c41; border-radius:.65rem; padding:.48rem .9rem; font-size:.8rem; font-weight:700; cursor:pointer; transition:filter .15s; white-space:nowrap; }
         .la-export-btn:hover { filter:brightness(1.06); }
         .la-export-btn:disabled { opacity:.6; cursor:not-allowed; }
+        .la-card-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem .9rem; padding:.72rem 1rem; border-bottom:1px solid var(--cbm-card-border); background:var(--cbm-card-bg-subtle, transparent); }
+        .la-legend { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .9rem; font-size:.74rem; color:var(--cbm-text-muted); }
         @media (max-width: 768px) {
             .la-desktop-table { display:none; }
             .la-mobile-cards { display:grid; gap:.65rem; padding:.75rem; }
@@ -85,6 +87,8 @@
             .la-toolbar { padding:.7rem; }
             .la-filter-group { width:100%; }
             .la-filter-group input, .la-filter-group select { flex:1 1 8rem; min-width:0; }
+            .la-card-head { padding:.7rem .75rem; }
+            .la-card-head .la-mark-all-btn { width:100%; justify-content:center; }
         }
     </style>
 
@@ -112,18 +116,6 @@
                 >
                     <span wire:loading.remove wire:target="exportExcel">Export Excel</span>
                     <span wire:loading wire:target="exportExcel">Exporting...</span>
-                </button>
-            @endif
-            @if($summary['unfilled'] > 0)
-                <button
-                    type="button"
-                    wire:click="markVisiblePresent"
-                    wire:loading.attr="disabled"
-                    wire:target="markVisiblePresent"
-                    class="mod-btn-primary"
-                >
-                    <span wire:loading.remove wire:target="markVisiblePresent">Mark All Present ({{ $summary['unfilled'] }})</span>
-                    <span wire:loading wire:target="markVisiblePresent">Saving...</span>
                 </button>
             @endif
         </div>
@@ -375,15 +367,6 @@
         </div>
     </div>
 
-    {{-- Legend --}}
-    <div style="display:flex; flex-wrap:wrap; gap:.5rem 1rem; font-size:.73rem; color:var(--cbm-text-muted); margin-bottom:.75rem; padding:0 .2rem;">
-        <span><strong>H</strong> = Present</span>
-        <span><strong>S</strong> = Sick</span>
-        <span><strong>SPD</strong> = Business Trip</span>
-        <span><strong>ASM</strong> = Assessment</span>
-        <span><strong>C</strong> = Leave</span>
-    </div>
-
     {{-- Main Roster Check-in Card --}}
     <div class="mod-card" style="overflow:hidden;">
         @if($rows->isEmpty())
@@ -408,6 +391,28 @@
                 </div>
             </div>
         @else
+            <div class="la-card-head">
+                <div class="la-legend">
+                    <span><strong>H</strong> = Present</span>
+                    <span><strong>S</strong> = Sick</span>
+                    <span><strong>SPD</strong> = Business Trip</span>
+                    <span><strong>ASM</strong> = Assessment</span>
+                    <span><strong>C</strong> = Leave</span>
+                </div>
+                @if($summary['unfilled'] > 0)
+                    <button
+                        type="button"
+                        wire:click="markVisiblePresent"
+                        wire:loading.attr="disabled"
+                        wire:target="markVisiblePresent"
+                        class="mod-btn-primary la-mark-all-btn"
+                    >
+                        <span wire:loading.remove wire:target="markVisiblePresent">Mark All Present ({{ $summary['unfilled'] }})</span>
+                        <span wire:loading wire:target="markVisiblePresent">Saving...</span>
+                    </button>
+                @endif
+            </div>
+
             {{-- Desktop Table --}}
             <div class="la-desktop-table" style="overflow-x:auto;">
                 <table class="mod-table" style="width:100%; border-collapse:collapse;">

@@ -55,13 +55,17 @@ class WoLog extends Model
                 $log->wo_number = FumigationWo::normalizeWoNumber($log->wo_number) ?? $log->wo_number;
             }
 
-            if (empty($log->dja_id)) {
+            $isReportingDirect = (string) $log->import_source === 'reporting';
+            if (empty($log->dja_id) && ! $isReportingDirect) {
                 $log->status = 'Closed';
                 $log->is_submitted = true;
                 $log->hold_reason_category = null;
                 $log->hold_remarks = null;
                 $log->code_open = null;
                 $log->reason_open = null;
+            } elseif ($isReportingDirect) {
+                $log->status = strcasecmp(trim((string) $log->status), 'open') === 0 ? 'Open' : 'Closed';
+                $log->is_submitted = true;
             }
         });
 

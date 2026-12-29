@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DocNoNormalizer;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -63,6 +64,21 @@ class IctFinding extends Model
         'deployed_to_job_at',
         'deployed_to_job_by',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $model): void {
+            if ($model->no_doc !== null) {
+                $model->no_doc = DocNoNormalizer::normalize($model->no_doc);
+            }
+            if ($model->no_finding !== null) {
+                $model->no_finding = DocNoNormalizer::normalize($model->no_finding);
+            }
+            if ($model->no_rec !== null) {
+                $model->no_rec = DocNoNormalizer::normalize($model->no_rec);
+            }
+        });
+    }
 
     protected function casts(): array
     {

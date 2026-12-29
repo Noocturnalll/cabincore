@@ -6,8 +6,10 @@ use App\Services\Acsc\AcscInspectionService;
 use App\Services\Ict\IctFindingMatcher;
 use App\Services\Nsrdi\NsrdiOverdueSync;
 use App\Support\CmlKind;
+use App\Support\DocNoNormalizer;
 use App\Support\ManHours;
 use App\Support\StationNormalizer;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -38,8 +40,18 @@ class CmlLog extends Model
     protected static function booted(): void
     {
         static::saving(function (self $log) {
-            // a DBI is Cabin Maintenance with its own tab; "DBI" in the station cell is a label, not a station
-            $log->kind = CmlKind::detect($log->description, $log->task_type);
+            if ($log->no_doc !== null) {
+                $log->no_doc = DocNoNormalizer::normalize($log->no_doc);
+            }
+            if (strtoupper(trim((string) $log->kind)) === CmlKind::AFML && trim((string) $log->doc_type) === '') {
+                $log->doc_type = CmlKind::AFML;
+            }
+
+            // a DBI or AFML is Cabin Maintenance with its own tab; "DBI" in the station cell is a label, not a station
+            $log->kind = CmlKind::detect($log->description, $log->task_type, $log->doc_type);
+            if ($log->kind === CmlKind::AFML && trim((string) $log->doc_type) === '') {
+                $log->doc_type = CmlKind::AFML;
+            }
 
             // total MP from the named technicians; man hours from the perform times (one person's hours x total MP)
             $named = collect([$log->mp1, $log->mp2, $log->mp3, $log->mp4, $log->mp5])->filter(fn ($n) => trim((string) $n) !== '')->count();
@@ -89,6 +101,33 @@ class CmlLog extends Model
     public function dailyJobAssignment()
     {
         return $this->belongsTo(DailyJobAssignment::class, 'dja_id');
+    }
+
+    public function isAfml(): bool
+    {
+        $kind = strtoupper(trim((string) $this->kind));
+        $docType = strtoupper(trim((string) $this->doc_type));
+
+        return $kind === CmlKind::AFML
+            || $docType === CmlKind::AFML
+            || $docType === 'AIRCRAFT FLIGHT MAINTENANCE LOG';
+    }
+
+    public function scopeAfml(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->where('kind', CmlKind::AFML)
+                ->orWhereRaw("UPPER(TRIM(COALESCE(doc_type, ''))) IN ('AFML', 'AIRCRAFT FLIGHT MAINTENANCE LOG')");
+        });
+    }
+
+    public function scopeWithoutAfml(Builder $query): Builder
+    {
+        return $query
+            ->where(function (Builder $q): void {
+                $q->whereNull('kind')->orWhere('kind', '!=', CmlKind::AFML);
+            })
+            ->whereRaw("UPPER(TRIM(COALESCE(doc_type, ''))) NOT IN ('AFML', 'AIRCRAFT FLIGHT MAINTENANCE LOG')");
     }
 
     protected function casts(): array

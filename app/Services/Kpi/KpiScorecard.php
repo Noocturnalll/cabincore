@@ -4,6 +4,7 @@ namespace App\Services\Kpi;
 
 use App\Models\KpiDefinition;
 use App\Models\User;
+use App\Support\CmlKind;
 use App\Support\SchemaCache;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -125,7 +126,7 @@ class KpiScorecard
                 $ytdTarget = $def['unit'] === 'percent' ? $target : $target * count($values);
 
                 $out[$def['section']]['kpis'][$key] = [
-                    'name' => $def['name'],
+                    'name' => $this->cleanKpiName((string) $def['name']),
                     'unit' => $def['unit'],
                     'target' => $target,
                     'annual_target' => $annualTarget,
@@ -458,7 +459,7 @@ class KpiScorecard
         if (SchemaCache::hasTable('cml_logs')) {
             $rCml = $scope(
                 DB::table('cml_logs')
-                    ->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', 'DBI'))
+                    ->where(fn ($q) => $q->whereNull('kind')->orWhereIn('kind', CmlKind::CML_CALC_KINDS))
                     ->where('date', '>=', $from)
                     ->where('date', '<', $toNext),
                 'UPPER(station)'
@@ -549,6 +550,14 @@ class KpiScorecard
         return ['value' => round($value, 1), 'achievement' => $achievement, 'status' => $hit ? 'HITS' : 'MISSES'];
     }
 
+    private function cleanKpiName(string $name): string
+    {
+        $cleaned = preg_replace('/\s*\(([^)]+)\)\s*/', ' · $1 ', $name) ?? $name;
+        $cleaned = preg_replace('/\s+/', ' ', $cleaned) ?? $cleaned;
+
+        return trim($cleaned, " ·");
+    }
+
     private function compute(string $source, int $year, int $month, ?array $stations): ?float
     {
         $from = Carbon::create($year, $month, 1)->toDateString();
@@ -556,12 +565,23 @@ class KpiScorecard
         $toNext = Carbon::create($year, $month, 1)->addMonth()->toDateString();
         $within = fn ($q, string $col) => $q->where($col, '>=', $from)->where($col, '<', $toNext);
         $logStation = "UPPER(COALESCE(NULLIF(TRIM(act_station), ''), NULLIF(TRIM(plan_station), '')))";
+        $nsrdiStation = "UPPER(COALESCE(NULLIF(TRIM(nsrdi_logs.act_station), ''), NULLIF(TRIM(nsrdi_logs.plan_station), '')))";
         $scope = fn ($q, string $expr) => $stations === null ? $q : $q->whereIn(DB::raw($expr), $stations);
         $closed = "LOWER(status) = 'closed'";
 
         $closedDocs = fn (string $table, string $dateCol, string $docCol, ?callable $extra = null) => SchemaCache::hasTable($table)
             ? (float) $scope($within(DB::table($table), $dateCol)->whereRaw($closed)->when($extra, $extra), $logStation)->distinct()->count($docCol)
             : null;
+
+        $nsrdiBase = function () use ($from, $to, $scope, $nsrdiStation) {
+            return $scope(
+                DB::table('nsrdi_logs')
+                    ->leftJoin('daily_job_assignments as _d', '_d.id', '=', 'nsrdi_logs.dja_id')
+                    ->where(fn ($q) => $q->whereNull('nsrdi_logs.dja_id')->orWhereNull('_d.deleted_at'))
+                    ->whereRaw('DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) >= ? AND DATE(COALESCE(nsrdi_logs.plan_date, nsrdi_logs.report_date)) <= ?', [$from, $to]),
+                $nsrdiStation
+            );
+        };
 
         $rate = function (string $table, string $dateCol, string $docCol) use ($within, $scope, $logStation, $closed): ?float {
             if (! SchemaCache::hasTable($table)) {
@@ -576,14 +596,24 @@ class KpiScorecard
         return match ($source) {
             'wo_closed' => $closedDocs('wo_logs', 'date', 'wo_number'),
             'dmi_closed' => $closedDocs('dmi_logs', 'date', 'dmi_number'),
-            'nsrdi_closed' => $closedDocs('nsrdi_logs', 'plan_date', 'nsrdi_number'),
+            'nsrdi_closed' => SchemaCache::hasTable('nsrdi_logs')
+                ? (float) $nsrdiBase()->whereRaw("LOWER(COALESCE(nsrdi_logs.status, '')) = 'closed'")->distinct()->count('nsrdi_logs.nsrdi_number')
+                : null,
             'wo_rate' => $rate('wo_logs', 'date', 'wo_number'),
-            'nsrdi_rate' => $rate('nsrdi_logs', 'plan_date', 'nsrdi_number'),
+            'nsrdi_rate' => (function () use ($nsrdiBase): ?float {
+                if (! SchemaCache::hasTable('nsrdi_logs')) {
+                    return null;
+                }
+                $base = $nsrdiBase();
+                $all = (clone $base)->distinct()->count('nsrdi_logs.nsrdi_number');
+
+                return $all ? round((clone $base)->whereRaw("LOWER(COALESCE(nsrdi_logs.status, '')) = 'closed'")->distinct()->count('nsrdi_logs.nsrdi_number') / $all * 100, 1) : null;
+            })(),
             'ict_closed' => SchemaCache::hasTable('ict_findings')
                 ? (float) $within(DB::table('ict_findings'), 'date')->whereRaw($closed)->count()
                 : null,
             'dbi_aircraft' => SchemaCache::hasTable('cml_logs')
-                ? (float) $scope($within(DB::table('cml_logs')->where('kind', 'DBI'), 'date'), 'UPPER(station)')
+                ? (float) $scope($within(DB::table('cml_logs')->where('kind', CmlKind::DBI), 'date'), 'UPPER(station)')
                     ->distinct()->count('aircraft_registration')
                 : null,
             'general_cleaning' => SchemaCache::hasTable('aircraft_cleanings')
@@ -622,7 +652,7 @@ class KpiScorecard
             })(),
             'manpower_utilization' => $stations === null
                 ? $this->manHours->summary(ReportPeriod::month(Carbon::create($year, $month, 1)))['utilisation']
-                : null,
+                : app(StationKpiService::class)->build(ReportPeriod::month(Carbon::create($year, $month, 1)), $stations, 'ALL')['total']['utilisation'],
             'routine_surveillance' => (function () use ($within, $scope): ?float {
                 if (! SchemaCache::hasTable('acsc_inspections')) {
                     return null;
@@ -639,8 +669,10 @@ class KpiScorecard
                 if (! SchemaCache::hasTable('aircraft_cleanings')) {
                     return null;
                 }
-                $cnt = $scope($within(DB::table('aircraft_cleanings')->where('type', 'Healthy'), 'date'), 'UPPER(station)')
-                    ->distinct()->count('aircraft_registration');
+                $cnt = $scope(
+                    $within(DB::table('aircraft_cleanings')->whereRaw("LOWER(COALESCE(status, '')) IN ('closed', 'healthy', 'aktif')"), 'date'),
+                    'UPPER(station)'
+                )->distinct()->count('aircraft_registration');
 
                 return $cnt > 0 ? (float) $cnt : null;
             })(),
@@ -660,16 +692,29 @@ class KpiScorecard
                 if (! SchemaCache::hasTable('compliance_entries')) {
                     return null;
                 }
-                $q = $scope($within(DB::table('compliance_entries'), 'date'), 'UPPER(station)');
+                $q = $scope($within(DB::table('compliance_entries'), 'work_date'), 'UPPER(station)');
                 $all = (clone $q)->count();
 
-                return $all > 0 ? round((clone $q)->whereNotNull('url_brf')->where('url_brf', '!=', '')->count() / $all * 100, 1) : null;
+                return $all > 0
+                    ? round((clone $q)->whereRaw("(COALESCE(url_brf, '') != '' OR COALESCE(id_brf, '') != '')")->count() / $all * 100, 1)
+                    : null;
             })(),
             'daily_5r_checklist' => SchemaCache::hasTable('compliance_entries')
-                ? (float) $scope($within(DB::table('compliance_entries')->whereNotNull('url_5r')->where('url_5r', '!=', ''), 'date'), 'UPPER(station)')->count()
+                ? (float) $scope(
+                    $within(DB::table('compliance_entries')->whereRaw("(COALESCE(url_5r, '') != '' OR COALESCE(id_5r, '') != '')"), 'work_date'),
+                    'UPPER(station)'
+                )->count()
                 : null,
             'aiec_5r_briefing' => SchemaCache::hasTable('compliance_entries')
-                ? (float) $scope($within(DB::table('compliance_entries')->where('division', 'AIEC')->whereNotNull('url_5r')->where('url_5r', '!=', ''), 'date'), 'UPPER(station)')->count()
+                ? (float) $scope(
+                    $within(
+                        DB::table('compliance_entries')
+                            ->whereRaw("UPPER(TRIM(COALESCE(unit, ''))) = 'AIEC'")
+                            ->whereRaw("(COALESCE(url_5r, '') != '' OR COALESCE(id_5r, '') != '')"),
+                        'work_date'
+                    ),
+                    'UPPER(station)'
+                )->count()
                 : null,
             'ppo_closing' => (function () use ($within, $scope): ?float {
                 if (! SchemaCache::hasTable('ppo_schedules')) {
@@ -695,10 +740,15 @@ class KpiScorecard
                 if (! SchemaCache::hasTable('lgt_records')) {
                     return null;
                 }
-                $q = $scope($within(DB::table('lgt_records'), 'date'), 'UPPER(station)');
-                $all = (clone $q)->count();
+                $base = $scope($within(DB::table('lgt_records'), 'work_date'), 'UPPER(station)');
+                $batik = (clone $base)->whereRaw("(UPPER(COALESCE(aoc, '')) LIKE '%BATIK%' OR UPPER(TRIM(COALESCE(aoc, ''))) = 'ID')");
+                $target = (clone $batik)->exists() ? $batik : $base;
+                $decided = (clone $target)->whereRaw("TRIM(COALESCE(cbm_status, aiec_status, '')) != ''");
+                $all = (clone $decided)->count();
 
-                return $all > 0 ? round((clone $q)->whereRaw("LOWER(status) IN ('closed','completed','conducted','cancel','cancelled')")->count() / $all * 100, 1) : null;
+                return $all > 0
+                    ? round((clone $decided)->whereRaw("UPPER(TRIM(COALESCE(cbm_status, aiec_status, ''))) IN ('CLOSED', 'COMPLETED', 'CONDUCTED')")->count() / $all * 100, 1)
+                    : null;
             })(),
             default => null,
         };

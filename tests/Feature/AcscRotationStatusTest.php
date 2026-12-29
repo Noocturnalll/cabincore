@@ -154,9 +154,16 @@ class AcscRotationStatusTest extends TestCase
 
         $batikActiveRegs = collect($activeByAoc['BATIK AIR'])->pluck('reg')->all();
         $batikGroundedRegs = collect($groundedByAoc['BATIK AIR'])->pluck('reg')->all();
+        $nonRotationRegs = collect($fleetService->getNonRotationFleet())->pluck('reg')->all();
 
         $this->assertEqualsCanonicalizing(['PK-LUV', 'PK-BGF'], $batikActiveRegs);
-        $this->assertEqualsCanonicalizing(['PK-LRG', 'PK-LFK', 'PK-XYZ'], $batikGroundedRegs);
+        $this->assertEqualsCanonicalizing(['PK-LRG', 'PK-LFK'], $batikGroundedRegs);
+        $this->assertEqualsCanonicalizing(['PK-XYZ'], $nonRotationRegs);
+
+        // Input / Plan dropdown only includes rotated aircraft when rotation exists
+        $rotRegs = $fleetService->getRotationRegistrations();
+        $this->assertContains('PK-LUV', $rotRegs);
+        $this->assertNotContains('PK-XYZ', $rotRegs);
 
         $luvStatus = $fleetService->resolveAircraftStatus('PK-LUV', 'Aktif');
         $this->assertSame('Operate', $luvStatus['status']);
@@ -176,18 +183,19 @@ class AcscRotationStatusTest extends TestCase
         $this->assertSame('Standby', $bgfStatus['status']);
         $this->assertFalse($bgfStatus['is_grounded']);
 
-        // Unlisted aircraft falls back to Master Fleet status
+        // Unlisted aircraft falls back to Master Fleet status in resolveAircraftStatus,
+        // and is separated into the Non-Rotasi tab instead of active surveillance targets
         $xyzStatus = $fleetService->resolveAircraftStatus('PK-XYZ', 'Maintenance');
         $this->assertSame('Maintenance', $xyzStatus['status']);
         $this->assertSame('master', $xyzStatus['source']);
 
         $dash = $summaryService->getDashboardData(2026, 4);
         $this->assertSame(2, $dash['BATIK AIR']['total']);
-        $this->assertSame(3, $dash['BATIK AIR']['aog']);
+        $this->assertSame(2, $dash['BATIK AIR']['aog']);
         $this->assertSame(1, $dash['BATIK AIR']['statusBreakdown']['operate']);
         $this->assertSame(1, $dash['BATIK AIR']['statusBreakdown']['standby']);
         $this->assertSame(1, $dash['BATIK AIR']['statusBreakdown']['aog']);
-        $this->assertSame(2, $dash['BATIK AIR']['statusBreakdown']['maintenance']);
+        $this->assertSame(1, $dash['BATIK AIR']['statusBreakdown']['maintenance']);
 
         $calStatus = $planner->getFleetSurveillanceStatus(2026, 4);
         $lrgCal = collect($calStatus['BATIK AIR']['aircraft'])->firstWhere('reg', 'PK-LRG');
@@ -313,5 +321,62 @@ class AcscRotationStatusTest extends TestCase
         $this->assertSame('AOG', $lqp['status']);
         $this->assertSame('rotation', $lqp['source']);
         $this->assertSame('2026-10-01', $lqp['rotation_date']);
+    }
+
+    public function test_non_rotation_tab_lists_and_deletes_unrotated_aircraft_while_preserving_past_inspections(): void
+    {
+        Storage::fake('local');
+
+        $activeAc = Aircraft::create(['registration' => 'PK-LUV', 'maskapai' => 'BATIK AIR', 'tipe' => 'A320', 'status' => 'Aktif']);
+        $staleAc = Aircraft::create(['registration' => 'PK-OLD', 'maskapai' => 'BATIK AIR', 'tipe' => 'A320', 'status' => 'Non-Aktif']);
+
+        $oldInsp = AcscInspection::create([
+            'ac_reg' => 'PK-OLD',
+            'operator' => 'BATIK AIR',
+            'aoc' => 'BATIK AIR',
+            'type' => 'A320',
+            'sta_sector' => 'CGK',
+            'surveyor' => 'Surveyor',
+            'date' => now()->subDays(95)->toDateString(),
+            'score_total' => 88,
+            'grade' => 'B',
+            'area_scores' => ['CABIN' => 88],
+        ]);
+
+        $this->createRotationWorkbook(
+            'AIRCRAFT ROTATION TODAY',
+            'rot-nonrot-test.xlsx',
+            [
+                'BATIK' => [
+                    ['BATIK AIR'],
+                    [],
+                    [],
+                    [null, null, null, null, null, '6200'],
+                    ['LUV', null, null, 'CGK', null, null, 'UPG'],
+                    [],
+                    [null, '1', null, null, '07:00', null, '09:00'],
+                ],
+            ]
+        );
+
+        app(AcscRotationStatusService::class)->clearMemoryCache();
+        $admin = $this->makeAdmin();
+
+        $component = Livewire::actingAs($admin)
+            ->test(AcSurveillance::class)
+            ->set('activeTab', 'non_rotation')
+            ->assertSee('PK-OLD')
+            ->assertSee('3 bulan lalu')
+            ->assertDontSee('<td>PK-LUV</td>', false);
+
+        // Safety guard: active rotated aircraft cannot be deleted through Non-Rotasi endpoint
+        $component->call('deleteNonRotationAircraft', $activeAc->id);
+        $this->assertDatabaseHas('aircrafts', ['id' => $activeAc->id]);
+
+        // Deleting non-rotation aircraft removes only master aircraft row, preserving past inspection
+        $component->call('deleteNonRotationAircraft', $staleAc->id);
+        $this->assertDatabaseMissing('aircrafts', ['id' => $staleAc->id]);
+        $this->assertDatabaseHas('acsc_inspections', ['id' => $oldInsp->id]);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'Hapus Pesawat Non-Rotasi']);
     }
 }

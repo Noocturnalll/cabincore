@@ -12,6 +12,7 @@ use App\Models\WoLog;
 use App\Services\Aiec\StationCapabilityService;
 use App\Services\Analytics\TopDefectsByAocService;
 use App\Services\Kpi\NsrdiPivotService;
+use App\Support\CmlKind;
 use App\Support\TaskStation;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -63,7 +64,7 @@ class ProductionExecutiveService
     {
         $d = strtoupper(trim($description));
         if (preg_match('/\b(PPO|PEEL|BLISTER|FLAKING)\b/i', $d)) {
-            return 'Paint Peel Off (PPO)';
+            return 'Paint Peel Off';
         }
         if (preg_match('/\b(LIVERY|LOGO|CHEATLINE|DECAL)\b/i', $d)) {
             return 'Livery & Exterior Marking';
@@ -153,7 +154,8 @@ class ProductionExecutiveService
         // ----------------------------------------------------
         // 1. PILAR CABIN MAINTENANCE (CBM)
         // ----------------------------------------------------
-        $nsrdiCbmQ = NsrdiLog::where('is_submitted', true)
+        $nsrdiCbmQ = NsrdiLog::query()
+            ->where(fn ($q) => $q->whereNull('dja_id')->orWhereHas('dailyJobAssignment'))
             ->where(function ($q) {
                 $q->where('category', 'CBM')->orWhereNull('category');
             })
@@ -173,7 +175,8 @@ class ProductionExecutiveService
         $applyMultiStationFilter($nsrdiCbmQ, $filterStations, true);
         $nsrdiCbm = $this->filterStandardStations($nsrdiCbmQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
-        $woQ = WoLog::where('is_submitted', true)
+        $woQ = WoLog::query()
+            ->where(fn ($q) => $q->whereNull('dja_id')->orWhereHas('dailyJobAssignment'))
             ->where(function ($q) {
                 $q->whereNull('hold_reason_category')
                     ->orWhereRaw("UPPER(TRIM(hold_reason_category)) <> 'IRR'");
@@ -189,7 +192,8 @@ class ProductionExecutiveService
         $applyMultiStationFilter($woQ, $filterStations, true);
         $wo = $this->filterStandardStations($woQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
-        $dmiQ = DmiLog::where('is_submitted', true)
+        $dmiQ = DmiLog::query()
+            ->where(fn ($q) => $q->whereNull('dja_id')->orWhereHas('dailyJobAssignment'))
             ->where(function ($q) {
                 $q->whereNull('hold_reason_category')
                     ->orWhereRaw("UPPER(TRIM(hold_reason_category)) <> 'IRR'");
@@ -201,7 +205,7 @@ class ProductionExecutiveService
         $applyMultiStationFilter($dmiQ, $filterStations, true);
         $dmi = $this->filterStandardStations($dmiQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
-        $cmlQ = CmlLog::where('kind', 'CML')->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr);
+        $cmlQ = CmlLog::whereIn('kind', CmlKind::CML_CALC_KINDS)->whereDate('date', '>=', $startStr)->whereDate('date', '<=', $endStr);
         $applyMultiStationFilter($cmlQ, $filterStations, false);
         $cml = $cmlQ->get();
 
@@ -229,7 +233,8 @@ class ProductionExecutiveService
         // ----------------------------------------------------
         // 2. PILAR AIRCRAFT PAINTING
         // ----------------------------------------------------
-        $nsrdiPaintQ = NsrdiLog::where('is_submitted', true)
+        $nsrdiPaintQ = NsrdiLog::query()
+            ->where(fn ($q) => $q->whereNull('dja_id')->orWhereHas('dailyJobAssignment'))
             ->where('category', 'PAINTING')
             ->where(function ($q) {
                 $q->whereNull('hold_reason_category')
@@ -294,6 +299,7 @@ class ProductionExecutiveService
         // Man Hours & Man Power across all
         $totalManHours = round(
             $wo->sum('man_hour') +
+            $dmi->sum('man_hour') +
             $nsrdiCbm->sum('man_hour') +
             $nsrdiPaint->sum('man_hour') +
             $cml->sum('man_hour') +
@@ -363,7 +369,7 @@ class ProductionExecutiveService
         // 5. MATRIX STATIONS: PAINTING
         // ----------------------------------------------------
         $allPaintItems = collect()->merge($nsrdiPaint)->merge($cmlPainting);
-        $paintJobTypes = ['Paint Peel Off (PPO)', 'Livery & Exterior Marking', 'Placards & Signage', 'Paint Touch Up', 'Interior Painting', 'Repaint / General Paint'];
+        $paintJobTypes = ['Paint Peel Off', 'Livery & Exterior Marking', 'Placards & Signage', 'Paint Touch Up', 'Interior Painting', 'Repaint / General Paint'];
 
         $paintingMatrix = [];
         foreach ($allPaintItems as $p) {

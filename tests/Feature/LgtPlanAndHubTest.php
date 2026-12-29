@@ -74,7 +74,7 @@ class LgtPlanAndHubTest extends TestCase
         $this->assertSame('OPEN', $r->aiec_status);
 
         $c->assertSee('PK-LBW')->assertSee('5j 30m');
-        $c->call('close_', $r->id, 'cbm');
+        $c->call('markTeamClosed', $r->id, 'cbm');
         $this->assertSame('CLOSED', $r->fresh()->cbm_status);
         $this->assertSame('OPEN', $r->fresh()->aiec_status);
 

@@ -26,6 +26,7 @@ class DailyReportDayExportTest extends TestCase
         WoLog::create(['dja_id' => $dja->id, 'wo_number' => 'W1', 'aircraft_registration' => 'PK-A', 'plan_station' => 'CGK', 'status' => 'Closed', 'date' => '2026-10-12', 'is_submitted' => true]);
         CmlLog::create(['date' => '2026-10-12', 'aircraft_registration' => 'PK-A', 'station' => 'CGK', 'no_doc' => 'C1', 'description' => 'seat', 'status' => 'Closed', 'start_perform' => '17,4', 'finish_perform' => '18,4', 'mp1' => 'A']);
         CmlLog::create(['date' => '2026-10-12', 'aircraft_registration' => 'PK-B', 'station' => 'CGK', 'no_doc' => 'C2', 'description' => 'check', 'status' => 'Closed', 'task_type' => 'DBI']);
+        CmlLog::create(['date' => '2026-10-12', 'aircraft_registration' => 'PK-C', 'station' => 'CGK', 'doc_type' => 'AFML', 'no_doc' => 'AFML-1', 'description' => 'bin latch', 'status' => 'Closed']);
 
         $titles = $this->titles((new DailyReportDayExport('2026-10-12'))->sheets());
 
@@ -33,7 +34,7 @@ class DailyReportDayExportTest extends TestCase
         foreach ($titles as $t) {
             $this->assertLessThanOrEqual(31, mb_strlen($t));
         }
-        foreach (['Summary CBM', 'DJA WO - Detail', 'Unplanned WO - Pivot', 'DJA DMI - Detail', 'DJA NSRDI - Pivot', 'CML - Detail', 'DBI - Detail', 'Umur Open', 'Man-hour CML & DBI'] as $expected) {
+        foreach (['Summary CBM', 'DJA WO - Detail', 'Unplanned WO - Pivot', 'DJA DMI - Detail', 'DJA NSRDI - Pivot', 'CML - Detail', 'DBI - Detail', 'AFML - Pivot', 'AFML - Detail', 'Umur Open', 'Man-hour CML & DBI'] as $expected) {
             $this->assertContains($expected, $titles);
         }
     }
@@ -51,6 +52,8 @@ class DailyReportDayExportTest extends TestCase
             'Schedule DJA - Sheet1',
             'Unschedule - Pivot',
             'Unschedule - Sheet1',
+            'AFML - Pivot',
+            'AFML - Sheet1',
         ] as $expected) {
             $this->assertContains($expected, $titles);
         }

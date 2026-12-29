@@ -159,17 +159,34 @@ class DailyReportMatureExportsTest extends TestCase
             'description' => 'DEEP CABIN BEAUTIFICATION',
         ]);
 
+        CmlLog::create([
+            'date' => $activeDate,
+            'kind' => 'AFML',
+            'operator' => 'WINGS AIR',
+            'ac_type' => 'ATR72',
+            'aircraft_registration' => 'PK-WFG',
+            'ac_status' => 'RON',
+            'station' => 'CGK',
+            'shift' => 'NIGHT',
+            'task_type' => 'AFML',
+            'doc_type' => 'AFML',
+            'status' => 'Closed',
+            'no_doc' => 'AFML-03',
+            'description' => 'SECURED OVERHEAD BIN HINGE',
+        ]);
+
         $spreadsheet = $this->loadWorkbookFromExport(new DailyReportDayExport($activeDate));
 
         // 1. Summary CBM sheet
         $summarySheet = $spreadsheet->getSheetByName('Summary CBM');
         $this->assertNotNull($summarySheet);
         $this->assertSame(
-            ['NO', 'STATION', 'TOTAL WO', 'TOTAL DMI', 'TOTAL NSRDI', 'TOTAL CML', 'TOTAL DBI', 'GRAND TOTAL'],
-            $this->readHeaderRow($summarySheet, 8)
+            ['NO', 'STATION', 'TOTAL WO', 'TOTAL DMI', 'TOTAL NSRDI', 'TOTAL CML', 'TOTAL DBI', 'TOTAL AFML', 'GRAND TOTAL'],
+            $this->readHeaderRow($summarySheet, 9)
         );
         $this->assertSame('TOTAL OVERALL', (string) $summarySheet->getCell('B5')->getValue());
-        $this->assertSame(5, (int) $summarySheet->getCell('H5')->getValue());
+        $this->assertSame(1, (int) $summarySheet->getCell('H5')->getValue());
+        $this->assertSame(6, (int) $summarySheet->getCell('I5')->getValue());
         $this->assertSame('1E3A8A', $summarySheet->getStyle('A1')->getFill()->getStartColor()->getRGB());
         $this->assertSame('A2', $summarySheet->getFreezePane());
 
@@ -215,16 +232,23 @@ class DailyReportMatureExportsTest extends TestCase
         $this->assertSame(DailyReportExport::NSRDI_HEADINGS, $this->readHeaderRow($nsrdiSheet, count(DailyReportExport::NSRDI_HEADINGS)));
         $this->assertSame('NSR-77', (string) $nsrdiSheet->getCell('D2')->getValue());
 
-        // 5. CML & DBI Detail
+        // 5. CML, DBI & AFML Detail (AFML kept isolated from CML)
         $cmlSheet = $spreadsheet->getSheetByName('CML - Detail');
         $this->assertNotNull($cmlSheet);
         $this->assertSame(DailyReportExport::CML_DBI_HEADINGS, $this->readHeaderRow($cmlSheet, count(DailyReportExport::CML_DBI_HEADINGS)));
         $this->assertSame('CML-01', (string) $cmlSheet->getCell('K2')->getValue());
+        $this->assertSame(2, $cmlSheet->getHighestRow());
 
         $dbiSheet = $spreadsheet->getSheetByName('DBI - Detail');
         $this->assertNotNull($dbiSheet);
         $this->assertSame(DailyReportExport::CML_DBI_HEADINGS, $this->readHeaderRow($dbiSheet, count(DailyReportExport::CML_DBI_HEADINGS)));
         $this->assertSame('DBI-02', (string) $dbiSheet->getCell('K2')->getValue());
+
+        $afmlSheet = $spreadsheet->getSheetByName('AFML - Detail');
+        $this->assertNotNull($afmlSheet);
+        $this->assertSame(DailyReportExport::CML_DBI_HEADINGS, $this->readHeaderRow($afmlSheet, count(DailyReportExport::CML_DBI_HEADINGS)));
+        $this->assertSame('AFML-03', (string) $afmlSheet->getCell('K2')->getValue());
+        $this->assertSame(2, $afmlSheet->getHighestRow());
     }
 
     public function test_aiec_daily_report_export_includes_summary_all_sta_fixed_pivot_and_formatted_detail(): void
@@ -317,8 +341,8 @@ class DailyReportMatureExportsTest extends TestCase
         $summarySheet = $spreadsheet->getSheetByName('Summary Painting');
         $this->assertNotNull($summarySheet);
         $this->assertSame(
-            ['KORHUB', 'STATION', 'TOTAL', 'SCHEDULE', 'UNSCHEDULE', 'CLOSED', 'OPEN', '% CLOSED'],
-            $this->readHeaderRow($summarySheet, 8)
+            ['KORHUB', 'STATION', 'TOTAL', 'SCHEDULE', 'UNSCHEDULE', 'AFML', 'CLOSED', 'OPEN', '% CLOSED'],
+            $this->readHeaderRow($summarySheet, 9)
         );
         $this->assertSame('TOTAL OVERALL', (string) $summarySheet->getCell('A3')->getValue());
 

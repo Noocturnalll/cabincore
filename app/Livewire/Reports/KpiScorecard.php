@@ -6,6 +6,7 @@ use App\Exports\KpiScorecardExport;
 use App\Models\KpiDefinition;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Kpi\KpiScorecard as Scorecard;
+use App\Services\Reports\ReportDateResolver;
 use App\Support\DashboardScope;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
@@ -32,8 +33,14 @@ class KpiScorecard extends Component
     public function mount(): void
     {
         ModulePermissionService::authorizeView(auth()->user(), 'kpi_dashboard');
-        $this->year = $this->year ?: (int) now()->year;
-        $this->month = ($this->month >= 1 && $this->month <= 12) ? $this->month : (int) now()->month;
+        if ($this->year <= 0 && ($this->month < 1 || $this->month > 12)) {
+            $default = app(ReportDateResolver::class)->resolveDefaultMonth(['wo', 'dmi', 'nsrdi_cbm', 'cleaning']);
+            $this->year = $default['year'];
+            $this->month = $default['month'];
+        } else {
+            $this->year = $this->year ?: (int) now()->year;
+            $this->month = ($this->month >= 1 && $this->month <= 12) ? $this->month : (int) now()->month;
+        }
     }
 
     public function moveYear(int $step): void

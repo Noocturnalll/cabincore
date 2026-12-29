@@ -6,6 +6,7 @@ use App\Exports\WeeklyProductionExport;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Services\Kpi\WeeklyProduction as WeeklyProductionReport;
+use App\Services\Reports\ReportDateResolver;
 use App\Support\DashboardScope;
 use Carbon\Carbon;
 use Livewire\Attributes\Url;
@@ -30,7 +31,14 @@ class WeeklyProduction extends Component
     public function mount(): void
     {
         ModulePermissionService::authorizeView(auth()->user(), 'weekly_production');
-        $this->date = $this->date ?: now()->toDateString();
+        if ($this->date === '') {
+            $weekStart = WeeklyProductionReport::weekStart(now());
+            $this->date = app(ReportDateResolver::class)->resolveDefaultDate(
+                ['nsrdi_all', 'wo', 'dmi'],
+                $weekStart,
+                $weekStart->copy()->addDays(6)
+            );
+        }
     }
 
     public function move(int $weeks): void
@@ -119,15 +127,15 @@ class WeeklyProduction extends Component
     /** Chart configs for the kd-chart component. */
     private function charts(array $week, string $aoc): array
     {
-        $colorOf = fn (?float $p) => $p === null ? '#94a3b8' : ($p >= 95 ? '#34d399' : ($p >= 80 ? '#f59e0b' : '#ef4444'));
+        $colorOf = fn (?float $p) => $p === null ? '#A09FAB' : ($p >= 95 ? '#3DDC97' : ($p >= 80 ? '#FFB84D' : '#FF6B6B'));
 
         $aocs = $week['aocs'];
         $byAoc = [
             'id' => 'wp-aoc', 'title' => 'Closed vs Capacity per AOC', 'sub' => 'jumlah dokumen satu minggu', 'type' => 'bar',
             'labels' => array_keys($aocs), 'percent' => false, 'legend' => true,
             'datasets' => [
-                ['label' => 'Closed', 'data' => array_values(array_map(fn ($a) => $a['closed'], $aocs)), 'color' => '#3b82f6'],
-                ['label' => 'Capacity', 'data' => array_values(array_map(fn ($a) => $a['capacity'], $aocs)), 'color' => '#94a3b8'],
+                ['label' => 'Closed', 'data' => array_values(array_map(fn ($a) => $a['closed'], $aocs)), 'color' => '#5B7FFF'],
+                ['label' => 'Capacity', 'data' => array_values(array_map(fn ($a) => $a['capacity'], $aocs)), 'color' => '#A09FAB'],
             ],
         ];
 
@@ -137,8 +145,8 @@ class WeeklyProduction extends Component
             'id' => 'wp-daily', 'title' => 'Daily Deploy vs Closed', 'sub' => $aoc === 'ALL' ? 'semua AOC' : $aoc, 'type' => 'line',
             'labels' => $labels, 'percent' => false, 'legend' => true,
             'datasets' => [
-                ['label' => 'Deploy', 'data' => array_values(array_map(fn ($d) => $d['deploy'], $scope['days'])), 'color' => '#94a3b8'],
-                ['label' => 'Closed', 'data' => array_values(array_map(fn ($d) => $d['closed'], $scope['days'])), 'color' => '#3b82f6'],
+                ['label' => 'Deploy', 'data' => array_values(array_map(fn ($d) => $d['deploy'], $scope['days'])), 'color' => '#A09FAB'],
+                ['label' => 'Closed', 'data' => array_values(array_map(fn ($d) => $d['closed'], $scope['days'])), 'color' => '#5B7FFF'],
             ],
         ];
 

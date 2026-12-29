@@ -7,6 +7,8 @@ use App\Models\LgtRecord;
 use App\Models\RosterEntry;
 use App\Services\Compliance\ComplianceReport;
 use App\Services\Master\MasterSettings;
+use App\Support\CmlKind;
+use App\Support\TaskStation;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -132,18 +134,21 @@ class StationKpiService
         };
 
         $range = fn (string $table, string $col) => DB::table($table)->whereDate($col, '>=', $from)->whereDate($col, '<=', $to);
+        $nsrdiRange = fn () => DB::table('nsrdi_logs')
+            ->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]);
+        $staExpr = TaskStation::unplannedSql();
         $cbm = in_array($team, ['ALL', 'CBM'], true);
         $painting = in_array($team, ['ALL', 'PAINTING'], true);
         $aiec = in_array($team, ['ALL', 'AIEC'], true);
 
         if ($cbm) {
-            $add('WO', 'CBM', $range('wo_logs', 'date'), 'COALESCE(act_station, plan_station)');
-            $add('DMI', 'CBM', $range('dmi_logs', 'date'), 'COALESCE(act_station, plan_station)');
-            $add('NSRDI', 'CBM', $range('nsrdi_logs', 'plan_date')->whereRaw("COALESCE(category,'') <> 'PAINTING'"), 'COALESCE(act_station, plan_station)');
-            $add('CML', 'CBM', $range('cml_logs', 'date'), 'station');
+            $add('WO', 'CBM', $range('wo_logs', 'date'), $staExpr);
+            $add('DMI', 'CBM', $range('dmi_logs', 'date'), $staExpr);
+            $add('NSRDI', 'CBM', $nsrdiRange()->whereRaw("UPPER(TRIM(COALESCE(category, 'CBM'))) <> 'PAINTING'"), $staExpr);
+            $add('CML', 'CBM', $range('cml_logs', 'date')->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', CmlKind::AFML)), 'station');
         }
         if ($painting) {
-            $add('NSRDI Painting', 'PAINTING', $range('nsrdi_logs', 'plan_date')->where('category', 'PAINTING'), 'COALESCE(act_station, plan_station)');
+            $add('NSRDI Painting', 'PAINTING', $nsrdiRange()->whereRaw("UPPER(TRIM(COALESCE(category, ''))) = 'PAINTING'"), $staExpr);
         }
         if ($aiec) {
             $add('Cleaning', 'AIEC', $range('aircraft_cleanings', 'date'), 'station');

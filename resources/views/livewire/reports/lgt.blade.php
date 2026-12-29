@@ -1,10 +1,10 @@
 <div>
     @php
         $tone = [
-            'green' => ['#34d399', 'rgba(52,211,153,.14)'],
-            'yellow' => ['#f59e0b', 'rgba(245,158,11,.16)'],
-            'red' => ['#ef4444', 'rgba(239,68,68,.16)'],
-            'none' => ['#94a3b8', 'rgba(148,163,184,.14)'],
+            'green' => ['var(--cbm-status-success-text)', 'var(--cbm-status-success-bg)'],
+            'yellow' => ['var(--cbm-status-warning-text)', 'var(--cbm-status-warning-bg)'],
+            'red' => ['var(--cbm-status-danger-text)', 'var(--cbm-status-danger-bg)'],
+            'none' => ['var(--cbm-status-neutral-text, var(--cbm-text-muted))', 'var(--cbm-status-neutral-bg, var(--cbm-bg-subtle))'],
         ];
         $statusOf = fn ($p) => \App\Services\Kpi\AchievementStatus::for($p, 100);
         $chip = fn ($p) => '<span style="display:inline-block;padding:.15rem .55rem;border-radius:999px;font-size:.75rem;font-weight:600;color:'.$tone[$statusOf($p)][0].';background:'.$tone[$statusOf($p)][1].';">'.($p !== null ? $p.'%' : '-').'</span>';
@@ -27,7 +27,7 @@
     </div>
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.75rem;margin-bottom:1rem;">
-        @foreach(['cbm' => 'CBM', 'aiec' => 'AIEC (Cleaning)'] as $team => $label)
+        @foreach(['cbm' => 'CBM', 'aiec' => 'AIEC Cleaning'] as $team => $label)
             <div class="mod-card" style="padding:.9rem 1rem;">
                 <div class="mod-subtitle">{{ $label }}</div>
                 <div style="font-size:1.8rem;font-weight:700;">{!! $chip($totals[$team]['percent']) !!}</div>
@@ -62,7 +62,7 @@
                             @endforeach
                         </tr>
                     @empty
-                        <tr><td colspan="9"><div class="mod-empty"><div class="mod-empty-title">Belum ada data LGT pada periode ini</div><div class="mod-empty-sub">Impor dari Excel: php artisan kpi:import lgt "file.xlsx"</div></div></td></tr>
+                        <tr><td colspan="9"><div class="mod-empty"><div class="mod-empty-title">Belum ada data LGT pada periode ini</div><div class="mod-empty-sub">Impor data LGT melalui modul LGT atau Data Sources.</div></div></td></tr>
                     @endforelse
                 </tbody>
             </table>

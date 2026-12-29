@@ -6,6 +6,7 @@ use App\Models\IctFinding;
 use App\Services\Acsc\AcscInspectionService;
 use App\Services\Ict\IctFindingMatcher;
 use App\Services\Kpi\NsrdiPivotService;
+use App\Support\DocNoNormalizer;
 use Carbon\Carbon;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -113,7 +114,8 @@ class ProductionSurveillance extends Component
             'f_status' => 'required|in:Open,Closed',
         ]);
 
-        $noFinding = trim($this->f_no_finding) !== '' ? trim($this->f_no_finding) : $this->generateNoFinding();
+        $this->f_no_finding = DocNoNormalizer::normalizeOrEmpty($this->f_no_finding);
+        $noFinding = $this->f_no_finding !== '' ? $this->f_no_finding : $this->generateNoFinding();
         $reg = strtoupper(trim($this->f_ac_reg));
 
         $finding = IctFinding::updateOrCreate(

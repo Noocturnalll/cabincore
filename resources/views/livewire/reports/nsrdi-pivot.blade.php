@@ -73,9 +73,9 @@
         <div class="kd-group">
             @if($isGeneral ?? false)
                 <select wire:model.live="korhub" aria-label="Filter Korhub">
-                    <option value="">General (All Korhubs)</option>
+                    <option value="">All Korhubs</option>
                     @foreach(($korhubOptions ?? []) as $khName => $khStations)
-                        <option value="{{ $khName }}">{{ $khName }} ({{ implode(', ', $khStations) }})</option>
+                        <option value="{{ $khName }}">{{ $khName }} · {{ implode(', ', $khStations) }}</option>
                     @endforeach
                 </select>
             @elseif(! empty($userKorhubs))
@@ -90,7 +90,7 @@
         @foreach($tabs as $code => $a)
             <button type="button" role="tab" wire:click="setTab('{{ $code }}')" class="np-tab {{ $tab === $code ? 'on' : '' }}">{{ $code }}</button>
         @endforeach
-        <button type="button" role="tab" wire:click="setTab('TARGET')" class="np-tab {{ $tab === 'TARGET' ? 'on' : '' }}" style="margin-left:auto;background:rgba(59,130,246,0.15);color:#60a5fa;border-color:rgba(59,130,246,0.3);">
+        <button type="button" role="tab" wire:click="setTab('TARGET')" class="np-tab {{ $tab === 'TARGET' ? 'on' : '' }}" style="margin-left:auto;background:var(--cbm-status-info-bg);color:var(--cbm-status-info-text);border-color:var(--cbm-blue);">
             Target Matrix
         </button>
     </div>

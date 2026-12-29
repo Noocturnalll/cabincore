@@ -1207,7 +1207,7 @@
                         <div class="fum-modal-grid-2">
                             <div>
                                 <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">WO No. *</label>
-                                <input type="text" wire:model="wo_number" placeholder="Contoh: WO-FUM-2026-01" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
+                                <input type="text" wire:model="wo_number" data-nodoc-input placeholder="Contoh: WO-FUM-2026-01" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
                                 @error('wo_number') <span style="color:var(--cbm-status-danger-text, #ef4444); font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>

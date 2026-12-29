@@ -5,6 +5,7 @@ namespace App\Livewire\Modules\Attendance;
 use App\Exports\AttendanceExport;
 use App\Models\AssetAssignment;
 use App\Models\AttendanceRecord;
+use App\Models\CbmStation;
 use App\Models\Division;
 use App\Models\Employee;
 use App\Models\JobCrew;
@@ -151,18 +152,21 @@ class Index extends Component
 
     private function seesAll(): bool
     {
-        return (bool) auth()->user()->can('registry.view_all');
+        $user = auth()->user();
+
+        return $user !== null && CbmStation::hrStationsForUser($user) === null;
     }
 
     /** @return array{0: ?array<int, string>, 1: ?string} */
     private function scope(): array
     {
         $user = auth()->user();
-        if ($this->seesAll()) {
+        $hrStations = CbmStation::hrStationsForUser($user);
+        if ($hrStations === null) {
             return [$this->station !== '' ? [strtoupper($this->station)] : null, null];
         }
 
-        return [$user->station ? [strtoupper($user->station)] : null, app(MasterSettings::class)->teamForDivision($user->division_id)];
+        return [$hrStations, app(MasterSettings::class)->teamForDivision($user->division_id)];
     }
 
     private function range(): array

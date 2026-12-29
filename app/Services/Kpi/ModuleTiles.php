@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\Attendance\AttendanceScorer;
 use App\Services\Compliance\ComplianceReport;
 use App\Services\Dja\DjaPersister;
+use App\Services\Specialist\SpecialistSummaryService;
 use App\Support\CmlKind;
 use App\Support\ExpiryStatus;
 use App\Support\PlannedLogs;
@@ -180,6 +181,23 @@ class ModuleTiles
 
             return ['title' => 'NSRDI Painting', 'value' => "$done / $total", 'sub' => $p !== null ? "$p% closed" : 'No deploy', 'tone' => $tone($p), 'route' => 'modules.painting.nsrdi'];
         }, 'menu.painting|menu.production');
+        $add('production', 'specialist', function () use ($from, $to, $stations) {
+            $service = app(SpecialistSummaryService::class);
+            $summary = $service->summary($stations);
+            $periodProd = $service->periodSummary($from, $to, $stations);
+            $output = (int) ($periodProd['output'] ?? 0);
+            $inRepair = (int) ($summary['in_repair'] ?? 0);
+            $aog = (int) ($summary['aog_active'] ?? 0);
+            $ready = (int) ($summary['ready'] ?? 0);
+
+            return [
+                'title' => 'Specialist Project',
+                'value' => number_format($output),
+                'sub' => "{$inRepair} repair · {$ready} ready".($aog > 0 ? " · {$aog} AOG" : ''),
+                'tone' => $aog > 0 ? 'red' : ($inRepair > 0 ? 'blue' : ($output > 0 ? 'green' : 'none')),
+                'route' => 'modules.specialist',
+            ];
+        }, 'menu.production');
         // ── Cleaning & LGT ──
         $add('cleaning', 'cleaning', function () use ($from, $to, $station) {
             $q = $station(DB::table('aircraft_cleanings')->where('type', '!=', 'DBI')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to), 'station');

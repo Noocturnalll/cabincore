@@ -49,7 +49,7 @@
     </div>
 
     {{-- Work group + operator --}}
-    @foreach(['byWg' => 'Per Work Group (WG)', 'byAoc' => 'Per Operator / AOC'] as $key => $title)
+    @foreach(['byWg' => 'Per Work Group', 'byAoc' => 'Per Operator / AOC'] as $key => $title)
         <div class="mod-card mod-card-accent-green" style="margin-bottom:1rem;">
             <div style="padding:1rem 1.25rem .25rem;"><strong>{{ $title }}</strong> <span class="mod-subtitle">· closed / total</span></div>
             <div class="mod-table-wrap">
@@ -80,7 +80,7 @@
     {{-- WO planner-sheet columns --}}
     @foreach($data['bySheet'] as $label => $rows)
         <div class="mod-card mod-card-accent-green" style="margin-bottom:1rem;">
-            <div style="padding:1rem 1.25rem .25rem;"><strong>WO per {{ $label }}</strong> <span class="mod-subtitle">· closed / total (15 teratas)</span></div>
+            <div style="padding:1rem 1.25rem .25rem;"><strong>WO per {{ $label }}</strong> <span class="mod-subtitle">· 15 teratas</span></div>
             <div class="mod-table-wrap">
                 <table class="mod-table">
                     <thead><tr><th>{{ $label }}</th><th style="text-align:right;">CLOSED</th><th style="text-align:right;">TOTAL</th><th style="text-align:right;">% CLOSED</th></tr></thead>
@@ -117,7 +117,7 @@
 
     {{-- Reasons --}}
     <div class="mod-card mod-card-accent-red" style="margin-bottom:1rem;">
-        <div style="padding:1rem 1.25rem .25rem;"><strong>Alasan task Open</strong> <span class="mod-subtitle">· 10 terbanyak (WO + DMI + NSRDI)</span></div>
+        <div style="padding:1rem 1.25rem .25rem;"><strong>Alasan task Open</strong> <span class="mod-subtitle">· 10 terbanyak WO, DMI, NSRDI</span></div>
         <div class="mod-table-wrap">
             <table class="mod-table">
                 <thead><tr><th>CODE REASON</th><th style="text-align:right;">QTY</th></tr></thead>

@@ -32,7 +32,7 @@ class Stretcher extends Model
         if ($latest) {
             $this->update([
                 'current_station' => strtoupper($latest->destination_station),
-                'status' => $latest->status === 'IN_TRANSIT' ? 'IN_USE' : 'AVAILABLE',
+                'status' => in_array($latest->status, ['IN_TRANSIT', 'REQUESTED'], true) ? 'IN_USE' : 'AVAILABLE',
             ]);
         } else {
             $this->update([

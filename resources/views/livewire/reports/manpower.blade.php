@@ -41,7 +41,7 @@
                             <td style="text-align:right;" class="mod-subtitle">{{ $s['off'] }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="{{ 3 + count($teams) * 3 }}"><div class="mod-empty"><div class="mod-empty-title">Roster belum diimpor untuk tanggal ini</div><div class="mod-empty-sub">php artisan roster:import "ROSTER ... .xlsx"</div></div></td></tr>
+                        <tr><td colspan="{{ 3 + count($teams) * 3 }}"><div class="mod-empty"><div class="mod-empty-title">Roster belum diimpor untuk tanggal ini</div><div class="mod-empty-sub">Impor jadwal roster melalui menu Roster &amp; Manpower.</div></div></td></tr>
                     @endforelse
                 </tbody>
                 @if($stations->isNotEmpty())

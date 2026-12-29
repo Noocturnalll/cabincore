@@ -422,7 +422,7 @@
 
                     <div class="cbm-form-group">
                         <label class="cbm-form-label">No. Finding</label>
-                        <input type="text" wire:model="f_no_finding" class="cbm-input-control" style="width:100%;">
+                        <input type="text" wire:model="f_no_finding" data-nodoc-input class="cbm-input-control" style="width:100%;">
                         @error('f_no_finding') <span class="mod-field-error">{{ $message }}</span> @enderror
                     </div>
 

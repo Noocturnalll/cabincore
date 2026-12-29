@@ -5,11 +5,13 @@ namespace App\Livewire\Modules\Ppo;
 use App\Helpers\RoleHelper;
 use App\Models\Aircraft;
 use App\Models\Airport;
+use App\Models\CbmStation;
 use App\Models\PpoCapacityTarget;
 use App\Models\PpoSchedule;
 use App\Models\PpoStation;
 use App\Models\ToolEquipment;
 use App\Services\Auth\RbacTierService;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Reports\CapacityMeetingRecapService;
 use Carbon\Carbon;
 use Illuminate\Validation\Rule;
@@ -338,6 +340,7 @@ class Index extends Component
 
     public function saveSchedule(): void
     {
+        $this->authorizePpoAdmin();
         $validStations = PpoSchedule::stations();
 
         $this->validate([
@@ -347,7 +350,7 @@ class Index extends Component
             'm_slot' => 'required|string|max:50',
             'm_ground_time' => 'required|numeric|min:0.5|max:96',
             'm_curing_time' => 'required|numeric|min:1|max:24',
-            'm_status' => 'required|in:PLANNED,IN_PROGRESS,COMPLETED,CANCELLED',
+            'm_status' => 'required|in:PLANNED,IN_PROGRESS,COMPLETED,DELAYED,CANCELLED',
             'm_scope' => 'required|string|max:150',
             'm_component_area' => 'required|string|max:80',
             'm_severity' => 'required|in:Minor,Medium,Major',
@@ -356,6 +359,24 @@ class Index extends Component
             'photo_before_upload' => 'nullable|image|max:5120',
             'photo_after_upload' => 'nullable|image|max:5120',
         ]);
+
+        $allowedStations = CbmStation::writableStationsForUser(auth()->user());
+        if ($allowedStations !== null) {
+            abort_unless(
+                in_array(strtoupper(trim($this->m_station)), $allowedStations, true),
+                403,
+                'Station jadwal PPO berada di luar kewenangan operasional Anda.'
+            );
+        }
+
+        $existingSchedule = $this->selectedScheduleId ? PpoSchedule::findOrFail($this->selectedScheduleId) : null;
+        if ($existingSchedule !== null && $allowedStations !== null) {
+            abort_unless(
+                in_array(strtoupper(trim((string) $existingSchedule->station)), $allowedStations, true),
+                403,
+                'Anda tidak memiliki akses untuk mengubah jadwal PPO milik station lain.'
+            );
+        }
 
         $reg = strtoupper(trim($this->m_acreg));
         $ac = Aircraft::where('registration', $reg)->first();
@@ -397,11 +418,11 @@ class Index extends Component
             'notes' => $this->m_notes ?: null,
             'photo_before' => $photoBeforePath,
             'photo_after' => $photoAfterPath,
-            'completed_at' => $this->m_status === PpoSchedule::STATUS_COMPLETED ? ($this->selectedScheduleId && PpoSchedule::find($this->selectedScheduleId)?->completed_at ? PpoSchedule::find($this->selectedScheduleId)->completed_at : now()) : null,
+            'completed_at' => $this->m_status === PpoSchedule::STATUS_COMPLETED ? ($existingSchedule?->completed_at ?? now()) : null,
         ];
 
-        if ($this->selectedScheduleId) {
-            PpoSchedule::findOrFail($this->selectedScheduleId)->update($payload);
+        if ($existingSchedule !== null) {
+            $existingSchedule->update($payload);
             $msg = 'Jadwal PPO '.$reg.' berhasil diperbarui.';
         } else {
             $payload['created_by'] = auth()->id();
@@ -409,6 +430,7 @@ class Index extends Component
             $msg = 'Pesawat '.$reg.' berhasil dijadwalkan PPO.';
         }
 
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->closeScheduleModal();
         $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
     }
@@ -442,6 +464,7 @@ class Index extends Component
     {
         $this->authorizePpoAdmin();
         PpoSchedule::findOrFail($id)->delete();
+        app(DashboardSummarySyncService::class)->invalidateAll();
         $this->dispatch('notify', ['icon' => 'success', 'message' => 'Jadwal PPO berhasil dihapus.']);
     }
 
@@ -461,10 +484,19 @@ class Index extends Component
         );
 
         $sched = PpoSchedule::findOrFail($id);
+        $allowedStations = CbmStation::writableStationsForUser(auth()->user());
+        if ($allowedStations !== null) {
+            abort_unless(
+                in_array(strtoupper(trim((string) $sched->station)), $allowedStations, true),
+                403,
+                'Anda tidak memiliki akses untuk mengubah status jadwal PPO milik station lain.'
+            );
+        }
         $sched->update([
             'status' => $status,
             'completed_at' => $status === PpoSchedule::STATUS_COMPLETED ? now() : null,
         ]);
+        app(DashboardSummarySyncService::class)->invalidateAll();
 
         $this->dispatch('notify', [
             'icon' => 'success',
@@ -738,7 +770,8 @@ class Index extends Component
 
         // 2. Fetch PPO schedules for the selected week
         $schedules = PpoSchedule::query()
-            ->whereBetween('plan_date', [$startOfWeek->toDateString(), $endOfWeek->toDateString()])
+            ->whereDate('plan_date', '>=', $startOfWeek->toDateString())
+            ->whereDate('plan_date', '<=', $endOfWeek->toDateString())
             ->when($this->stationFilter !== '', fn ($q) => $q->where('station', $this->stationFilter))
             ->orderBy('plan_date')
             ->get();

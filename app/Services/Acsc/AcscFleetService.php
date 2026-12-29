@@ -2,7 +2,12 @@
 
 namespace App\Services\Acsc;
 
+use App\Models\AcscInspection;
 use App\Models\Aircraft;
+use App\Services\Ict\IctFindingMatcher;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class AcscFleetService
 {
@@ -143,7 +148,66 @@ class AcscFleetService
     }
 
     /**
+     * Determine whether an aircraft registration appears in the active AC Rotation snapshot.
+     */
+    public function isTrackedInRotation(string $registration): bool
+    {
+        $snapshot = $this->rotationStatusService->getSnapshot();
+        if (! $snapshot['has_rotation']) {
+            return false;
+        }
+
+        $regUpper = strtoupper(trim($registration));
+        if ($regUpper === '') {
+            return false;
+        }
+
+        if (isset($snapshot['statuses'][$regUpper])) {
+            return true;
+        }
+
+        $norm = IctFindingMatcher::normalizeRegistration($regUpper);
+
+        return $norm !== '' && isset($snapshot['statuses_norm'][$norm]);
+    }
+
+    /**
+     * Sorted list of aircraft registrations available for AC Surveillance Input / Plan dropdowns.
+     * When AC Rotation exists, strictly returns rotated aircraft; otherwise falls back to Master Fleet.
+     *
+     * @return array<int, string>
+     */
+    public function getRotationRegistrations(): array
+    {
+        $snapshot = $this->rotationStatusService->getSnapshot();
+        if (! $snapshot['has_rotation']) {
+            return $this->allAircraft()
+                ->pluck('registration')
+                ->filter()
+                ->map(static fn ($r): string => strtoupper(trim((string) $r)))
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+        }
+
+        $regs = [];
+        foreach (array_keys($snapshot['statuses']) as $regKey) {
+            $clean = strtoupper(trim((string) $regKey));
+            if ($clean !== '') {
+                $regs[$clean] = $clean;
+            }
+        }
+
+        $sorted = array_values($regs);
+        sort($sorted);
+
+        return $sorted;
+    }
+
+    /**
      * Get active fleet (Operate, Standby, Aktif) grouped by AOC.
+     * When an AC Rotation snapshot exists, only aircraft listed in the rotation are included.
      *
      * @return array<string, array<int, array{reg: string, operator: string, type: string, status: string, status_code: string, status_source: string, station: string, route: string, remarks: string, flight_count: int, rotation_date: ?string}>>
      */
@@ -154,9 +218,15 @@ class AcscFleetService
             $byAoc[$aoc] = [];
         }
 
+        $snapshot = $this->rotationStatusService->getSnapshot();
+        $hasRotation = (bool) ($snapshot['has_rotation'] ?? false);
+
         $aircrafts = $this->allAircraft();
         foreach ($aircrafts as $a) {
             $resolved = $this->rotationStatusService->resolveForAircraft($a->registration, $a->status);
+            if ($hasRotation && $resolved['source'] !== 'rotation') {
+                continue;
+            }
             if ($this->isGrounded($resolved['status'])) {
                 continue;
             }
@@ -183,6 +253,7 @@ class AcscFleetService
 
     /**
      * Get grounded (AOG / Maintenance / Grounded / Dereg / Non-Aktif / Parked / Stored) fleet grouped by AOC.
+     * When an AC Rotation snapshot exists, only aircraft listed in the rotation are included.
      *
      * @return array<string, array<int, array{reg: string, operator: string, type: string, status: string, status_code: string, status_source: string, station: string, route: string, remarks: string, flight_count: int, rotation_date: ?string}>>
      */
@@ -193,9 +264,15 @@ class AcscFleetService
             $byAoc[$aoc] = [];
         }
 
+        $snapshot = $this->rotationStatusService->getSnapshot();
+        $hasRotation = (bool) ($snapshot['has_rotation'] ?? false);
+
         $aircrafts = $this->allAircraft();
         foreach ($aircrafts as $a) {
             $resolved = $this->rotationStatusService->resolveForAircraft($a->registration, $a->status);
+            if ($hasRotation && $resolved['source'] !== 'rotation') {
+                continue;
+            }
             if (! $this->isGrounded($resolved['status'])) {
                 continue;
             }
@@ -218,5 +295,187 @@ class AcscFleetService
         }
 
         return $byAoc;
+    }
+
+    /**
+     * Lightweight count of core-AOC Master Fleet aircraft not present in the active AC Rotation.
+     */
+    public function countNonRotationFleet(): int
+    {
+        $snapshot = $this->rotationStatusService->getSnapshot();
+        if (! $snapshot['has_rotation']) {
+            return 0;
+        }
+
+        $count = 0;
+        foreach ($this->allAircraft() as $a) {
+            if ($this->getAocGroup($a->maskapai) === null) {
+                continue;
+            }
+            $resolved = $this->rotationStatusService->resolveForAircraft($a->registration, $a->status);
+            if ($resolved['source'] !== 'rotation') {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * Aircraft in Master Fleet (4 core AOCs) that do not appear in the active AC Rotation workbook,
+     * enriched with batched last-inspection and last-activity dates (zero N+1 queries).
+     *
+     * @return array<int, array{
+     *     id: int,
+     *     reg: string,
+     *     operator: string,
+     *     aoc: string,
+     *     type: string,
+     *     status: string,
+     *     last_inspection_date: ?string,
+     *     last_activity_date: ?string,
+     *     idle_days: ?int,
+     *     idle_label: string
+     * }>
+     */
+    public function getNonRotationFleet(string $search = '', string $aocFilter = ''): array
+    {
+        $snapshot = $this->rotationStatusService->getSnapshot();
+        if (! $snapshot['has_rotation']) {
+            return [];
+        }
+
+        $rows = Aircraft::query()
+            ->orderBy('registration')
+            ->get(['id', 'registration', 'maskapai', 'tipe', 'type_raw', 'status']);
+
+        $searchNorm = strtoupper(trim($search));
+        $aocNorm = strtoupper(trim($aocFilter));
+
+        $candidates = [];
+        foreach ($rows as $a) {
+            $aoc = $this->getAocGroup($a->maskapai);
+            if ($aoc === null) {
+                continue;
+            }
+
+            $resolved = $this->rotationStatusService->resolveForAircraft($a->registration, $a->status);
+            if ($resolved['source'] === 'rotation') {
+                continue;
+            }
+
+            if ($aocNorm !== '' && $aoc !== $aocNorm) {
+                continue;
+            }
+
+            $reg = strtoupper(trim((string) $a->registration));
+            $type = trim((string) ($a->tipe ?: ($a->type_raw ?: '-')));
+            $op = trim((string) ($a->maskapai ?: $aoc));
+
+            if (
+                $searchNorm !== ''
+                && ! str_contains($reg, $searchNorm)
+                && ! str_contains(strtoupper($type), $searchNorm)
+                && ! str_contains(strtoupper($op), $searchNorm)
+            ) {
+                continue;
+            }
+
+            $candidates[] = [
+                'id' => (int) $a->id,
+                'reg' => $reg,
+                'reg_norm' => IctFindingMatcher::normalizeRegistration($reg),
+                'operator' => $op,
+                'aoc' => $aoc,
+                'type' => $type,
+                'status' => trim((string) ($a->status ?: 'Aktif')),
+            ];
+        }
+
+        if ($candidates === []) {
+            return [];
+        }
+
+        // Batched lookup: last ACSC inspection date per normalized registration
+        $lastInspByNorm = [];
+        if (Schema::hasTable('acsc_inspections')) {
+            $inspAgg = AcscInspection::query()
+                ->selectRaw('ac_reg, MAX(date) as max_date')
+                ->groupBy('ac_reg')
+                ->get();
+            foreach ($inspAgg as $item) {
+                $norm = IctFindingMatcher::normalizeRegistration((string) $item->ac_reg);
+                $d = $item->max_date ? substr((string) $item->max_date, 0, 10) : null;
+                if ($norm !== '' && $d && (! isset($lastInspByNorm[$norm]) || $d > $lastInspByNorm[$norm])) {
+                    $lastInspByNorm[$norm] = $d;
+                }
+            }
+        }
+
+        // Batched lookup: last operational log date per normalized registration
+        $lastActivityByNorm = $lastInspByNorm;
+        foreach ([
+            ['table' => 'wo_logs', 'reg' => 'aircraft_registration', 'date' => 'date'],
+            ['table' => 'cml_logs', 'reg' => 'aircraft_registration', 'date' => 'date'],
+            ['table' => 'aircraft_cleanings', 'reg' => 'aircraft_registration', 'date' => 'date'],
+        ] as $src) {
+            if (! Schema::hasTable($src['table'])) {
+                continue;
+            }
+            $agg = DB::table($src['table'])
+                ->whereNotNull($src['reg'])
+                ->whereRaw("TRIM({$src['reg']}) != ''")
+                ->selectRaw("{$src['reg']} as reg_val, MAX({$src['date']}) as max_date")
+                ->groupBy($src['reg'])
+                ->get();
+            foreach ($agg as $row) {
+                $norm = IctFindingMatcher::normalizeRegistration((string) $row->reg_val);
+                $d = $row->max_date ? substr((string) $row->max_date, 0, 10) : null;
+                if ($norm !== '' && $d && (! isset($lastActivityByNorm[$norm]) || $d > $lastActivityByNorm[$norm])) {
+                    $lastActivityByNorm[$norm] = $d;
+                }
+            }
+        }
+
+        $today = Carbon::today();
+        $result = [];
+        foreach ($candidates as $c) {
+            $norm = $c['reg_norm'];
+            $lastInsp = $lastInspByNorm[$norm] ?? null;
+            $lastAct = $lastActivityByNorm[$norm] ?? null;
+            $idleDays = null;
+            $idleLabel = 'Belum ada log';
+
+            if ($lastAct !== null) {
+                try {
+                    $idleDays = max(0, (int) Carbon::parse($lastAct)->startOfDay()->diffInDays($today, false));
+                    if ($idleDays >= 60) {
+                        $months = (int) floor($idleDays / 30);
+                        $idleLabel = "{$months} bulan lalu ({$idleDays} hr)";
+                    } elseif ($idleDays === 0) {
+                        $idleLabel = 'Hari ini';
+                    } else {
+                        $idleLabel = "{$idleDays} hari lalu";
+                    }
+                } catch (\Throwable) {
+                    $idleLabel = $lastAct;
+                }
+            }
+
+            $result[] = [
+                'id' => $c['id'],
+                'reg' => $c['reg'],
+                'operator' => $c['operator'],
+                'aoc' => $c['aoc'],
+                'type' => $c['type'],
+                'status' => $c['status'],
+                'last_inspection_date' => $lastInsp,
+                'last_activity_date' => $lastAct,
+                'idle_days' => $idleDays,
+                'idle_label' => $idleLabel,
+            ];
+        }
+
+        return $result;
     }
 }

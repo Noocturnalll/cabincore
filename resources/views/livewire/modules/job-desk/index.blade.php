@@ -1377,7 +1377,7 @@
                         </div>
                         <div>
                             <label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">No. NSRDI <span style="color:#ef4444;">*</span></label>
-                            <input type="text" wire:model="unplannedDocNo" placeholder="Contoh: E0400999" class="cbm-input" style="width:100%;text-transform:uppercase;">
+                            <input type="text" wire:model="unplannedDocNo" data-nodoc-input placeholder="Contoh: E0400999" class="cbm-input" style="width:100%;text-transform:uppercase;">
                             @error('unplannedDocNo') <span style="color:#ef4444;font-size:.73rem;font-weight:600;">{{ $message }}</span> @enderror
                         </div>
                     </div>
@@ -1628,7 +1628,7 @@
                                 </div>
                                 <div>
                                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">No Finding</label>
-                                    <input type="text" wire:model="modDocNo" placeholder="Otomatis jika kosong" class="cbm-input" style="width:100%;">
+                                    <input type="text" wire:model="modDocNo" data-nodoc-input placeholder="Otomatis jika kosong" class="cbm-input" style="width:100%;">
                                 </div>
                                 <div>
                                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Area / Dept</label>
@@ -1670,7 +1670,7 @@
                         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.65rem;">
                             <div>
                                 <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">No. WO *</label>
-                                <input type="text" wire:model="modDocNo" placeholder="WO-FUM-001" class="cbm-input" style="width:100%;text-transform:uppercase;">
+                                <input type="text" wire:model="modDocNo" data-nodoc-input placeholder="WO-FUM-001" class="cbm-input" style="width:100%;text-transform:uppercase;">
                                 @error('modDocNo') <span style="color:#ef4444;font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
@@ -1760,7 +1760,7 @@
                         </div>
                         <div>
                             <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Ref No (Opsional)</label>
-                            <input type="text" wire:model="modDocNo" class="cbm-input" style="width:100%;">
+                            <input type="text" wire:model="modDocNo" data-nodoc-input class="cbm-input" style="width:100%;">
                         </div>
                         <div>
                             <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.25rem;">Remarks</label>

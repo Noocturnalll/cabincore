@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\NsrdiOverdue;
 
 use App\Exports\NsrdiOverdueExport;
+use App\Exports\SpecialistProjectExport;
 use App\Models\Aoc;
 use App\Models\Ims\Category;
 use App\Models\Ims\Item;
@@ -357,7 +358,9 @@ class Index extends Component
                 $this->filterArea,
                 $this->filterStatusFinal
             ),
-            'NSRDI Overdue '.str_replace(['_', '-'], ' ', $this->activeTab).' '.date('Y-m-d').'.xlsx'
+            'NSRDI Overdue '.str_replace(['_', '-'], ' ', $this->activeTab).' '.date('Y-m-d').'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 

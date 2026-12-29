@@ -127,6 +127,78 @@ final class AircraftCountryResolver
         'PH' => 6,
     ];
 
+    /** @var array<int, string> */
+    public const MALAYSIA_STATIONS = ['KUL', 'SZB', 'PEN', 'JHB', 'BKI', 'KCH', 'LGK'];
+
+    /** @var array<int, string> */
+    public const THAILAND_STATIONS = ['DMK', 'BKK', 'HKT', 'CNX', 'HDY'];
+
+    /**
+     * Resolve default aircraft region code (ID, MY, TH) for a user based on station or Korhub.
+     */
+    public static function resolveRegionForUser(?\App\Models\User $user): string
+    {
+        if (! $user) {
+            return 'ID';
+        }
+
+        $sta = strtoupper(trim((string) ($user->station ?? '')));
+        if ($sta !== '') {
+            if (in_array($sta, self::MALAYSIA_STATIONS, true)) {
+                return 'MY';
+            }
+            if (in_array($sta, self::THAILAND_STATIONS, true)) {
+                return 'TH';
+            }
+        }
+
+        $korhubs = \App\Models\CbmStation::korhubsForUser($user);
+        if ($korhubs === []) {
+            $single = $user->resolvedKorhub();
+            if (is_string($single) && trim($single) !== '') {
+                $korhubs = [trim($single)];
+            }
+        }
+
+        if (in_array(\App\Helpers\RoleHelper::KORHUB_7, $korhubs, true) && ! in_array(\App\Helpers\RoleHelper::KORHUB_1, $korhubs, true)) {
+            return 'MY';
+        }
+        if (in_array(\App\Helpers\RoleHelper::KORHUB_6, $korhubs, true) && ! in_array(\App\Helpers\RoleHelper::KORHUB_1, $korhubs, true)) {
+            return 'TH';
+        }
+
+        return 'ID';
+    }
+
+    /**
+     * Return station codes belonging to a given country region code (ID, MY, TH).
+     *
+     * @return array<int, string>
+     */
+    public static function stationsForRegion(string $countryCode): array
+    {
+        $code = strtoupper(trim($countryCode));
+
+        if ($code === 'MY') {
+            return self::MALAYSIA_STATIONS;
+        }
+        if ($code === 'TH') {
+            return self::THAILAND_STATIONS;
+        }
+
+        if ($code === 'ID') {
+            $nonId = array_merge(self::MALAYSIA_STATIONS, self::THAILAND_STATIONS);
+            $all = \App\Models\CbmStation::masterStationCodes();
+
+            return array_values(array_filter(
+                $all,
+                static fn (string $s): bool => $s !== '' && ! in_array($s, $nonId, true)
+            ));
+        }
+
+        return [];
+    }
+
     /**
      * Resolve country metadata from an aircraft registration string.
      *

@@ -18,13 +18,16 @@ use App\Models\TransitCheck;
 use App\Models\User;
 use App\Models\WoLog;
 use App\Services\Acsc\AcscDefectStatusResolver;
+use App\Services\Acsc\AcscFleetService;
 use App\Services\Acsc\AcscInspectionService;
+use App\Services\Acsc\AcscRotationStatusService;
 use App\Services\Acsc\AcscScoreCalculator;
 use App\Services\Audit\AircraftTypeNormalizer;
 use App\Services\Crew\CrewWriter;
 use App\Services\Ict\IctFindingMatcher;
 use App\Services\Inspection\AircraftConditionScoringService;
 use App\Services\Master\MasterSettings;
+use App\Support\AircraftCountryResolver;
 use App\Support\AircraftExteriorSchema;
 use App\Support\AircraftLiverySchema;
 use App\Support\AircraftLopaCarpetSchema;
@@ -59,6 +62,14 @@ class History extends Component
 
     #[Url(as: 'type')]
     public string $filterType = '';
+
+    #[Url(as: 'region')]
+    public string $region = '';
+
+    #[Url(as: 'rot')]
+    public string $filterRotationStatus = '';
+
+    public bool $includeForeignInRegion = false;
 
     #[Url(as: 'days')]
     public int $periodDays = 7; // Default 1 minggu (7 hari) untuk histori closed; item Open selalu tampil
@@ -125,6 +136,12 @@ class History extends Component
 
     public function mount(?string $reg = null): void
     {
+        if ($this->region === '') {
+            $this->region = AircraftCountryResolver::resolveRegionForUser(auth()->user());
+        } else {
+            $this->region = strtoupper(trim($this->region));
+        }
+
         if ($reg) {
             $this->selectedReg = strtoupper(trim($reg));
             $this->viewMode = 'detail';
@@ -132,6 +149,26 @@ class History extends Component
             $this->selectedReg = strtoupper(trim($this->selectedReg));
             $this->viewMode = 'detail';
         }
+    }
+
+    public function setRegion(string $code): void
+    {
+        $this->region = strtoupper(trim($code)) ?: 'ALL';
+        $this->filterAoc = '';
+        $this->filterType = '';
+        $this->includeForeignInRegion = false;
+        $this->resetPage();
+    }
+
+    public function toggleForeignInRegion(): void
+    {
+        $this->includeForeignInRegion = ! $this->includeForeignInRegion;
+        $this->resetPage();
+    }
+
+    public function updatingFilterRotationStatus(): void
+    {
+        $this->resetPage();
     }
 
     public function updatingSearch(): void
@@ -359,6 +396,8 @@ class History extends Component
         $this->search = '';
         $this->filterAoc = '';
         $this->filterType = '';
+        $this->filterRotationStatus = '';
+        $this->includeForeignInRegion = false;
         $this->resetPage();
     }
 
@@ -2213,43 +2252,136 @@ class History extends Component
     public function render()
     {
         $allowedStations = CbmStation::operationalStationsForUser(auth()->user());
+        $fleetService = app(AcscFleetService::class);
+        $rotationSnapshot = $fleetService->getRotationStatusSnapshot();
+        $hasRotation = (bool) ($rotationSnapshot['has_rotation'] ?? false);
 
-        $availableAocs = Schema::hasTable('aircrafts')
-            ? Aircraft::whereNotNull('maskapai')->where('maskapai', '!=', '')->distinct()->orderBy('maskapai')->pluck('maskapai')
-            : collect();
-
-        $availableTypes = $this->resolveAvailableTypesForOperator($this->filterAoc);
-        if ($this->filterType !== '' && ! $availableTypes->contains($this->filterType)) {
-            $this->filterType = '';
+        if ($this->region === '') {
+            $this->region = AircraftCountryResolver::resolveRegionForUser(auth()->user());
         }
+        $activeRegion = strtoupper(trim($this->region));
 
         $pagedFleet = new LengthAwarePaginator([], 0, 1, 1);
         $fleetOpenStats = [];
         $fleetConditionMap = [];
+        $fleetRotationMap = [];
+        $regionTabs = [];
+        $foreignRegsInRegion = [];
+        $isCrossRegionSearch = false;
+        $availableAocs = collect();
+        $availableTypes = collect();
 
         if ($this->viewMode === 'list' && Schema::hasTable('aircrafts')) {
-            $masterQuery = Aircraft::query();
+            $allMaster = Aircraft::query()
+                ->orderBy('registration')
+                ->get()
+                ->each(function (Aircraft $ac) use ($fleetService, $hasRotation, &$fleetRotationMap): void {
+                    $ac->setAttribute('canonical_type', $this->canonicalAircraftType($ac->tipe, $ac->type_raw, $ac->fleet, $ac->variant));
+                    $country = AircraftCountryResolver::resolve($ac->registration);
+                    $ac->setAttribute('country_code', $country['code']);
+                    $ac->setAttribute('country_name', $country['name']);
+                    $ac->setAttribute('country_prefix', $country['prefix']);
+                    $ac->setAttribute('country_label', $country['label']);
 
-            if ($this->search !== '') {
-                $s = trim($this->search);
-                $masterQuery->where(function ($q) use ($s) {
-                    $q->where('registration', 'like', '%'.$s.'%')
-                        ->orWhere('tipe', 'like', '%'.$s.'%')
-                        ->orWhere('type_raw', 'like', '%'.$s.'%')
-                        ->orWhere('maskapai', 'like', '%'.$s.'%');
+                    $regKey = strtoupper(trim((string) $ac->registration));
+                    $resolvedRot = $fleetService->resolveAircraftStatus($regKey, $ac->status);
+                    $fleetRotationMap[$regKey] = [
+                        ...$resolvedRot,
+                        'is_non_rotation' => $hasRotation && $resolvedRot['source'] !== 'rotation',
+                    ];
                 });
+
+            // Build region tab counts across full master fleet
+            $countryBuckets = [];
+            foreach ($allMaster as $ac) {
+                $cCode = (string) $ac->country_code;
+                if (! isset($countryBuckets[$cCode])) {
+                    $countryBuckets[$cCode] = [
+                        'code' => $cCode,
+                        'name' => (string) $ac->country_name,
+                        'prefix' => (string) $ac->country_prefix,
+                        'label' => (string) $ac->country_label,
+                        'count' => 0,
+                    ];
+                }
+                $countryBuckets[$cCode]['count']++;
+            }
+            $regionTabs = AircraftCountryResolver::sortCountryOptions(array_values($countryBuckets));
+            $regionTabs[] = [
+                'code' => 'ALL',
+                'name' => 'Semua Region',
+                'prefix' => '',
+                'label' => 'Semua Region',
+                'count' => $allMaster->count(),
+            ];
+
+            // Ensure activeRegion is valid (if user's default has 0 aircraft and ALL has items, keep ALL or ID tab cleanly)
+            $knownCodes = array_column($regionTabs, 'code');
+            if (! in_array($activeRegion, $knownCodes, true)) {
+                $activeRegion = 'ALL';
+                $this->region = 'ALL';
+            }
+
+            // Detect foreign-registered aircraft (e.g. 9M/HS) that have open/recent work at stations in activeRegion
+            if ($activeRegion !== 'ALL') {
+                $foreignRegsInRegion = $this->findForeignRegsWorkedInRegion($activeRegion, $allMaster);
+            }
+            $foreignLookup = array_flip($foreignRegsInRegion);
+
+            // Filter operator & type dropdown options to active region (unless searching cross-region or ALL)
+            $regionFleetForDropdowns = ($activeRegion === 'ALL' || $this->search !== '')
+                ? $allMaster
+                : $allMaster->filter(fn (Aircraft $ac): bool => $ac->country_code === $activeRegion || ($this->includeForeignInRegion && isset($foreignLookup[strtoupper(trim((string) $ac->registration))])));
+
+            $availableAocs = $regionFleetForDropdowns
+                ->pluck('maskapai')
+                ->filter(fn ($m): bool => is_string($m) && trim($m) !== '')
+                ->unique()
+                ->sort()
+                ->values();
+
+            $availableTypes = $regionFleetForDropdowns
+                ->when($this->filterAoc !== '', fn (Collection $c) => $c->where('maskapai', $this->filterAoc))
+                ->pluck('canonical_type')
+                ->filter(fn ($t): bool => is_string($t) && trim($t) !== '' && $t !== '-')
+                ->unique()
+                ->sort()
+                ->values();
+
+            if ($this->filterType !== '' && ! $availableTypes->contains($this->filterType)) {
+                $this->filterType = '';
+            }
+
+            $allFleet = $allMaster;
+
+            // Smart Cross-Region Search: when search query is typed, search across ALL regions so 9M-LRP is found immediately from ID tab
+            $searchTrim = trim($this->search);
+            if ($searchTrim !== '') {
+                $sLow = strtolower($searchTrim);
+                $allFleet = $allFleet->filter(function (Aircraft $ac) use ($sLow): bool {
+                    return str_contains(strtolower((string) $ac->registration), $sLow)
+                        || str_contains(strtolower((string) $ac->tipe), $sLow)
+                        || str_contains(strtolower((string) $ac->type_raw), $sLow)
+                        || str_contains(strtolower((string) $ac->maskapai), $sLow);
+                })->values();
+
+                if ($activeRegion !== 'ALL') {
+                    $isCrossRegionSearch = $allFleet->contains(fn (Aircraft $ac): bool => $ac->country_code !== $activeRegion);
+                }
+            } elseif ($activeRegion !== 'ALL') {
+                $allFleet = $allFleet->filter(function (Aircraft $ac) use ($activeRegion, $foreignLookup): bool {
+                    if ($ac->country_code === $activeRegion) {
+                        return true;
+                    }
+
+                    return $this->includeForeignInRegion
+                        && isset($foreignLookup[strtoupper(trim((string) $ac->registration))]);
+                })->values();
             }
 
             if ($this->filterAoc !== '') {
-                $masterQuery->where('maskapai', $this->filterAoc);
+                $allFleet = $allFleet->where('maskapai', $this->filterAoc)->values();
             }
-
-            $allFleet = $masterQuery
-                ->orderBy('registration')
-                ->get()
-                ->each(function (Aircraft $ac): void {
-                    $ac->setAttribute('canonical_type', $this->canonicalAircraftType($ac->tipe, $ac->type_raw, $ac->fleet, $ac->variant));
-                });
 
             if ($this->filterType !== '') {
                 $selectedType = $this->filterType;
@@ -2260,12 +2392,43 @@ class History extends Component
                 })->values();
             }
 
+            if ($this->filterRotationStatus !== '' && $hasRotation) {
+                $rotFilter = $this->filterRotationStatus;
+                $allFleet = $allFleet->filter(function (Aircraft $ac) use ($rotFilter, $fleetRotationMap): bool {
+                    $regKey = strtoupper(trim((string) $ac->registration));
+                    $info = $fleetRotationMap[$regKey] ?? null;
+                    if (! $info) {
+                        return $rotFilter === 'non_rotation';
+                    }
+                    $isNonRot = (bool) ($info['is_non_rotation'] ?? false);
+                    $code = strtoupper((string) ($info['code'] ?? ''));
+
+                    return match ($rotFilter) {
+                        'in_rotation' => ! $isNonRot,
+                        'non_rotation' => $isNonRot,
+                        'operate' => ! $isNonRot && $code === 'OPERATE',
+                        'standby' => ! $isNonRot && in_array($code, ['STBY', 'STANDBY'], true),
+                        'aog_maint' => ! $isNonRot && AcscFleetService::isGroundedStatus($code),
+                        default => true,
+                    };
+                })->values();
+            }
+
+            $allFleet->each(function (Aircraft $ac) use ($foreignLookup): void {
+                $ac->setAttribute('worked_in_region', isset($foreignLookup[strtoupper(trim((string) $ac->registration))]));
+            });
+
             $pagedFleet = \App\Support\ScrollPaginator::fromCollection($allFleet, 36);
 
             if ($allFleet->isNotEmpty()) {
                 $fleetOpenStats = $this->buildFleetOpenStats();
                 $fleetConditionMap = app(AircraftConditionScoringService::class)->getCurrentWeekConditionMap();
             }
+        } else {
+            $availableAocs = Schema::hasTable('aircrafts')
+                ? Aircraft::whereNotNull('maskapai')->where('maskapai', '!=', '')->distinct()->orderBy('maskapai')->pluck('maskapai')
+                : collect();
+            $availableTypes = $this->resolveAvailableTypesForOperator($this->filterAoc);
         }
 
         $selectedAircraft = null;
@@ -2628,10 +2791,33 @@ class History extends Component
             }
         }
 
+        $selectedRotationStatus = null;
+        $selectedCountry = null;
+        if ($this->viewMode === 'detail' && $this->selectedReg !== '') {
+            $regKeyDetail = strtoupper(trim($this->selectedReg));
+            $resolvedDetailRot = $fleetService->resolveAircraftStatus($regKeyDetail, $selectedAircraft?->status);
+            $selectedRotationStatus = [
+                ...$resolvedDetailRot,
+                'is_non_rotation' => $hasRotation && $resolvedDetailRot['source'] !== 'rotation',
+            ];
+            $selectedCountry = AircraftCountryResolver::resolve($regKeyDetail);
+        }
+
+        $activeRegionMeta = collect($regionTabs)->firstWhere('code', $activeRegion);
+
         return view('livewire.aircraft.history', [
             'fleetList' => $pagedFleet,
             'fleetOpenStats' => $fleetOpenStats,
             'fleetConditionMap' => $fleetConditionMap,
+            'fleetRotationMap' => $fleetRotationMap,
+            'rotationSnapshot' => $rotationSnapshot,
+            'regionTabs' => $regionTabs,
+            'activeRegion' => $activeRegion,
+            'activeRegionName' => (string) ($activeRegionMeta['name'] ?? ($activeRegion === 'ALL' ? 'Semua Region' : $activeRegion)),
+            'foreignRegsInRegion' => $foreignRegsInRegion,
+            'isCrossRegionSearch' => $isCrossRegionSearch,
+            'selectedRotationStatus' => $selectedRotationStatus,
+            'selectedCountry' => $selectedCountry,
             'availableAocs' => $availableAocs,
             'availableTypes' => $availableTypes,
             'windowLabel' => $windowLabel,
@@ -3050,6 +3236,82 @@ class History extends Component
         }
 
         return $stats;
+    }
+
+    /**
+     * Find foreign-registered aircraft (outside $regionCode) that have open items
+     * or recent activity (last 30 days) at stations belonging to $regionCode.
+     *
+     * @param  Collection<int, Aircraft>  $allMasterFleet
+     * @return array<int, string>
+     */
+    private function findForeignRegsWorkedInRegion(string $regionCode, Collection $allMasterFleet): array
+    {
+        $regionStations = AircraftCountryResolver::stationsForRegion($regionCode);
+        if ($regionStations === []) {
+            return [];
+        }
+
+        $masterForeignByNorm = [];
+        foreach ($allMasterFleet as $ac) {
+            if ((string) $ac->country_code === $regionCode) {
+                continue;
+            }
+            $norm = IctFindingMatcher::normalizeRegistration((string) $ac->registration);
+            if ($norm !== '') {
+                $masterForeignByNorm[$norm] = strtoupper(trim((string) $ac->registration));
+            }
+        }
+
+        if ($masterForeignByNorm === []) {
+            return [];
+        }
+
+        $closedInSql = "'CLOSED','CLOSE','DONE','COMPLETED','COMPLETE','SELESAI','PASS','PASSED','SERVICEABLE','RESOLVED','OK','FINISHED','CLEARED'";
+        $since = now()->subDays(30)->toDateString();
+        $found = [];
+
+        $sources = [
+            ['table' => 'nsrdi_logs', 'staExpr' => "UPPER(TRIM(COALESCE(NULLIF(act_station, ''), NULLIF(plan_station, ''), '')))", 'hasStatus' => true],
+            ['table' => 'cml_logs', 'staExpr' => "UPPER(TRIM(COALESCE(station, '')))", 'hasStatus' => true],
+            ['table' => 'wo_logs', 'staExpr' => "UPPER(TRIM(COALESCE(NULLIF(act_station, ''), NULLIF(plan_station, ''), '')))", 'hasStatus' => true],
+            ['table' => 'aircraft_cleanings', 'staExpr' => "UPPER(TRIM(COALESCE(station, '')))", 'hasStatus' => false],
+        ];
+
+        $placeholders = implode(', ', array_fill(0, count($regionStations), '?'));
+
+        foreach ($sources as $src) {
+            if (! Schema::hasTable($src['table'])) {
+                continue;
+            }
+
+            $q = DB::table($src['table'])
+                ->whereNotNull('aircraft_registration')
+                ->whereRaw("TRIM(aircraft_registration) != ''")
+                ->whereRaw("{$src['staExpr']} IN ({$placeholders})", $regionStations);
+
+            if ($src['hasStatus']) {
+                $q->where(function ($w) use ($since, $closedInSql): void {
+                    $w->whereDate('date', '>=', $since)
+                        ->orWhereRaw("UPPER(TRIM(COALESCE(status, ''))) NOT IN ({$closedInSql})");
+                });
+            } else {
+                $q->whereDate('date', '>=', $since);
+            }
+
+            $regs = $q->distinct()->pluck('aircraft_registration');
+            foreach ($regs as $rawReg) {
+                $norm = IctFindingMatcher::normalizeRegistration((string) $rawReg);
+                if ($norm !== '' && isset($masterForeignByNorm[$norm])) {
+                    $found[$masterForeignByNorm[$norm]] = $masterForeignByNorm[$norm];
+                }
+            }
+        }
+
+        $list = array_values($found);
+        sort($list);
+
+        return $list;
     }
 
     private function formatTimeValue(mixed $value): ?string

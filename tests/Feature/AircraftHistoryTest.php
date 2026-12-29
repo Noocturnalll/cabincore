@@ -916,4 +916,77 @@ class AircraftHistoryTest extends TestCase
         $this->assertSame(2, $sheets[1]->collection()->count());
         $this->assertContains((float) $sheets[1]->collection()->first()[11], [3.0, 4.0]);
     }
+
+    public function test_aircraft_history_defaults_to_user_region_with_cross_region_search_and_foreign_work_toggle(): void
+    {
+        $this->seed(RegistryPermissionSeeder::class);
+        CbmStation::firstOrCreate(['station_code' => 'CGK'], ['station_name' => 'Soekarno-Hatta', 'korhub' => RoleHelper::KORHUB_1, 'status' => 'Aktif']);
+        CbmStation::firstOrCreate(['station_code' => 'KUL'], ['station_name' => 'Kuala Lumpur', 'korhub' => RoleHelper::KORHUB_7, 'status' => 'Aktif']);
+        CbmStation::firstOrCreate(['station_code' => 'DMK'], ['station_name' => 'Don Mueang', 'korhub' => RoleHelper::KORHUB_6, 'status' => 'Aktif']);
+
+        Aircraft::create(['registration' => 'PK-IND', 'tipe' => 'B737-800', 'maskapai' => 'LION AIR', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => '9M-LRP', 'tipe' => 'A330-300', 'maskapai' => 'BATIK AIR MALAYSIA', 'status' => 'Aktif']);
+        Aircraft::create(['registration' => 'HS-LGI', 'tipe' => 'B737-800', 'maskapai' => 'THAI LION AIR', 'status' => 'Aktif']);
+
+        // 9M-LRP has an open CML logged at CGK (Indonesia)
+        CmlLog::create([
+            'date' => now()->toDateString(),
+            'aircraft_registration' => '9M-LRP',
+            'station' => 'CGK',
+            'kind' => 'CML',
+            'no_doc' => 'CML-MY-CGK-1',
+            'description' => 'Seat pocket repair at CGK',
+            'status' => 'Open',
+        ]);
+
+        $idUser = User::factory()->create(['is_default_password' => false, 'status' => 'active', 'station' => 'CGK']);
+        $idUser->assignRole(RoleHelper::MANAGER);
+
+        $myUser = User::factory()->create(['is_default_password' => false, 'status' => 'active', 'station' => 'KUL']);
+        $myUser->assignRole(RoleHelper::MANAGER);
+
+        $thUser = User::factory()->create(['is_default_password' => false, 'status' => 'active', 'station' => 'DMK']);
+        $thUser->assignRole(RoleHelper::MANAGER);
+
+        // 1. Default region matches user location
+        Livewire::actingAs($idUser)
+            ->test(History::class)
+            ->assertSet('region', 'ID')
+            ->assertSee('PK-IND')
+            ->assertDontSee('9M-LRP')
+            ->assertDontSee('HS-LGI')
+            ->assertSee('Pesawat asing dikerjakan di Indonesia (1)')
+            // 2. Toggle foreign aircraft worked in Indonesia
+            ->call('toggleForeignInRegion')
+            ->assertSee('PK-IND')
+            ->assertSee('9M-LRP')
+            ->assertDontSee('HS-LGI')
+            // 3. Switch back off & Smart Cross-Region Search finds 9M-LRP immediately from ID tab
+            ->call('toggleForeignInRegion')
+            ->assertDontSee('9M-LRP')
+            ->set('search', '9M-LRP')
+            ->assertSee('9M-LRP')
+            ->assertSee('Malaysia · 9M')
+            // 4. Switching tabs manually
+            ->set('search', '')
+            ->call('setRegion', 'TH')
+            ->assertSee('HS-LGI')
+            ->assertDontSee('PK-IND')
+            ->call('setRegion', 'ALL')
+            ->assertSee('PK-IND')
+            ->assertSee('9M-LRP')
+            ->assertSee('HS-LGI');
+
+        Livewire::actingAs($myUser)
+            ->test(History::class)
+            ->assertSet('region', 'MY')
+            ->assertSee('9M-LRP')
+            ->assertDontSee('PK-IND');
+
+        Livewire::actingAs($thUser)
+            ->test(History::class)
+            ->assertSet('region', 'TH')
+            ->assertSee('HS-LGI')
+            ->assertDontSee('PK-IND');
+    }
 }

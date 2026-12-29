@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\CmlLog;
 
 use App\Exports\CmlExport;
+use App\Exports\SpecialistProjectExport;
 use App\Imports\CmlImport;
 use App\Livewire\Traits\WithAdvancedFilter;
 use App\Livewire\Traits\WithLogTable;
@@ -27,7 +28,7 @@ class Index extends Component
 
     public $isImportModalOpen = false;
 
-    public string $activeTab = 'logs'; // 'logs' | 'transit' | 'dbi' | 'other' | 'all' | 'pivot'
+    public string $activeTab = 'logs'; // 'logs' | 'transit' | 'dbi' | 'afml' | 'other' | 'all' | 'pivot'
 
     public array $selectedLogs = [];
 
@@ -44,7 +45,7 @@ class Index extends Component
 
     public function setTab(string $tab): void
     {
-        $this->activeTab = in_array($tab, ['logs', 'transit', 'dbi', 'other', 'all', 'pivot'], true) ? $tab : 'logs';
+        $this->activeTab = in_array($tab, ['logs', 'transit', 'dbi', 'afml', 'other', 'all', 'pivot'], true) ? $tab : 'logs';
         $this->selectedLogs = [];
         $this->selectAllLogs = false;
         $this->resetPage();
@@ -77,15 +78,26 @@ class Index extends Component
             CmlKind::CML => 'CML DEFECT',
             CmlKind::TRANSIT => 'TRANSIT CHECK',
             CmlKind::DBI => 'DBI',
+            CmlKind::AFML => 'AFML',
             CmlKind::OTHER => 'OTHER',
         };
 
         $updateQuery = CmlLog::whereIn('id', $this->selectedLogs);
         CbmStation::applyOperationalStationScope($updateQuery, auth()->user(), 'station');
-        $count = $updateQuery->update([
+
+        $payload = [
             'kind' => $targetKind,
             'task_type' => $taskTypeLabel,
-        ]);
+        ];
+        if ($targetKind === CmlKind::AFML) {
+            $payload['doc_type'] = 'AFML';
+        } else {
+            (clone $updateQuery)
+                ->whereRaw("UPPER(TRIM(COALESCE(doc_type, ''))) IN ('AFML', 'AIRCRAFT FLIGHT MAINTENANCE LOG')")
+                ->update(['doc_type' => $targetKind === CmlKind::DBI ? 'DBI' : 'CML']);
+        }
+
+        $count = $updateQuery->update($payload);
 
         $this->selectedLogs = [];
         $this->selectAllLogs = false;
@@ -131,9 +143,9 @@ class Index extends Component
 
     public function openWaModal(): void
     {
-        $startDate = $this->filters['start_date'] ?? now()->startOfMonth()->toDateString();
-        $endDate = $this->filters['end_date'] ?? now()->toDateString();
-        $station = $this->filters['station'] ?? null;
+        $startDate = $this->dateStart ?: now()->startOfMonth()->toDateString();
+        $endDate = $this->dateEnd ?: now()->toDateString();
+        $station = $this->filterStation ?: null;
 
         $this->dispatch('open-wa-report-modal',
             module: 'cml',
@@ -166,8 +178,10 @@ class Index extends Component
     public function exportExcel()
     {
         return Excel::download(
-            new CmlExport($this->search, $this->dateStart, '', $this->dateEnd, $this->filterStation),
-            'CML Export '.date('Y-m-d').'.xlsx'
+            new CmlExport($this->search, $this->dateStart, $this->activeTab, $this->dateEnd, $this->filterStation),
+            'CML Export '.date('Y-m-d').'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 
@@ -175,14 +189,18 @@ class Index extends Component
     {
         $query = CmlLog::query()->with('dailyJobAssignment');
         CbmStation::applyOperationalStationScope($query, auth()->user(), 'station');
-        if ($this->activeTab !== 'all') {
+        if ($this->activeTab === 'afml') {
+            $query->afml();
+        } elseif ($this->activeTab === 'all') {
+            $query->withoutAfml();
+        } else {
             $kind = match ($this->activeTab) {
                 'transit' => CmlKind::TRANSIT,
                 'dbi' => CmlKind::DBI,
                 'other' => CmlKind::OTHER,
                 default => CmlKind::CML,
             };
-            $query->where('kind', $kind);
+            $query->withoutAfml()->where('kind', $kind);
         }
         $searchFields = ['aircraft_registration', 'status', 'doc_type', 'no_doc', 'station', 'operator', 'ac_status', 'description', 'task_type'];
 
@@ -202,11 +220,12 @@ class Index extends Component
 
         return view('livewire.modules.cml-log.index', [
             'logs' => $query->scrollPaginate($this->perPage),
-            'cmlCount' => (clone $countBase)->where('kind', CmlKind::CML)->count(),
-            'transitCount' => (clone $countBase)->where('kind', CmlKind::TRANSIT)->count(),
-            'dbiCount' => (clone $countBase)->where('kind', CmlKind::DBI)->count(),
-            'otherCount' => (clone $countBase)->where('kind', CmlKind::OTHER)->count(),
-            'allCount' => (clone $countBase)->count(),
+            'cmlCount' => (clone $countBase)->withoutAfml()->where('kind', CmlKind::CML)->count(),
+            'transitCount' => (clone $countBase)->withoutAfml()->where('kind', CmlKind::TRANSIT)->count(),
+            'dbiCount' => (clone $countBase)->withoutAfml()->where('kind', CmlKind::DBI)->count(),
+            'afmlCount' => (clone $countBase)->afml()->count(),
+            'otherCount' => (clone $countBase)->withoutAfml()->where('kind', CmlKind::OTHER)->count(),
+            'allCount' => (clone $countBase)->withoutAfml()->count(),
             'canDelete' => $canDelete,
         ])->layout('components.layouts.app', ['title' => 'Cabin Maintenance Log (CML)']);
     }

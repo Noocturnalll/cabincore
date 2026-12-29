@@ -1,10 +1,10 @@
 @php
     $stateStyle = [
-        'over' => ['#ef4444', 'Melebihi kapasitas'],
-        'good' => ['#34d399', 'Sesuai target'],
-        'room' => ['#f59e0b', 'Masih ada ruang'],
-        'low' => ['#94a3b8', 'Rendah'],
-        'none' => ['#64748b', 'Belum ada data'],
+        'over' => ['var(--cbm-status-danger-text)', 'Melebihi kapasitas'],
+        'good' => ['var(--cbm-status-success-text)', 'Sesuai target'],
+        'room' => ['var(--cbm-status-warning-text)', 'Masih ada ruang'],
+        'low' => ['var(--cbm-text-muted)', 'Rendah'],
+        'none' => ['var(--cbm-text-disabled, var(--cbm-text-muted))', 'Belum ada data'],
     ];
     $bar = function (?float $pct, string $state) use ($stateStyle) {
         $w = $pct === null ? 0 : min(100, max(0, $pct));
@@ -15,7 +15,7 @@
 <section class="mod-card mod-card-accent-blue" style="margin-bottom:1rem;" aria-label="Kapasitas per divisi">
     <div style="padding:1rem 1.25rem .25rem;">
         <strong>Kapasitas per Divisi</strong>
-        <span class="mod-subtitle"> · kapasitas (MP × jam efektif) adalah target; batang = jam yang terpakai dari kapasitas</span>
+        <span class="mod-subtitle"> · kapasitas MP × jam efektif sebagai target</span>
     </div>
     <div style="padding:.5rem 1.25rem 1rem; display:grid; gap:.9rem; grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));">
         @foreach($capacityBoard['divisions'] as $d)
@@ -48,7 +48,7 @@
 <section class="mod-card mod-card-accent-green" style="margin-bottom:1rem;" aria-label="Capability AIEC per station">
     <div style="padding:1rem 1.25rem .25rem;">
         <strong>Capability AIEC per Station</strong>
-        <span class="mod-subtitle"> · batas pesawat per hari (DCI / DCE) dibanding rata-rata dan puncak di periode ini</span>
+        <span class="mod-subtitle"> · batas pesawat per hari DCI dan DCE dibanding rata-rata dan puncak</span>
     </div>
     <div class="mod-table-wrap">
         <table class="mod-table">
@@ -72,7 +72,7 @@
                         @foreach(['DCI', 'DCE'] as $t)
                             <td style="text-align:right;">{{ $a[$t]['cap'] }}</td>
                             <td style="text-align:right;">{{ $a[$t]['avg'] }}</td>
-                            <td style="text-align:right;{{ $a[$t]['over'] ? 'color:#ef4444;font-weight:800;' : '' }}">{{ $a[$t]['peak'] }}</td>
+                            <td style="text-align:right;{{ $a[$t]['over'] ? 'color:var(--cbm-status-danger-text);font-weight:800;' : '' }}">{{ $a[$t]['peak'] }}</td>
                         @endforeach
                         <td>
                             {!! $bar($pctWorst, $a['state']) !!}

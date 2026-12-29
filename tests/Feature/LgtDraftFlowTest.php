@@ -69,7 +69,7 @@ class LgtDraftFlowTest extends TestCase
         // and the one-click close is not theirs either
         $line = LgtRecord::firstOrFail();
         $line->update(['cbm_action' => 'Real job', 'cbm_status' => 'OPEN']);
-        Livewire::actingAs($admin)->test(Index::class)->call('close_', $line->id, 'cbm')->assertForbidden();
+        Livewire::actingAs($admin)->test(Index::class)->call('markTeamClosed', $line->id, 'cbm')->assertForbidden();
         $this->assertSame('OPEN', $line->fresh()->cbm_status);
     }
 
@@ -88,7 +88,7 @@ class LgtDraftFlowTest extends TestCase
         $this->assertSame($finishing->id, $line->filled_by);
         $this->assertNotNull($line->filled_at);
 
-        Livewire::actingAs($finishing)->test(Index::class)->call('close_', $line->id, 'cbm');
+        Livewire::actingAs($finishing)->test(Index::class)->call('markTeamClosed', $line->id, 'cbm');
         $this->assertSame('CLOSED', $line->fresh()->cbm_status);
     }
 

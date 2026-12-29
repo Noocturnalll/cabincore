@@ -12,7 +12,7 @@
         $checkerStatus = $statusOf($checkerAccuracy);
     @endphp
 
-    <x-master.page-header title="KPI Document Accuracy" subtitle="Rekonsiliasi dokumen CML & NSRDI closed terhadap pencatatan eMRO (Akurasi = Tercatat di eMRO ÷ Dilaporkan)." accent="blue" eyebrow="Reporting" />
+    <x-master.page-header title="KPI Document Accuracy" subtitle="Rekonsiliasi dokumen CML dan NSRDI closed terhadap pencatatan eMRO." accent="blue" eyebrow="Reporting" />
 
     {{-- Main Sub-Tab Switcher --}}
     <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem; border-bottom: 1px solid var(--cbm-divider); padding-bottom: 0.5rem;">
@@ -26,7 +26,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1rem; height: 1rem;">
                 <path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd" />
             </svg>
-            Pemeriksaan eMRO Manual (Checklist)
+            Checklist eMRO Manual
             @if($checkerTotalReported > 0)
                 <span class="cbm-tab-count" style="margin-left: 0.25rem;">{{ $checkerTotalReported }}</span>
             @endif
@@ -169,7 +169,7 @@
             </div>
             <div class="mod-card" style="padding: 0.9rem 1rem;">
                 <div class="mod-subtitle">Tercatat di eMRO</div>
-                <div style="font-size: 1.8rem; font-weight: 700; color: #10b981;">
+                <div style="font-size: 1.8rem; font-weight: 700; color: var(--cbm-status-success-text);">
                     {{ $checkerVerifiedCount }}
                 </div>
                 <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.2rem;">
@@ -178,7 +178,7 @@
             </div>
             <div class="mod-card" style="padding: 0.9rem 1rem;">
                 <div class="mod-subtitle">Belum Ada di eMRO</div>
-                <div style="font-size: 1.8rem; font-weight: 700; color: {{ $checkerMissedCount > 0 ? '#ef4444' : '#10b981' }};">
+                <div style="font-size: 1.8rem; font-weight: 700; color: {{ $checkerMissedCount > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-status-success-text)' }};">
                     {{ $checkerMissedCount }}
                 </div>
                 <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.2rem;">
@@ -204,7 +204,7 @@
                         <tr>
                             <th style="width: 3.5rem; text-align: center;">eMRO</th>
                             <th style="width: 6rem;">TYPE</th>
-                            <th style="width: 15rem;">NO DOKUMEN (1-CLICK COPY)</th>
+                            <th style="width: 15rem;">NO DOKUMEN</th>
                             <th style="width: 7rem;">A/C REG</th>
                             <th>DESKRIPSI PEKERJAAN</th>
                             <th style="width: 10rem; text-align: right;">STATUS</th>
@@ -223,15 +223,15 @@
                                         <input type="checkbox"
                                                wire:click="toggleDoc('{{ $item['doc_number'] }}')"
                                                {{ $isVerified ? 'checked' : '' }}
-                                               style="width: 1.2rem; height: 1.2rem; cursor: pointer; accent-color: #10b981;">
+                                               style="width: 1.2rem; height: 1.2rem; cursor: pointer; accent-color: var(--cbm-status-success);">
                                     </label>
                                 </td>
 
                                 {{-- Type Badge --}}
                                 <td>
                                     <span style="display: inline-block; padding: 0.15rem 0.5rem; border-radius: 0.375rem; font-size: 0.72rem; font-weight: 800;
-                                        background: {{ $item['type'] === 'CML' ? 'rgba(59, 130, 246, 0.15)' : 'rgba(99, 102, 241, 0.15)' }};
-                                        color: {{ $item['type'] === 'CML' ? '#3b82f6' : '#6366f1' }};">
+                                        background: {{ $item['type'] === 'CML' ? 'var(--cbm-status-info-bg)' : 'var(--cbm-lavender-surface)' }};
+                                        color: {{ $item['type'] === 'CML' ? 'var(--cbm-status-info-text)' : 'var(--cbm-lavender-text)' }};">
                                         {{ $item['type'] }}
                                     </span>
                                 </td>
@@ -252,10 +252,10 @@
                                                 <path d="M4.5 6A1.5 1.5 0 003 7.5v11A1.5 1.5 0 004.5 20h7a1.5 1.5 0 001.5-1.5v-1h-1.5a2 2 0 01-2-2V7H4.5z" />
                                             </svg>
                                             <span x-show="!copied">Copy</span>
-                                            <svg x-show="copied" x-cloak xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="#10b981" style="width: 0.8rem; height: 0.8rem;">
+                                            <svg x-show="copied" x-cloak xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 0.8rem; height: 0.8rem; color: var(--cbm-status-success-text);">
                                                 <path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd" />
                                             </svg>
-                                            <span x-show="copied" x-cloak style="color: #10b981; font-weight: 700;">Copied!</span>
+                                            <span x-show="copied" x-cloak style="color: var(--cbm-status-success-text); font-weight: 700;">Copied</span>
                                         </button>
                                     </div>
                                 </td>
@@ -277,14 +277,14 @@
                                 {{-- Status Badge (Point 3) --}}
                                 <td style="text-align: right;">
                                     @if($isVerified)
-                                        <span style="display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: rgba(16, 185, 129, 0.15); color: #10b981;">
+                                        <span style="display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: var(--cbm-status-success-bg); color: var(--cbm-status-success-text);">
                                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 0.75rem; height: 0.75rem;">
                                                 <path fill-rule="evenodd" d="M16.704 4.153a.75.75 0 01.143 1.052l-8 10.5a.75.75 0 01-1.127.075l-4.5-4.5a.75.75 0 011.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 011.05-.143z" clip-rule="evenodd" />
                                             </svg>
                                             In eMRO
                                         </span>
                                     @else
-                                        <span style="display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: rgba(245, 158, 11, 0.15); color: #f59e0b;">
+                                        <span style="display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; background: var(--cbm-status-warning-bg); color: var(--cbm-status-warning-text);">
                                             Pending eMRO
                                         </span>
                                     @endif

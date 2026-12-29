@@ -8,6 +8,8 @@ use App\Models\DocumentAccuracy as Accuracy;
 use App\Models\NsrdiLog;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Kpi\ReportPeriod;
+use App\Services\Reports\ReportDateResolver;
+use App\Support\CmlKind;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
@@ -40,8 +42,11 @@ class DocumentAccuracy extends Component
     public function mount(): void
     {
         ModulePermissionService::authorizeView(auth()->user(), 'report_doc_accuracy');
-        $this->date = now()->subDay()->toDateString();
-        $this->checkerDate = now()->subDay()->toDateString();
+        $resolver = app(ReportDateResolver::class);
+        $week = ReportPeriod::week(now());
+        $yesterday = now()->subDay();
+        $this->date = $resolver->resolveDefaultDate(['document_accuracy'], $week->from, $week->to, $yesterday);
+        $this->checkerDate = $resolver->resolveDefaultDate(['cml', 'nsrdi_all'], $yesterday, $yesterday, $yesterday);
 
         $user = auth()->user();
         if ($user && $user->station) {
@@ -105,6 +110,7 @@ class DocumentAccuracy extends Component
 
         // 1. Fetch closed CML docs
         $cmlDocs = CmlLog::where('station', $station)
+            ->whereIn('kind', CmlKind::CML_CALC_KINDS)
             ->whereDate('date', $dateStr)
             ->where('status', 'Closed')
             ->pluck('no_doc')
@@ -150,6 +156,7 @@ class DocumentAccuracy extends Component
         $dateStr = $this->checkerDate ?: now()->subDay()->toDateString();
 
         $cmlDocs = CmlLog::where('station', $station)
+            ->whereIn('kind', CmlKind::CML_CALC_KINDS)
             ->whereDate('date', $dateStr)
             ->where('status', 'Closed')
             ->pluck('no_doc')
@@ -228,12 +235,12 @@ class DocumentAccuracy extends Component
     {
         $period = ReportPeriod::of($this->kind, Carbon::parse($this->date ?: now()));
         $user = auth()->user();
-        $stationOnly = ! $user->can('registry.view_all') && $user->station ? strtoupper($user->station) : null;
+        $allowedStations = CbmStation::operationalStationsForUser($user);
 
         // KPI Overview data
         $rows = Accuracy::query()
             ->whereDate('work_date', '>=', $period->from->toDateString())->whereDate('work_date', '<=', $period->to->toDateString())
-            ->when($stationOnly, fn ($q) => $q->where('station', $stationOnly))
+            ->when($allowedStations !== null, fn ($q) => $q->whereIn('station', $allowedStations))
             ->select('station', DB::raw('SUM(cml_reported) cml'), DB::raw('SUM(nsrdi_reported) nsrdi'), DB::raw('SUM(cml_missed) cml_missed'), DB::raw('SUM(nsrdi_missed) nsrdi_missed'))
             ->groupBy('station')->orderBy('station')->get()
             ->map(function ($r) {
@@ -253,7 +260,7 @@ class DocumentAccuracy extends Component
 
         $notes = Accuracy::query()
             ->whereDate('work_date', '>=', $period->from->toDateString())->whereDate('work_date', '<=', $period->to->toDateString())
-            ->when($stationOnly, fn ($q) => $q->where('station', $stationOnly))
+            ->when($allowedStations !== null, fn ($q) => $q->whereIn('station', $allowedStations))
             ->where(fn ($q) => $q->where('cml_missed', '>', 0)->orWhere('nsrdi_missed', '>', 0))
             ->orderByDesc('work_date')->limit(30)->get();
 
@@ -262,6 +269,7 @@ class DocumentAccuracy extends Component
         $checkerDate = $this->checkerDate ?: now()->subDay()->toDateString();
 
         $cmlItems = CmlLog::where('station', $checkerStation)
+            ->whereIn('kind', CmlKind::CML_CALC_KINDS)
             ->whereDate('date', $checkerDate)
             ->where('status', 'Closed')
             ->get(['no_doc', 'aircraft_registration', 'description'])

@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Reports;
 
+use App\Models\CbmStation;
 use App\Models\RosterEntry;
 use App\Services\Auth\ModulePermissionService;
+use App\Services\Reports\ReportDateResolver;
 use Carbon\Carbon;
 use Livewire\Component;
 
@@ -15,7 +17,7 @@ class Manpower extends Component
     public function mount(): void
     {
         ModulePermissionService::authorizeView(auth()->user(), 'report_manpower');
-        $this->date = now()->toDateString();
+        $this->date = app(ReportDateResolver::class)->resolveDefaultDate(['roster'], now(), now());
     }
 
     public function shift(int $days): void
@@ -26,12 +28,12 @@ class Manpower extends Component
     public function render()
     {
         $user = auth()->user();
-        $stationOnly = ! $user->can('registry.view_all') && $user->station ? strtoupper($user->station) : null;
+        $allowedStations = CbmStation::hrStationsForUser($user);
         $teams = ['CBM', 'AIEC', 'PAINTING', 'IRREG', 'SUPPORTING'];
 
         $entries = RosterEntry::query()
             ->whereDate('work_date', $this->date ?: now()->toDateString())
-            ->when($stationOnly, fn ($q) => $q->where('station', $stationOnly))
+            ->when($allowedStations !== null, fn ($q) => $q->whereIn('station', $allowedStations))
             ->get(['station', 'team', 'shift', 'shift_code']);
 
         $stations = $entries->groupBy('station')->map(function ($rows, $station) use ($teams) {

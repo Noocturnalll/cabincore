@@ -97,6 +97,10 @@ class RbacTierService
             return false;
         }
 
+        if (StationScopeService::isWorkReadOnly($user)) {
+            return true;
+        }
+
         $tier = self::activeTierFor($user);
         if ($tier !== null) {
             return (bool) $tier->is_view_only;
@@ -123,30 +127,63 @@ class RbacTierService
      */
     public static function stationScopeFor(?User $user): array
     {
-        $tier = self::activeTierFor($user);
-        if (! $tier) {
+        if (! $user || ! SchemaCache::hasTable('role_tiers') || $user->hasRole(RoleHelper::SUPER_ADMIN)) {
             return ['has_tier' => false, 'stations' => null];
         }
 
-        if ($tier->sta_scope_mode === RoleTier::SCOPE_ALL) {
-            return ['has_tier' => true, 'stations' => null];
+        $roleIds = $user->roles->pluck('id')->map(static fn ($id): int => (int) $id)->all();
+        if ($roleIds === []) {
+            return ['has_tier' => false, 'stations' => null];
         }
 
-        if ($tier->sta_scope_mode === RoleTier::SCOPE_CUSTOM_STAS) {
-            $custom = array_values(array_unique(array_filter(array_map(
-                static fn (mixed $s): string => strtoupper(trim((string) $s)),
-                (array) ($tier->allowed_stations ?? [])
-            ))));
-
-            return ['has_tier' => true, 'stations' => $custom];
+        $reqId = app()->bound('request') ? spl_object_id(request()) : 0;
+        if (self::$memoryRequestId !== $reqId || self::$memoryTiers === null) {
+            self::$memoryRequestId = $reqId;
+            $cached = Cache::remember(self::CACHE_KEY, 300, static function (): array {
+                return RoleTier::query()
+                    ->where('is_active', true)
+                    ->orderBy('tier_level')
+                    ->get()
+                    ->map(static fn (RoleTier $t): array => $t->toArray())
+                    ->all();
+            });
+            self::$memoryTiers = is_array($cached) ? $cached : [];
         }
 
-        // Default: SCOPE_ASSIGNED_STA -> strictly user's assigned station
+        $matchedTiers = array_values(array_filter(
+            self::$memoryTiers,
+            static fn (array $row): bool => in_array((int) ($row['role_id'] ?? 0), $roleIds, true)
+        ));
+
+        if ($matchedTiers === []) {
+            return ['has_tier' => false, 'stations' => null];
+        }
+
+        foreach ($matchedTiers as $row) {
+            if (($row['sta_scope_mode'] ?? '') === RoleTier::SCOPE_ALL) {
+                return ['has_tier' => true, 'stations' => null];
+            }
+        }
+
+        $union = [];
         $userSta = strtoupper(trim((string) ($user->station ?? '')));
+        foreach ($matchedTiers as $row) {
+            $mode = (string) ($row['sta_scope_mode'] ?? RoleTier::SCOPE_ASSIGNED_STA);
+            if ($mode === RoleTier::SCOPE_CUSTOM_STAS) {
+                foreach ((array) ($row['allowed_stations'] ?? []) as $s) {
+                    $code = strtoupper(trim((string) $s));
+                    if ($code !== '') {
+                        $union[$code] = $code;
+                    }
+                }
+            } elseif ($userSta !== '') {
+                $union[$userSta] = $userSta;
+            }
+        }
 
         return [
             'has_tier' => true,
-            'stations' => $userSta !== '' ? [$userSta] : ['__NO_STATION__'],
+            'stations' => $union !== [] ? array_values($union) : ['__NO_STATION__'],
         ];
     }
 

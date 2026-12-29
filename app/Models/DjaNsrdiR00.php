@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DocNoNormalizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -55,6 +56,15 @@ class DjaNsrdiR00 extends Model
             'reviewed_at' => 'datetime',
             'raw_payload' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $model): void {
+            if ($model->nsrdi_number !== null) {
+                $model->nsrdi_number = DocNoNormalizer::normalize($model->nsrdi_number);
+            }
+        });
     }
 
     public function reviewer(): BelongsTo

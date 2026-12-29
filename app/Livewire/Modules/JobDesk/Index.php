@@ -14,6 +14,7 @@ use App\Services\JobDesk\StationJobAggregator;
 use App\Services\JobDesk\StationJobEvidenceService;
 use App\Services\JobDesk\StationJobModuleSyncService;
 use App\Services\Master\MasterSettings;
+use App\Support\DocNoNormalizer;
 use App\Support\ScrollPaginator;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
@@ -475,6 +476,8 @@ class Index extends Component
             in_array('painting', $allowedDivisions, true) ? 'PAINTING' : null,
         ]));
         abort_unless($allowedCategories !== [], 403);
+
+        $this->unplannedDocNo = DocNoNormalizer::normalizeOrEmpty($this->unplannedDocNo);
 
         $this->validate([
             'unplannedStation' => ['required', 'string', 'max:10'],

@@ -186,6 +186,9 @@ Route::middleware(['auth', 'force.password.reset'])->group(function () {
     Route::get('/modules/transit-check', App\Livewire\Modules\TransitCheck\Index::class)->middleware('module.access:transit_check')->name('modules.transit-check');
     Route::get('/modules/ac-healthy', App\Livewire\Modules\AcHealthy\Index::class)->middleware('module.access:ac_healthy')->name('modules.ac-healthy');
     Route::get('/modules/specialist-project', App\Livewire\Modules\SpecialistProject\Index::class)->middleware('module.access:specialist')->name('modules.specialist');
+    Route::get('/modules/specialist-project/export', [App\Http\Controllers\SpecialistDocumentController::class, 'export'])
+        ->middleware(['module.access:specialist', 'throttle:exports'])
+        ->name('modules.specialist.export');
     Route::get('/modules/specialist-project/{project}/repair-order', [App\Http\Controllers\SpecialistDocumentController::class, 'repairOrder'])
         ->middleware('module.access:specialist')
         ->name('modules.specialist.ro-print');
@@ -273,15 +276,24 @@ CSS;
         if (($pdfPath === '' || ! Storage::exists($pdfPath)) && $rotation->file_path) {
             $srcPath = (string) $rotation->file_path;
             if (str_starts_with($srcPath, 'rotations/') && ! str_contains($srcPath, '..') && Storage::exists($srcPath)) {
-                $candidateRel = 'rotations/'.pathinfo($srcPath, PATHINFO_FILENAME).'.pdf';
-                $res = app(RotationPdfConverter::class)->convertExcelToPdf(
-                    Storage::path($srcPath),
-                    Storage::path($candidateRel)
-                );
-                if ($res['ok'] && Storage::exists($candidateRel)) {
-                    $rotation->update(['pdf_path' => $candidateRel]);
-                    $pdfPath = $candidateRel;
-                }
+                \Illuminate\Support\Facades\Cache::lock("rotation_pdf_convert:{$rotation->id}", 60)->block(30, function () use ($rotation, $srcPath, &$pdfPath): void {
+                    $freshPath = (string) ($rotation->fresh()?->pdf_path ?? '');
+                    if ($freshPath !== '' && Storage::exists($freshPath)) {
+                        $pdfPath = $freshPath;
+
+                        return;
+                    }
+
+                    $candidateRel = 'rotations/'.pathinfo($srcPath, PATHINFO_FILENAME).'.pdf';
+                    $res = app(RotationPdfConverter::class)->convertExcelToPdf(
+                        Storage::path($srcPath),
+                        Storage::path($candidateRel)
+                    );
+                    if ($res['ok'] && Storage::exists($candidateRel)) {
+                        $rotation->update(['pdf_path' => $candidateRel]);
+                        $pdfPath = $candidateRel;
+                    }
+                });
             }
         }
 

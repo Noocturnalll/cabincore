@@ -3,11 +3,13 @@
 namespace App\Livewire\Modules\NsrdiNoSpare;
 
 use App\Exports\NsrdiExport;
+use App\Exports\SpecialistProjectExport;
 use App\Imports\NsrdiImport;
 use App\Livewire\Traits\ManagesLogStatus;
 use App\Models\CbmStation;
 use App\Models\NsrdiLog;
 use App\Notifications\SystemNotification;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -36,6 +38,7 @@ class Index extends Component
 
         try {
             Excel::import(new NsrdiImport, $this->file);
+            app(DashboardSummarySyncService::class)->invalidateAll();
             $this->isImportModalOpen = false;
             $this->file = null;
             $this->dispatch('notify', ['icon' => 'success', 'message' => 'Data NSRDI berhasil diimport.']);
@@ -72,12 +75,18 @@ class Index extends Component
         $dateFilter = property_exists($this, 'dateFilter') ? $this->dateFilter : '';
         $activeTab = property_exists($this, 'activeTab') ? $this->activeTab : '';
 
-        return Excel::download(new NsrdiExport($search, $dateFilter, $activeTab), 'NSRDI Export '.date('Y-m-d').'.xlsx');
+        return Excel::download(
+            new NsrdiExport($search, $dateFilter, $activeTab),
+            'NSRDI Export '.date('Y-m-d').'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
+        );
     }
 
     public function render()
     {
-        $query = NsrdiLog::query();
+        $query = NsrdiLog::query()
+            ->where(fn ($q) => $q->whereNull('dja_id')->orWhereHas('dailyJobAssignment'));
         CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
         if ($this->dateFilter) {
             $query->where(function ($q) {
@@ -116,11 +125,11 @@ class Index extends Component
             $query->where(function ($q) {
                 $q->where('hold_reason_category', 'NS')
                     ->orWhere('code_open', 'NS');
-            });
+            })->whereRaw("LOWER(COALESCE(status, '')) != 'closed'");
         }
 
         return view('livewire.modules.nsrdi-no-spare.index', [
-            'logs' => $query->with('dailyJobAssignment')->get(),
+            'logs' => $query->with('dailyJobAssignment')->scrollPaginate(25),
         ])->layout('components.layouts.app', ['title' => 'NSRDI No Spare']);
     }
 }

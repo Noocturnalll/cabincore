@@ -20,19 +20,18 @@ class SpdSlipController extends Controller
         $user = auth()->user();
         abort_unless($user !== null, 403);
 
-        $isGlobalScope = $user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES)
-            || $user->canAny(['registry.view_all', 'hr.view_all', 'workforce.approve']);
+        $allowedStations = CbmStation::hrStationsForUser($user);
+        $isGlobalScope = $allowedStations === null;
 
         if (! $isGlobalScope) {
             $isOwnSlip = strtoupper(trim((string) $user->nik)) !== ''
                 && strtoupper(trim((string) $user->nik)) === strtoupper(trim((string) $scheduleRequest->employee_nik));
 
             if (! $isOwnSlip) {
-                $allowedStations = CbmStation::hrStationsForUser($user);
                 $targetStation = strtoupper(trim((string) $scheduleRequest->station));
 
                 abort_unless(
-                    is_array($allowedStations) && $targetStation !== '' && in_array($targetStation, $allowedStations, true),
+                    $targetStation !== '' && in_array($targetStation, $allowedStations, true),
                     403
                 );
             }

@@ -192,7 +192,7 @@
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.85rem;">
                         <div class="cbm-form-group" style="margin-bottom:0;">
                             <label class="cbm-form-label">No. Finding</label>
-                            <input type="text" wire:model="f_no_finding" class="cbm-input-control" style="width:100%;">
+                            <input type="text" wire:model="f_no_finding" data-nodoc-input class="cbm-input-control" style="width:100%;">
                         </div>
                         <div class="cbm-form-group" style="margin-bottom:0;">
                             <label class="cbm-form-label">Date *</label>

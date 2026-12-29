@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\Master\MasterSettings;
+use App\Support\DocNoNormalizer;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -78,6 +79,15 @@ class PnInvestigation extends Model
             self::ISSUE_NSRDI_INVESTIGATE => 'NSRDI dengan status Investigate di sistem',
             self::ISSUE_ALTERNATIVE_PN => 'Barang P/N berbeda tapi dapat digunakan (Alternative P/N)',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $model): void {
+            if ($model->nsrdi_number !== null) {
+                $model->nsrdi_number = DocNoNormalizer::normalize($model->nsrdi_number);
+            }
+        });
     }
 
     protected function casts(): array

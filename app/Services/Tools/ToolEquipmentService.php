@@ -14,6 +14,7 @@ use App\Models\ToolShipment;
 use App\Models\User;
 use App\Notifications\SystemNotification;
 use App\Services\ApprovalMatrixService;
+use App\Services\Auth\StationScopeService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -518,6 +519,17 @@ class ToolEquipmentService
      */
     public function canUserConfirmReceipt(User $user, ToolRequest $request): bool
     {
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            if ($explicit['stations'] === null) {
+                return true;
+            }
+            $reqStation = strtoupper(trim((string) ($request->airport?->kode ?? '')));
+
+            return $request->requested_by === $user->id
+                || ($reqStation !== '' && in_array($reqStation, $explicit['stations'], true));
+        }
+
         if ($user->can('tools.manage_all') || $user->hasRole(['Super Admin', 'Manager', 'Deputy', 'Pembina', 'PIC CBM Production'])) {
             return true;
         }
@@ -557,6 +569,10 @@ class ToolEquipmentService
      */
     public function canUserManageInventory(User $user, ?int $airportId = null): bool
     {
+        if (StationScopeService::isExplicitAllStations($user)) {
+            return true;
+        }
+
         if ($user->can('tools.manage_all') || $user->hasRole(['Super Admin', 'Manager', 'Deputy', 'Admin CGK', 'Pembina', 'PIC CBM Production'])) {
             return true;
         }
@@ -575,6 +591,17 @@ class ToolEquipmentService
      */
     public function getAccessibleAirportIds(User $user, ?string $division = null): array
     {
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            if ($explicit['stations'] === null) {
+                return Airport::pluck('id')->all();
+            }
+
+            $codes = array_values(array_filter($explicit['stations'], static fn (string $s): bool => $s !== '__NO_STATION__'));
+
+            return $codes !== [] ? Airport::whereIn('kode', $codes)->pluck('id')->all() : [];
+        }
+
         // Central users, Super Admin, Manager, Pembina, PIC CBM Production see all airports
         if ($user->can('tools.manage_all') || $user->hasRole(['Super Admin', 'Manager', 'Deputy', 'Pembina', 'PIC CBM Production'])) {
             return Airport::pluck('id')->all();

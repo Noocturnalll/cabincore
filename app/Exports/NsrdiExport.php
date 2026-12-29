@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Exports\Helpers\PivotBuilder;
 use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
+use App\Models\CbmStation;
 use App\Models\NsrdiLog;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\Export;
@@ -22,12 +23,16 @@ class NsrdiExport implements Export, FromCollection, WithHeadings, WithMultipleS
 
     protected $category;
 
-    public function __construct($search = '', $dateFilter = '', $activeTab = '', $category = 'CBM')
+    /** @var array<int, string>|null */
+    protected ?array $allowedStations;
+
+    public function __construct($search = '', $dateFilter = '', $activeTab = '', $category = 'CBM', ?array $allowedStations = null)
     {
         $this->search = $search;
         $this->dateFilter = $dateFilter;
         $this->activeTab = $activeTab;
         $this->category = $category;
+        $this->allowedStations = $allowedStations;
     }
 
     public function sheets(): array
@@ -85,6 +90,15 @@ class NsrdiExport implements Export, FromCollection, WithHeadings, WithMultipleS
     {
         $query = NsrdiLog::query();
 
+        if ($this->allowedStations !== null) {
+            $allowed = $this->allowedStations;
+            $query->where(function ($q) use ($allowed) {
+                $q->whereIn('act_station', $allowed)->orWhereIn('plan_station', $allowed);
+            });
+        } elseif (auth()->check()) {
+            CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
+        }
+
         if ($this->category === 'PAINTING') {
             $query->where('category', 'PAINTING');
         } else {
@@ -116,14 +130,14 @@ class NsrdiExport implements Export, FromCollection, WithHeadings, WithMultipleS
 
         if ($this->activeTab) {
             if ($this->activeTab === 'planned') {
-                $query->whereNotNull('dja_id');
+                $query->whereNotNull('dja_id')->whereHas('dailyJobAssignment');
             } elseif ($this->activeTab === 'unplanned') {
                 $query->whereNull('dja_id');
             } elseif ($this->activeTab === 'nospare') {
                 $query->where(function ($q) {
                     $q->where('hold_reason_category', 'NS')
                         ->orWhere('code_open', 'NS');
-                });
+                })->whereRaw("LOWER(COALESCE(status, '')) != 'closed'");
             }
         }
 

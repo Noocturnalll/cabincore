@@ -2,13 +2,17 @@
 
 namespace App\Livewire\Modules\AircraftCleaning;
 
+use App\Helpers\RoleHelper;
 use App\Models\AiecStationCapacity;
+use App\Models\CbmStation;
 use App\Models\DcieDailyRemark;
 use App\Services\Aiec\StationCapabilityService;
+use App\Services\Auth\RbacTierService;
 use App\Services\Reports\CapacityMeetingRecapService;
 use Carbon\Carbon;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Spatie\Permission\Models\Role;
 
 class CapacityView extends Component
 {
@@ -52,12 +56,49 @@ class CapacityView extends Component
         $this->showDcieRemarkModal = true;
     }
 
+    private function authorizeStationAction(string $station, bool $requireCapacityRole = false): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+
+        $allowed = $user ? CbmStation::writableStationsForUser($user) : null;
+        if ($allowed !== null) {
+            abort_unless(
+                in_array(strtoupper(trim($station)), $allowed, true),
+                403,
+                'Station berada di luar kewenangan operasional Anda.'
+            );
+        }
+
+        if ($requireCapacityRole && Role::count() > 0) {
+            abort_unless(
+                $user !== null && $user->hasAnyRole([
+                    RoleHelper::SUPER_ADMIN,
+                    RoleHelper::MANAGER,
+                    RoleHelper::DEPUTY,
+                    RoleHelper::PEMBINA,
+                    RoleHelper::PIC_AIEC,
+                    RoleHelper::ADMIN_AIEC,
+                    RoleHelper::ADMIN_CGK,
+                    RoleHelper::PIC_CBM,
+                    RoleHelper::PIC_CBM_PRODUCTION,
+                    ...RoleHelper::KORHUB_ROLES,
+                ]),
+                403,
+                'Hanya PIC / Admin / Korhub / Manajemen yang berwenang mengubah target kapasitas station.'
+            );
+        }
+    }
+
     public function saveDcieRemark(): void
     {
         $this->validate([
             'dcieRemarkStation' => ['required', 'string', 'max:10'],
             'dcieRemarkText' => ['nullable', 'string', 'max:255'],
         ]);
+
+        $this->dcieRemarkStation = strtoupper(trim($this->dcieRemarkStation));
+        $this->authorizeStationAction($this->dcieRemarkStation, false);
 
         $dateStr = $this->date ?: now()->toDateString();
         $text = trim($this->dcieRemarkText);
@@ -114,6 +155,7 @@ class CapacityView extends Component
 
         if ($this->editingStationId) {
             $cap = AiecStationCapacity::findOrFail($this->editingStationId);
+            $this->authorizeStationAction((string) $cap->station, true);
             $cap->update([
                 'dci_capacity' => $this->editDci,
                 'dce_capacity' => $this->editDce,

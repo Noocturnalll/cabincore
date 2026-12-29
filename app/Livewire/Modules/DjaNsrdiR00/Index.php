@@ -110,7 +110,7 @@ class Index extends Component
         RbacTierService::authorizeWrite($user);
         ModulePermissionService::authorizeManage($user, 'dja_r00');
 
-        $allowedStations = CbmStation::operationalStationsForUser($user);
+        $allowedStations = CbmStation::writableStationsForUser($user);
         if ($allowedStations !== null) {
             $sta = strtoupper(trim((string) $record->plan_station));
             abort_unless($sta !== '' && in_array($sta, $allowedStations, true), 403);

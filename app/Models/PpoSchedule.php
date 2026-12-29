@@ -43,6 +43,8 @@ class PpoSchedule extends Model
 
     public const STATUS_COMPLETED = 'COMPLETED';
 
+    public const STATUS_DELAYED = 'DELAYED';
+
     public const STATUS_CANCELLED = 'CANCELLED';
 
     // Component Area categories for Defect Breakdown & Analysis
@@ -172,6 +174,7 @@ class PpoSchedule extends Model
             self::STATUS_PLANNED => 'PLANNED',
             self::STATUS_IN_PROGRESS => 'IN PROGRESS',
             self::STATUS_COMPLETED => 'COMPLETED',
+            self::STATUS_DELAYED => 'DELAYED',
             self::STATUS_CANCELLED => 'CANCELLED',
             default => strtoupper($this->status),
         };
@@ -183,6 +186,7 @@ class PpoSchedule extends Model
             self::STATUS_PLANNED => 'wf-badge-info',
             self::STATUS_IN_PROGRESS => 'wf-badge-warning',
             self::STATUS_COMPLETED => 'wf-badge-success',
+            self::STATUS_DELAYED => 'wf-badge-warning',
             self::STATUS_CANCELLED => 'wf-badge-danger',
             default => 'wf-badge-neutral',
         };

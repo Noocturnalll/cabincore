@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Helpers\RoleHelper;
 use App\Services\Auth\RbacTierService;
+use App\Services\Auth\StationScopeService;
 use App\Support\DashboardScope;
 use App\Support\SchemaCache;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -398,6 +399,12 @@ class CbmStation extends Model
             return null;
         }
 
+        // Explicit User or Role station access scope override takes highest priority
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            return $explicit['stations'];
+        }
+
         // Super Admin, Manager, Pembina, PIC CBM Production, and COD desk have national (General) oversight
         if ($user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES)) {
             return null;
@@ -407,6 +414,13 @@ class CbmStation extends Model
         $tierScope = RbacTierService::stationScopeFor($user);
         if ($tierScope['has_tier']) {
             return $tierScope['stations'];
+        }
+
+        // Stoker AIEC accounts stay strictly scoped to their assigned station
+        if (RoleHelper::isStokerAiec($user)) {
+            $stokerSta = strtoupper(trim((string) ($user->station ?? '')));
+
+            return $stokerSta !== '' ? [$stokerSta] : ['__NO_STATION__'];
         }
 
         // Leader accounts stay locked to their assigned STA (or explicit multi-STA position such as "MDC - AMQ")
@@ -503,6 +517,20 @@ class CbmStation extends Model
             return $merged;
         }
 
+        // Default Admin CGK remains scoped to CGK unless overridden on Role or User
+        if ($user->hasRole(RoleHelper::ADMIN_CGK)) {
+            return ['CGK'];
+        }
+
+        // National admin roles and unbound division PICs see all stations regardless of base users.station
+        if (
+            $user->hasAnyRole(RoleHelper::NATIONAL_ADMIN_ROLES)
+            || $user->hasRole(RoleHelper::PIC_CBM_DEVELOPMENT)
+            || $user->hasAnyRole(array_unique([...RoleHelper::ALL_PIC, RoleHelper::PIC_CBM]))
+        ) {
+            return null;
+        }
+
         // 3. Fallback to user station if set
         if (! empty($user->station)) {
             $userSta = strtoupper(trim($user->station));
@@ -539,6 +567,70 @@ class CbmStation extends Model
             static fn ($s): string => strtoupper(trim((string) $s)),
             $stations
         ))));
+    }
+
+    /**
+     * Writable station scope for the given user (used on create/edit/close/delete mutations).
+     * Returns null when the user may write at all stations, [] when read-only / no writable STA,
+     * or an array of uppercase station codes.
+     *
+     * @return array<int, string>|null
+     */
+    public static function writableStationsForUser(?User $user): ?array
+    {
+        if (! $user) {
+            return null;
+        }
+
+        $work = StationScopeService::resolveExplicitWorkScope($user);
+        if ($work['explicit']) {
+            if ($work['read_only']) {
+                return [];
+            }
+
+            if ($work['stations'] === null) {
+                return null;
+            }
+
+            return array_values(array_unique(array_filter(array_map(
+                static fn ($s): string => strtoupper(trim((string) $s)),
+                $work['stations']
+            ), static fn (string $s): bool => $s !== '' && $s !== '__NO_STATION__')));
+        }
+
+        return static::operationalStationsForUser($user);
+    }
+
+    /**
+     * Determine whether the user is allowed to execute write/mutation actions for the given station.
+     */
+    public static function canWriteStation(?User $user, ?string $station): bool
+    {
+        if (! $user || RbacTierService::isViewOnly($user)) {
+            return false;
+        }
+
+        $writable = static::writableStationsForUser($user);
+        if ($writable === null) {
+            return true;
+        }
+
+        $sta = strtoupper(trim((string) $station));
+
+        return $sta !== '' && in_array($sta, $writable, true);
+    }
+
+    /**
+     * Abort with 403 when the user is read-only or not permitted to mutate records at the given station.
+     */
+    public static function authorizeStationWrite(?User $user, ?string $station): void
+    {
+        RbacTierService::authorizeWrite($user);
+        abort_unless(
+            static::canWriteStation($user, $station),
+            403,
+            'Akses pengerjaan Anda tidak mencakup station ini.'
+        );
     }
 
     /**
@@ -599,10 +691,10 @@ class CbmStation extends Model
             return null;
         }
 
-        // Master-Data RBAC Tier STA Scope takes precedence for view-only/tiered users (R9)
-        $tierScope = RbacTierService::stationScopeFor($user);
-        if ($tierScope['has_tier']) {
-            return $tierScope['stations'];
+        // Explicit User or Role station access scope override takes highest priority
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            return $explicit['stations'];
         }
 
         if (
@@ -610,6 +702,12 @@ class CbmStation extends Model
             || $user->canAny(['hr.view_all', 'workforce.approve', 'registry.view_all'])
         ) {
             return null;
+        }
+
+        // Master-Data RBAC Tier STA Scope takes precedence for view-only/tiered users (R9)
+        $tierScope = RbacTierService::stationScopeFor($user);
+        if ($tierScope['has_tier']) {
+            return $tierScope['stations'];
         }
 
         $korhubs = static::korhubsForUser($user);
@@ -623,6 +721,10 @@ class CbmStation extends Model
 
         if ($user->hasRole(RoleHelper::ADMIN_CGK)) {
             return ['CGK'];
+        }
+
+        if ($user->hasAnyRole(RoleHelper::NATIONAL_ADMIN_ROLES)) {
+            return null;
         }
 
         if (! empty($user->station)) {

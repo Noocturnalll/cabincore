@@ -238,23 +238,7 @@ trait HasWorkforceScheduleRequests
             return null;
         }
 
-        if ($user->can('workforce.approve') || $user->can('registry.view_all') || $user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES)) {
-            return null;
-        }
-
-        $korhubs = CbmStation::korhubsForUser($user);
-        if (! empty($korhubs)) {
-            $stations = CbmStation::stationsForUser($user);
-            if (! empty($stations)) {
-                return $stations;
-            }
-        }
-
-        if ($user->station) {
-            return [strtoupper(trim((string) $user->station))];
-        }
-
-        return null;
+        return CbmStation::hrStationsForUser($user);
     }
 
     protected function workforceStationLimit(): ?string

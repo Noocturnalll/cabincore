@@ -7,6 +7,8 @@ use App\Models\CbmStation;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Services\Reports\ProductionExecutiveService;
+use App\Services\Reports\ReportDateResolver;
+use Carbon\Carbon;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -34,6 +36,18 @@ class Executive extends Component
     {
         if (! $this->startDate || ! $this->endDate) {
             $this->applyPreset($this->periodPreset);
+            if ($this->periodPreset === 'this_month') {
+                $resolver = app(ReportDateResolver::class);
+                $sources = ['wo', 'dmi', 'nsrdi_all', 'cml', 'cleaning'];
+                if (! $resolver->hasDataInRange($sources, $this->startDate, $this->endDate)) {
+                    $latest = $resolver->latestDateFor($sources);
+                    if ($latest !== null) {
+                        $latestCarbon = Carbon::parse($latest);
+                        $this->startDate = $latestCarbon->copy()->startOfMonth()->toDateString();
+                        $this->endDate = $latestCarbon->toDateString();
+                    }
+                }
+            }
         }
     }
 
@@ -128,7 +142,7 @@ class Executive extends Component
         $canSelectKorhub = ($lockedStations === null);
 
         $requestedStation = strtoupper(trim($this->station));
-        $scopeBadgeLabel = 'General (All Stations)';
+        $scopeBadgeLabel = 'All Stations';
 
         if ($lockedStations !== null) {
             $this->korhub = '';

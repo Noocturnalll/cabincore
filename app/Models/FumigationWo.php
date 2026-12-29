@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DocNoNormalizer;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -46,22 +47,7 @@ class FumigationWo extends Model
      */
     public static function normalizeWoNumber(mixed $value): ?string
     {
-        if ($value === null) {
-            return null;
-        }
-
-        if (is_float($value) && floor($value) === $value) {
-            $value = (int) $value;
-        }
-
-        $text = strtoupper(trim((string) $value));
-        $text = ltrim($text, "'");
-
-        if (preg_match('/^\d+\.0+$/', $text) === 1) {
-            $text = (string) preg_replace('/\.0+$/', '', $text);
-        }
-
-        return $text === '' ? null : $text;
+        return DocNoNormalizer::normalize($value);
     }
 
     public function getWoNumberAttribute(?string $value): ?string

@@ -5,6 +5,7 @@ namespace App\Exports;
 use App\Exports\Helpers\PivotBuilder;
 use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
+use App\Models\CbmStation;
 use App\Models\WoLog;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\Export;
@@ -22,12 +23,16 @@ class WoExport implements Export, FromCollection, WithHeadings, WithMultipleShee
 
     protected string $woCategory;
 
-    public function __construct($search = '', $dateFilter = '', $activeTab = '', string $woCategory = '')
+    /** @var array<int, string>|null */
+    protected ?array $allowedStations;
+
+    public function __construct($search = '', $dateFilter = '', $activeTab = '', string $woCategory = '', ?array $allowedStations = null)
     {
         $this->search = $search;
         $this->dateFilter = $dateFilter;
         $this->activeTab = $activeTab;
         $this->woCategory = trim($woCategory);
+        $this->allowedStations = $allowedStations;
     }
 
     public function sheets(): array
@@ -89,6 +94,15 @@ class WoExport implements Export, FromCollection, WithHeadings, WithMultipleShee
     {
         $query = WoLog::query();
 
+        if ($this->allowedStations !== null) {
+            $allowed = $this->allowedStations;
+            $query->where(function ($q) use ($allowed) {
+                $q->whereIn('act_station', $allowed)->orWhereIn('plan_station', $allowed);
+            });
+        } elseif (auth()->check()) {
+            CbmStation::applyOperationalStationScope($query, auth()->user(), ['act_station', 'plan_station'], true);
+        }
+
         if ($this->search) {
             $query->where(function ($q) {
                 $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
@@ -114,7 +128,7 @@ class WoExport implements Export, FromCollection, WithHeadings, WithMultipleShee
 
         if ($this->activeTab) {
             if ($this->activeTab === 'planned') {
-                $query->whereNotNull('dja_id');
+                $query->whereNotNull('dja_id')->whereHas('dailyJobAssignment');
             } elseif ($this->activeTab === 'unplanned') {
                 $query->whereNull('dja_id');
             }

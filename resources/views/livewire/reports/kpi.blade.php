@@ -34,12 +34,12 @@
                     @if($manHours['capacity']['source'] === 'roster')
                         Roster: rata-rata {{ $manHours['capacity']['technicians'] }} MP/hari × {{ $manHours['capacity']['days'] }} hari, jam efektif Pagi/Siang {{ config('kpi.effective_hours_by_shift.PAGI') }} · Malam {{ config('kpi.effective_hours_by_shift.MALAM') }}
                     @else
-                        Master Capacity: {{ $manHours['capacity']['technicians'] }} teknisi × {{ rtrim(rtrim(number_format($manHours['capacity']['hours_per_tech_day'], 1), '0'), '.') }} jam efektif × {{ $manHours['capacity']['days'] }} hari (roster belum diimpor untuk periode ini)
+                        Master Capacity: {{ $manHours['capacity']['technicians'] }} teknisi × {{ rtrim(rtrim(number_format($manHours['capacity']['hours_per_tech_day'], 1), '0'), '.') }} jam efektif × {{ $manHours['capacity']['days'] }} hari &middot; sumber Master Capacity
                     @endif
                 </div>
             </div>
             <div>
-                <div class="mod-subtitle">Terpakai (tercatat)</div>
+                <div class="mod-subtitle">Terpakai</div>
                 <div style="font-size:1.6rem;font-weight:700;">{{ number_format($manHours['total_used'], 1) }} jam</div>
             </div>
             <div>
@@ -59,7 +59,7 @@
                             <td style="text-align:right;">{{ $m['timed'] }} / {{ $m['records'] }} berjam</td>
                             <td class="mod-subtitle">
                                 @if($key === 'cleaning') Jam mulai → selesai
-                                @else Laporan leader (MP × jam) atau kolom MAN HOUR
+                                @else Laporan leader atau kolom MAN HOUR
                                 @endif
                                 @if($m['records'] > $m['timed'])<span style="color:var(--cbm-status-warning-text);"> · {{ $m['records'] - $m['timed'] }} data belum ada jam</span>@endif
                             </td>
@@ -74,7 +74,7 @@
         <div style="padding:1rem;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:1rem;border-bottom:1px solid var(--cbm-divider);">
             <div>
                 <div style="font-size:.95rem;font-weight:800;color:var(--cbm-text);">Kapasitas Available Man-Hours per Unit Kerja</div>
-                <div class="mod-subtitle">Dihitung dari Karyawan Aktif (Employee Database) &times; Effective Days/Tahun &times; Effective Hours/Hari per Unit Kerja.</div>
+                <div class="mod-subtitle">Dihitung dari Karyawan Aktif &times; Effective Days/Tahun &times; Effective Hours/Hari per Unit Kerja.</div>
             </div>
             <div style="display:flex;gap:1.25rem;flex-wrap:wrap;">
                 <div>
@@ -96,7 +96,7 @@
                         <th style="text-align:right;">EFFECTIVE DAYS / THN</th>
                         <th style="text-align:right;">EFFECTIVE HOURS / HARI</th>
                         <th style="text-align:right;">AVAILABLE / HARI</th>
-                        <th style="text-align:right;">AVAILABLE ({{ $unitCapacity['period_days'] }} HARI)</th>
+                        <th style="text-align:right;">AVAILABLE {{ $unitCapacity['period_days'] }} HARI</th>
                         <th style="text-align:right;">AVAILABLE / TAHUN</th>
                     </tr>
                 </thead>

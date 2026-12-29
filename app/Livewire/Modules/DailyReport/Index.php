@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\DailyReport;
 
 use App\Exports\DailyReportDayExport;
+use App\Exports\SpecialistProjectExport;
 use App\Livewire\Traits\WithLogTable;
 use App\Models\AircraftCleaning;
 use App\Models\Airport;
@@ -19,6 +20,7 @@ use App\Services\Dja\DailyReportArchiver;
 use App\Services\Dja\LocalLogDeletionService;
 use App\Services\TelegramService;
 use App\Services\WhatsAppService;
+use App\Support\CmlKind;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
@@ -159,7 +161,7 @@ class Index extends Component
             'wo' => WoLog::class,
             'dmi' => DmiLog::class,
             'nsrdi' => NsrdiLog::class,
-            'cml' => CmlLog::class,
+            'cml', 'afml' => CmlLog::class,
             default => null,
         };
         abort_if($modelClass === null, 404);
@@ -182,7 +184,7 @@ class Index extends Component
             'wo', 'dja-wo', 'unplanned-wo' => WoLog::class,
             'dmi', 'dja-dmi', 'unplanned-dmi' => DmiLog::class,
             'nsrdi', 'dja-nsrdi', 'unplanned-nsrdi' => NsrdiLog::class,
-            'cml', 'dbi' => CmlLog::class,
+            'cml', 'dbi', 'afml' => CmlLog::class,
             default => null,
         };
         if ($modelClass === null || empty($this->selectedLogs)) {
@@ -206,8 +208,15 @@ class Index extends Component
 
     public function dismissAnomaly(int $id): void
     {
-        RbacTierService::authorizeWrite(auth()->user());
-        SheetSyncLog::where('id', $id)->where('direction', 'import')->update(['resolved_at' => now()]);
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+        ModulePermissionService::authorizeManage($user, 'daily_report_cbm');
+
+        SheetSyncLog::where('id', $id)
+            ->where('direction', 'import')
+            ->whereIn('event', ['duplicate', 'open_held'])
+            ->whereNull('resolved_at')
+            ->update(['resolved_at' => now()]);
     }
 
     public function updatedFeedbackFilter(): void
@@ -391,7 +400,12 @@ class Index extends Component
         // the whole day in one workbook (DJA, Unplanned, CML, DBI, each with its pivot, plus the advanced pivots)
         $export = new DailyReportDayExport($dateFilter, $search);
 
-        return Excel::download($export, 'Daily Report '.$export->date().'.xlsx');
+        return Excel::download(
+            $export,
+            'Daily Report '.$export->date().'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
+        );
     }
 
     public function render()
@@ -403,6 +417,7 @@ class Index extends Component
             'transit_check' => 0,
             'dbi' => 0,
             'defect_cml' => 0,
+            'afml' => 0,
             'total' => 0,
         ];
         $activeDate = now()->hour >= 18 ? now()->format('Y-m-d') : now()->subDays(1)->format('Y-m-d');
@@ -548,10 +563,12 @@ class Index extends Component
             case 'cml':
             case 'dbi':
                 $effectiveKind = $this->activeTab === 'dbi' ? 'DBI' : $this->cmlKindFilter;
-                $query = CmlLog::query()->when(! $this->dateFilter, fn ($q) => $q->whereDate('date', '<=', $maxReportDate));
+                $query = CmlLog::query()->withoutAfml()->when(! $this->dateFilter, fn ($q) => $q->whereDate('date', '<=', $maxReportDate));
                 CbmStation::applyOperationalStationScope($query, $user, 'station');
-                if (in_array($effectiveKind, ['CML', 'DBI'], true)) {
-                    $query->where('kind', $effectiveKind);
+                if ($effectiveKind === 'DBI') {
+                    $query->where('kind', CmlKind::DBI);
+                } elseif ($effectiveKind === 'CML') {
+                    $query->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', CmlKind::DBI));
                 }
                 if ($this->search) {
                     $query->where(function ($q) {
@@ -561,6 +578,27 @@ class Index extends Component
                             ->orWhere('no_doc', 'like', '%'.$this->search.'%')
                             ->orWhere('station', 'like', '%'.$this->search.'%')
                             ->orWhere('operator', 'like', '%'.$this->search.'%');
+                    });
+                }
+                if ($this->dateFilter) {
+                    $query->whereDate('date', $this->dateFilter);
+                }
+                $logs = $query->orderBy('date', 'desc')->orderByDesc('id')->scrollPaginate($this->perPage);
+                break;
+
+            case 'afml':
+                $query = CmlLog::query()->afml()->when(! $this->dateFilter, fn ($q) => $q->whereDate('date', '<=', $maxReportDate));
+                CbmStation::applyOperationalStationScope($query, $user, 'station');
+                if ($this->search) {
+                    $query->where(function ($q) {
+                        $q->where('aircraft_registration', 'like', '%'.$this->search.'%')
+                            ->orWhere('status', 'like', '%'.$this->search.'%')
+                            ->orWhere('doc_type', 'like', '%'.$this->search.'%')
+                            ->orWhere('no_doc', 'like', '%'.$this->search.'%')
+                            ->orWhere('station', 'like', '%'.$this->search.'%')
+                            ->orWhere('operator', 'like', '%'.$this->search.'%')
+                            ->orWhere('description', 'like', '%'.$this->search.'%')
+                            ->orWhere('task_type', 'like', '%'.$this->search.'%');
                     });
                 }
                 if ($this->dateFilter) {
@@ -648,6 +686,11 @@ class Index extends Component
                 $cmls = $cmlQuery->get();
 
                 foreach ($cmls as $cmlItem) {
+                    if ($cmlItem->isAfml()) {
+                        $cmlBreakdown['afml']++;
+
+                        continue;
+                    }
                     $cmlBreakdown['total']++;
                     $kindUpper = strtoupper((string) $cmlItem->kind);
                     $descUpper = strtoupper((string) ($cmlItem->description ?? $cmlItem->task_type ?? ''));
@@ -661,14 +704,14 @@ class Index extends Component
                 }
 
                 $summaryData = [];
-                $other = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'DBI' => 0, 'TOTAL' => 0];
+                $other = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'DBI' => 0, 'AFML' => 0, 'TOTAL' => 0];
                 // Initialize with Master Data Airports
                 $airports = Airport::where('status', 'Aktif')
                     ->when($allowedStations !== null, fn ($q) => $q->whereIn('kode', $allowedStations))
                     ->orderBy('kode')
                     ->pluck('kode');
                 foreach ($airports as $airportCode) {
-                    $summaryData[strtoupper($airportCode)] = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'DBI' => 0, 'TOTAL' => 0];
+                    $summaryData[strtoupper($airportCode)] = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'DBI' => 0, 'AFML' => 0, 'TOTAL' => 0];
                 }
 
                 foreach ($wos as $wo) {
@@ -703,7 +746,9 @@ class Index extends Component
                 }
                 foreach ($cmls as $cml) {
                     $sta = strtoupper(trim($cml->station ?? ''));
-                    $col = strtoupper((string) $cml->kind) === 'DBI' ? 'DBI' : 'CML';
+                    $col = $cml->isAfml()
+                        ? 'AFML'
+                        : (strtoupper((string) $cml->kind) === 'DBI' ? 'DBI' : 'CML');
                     if (isset($summaryData[$sta])) {
                         $summaryData[$sta][$col]++;
                         $summaryData[$sta]['TOTAL']++;
@@ -753,10 +798,11 @@ class Index extends Component
                         ->where(fn ($q) => $q->whereHas('dailyJobAssignment', fn ($d) => $d->whereDate('date', $targetDate))->orWhereDate('plan_date', $targetDate)->orWhereDate('report_date', $targetDate))
                         ->count();
 
-                    $cmlCount = CmlLog::where('kind', 'CML')->where('station', $sta)->whereDate('date', $targetDate)->count();
+                    $cmlCount = CmlLog::query()->withoutAfml()->whereIn('kind', CmlKind::CML_CALC_KINDS)->where('station', $sta)->whereDate('date', $targetDate)->count();
+                    $afmlCount = CmlLog::query()->afml()->where('station', $sta)->whereDate('date', $targetDate)->count();
                     $acCount = AircraftCleaning::where('station', $sta)->whereDate('date', $targetDate)->count();
 
-                    $totalItems = $woCount + $dmiCount + $nsrdiCount + $cmlCount + $acCount;
+                    $totalItems = $woCount + $dmiCount + $nsrdiCount + $cmlCount + $afmlCount + $acCount;
                     $isSubmitted = $totalItems > 0;
 
                     if ($isSubmitted) {
@@ -786,6 +832,7 @@ class Index extends Component
                         'dmi' => $dmiCount,
                         'nsrdi' => $nsrdiCount,
                         'cml' => $cmlCount,
+                        'afml' => $afmlCount,
                         'ac' => $acCount,
                         'total' => $totalItems,
                     ];

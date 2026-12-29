@@ -50,10 +50,11 @@
             <table class="mod-table">
                 <thead>
                     <tr>
-                        <th style="width:30%;">NAMA ROLE</th>
-                        <th style="width:20%;">PENGGUNA</th>
-                        <th style="width:25%;">HAK AKSES</th>
-                        <th style="text-align:right;width:25%;">AKSI</th>
+                        <th style="width:26%;">NAMA ROLE</th>
+                        <th style="width:14%;">PENGGUNA</th>
+                        <th style="width:16%;">HAK AKSES</th>
+                        <th style="width:20%;">SCOPE STATION</th>
+                        <th style="text-align:right;width:24%;">AKSI</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -91,6 +92,29 @@
                                     </span>
                                 @endif
                             </td>
+                            <td>
+                                @php
+                                    $scopeBadge = $roleScopeBadges[$role->id] ?? ['label' => 'Default', 'tone' => 'default', 'work_label' => null, 'work_tone' => null];
+                                    $toneCss = static fn (string $tone): string => match ($tone) {
+                                        'all' => 'background:rgba(16,185,129,.12);color:#059669;border-color:rgba(16,185,129,.3);',
+                                        'korhub' => 'background:rgba(139,92,246,.12);color:#7c3aed;border-color:rgba(139,92,246,.3);',
+                                        'custom' => 'background:rgba(59,130,246,.12);color:#2563eb;border-color:rgba(59,130,246,.3);',
+                                        'single' => 'background:rgba(245,158,11,.12);color:#d97706;border-color:rgba(245,158,11,.3);',
+                                        'readonly' => 'background:rgba(239,68,68,.12);color:#dc2626;border-color:rgba(239,68,68,.3);',
+                                        default => 'background:rgba(100,116,139,.1);color:var(--cbm-text-muted);border-color:var(--cbm-card-border);',
+                                    };
+                                @endphp
+                                <div style="display:flex;flex-direction:column;gap:.25rem;align-items:flex-start;">
+                                    <span class="mod-badge-progress" style="{{ $toneCss($scopeBadge['tone']) }}font-weight:700;font-size:.72rem;">
+                                        Lihat: {{ $scopeBadge['label'] }}
+                                    </span>
+                                    @if(! empty($scopeBadge['work_label']))
+                                        <span class="mod-badge-progress" style="{{ $toneCss($scopeBadge['work_tone'] ?? 'default') }}font-weight:700;font-size:.68rem;">
+                                            {{ $scopeBadge['work_label'] }}
+                                        </span>
+                                    @endif
+                                </div>
+                            </td>
                             <td style="text-align:right;white-space:nowrap;">
                                 <div style="display:flex;justify-content:flex-end;gap:.5rem;align-items:center;">
                                     @if(! $canManageRoles)
@@ -115,7 +139,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" style="text-align:center;padding:2.5rem 1rem;color:var(--cbm-text-muted);">
+                            <td colspan="5" style="text-align:center;padding:2.5rem 1rem;color:var(--cbm-text-muted);">
                                 Tidak ada role yang sesuai pencarian.
                             </td>
                         </tr>
@@ -132,14 +156,72 @@
     </div>
 
     {{-- Modal Tambah / Edit Role --}}
-    <x-master.modal :show="$isRoleModalOpen" :title="$isEditRoleMode ? 'Edit Nama Role' : 'Tambah Role Baru'" submit-label="Simpan Role" submit="saveRole" close="closeRoleModal">
-        <div style="display:flex;flex-direction:column;gap:1.25rem;">
+    <x-master.modal :show="$isRoleModalOpen" :title="$isEditRoleMode ? 'Edit Role' : 'Tambah Role Baru'" submit-label="Simpan Role" submit="saveRole" close="closeRoleModal">
+        <div style="display:flex;flex-direction:column;gap:1.1rem;">
             <div class="cbm-form-group" style="margin-bottom:0;">
                 <label class="cbm-form-label" for="role-name">Nama Role *</label>
-                <input id="role-name" wire:model="roleName" type="text" class="cbm-form-input" placeholder="Contoh: Admin Station">
+                <input id="role-name" wire:model="roleName" type="text" class="cbm-form-input" placeholder="Contoh: Admin All">
                 <span class="mod-hint-inline">Nama role tidak boleh sama dengan role lain.</span>
                 @error('roleName') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
+
+            <div class="cbm-form-group" style="margin-bottom:0;">
+                <label class="cbm-form-label" for="role-sta-scope">Scope Lihat / Monitoring Station</label>
+                <div class="cbm-select-wrap">
+                    <select id="role-sta-scope" wire:model.live="roleStaScopeMode" class="cbm-form-select">
+                        @foreach($stationScopeOptions as $modeKey => $modeLabel)
+                            <option value="{{ $modeKey }}">{{ $modeLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <span class="mod-hint-inline">Menentukan station mana saja yang bisa dilihat/dipantau role ini, terpisah dari station base di akun pengguna.</span>
+                @error('roleStaScopeMode') <span class="mod-field-error">{{ $message }}</span> @enderror
+            </div>
+
+            @if($roleStaScopeMode === \App\Services\Auth\StationScopeService::MODE_CUSTOM_STAS)
+                <div class="cbm-form-group" style="margin-bottom:0;">
+                    <label class="cbm-form-label">Pilih Station Lihat yang Diizinkan *</label>
+                    <div style="display:flex;flex-wrap:wrap;gap:.4rem;padding:.6rem;border-radius:.75rem;background:var(--cbm-input-bg);border:1px solid var(--cbm-input-border);max-height:11rem;overflow-y:auto;">
+                        @foreach($stationOptions as $stOpt)
+                            @php $isStChecked = in_array($stOpt->kode, $roleAllowedStations ?? [], true); @endphp
+                            <label style="display:inline-flex;align-items:center;gap:.35rem;padding:.28rem .58rem;border-radius:.5rem;cursor:pointer;font-size:.76rem;font-weight:700;border:1px solid {{ $isStChecked ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }};background:{{ $isStChecked ? 'var(--cbm-lavender-surface)' : 'var(--cbm-card-bg)' }};color:{{ $isStChecked ? 'var(--cbm-lavender-text)' : 'var(--cbm-text)' }};">
+                                <input type="checkbox" wire:model.live="roleAllowedStations" value="{{ $stOpt->kode }}" style="accent-color:var(--cbm-blue);width:.85rem;height:.85rem;">
+                                <span>{{ $stOpt->kode }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    @error('roleAllowedStations') <span class="mod-field-error">{{ $message }}</span> @enderror
+                </div>
+            @endif
+
+            <div class="cbm-form-group" style="margin-bottom:0;">
+                <label class="cbm-form-label" for="role-work-sta-scope">Scope Pengerjaan / Input-Edit Station</label>
+                <div class="cbm-select-wrap">
+                    <select id="role-work-sta-scope" wire:model.live="roleWorkStaScopeMode" class="cbm-form-select">
+                        @foreach($workStationScopeOptions as $modeKey => $modeLabel)
+                            <option value="{{ $modeKey }}">{{ $modeLabel }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <span class="mod-hint-inline">Menentukan station mana yang boleh dikerjakan (input, ubah, close, hapus). Contoh: Lihat Semua STA, Kerja hanya CGK.</span>
+                @error('roleWorkStaScopeMode') <span class="mod-field-error">{{ $message }}</span> @enderror
+            </div>
+
+            @if($roleWorkStaScopeMode === \App\Services\Auth\StationScopeService::MODE_CUSTOM_STAS)
+                <div class="cbm-form-group" style="margin-bottom:0;">
+                    <label class="cbm-form-label">Pilih Station Pengerjaan yang Diizinkan *</label>
+                    <div style="display:flex;flex-wrap:wrap;gap:.4rem;padding:.6rem;border-radius:.75rem;background:var(--cbm-input-bg);border:1px solid var(--cbm-input-border);max-height:11rem;overflow-y:auto;">
+                        @foreach($stationOptions as $stOpt)
+                            @php $isWStChecked = in_array($stOpt->kode, $roleWorkAllowedStations ?? [], true); @endphp
+                            <label style="display:inline-flex;align-items:center;gap:.35rem;padding:.28rem .58rem;border-radius:.5rem;cursor:pointer;font-size:.76rem;font-weight:700;border:1px solid {{ $isWStChecked ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }};background:{{ $isWStChecked ? 'var(--cbm-lavender-surface)' : 'var(--cbm-card-bg)' }};color:{{ $isWStChecked ? 'var(--cbm-lavender-text)' : 'var(--cbm-text)' }};">
+                                <input type="checkbox" wire:model.live="roleWorkAllowedStations" value="{{ $stOpt->kode }}" style="accent-color:var(--cbm-blue);width:.85rem;height:.85rem;">
+                                <span>{{ $stOpt->kode }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    @error('roleWorkAllowedStations') <span class="mod-field-error">{{ $message }}</span> @enderror
+                </div>
+            @endif
         </div>
     </x-master.modal>
 
@@ -168,6 +250,70 @@
                         {{ $activeCrudCount }} CRUD
                     </span>
                 </div>
+            </div>
+
+            {{-- Scope Lihat & Scope Pengerjaan Station pada Role --}}
+            <div style="padding:.85rem 1rem;background:var(--cbm-card-bg);border:1px solid var(--cbm-card-border);border-radius:.875rem;display:flex;flex-direction:column;gap:.75rem;">
+                <div>
+                    <div style="font-weight:800;font-size:.9rem;color:var(--cbm-text);">Scope Akses Station (Lihat vs Pengerjaan)</div>
+                    <div style="font-size:.77rem;color:var(--cbm-text-muted);">Pisahkan cakupan monitoring (lihat semua STA) dengan cakupan pengerjaan (input/edit hanya di STA tanggung jawabnya).</div>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:.85rem;">
+                    <div>
+                        <label for="matrix-sta-scope" style="display:block;font-size:.74rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Scope Lihat / Monitoring</label>
+                        <div class="cbm-select-wrap">
+                            <select id="matrix-sta-scope" wire:model.live="matrixStaScopeMode" class="cbm-form-select" aria-label="Scope lihat station role">
+                                @foreach($stationScopeOptions as $modeKey => $modeLabel)
+                                    <option value="{{ $modeKey }}">{{ $modeLabel }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @error('matrixStaScopeMode') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                    <div>
+                        <label for="matrix-work-sta-scope" style="display:block;font-size:.74rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text);">Scope Pengerjaan / Input-Edit</label>
+                        <div class="cbm-select-wrap">
+                            <select id="matrix-work-sta-scope" wire:model.live="matrixWorkStaScopeMode" class="cbm-form-select" aria-label="Scope pengerjaan station role">
+                                @foreach($workStationScopeOptions as $modeKey => $modeLabel)
+                                    <option value="{{ $modeKey }}">{{ $modeLabel }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @error('matrixWorkStaScopeMode') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                </div>
+
+                @if($matrixStaScopeMode === \App\Services\Auth\StationScopeService::MODE_CUSTOM_STAS)
+                    <div>
+                        <div style="font-size:.73rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text-muted);">Station Lihat yang Diizinkan *</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:.4rem;padding:.6rem;border-radius:.7rem;background:var(--cbm-input-bg);border:1px solid var(--cbm-input-border);max-height:9.5rem;overflow-y:auto;">
+                            @foreach($stationOptions as $stOpt)
+                                @php $isMStChecked = in_array($stOpt->kode, $matrixAllowedStations ?? [], true); @endphp
+                                <label style="display:inline-flex;align-items:center;gap:.35rem;padding:.26rem .55rem;border-radius:.48rem;cursor:pointer;font-size:.75rem;font-weight:700;border:1px solid {{ $isMStChecked ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }};background:{{ $isMStChecked ? 'var(--cbm-lavender-surface)' : 'var(--cbm-card-bg)' }};color:{{ $isMStChecked ? 'var(--cbm-lavender-text)' : 'var(--cbm-text)' }};">
+                                    <input type="checkbox" wire:model.live="matrixAllowedStations" value="{{ $stOpt->kode }}" style="accent-color:var(--cbm-blue);width:.85rem;height:.85rem;">
+                                    <span>{{ $stOpt->kode }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        @error('matrixAllowedStations') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                @endif
+
+                @if($matrixWorkStaScopeMode === \App\Services\Auth\StationScopeService::MODE_CUSTOM_STAS)
+                    <div>
+                        <div style="font-size:.73rem;font-weight:700;margin-bottom:.3rem;color:var(--cbm-text-muted);">Station Pengerjaan yang Diizinkan *</div>
+                        <div style="display:flex;flex-wrap:wrap;gap:.4rem;padding:.6rem;border-radius:.7rem;background:var(--cbm-input-bg);border:1px solid var(--cbm-input-border);max-height:9.5rem;overflow-y:auto;">
+                            @foreach($stationOptions as $stOpt)
+                                @php $isMWStChecked = in_array($stOpt->kode, $matrixWorkAllowedStations ?? [], true); @endphp
+                                <label style="display:inline-flex;align-items:center;gap:.35rem;padding:.26rem .55rem;border-radius:.48rem;cursor:pointer;font-size:.75rem;font-weight:700;border:1px solid {{ $isMWStChecked ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }};background:{{ $isMWStChecked ? 'var(--cbm-lavender-surface)' : 'var(--cbm-card-bg)' }};color:{{ $isMWStChecked ? 'var(--cbm-lavender-text)' : 'var(--cbm-text)' }};">
+                                    <input type="checkbox" wire:model.live="matrixWorkAllowedStations" value="{{ $stOpt->kode }}" style="accent-color:var(--cbm-blue);width:.85rem;height:.85rem;">
+                                    <span>{{ $stOpt->kode }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        @error('matrixWorkAllowedStations') <span class="mod-field-error">{{ $message }}</span> @enderror
+                    </div>
+                @endif
             </div>
 
             {{-- Toolbar: Search & Global Quick Actions --}}

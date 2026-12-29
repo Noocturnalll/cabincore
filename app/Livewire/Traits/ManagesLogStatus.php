@@ -71,7 +71,7 @@ trait ManagesLogStatus
             return;
         }
 
-        $allowedStations = CbmStation::operationalStationsForUser($user);
+        $allowedStations = CbmStation::writableStationsForUser($user);
         if ($allowedStations !== null) {
             $sta = strtoupper(trim((string) ($log->act_station ?: $log->plan_station ?: '')));
             if ($sta === '' && $log->dja_id) {

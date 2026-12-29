@@ -396,6 +396,30 @@
             <div class="cbm-kpi-sub">{{ number_format($cmlData['closed'] ?? 0) }} Closed &middot; {{ $cmlData['rate'] ?? 0 }}% rate @if($numDays > 1) &middot; Avg {{ round(($cmlData['closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
         </div>
     </div>
+
+    {{-- 7. Specialist Production (Card Lavender Bersih) --}}
+    @php
+        $spDashKey = match ($period ?? 'daily') {
+            'weekly' => 'weekly',
+            'monthly' => 'monthly',
+            default => 'daily',
+        };
+        $spDash = $supportSummary['specialist'] ?? [];
+        $spDashProd = $spDash['production'][$spDashKey] ?? ['output' => 0, 'incoming' => 0, 'completed' => 0, 'robbing' => 0];
+    @endphp
+    <div class="cbm-kpi-card cbm-kpi-lavender">
+        <div class="cbm-kpi-icon cbm-si-lavender">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 6.75a5.25 5.25 0 016.775-5.025.75.75 0 01.313 1.248l-3.32 3.319c.063.475.276.934.641 1.299.365.365.824.578 1.3.64l3.318-3.319a.75.75 0 011.248.313 5.25 5.25 0 01-5.472 6.756c-1.018-.086-1.87.1-2.309.634L7.344 21.3A3.298 3.298 0 112.7 16.657l8.684-7.151c.533-.44.72-1.291.634-2.309A5.342 5.342 0 0112 6.75z" clip-rule="evenodd"/></svg>
+        </div>
+        <div style="flex:1;min-width:0;">
+            <div class="cbm-kpi-label">Specialist Production</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
+                <div class="cbm-kpi-value">{{ number_format($spDashProd['output'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-lavender-text);">output</span></div>
+                <span class="cbm-hero-pill" style="font-size:.66rem;">{{ $spDashProd['label'] ?? ucfirst($spDashKey) }}</span>
+            </div>
+            <div class="cbm-kpi-sub">In {{ number_format($spDashProd['incoming'] ?? 0) }} &middot; Repair Done {{ number_format($spDashProd['completed'] ?? 0) }} &middot; Robbing {{ number_format($spDashProd['robbing'] ?? 0) }} &middot; Aktif {{ number_format($spDash['in_repair'] ?? 0) }}</div>
+        </div>
+    </div>
 </div>
 
 {{-- ════ SECTION: DJA & UNPLANNED ════ --}}

@@ -9,6 +9,7 @@ use App\Models\DmiLog;
 use App\Models\NsrdiLog;
 use App\Models\WoLog;
 use App\Services\Kpi\NsrdiPivotService;
+use App\Support\CmlKind;
 use App\Support\TaskStation;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -21,25 +22,9 @@ class ProductionSummaryService
      */
     public function getLatestReportDate(): string
     {
-        $dmiMax = DmiLog::max('date');
-        $woMax = WoLog::max('date');
-        $nsrdiMax = NsrdiLog::max('plan_date') ?: NsrdiLog::max('report_date');
-        $cmlMax = CmlLog::max('date');
-
-        $dates = array_filter([$dmiMax, $woMax, $nsrdiMax, $cmlMax]);
-        if (! empty($dates)) {
-            $maxRaw = max($dates);
-            try {
-                $carbon = Carbon::parse($maxRaw);
-                // If max date in db is in the future, cap at yesterday
-                if ($carbon->isAfter(now())) {
-                    return now()->subDay()->toDateString();
-                }
-
-                return $carbon->toDateString();
-            } catch (\Throwable) {
-                // fallback
-            }
+        $latest = app(ReportDateResolver::class)->latestDateFor(['wo', 'dmi', 'nsrdi_cbm', 'cml']);
+        if ($latest !== null) {
+            return $latest;
         }
 
         return now()->hour >= 18 ? now()->toDateString() : now()->subDay()->toDateString();
@@ -59,24 +44,24 @@ class ProductionSummaryService
             case 'daily':
                 $start = $customStart ? Carbon::parse($customStart) : $latestCarbon->copy();
                 $end = $start->copy();
-                $label = 'Harian ('.$start->translatedFormat('d M Y').')';
+                $label = 'Harian · '.$start->translatedFormat('d M Y');
                 break;
 
             case 'today':
                 $start = now()->startOfDay();
                 $end = now()->startOfDay();
-                $label = 'Hari Ini ('.$start->translatedFormat('d M Y').')';
+                $label = 'Hari Ini · '.$start->translatedFormat('d M Y');
                 break;
 
             case 'yesterday':
                 $start = now()->subDay()->startOfDay();
                 $end = now()->subDay()->startOfDay();
-                $label = 'Kemarin ('.$start->translatedFormat('d M Y').')';
+                $label = 'Kemarin · '.$start->translatedFormat('d M Y');
                 break;
 
             case 'weekly':
-                $start = $customStart ? Carbon::parse($customStart) : now()->copy()->startOfWeek();
-                $end = $customEnd ? Carbon::parse($customEnd) : now()->copy()->endOfWeek();
+                $start = $customStart ? Carbon::parse($customStart) : $latestCarbon->copy()->startOfWeek();
+                $end = $customEnd ? Carbon::parse($customEnd) : $latestCarbon->copy()->endOfWeek();
                 $label = 'Weekly · '.$start->format('d M').' - '.$end->format('d M Y');
                 break;
 
@@ -96,15 +81,15 @@ class ProductionSummaryService
 
             case 'monthly':
             default:
-                $start = $customStart ? Carbon::parse($customStart) : now()->copy()->startOfMonth();
-                $end = $customEnd ? Carbon::parse($customEnd) : now()->startOfDay();
+                $start = $customStart ? Carbon::parse($customStart) : $latestCarbon->copy()->startOfMonth();
+                $end = $customEnd ? Carbon::parse($customEnd) : $latestCarbon->copy();
                 $label = 'Monthly · '.$start->format('d M').' - '.$end->format('d M Y');
                 break;
 
             case 'custom':
-                $start = $customStart ? Carbon::parse($customStart) : now()->copy()->startOfMonth();
-                $end = $customEnd ? Carbon::parse($customEnd) : now()->startOfDay();
-                $label = 'Rentang Custom ('.$start->translatedFormat('d M Y').' - '.$end->translatedFormat('d M Y').')';
+                $start = $customStart ? Carbon::parse($customStart) : $latestCarbon->copy()->startOfMonth();
+                $end = $customEnd ? Carbon::parse($customEnd) : $latestCarbon->copy();
+                $label = 'Rentang Custom · '.$start->translatedFormat('d M Y').' - '.$end->translatedFormat('d M Y');
                 break;
         }
 
@@ -181,7 +166,8 @@ class ProductionSummaryService
         // ----------------------------------------------------
 
         // A. NSRDI (CBM & General Cabin) — strict 18 standard stations + non-IRR
-        $nsrdiQ = NsrdiLog::where('is_submitted', true)
+        $nsrdiQ = NsrdiLog::query()
+            ->where(fn ($q) => $q->whereNull('dja_id')->orWhereHas('dailyJobAssignment'))
             ->where(function ($q) {
                 $q->where('category', 'CBM')->orWhereNull('category');
             })
@@ -202,7 +188,8 @@ class ProductionSummaryService
         $nsrdi = $this->filterStandardStations($nsrdiQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
         // B. WO (Work Orders) — strict 18 standard stations + non-IRR
-        $woQ = WoLog::where('is_submitted', true)
+        $woQ = WoLog::query()
+            ->where(fn ($q) => $q->whereNull('dja_id')->orWhereHas('dailyJobAssignment'))
             ->where(function ($q) {
                 $q->whereNull('hold_reason_category')
                     ->orWhereRaw("UPPER(TRIM(hold_reason_category)) <> 'IRR'");
@@ -219,7 +206,8 @@ class ProductionSummaryService
         $wo = $this->filterStandardStations($woQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
         // C. DMI — strict 18 standard stations + non-IRR
-        $dmiQ = DmiLog::where('is_submitted', true)
+        $dmiQ = DmiLog::query()
+            ->where(fn ($q) => $q->whereNull('dja_id')->orWhereHas('dailyJobAssignment'))
             ->where(function ($q) {
                 $q->whereNull('hold_reason_category')
                     ->orWhereRaw("UPPER(TRIM(hold_reason_category)) <> 'IRR'");
@@ -232,7 +220,7 @@ class ProductionSummaryService
         $dmi = $this->filterStandardStations($dmiQ->with('dailyJobAssignment')->get(), $allowedStandardStations);
 
         // D. CML (Cabin Maintenance Log)
-        $cmlQ = CmlLog::where('kind', 'CML')
+        $cmlQ = CmlLog::whereIn('kind', CmlKind::CML_CALC_KINDS)
             ->whereDate('date', '>=', $startStr)
             ->whereDate('date', '<=', $endStr);
         $applyStationFilter($cmlQ, $filterStations, false);

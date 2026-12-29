@@ -5,7 +5,9 @@ namespace App\Support;
 use App\Helpers\RoleHelper;
 use App\Models\CbmStation;
 use App\Models\User;
+use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
+use App\Services\Auth\StationScopeService;
 
 /**
  * What the dashboard shows a user: which stations, which modules and which periods.
@@ -26,6 +28,7 @@ class DashboardScope
     {
         self::$memo = [];
         self::$memoRequestId = null;
+        StationScopeService::flushCache();
     }
 
     public function __construct(
@@ -42,12 +45,34 @@ class DashboardScope
             self::$memo = [];
         }
 
-        $rolesSig = $user->roles->pluck('id')->sort()->implode(',');
+        $roles = $user->relationLoaded('roles') ? $user->roles : $user->roles()->get();
+        $rolesSig = $roles->map(static function ($r): string {
+            $rMode = (string) ($r->sta_scope_mode ?? '');
+            $rSta = is_array($r->allowed_stations)
+                ? implode(',', $r->allowed_stations)
+                : (string) ($r->allowed_stations ?? '');
+            $rwMode = (string) ($r->work_sta_scope_mode ?? '');
+            $rwSta = is_array($r->work_allowed_stations)
+                ? implode(',', $r->work_allowed_stations)
+                : (string) ($r->work_allowed_stations ?? '');
+
+            return $r->id.':'.$rMode.':'.$rSta.':'.$rwMode.':'.$rwSta;
+        })->sort()->implode(';');
+        $userAllowedSig = is_array($user->allowed_stations)
+            ? implode(',', $user->allowed_stations)
+            : (string) ($user->allowed_stations ?? '');
+        $userWorkAllowedSig = is_array($user->work_allowed_stations)
+            ? implode(',', $user->work_allowed_stations)
+            : (string) ($user->work_allowed_stations ?? '');
         $memoKey = implode('|', [
             (string) $user->id,
             (string) ($user->station ?? ''),
             (string) ($user->korhub ?? ''),
             (string) ($user->supervisor_id ?? ''),
+            (string) ($user->sta_scope_mode ?? ''),
+            $userAllowedSig,
+            (string) ($user->work_sta_scope_mode ?? ''),
+            $userWorkAllowedSig,
             $rolesSig,
         ]);
 
@@ -61,6 +86,14 @@ class DashboardScope
     private static function resolve(User $user): self
     {
         $allModules = ['dja', 'unplanned', 'cml', 'ict', 'ac', 'ims', 'nsrdi', 'kpi'];
+
+        // 0. Explicit User or Role station access scope override
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            [$modules, $periods] = self::resolveModulesAndPeriodsForUser($user, $allModules, $explicit['mode']);
+
+            return new self($explicit['stations'], $modules, $periods);
+        }
 
         // 1. General / National Oversight (All Stations + Filter per KORHUB)
         if ($user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES)) {
@@ -121,7 +154,55 @@ class DashboardScope
             $user->hasRole(RoleHelper::ADMIN_HC) => new self(null, ['kpi'], self::ALL_PERIODS),
             $user->hasRole(RoleHelper::ADMIN_DOCUMENT) => new self(null, ['kpi'], self::ALL_PERIODS),
             $user->hasRole(RoleHelper::ADMIN_AIEC) => new self(null, ['ac', 'ims', 'kpi'], self::ALL_PERIODS),
-            default => new self($user->station ? [$user->station] : null, ['dja', 'unplanned', 'ac'], ['daily']),
+            ModulePermissionService::hasGranularMatrix($user) => new self(
+                $user->station ? [strtoupper(trim((string) $user->station))] : null,
+                $allModules,
+                self::ALL_PERIODS
+            ),
+            default => new self($user->station ? [strtoupper(trim((string) $user->station))] : null, ['dja', 'unplanned', 'ac'], ['daily']),
         };
+    }
+
+    /**
+     * Resolve dashboard modules and periods for users with an explicit station scope override.
+     *
+     * @param  array<int, string>  $allModules
+     * @return array{0: array<int, string>, 1: array<int, string>}
+     */
+    private static function resolveModulesAndPeriodsForUser(User $user, array $allModules, ?string $explicitMode): array
+    {
+        if (
+            $user->hasRole(RoleHelper::SUPER_ADMIN)
+            || $user->hasAnyRole(RoleHelper::GENERAL_SCOPE_ROLES)
+            || $user->hasAnyRole([RoleHelper::ADMIN_CGK, RoleHelper::DEPUTY, RoleHelper::PIC_CBM_DEVELOPMENT, RoleHelper::PIC_CBM])
+        ) {
+            return [$allModules, self::ALL_PERIODS];
+        }
+
+        if (RoleHelper::isSingleStationLeader($user)) {
+            $leaderModules = $user->hasRole(RoleHelper::LEADER_AIEC)
+                ? ['ac', 'ims']
+                : ['dja', 'unplanned', 'cml', 'ims'];
+            $periods = in_array($explicitMode, [StationScopeService::MODE_ALL, StationScopeService::MODE_CUSTOM_STAS, StationScopeService::MODE_KORHUB], true)
+                ? self::ALL_PERIODS
+                : ['daily'];
+
+            return [$leaderModules, $periods];
+        }
+
+        $roleNames = $user->getRoleNames()->values()->all();
+        if (count($roleNames) === 1) {
+            return match ($roleNames[0]) {
+                RoleHelper::PIC_PAINTING, RoleHelper::KORHUB_PAINTING => [['nsrdi', 'unplanned', 'ims', 'kpi'], self::ALL_PERIODS],
+                RoleHelper::PIC_AIEC, RoleHelper::ADMIN_AIEC => [['ac', 'ims', 'kpi'], self::ALL_PERIODS],
+                RoleHelper::PIC_SUPPORTING => [['ims', 'ac', 'kpi'], self::ALL_PERIODS],
+                RoleHelper::PIC_FINISHING => [['ims', 'kpi'], self::ALL_PERIODS],
+                RoleHelper::ADMIN_ICT => [['ict', 'kpi'], self::ALL_PERIODS],
+                RoleHelper::ADMIN_HC, RoleHelper::ADMIN_DOCUMENT => [['kpi'], self::ALL_PERIODS],
+                default => [$allModules, self::ALL_PERIODS],
+            };
+        }
+
+        return [$allModules, self::ALL_PERIODS];
     }
 }

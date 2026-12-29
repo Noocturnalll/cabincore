@@ -203,8 +203,8 @@
                                     <td style="text-align:right;white-space:nowrap;">
                                         <div style="display:flex;gap:.35rem;justify-content:flex-end;flex-wrap:wrap;">
                                             @if($canManage)
-                                                @if($r->cbm_action && $r->cbm_status !== 'CLOSED')<button type="button" wire:click="close_({{ $r->id }}, 'cbm')" class="mod-action-btn">CBM Closed</button>@endif
-                                                @if($r->aiec_action && $r->aiec_status !== 'CLOSED')<button type="button" wire:click="close_({{ $r->id }}, 'aiec')" class="mod-action-btn">AIEC Closed</button>@endif
+                                                @if($r->cbm_action && $r->cbm_status !== 'CLOSED')<button type="button" wire:click="markTeamClosed({{ $r->id }}, 'cbm')" class="mod-action-btn">CBM Closed</button>@endif
+                                                @if($r->aiec_action && $r->aiec_status !== 'CLOSED')<button type="button" wire:click="markTeamClosed({{ $r->id }}, 'aiec')" class="mod-action-btn">AIEC Closed</button>@endif
                                                 <button type="button" wire:click="create({{ $r->id }})" class="mod-action-btn" title="Task lain di A/C yang sama">+ Task</button>
                                             @endif
                                             <button type="button" wire:click="edit({{ $r->id }})" class="mod-action-btn">{{ $canManage && $isDraft ? 'Isi' : 'Edit' }}</button>

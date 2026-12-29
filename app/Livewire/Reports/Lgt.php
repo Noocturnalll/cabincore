@@ -7,7 +7,9 @@ use App\Models\CbmStation;
 use App\Models\LgtRecord;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
+use App\Services\Auth\StationScopeService;
 use App\Services\Kpi\ReportPeriod;
+use App\Services\Reports\ReportDateResolver;
 use Carbon\Carbon;
 use Livewire\Component;
 
@@ -24,7 +26,8 @@ class Lgt extends Component
     public function mount(): void
     {
         ModulePermissionService::authorizeView(auth()->user(), 'report_lgt');
-        $this->date = now()->toDateString();
+        $week = ReportPeriod::week(now(), Carbon::MONDAY);
+        $this->date = app(ReportDateResolver::class)->resolveDefaultDate(['lgt'], $week->from, $week->to);
     }
 
     public function setKind(string $kind): void
@@ -89,6 +92,11 @@ class Lgt extends Component
             return null;
         }
 
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            return $explicit['stations'];
+        }
+
         if (
             $user->hasAnyRole(array_merge(RoleHelper::GENERAL_SCOPE_ROLES, [RoleHelper::DEPUTY]))
             || $user->can('registry.view_all')
@@ -114,6 +122,10 @@ class Lgt extends Component
 
         if ($user->hasRole(RoleHelper::ADMIN_CGK)) {
             return ['CGK'];
+        }
+
+        if ($user->hasAnyRole(array_merge(RoleHelper::NATIONAL_ADMIN_ROLES, [RoleHelper::PIC_CBM_DEVELOPMENT], RoleHelper::ALL_PIC, [RoleHelper::PIC_CBM]))) {
+            return null;
         }
 
         $sta = strtoupper(trim((string) ($user->station ?? '')));

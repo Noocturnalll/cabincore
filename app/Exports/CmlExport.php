@@ -6,7 +6,9 @@ use App\Exports\Helpers\PivotBuilder;
 use App\Exports\Sheets\DetailDataSheet;
 use App\Exports\Sheets\PivotRekapSheet;
 use App\Livewire\Modules\Painting\DailyReport;
+use App\Models\CbmStation;
 use App\Models\CmlLog;
+use App\Support\CmlKind;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -25,13 +27,17 @@ class CmlExport implements Export, FromCollection, WithHeadings, WithMultipleShe
 
     protected $station;
 
-    public function __construct($search = '', $dateFilter = '', $activeTab = '', $dateEnd = '', $station = '')
+    /** @var array<int, string>|null */
+    protected ?array $allowedStations;
+
+    public function __construct($search = '', $dateFilter = '', $activeTab = '', $dateEnd = '', $station = '', ?array $allowedStations = null)
     {
         $this->dateEnd = $dateEnd;
         $this->station = $station;
         $this->search = $search;
         $this->dateFilter = $dateFilter;
         $this->activeTab = $activeTab;
+        $this->allowedStations = $allowedStations;
     }
 
     public function sheets(): array
@@ -101,11 +107,17 @@ class CmlExport implements Export, FromCollection, WithHeadings, WithMultipleShe
     {
         $query = CmlLog::query();
 
+        if ($this->allowedStations !== null) {
+            $query->whereIn('station', $this->allowedStations);
+        } elseif (auth()->check()) {
+            CbmStation::applyOperationalStationScope($query, auth()->user(), 'station');
+        }
+
         if ($this->dateEnd || $this->dateFilter) {
             // Range chosen on screen: dateFilter acts as the start date
             $from = $this->dateFilter ?: $this->dateEnd;
             $to = $this->dateEnd ?: $this->dateFilter;
-            $query->whereBetween('date', [$from, $to]);
+            $query->whereDate('date', '>=', $from)->whereDate('date', '<=', $to);
         } else {
             $filterDate = now()->hour >= 18 ? now()->format('Y-m-d') : now()->subDays(1)->format('Y-m-d');
             $query->whereDate('date', $filterDate);
@@ -128,13 +140,16 @@ class CmlExport implements Export, FromCollection, WithHeadings, WithMultipleShe
             });
         }
 
-        if ($this->activeTab) {
-            if ($this->activeTab === 'planned') {
-                $query->whereNotNull('dja_id');
-            } elseif ($this->activeTab === 'unplanned') {
-                $query->whereNull('dja_id');
-            }
-        }
+        match ($this->activeTab) {
+            'afml' => $query->afml(),
+            'logs' => $query->withoutAfml()->where('kind', CmlKind::CML),
+            'transit' => $query->withoutAfml()->where('kind', CmlKind::TRANSIT),
+            'dbi' => $query->withoutAfml()->where('kind', CmlKind::DBI),
+            'other' => $query->withoutAfml()->where('kind', CmlKind::OTHER),
+            'planned' => $query->withoutAfml()->whereNotNull('dja_id')->whereHas('dailyJobAssignment'),
+            'unplanned' => $query->withoutAfml()->whereNull('dja_id'),
+            default => $query->withoutAfml(),
+        };
 
         return $query->orderBy('id', 'desc')->get()->map(function ($item) {
             return $item->makeHidden(['id', 'dja_id', 'created_at', 'updated_at']);

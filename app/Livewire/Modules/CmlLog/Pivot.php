@@ -3,6 +3,7 @@
 namespace App\Livewire\Modules\CmlLog;
 
 use App\Exports\CmlExport;
+use App\Exports\SpecialistProjectExport;
 use App\Helpers\RoleHelper;
 use App\Livewire\Modules\Painting\DailyReport;
 use App\Models\CbmStation;
@@ -109,7 +110,9 @@ class Pivot extends Component
 
         return Excel::download(
             new CmlExport($this->search, $monthStart, '', $monthEnd, $this->filterStation),
-            'CML Closed Summary '.$this->targetDate.'.xlsx'
+            'CML Closed Summary '.$this->targetDate.'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 
@@ -133,7 +136,9 @@ class Pivot extends Component
 
         // 2. Fetch CML logs covering the entire range (all CBM CML sub-types included in calculation)
         $query = CmlLog::query()
-            ->whereBetween('date', [$minQueryDate, $maxQueryDate]);
+            ->withoutAfml()
+            ->whereDate('date', '>=', $minQueryDate)
+            ->whereDate('date', '<=', $maxQueryDate);
 
         if ($userStations !== null) {
             $query->whereIn('station', $userStations);

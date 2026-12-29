@@ -6,6 +6,7 @@ use App\Services\Auth\ModulePermissionService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Kpi\OperationalInsights;
 use App\Services\Kpi\ReportPeriod;
+use App\Services\Reports\ReportDateResolver;
 use App\Support\DashboardScope;
 use Carbon\Carbon;
 use Livewire\Attributes\Url;
@@ -23,7 +24,15 @@ class Insights extends Component
     public function mount(): void
     {
         ModulePermissionService::authorizeView(auth()->user(), 'report_insights');
-        $this->date = $this->date ?: now()->toDateString();
+        if ($this->date === '') {
+            $kind = in_array($this->kind, ['day', 'week', 'month'], true) ? $this->kind : 'week';
+            $period = ReportPeriod::of($kind, now());
+            $this->date = app(ReportDateResolver::class)->resolveDefaultDate(
+                ['wo', 'dmi', 'nsrdi_all', 'cml'],
+                $period->from,
+                $period->to
+            );
+        }
     }
 
     public function shift(int $steps): void

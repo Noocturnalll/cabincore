@@ -33,9 +33,9 @@
         <div class="kd-group">
             @if($isGeneralScope ?? false)
                 <select wire:model.live="korhub" aria-label="Korhub">
-                    <option value="">General (All Korhubs)</option>
+                    <option value="">All Korhubs</option>
                     @foreach(($korhubOptions ?? []) as $khName => $khStations)
-                        <option value="{{ $khName }}">{{ $khName }} ({{ implode(', ', $khStations) }})</option>
+                        <option value="{{ $khName }}">{{ $khName }} &middot; {{ implode(', ', $khStations) }}</option>
                     @endforeach
                 </select>
             @elseif(! empty($userKorhubs))
@@ -43,7 +43,7 @@
             @endif
             @if($canPickStation)
                 <select wire:model.live="station" aria-label="Station">
-                    <option value="">{{ $korhub ? 'All ('.$korhub.')' : (! empty($userKorhubs) && ! ($isGeneralScope ?? false) ? 'All ('.implode(', ', $userKorhubs).')' : 'All Stations') }}</option>
+                    <option value="">{{ $korhub ? 'All · '.$korhub : (! empty($userKorhubs) && ! ($isGeneralScope ?? false) ? 'All · '.implode(', ', $userKorhubs) : 'All Stations') }}</option>
                     @foreach($stationOptions as $s)<option value="{{ $s }}">{{ $s }}</option>@endforeach
                 </select>
             @endif
@@ -148,7 +148,7 @@
     {{-- Open / closed / rate per station: WO, DMI, NSRDI, unplanned, CML --}}
     @if($opsBlocks->isNotEmpty() && count($pivot['rows']))
         <section class="kd-panel" id="sec-ops" data-kd-sec aria-label="Open dan closed per station">
-            <h2><span>Station Performance (Open, Closed &amp; Rate)</span><span class="kd-sub">WO, DMI, NSRDI from DJA · {{ $period->label() }}</span></h2>
+            <h2><span>Station Performance</span><span class="kd-sub">WO, DMI, NSRDI from DJA · {{ $period->label() }}</span></h2>
             <div class="kd-wrap">
                 <table class="kd-table">
                     <thead><tr><th>Station</th>@foreach($opsBlocks as $label)<th>{{ $label }}</th>@endforeach</tr></thead>
@@ -211,7 +211,7 @@
             <div class="v">{{ $total['utilisation'] !== null ? $num($total['utilisation'], 1).'%' : '–' }}</div>
             <div class="s">{{ $num($total['used'], 1) }} / {{ $num($total['capacity'], 1) }} hrs</div>
         </div>
-        <div class="kd-card" style="--tone: #60a5fa">
+        <div class="kd-card" style="--tone: var(--cbm-blue)">
             <div class="t">Average Daily Manpower</div>
             <div class="v">{{ $num($total['mp_avg'], 1) }}</div>
             <div class="s">Active roster · {{ $teamLabel }}</div>
@@ -256,8 +256,8 @@
                         <tr>
                             <th wire:click="sortBy('station')">Station {!! $arrow('station') !!}</th>
                             <th wire:click="sortBy('mp_avg')" title="Rata-rata orang bekerja per hari">MP/hari {!! $arrow('mp_avg') !!}</th>
-                            <th wire:click="sortBy('capacity')" title="MP × jam efektif per shift">Kapasitas (jam) {!! $arrow('capacity') !!}</th>
-                            <th wire:click="sortBy('used')">Terpakai (jam) {!! $arrow('used') !!}</th>
+                            <th wire:click="sortBy('capacity')" title="MP × jam efektif per shift">Kapasitas Jam {!! $arrow('capacity') !!}</th>
+                            <th wire:click="sortBy('used')">Terpakai Jam {!! $arrow('used') !!}</th>
                             <th wire:click="sortBy('utilisation')">Utilisasi {!! $arrow('utilisation') !!}</th>
                             @if($showAccuracy)<th wire:click="sortBy('accuracy')">Doc. accuracy {!! $arrow('accuracy') !!}</th>@endif
                             @if(in_array($team, ['ALL', 'CBM'], true))<th wire:click="sortBy('lgt_cbm')">LGT CBM {!! $arrow('lgt_cbm') !!}</th>@endif
@@ -306,7 +306,7 @@
             <h2><span>Team Roster Summary</span><span class="kd-sub">kapasitas roster seluruh station terpilih</span></h2>
             <div class="kd-wrap">
                 <table class="kd-table">
-                    <thead><tr><th>Team</th><th>MP/day</th><th>Capacity (hrs)</th></tr></thead>
+                    <thead><tr><th>Team</th><th>MP/day</th><th>Capacity Hrs</th></tr></thead>
                     <tbody>
                         @foreach(['CBM', 'AIEC', 'PAINTING', 'IRREG', 'SUPPORTING'] as $t)
                             @if(isset($teamsData[$t]))

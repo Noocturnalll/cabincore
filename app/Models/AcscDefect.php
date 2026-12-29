@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DocNoNormalizer;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +27,15 @@ class AcscDefect extends Model
         'description',
         'photos',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $model): void {
+            if ($model->no_doc !== null) {
+                $model->no_doc = DocNoNormalizer::normalizeOrEmpty($model->no_doc);
+            }
+        });
+    }
 
     protected function casts(): array
     {

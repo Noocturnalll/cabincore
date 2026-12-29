@@ -104,9 +104,9 @@
                 </div>
                 <form wire:submit="saveEdit">
                     <div class="cbm-modal-body">
-                        <label class="cbm-form-label" for="sc-target">Target {{ $editDef['unit'] === 'percent' ? '(%)' : '(per month)' }}</label>
+                        <label class="cbm-form-label" for="sc-target">Target {{ $editDef['unit'] === 'percent' ? 'Persen' : 'Per Bulan' }}</label>
                         <input id="sc-target" type="number" step="0.1" min="0" wire:model="editTarget" class="cbm-form-input">
-                        @error('editTarget')<span style="color:#f87171;font-size:.75rem;">{{ $message }}</span>@enderror
+                        @error('editTarget')<span style="color:var(--cbm-status-danger-text);font-size:.75rem;">{{ $message }}</span>@enderror
 
                         @if($editDef['source'] === 'manual')
                             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(6rem,1fr));gap:.6rem;margin-top:1rem;">
@@ -117,7 +117,7 @@
                                     </div>
                                 @endfor
                             </div>
-                            @error('editValues.*')<span style="color:#f87171;font-size:.75rem;">{{ $message }}</span>@enderror
+                            @error('editValues.*')<span style="color:var(--cbm-status-danger-text);font-size:.75rem;">{{ $message }}</span>@enderror
                         @endif
                     </div>
                     <div class="cbm-modal-footer">

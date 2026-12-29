@@ -87,6 +87,7 @@ class ProductionReportTemplateExport implements Export, WithMultipleSheets
                 PaintingDailyReportExport::HEADINGS,
                 [
                     ['1', $today, 'BATIK AIR', 'A320', 'PK-LAM', 'RON', 'CGK', 'NIGHT', 'UNSCHEDULE', 'CML', 'C158210', 'CLOSED', 'LH LOWER WING PAINT PEEL OFF', 'PERFORMED SURFACE PREP & REPAINT LH LOWER WING', '21:00', '23:30', '83102118', '135016', '', '', '', ''],
+                    ['2', $today, 'LION AIR', 'B737-900ER', 'PK-LGP', 'RON', 'SUB', 'NIGHT', 'UNSCHEDULE', 'AFML', 'AFML-PNT-001', 'CLOSED', 'RADOME PAINT PEEL OFF', 'TOUCH UP & SEAL RADOME PAINT PER AMM', '22:00', '23:30', '83102118', '', '', '', '', ''],
                 ],
                 [
                     ['1', 'Format Tanggal', 'Gunakan format YYYY-MM-DD (contoh: '.$today.').'],
@@ -129,10 +130,11 @@ class ProductionReportTemplateExport implements Export, WithMultipleSheets
                 ],
             ],
             'cml' => [
-                'Laporan CML / DBI & Action Taken',
+                'Laporan CML / DBI / AFML & Action Taken',
                 ['DATE', 'OPERATOR', 'A/C TYPE', 'A/C REG', 'A/C STATUS', 'STATION', 'KORHUB', 'SHIFT', 'TASK TYPE', 'DOC TYPE', 'STATUS', 'NO.DOC', 'ACTION TAKEN / REASON', 'START PERFORM', 'FINISH PERFORM', 'MP 1', 'MP 2', 'MP 3', 'MP 4', 'MP 5', 'TOTAL MP', 'INDIVIDUAL MHRS', 'ACTUAL MHRS'],
                 [
                     [$today, 'LION AIR', 'B737-900ER', 'PK-LQP', 'RON', 'DPS', 'KORHUB 4', 'NIGHT', 'UNSCHEDULE', 'CML', 'Closed', 'C998120', 'REPAIRED SEAT 18F TRAY TABLE LATCH', '22:00', '23:00', '83102118', '', '', '', '', '1', '1.00', '1.00'],
+                    [$today, 'WINGS AIR', 'ATR72', 'PK-WFG', 'RON', 'MDC', 'KORHUB 5', 'NIGHT', 'UNSCHEDULE', 'AFML', 'Closed', 'AFML-2026-019', 'SECURED OVERHEAD BIN HINGE 04A', '21:00', '21:30', '83102119', '', '', '', '', '1', '0.50', '0.50'],
                 ],
                 [
                     ['1', 'Format Jam', 'Gunakan format 24 jam HH:MM (contoh: 22:00).'],

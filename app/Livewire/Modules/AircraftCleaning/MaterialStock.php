@@ -5,6 +5,7 @@ namespace App\Livewire\Modules\AircraftCleaning;
 use App\Exports\AiecStockAllStationCompareExport;
 use App\Exports\AiecStockMaterialExport;
 use App\Exports\AiecStockMatrixExport;
+use App\Exports\SpecialistProjectExport;
 use App\Helpers\RoleHelper;
 use App\Models\AiecDailyStockLog;
 use App\Models\AiecMaterial;
@@ -16,6 +17,7 @@ use App\Models\RosterEntry;
 use App\Services\Aiec\AiecStockService;
 use App\Services\Auth\ModulePermissionService;
 use App\Services\Auth\RbacTierService;
+use App\Services\Auth\StationScopeService;
 use App\Support\SchemaCache;
 use Carbon\Carbon;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -28,6 +30,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
+use Spatie\Permission\Models\Role;
 
 class MaterialStock extends Component
 {
@@ -515,7 +518,9 @@ class MaterialStock extends Component
                 $this->stockCriteriaFilter,
                 $this->stockSearch
             ),
-            $filename
+            $filename,
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 
@@ -538,7 +543,9 @@ class MaterialStock extends Component
                 $matId,
                 $this->compareSearch
             ),
-            $filename
+            $filename,
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 
@@ -570,7 +577,9 @@ class MaterialStock extends Component
                 $this->matrixOnlyFilledStations,
                 $this->matrixOnlyNonZeroItems
             ),
-            $filename
+            $filename,
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 
@@ -1060,8 +1069,38 @@ class MaterialStock extends Component
         $this->resetValidation();
     }
 
+    private function authorizeMasterManage(): void
+    {
+        $user = auth()->user();
+        RbacTierService::authorizeWrite($user);
+
+        if (Role::count() === 0) {
+            return;
+        }
+
+        abort_unless(
+            $user !== null && (
+                $user->hasAnyRole([
+                    RoleHelper::SUPER_ADMIN,
+                    RoleHelper::MANAGER,
+                    RoleHelper::DEPUTY,
+                    RoleHelper::PEMBINA,
+                    RoleHelper::PIC_AIEC,
+                    RoleHelper::ADMIN_AIEC,
+                    RoleHelper::ADMIN_CGK,
+                    RoleHelper::PIC_CBM,
+                    RoleHelper::PIC_CBM_PRODUCTION,
+                ]) || ModulePermissionService::canManage($user, 'cleaning_materials_master')
+            ),
+            403,
+            'Hanya Admin / PIC AIEC atau Manajemen yang berwenang mengubah Item Master global.'
+        );
+    }
+
     public function saveMasterItem(AiecStockService $service): void
     {
+        $this->authorizeMasterManage();
+
         $this->validate([
             'masterCriteria' => ['required', 'string', 'max:80'],
             'masterNewCriteria' => ['nullable', 'string', 'max:80'],
@@ -1125,7 +1164,17 @@ class MaterialStock extends Component
 
     public function deleteMasterItem(int $materialId): void
     {
+        $this->authorizeMasterManage();
+
         $material = AiecMaterial::findOrFail($materialId);
+        $inUse = AiecStationStock::where('aiec_material_id', $material->id)->exists()
+            || AiecMaterialUsage::where('aiec_material_id', $material->id)->exists();
+        if ($inUse) {
+            $this->dispatch('notify', ['icon' => 'error', 'message' => "Item Master {$material->name} tidak dapat dihapus karena masih digunakan di stok atau riwayat pemakaian."]);
+
+            return;
+        }
+
         $name = $material->name;
         $material->delete();
 
@@ -1440,6 +1489,22 @@ class MaterialStock extends Component
             return null;
         }
 
+        $explicit = StationScopeService::resolveExplicitScope($user);
+        if ($explicit['explicit']) {
+            if ($explicit['stations'] === null) {
+                return null;
+            }
+            if (
+                $explicit['mode'] === StationScopeService::MODE_ASSIGNED_STA
+                && $explicit['stations'] === ['CGK']
+                && $user->normalizedAiecAoc() !== null
+            ) {
+                return ['CGK-'.$user->normalizedAiecAoc()];
+            }
+
+            return AiecStockService::expandStations($explicit['stations']);
+        }
+
         if (
             $user->hasAnyRole(array_merge(RoleHelper::GENERAL_SCOPE_ROLES, [RoleHelper::DEPUTY]))
             || $user->can('registry.view_all')
@@ -1519,14 +1584,47 @@ class MaterialStock extends Component
         return $sta !== '' ? [$sta] : null;
     }
 
+    /** @return array<int, string>|null null = all stations writable */
+    private function writableStations(): ?array
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return null;
+        }
+
+        $work = StationScopeService::resolveExplicitWorkScope($user);
+        if ($work['explicit']) {
+            if ($work['read_only']) {
+                return [];
+            }
+
+            if ($work['stations'] === null) {
+                return null;
+            }
+
+            if (
+                $work['mode'] === StationScopeService::MODE_ASSIGNED_STA
+                && $work['stations'] === ['CGK']
+                && $user->normalizedAiecAoc() !== null
+            ) {
+                return ['CGK-'.$user->normalizedAiecAoc()];
+            }
+
+            return AiecStockService::expandStations($work['stations']);
+        }
+
+        return $this->allowedStations();
+    }
+
     private function assertStationAllowed(string $stationCode): void
     {
         $target = strtoupper(trim($stationCode));
-        $allowed = $this->allowedStations();
+        RbacTierService::authorizeWrite(auth()->user());
+        $allowed = $this->writableStations();
 
         abort_unless($target !== '', 422, 'Station wajib dipilih.');
         if ($allowed !== null) {
-            abort_unless(in_array($target, $allowed, true), 403, "Anda tidak memiliki akses ke station {$target}.");
+            abort_unless(in_array($target, $allowed, true), 403, "Anda tidak memiliki akses pengerjaan ke station {$target}.");
         }
     }
 

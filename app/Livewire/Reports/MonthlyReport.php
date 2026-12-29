@@ -3,6 +3,7 @@
 namespace App\Livewire\Reports;
 
 use App\Services\Kpi\KpiScorecard;
+use App\Services\Reports\ReportDateResolver;
 use App\Support\DashboardScope;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -29,13 +30,19 @@ class MonthlyReport extends Component
         if (! in_array($this->periodMode, ['month', 'quarter', 'year'], true)) {
             $this->periodMode = 'month';
         }
-        if ($this->year <= 0) {
-            $fallbackY = request()->routeIs('reports.monthly') ? (int) request()->query('y', 0) : 0;
-            $this->year = $fallbackY > 0 ? $fallbackY : (int) now()->year;
-        }
-        if ($this->month < 1 || $this->month > 12) {
-            $fallbackM = request()->routeIs('reports.monthly') ? (int) request()->query('m', 0) : 0;
-            $this->month = ($fallbackM >= 1 && $fallbackM <= 12) ? $fallbackM : (int) now()->month;
+        $fallbackY = request()->routeIs('reports.monthly') ? (int) request()->query('y', 0) : 0;
+        $fallbackM = request()->routeIs('reports.monthly') ? (int) request()->query('m', 0) : 0;
+        if ($this->year <= 0 && ($this->month < 1 || $this->month > 12) && $fallbackY <= 0 && ($fallbackM < 1 || $fallbackM > 12)) {
+            $default = app(ReportDateResolver::class)->resolveDefaultMonth(['wo', 'dmi', 'nsrdi_cbm', 'cleaning']);
+            $this->year = $default['year'];
+            $this->month = $default['month'];
+        } else {
+            if ($this->year <= 0) {
+                $this->year = $fallbackY > 0 ? $fallbackY : (int) now()->year;
+            }
+            if ($this->month < 1 || $this->month > 12) {
+                $this->month = ($fallbackM >= 1 && $fallbackM <= 12) ? $fallbackM : (int) now()->month;
+            }
         }
         if ($this->quarter < 1 || $this->quarter > 4) {
             $this->quarter = (int) ceil($this->month / 3);

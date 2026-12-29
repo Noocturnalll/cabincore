@@ -17,7 +17,7 @@ use Maatwebsite\Excel\Concerns\Export;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 /**
- * One workbook for one day: Summary CBM, DJA (WO, DMI, NSRDI), Unplanned (WO, DMI, NSRDI), CML and DBI,
+ * One workbook for one day: Summary CBM, DJA (WO, DMI, NSRDI), Unplanned (WO, DMI, NSRDI), CML, DBI, and AFML,
  * each with its own pivot and detail, followed by the advanced pivots (WG, AOC, ageing, reasons, planned vs unplanned, man hours) of that day.
  */
 class DailyReportDayExport implements Export, WithMultipleSheets
@@ -32,6 +32,7 @@ class DailyReportDayExport implements Export, WithMultipleSheets
         'unplanned-nsrdi' => 'Unplanned NSRDI',
         'cml' => 'CML',
         'dbi' => 'DBI',
+        'afml' => 'AFML',
     ];
 
     public function __construct(protected string $date = '', protected string $search = '')
@@ -81,7 +82,7 @@ class DailyReportDayExport implements Export, WithMultipleSheets
         $ensureStation = static function (string $sta) use (&$summary): string {
             $key = strtoupper(trim($sta)) ?: 'LAINNYA';
             if (! isset($summary[$key])) {
-                $summary[$key] = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'DBI' => 0, 'TOTAL' => 0];
+                $summary[$key] = ['WO' => 0, 'DMI' => 0, 'NSRDI' => 0, 'CML' => 0, 'DBI' => 0, 'AFML' => 0, 'TOTAL' => 0];
             }
 
             return $key;
@@ -105,16 +106,18 @@ class DailyReportDayExport implements Export, WithMultipleSheets
             $summary[$key]['TOTAL']++;
         }
 
-        foreach ($cmlQuery->get(['station', 'kind']) as $cml) {
+        foreach ($cmlQuery->get(['station', 'kind', 'doc_type']) as $cml) {
             $key = $ensureStation((string) ($cml->station ?: ''));
-            $col = strtoupper((string) $cml->kind) === 'DBI' ? 'DBI' : 'CML';
+            $col = $cml->isAfml()
+                ? 'AFML'
+                : (strtoupper((string) $cml->kind) === 'DBI' ? 'DBI' : 'CML');
             $summary[$key][$col]++;
             $summary[$key]['TOTAL']++;
         }
 
         uasort($summary, fn (array $a, array $b): int => $b['TOTAL'] <=> $a['TOTAL']);
 
-        $totWo = $totDmi = $totNsrdi = $totCml = $totDbi = $grandTotal = 0;
+        $totWo = $totDmi = $totNsrdi = $totCml = $totDbi = $totAfml = $grandTotal = 0;
         $rows = collect();
         $no = 1;
 
@@ -124,6 +127,7 @@ class DailyReportDayExport implements Export, WithMultipleSheets
             $totNsrdi += $counts['NSRDI'];
             $totCml += $counts['CML'];
             $totDbi += $counts['DBI'];
+            $totAfml += $counts['AFML'];
             $grandTotal += $counts['TOTAL'];
 
             $rows->push([
@@ -134,15 +138,16 @@ class DailyReportDayExport implements Export, WithMultipleSheets
                 $counts['NSRDI'],
                 $counts['CML'],
                 $counts['DBI'],
+                $counts['AFML'],
                 $counts['TOTAL'],
             ]);
         }
 
-        $footerRow = ['', 'TOTAL OVERALL', $totWo, $totDmi, $totNsrdi, $totCml, $totDbi, $grandTotal];
+        $footerRow = ['', 'TOTAL OVERALL', $totWo, $totDmi, $totNsrdi, $totCml, $totDbi, $totAfml, $grandTotal];
 
         return new DetailDataSheet(
             $rows,
-            ['NO', 'STATION', 'TOTAL WO', 'TOTAL DMI', 'TOTAL NSRDI', 'TOTAL CML', 'TOTAL DBI', 'GRAND TOTAL'],
+            ['NO', 'STATION', 'TOTAL WO', 'TOTAL DMI', 'TOTAL NSRDI', 'TOTAL CML', 'TOTAL DBI', 'TOTAL AFML', 'GRAND TOTAL'],
             'Summary CBM',
             $footerRow
         );

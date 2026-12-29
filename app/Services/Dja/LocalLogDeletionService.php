@@ -159,7 +159,7 @@ class LocalLogDeletionService
             return;
         }
 
-        $allowedStations = CbmStation::operationalStationsForUser($user);
+        $allowedStations = CbmStation::writableStationsForUser($user);
         if ($allowedStations === null) {
             return;
         }

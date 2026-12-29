@@ -61,6 +61,10 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
         'DBI' => 'DBI',
         'DAILY BEAUTIFICATION' => 'DBI',
 
+        'AFML' => 'AFML',
+        'AFML LOG' => 'AFML',
+        'AFML CBM' => 'AFML',
+
         'ALL FINDING' => 'AUTO',
         'TEMPLATE DATA' => 'AUTO',
         'SHEET1' => 'AUTO',
@@ -346,6 +350,11 @@ class DailyReportImport implements Import, SkipsUnknownSheets, WithMultipleSheet
             // DBI
             'DBI' => new DailyReportSheetImport('DBI'),
             'DAILY BEAUTIFICATION' => new DailyReportSheetImport('DBI'),
+
+            // AFML
+            'AFML' => new DailyReportSheetImport('AFML'),
+            'AFML LOG' => new DailyReportSheetImport('AFML'),
+            'AFML CBM' => new DailyReportSheetImport('AFML'),
 
             // Fallbacks for single sheet / generic names / official templates
             'Template Data' => new DailyReportSheetImport('AUTO'),

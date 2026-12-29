@@ -4,12 +4,14 @@ namespace App\Livewire\Users;
 
 use App\Helpers\RoleHelper;
 use App\Services\Auth\ModulePermissionService;
+use App\Services\Auth\StationScopeService;
 use App\Models\AuditLog;
 use App\Models\CbmStation;
 use App\Models\Division;
 use App\Models\Position;
 use App\Models\User;
 use App\Services\Users\EmployeeSupervisorSyncService;
+use App\Support\DashboardScope;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -50,6 +52,16 @@ class Index extends Component
     public $aiec_aoc = '';
 
     public $korhub = '';
+
+    public string $sta_scope_mode = '';
+
+    /** @var array<int, string> */
+    public array $allowed_stations = [];
+
+    public string $work_sta_scope_mode = '';
+
+    /** @var array<int, string> */
+    public array $work_allowed_stations = [];
 
     public $supervisor_id = null;
 
@@ -135,7 +147,31 @@ class Index extends Component
     public function updatedStation($value): void
     {
         $sta = strtoupper(trim((string) $value));
-        if ($sta !== '' && trim((string) $this->korhub) === '') {
+        if ($sta === '' || trim((string) $this->korhub) !== '' || $this->sta_scope_mode === StationScopeService::MODE_ALL) {
+            return;
+        }
+
+        $roles = array_values(array_filter(array_map('trim', $this->selectedRoles)));
+        $adminRoles = array_merge(
+            RoleHelper::GENERAL_SCOPE_ROLES,
+            RoleHelper::NATIONAL_ADMIN_ROLES,
+            [RoleHelper::ADMIN_CGK, RoleHelper::PIC_CBM_DEVELOPMENT]
+        );
+        if ($roles !== [] && array_intersect($roles, $adminRoles) !== []) {
+            return;
+        }
+
+        $needsKorhubAutoFill = array_intersect(
+            $roles,
+            array_unique(array_merge(
+                RoleHelper::KORHUB_ROLES,
+                RoleHelper::LEADER_ROLES,
+                RoleHelper::ALL_PIC,
+                RoleHelper::CBM_PIC_ROLES
+            ))
+        ) !== [];
+
+        if ($needsKorhubAutoFill) {
             $this->korhub = (string) (CbmStation::korhubForStation($sta) ?? '');
         }
     }
@@ -276,6 +312,10 @@ class Index extends Component
         $this->station = $user->station ? strtoupper(trim((string) $user->station)) : '';
         $this->aiec_aoc = (string) ($user->aiec_aoc ?? '');
         $this->korhub = (string) ($user->korhub ?? '');
+        $this->sta_scope_mode = (string) ($user->sta_scope_mode ?? '');
+        $this->allowed_stations = StationScopeService::normalizeStations($user->allowed_stations ?? null);
+        $this->work_sta_scope_mode = (string) ($user->work_sta_scope_mode ?? '');
+        $this->work_allowed_stations = StationScopeService::normalizeStations($user->work_allowed_stations ?? null);
         $this->supervisor_id = $user->supervisor_id;
         $this->status = $user->status;
         $this->selectedRoles = $user->roles->pluck('name')->values()->all();
@@ -299,6 +339,12 @@ class Index extends Component
             'station' => ['nullable', 'string', 'max:10', Rule::in(CbmStation::masterStationCodes())],
             'aiec_aoc' => ['nullable', 'string', 'max:10', Rule::in(RoleHelper::AIEC_CGK_AOCS)],
             'korhub' => ['nullable', 'string', 'max:30', Rule::in(RoleHelper::KORHUB_ROLES)],
+            'sta_scope_mode' => ['nullable', 'string', Rule::in(StationScopeService::MODES)],
+            'allowed_stations' => ['array', Rule::requiredIf(fn (): bool => $this->sta_scope_mode === StationScopeService::MODE_CUSTOM_STAS)],
+            'allowed_stations.*' => ['string', Rule::in(CbmStation::masterStationCodes())],
+            'work_sta_scope_mode' => ['nullable', 'string', Rule::in(StationScopeService::WORK_MODES)],
+            'work_allowed_stations' => ['array', Rule::requiredIf(fn (): bool => $this->work_sta_scope_mode === StationScopeService::MODE_CUSTOM_STAS)],
+            'work_allowed_stations.*' => ['string', Rule::in(CbmStation::masterStationCodes())],
             'supervisor_id' => ['nullable', 'integer', 'exists:users,id'],
             'role' => ['required', 'string', Rule::exists('roles', 'name')],
             'selectedRoles' => ['required', 'array', 'min:1'],
@@ -309,7 +355,7 @@ class Index extends Component
 
     protected function validationAttributes(): array
     {
-        return ['nik' => 'ID', 'name' => 'nama', 'position_id' => 'jabatan', 'division_id' => 'divisi', 'station' => 'station', 'aiec_aoc' => 'AOC AIEC CGK', 'korhub' => 'wilayah korhub', 'supervisor_id' => 'atasan langsung', 'selectedRoles' => 'role'];
+        return ['nik' => 'ID', 'name' => 'nama', 'position_id' => 'jabatan', 'division_id' => 'divisi', 'station' => 'station', 'aiec_aoc' => 'AOC AIEC CGK', 'korhub' => 'wilayah korhub', 'sta_scope_mode' => 'override scope lihat station', 'allowed_stations' => 'daftar station lihat', 'work_sta_scope_mode' => 'override scope pengerjaan station', 'work_allowed_stations' => 'daftar station pengerjaan', 'supervisor_id' => 'atasan langsung', 'selectedRoles' => 'role'];
     }
 
     private function normalise(): void
@@ -324,6 +370,14 @@ class Index extends Component
         $this->aiec_aoc = ($this->station === 'CGK' && $aiecAoc !== '') ? $aiecAoc : null;
         $korhub = trim((string) $this->korhub);
         $this->korhub = $korhub !== '' ? $korhub : null;
+        $this->sta_scope_mode = trim($this->sta_scope_mode);
+        $this->allowed_stations = $this->sta_scope_mode === StationScopeService::MODE_CUSTOM_STAS
+            ? StationScopeService::normalizeStations($this->allowed_stations)
+            : [];
+        $this->work_sta_scope_mode = trim($this->work_sta_scope_mode);
+        $this->work_allowed_stations = $this->work_sta_scope_mode === StationScopeService::MODE_CUSTOM_STAS
+            ? StationScopeService::normalizeStations($this->work_allowed_stations)
+            : [];
         $this->supervisor_id = is_numeric($this->supervisor_id) && (int) $this->supervisor_id > 0
             ? (int) $this->supervisor_id
             : null;
@@ -350,11 +404,17 @@ class Index extends Component
             'station' => $this->station,
             'aiec_aoc' => $this->aiec_aoc,
             'korhub' => $this->korhub,
+            'sta_scope_mode' => $this->sta_scope_mode !== '' ? $this->sta_scope_mode : null,
+            'allowed_stations' => $this->sta_scope_mode === StationScopeService::MODE_CUSTOM_STAS ? $this->allowed_stations : null,
+            'work_sta_scope_mode' => $this->work_sta_scope_mode !== '' ? $this->work_sta_scope_mode : null,
+            'work_allowed_stations' => $this->work_sta_scope_mode === StationScopeService::MODE_CUSTOM_STAS ? $this->work_allowed_stations : null,
             'supervisor_id' => $this->supervisor_id,
             'status' => $this->status,
             'is_default_password' => true,
         ]);
         $user->syncRoles($this->selectedRoles);
+        StationScopeService::flushCache();
+        DashboardScope::flushCache();
         $roleList = implode(', ', $this->selectedRoles);
         AuditLog::create(['user_id' => auth()->id(), 'action' => 'Beri role', 'description' => "{$user->nik} ({$user->name}) -> {$roleList}", 'ip_address' => request()->ip()]);
 
@@ -390,6 +450,11 @@ class Index extends Component
             return;
         }
 
+        $oldScopeMode = (string) ($user->sta_scope_mode ?? '');
+        $oldAllowedStations = StationScopeService::normalizeStations($user->allowed_stations ?? null);
+        $oldWorkScopeMode = (string) ($user->work_sta_scope_mode ?? '');
+        $oldWorkAllowedStations = StationScopeService::normalizeStations($user->work_allowed_stations ?? null);
+
         $user->update([
             'nik' => $this->nik,
             'name' => $this->name,
@@ -399,14 +464,30 @@ class Index extends Component
             'station' => $this->station,
             'aiec_aoc' => $this->aiec_aoc,
             'korhub' => $this->korhub,
+            'sta_scope_mode' => $this->sta_scope_mode !== '' ? $this->sta_scope_mode : null,
+            'allowed_stations' => $this->sta_scope_mode === StationScopeService::MODE_CUSTOM_STAS ? $this->allowed_stations : null,
+            'work_sta_scope_mode' => $this->work_sta_scope_mode !== '' ? $this->work_sta_scope_mode : null,
+            'work_allowed_stations' => $this->work_sta_scope_mode === StationScopeService::MODE_CUSTOM_STAS ? $this->work_allowed_stations : null,
             'supervisor_id' => $this->supervisor_id,
             'status' => $this->status,
         ]);
         $before = $user->getRoleNames()->implode(', ');
         $user->syncRoles($this->selectedRoles);
         $after = implode(', ', $this->selectedRoles);
+        StationScopeService::flushCache();
+        DashboardScope::flushCache();
         if ($before !== $after) {
             AuditLog::create(['user_id' => auth()->id(), 'action' => 'Ubah role', 'description' => "{$user->nik} ({$user->name}): {$before} -> {$after}", 'ip_address' => request()->ip()]);
+        }
+        if (
+            $oldScopeMode !== $this->sta_scope_mode
+            || $oldAllowedStations !== $this->allowed_stations
+            || $oldWorkScopeMode !== $this->work_sta_scope_mode
+            || $oldWorkAllowedStations !== $this->work_allowed_stations
+        ) {
+            $scopeInfo = StationScopeService::describeUserEffectiveScope($user->fresh('roles'));
+            $newScopeLabel = $scopeInfo['label'].($scopeInfo['work_label'] ? ' | '.$scopeInfo['work_label'] : '');
+            AuditLog::create(['user_id' => auth()->id(), 'action' => 'Ubah scope station user', 'description' => "{$user->nik} ({$user->name}): {$newScopeLabel}", 'ip_address' => request()->ip()]);
         }
 
         if ($this->status === 'inactive') {
@@ -487,6 +568,10 @@ class Index extends Component
         $this->station = '';
         $this->aiec_aoc = '';
         $this->korhub = '';
+        $this->sta_scope_mode = '';
+        $this->allowed_stations = [];
+        $this->work_sta_scope_mode = '';
+        $this->work_allowed_stations = [];
         $this->supervisor_id = null;
         $this->role = '';
         $this->selectedRoles = [];
@@ -531,8 +616,16 @@ class Index extends Component
             ->orderBy('name')
             ->get(['id', 'nik', 'name', 'station', 'korhub']);
 
+        $userScopeBadges = [];
+        foreach ($users as $u) {
+            $userScopeBadges[$u->id] = StationScopeService::describeUserEffectiveScope($u);
+        }
+
         return view('livewire.users.index', [
             'users' => $users,
+            'userScopeBadges' => $userScopeBadges,
+            'stationScopeOptions' => StationScopeService::modeOptions(true),
+            'workStationScopeOptions' => StationScopeService::workModeOptions(true),
             'roles' => Role::orderBy('name')->get(),
             'stations' => CbmStation::masterStationOptions($this->isEditMode ? (string) $this->station : null),
             'aiecAocOptions' => [

@@ -4,6 +4,7 @@ namespace App\Services\Painting;
 
 use App\Models\Aircraft;
 use App\Services\Nsrdi\NsrdiOverdueSync;
+use App\Support\DocNoNormalizer;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -573,6 +574,9 @@ class PaintingReportImporter
         }
 
         return in_array('nsrdi_number', $normalized, true)
+            || in_array('afml_number', $normalized, true)
+            || in_array('afml_no', $normalized, true)
+            || in_array('no_afml', $normalized, true)
             || (in_array('nsrdi', $normalized, true) && in_array('status', $normalized, true))
             || (in_array('doc_number', $normalized, true) && in_array('defect_finding', $normalized, true));
     }
@@ -585,7 +589,8 @@ class PaintingReportImporter
     private function mapAssocRow(array $row, $aircraftMap): ?array
     {
         $acReg = strtoupper(trim((string) ($row['ac_reg'] ?? $row['a_c_reg'] ?? $row['aircraft_registration'] ?? $row['registration'] ?? $row['reg'] ?? '')));
-        $docNumber = strtoupper(trim((string) ($row['doc_number'] ?? $row['nsrdi_number'] ?? $row['nsrdi'] ?? $row['nsrdi_no'] ?? $row['doc_no'] ?? $row['no_doc'] ?? $row['nodoc'] ?? '')));
+        $afmlNumber = DocNoNormalizer::normalizeOrEmpty($row['afml_number'] ?? $row['afml_no'] ?? $row['no_afml'] ?? $row['afml'] ?? '');
+        $docNumber = DocNoNormalizer::normalizeOrEmpty($row['doc_number'] ?? $row['nsrdi_number'] ?? $row['nsrdi'] ?? $row['nsrdi_no'] ?? $row['doc_no'] ?? $row['no_doc'] ?? $row['nodoc'] ?? $afmlNumber);
 
         if ($acReg === '' && $docNumber === '') {
             return null;
@@ -613,6 +618,10 @@ class PaintingReportImporter
         $docType = strtoupper(trim((string) ($row['doc_type'] ?? '')));
         if ($docType === 'JOB CARD') {
             $docType = 'JOBCARD';
+        } elseif ($docType === 'AIRCRAFT FLIGHT MAINTENANCE LOG') {
+            $docType = 'AFML';
+        } elseif ($docType === '' && ($afmlNumber !== '' || str_starts_with($docNumber, 'AFML'))) {
+            $docType = 'AFML';
         }
 
         $statusRaw = strtoupper(trim((string) ($row['status'] ?? 'CLOSED')));

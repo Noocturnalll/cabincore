@@ -4,6 +4,7 @@ namespace App\Livewire\Modules\Painting;
 
 use App\Exports\PaintingDailyReportDayExport;
 use App\Exports\PaintingDailyReportExport;
+use App\Exports\SpecialistProjectExport;
 use App\Helpers\RoleHelper;
 use App\Livewire\Traits\WithLogTable;
 use App\Models\CbmStation;
@@ -52,7 +53,7 @@ class DailyReport extends Component
 
     public function mount(): void
     {
-        $allowedTabs = ['all-painting', 'dja-painting', 'unplanned-painting', 'summary'];
+        $allowedTabs = ['all-painting', 'dja-painting', 'unplanned-painting', 'afml-painting', 'summary'];
         if (! in_array($this->activeTab, $allowedTabs, true)) {
             $this->activeTab = 'all-painting';
         }
@@ -60,8 +61,11 @@ class DailyReport extends Component
 
     public function setTab(string $tab): void
     {
-        $allowedTabs = ['all-painting', 'dja-painting', 'unplanned-painting', 'summary'];
+        $allowedTabs = ['all-painting', 'dja-painting', 'unplanned-painting', 'afml-painting', 'summary'];
         $this->activeTab = in_array($tab, $allowedTabs, true) ? $tab : 'all-painting';
+        if ($this->activeTab === 'afml-painting') {
+            $this->docTypeFilter = '';
+        }
         $this->resetPage();
     }
 
@@ -152,6 +156,9 @@ class DailyReport extends Component
     {
         if ($this->activeTab !== 'summary') {
             $suffix = $this->dateFilter ?: ($this->monthFilter ?: DjaPersister::activeDate());
+            $filename = $this->activeTab === 'afml-painting'
+                ? "Report Aircraft Painting AFML {$suffix}.xlsx"
+                : "Report Aircraft Painting {$suffix}.xlsx";
 
             return Excel::download(
                 new PaintingDailyReportExport(
@@ -166,13 +173,17 @@ class DailyReport extends Component
                     docTypeFilter: $this->docTypeFilter,
                     statusFilter: $this->statusFilter,
                 ),
-                "Report Aircraft Painting {$suffix}.xlsx"
+                $filename,
+                \Maatwebsite\Excel\Excel::XLSX,
+                SpecialistProjectExport::XLSX_HEADERS
             );
         }
 
         return Excel::download(
             new PaintingDailyReportDayExport($this->dateFilter ?: '', $this->search, $this->monthFilter, $this->korhubFilter, $this->stationFilter),
-            'Daily Report Aircraft Painting '.($this->dateFilter ?: ($this->monthFilter ?: DjaPersister::activeDate())).'.xlsx'
+            'Daily Report Aircraft Painting '.($this->dateFilter ?: ($this->monthFilter ?: DjaPersister::activeDate())).'.xlsx',
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 
@@ -206,6 +217,8 @@ class DailyReport extends Component
                     $q->whereNull('import_source')
                         ->orWhereIn('import_source', ['unplanned', 'reporting', 'painting_report', 'dja_unplanned', 'gss_unplanned', 'web_unplanned']);
                 });
+        } elseif ($tabMode === 'afml-painting') {
+            $query->whereRaw("UPPER(TRIM(COALESCE(doc_type, ''))) = 'AFML'");
         }
 
         if ($this->search !== '') {
@@ -359,9 +372,13 @@ class DailyReport extends Component
 
             $scheduledCount = $items->filter(fn ($i) => $i->dja_id !== null || strtoupper((string) $i->task_type) === 'SCHEDULE')->count();
             $unscheduledCount = $total - $scheduledCount;
+            $afmlItems = $items->filter(fn ($i): bool => strtoupper(trim((string) ($i->doc_type ?? ''))) === 'AFML');
+            $afmlCount = $afmlItems->count();
+            $afmlClosed = $afmlItems->where('status', 'Closed')->count();
+            $afmlOpen = $afmlCount - $afmlClosed;
 
             $docTypes = ['CML', 'NSRDIL', 'AFML', 'WO', 'DMI', 'MDDR', 'JOBCARD'];
-            $jobTypes = ['Paint Peel Off (PPO)', 'Livery & Exterior Marking', 'Placards & Signage', 'Paint Touch Up', 'Interior Painting', 'Repaint / General Paint'];
+            $jobTypes = ['Paint Peel Off', 'Livery & Exterior Marking', 'Placards & Signage', 'Paint Touch Up', 'Interior Painting', 'Repaint / General Paint'];
 
             $stationMatrix = [];
             $docTypeMatrix = [];
@@ -372,6 +389,7 @@ class DailyReport extends Component
                     'korhub' => $khName,
                     'stations' => implode(', ', $khStations),
                     'total' => 0,
+                    'afml' => 0,
                     'closed' => 0,
                     'open' => 0,
                     'rate' => 0.0,
@@ -392,12 +410,16 @@ class DailyReport extends Component
                         'korhub' => $kh,
                         'stations' => $sta,
                         'total' => 0,
+                        'afml' => 0,
                         'closed' => 0,
                         'open' => 0,
                         'rate' => 0.0,
                     ];
                 }
                 $byKorhub[$kh]['total']++;
+                if ($docT === 'AFML') {
+                    $byKorhub[$kh]['afml']++;
+                }
                 if (($item->status ?? '') === 'Closed') {
                     $byKorhub[$kh]['closed']++;
                 } else {
@@ -454,11 +476,13 @@ class DailyReport extends Component
                 ->map(function ($group, $sta) {
                     $tot = $group->count();
                     $cls = $group->where('status', 'Closed')->count();
+                    $afmlSta = $group->filter(fn ($i): bool => strtoupper(trim((string) ($i->doc_type ?? ''))) === 'AFML')->count();
 
                     return [
                         'station' => $sta,
                         'korhub' => self::resolveOperationalKorhub((string) $sta, true),
                         'total' => $tot,
+                        'afml' => $afmlSta,
                         'closed' => $cls,
                         'open' => $tot - $cls,
                         'rate' => $tot > 0 ? round(($cls / $tot) * 100, 1) : 0.0,
@@ -486,6 +510,9 @@ class DailyReport extends Component
                 'rate' => $rate,
                 'planned' => $scheduledCount,
                 'unplanned' => $unscheduledCount,
+                'afml' => $afmlCount,
+                'afmlClosed' => $afmlClosed,
+                'afmlOpen' => $afmlOpen,
                 'jobTypes' => $jobTypes,
                 'docTypes' => $docTypes,
                 'byKorhub' => array_values($byKorhub),

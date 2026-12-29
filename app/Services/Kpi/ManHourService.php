@@ -5,6 +5,7 @@ namespace App\Services\Kpi;
 use App\Models\Division;
 use App\Models\Employee;
 use App\Services\Master\MasterSettings;
+use App\Support\CmlKind;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -78,7 +79,16 @@ class ManHourService
             'cml' => ['CML', 'cml_logs', 'date'],
         ];
         foreach ($logs as $key => [$label, $table, $dateColumn]) {
-            $row = DB::table($table)->whereDate($dateColumn, '>=', $from)->whereDate($dateColumn, '<=', $to)
+            $query = DB::table($table);
+            if ($key === 'nsrdi') {
+                $query->whereRaw('DATE(COALESCE(plan_date, report_date)) >= ? AND DATE(COALESCE(plan_date, report_date)) <= ?', [$from, $to]);
+            } else {
+                $query->whereDate($dateColumn, '>=', $from)->whereDate($dateColumn, '<=', $to);
+            }
+            if ($key === 'cml') {
+                $query->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', CmlKind::AFML));
+            }
+            $row = $query
                 ->selectRaw('COUNT(*) AS records, SUM(CASE WHEN man_hour > 0 THEN 1 ELSE 0 END) AS timed, SUM(man_hour) AS hours')
                 ->first();
             $timed = (int) ($row->timed ?? 0);
@@ -90,14 +100,17 @@ class ManHourService
             ];
         }
 
-        // Aircraft cleaning has no man power yet: its working time (finish - start) is counted
+        // Aircraft cleaning: prefer logged man_hour, fall back to duration (end_at - start_at) when man_hour is empty.
         $cleaning = DB::table('aircraft_cleanings')->whereDate('date', '>=', $from)->whereDate('date', '<=', $to);
         $counts = (clone $cleaning)
-            ->selectRaw('COUNT(*) AS records, SUM(CASE WHEN start_at IS NOT NULL AND end_at IS NOT NULL AND end_at > start_at THEN 1 ELSE 0 END) AS timed')
+            ->selectRaw('COUNT(*) AS records, SUM(CASE WHEN man_hour > 0 OR (start_at IS NOT NULL AND end_at IS NOT NULL AND end_at > start_at) THEN 1 ELSE 0 END) AS timed, SUM(CASE WHEN man_hour > 0 THEN man_hour ELSE 0 END) AS mh_hours')
             ->first();
+        $fallbackHours = $this->durationHours(
+            (clone $cleaning)->where(fn ($q) => $q->whereNull('man_hour')->orWhere('man_hour', '<=', 0))
+        );
         $result['cleaning'] = [
             'label' => 'Aircraft Cleaning',
-            'hours' => round($this->durationHours(clone $cleaning), 1),
+            'hours' => round((float) ($counts->mh_hours ?? 0) + $fallbackHours, 1),
             'records' => (int) ($counts->records ?? 0),
             'timed' => (int) ($counts->timed ?? 0),
         ];

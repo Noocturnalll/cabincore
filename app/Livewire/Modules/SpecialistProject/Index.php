@@ -17,7 +17,11 @@ use App\Models\SpecialistProject;
 use App\Models\SpecialistUsDailyCheck;
 use App\Models\WorkshopCatalogItem;
 use App\Models\WorkshopRack;
+use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Ims\RepairService;
+use App\Services\Specialist\SpecialistSummaryService;
+use App\Support\DocNoNormalizer;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Url;
@@ -262,6 +266,9 @@ class Index extends Component
 
     public function saveIncomingItem(): void
     {
+        $this->m_wo_number = DocNoNormalizer::normalizeOrEmpty($this->m_wo_number);
+        $this->m_source_doc_ref = DocNoNormalizer::normalizeOrEmpty($this->m_source_doc_ref);
+
         $this->validate([
             'm_title' => 'required|string|max:150',
             'm_part_name' => 'required|string|max:120',
@@ -318,6 +325,7 @@ class Index extends Component
         ]);
 
         $this->closeIncomingModal();
+        $this->invalidateDashboardCache();
         $this->dispatch('notify', [
             'icon' => 'success',
             'message' => "Repair Order {$roNumber} & Tag {$usTagNumber} berhasil dicatat dalam antrean U/S.",
@@ -362,6 +370,8 @@ class Index extends Component
 
     public function saveRobbingProject(): void
     {
+        $this->m_wo_number = DocNoNormalizer::normalizeOrEmpty($this->m_wo_number);
+
         $this->validate([
             'm_title' => 'required|string|max:150',
             'm_wo_number' => 'required|string|max:60',
@@ -406,6 +416,7 @@ class Index extends Component
         ]);
 
         $this->closeRobbingModal();
+        $this->invalidateDashboardCache();
         $this->dispatch('notify', [
             'icon' => 'success',
             'message' => 'Proyek robbing part '.$this->m_part_name.' ('.$donor.' &rarr; '.$recipient.') dengan No WO '.$this->m_wo_number.' berhasil dicatat.',
@@ -427,6 +438,7 @@ class Index extends Component
             'start_date' => now()->toDateString(),
         ]);
 
+        $this->invalidateDashboardCache();
         $this->dispatch('notify', [
             'icon' => 'success',
             'message' => 'Barang '.$item->part_name.' dipindahkan ke pengerjaan aktif workshop.',
@@ -491,6 +503,7 @@ class Index extends Component
         $item->update($payload);
 
         $this->closeProgressModal();
+        $this->invalidateDashboardCache();
         $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
     }
 
@@ -580,6 +593,7 @@ class Index extends Component
         }
 
         $this->closeDispatchModal();
+        $this->invalidateDashboardCache();
         $this->dispatch('notify', ['icon' => 'success', 'message' => $msg]);
     }
 
@@ -638,6 +652,8 @@ class Index extends Component
     public function saveEditItem(): void
     {
         $item = SpecialistProject::findOrFail($this->selectedProjectId);
+        $this->m_wo_number = DocNoNormalizer::normalizeOrEmpty($this->m_wo_number);
+        $this->m_source_doc_ref = DocNoNormalizer::normalizeOrEmpty($this->m_source_doc_ref);
 
         $this->validate([
             'm_title' => 'required|string|max:150',
@@ -704,6 +720,7 @@ class Index extends Component
 
         $code = $item->code;
         $this->closeEditModal();
+        $this->invalidateDashboardCache();
         $this->dispatch('notify', [
             'icon' => 'success',
             'message' => "Data {$code} berhasil diperbarui.",
@@ -721,6 +738,7 @@ class Index extends Component
         }
 
         $this->resetPage();
+        $this->invalidateDashboardCache();
         $this->dispatch('notify', [
             'icon' => 'success',
             'message' => "Data {$code} berhasil dihapus.",
@@ -769,6 +787,7 @@ class Index extends Component
             'last_daily_check_status' => SpecialistUsDailyCheck::STATUS_OK_TAGGED,
         ]);
 
+        $this->invalidateDashboardCache();
         $this->dispatch('notify', [
             'icon' => 'success',
             'message' => "Cek harian OK: {$item->part_name} · {$item->us_tag_number}.",
@@ -861,9 +880,19 @@ class Index extends Component
 
         $label = SpecialistUsDailyCheck::STATUS_LABELS[$this->dc_physical_status] ?? $this->dc_physical_status;
         $this->closeDailyCheckModal();
+        $this->invalidateDashboardCache();
         $this->dispatch('notify', [
             'icon' => $this->dc_physical_status === SpecialistUsDailyCheck::STATUS_OK_TAGGED ? 'success' : 'warning',
             'message' => "Hasil Daily Control {$item->part_name} disimpan: {$label}.",
+        ]);
+    }
+
+    private function invalidateDashboardCache(): void
+    {
+        app(DashboardSummarySyncService::class)->invalidateModules([
+            DashboardSummarySyncService::MODULE_SUPPORT,
+            DashboardSummarySyncService::MODULE_OPERATIONS,
+            DashboardSummarySyncService::MODULE_KPI_DASHBOARD,
         ]);
     }
 
@@ -894,9 +923,13 @@ class Index extends Component
                 $this->activeTab,
                 $this->search,
                 $this->stationFilter,
-                $this->priorityFilter
+                $this->priorityFilter,
+                $this->dailyCheckDate,
+                $this->dailyCheckFilter
             ),
-            $filename
+            $filename,
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 
@@ -910,9 +943,13 @@ class Index extends Component
                 $this->activeTab,
                 $this->search,
                 $this->stationFilter,
-                $this->priorityFilter
+                $this->priorityFilter,
+                $this->dailyCheckDate,
+                $this->dailyCheckFilter
             ),
-            $filename
+            $filename,
+            \Maatwebsite\Excel\Excel::XLSX,
+            SpecialistProjectExport::XLSX_HEADERS
         );
     }
 
@@ -1173,11 +1210,13 @@ class Index extends Component
         $catalogItems = WorkshopCatalogItem::orderBy('category')->orderBy('part_name')->get();
         $workshopRacks = WorkshopRack::orderBy('zone')->orderBy('rack_code')->get();
         $imsRepairMap = $this->loadImsRepairMap($items);
+        $productionSummary = app(SpecialistSummaryService::class)->summary(null, Carbon::parse($checkDate))['production'];
 
         return view('livewire.modules.specialist-project.index', [
             'items' => $items,
             'imsRepairMap' => $imsRepairMap,
             'stats' => $stats,
+            'productionSummary' => $productionSummary,
             'tableHeadings' => SpecialistProjectExport::HEADINGS,
             'aircraftList' => Aircraft::orderBy('registration')->pluck('registration'),
             'catalogItems' => $catalogItems,

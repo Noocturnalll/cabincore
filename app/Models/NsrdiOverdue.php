@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\DocNoNormalizer;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -9,6 +10,18 @@ use Illuminate\Database\Eloquent\Model;
 class NsrdiOverdue extends Model
 {
     protected $guarded = [];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $model): void {
+            if ($model->nsrdi_number !== null) {
+                $model->nsrdi_number = DocNoNormalizer::normalize($model->nsrdi_number);
+            }
+            if ($model->mddr !== null) {
+                $model->mddr = DocNoNormalizer::normalize($model->mddr);
+            }
+        });
+    }
 
     protected function casts(): array
     {

@@ -293,6 +293,64 @@ class SelfAuditSerializedResponseAndUiFixesTest extends TestCase
             ->assertOk()
             ->assertSee('.mod-table tbody td.wf-col-danger', false)
             ->assertSee('wf-cal-swatch is-full', false)
+            ->assertSee('Klik tanggal untuk melihat detail daftar ketidakhadiran.')
+            ->assertDontSee('arahkan kursor')
+            ->assertDontSee('.wf-cal-cell-btn.is-active-full { background:var(--cbm-status-success-bg)', false)
+            ->assertDontSee('.wf-cal-cell-btn.is-has-absent { background:var(--cbm-status-danger-bg)', false)
             ->assertDontSee('background:#E3FF3B;border:1px solid #252943;', false);
+
+        $adaptiveHtml = \Illuminate\Support\Facades\Blade::render('<x-adaptive-popup title="Detail"><x-slot:trigger><button type="button">Buka</button></x-slot:trigger>Isi</x-adaptive-popup>');
+        $this->assertStringContainsString('@click="onTap($event)"', $adaptiveHtml);
+        $this->assertStringNotContainsString('@mouseenter', $adaptiveHtml);
+        $this->assertStringNotContainsString('@mouseleave', $adaptiveHtml);
+
+        $textPopupHtml = \Illuminate\Support\Facades\Blade::render('<x-text-popup text="Contoh teks panjang" title="Detail" />');
+        $this->assertStringContainsString('@click="onTap($event)"', $textPopupHtml);
+        $this->assertStringNotContainsString('@mouseenter', $textPopupHtml);
+        $this->assertStringNotContainsString('@mouseleave', $textPopupHtml);
+    }
+
+    public function test_self_audit_history_renders_sat_un_without_leaked_blade_directives(): void
+    {
+        $admin = $this->adminUser();
+
+        SelfAudit::create([
+            'no_rec' => 'SA-BLADE-1',
+            'audit_type' => SelfAudit::TYPE_AIRCRAFT,
+            'schedule_type' => 'CBM',
+            'plan_date' => '2026-12-14',
+            'ac_reg' => 'PK-SJG',
+            'station' => 'UPG',
+            'inspector_name' => 'Tester One',
+            'total_sat' => 22,
+            'total_un' => 1,
+            'score' => 95.65,
+            'status' => 'Defect Found',
+        ]);
+
+        SelfAudit::create([
+            'no_rec' => 'SA-BLADE-2',
+            'audit_type' => SelfAudit::TYPE_AIRCRAFT,
+            'schedule_type' => 'CBM',
+            'plan_date' => '2026-12-14',
+            'ac_reg' => 'PK-SJH',
+            'station' => 'CGK',
+            'inspector_name' => 'Tester Two',
+            'total_sat' => 23,
+            'total_un' => 0,
+            'score' => 100.00,
+            'status' => 'Passed',
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(\App\Livewire\Modules\Inspection\SelfAudit::class)
+            ->assertOk()
+            ->assertSee('22 SAT')
+            ->assertSee('1 UN')
+            ->assertSee('23 SAT')
+            ->assertDontSee('SAT@if', false)
+            ->assertDontSee('UN@endif', false)
+            ->assertDontSee('@if($a->total_un', false)
+            ->assertDontSee('@endif', false);
     }
 }

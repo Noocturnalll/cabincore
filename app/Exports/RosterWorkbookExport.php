@@ -28,14 +28,15 @@ class RosterWorkbookExport implements Export, WithMultipleSheets
     public function __construct(
         private readonly string $monthYm,
         private readonly string|array|null $station = null,
-        private readonly ?string $team = null
+        private readonly ?string $team = null,
+        private readonly ?string $aoc = null
     ) {}
 
     /** @return array<int, object> */
     public function sheets(): array
     {
         $service = app(RosterManpowerService::class);
-        $matrix = $service->monthlyMatrix($this->monthYm, $this->station, $this->team);
+        $matrix = $service->monthlyMatrix($this->monthYm, $this->station, $this->team, null, '', null, $this->aoc);
 
         $sheets = [
             new RosterCodeSheetExport,
@@ -225,6 +226,8 @@ class RosterStationSheetExport implements Export, FromArray, ShouldAutoSize, Wit
         }
         $row2[] = 'DIV';
         $row3[] = 'DIV';
+        $row2[] = 'AOC';
+        $row3[] = 'AIEC CGK';
         $row2[] = 'WORK';
         $row3[] = 'DAYS';
         $row2[] = 'TRN';
@@ -255,6 +258,7 @@ class RosterStationSheetExport implements Export, FromArray, ShouldAutoSize, Wit
                 $line[] = $cell ? $cell['code'] : '';
             }
             $line[] = $emp['team'] === '-' ? '' : $emp['team'];
+            $line[] = $emp['aoc'] ?: '';
             $line[] = $emp['counts']['WORKING'] ?? 0;
             $line[] = $emp['counts']['TRAINING'] ?? 0;
             $line[] = $emp['counts']['SPD'] ?? 0;
@@ -277,7 +281,7 @@ class RosterStationSheetExport implements Export, FromArray, ShouldAutoSize, Wit
         return [
             AfterSheet::class => function (AfterSheet $event) use ($dayCount): void {
                 $sheet = $event->sheet->getDelegate();
-                $lastCol = Coordinate::stringFromColumnIndex(4 + $dayCount + 8);
+                $lastCol = Coordinate::stringFromColumnIndex(4 + $dayCount + 9);
                 $lastDateCol = Coordinate::stringFromColumnIndex(4 + $dayCount);
 
                 $sheet->mergeCells("A1:{$lastCol}1");

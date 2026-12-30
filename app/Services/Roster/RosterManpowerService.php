@@ -138,7 +138,7 @@ class RosterManpowerService
      * Resolves Division & Position in batch (zero N+1) for roster/alert NIK collections.
      *
      * @param  array<int, string|null>  $niks
-     * @return array<string, array{division: string, position: string}>
+     * @return array<string, array{division: string, position: string, supervisor: string, station: string, aoc: ?string}>
      */
     public function resolveEmployeeProfileMap(array $niks): array
     {
@@ -155,16 +155,20 @@ class RosterManpowerService
         foreach (array_chunk($clean, 400) as $chunk) {
             Employee::with(['division:id,name', 'position:id,name'])
                 ->whereIn(DB::raw('UPPER(TRIM(nik))'), $chunk)
-                ->get(['id', 'nik', 'division_id', 'position_id', 'job_title', 'supervisor_name'])
+                ->get(['id', 'nik', 'station', 'aoc', 'division_id', 'position_id', 'job_title', 'supervisor_name'])
                 ->each(function (Employee $emp) use (&$map): void {
                     $key = strtoupper(trim((string) $emp->nik));
                     if ($key === '') {
                         return;
                     }
+                    $divisionName = $emp->division?->name ?: '-';
+                    $sta = strtoupper(trim((string) ($emp->station ?? '')));
                     $map[$key] = [
-                        'division' => $emp->division?->name ?: '-',
+                        'division' => $divisionName,
                         'position' => $emp->position?->name ?: ($emp->job_title ?: '-'),
                         'supervisor' => strtoupper(trim((string) ($emp->supervisor_name ?: 'TANPA ATASAN'))),
+                        'station' => $sta,
+                        'aoc' => Employee::normalizeAiecCgkAoc($emp->aoc, $sta, $divisionName),
                     ];
                 });
         }
@@ -445,17 +449,20 @@ class RosterManpowerService
                 ->where(fn ($q) => $this->applySingleDate($q, 'work_date', $date))
                 ->first();
 
+            $emp = Employee::with('division:id,name')->whereRaw('UPPER(TRIM(nik)) = ?', [$empId])->first(['id', 'name', 'job_title', 'station', 'aoc', 'division_id']);
             if (! $existing) {
                 $profile = RosterEntry::where('employee_id', $empId)
                     ->where('station', $sta)
                     ->orderByDesc('work_date')
                     ->first(['employee_name', 'position', 'team']);
-                $emp = $profile ? null : Employee::whereRaw('UPPER(nik) = ?', [$empId])->first(['name', 'job_title', 'station']);
 
                 $employeeName = $employeeName ?: ($profile?->employee_name ?? $emp?->name);
                 $position = $position ?: ($profile?->position ?? $emp?->job_title);
                 $team = $team ?: $profile?->team;
             }
+            $resolvedAoc = $emp
+                ? Employee::normalizeAiecCgkAoc($emp->aoc, $sta, $emp->division?->name)
+                : null;
 
             if ($existing) {
                 $existing->update([
@@ -465,6 +472,7 @@ class RosterManpowerService
                     'employee_name' => $employeeName ?: $existing->employee_name,
                     'position' => $position ?: $existing->position,
                     'team' => $team ? strtoupper(trim($team)) : $existing->team,
+                    'aoc' => $resolvedAoc,
                 ]);
 
                 return $existing->refresh();
@@ -479,6 +487,7 @@ class RosterManpowerService
                 'employee_name' => $employeeName ?: null,
                 'position' => $position ?: null,
                 'team' => $team ? strtoupper(trim($team)) : null,
+                'aoc' => $resolvedAoc,
                 'shift_code' => $resolved['code'],
                 'shift' => $resolved['shift'],
                 'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
@@ -555,7 +564,8 @@ class RosterManpowerService
         ?string $team = null,
         ?string $categoryFilter = null,
         string $search = '',
-        ?string $supervisor = null
+        ?string $supervisor = null,
+        ?string $aoc = null
     ): array {
         $d = Carbon::parse($date)->toDateString();
         $labels = $this->shiftLabels();
@@ -570,7 +580,7 @@ class RosterManpowerService
         $activeEmployees = Employee::query()
             ->where('status', '!=', 'Resign')
             ->tap(fn ($q) => $this->applyStationFilter($q, $station))
-            ->get(['id', 'nik', 'name', 'station', 'supervisor_name', 'directorate', 'job_title', 'position_id', 'division_id']);
+            ->get(['id', 'nik', 'name', 'station', 'aoc', 'supervisor_name', 'directorate', 'job_title', 'position_id', 'division_id']);
 
         $attRecords = AttendanceRecord::query()
             ->where(fn ($q) => $this->applySingleDate($q, 'work_date', $d))
@@ -596,13 +606,21 @@ class RosterManpowerService
         $rows = [];
         $stationBuckets = [];
         $supervisorBuckets = [];
+        $aocBuckets = [];
         $kpis = $this->emptyCounters();
         $uniqueEmployees = [];
         $processedEmps = [];
+        $aocFilterNorm = $aoc !== null && trim($aoc) !== '' ? strtoupper(trim($aoc)) : '';
 
         // Pre-populate supervisor buckets from active workforce pool so total manpower is accurate
         foreach ($activeEmployees as $emp) {
             $empKey = strtoupper(trim((string) $emp->nik));
+            $empSta = strtoupper(trim((string) ($emp->station ?: 'CGK')));
+            $empDiv = (string) ($profileMap[$empKey]['division'] ?? '');
+            $empAoc = Employee::normalizeAiecCgkAoc($emp->aoc ?: ($profileMap[$empKey]['aoc'] ?? null), $empSta, $empDiv);
+            if ($aocFilterNorm !== '' && ! $this->matchesAocFilter($empAoc, $empSta, $empDiv, $aocFilterNorm)) {
+                continue;
+            }
             $spv = $emp->supervisor_name ?: ($profileMap[$empKey]['supervisor'] ?? 'TANPA ATASAN');
             if (! isset($supervisorBuckets[$spv])) {
                 $supervisorBuckets[$spv] = [
@@ -634,6 +652,8 @@ class RosterManpowerService
             $processedEmps[$empKey] = true;
             $sta = strtoupper(trim((string) $entry->station));
             $tm = strtoupper(trim((string) ($entry->team ?: 'OTHER')));
+            $empDiv = ($profileMap[$empKey]['division'] ?? '-') !== '-' ? $profileMap[$empKey]['division'] : $tm;
+            $empAoc = Employee::normalizeAiecCgkAoc($entry->aoc ?: ($profileMap[$empKey]['aoc'] ?? null), $sta, $empDiv);
             $spv = $profileMap[$empKey]['supervisor'] ?? 'TANPA ATASAN';
 
             $empDr = $linkage['by_employee'][$empKey]['by_date'][$d] ?? [
@@ -645,6 +665,14 @@ class RosterManpowerService
             ];
             $hasDr = ($empDr['cbm'] + $empDr['painting'] + $empDr['aiec']) > 0;
             $isMismatch = $entry->shift === null && $hasDr;
+
+            // Collect AIEC CGK AOC recap before applying the AOC filter so users can switch chips freely
+            if (Employee::isAiecCgk($sta, $empDiv)) {
+                $this->accumulateAocBucket($aocBuckets, $empAoc, $empKey, $cat, $entry->shift, $hasDr, $isMismatch);
+            }
+            if ($aocFilterNorm !== '' && ! $this->matchesAocFilter($empAoc, $sta, $empDiv, $aocFilterNorm)) {
+                continue;
+            }
 
             // Accumulate unfiltered KPIs & station matrix (for active filters station/team)
             $uniqueEmployees[$empKey] = true;
@@ -787,6 +815,7 @@ class RosterManpowerService
                 'division' => $profileMap[$empKey]['division'] ?? '-',
                 'position' => $entry->position ?: ($profileMap[$empKey]['position'] ?? '-'),
                 'station' => $sta,
+                'aoc' => $empAoc,
                 'team' => $entry->team ?: '-',
                 'supervisor' => $spv,
                 'shift_code' => strtoupper((string) $entry->shift_code),
@@ -808,6 +837,7 @@ class RosterManpowerService
             $processedEmps[$empKey] = true;
             $sta = strtoupper(trim((string) ($emp->station ?: 'CGK')));
             $tm = strtoupper(trim((string) ($profileMap[$empKey]['division'] ?? ($emp->directorate ?: 'OTHER'))));
+            $empAoc = Employee::normalizeAiecCgkAoc($emp->aoc ?: ($profileMap[$empKey]['aoc'] ?? null), $sta, $tm);
             $spv = $emp->supervisor_name ?: ($profileMap[$empKey]['supervisor'] ?? 'TANPA ATASAN');
 
             // Determine non-rostered status for this date from requests / attendance
@@ -875,6 +905,13 @@ class RosterManpowerService
             ];
             $hasDr = ($empDr['cbm'] + $empDr['painting'] + $empDr['aiec']) > 0;
             $isMismatch = $shift === null && $hasDr;
+
+            if (Employee::isAiecCgk($sta, $tm)) {
+                $this->accumulateAocBucket($aocBuckets, $empAoc, $empKey, $cat, $shift, $hasDr, $isMismatch);
+            }
+            if ($aocFilterNorm !== '' && ! $this->matchesAocFilter($empAoc, $sta, $tm, $aocFilterNorm)) {
+                continue;
+            }
 
             // KPIs & unique employee
             $uniqueEmployees[$empKey] = true;
@@ -1014,6 +1051,7 @@ class RosterManpowerService
                 'division' => $profileMap[$empKey]['division'] ?? '-',
                 'position' => $emp->job_title ?: ($profileMap[$empKey]['position'] ?? '-'),
                 'station' => $sta,
+                'aoc' => $empAoc,
                 'team' => $profileMap[$empKey]['division'] ?? ($emp->directorate ?: '-'),
                 'supervisor' => $spv,
                 'shift_code' => $shiftCode,
@@ -1042,6 +1080,7 @@ class RosterManpowerService
             'teams' => $teams,
             'stations' => array_values($stationBuckets),
             'supervisors' => array_values($supervisorBuckets),
+            'aiec_cgk_aoc_summary' => $this->buildAiecCgkAocSummary($aocBuckets),
             'employees' => $rows,
             'unmatched_dr' => $linkage['unmatched'],
         ];
@@ -1063,7 +1102,8 @@ class RosterManpowerService
         string $anyDate,
         string|array|null $station = null,
         ?string $team = null,
-        ?string $supervisor = null
+        ?string $supervisor = null,
+        ?string $aoc = null
     ): array {
         $anchor = Carbon::parse($anyDate);
         $from = $anchor->copy()->startOfWeek(Carbon::MONDAY)->toDateString();
@@ -1100,21 +1140,33 @@ class RosterManpowerService
         }
 
         $stationBuckets = [];
+        $aocBuckets = [];
         $kpis = array_merge($this->emptyCounters(), ['avg_working_per_day' => 0.0]);
         $uniqueEmployees = [];
+        $aocFilterNorm = $aoc !== null && trim($aoc) !== '' ? strtoupper(trim($aoc)) : '';
 
         foreach ($entries as $entry) {
             $ds = $entry->work_date->toDateString();
             $cat = $entry->scheduleCategory($labels[strtoupper((string) $entry->shift_code)] ?? null);
             $empKey = strtoupper(trim((string) $entry->employee_id));
             $sta = strtoupper(trim((string) $entry->station));
-
-            $uniqueEmployees[$empKey] = true;
-            $this->accumulateCategoryCounter($kpis, $cat, $entry->shift);
+            $empDiv = ($profileMap[$empKey]['division'] ?? '-') !== '-' ? $profileMap[$empKey]['division'] : (string) ($entry->team ?? '');
+            $empAoc = Employee::normalizeAiecCgkAoc($entry->aoc ?: ($profileMap[$empKey]['aoc'] ?? null), $sta, $empDiv);
 
             $empDrDay = $linkage['by_employee'][$empKey]['by_date'][$ds] ?? ['cbm' => 0, 'painting' => 0, 'aiec' => 0, 'man_hour' => 0.0];
             $hasDr = ($empDrDay['cbm'] + $empDrDay['painting'] + $empDrDay['aiec']) > 0;
             $isMismatch = $entry->shift === null && $hasDr;
+
+            if (Employee::isAiecCgk($sta, $empDiv)) {
+                $this->accumulateAocBucket($aocBuckets, $empAoc, $empKey, $cat, $entry->shift, $hasDr, $isMismatch);
+            }
+            if ($aocFilterNorm !== '' && ! $this->matchesAocFilter($empAoc, $sta, $empDiv, $aocFilterNorm)) {
+                continue;
+            }
+
+            $uniqueEmployees[$empKey] = true;
+            $this->accumulateCategoryCounter($kpis, $cat, $entry->shift);
+
             if ($hasDr) {
                 $kpis['linked_dr']++;
             }
@@ -1174,6 +1226,7 @@ class RosterManpowerService
             'kpis' => $kpis,
             'days' => array_values($daysMap),
             'stations' => $stationsOut,
+            'aiec_cgk_aoc_summary' => $this->buildAiecCgkAocSummary($aocBuckets),
         ];
     }
 
@@ -1198,7 +1251,8 @@ class RosterManpowerService
         ?string $team = null,
         ?string $categoryFilter = null,
         string $search = '',
-        ?string $supervisor = null
+        ?string $supervisor = null,
+        ?string $aoc = null
     ): array {
         $start = Carbon::createFromFormat('Y-m', substr($monthYm, 0, 7))->startOfMonth();
         $end = $start->copy()->endOfMonth();
@@ -1214,7 +1268,7 @@ class RosterManpowerService
             ->orderBy('team')
             ->orderBy('employee_name')
             ->orderBy('work_date')
-            ->get(['work_date', 'station', 'employee_id', 'employee_name', 'position', 'team', 'shift_code', 'shift', 'notes']);
+            ->get(['work_date', 'station', 'employee_id', 'employee_name', 'position', 'team', 'aoc', 'shift_code', 'shift', 'notes']);
 
         $linkage = $this->collectDailyReportLinkage($from, $to, $entries, $station);
         $profileMap = $this->resolveEmployeeProfileMap($entries->pluck('employee_id')->all());
@@ -1279,15 +1333,30 @@ class RosterManpowerService
         }
 
         $empRows = [];
+        $aocBuckets = [];
         $kpis = $this->emptyCounters();
         $uniqueEmployees = [];
+        $aocFilterNorm = $aoc !== null && trim($aoc) !== '' ? strtoupper(trim($aoc)) : '';
 
         foreach ($entries as $entry) {
             $ds = substr((string) $entry->work_date, 0, 10);
             $sta = strtoupper(trim((string) $entry->station));
             $empId = strtoupper(trim((string) $entry->employee_id));
+            $empDiv = ($profileMap[$empId]['division'] ?? '-') !== '-' ? $profileMap[$empId]['division'] : (string) ($entry->team ?? '');
+            $empAoc = Employee::normalizeAiecCgkAoc($entry->aoc ?: ($profileMap[$empId]['aoc'] ?? null), $sta, $empDiv);
             $rowKey = $sta.'|'.$empId;
             $cat = RosterEntry::categoryFor($entry->shift, $entry->shift_code, $labels[strtoupper((string) $entry->shift_code)] ?? null);
+
+            $empDrDay = $linkage['by_employee'][$empId]['by_date'][$ds] ?? null;
+            $hasDrDay = $empDrDay !== null && ($empDrDay['cbm'] + $empDrDay['painting'] + $empDrDay['aiec']) > 0;
+            $isMismatch = $entry->shift === null && $hasDrDay;
+
+            if (Employee::isAiecCgk($sta, $empDiv)) {
+                $this->accumulateAocBucket($aocBuckets, $empAoc, $empId, $cat, $entry->shift, $hasDrDay, $isMismatch);
+            }
+            if ($aocFilterNorm !== '' && ! $this->matchesAocFilter($empAoc, $sta, $empDiv, $aocFilterNorm)) {
+                continue;
+            }
 
             $uniqueEmployees[$empId] = true;
             $this->accumulateCategoryCounter($kpis, $cat, $entry->shift);
@@ -1299,6 +1368,7 @@ class RosterManpowerService
                 $empDr = $linkage['by_employee'][$empId] ?? null;
                 $empRows[$rowKey] = [
                     'station' => $sta,
+                    'aoc' => $empAoc,
                     'employee_id' => $empId,
                     'employee_name' => $entry->employee_name ?: $empId,
                     'division' => $profileMap[$empId]['division'] ?? '-',
@@ -1325,10 +1395,6 @@ class RosterManpowerService
                     ],
                 ];
             }
-
-            $empDrDay = $linkage['by_employee'][$empId]['by_date'][$ds] ?? null;
-            $hasDrDay = $empDrDay !== null && ($empDrDay['cbm'] + $empDrDay['painting'] + $empDrDay['aiec']) > 0;
-            $isMismatch = $entry->shift === null && $hasDrDay;
 
             if ($hasDrDay) {
                 $kpis['linked_dr']++;
@@ -1503,7 +1569,137 @@ class RosterManpowerService
             'rows' => $filteredRows,
             'supervisor_breakdown' => array_values($spvBreakdown),
             'station_breakdown' => array_values($staBreakdown),
+            'aiec_cgk_aoc_summary' => $this->buildAiecCgkAocSummary($aocBuckets),
             'unmatched_dr' => $linkage['unmatched'],
+        ];
+    }
+
+    private function matchesAocFilter(?string $rowAoc, string $station, string $division, string $aocFilterNorm): bool
+    {
+        if ($aocFilterNorm === '') {
+            return true;
+        }
+
+        $normalized = Employee::normalizeAiecCgkAoc($rowAoc, $station, $division);
+        if ($aocFilterNorm === 'UNASSIGNED') {
+            return Employee::isAiecCgk($station, $division) && $normalized === null;
+        }
+
+        return $normalized === $aocFilterNorm;
+    }
+
+    /** @param array<string, array<string, mixed>> $buckets */
+    private function accumulateAocBucket(
+        array &$buckets,
+        ?string $aocCode,
+        string $empKey,
+        string $category,
+        ?string $shift,
+        bool $hasDr,
+        bool $isMismatch
+    ): void {
+        $bucketKey = $aocCode ?: 'UNASSIGNED';
+        if (! isset($buckets[$bucketKey])) {
+            $buckets[$bucketKey] = [
+                'aoc' => $bucketKey,
+                'label' => $bucketKey === 'UNASSIGNED' ? 'Belum Diisi' : $bucketKey,
+                'employees_map' => [],
+                'working' => 0,
+                'pagi' => 0,
+                'siang' => 0,
+                'malam' => 0,
+                'training' => 0,
+                'spd' => 0,
+                'assessment' => 0,
+                'off' => 0,
+                'cuti' => 0,
+                'sakit' => 0,
+                'dr_active' => 0,
+                'mismatch' => 0,
+            ];
+        }
+
+        $buckets[$bucketKey]['employees_map'][$empKey] = true;
+        $this->accumulateCategoryCounter($buckets[$bucketKey], $category, $shift);
+        if ($hasDr) {
+            $buckets[$bucketKey]['dr_active']++;
+        }
+        if ($isMismatch) {
+            $buckets[$bucketKey]['mismatch']++;
+        }
+    }
+
+    /**
+     * @param  array<string, array<string, mixed>>  $buckets
+     * @return array{has_data: bool, rows: array<int, array<string, mixed>>, total_mp: int, total_working: int}
+     */
+    private function buildAiecCgkAocSummary(array $buckets): array
+    {
+        $rows = [];
+        $totalMp = 0;
+        $totalWorking = 0;
+        $hasData = false;
+        $order = array_merge(Employee::AIEC_CGK_AOCS, ['UNASSIGNED']);
+
+        foreach ($order as $key) {
+            $b = $buckets[$key] ?? null;
+            if ($b === null) {
+                if ($key === 'UNASSIGNED') {
+                    continue;
+                }
+                $rows[] = [
+                    'aoc' => $key,
+                    'label' => $key,
+                    'headcount' => 0,
+                    'working' => 0,
+                    'pagi' => 0,
+                    'siang' => 0,
+                    'malam' => 0,
+                    'training' => 0,
+                    'spd' => 0,
+                    'assessment' => 0,
+                    'off' => 0,
+                    'cuti' => 0,
+                    'sakit' => 0,
+                    'dr_active' => 0,
+                    'mismatch' => 0,
+                ];
+
+                continue;
+            }
+
+            $hc = count($b['employees_map']);
+            if ($key === 'UNASSIGNED' && $hc === 0) {
+                continue;
+            }
+            $hasData = $hasData || $hc > 0;
+            $totalMp += $hc;
+            $totalWorking += (int) $b['working'];
+
+            $rows[] = [
+                'aoc' => $key,
+                'label' => (string) $b['label'],
+                'headcount' => $hc,
+                'working' => (int) $b['working'],
+                'pagi' => (int) $b['pagi'],
+                'siang' => (int) $b['siang'],
+                'malam' => (int) $b['malam'],
+                'training' => (int) $b['training'],
+                'spd' => (int) $b['spd'],
+                'assessment' => (int) $b['assessment'],
+                'off' => (int) $b['off'],
+                'cuti' => (int) $b['cuti'],
+                'sakit' => (int) $b['sakit'],
+                'dr_active' => (int) $b['dr_active'],
+                'mismatch' => (int) $b['mismatch'],
+            ];
+        }
+
+        return [
+            'has_data' => $hasData,
+            'rows' => $rows,
+            'total_mp' => $totalMp,
+            'total_working' => $totalWorking,
         ];
     }
 

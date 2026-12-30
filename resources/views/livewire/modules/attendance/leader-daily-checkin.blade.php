@@ -20,14 +20,21 @@
         .cbm-light .la-pill.on { background:var(--cbm-primary); color:var(--cbm-primary-text); border-color:var(--cbm-primary); }
 
         .la-radios { display:flex; flex-wrap:wrap; gap:.35rem; align-items:center; }
-        .la-radio { position:relative; display:inline-flex; align-items:center; justify-content:center; min-width:3rem; padding:.32rem .62rem; border-radius:.55rem; border:1.5px solid var(--cbm-card-border); background:var(--cbm-card-bg-subtle, var(--cbm-input-bg)); color:var(--cbm-text-muted); font-size:.76rem; font-weight:800; cursor:pointer; transition:all .14s; user-select:none; }
+        .la-radio { position:relative; display:inline-flex; align-items:center; justify-content:center; min-width:3rem; padding:.32rem .62rem; border-radius:.55rem; border:1.5px solid var(--cbm-card-border); background:var(--cbm-card-bg-subtle, var(--cbm-input-bg)); color:var(--cbm-text-muted); font-family:inherit; font-size:.76rem; font-weight:800; line-height:1.2; cursor:pointer; transition:all .14s; user-select:none; }
         .la-radio input { position:absolute; opacity:0; width:1px; height:1px; pointer-events:none; }
-        .la-radio:hover { border-color:var(--cbm-blue, #365CF5); color:var(--cbm-text); }
-        .la-radio.is-active-H { background:var(--cbm-status-success-bg, rgba(16,185,129,.16)); border-color:var(--cbm-status-success, #10b981); color:var(--cbm-status-success-text, #065f46); }
-        .la-radio.is-active-S { background:var(--cbm-status-warning-bg, rgba(245,158,11,.16)); border-color:var(--cbm-status-warning, #f59e0b); color:var(--cbm-status-warning-text, #92400e); }
-        .la-radio.is-active-SPD { background:var(--cbm-status-info-bg, rgba(59,130,246,.16)); border-color:var(--cbm-blue, #3b82f6); color:var(--cbm-status-info-text, #1e40af); }
-        .la-radio.is-active-ASM { background:var(--cbm-lavender-surface, rgba(139,92,246,.16)); border-color:#8b5cf6; color:var(--cbm-lavender-text, #5b21b6); }
-        .la-radio.is-active-C { background:var(--cbm-status-danger-bg, rgba(239,68,68,.16)); border-color:var(--cbm-status-danger, #ef4444); color:var(--cbm-status-danger-text, #991b1b); }
+        .la-radio:hover { border-color:var(--cbm-blue); color:var(--cbm-text); }
+        .la-radio.is-active-H { background:var(--cbm-status-success-bg); border-color:var(--cbm-status-success); color:var(--cbm-status-success-text); }
+        .la-radio.is-active-S { background:var(--cbm-status-warning-bg); border-color:var(--cbm-status-warning); color:var(--cbm-status-warning-text); }
+        .la-radio.is-active-SPD { background:var(--cbm-status-info-bg); border-color:var(--cbm-blue); color:var(--cbm-status-info-text); }
+        .la-radio.is-active-ASM { background:var(--cbm-lavender-surface); border-color:var(--cbm-lavender-border); color:var(--cbm-lavender-text); }
+        .la-radio.is-active-C { background:var(--cbm-status-danger-bg); border-color:var(--cbm-status-danger); color:var(--cbm-status-danger-text); }
+        .la-radio-clear { min-width:2rem; padding:.32rem .48rem; color:var(--cbm-text-muted); background:transparent; }
+        .la-radio-clear:hover { border-color:var(--cbm-status-danger); color:var(--cbm-status-danger-text); background:var(--cbm-status-danger-bg); }
+        .la-uncheck-all-btn { display:inline-flex; align-items:center; justify-content:center; gap:.35rem; padding:.45rem .85rem; border-radius:.65rem; font-size:.78rem; font-weight:700; background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text); border:1px solid rgba(248, 113, 113, .35); cursor:pointer; transition:filter .14s ease, border-color .14s ease; white-space:nowrap; }
+        .la-uncheck-all-btn:hover { filter:brightness(1.06); border-color:var(--cbm-status-danger); }
+        .la-uncheck-all-btn:disabled { opacity:.6; cursor:not-allowed; }
+        .la-mcard-uncheck { padding:.2rem .55rem; border-radius:999px; font-size:.7rem; font-weight:700; background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text); border:1px solid rgba(248, 113, 113, .35); cursor:pointer; white-space:nowrap; }
+        .la-mcard-uncheck:hover { border-color:var(--cbm-status-danger); }
 
         .la-shift-badge { display:inline-flex; align-items:center; gap:.3rem; padding:.18rem .52rem; border-radius:999px; font-size:.7rem; font-weight:800; }
         .la-shift-PAGI { background:var(--cbm-status-warning-bg); color:var(--cbm-status-warning-text); }
@@ -445,19 +452,35 @@
                     <span><strong>SPD</strong> = Business Trip</span>
                     <span><strong>ASM</strong> = Assessment</span>
                     <span><strong>C</strong> = Leave</span>
+                    <span style="opacity:.85;">&middot; Klik status aktif lagi atau &times; untuk uncheck</span>
                 </div>
-                @if($summary['unfilled'] > 0)
-                    <button
-                        type="button"
-                        wire:click="markVisiblePresent"
-                        wire:loading.attr="disabled"
-                        wire:target="markVisiblePresent"
-                        class="mod-btn-primary la-mark-all-btn"
-                    >
-                        <span wire:loading.remove wire:target="markVisiblePresent">Mark All Present ({{ $summary['unfilled'] }})</span>
-                        <span wire:loading wire:target="markVisiblePresent">Saving...</span>
-                    </button>
-                @endif
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:.45rem;">
+                    @if($summary['unfilled'] > 0)
+                        <button
+                            type="button"
+                            wire:click="markVisiblePresent"
+                            wire:loading.attr="disabled"
+                            wire:target="markVisiblePresent"
+                            class="mod-btn-primary la-mark-all-btn"
+                        >
+                            <span wire:loading.remove wire:target="markVisiblePresent">Mark All Present ({{ $summary['unfilled'] }})</span>
+                            <span wire:loading wire:target="markVisiblePresent">Saving...</span>
+                        </button>
+                    @endif
+                    @if($summary['filled'] > 0)
+                        <button
+                            type="button"
+                            wire:click="clearVisibleAttendance"
+                            wire:confirm="Hapus status kehadiran untuk semua personel yang tampil pada filter saat ini?"
+                            wire:loading.attr="disabled"
+                            wire:target="clearVisibleAttendance"
+                            class="la-uncheck-all-btn"
+                        >
+                            <span wire:loading.remove wire:target="clearVisibleAttendance">Uncheck All ({{ $summary['filled'] }})</span>
+                            <span wire:loading wire:target="clearVisibleAttendance">Clearing...</span>
+                        </button>
+                    @endif
+                </div>
             </div>
 
             {{-- Desktop Table --}}
@@ -497,20 +520,26 @@
                                 <td>
                                     <div class="la-radios" role="radiogroup" aria-label="Attendance status {{ $row['name'] }}">
                                         @foreach($statusOptions as $code => $meta)
-                                            <label
+                                            <button
+                                                type="button"
+                                                role="radio"
+                                                aria-checked="{{ $row['status_code'] === $code ? 'true' : 'false' }}"
+                                                wire:click="toggleAttendance({{ $row['id'] }}, '{{ $code }}')"
                                                 class="la-radio {{ $row['status_code'] === $code ? 'is-active-'.$code : '' }}"
-                                                title="{{ $meta['full'] }}"
+                                                title="{{ $row['status_code'] === $code ? 'Klik lagi untuk uncheck ('.$meta['full'].')' : $meta['full'] }}"
                                             >
-                                                <input
-                                                    type="radio"
-                                                    name="att-{{ $row['id'] }}"
-                                                    value="{{ $code }}"
-                                                    @checked($row['status_code'] === $code)
-                                                    wire:click="setAttendance({{ $row['id'] }}, '{{ $code }}')"
-                                                >
                                                 <span>{{ $meta['label'] }}</span>
-                                            </label>
+                                            </button>
                                         @endforeach
+                                        @if($row['status_code'] !== '')
+                                            <button
+                                                type="button"
+                                                wire:click="clearAttendance({{ $row['id'] }})"
+                                                class="la-radio la-radio-clear"
+                                                title="Uncheck / Hapus status {{ $row['name'] }}"
+                                                aria-label="Uncheck {{ $row['name'] }}"
+                                            >&times;</button>
+                                        @endif
                                     </div>
                                 </td>
                                 <td>
@@ -555,21 +584,29 @@
 
                         <div class="la-radios" role="radiogroup" aria-label="Attendance status {{ $row['name'] }}">
                             @foreach($statusOptions as $code => $meta)
-                                <label
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    aria-checked="{{ $row['status_code'] === $code ? 'true' : 'false' }}"
+                                    wire:click="toggleAttendance({{ $row['id'] }}, '{{ $code }}')"
                                     class="la-radio {{ $row['status_code'] === $code ? 'is-active-'.$code : '' }}"
-                                    title="{{ $meta['full'] }}"
+                                    title="{{ $row['status_code'] === $code ? 'Klik lagi untuk uncheck ('.$meta['full'].')' : $meta['full'] }}"
                                 >
-                                    <input
-                                        type="radio"
-                                        name="att-m-{{ $row['id'] }}"
-                                        value="{{ $code }}"
-                                        @checked($row['status_code'] === $code)
-                                        wire:click="setAttendance({{ $row['id'] }}, '{{ $code }}')"
-                                    >
                                     <span>{{ $meta['label'] }}</span>
-                                </label>
+                                </button>
                             @endforeach
                         </div>
+
+                        @if($row['status_code'] !== '')
+                            <div style="display:flex; justify-content:flex-end;">
+                                <button
+                                    type="button"
+                                    wire:click="clearAttendance({{ $row['id'] }})"
+                                    class="la-mcard-uncheck"
+                                    aria-label="Uncheck {{ $row['name'] }}"
+                                >Uncheck &times;</button>
+                            </div>
+                        @endif
 
                         <div style="display:flex; gap:.35rem; align-items:center;">
                             <input
@@ -615,6 +652,19 @@
                 >
                     <span wire:loading.remove wire:target="markVisiblePresent">Hadir Semua ({{ $summary['unfilled'] }})</span>
                     <span wire:loading wire:target="markVisiblePresent">Menyimpan...</span>
+                </button>
+            @endif
+            @if($summary['filled'] > 0)
+                <button
+                    type="button"
+                    wire:click="clearVisibleAttendance"
+                    wire:confirm="Hapus status kehadiran untuk semua personel yang tampil pada filter saat ini?"
+                    wire:loading.attr="disabled"
+                    wire:target="clearVisibleAttendance"
+                    class="la-uncheck-all-btn"
+                >
+                    <span wire:loading.remove wire:target="clearVisibleAttendance">Batal Semua ({{ $summary['filled'] }})</span>
+                    <span wire:loading wire:target="clearVisibleAttendance">Menghapus...</span>
                 </button>
             @endif
         </div>

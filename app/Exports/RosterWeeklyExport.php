@@ -14,13 +14,14 @@ class RosterWeeklyExport implements Export, WithMultipleSheets
     public function __construct(
         protected string $date,
         protected string|array|null $station = null,
-        protected ?string $team = null
+        protected ?string $team = null,
+        protected ?string $aoc = null
     ) {}
 
     /** @return array<int, object> */
     public function sheets(): array
     {
-        $weekly = app(RosterManpowerService::class)->weeklySummary($this->date, $this->station, $this->team);
+        $weekly = app(RosterManpowerService::class)->weeklySummary($this->date, $this->station, $this->team, null, $this->aoc);
         $kpis = $weekly['kpis'];
         $stationLabel = is_array($this->station)
             ? (empty($this->station) ? 'None' : implode(', ', $this->station))
@@ -30,6 +31,7 @@ class RosterWeeklyExport implements Export, WithMultipleSheets
             'Week Window' => "Week {$weekly['week_number']} ({$weekly['from']} to {$weekly['to']})",
             'Station Filter' => $stationLabel,
             'Team Filter' => $this->team ?: 'All Teams',
+            'AOC Filter (AIEC CGK)' => $this->aoc ?: 'All AOC',
             'Unique Headcount' => number_format((int) $kpis['employees']),
             'Working Man-Days' => number_format((int) $kpis['working'])." (Avg {$kpis['avg_working_per_day']} MP/day)",
             'TR / SPD / ASM Man-Days' => "{$kpis['training']} / {$kpis['spd']} / {$kpis['assessment']}",
@@ -76,18 +78,45 @@ class RosterWeeklyExport implements Export, WithMultipleSheets
             (int) $s['mismatch'],
         ]);
 
+        $pivotTables = [
+            [
+                'title' => "1. Daily Breakdown ({$weekly['from']} to {$weekly['to']})",
+                'headers' => ['DATE', 'DAY', 'WORKING MP', 'MORNING', 'AFTERNOON', 'NIGHT', 'TR', 'SPD', 'ASM', 'OFF/C/S', 'DR CBM', 'DR PAINT', 'DR AIEC', 'MISMATCH'],
+                'rows' => $dayRows,
+            ],
+        ];
+        if (! empty($weekly['aiec_cgk_aoc_summary']['has_data'])) {
+            $aocRows = [];
+            foreach ($weekly['aiec_cgk_aoc_summary']['rows'] as $ar) {
+                $aocRows[] = [
+                    $ar['label'],
+                    (int) $ar['headcount'],
+                    (int) $ar['working'],
+                    round((float) $ar['working'] / 7, 1),
+                    (int) $ar['pagi'],
+                    (int) $ar['siang'],
+                    (int) $ar['malam'],
+                    (int) $ar['training'],
+                    (int) $ar['spd'],
+                    (int) $ar['assessment'],
+                    (int) ($ar['off'] + $ar['cuti'] + $ar['sakit']),
+                    (int) $ar['dr_active'],
+                    (int) $ar['mismatch'],
+                ];
+            }
+            $pivotTables[] = [
+                'title' => '2. AIEC CGK Manpower Recap by AOC (JT / ID / IU / DCE)',
+                'headers' => ['AOC', 'HEADCOUNT', 'WORKING MAN-DAYS', 'AVG MP/DAY', 'MORNING', 'AFTERNOON', 'NIGHT', 'TR', 'SPD', 'ASM', 'OFF/C/S', 'DR ACTIVE', 'MISMATCH'],
+                'rows' => $aocRows,
+            ];
+        }
+
         return [
             new PivotRekapSheet(
                 'Summary Pivot',
                 "WEEKLY ROSTER & MANPOWER SUMMARY - WEEK {$weekly['week_number']}",
                 $metadata,
-                [
-                    [
-                        'title' => "1. Daily Breakdown ({$weekly['from']} to {$weekly['to']})",
-                        'headers' => ['DATE', 'DAY', 'WORKING MP', 'MORNING', 'AFTERNOON', 'NIGHT', 'TR', 'SPD', 'ASM', 'OFF/C/S', 'DR CBM', 'DR PAINT', 'DR AIEC', 'MISMATCH'],
-                        'rows' => $dayRows,
-                    ],
-                ]
+                $pivotTables
             ),
             new DetailDataSheet(
                 'Station Weekly Summary',

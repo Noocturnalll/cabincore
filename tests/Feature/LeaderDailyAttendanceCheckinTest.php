@@ -569,4 +569,104 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
         $this->assertStringContainsString('Terimakasih', $waText);
         $this->assertStringContainsString('AIEC CGK', $waText);
     }
+
+    public function test_toggle_and_clear_attendance_uncheck_records_and_enforce_scope(): void
+    {
+        $leader = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK');
+        $cgkEntry = $this->seedRosterPerson('UN101', 'Rina Present', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+        $upgEntry = $this->seedRosterPerson('UN102', 'Tono UPG', 'UPG', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+
+        // 1. Toggle ON sets H, second toggle OFF deletes record and clears note
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('toggleAttendance', $cgkEntry->id, 'H')
+            ->assertSee('Uncheck All (1)');
+
+        $this->assertDatabaseHas('attendance_records', [
+            'employee_nik' => 'UN101',
+            'work_date' => $this->date,
+            'status_code' => 'H',
+        ]);
+
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('toggleAttendance', $cgkEntry->id, 'H')
+            ->assertDontSee('Uncheck All (');
+
+        $this->assertDatabaseMissing('attendance_records', [
+            'employee_nik' => 'UN101',
+            'work_date' => $this->date,
+        ]);
+
+        // 2. Toggle switches directly from H to S without clearing
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('toggleAttendance', $cgkEntry->id, 'H')
+            ->call('toggleAttendance', $cgkEntry->id, 'S');
+
+        $this->assertDatabaseHas('attendance_records', [
+            'employee_nik' => 'UN101',
+            'work_date' => $this->date,
+            'status_code' => 'S',
+        ]);
+
+        // 3. Explicit clearAttendance removes record and denies out-of-scope station
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('clearAttendance', $cgkEntry->id);
+
+        $this->assertDatabaseMissing('attendance_records', [
+            'employee_nik' => 'UN101',
+            'work_date' => $this->date,
+        ]);
+
+        AttendanceRecord::create([
+            'employee_nik' => $upgEntry->employee_id,
+            'employee_name' => $upgEntry->employee_name,
+            'station' => 'UPG',
+            'work_date' => $this->date,
+            'status_code' => 'H',
+            'status_group' => 'hadir',
+            'source' => 'LEADER_CHECKIN',
+        ]);
+
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('clearAttendance', $upgEntry->id)
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('attendance_records', [
+            'employee_nik' => 'UN102',
+            'work_date' => $this->date,
+        ]);
+    }
+
+    public function test_clear_visible_attendance_only_unchecks_filtered_staff(): void
+    {
+        $leader = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK');
+        $morning = $this->seedRosterPerson('BV101', 'Pagi Staff', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+        $night = $this->seedRosterPerson('BV102', 'Malam Staff', 'CGK', 'AIEC', $this->divAiec, 'MALAM', 'M40');
+        $otherSta = $this->seedRosterPerson('BV103', 'Other STA', 'SUB', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+
+        foreach ([$morning, $night, $otherSta] as $entry) {
+            AttendanceRecord::create([
+                'employee_nik' => $entry->employee_id,
+                'employee_name' => $entry->employee_name,
+                'station' => $entry->station,
+                'work_date' => $this->date,
+                'status_code' => 'H',
+                'status_group' => 'hadir',
+                'source' => 'LEADER_CHECKIN',
+            ]);
+        }
+
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->set('shiftFilter', 'PAGI')
+            ->call('clearVisibleAttendance');
+
+        $this->assertDatabaseMissing('attendance_records', ['employee_nik' => 'BV101', 'work_date' => $this->date]);
+        $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'BV102', 'work_date' => $this->date]);
+        $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'BV103', 'work_date' => $this->date]);
+    }
 }

@@ -16,7 +16,8 @@ class RosterDailyExport implements Export, WithMultipleSheets
         protected string|array|null $station = null,
         protected ?string $team = null,
         protected ?string $categoryFilter = null,
-        protected string $search = ''
+        protected string $search = '',
+        protected ?string $aoc = null
     ) {}
 
     /** @return array<int, object> */
@@ -27,7 +28,9 @@ class RosterDailyExport implements Export, WithMultipleSheets
             $this->station,
             $this->team,
             $this->categoryFilter,
-            $this->search
+            $this->search,
+            null,
+            $this->aoc
         );
 
         $kpis = $daily['kpis'];
@@ -38,6 +41,7 @@ class RosterDailyExport implements Export, WithMultipleSheets
             'Roster Date' => $daily['date'],
             'Station Filter' => $stationLabel,
             'Team Filter' => $this->team ?: 'All Teams',
+            'AOC Filter (AIEC CGK)' => $this->aoc ?: 'All AOC',
             'Category Filter' => $this->categoryFilter ?: 'All Statuses',
             'Search Query' => $this->search ?: 'All Staff',
             'Total Roster MP' => number_format((int) $kpis['employees']),
@@ -78,6 +82,7 @@ class RosterDailyExport implements Export, WithMultipleSheets
             $emp['employee_name'],
             $emp['division'] ?? '-',
             $emp['station'],
+            $emp['aoc'] ?: '-',
             $emp['position'],
             $emp['team'],
             $emp['shift_code'],
@@ -98,22 +103,48 @@ class RosterDailyExport implements Export, WithMultipleSheets
             $u['doc_no'] ?? '-',
         ]);
 
+        $pivotTables = [
+            [
+                'title' => '1. Station Breakdown by Team & Shift Category',
+                'headers' => $stationHeaders,
+                'rows' => $stationRows,
+            ],
+        ];
+        if (! empty($daily['aiec_cgk_aoc_summary']['has_data'])) {
+            $aocRows = [];
+            foreach ($daily['aiec_cgk_aoc_summary']['rows'] as $ar) {
+                $aocRows[] = [
+                    $ar['label'],
+                    (int) $ar['headcount'],
+                    (int) $ar['working'],
+                    (int) $ar['pagi'],
+                    (int) $ar['siang'],
+                    (int) $ar['malam'],
+                    (int) $ar['training'],
+                    (int) $ar['spd'],
+                    (int) $ar['assessment'],
+                    (int) ($ar['off'] + $ar['cuti'] + $ar['sakit']),
+                    (int) $ar['dr_active'],
+                    (int) $ar['mismatch'],
+                ];
+            }
+            $pivotTables[] = [
+                'title' => '2. AIEC CGK Manpower Recap by AOC (JT / ID / IU / DCE)',
+                'headers' => ['AOC', 'HEADCOUNT', 'WORKING MP', 'MORNING', 'AFTERNOON', 'NIGHT', 'TR', 'SPD', 'ASM', 'OFF/C/S', 'DR ACTIVE', 'MISMATCH'],
+                'rows' => $aocRows,
+            ];
+        }
+
         return [
             new PivotRekapSheet(
                 'Summary Pivot',
                 'DAILY ROSTER & MANPOWER SUMMARY - '.$daily['date'],
                 $metadata,
-                [
-                    [
-                        'title' => '1. Station Breakdown by Team & Shift Category',
-                        'headers' => $stationHeaders,
-                        'rows' => $stationRows,
-                    ],
-                ]
+                $pivotTables
             ),
             new DetailDataSheet(
                 'Daily Roster Detail',
-                ['DATE', 'ID', 'NAME', 'DIVISION', 'STATION', 'POSITION', 'TEAM', 'CODE', 'STATUS / SHIFT', 'DR CBM', 'DR PAINT', 'DR AIEC', 'MAN HOUR', 'MISMATCH', 'NOTES'],
+                ['DATE', 'ID', 'NAME', 'DIVISION', 'STATION', 'AOC', 'POSITION', 'TEAM', 'CODE', 'STATUS / SHIFT', 'DR CBM', 'DR PAINT', 'DR AIEC', 'MAN HOUR', 'MISMATCH', 'NOTES'],
                 $empRows
             ),
             new DetailDataSheet(

@@ -32,6 +32,7 @@ class EmployeeExport implements Export, WithMultipleSheets
         protected string $statusFilter = '',
         protected string $companyFilter = '',
         protected ?array $allowedStations = null,
+        protected string $aocFilter = '',
     ) {}
 
     public function sheets(): array
@@ -50,6 +51,19 @@ class EmployeeExport implements Export, WithMultipleSheets
             })
             ->when($this->divisionFilter !== '', fn ($q) => $q->where('division_id', $this->divisionFilter))
             ->when($this->stationFilter !== '', fn ($q) => $q->whereRaw('UPPER(station) = ?', [strtoupper(trim($this->stationFilter))]))
+            ->when($this->aocFilter !== '', function ($q): void {
+                $want = strtoupper(trim($this->aocFilter));
+                if ($want === 'UNASSIGNED') {
+                    $q->whereRaw("UPPER(TRIM(COALESCE(station, ''))) = 'CGK'")
+                        ->whereHas('division', fn ($dq) => $dq->whereRaw("UPPER(TRIM(COALESCE(name, ''))) IN ('AIEC', 'AIC')"))
+                        ->where(fn ($sub) => $sub->whereNull('aoc')->orWhereRaw("TRIM(aoc) = ''"));
+
+                    return;
+                }
+                $q->whereRaw("UPPER(TRIM(COALESCE(station, ''))) = 'CGK'")
+                    ->whereHas('division', fn ($dq) => $dq->whereRaw("UPPER(TRIM(COALESCE(name, ''))) IN ('AIEC', 'AIC')"))
+                    ->whereRaw("UPPER(TRIM(COALESCE(aoc, ''))) = ?", [$want]);
+            })
             ->when(
                 $this->statusFilter === '',
                 fn ($q) => $q->active(),
@@ -277,6 +291,7 @@ class EmployeeExport implements Export, WithMultipleSheets
                 'division_name' => $e->division?->name ?: 'Unassigned Division',
                 'position_name' => $e->position?->name ?: ($e->job_title ?: '-'),
                 'station' => $e->station ?: '-',
+                'aoc' => Employee::normalizeAiecCgkAoc($e->aoc, $e->station, $e->division?->name) ?: '-',
                 'directorate' => $e->directorate ?: '-',
                 'supervisor_name' => $e->supervisor_name ?: '-',
                 'status' => $e->status ?: 'Aktif',
@@ -335,6 +350,7 @@ class EmployeeExport implements Export, WithMultipleSheets
             'Company Filter' => $this->companyFilter ?: 'All Companies',
             'Division Filter' => $this->divisionFilter ? ($enriched->first()['emp']->division?->name ?: $this->divisionFilter) : 'All Divisions',
             'Station Filter' => $this->stationFilter ?: 'All Stations',
+            'AOC Filter (AIEC CGK)' => $this->aocFilter ?: 'All AOC',
             'Employment Status Filter' => $this->statusFilter ?: 'Active Only',
             'Document / Tier Filter' => trim(($this->expiryFilter ?: 'All').($this->tierFilter !== '' ? ' · Tier: '.$this->tierFilter : '')),
             'Exported At' => Carbon::now()->format('d M Y H:i'),
@@ -349,6 +365,7 @@ class EmployeeExport implements Export, WithMultipleSheets
                 'Division',
                 'Job Title',
                 'Station',
+                'AOC (AIEC CGK)',
                 'Directorate',
                 'Supervisor',
                 'Status',

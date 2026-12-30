@@ -244,6 +244,7 @@
             $companyFilter !== '',
             $divisionFilter !== '',
             $stationFilter !== '',
+            $aocFilter !== '',
             $expiryFilter !== '',
             $tierFilter !== '',
             $statusFilter !== '',
@@ -300,6 +301,19 @@
                                 @foreach($stations as $stn)
                                     <option value="{{ $stn }}">{{ $stn }}</option>
                                 @endforeach
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mcard-sheet-field">
+                        <span class="mcard-sheet-label">AOC — AIEC CGK</span>
+                        <div class="cbm-select-wrap">
+                            <select wire:model.live="aocFilter" class="cbm-form-select" aria-label="Filter AOC AIEC CGK">
+                                <option value="">All AOC</option>
+                                @foreach($aocOptions as $aocCode)
+                                    <option value="{{ $aocCode }}">{{ $aocCode }}</option>
+                                @endforeach
+                                <option value="UNASSIGNED">Belum Diisi (AIEC CGK)</option>
                             </select>
                         </div>
                     </div>
@@ -796,7 +810,14 @@
                                 </div>
                             </td>
                             <td>{{ $e->division?->name ?? 'Unassigned' }}</td>
-                            <td><strong>{{ $e->station ?: '-' }}</strong></td>
+                            <td>
+                                <strong>{{ $e->station ?: '-' }}</strong>
+                                @if($e->aoc && \App\Models\Employee::isAiecCgk($e->station, $e->division?->name))
+                                    <div style="margin-top:.18rem;">
+                                        <span class="cbm-tier-badge exp-tier-safe" style="font-size:.64rem;padding:1px 6px;">{{ strtoupper(trim($e->aoc)) }}</span>
+                                    </div>
+                                @endif
+                            </td>
                             <td><span class="mod-subtitle" style="font-size:.76rem;">{{ $e->job_title ?? $e->position?->name ?? '-' }}</span></td>
                             <td>
                                 @if($empComp)
@@ -891,7 +912,7 @@
                             <td colspan="{{ $canManage ? 14 : 13 }}">
                                 <div class="mod-empty">
                                     <div class="mod-empty-title">
-                                        {{ ($search || $companyFilter || $expiryFilter || $tierFilter || $divisionFilter || $stationFilter || $statusFilter) ? 'No personnel match your current filters' : 'No employee records available' }}
+                                        {{ ($search || $companyFilter || $expiryFilter || $tierFilter || $divisionFilter || $stationFilter || $aocFilter || $statusFilter) ? 'No personnel match your current filters' : 'No employee records available' }}
                                     </div>
                                     <div class="mod-empty-sub">
                                         {{ $canManage ? 'Click "Add Employee" or "Import Excel" to begin.' : 'Data will appear once added by HR Administration.' }}
@@ -926,6 +947,9 @@
                     <x-slot:eyebrow>
                         <code>{{ $e->nik }}</code>
                         <span class="mcard-chip">{{ $e->station ?: '-' }}</span>
+                        @if($e->aoc && \App\Models\Employee::isAiecCgk($e->station, $e->division?->name))
+                            <span class="cbm-tier-badge exp-tier-safe" style="font-size:.66rem;padding:.08rem .42rem;">AOC {{ strtoupper(trim($e->aoc)) }}</span>
+                        @endif
                         @if($empComp)
                             <span class="cbm-tier-badge {{ $empComp === 'AAS' ? 'exp-tier-early' : 'exp-tier-safe' }}" style="font-size:.66rem;padding:.08rem .42rem;">{{ $empComp }}</span>
                         @endif
@@ -1158,7 +1182,7 @@
             <div class="cbm-form-group">
                 <label class="cbm-form-label" for="em-div">Division *</label>
                 <div class="cbm-select-wrap">
-                    <select id="em-div" wire:model="division_id" class="cbm-form-select" @disabled(! $seesAll)>
+                    <select id="em-div" wire:model.live="division_id" class="cbm-form-select" @disabled(! $seesAll)>
                         <option value="">Select division</option>
                         @foreach($divisions as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach
                     </select>
@@ -1179,8 +1203,23 @@
             </div>
             <div class="cbm-form-group">
                 <label class="cbm-form-label" for="em-station">Station</label>
-                <input id="em-station" type="text" wire:model="station" class="cbm-form-input" maxlength="12" placeholder="e.g. CGK, SUB, KUL">
+                <input id="em-station" type="text" wire:model.live.debounce.300ms="station" class="cbm-form-input" maxlength="12" placeholder="e.g. CGK, SUB, KUL">
             </div>
+            @if($isFormAiecCgk)
+                <div class="cbm-form-group">
+                    <label class="cbm-form-label" for="em-aoc">AOC (Khusus AIEC CGK)</label>
+                    <div class="cbm-select-wrap">
+                        <select id="em-aoc" wire:model="aoc" class="cbm-form-select">
+                            <option value="">Belum ditentukan</option>
+                            @foreach($aocOptions as $aocCode)
+                                <option value="{{ $aocCode }}">{{ $aocCode }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <span class="mod-subtitle" style="font-size:.72rem;">Dipakai otomatis saat upload/import Roster (JT, ID, IU, DCE).</span>
+                    @error('aoc') <span class="mod-field-error">{{ $message }}</span> @enderror
+                </div>
+            @endif
             <div class="cbm-form-group">
                 <label class="cbm-form-label" for="em-pos">Position</label>
                 <div class="cbm-select-wrap">

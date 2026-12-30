@@ -75,6 +75,9 @@ class Employees extends Component
     #[Url(as: 'station')]
     public string $stationFilter = '';
 
+    #[Url(as: 'aoc')]
+    public string $aocFilter = '';
+
     #[Url(as: 'domain')]
     public string $expiryFilter = ''; // '', any, pas, contract, id_card, id_card_missing, training, assessment, passport
 
@@ -107,6 +110,8 @@ class Employees extends Component
     public $position_id = null;
 
     public ?string $station = null;
+
+    public ?string $aoc = null;
 
     public ?string $job_title = null;
 
@@ -274,6 +279,36 @@ class Employees extends Component
         $this->resetPage();
     }
 
+    public function updatingAocFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStation(): void
+    {
+        if (! $this->isFormAiecCgk()) {
+            $this->aoc = null;
+        }
+    }
+
+    public function updatedDivisionId(): void
+    {
+        if (! $this->isFormAiecCgk()) {
+            $this->aoc = null;
+        }
+    }
+
+    private function isFormAiecCgk(): bool
+    {
+        if (! $this->division_id) {
+            return false;
+        }
+
+        $divisionName = Division::whereKey($this->division_id)->value('name');
+
+        return Employee::isAiecCgk($this->station, $divisionName);
+    }
+
     public function updatingExpiryFilter(): void
     {
         $this->resetPage();
@@ -360,6 +395,7 @@ class Employees extends Component
         $this->companyFilter = '';
         $this->divisionFilter = '';
         $this->stationFilter = '';
+        $this->aocFilter = '';
         $this->expiryFilter = '';
         $this->tierFilter = '';
         $this->quickWindowFilter = '';
@@ -455,6 +491,7 @@ class Employees extends Component
         $this->division_id = $e->division_id;
         $this->position_id = $e->position_id;
         $this->station = $e->station;
+        $this->aoc = Employee::normalizeAiecCgkAoc($e->aoc, $e->station, $e->division?->name);
         $this->job_title = $e->job_title;
         $resolvedCompany = $e->resolvedCompany();
         $this->company = in_array($resolvedCompany, ['BAT', 'AAS'], true) ? $resolvedCompany : ($e->company ?: null);
@@ -628,6 +665,7 @@ class Employees extends Component
             'division_id' => ['required', 'integer', 'exists:divisions,id', $allowed === null ? 'nullable' : Rule::in($allowed)],
             'position_id' => 'nullable|integer|exists:positions,id',
             'station' => 'nullable|string|max:12',
+            'aoc' => ['nullable', 'string', Rule::in(Employee::AIEC_CGK_AOCS)],
             'job_title' => 'nullable|string|max:120',
             'company' => 'nullable|in:BAT,AAS',
             'directorate' => 'nullable|string|max:40',
@@ -667,12 +705,16 @@ class Employees extends Component
             return;
         }
 
+        $divisionName = Division::whereKey($this->division_id)->value('name');
+        $resolvedAoc = Employee::normalizeAiecCgkAoc($this->aoc, $cleanStation, $divisionName);
+
         $data = [
             'nik' => $cleanNik,
             'name' => trim($this->name),
             'division_id' => $this->division_id,
             'position_id' => $this->position_id ?: null,
             'station' => $cleanStation,
+            'aoc' => $resolvedAoc,
             'job_title' => $this->job_title !== null && trim($this->job_title) !== '' ? trim($this->job_title) : null,
             'company' => $this->company ? TrainingCourse::normalizeCompanyCode($this->company) : null,
             'directorate' => $this->directorate !== null && trim($this->directorate) !== '' ? trim($this->directorate) : null,
@@ -710,6 +752,16 @@ class Employees extends Component
                     'job_title' => $employee->job_title,
                     'company' => $employee->resolvedCompany(),
                 ], static fn ($v): bool => $v !== null && $v !== ''));
+
+            $newUpperNik = strtoupper(trim((string) $employee->nik));
+            $syncNiks = array_values(array_unique(array_filter([$oldUpperNik, $newUpperNik])));
+            if ($syncNiks !== []) {
+                $placeholders = implode(', ', array_fill(0, count($syncNiks), '?'));
+                DB::table('roster_entries')
+                    ->whereRaw("UPPER(TRIM(employee_id)) IN ({$placeholders})", $syncNiks)
+                    ->whereDate('work_date', '>=', now()->startOfMonth()->toDateString())
+                    ->update(['aoc' => $resolvedAoc]);
+            }
 
             $msg = 'Employee record updated.';
         } else {
@@ -1582,7 +1634,8 @@ class Employees extends Component
                 $this->sortBy,
                 $this->statusFilter,
                 $this->companyFilter,
-                $this->allowedStations()
+                $this->allowedStations(),
+                $this->aocFilter
             ),
             $filename
         );
@@ -2038,7 +2091,7 @@ class Employees extends Component
     {
         $this->reset([
             'employeeId', 'nik', 'name', 'division_id', 'position_id',
-            'station', 'job_title', 'company', 'directorate', 'supervisor_name',
+            'station', 'aoc', 'job_title', 'company', 'directorate', 'supervisor_name',
             'phone', 'join_date', 'resign_date', 'resign_reason',
             'contract_start', 'contract_end', 'passport_no', 'passport_expiry',
             'id_card_no', 'id_card_expiry', 'pas_no', 'pas_airport', 'pas_codes', 'pas_valid_until', 'notes',
@@ -2653,6 +2706,18 @@ class Employees extends Component
                 return false;
             }
 
+            if ($this->aocFilter !== '') {
+                $wantAoc = strtoupper(trim($this->aocFilter));
+                $empAoc = Employee::normalizeAiecCgkAoc($e->aoc, $e->station, $e->division?->name);
+                if ($wantAoc === 'UNASSIGNED') {
+                    if (! Employee::isAiecCgk($e->station, $e->division?->name) || $empAoc !== null) {
+                        return false;
+                    }
+                } elseif ($empAoc !== $wantAoc) {
+                    return false;
+                }
+            }
+
             if ($this->statusFilter !== '') {
                 $stFilter = strtolower(trim($this->statusFilter));
                 if ($stFilter === 'resign') {
@@ -2842,6 +2907,18 @@ class Employees extends Component
                 if ($this->stationFilter !== '' && strcasecmp((string) $item['station'], $this->stationFilter) !== 0) {
                     return false;
                 }
+                if ($this->aocFilter !== '') {
+                    $wantAoc = strtoupper(trim($this->aocFilter));
+                    $emp = $all->firstWhere('id', $item['employee_id'] ?? null);
+                    $empAoc = $emp ? Employee::normalizeAiecCgkAoc($emp->aoc, $emp->station, $emp->division?->name) : null;
+                    if ($wantAoc === 'UNASSIGNED') {
+                        if (! $emp || ! Employee::isAiecCgk($emp->station, $emp->division?->name) || $empAoc !== null) {
+                            return false;
+                        }
+                    } elseif ($empAoc !== $wantAoc) {
+                        return false;
+                    }
+                }
                 if ($this->statusFilter !== '' && strcasecmp((string) $item['status'], $this->statusFilter) !== 0) {
                     return false;
                 }
@@ -2877,6 +2954,8 @@ class Employees extends Component
             'stations' => $stations,
             'divisions' => Division::where('status', 'Aktif')->orderBy('name')->get(),
             'positions' => Position::where('status', 'Aktif')->orderBy('name')->get(),
+            'aocOptions' => Employee::AIEC_CGK_AOCS,
+            'isFormAiecCgk' => $this->isOpen && $this->isFormAiecCgk(),
             'canManage' => $this->canManage(),
             'canRequestTr' => $this->canRequestTr(),
             'canApproveTr' => (bool) auth()->user()?->can('workforce.approve'),

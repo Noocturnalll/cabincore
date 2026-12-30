@@ -104,20 +104,20 @@
     .wf-emp-item.selected { background:var(--cbm-status-info-bg); }
     .wf-notice { padding:.65rem .9rem; border-radius:.75rem; font-size:.79rem; border:1px solid var(--cbm-lavender-border); background:var(--cbm-lavender-surface); color:var(--cbm-lavender-text); }
 
-    /* Active Days & Absence Calendar (Calibrated Semantic Palette) */
+    /* Active Days & Absence Calendar (Clean White/Neutral — Click for Detail) */
     .wf-cal-head-stats { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
     .wf-cal-stat-chip { display:inline-flex; align-items:center; gap:.3rem; padding:.22rem .6rem; border-radius:999px; font-size:.72rem; font-weight:800; white-space:nowrap; }
     .wf-cal-stat-blue { background:var(--cbm-status-info-bg); color:var(--cbm-status-info-text); border:1px solid rgba(59,130,246,.28); }
-    .wf-cal-stat-lime { background:var(--cbm-status-success-bg); color:var(--cbm-status-success-text); border:1px solid rgba(16,185,129,.30); }
-    .wf-cal-stat-navy { background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text); border:1px solid rgba(239,68,68,.28); }
+    .wf-cal-stat-lime { background:var(--cbm-card-bg); color:var(--cbm-text); border:1px solid var(--cbm-card-border); }
+    .wf-cal-stat-navy { background:var(--cbm-lavender-surface); color:var(--cbm-lavender-text); border:1px solid var(--cbm-lavender-border); }
     .wf-cal-stat-porcelain { background:var(--cbm-status-neutral-bg); color:var(--cbm-text); border:1px solid var(--cbm-card-border); }
     .wf-cal-legend { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem .9rem; padding:.6rem 1.1rem; border-bottom:1px solid var(--cbm-divider); background:var(--cbm-card-bg-subtle); font-size:.73rem; color:var(--cbm-text-muted); }
     .wf-cal-swatch { display:inline-block; width:.72rem; height:.72rem; border-radius:.22rem; vertical-align:-1px; margin-right:.28rem; }
-    .wf-cal-swatch.is-full { background:rgba(16,185,129,.22); border:1px solid rgba(52,211,153,.55); }
-    .wf-cal-swatch.is-absent { background:rgba(239,68,68,.20); border:1px solid rgba(248,113,113,.50); }
-    .wf-cal-swatch.is-inactive { background:var(--cbm-card-bg-subtle); border:1px solid var(--cbm-card-border); }
-    .cbm-light .wf-cal-swatch.is-full { background:rgba(16,185,129,.18); border-color:rgba(16,185,129,.50); }
-    .cbm-light .wf-cal-swatch.is-absent { background:rgba(239,68,68,.14); border-color:rgba(239,68,68,.44); }
+    .wf-cal-swatch.is-full { background:var(--cbm-card-bg); border:1px solid var(--cbm-border); }
+    .wf-cal-swatch.is-absent { background:var(--cbm-lavender-surface); border:1px solid var(--cbm-lavender-border); }
+    .wf-cal-swatch.is-inactive { background:var(--cbm-card-bg-subtle); border:1px dashed var(--cbm-card-border); }
+    .cbm-light .wf-cal-swatch.is-full { background:var(--cbm-card-bg); border-color:var(--cbm-border); }
+    .cbm-light .wf-cal-swatch.is-absent { background:var(--cbm-lavender-surface); border-color:var(--cbm-lavender-border); }
     .wf-cal-wrap { padding:.9rem 1rem 1rem; }
     .wf-cal-grid { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:.42rem; }
     .wf-cal-dow { text-align:center; font-family:'Montserrat', 'Helvetica Neue', sans-serif; font-size:.7rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--cbm-text-muted); padding:.2rem 0; }
@@ -141,21 +141,21 @@
     }
     .wf-cal-cell-btn:hover { transform:translateY(-1px); border-color:var(--cbm-blue); }
     .wf-cal-cell-btn:active { transform:scale(.97); }
-    .wf-cal-cell-btn.is-active-full { background:var(--cbm-status-success-bg); border-color:rgba(52,211,153,.38); color:var(--cbm-status-success-text); }
-    .cbm-light .wf-cal-cell-btn.is-active-full { background:var(--cbm-status-success-bg); border-color:rgba(20,108,56,.30); color:var(--cbm-status-success-text); }
-    .wf-cal-cell-btn.is-has-absent { background:var(--cbm-status-danger-bg); border-color:rgba(248,113,113,.38); color:var(--cbm-status-danger-text); }
-    .cbm-light .wf-cal-cell-btn.is-has-absent { background:var(--cbm-status-danger-bg); border-color:rgba(180,35,24,.26); color:var(--cbm-status-danger-text); }
-    .wf-cal-cell-btn.is-inactive { background:var(--cbm-card-bg-subtle); color:var(--cbm-text-muted); }
+    .wf-cal-cell-btn.is-active-full { background:var(--cbm-card-bg); border-color:var(--cbm-card-border); color:var(--cbm-text); }
+    .cbm-light .wf-cal-cell-btn.is-active-full { background:var(--cbm-card-bg); border-color:var(--cbm-card-border); color:var(--cbm-text); }
+    .wf-cal-cell-btn.is-has-absent { background:var(--cbm-card-bg); border-color:var(--cbm-border); color:var(--cbm-text); }
+    .cbm-light .wf-cal-cell-btn.is-has-absent { background:var(--cbm-card-bg); border-color:var(--cbm-border); color:var(--cbm-text); }
+    .wf-cal-cell-btn.is-inactive { background:var(--cbm-card-bg-subtle); border-color:var(--cbm-divider); color:var(--cbm-text-muted); }
     .wf-cal-cell-btn.is-today { box-shadow:0 0 0 2px var(--cbm-blue); }
     .wf-cal-cell-btn.is-selected { box-shadow:0 0 0 2.5px var(--cbm-blue), 0 6px 16px var(--cbm-blue-glow); }
     .wf-cal-day-row { width:100%; display:flex; align-items:center; justify-content:space-between; gap:.2rem; }
     .wf-cal-day-num { font-family:'Montserrat', 'Helvetica Neue', sans-serif; font-size:.86rem; font-weight:800; line-height:1; }
     .wf-cal-mp { font-size:.66rem; font-weight:700; opacity:.85; white-space:nowrap; }
     .wf-cal-pill { font-size:.66rem; font-weight:800; line-height:1.15; padding:.14rem .46rem; border-radius:999px; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
-    .wf-cal-cell-btn.is-active-full .wf-cal-pill { background:rgba(52,211,153,.20); color:var(--cbm-status-success-text); }
-    .cbm-light .wf-cal-cell-btn.is-active-full .wf-cal-pill { background:var(--cbm-status-success); color:#FFFFFF; }
-    .wf-cal-cell-btn.is-has-absent .wf-cal-pill { background:rgba(248,113,113,.20); color:var(--cbm-status-danger-text); }
-    .cbm-light .wf-cal-cell-btn.is-has-absent .wf-cal-pill { background:rgba(180,35,24,.12); color:var(--cbm-status-danger-text); }
+    .wf-cal-cell-btn.is-active-full .wf-cal-pill { background:var(--cbm-bg-subtle); color:var(--cbm-text-muted); border:1px solid var(--cbm-card-border); }
+    .cbm-light .wf-cal-cell-btn.is-active-full .wf-cal-pill { background:var(--cbm-bg-subtle); color:var(--cbm-text-muted); border:1px solid var(--cbm-card-border); }
+    .wf-cal-cell-btn.is-has-absent .wf-cal-pill { background:var(--cbm-lavender-surface); color:var(--cbm-lavender-text); border:1px solid var(--cbm-lavender-border); }
+    .cbm-light .wf-cal-cell-btn.is-has-absent .wf-cal-pill { background:var(--cbm-lavender-surface); color:var(--cbm-lavender-text); border:1px solid var(--cbm-lavender-border); }
     .wf-cal-cell-btn.is-inactive .wf-cal-pill { background:transparent; color:var(--cbm-text-muted); padding:0; }
     .wf-abs-list { display:flex; flex-direction:column; gap:.45rem; }
     .wf-abs-item { display:flex; flex-direction:column; gap:.18rem; padding:.55rem .65rem; border-radius:.65rem; border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg-subtle); }

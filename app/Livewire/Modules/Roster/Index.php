@@ -9,6 +9,7 @@ use App\Exports\RosterWeeklyExport;
 use App\Exports\RosterWorkbookExport;
 use App\Livewire\Concerns\HasWorkforceDiscrepancies;
 use App\Models\CbmStation;
+use App\Models\Employee;
 use App\Models\RosterEntry;
 use App\Models\RosterScheduleRequest;
 use App\Services\Auth\ModulePermissionService;
@@ -41,6 +42,9 @@ class Index extends Component
 
     #[Url(as: 'tm')]
     public string $team = '';
+
+    #[Url(as: 'aoc')]
+    public string $aoc = '';
 
     #[Url(as: 'spv')]
     public string $supervisor = '';
@@ -301,6 +305,18 @@ class Index extends Component
         $this->resetRosterPagination();
     }
 
+    public function updatingAoc(): void
+    {
+        $this->resetRosterPagination();
+    }
+
+    public function setAocFilter(string $aocCode): void
+    {
+        $next = strtoupper(trim($aocCode));
+        $this->aoc = $this->aoc === $next ? '' : $next;
+        $this->resetRosterPagination();
+    }
+
     public function updatingSupervisor(): void
     {
         $this->resetRosterPagination();
@@ -347,6 +363,8 @@ class Index extends Component
     {
         $this->station = '';
         $this->team = '';
+        $this->aoc = '';
+        $this->supervisor = '';
         $this->categoryFilter = '';
         $this->search = '';
         $this->resetRosterPagination();
@@ -537,10 +555,11 @@ class Index extends Component
         $month = preg_match('/^\d{4}-\d{2}$/', $this->month) ? $this->month : now()->format('Y-m');
         $sta = $this->effectiveStationLimit();
         $tm = $this->team !== '' ? strtoupper($this->team) : null;
+        $aoc = $this->aoc !== '' ? strtoupper($this->aoc) : null;
         $suffix = $this->stationSuffix($sta);
 
         return Excel::download(
-            new RosterWorkbookExport($month, $sta, $tm),
+            new RosterWorkbookExport($month, $sta, $tm, $aoc),
             "Roster Manpower {$month}{$suffix}.xlsx"
         );
     }
@@ -554,10 +573,11 @@ class Index extends Component
         $tm = $this->team !== '' ? strtoupper($this->team) : null;
         $cat = $this->categoryFilter !== '' ? $this->categoryFilter : null;
         $spv = $this->supervisor !== '' ? $this->supervisor : null;
+        $aoc = $this->aoc !== '' ? strtoupper($this->aoc) : null;
         $suffix = $this->stationSuffix($sta);
 
         return Excel::download(
-            new RosterMonthlyDualExport($month, $sta, $tm, $cat, $this->search, $this->matrixViewMode, $spv),
+            new RosterMonthlyDualExport($month, $sta, $tm, $cat, $this->search, $this->matrixViewMode, $spv, $aoc),
             "Roster Kehadiran Dual {$month}{$suffix}.xlsx"
         );
     }
@@ -570,10 +590,11 @@ class Index extends Component
         $sta = $this->effectiveStationLimit();
         $tm = $this->team !== '' ? strtoupper($this->team) : null;
         $cat = $this->categoryFilter !== '' ? $this->categoryFilter : null;
+        $aoc = $this->aoc !== '' ? strtoupper($this->aoc) : null;
         $suffix = $this->stationSuffix($sta);
 
         return Excel::download(
-            new RosterDailyExport($activeDate, $sta, $tm, $cat, $this->search),
+            new RosterDailyExport($activeDate, $sta, $tm, $cat, $this->search, $aoc),
             "Roster Daily {$activeDate}{$suffix}.xlsx"
         );
     }
@@ -585,10 +606,11 @@ class Index extends Component
         $activeDate = $this->date ?: now()->toDateString();
         $sta = $this->effectiveStationLimit();
         $tm = $this->team !== '' ? strtoupper($this->team) : null;
+        $aoc = $this->aoc !== '' ? strtoupper($this->aoc) : null;
         $suffix = $this->stationSuffix($sta);
 
         return Excel::download(
-            new RosterWeeklyExport($activeDate, $sta, $tm),
+            new RosterWeeklyExport($activeDate, $sta, $tm, $aoc),
             "Roster Weekly {$activeDate}{$suffix}.xlsx"
         );
     }
@@ -674,6 +696,7 @@ class Index extends Component
         $allowedStations = $this->allowedStations();
         $staLimit = $this->effectiveStationLimit();
         $teamLimit = $this->team !== '' ? strtoupper($this->team) : null;
+        $aocLimit = $this->aoc !== '' ? strtoupper($this->aoc) : null;
         $stationOptions = $service->availableStations($allowedStations);
         $teamOptions = $service->availableTeams();
         $codeOptions = $service->codeOptions();
@@ -700,7 +723,9 @@ class Index extends Component
                 $staLimit,
                 $teamLimit,
                 $this->categoryFilter !== '' ? $this->categoryFilter : null,
-                $this->search
+                $this->search,
+                null,
+                $aocLimit
             );
             $alerts = $service->unrecordedRosterAlerts($activeDate, $activeDate, $staLimit, $teamLimit, capAtToday: false);
             $leaveSummary = $service->leaveAndSickSummary($activeDate, $activeDate, $staLimit, $teamLimit);
@@ -724,14 +749,16 @@ class Index extends Component
                 $teamLimit,
                 $this->categoryFilter !== '' ? $this->categoryFilter : null,
                 $this->search,
-                $this->supervisor !== '' ? $this->supervisor : null
+                $this->supervisor !== '' ? $this->supervisor : null,
+                $aocLimit
             );
         } elseif ($this->tab === 'weekly') {
             $weekly = $service->weeklySummary(
                 $activeDate,
                 $staLimit,
                 $teamLimit,
-                $this->supervisor !== '' ? $this->supervisor : null
+                $this->supervisor !== '' ? $this->supervisor : null,
+                $aocLimit
             );
         } elseif ($this->tab === 'monthly') {
             $monthly = $service->monthlyMatrix(
@@ -740,7 +767,8 @@ class Index extends Component
                 $teamLimit,
                 $this->categoryFilter !== '' ? $this->categoryFilter : null,
                 $this->search,
-                $this->supervisor !== '' ? $this->supervisor : null
+                $this->supervisor !== '' ? $this->supervisor : null,
+                $aocLimit
             );
         } else {
             $drView = $this->buildDailyReportTabData($service, $staLimit, $teamLimit);
@@ -790,6 +818,7 @@ class Index extends Component
             'approvedProfiles' => $approvedProfiles,
             'stationOptions' => $stationOptions,
             'teamOptions' => $teamOptions,
+            'aocOptions' => Employee::AIEC_CGK_AOCS,
             'supervisorOptions' => $service->availableSupervisors(),
             'supervisor' => $this->supervisor,
             'codeOptions' => $codeOptions,

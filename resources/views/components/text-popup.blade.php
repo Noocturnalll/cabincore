@@ -4,8 +4,6 @@
 <div
     x-data="cbmAdaptivePopup({ maxWidth: 380, clickPins: true })"
     style="position: relative; max-width: {{ $maxWidth }};"
-    @mouseenter="onEnter()"
-    @mouseleave="onLeave()"
     @keydown.escape.window="close()"
 >
     <div
@@ -34,14 +32,12 @@
                 class="cbm-apop-card"
                 :class="{ 'is-mobile-sheet': isMobileSheet }"
                 :style="popStyle"
-                @mouseenter="onPanelEnter()"
-                @mouseleave="onPanelLeave()"
                 @click.outside="close()"
                 @keydown.escape.window="close()"
             >
                 <div class="cbm-apop-head">
                     <span>{{ $title }}</span>
-                    <button type="button" class="cbm-apop-close" x-show="isMobileSheet || pinned" @click="close()" aria-label="Tutup">&times;</button>
+                    <button type="button" class="cbm-apop-close" @click="close()" aria-label="Tutup">&times;</button>
                 </div>
                 <div class="cbm-apop-body">{{ trim((string) $text) }}</div>
             </div>

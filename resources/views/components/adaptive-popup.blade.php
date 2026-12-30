@@ -1,10 +1,8 @@
 @props(['title' => 'Detail', 'maxWidth' => 380, 'clickPins' => true])
 
 <div
-    x-data="cbmAdaptivePopup({ maxWidth: {{ (int) $maxWidth }}, clickPins: {{ $clickPins ? 'true' : 'false' }} })"
+    x-data="cbmAdaptivePopup({ maxWidth: {{ (int) $maxWidth }}, clickPins: true })"
     {{ $attributes->merge(['style' => 'position: relative;']) }}
-    @mouseenter="onEnter()"
-    @mouseleave="onLeave()"
     @keydown.escape.window="close()"
 >
     <div x-ref="trigger" @click="onTap($event)">
@@ -29,8 +27,6 @@
                 class="cbm-apop-card"
                 :class="{ 'is-mobile-sheet': isMobileSheet }"
                 :style="popStyle"
-                @mouseenter="onPanelEnter()"
-                @mouseleave="onPanelLeave()"
                 @click.outside="close()"
                 @keydown.escape.window="close()"
             >
@@ -40,7 +36,7 @@
                     @else
                         <span>{{ $title }}</span>
                     @endif
-                    <button type="button" class="cbm-apop-close" x-show="isMobileSheet || pinned" @click="close()" aria-label="Tutup">&times;</button>
+                    <button type="button" class="cbm-apop-close" @click="close()" aria-label="Tutup">&times;</button>
                 </div>
                 <div class="cbm-apop-body" style="white-space: normal;">
                     {{ $slot }}

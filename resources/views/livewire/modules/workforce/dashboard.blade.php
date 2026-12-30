@@ -189,7 +189,7 @@
             </div>
         </div>
 
-        {{-- Active Days & Absence Calendar (Adaptive Popup: Desktop Hover / Mobile Tap) --}}
+        {{-- Active Days & Absence Calendar (Click to View Details) --}}
         <div class="mod-card" style="margin-bottom:.85rem;">
             <div class="mod-toolbar" style="flex-wrap:wrap;gap:.65rem;justify-content:space-between;">
                 <div style="display:flex;flex-direction:column;gap:.3rem;">
@@ -217,7 +217,7 @@
                     <span><span class="wf-cal-swatch is-absent"></span>Ada Tidak Hadir (S/C/A/SPD/ASM/TR)</span>
                     <span><span class="wf-cal-swatch is-inactive"></span>Tidak Ada Jadwal Aktif</span>
                 </div>
-                <span>Desktop: arahkan kursor ke tanggal. HP: ketuk tanggal untuk melihat daftar tidak hadir.</span>
+                <span>Klik tanggal untuk melihat detail daftar ketidakhadiran.</span>
             </div>
 
             <div class="wf-cal-wrap">

@@ -111,14 +111,14 @@ class RosterImporter
             'to' => null,
         ];
         $uniqueStations = [];
-        $teamCache = null;
+        $dirCache = null;
 
         foreach ($book->getAllSheets() as $ws) {
             if (in_array(strtoupper(trim($ws->getTitle())), self::NOT_STATIONS, true)) {
                 continue;
             }
 
-            $monthly = $this->parseMonthlyClusterSheet($ws, $stats, $teamCache);
+            $monthly = $this->parseMonthlyClusterSheet($ws, $stats, $dirCache);
             if ($monthly !== null) {
                 foreach ($monthly['stations'] as $station => $stnRows) {
                     if (! $stnRows) {
@@ -140,7 +140,7 @@ class RosterImporter
                 continue;
             }
 
-            $rows = $this->readStation($ws, $stats);
+            $rows = $this->readStation($ws, $stats, $dirCache);
             if (! $rows) {
                 continue;
             }
@@ -239,8 +239,11 @@ class RosterImporter
         }
     }
 
-    /** @return array<int, array<string, mixed>> */
-    private function readStation(Worksheet $ws, array &$stats): array
+    /**
+     * @param  array<string, mixed>|null  $dirCache
+     * @return array<int, array<string, mixed>>
+     */
+    private function readStation(Worksheet $ws, array &$stats, ?array &$dirCache = null): array
     {
         $highestCol = Coordinate::columnIndexFromString($ws->getHighestDataColumn());
         $highestRow = $ws->getHighestDataRow();
@@ -266,17 +269,29 @@ class RosterImporter
         }
         // Some sheets do not title the team column: it is the one right after the last date
         $teamCol ??= max(array_keys($dates)) + 1;
+        $sheetStation = strtoupper(trim($ws->getTitle()));
+        $dirCache ??= $this->loadEmployeeDirectoryCache();
 
         $rows = [];
         $seen = [];
         for ($r = 4; $r <= $highestRow; $r++) {
-            $id = $this->id($ws->getCell([3, $r])->getValue());
+            $rawId = $ws->getCell([3, $r])->getValue();
+            $rawName = trim((string) $ws->getCell([2, $r])->getValue());
+            $rawPosition = trim((string) $ws->getCell([4, $r])->getValue());
+            $sheetTeam = $teamCol ? strtoupper(trim((string) $ws->getCell([$teamCol, $r])->getValue())) : '';
+
+            $profile = $this->resolveEmployeeProfile($rawId, $rawName, $sheetStation, $rawPosition !== '' ? $rawPosition : null, $dirCache);
+            $id = $profile !== null ? $profile['nik'] : $this->id($rawId);
             if (! $id) {
                 continue;
             }
-            $name = trim((string) $ws->getCell([2, $r])->getValue());
-            $position = trim((string) $ws->getCell([4, $r])->getValue());
-            $team = $teamCol ? strtoupper(trim((string) $ws->getCell([$teamCol, $r])->getValue())) : '';
+
+            $name = $profile !== null ? $profile['name'] : $rawName;
+            $position = $rawPosition !== '' ? $rawPosition : ($profile['position'] ?? '');
+            $team = $this->resolveTeam($id, $position !== '' ? $position : null, $sheetTeam, $dirCache);
+            $aoc = $profile !== null
+                ? Employee::normalizeAiecCgkAoc($profile['aoc'], $sheetStation, $profile['division'])
+                : null;
 
             foreach ($dates as $c => $date) {
                 $code = strtoupper(trim((string) $ws->getCell([$c, $r])->getValue()));
@@ -295,8 +310,14 @@ class RosterImporter
                     $stats['unknown_codes'][$code] = ($stats['unknown_codes'][$code] ?? 0) + 1;
                 }
                 $rows[] = [
-                    'work_date' => $date, 'employee_id' => $id, 'employee_name' => $name ?: null, 'position' => $position ?: null,
-                    'team' => $team ?: null, 'shift_code' => $code, 'shift' => $shift,
+                    'work_date' => $date,
+                    'employee_id' => $id,
+                    'employee_name' => $name !== '' ? $name : null,
+                    'position' => $position !== '' ? $position : null,
+                    'team' => $team,
+                    'aoc' => $aoc,
+                    'shift_code' => $code,
+                    'shift' => $shift,
                 ];
                 $stats['from'] = $stats['from'] === null ? $date : min($stats['from'], $date);
                 $stats['to'] = $stats['to'] === null ? $date : max($stats['to'], $date);
@@ -342,10 +363,10 @@ class RosterImporter
      * Parses a Monthly Dual / Cluster sheet (e.g. "NOVEMBER 2026 ", "DESEMBER 2026", or RosterMonthlyDualExport).
      *
      * @param  array<string, mixed>  $stats
-     * @param  array{roster: array<string, string>, employee: array<string, string>}|null  $teamCache
+     * @param  array<string, mixed>|null  $dirCache
      * @return array{stations: array<string, array<int, array<string, mixed>>>, attendance: array<int, array<string, mixed>>}|null
      */
-    private function parseMonthlyClusterSheet(Worksheet $ws, array &$stats, ?array &$teamCache): ?array
+    private function parseMonthlyClusterSheet(Worksheet $ws, array &$stats, ?array &$dirCache): ?array
     {
         [$month, $year] = $this->detectMonthYearFromTitleOrBanner($ws);
         if (! $month || ! $year) {
@@ -357,7 +378,7 @@ class RosterImporter
             return null;
         }
 
-        $teamCache ??= $this->loadTeamCache();
+        $dirCache ??= $this->loadEmployeeDirectoryCache();
 
         $meta = $headers['meta'];
         $rosterCols = $headers['roster_cols'];
@@ -371,29 +392,37 @@ class RosterImporter
         $seenAtt = [];
 
         for ($r = $dataStartRow; $r <= $highestRow; $r++) {
-            $name = isset($meta['name']) ? trim((string) $ws->getCell([$meta['name'], $r])->getValue()) : '';
+            $rawName = isset($meta['name']) ? trim((string) $ws->getCell([$meta['name'], $r])->getValue()) : '';
             $rawId = $ws->getCell([$meta['id'], $r])->getValue();
             if (
-                str_starts_with(strtoupper($name), 'TOTAL ')
-                || str_contains(strtoupper($name), 'TOTAL WORKING MP')
+                str_starts_with(strtoupper($rawName), 'TOTAL ')
+                || str_contains(strtoupper($rawName), 'TOTAL WORKING MP')
                 || (is_string($rawId) && stripos($rawId, 'employee') !== false)
             ) {
                 continue;
             }
 
-            $id = $this->id($rawId);
+            $rawStation = strtoupper(trim((string) $ws->getCell([$meta['station'], $r])->getValue()));
+            $rawPosition = isset($meta['position']) ? trim((string) $ws->getCell([$meta['position'], $r])->getValue()) : '';
+            $sheetTeam = isset($meta['team']) ? strtoupper(trim((string) $ws->getCell([$meta['team'], $r])->getValue())) : '';
+
+            $profile = $this->resolveEmployeeProfile($rawId, $rawName, $rawStation !== '' ? $rawStation : null, $rawPosition !== '' ? $rawPosition : null, $dirCache);
+            $id = $profile !== null ? $profile['nik'] : $this->id($rawId);
             if (! $id) {
                 continue;
             }
-            $rawStation = strtoupper(trim((string) $ws->getCell([$meta['station'], $r])->getValue()));
-            if ($rawStation === '') {
-                $rawStation = 'CGK';
-            }
-            $station = substr($rawStation, 0, 10);
 
-            $position = isset($meta['position']) ? trim((string) $ws->getCell([$meta['position'], $r])->getValue()) : '';
-            $sheetTeam = isset($meta['team']) ? strtoupper(trim((string) $ws->getCell([$meta['team'], $r])->getValue())) : '';
-            $team = $this->resolveTeam($id, $position !== '' ? $position : null, $sheetTeam, $teamCache);
+            $name = $profile !== null ? $profile['name'] : $rawName;
+            if ($rawStation === '') {
+                $rawStation = ($profile['station'] ?? '') !== '' ? $profile['station'] : 'CGK';
+            }
+            $station = substr(strtoupper(trim($rawStation)), 0, 10);
+
+            $position = $rawPosition !== '' ? $rawPosition : ($profile['position'] ?? '');
+            $team = $this->resolveTeam($id, $position !== '' ? $position : null, $sheetTeam, $dirCache);
+            $aoc = $profile !== null
+                ? Employee::normalizeAiecCgkAoc($profile['aoc'], $station, $profile['division'])
+                : null;
 
             foreach ($rosterCols as $c => $date) {
                 $code = strtoupper(trim((string) $ws->getCell([$c, $r])->getValue()));
@@ -423,6 +452,7 @@ class RosterImporter
                     'employee_name' => $name !== '' ? $name : null,
                     'position' => $position !== '' ? $position : null,
                     'team' => $team,
+                    'aoc' => $aoc,
                     'shift_code' => $code,
                     'shift' => $shift,
                 ];
@@ -621,8 +651,17 @@ class RosterImporter
         return $meta;
     }
 
-    /** @return array{roster: array<string, string>, employee: array<string, string>} */
-    private function loadTeamCache(): array
+    /**
+     * Loads roster team history plus Employee DB lookup indexes (NIK-first, normalized Name fallback).
+     *
+     * @return array{
+     *   roster: array<string, string>,
+     *   employee: array<string, string>,
+     *   by_nik: array<string, array{nik: string, name: string, station: string, division: string, position: string, aoc: ?string}>,
+     *   by_name: array<string, array<int, array{nik: string, name: string, station: string, division: string, position: string, aoc: ?string}>>
+     * }
+     */
+    private function loadEmployeeDirectoryCache(): array
     {
         $rosterTeams = [];
         DB::table('roster_entries')
@@ -638,20 +677,93 @@ class RosterImporter
             });
 
         $employeeDivisions = [];
-        Employee::with('division:id,name')
-            ->get(['id', 'nik', 'division_id'])
-            ->each(function (Employee $emp) use (&$employeeDivisions): void {
-                $key = strtoupper(trim((string) $emp->nik));
+        $byNik = [];
+        $byName = [];
+
+        Employee::with(['division:id,name', 'position:id,name'])
+            ->orderByRaw('CASE WHEN resign_date IS NULL THEN 0 ELSE 1 END')
+            ->orderBy('id')
+            ->get(['id', 'nik', 'name', 'station', 'aoc', 'division_id', 'position_id', 'job_title'])
+            ->each(function (Employee $emp) use (&$employeeDivisions, &$byNik, &$byName): void {
+                $nikKey = strtoupper(trim((string) $emp->nik));
+                if ($nikKey === '') {
+                    return;
+                }
                 $divName = strtoupper(trim((string) ($emp->division?->name ?? '')));
-                if ($key !== '' && $divName !== '') {
-                    $employeeDivisions[$key] = $divName;
+                $sta = strtoupper(trim((string) ($emp->station ?? '')));
+                $pos = trim((string) ($emp->position?->name ?: ($emp->job_title ?: '')));
+                $record = [
+                    'nik' => $nikKey,
+                    'name' => trim((string) $emp->name),
+                    'station' => $sta,
+                    'division' => $divName,
+                    'position' => $pos,
+                    'aoc' => Employee::normalizeAiecCgkAoc($emp->aoc, $sta, $divName),
+                ];
+
+                $byNik[$nikKey] = $record;
+                if ($divName !== '') {
+                    $employeeDivisions[$nikKey] = $divName;
+                }
+
+                $normName = $this->normalizeName($record['name']);
+                if ($normName !== '') {
+                    $byName[$normName][] = $record;
                 }
             });
 
         return [
             'roster' => $rosterTeams,
             'employee' => $employeeDivisions,
+            'by_nik' => $byNik,
+            'by_name' => $byName,
         ];
+    }
+
+    /**
+     * Resolves canonical employee profile from Employee DB (NIK first, normalized Name fallback).
+     *
+     * @param  array{
+     *   by_nik: array<string, array{nik: string, name: string, station: string, division: string, position: string, aoc: ?string}>,
+     *   by_name: array<string, array<int, array{nik: string, name: string, station: string, division: string, position: string, aoc: ?string}>>
+     * }  $cache
+     * @return array{nik: string, name: string, station: string, division: string, position: string, aoc: ?string}|null
+     */
+    private function resolveEmployeeProfile(mixed $rawId, string $rawName, ?string $rawStation, ?string $rawPosition, array $cache): ?array
+    {
+        $cleanId = $this->id($rawId);
+        if ($cleanId !== null && isset($cache['by_nik'][$cleanId])) {
+            return $cache['by_nik'][$cleanId];
+        }
+
+        $normName = $this->normalizeName($rawName);
+        if ($normName === '' || ! isset($cache['by_name'][$normName])) {
+            return null;
+        }
+
+        $candidates = $cache['by_name'][$normName];
+        if (count($candidates) === 1) {
+            return $candidates[0];
+        }
+
+        $sta = strtoupper(trim((string) $rawStation));
+        if ($sta !== '') {
+            foreach ($candidates as $cand) {
+                if ($cand['station'] === $sta) {
+                    return $cand;
+                }
+            }
+        }
+
+        return $candidates[0];
+    }
+
+    private function normalizeName(string $name): string
+    {
+        $upper = str_replace(["'", '`', '’'], '', strtoupper($name));
+        $clean = preg_replace('/[^A-Z0-9]+/', ' ', $upper) ?? '';
+
+        return trim($clean);
     }
 
     /**
@@ -670,7 +782,7 @@ class RosterImporter
         $div = $teamCache['employee'][$employeeId] ?? '';
         if ($div !== '') {
             $mapped = match ($div) {
-                'AIEC' => 'AIEC',
+                'AIEC', 'AIC' => 'AIEC',
                 'PAINTING' => 'PAINTING',
                 'CABIN' => 'CBM',
                 'SUPPORTING' => 'SUPPORTING',
@@ -767,23 +879,35 @@ class RosterImporter
         }
 
         $stats = ['stations' => 0, 'entries' => 0, 'attendance_entries' => 0, 'duplicates' => 0, 'unknown_codes' => [], 'from' => min($dates), 'to' => max($dates)];
+        $dirCache = $this->loadEmployeeDirectoryCache();
         $rowsByStation = [];
         $seen = [];
 
         for ($r = 2; $r <= $highestRow; $r++) {
             $rawId = $ws->getCell([1, $r])->getValue();
             $id = $this->extractCleanValue($rawId);
-            $cleanId = $this->id($id);
+            $rawName = (string) ($this->extractCleanValue($ws->getCell([2, $r])->getValue()) ?? '');
+            $rawStn = $this->extractCleanValue($ws->getCell([3, $r])->getValue());
+            $station = strtoupper(trim((string) $rawStn));
+            if (str_contains($station, ':') || preg_match('/^[A-Z]{3}[A-Z]\d+/', $station)) {
+                $station = substr($station, 0, 3);
+            }
+
+            $profile = $this->resolveEmployeeProfile($id, $rawName, $station !== '' ? $station : null, null, $dirCache);
+            $cleanId = $profile !== null ? $profile['nik'] : $this->id($id);
             if (! $cleanId) {
                 continue;
             }
 
-            $name = $this->extractCleanValue($ws->getCell([2, $r])->getValue());
-            $rawStn = $this->extractCleanValue($ws->getCell([3, $r])->getValue());
-            $station = strtoupper(trim((string) $rawStn)) ?: 'CGK';
-            if (str_contains($station, ':') || preg_match('/^[A-Z]{3}[A-Z]\d+/', $station)) {
-                $station = substr($station, 0, 3);
+            $name = $profile !== null ? $profile['name'] : $rawName;
+            if ($station === '') {
+                $station = ($profile['station'] ?? '') !== '' ? $profile['station'] : 'CGK';
             }
+            $position = $profile['position'] ?? null;
+            $team = $this->resolveTeam($cleanId, $position !== '' ? $position : null, '', $dirCache);
+            $aoc = $profile !== null
+                ? Employee::normalizeAiecCgkAoc($profile['aoc'], $station, $profile['division'])
+                : null;
 
             foreach ($dates as $c => $date) {
                 $rawCode = $ws->getCell([$c, $r])->getValue();
@@ -808,9 +932,10 @@ class RosterImporter
                 $rowsByStation[$station][] = [
                     'work_date' => $date,
                     'employee_id' => $cleanId,
-                    'employee_name' => $name ?: null,
-                    'position' => null,
-                    'team' => null,
+                    'employee_name' => $name !== '' ? $name : null,
+                    'position' => $position !== '' ? $position : null,
+                    'team' => $team,
+                    'aoc' => $aoc,
                     'shift_code' => $code,
                     'shift' => $shift,
                 ];

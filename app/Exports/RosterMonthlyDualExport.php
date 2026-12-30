@@ -27,7 +27,8 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
         private readonly ?string $categoryFilter = null,
         private readonly string $search = '',
         private readonly string $viewMode = 'dual',
-        private readonly ?string $supervisor = null
+        private readonly ?string $supervisor = null,
+        private readonly ?string $aoc = null
     ) {
         @ini_set('memory_limit', '1G');
         $service = app(RosterManpowerService::class);
@@ -37,7 +38,8 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
             $this->team,
             $this->categoryFilter,
             $this->search,
-            $this->supervisor
+            $this->supervisor,
+            $this->aoc
         );
     }
 
@@ -66,7 +68,7 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
         $sheet[] = [''];
 
         // Row 3: Indonesian weekday header row above date columns (SEL, RAB, KAM, JUM, SAB, MIN, SEN)
-        $hDay = ['', '', '', '', '', ''];
+        $hDay = ['', '', '', '', '', '', ''];
         foreach ($days as $d) {
             $weekdayId = (string) ($d['weekday_id'] ?? strtoupper((string) $d['weekday']));
             if ($isDual) {
@@ -79,8 +81,8 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
         $hDay = array_merge($hDay, array_fill(0, count($trailingHeaders), ''));
         $sheet[] = $hDay;
 
-        // Row 4: Main Table Header (matches DESEMBER 2026 Row 4: No, Nama, No. Id, Sta, Jabatan, Under, R.1, 1, ...)
-        $hMain = ['No', 'Nama', 'No. Id', 'Sta', 'Jabatan', 'Under'];
+        // Row 4: Main Table Header (No, Nama, No. Id, Sta, AOC, Jabatan, Under, R.1, 1, ...)
+        $hMain = ['No', 'Nama', 'No. Id', 'Sta', 'AOC', 'Jabatan', 'Under'];
         foreach ($days as $d) {
             if ($isDual) {
                 $hMain[] = 'R.'.$d['day'];
@@ -102,6 +104,7 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
                 $row['employee_name'],
                 $row['employee_id'],
                 $row['station'],
+                $row['aoc'] ?: '-',
                 $row['position'],
                 $supervisor !== '' && $supervisor !== 'TANPA ATASAN' ? $supervisor : '-',
             ];
@@ -142,6 +145,7 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
             '',
             '',
             '',
+            '',
         ];
         foreach ($days as $d) {
             $t = $dailyTotals[$d['date']] ?? ['working' => 0];
@@ -170,7 +174,7 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
                 $days = $this->matrix['days'];
                 $isDual = $this->viewMode === 'dual';
                 $dateColCount = $isDual ? count($days) * 2 : count($days);
-                $firstDateColIdx = 7; // Col G
+                $firstDateColIdx = 8; // Col H
                 $lastDateColIdx = $firstDateColIdx + $dateColCount - 1;
                 $highestCol = Coordinate::columnIndexFromString($ws->getHighestDataColumn());
                 $highestColLetter = Coordinate::stringFromColumnIndex($highestCol);
@@ -184,9 +188,9 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
                     ],
                 ];
 
-                // Row 1: Title Banner merged A1:F1
-                $ws->mergeCells('A1:F1');
-                $ws->getStyle('A1:F1')->applyFromArray([
+                // Row 1: Title Banner merged A1:G1
+                $ws->mergeCells('A1:G1');
+                $ws->getStyle('A1:G1')->applyFromArray([
                     'font' => ['name' => 'Calibri', 'bold' => true, 'size' => 14, 'color' => ['rgb' => '000000']],
                     'alignment' => [
                         'horizontal' => Alignment::HORIZONTAL_LEFT,
@@ -228,7 +232,7 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
                         'borders' => $thinBorders,
                     ]);
                     $ws->getStyle("A5:A{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-                    $ws->getStyle("C5:D{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    $ws->getStyle("C5:E{$lastDataRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                     if ($dateColCount > 0) {
                         $firstDateCol = Coordinate::stringFromColumnIndex($firstDateColIdx);
                         $lastDateCol = Coordinate::stringFromColumnIndex($lastDateColIdx);
@@ -267,11 +271,13 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
                     $colIdx += $span;
                 }
 
-                // Compact fixed widths for No & Sta
+                // Compact fixed widths for No, Sta & AOC
                 $ws->getColumnDimension('A')->setAutoSize(false);
                 $ws->getColumnDimension('A')->setWidth(6);
                 $ws->getColumnDimension('D')->setAutoSize(false);
                 $ws->getColumnDimension('D')->setWidth(6.5);
+                $ws->getColumnDimension('E')->setAutoSize(false);
+                $ws->getColumnDimension('E')->setWidth(7.5);
 
                 // Total Row styling
                 $ws->getStyle("A{$highestRow}:{$highestColLetter}{$highestRow}")->applyFromArray([
@@ -289,7 +295,7 @@ class RosterMonthlyDualExport implements Export, FromArray, ShouldAutoSize, With
                         ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
                 }
 
-                $ws->freezePane('G5');
+                $ws->freezePane('H5');
             },
         ];
     }

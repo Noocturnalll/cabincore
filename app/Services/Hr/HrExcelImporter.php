@@ -74,6 +74,16 @@ class HrExcelImporter
             }
 
             $station = strtoupper((string) ($this->cleanCellValue($r['station'] ?? $r['sta'] ?? null) ?? '')) ?: null;
+            $resolvedDivisionId = $divisionId ?? $employee->division_id;
+            $resolvedStation = $station ?? $employee->station;
+            $resolvedDivisionName = $resolvedDivisionId ? Division::whereKey($resolvedDivisionId)->value('name') : $divisionName;
+            $rawAoc = $this->cleanCellValue($r['aoc'] ?? $r['aoc_aiec'] ?? $r['aoc_aiec_cgk'] ?? null);
+            $hasAocColumn = array_key_exists('aoc', $r) || array_key_exists('aoc_aiec', $r) || array_key_exists('aoc_aiec_cgk', $r);
+            $resolvedAoc = Employee::normalizeAiecCgkAoc(
+                $hasAocColumn ? $rawAoc : $employee->aoc,
+                $resolvedStation,
+                $resolvedDivisionName
+            );
             $genderRaw = strtoupper((string) ($this->cleanCellValue($r['jenis_kelamin'] ?? $r['gender'] ?? null) ?? ''));
             $company = $this->cleanCellValue($r['company'] ?? null);
             $directorate = $this->cleanCellValue($r['direktorat'] ?? $r['directorate'] ?? null);
@@ -99,6 +109,7 @@ class HrExcelImporter
             $payload = [
                 'name' => $name,
                 'station' => $station ?? $employee->station,
+                'aoc' => $resolvedAoc,
                 'job_title' => $title !== '' ? $title : $employee->job_title,
                 'gender' => in_array($genderRaw, ['L', 'P'], true) ? $genderRaw : $employee->gender,
                 'company' => $company !== null ? strtoupper($company) : $employee->company,

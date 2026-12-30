@@ -495,6 +495,79 @@ class LeaderDailyCheckin extends Component
         $this->dispatch('notify', icon: 'success', title: "{$entry->employee_name} marked {$code} ({$meta['full']}).");
     }
 
+    public function toggleAttendance(int $rosterEntryId, string $code): void
+    {
+        $user = auth()->user();
+        abort_unless(self::canAccess($user), 403);
+
+        $code = strtoupper(trim($code));
+        abort_unless(array_key_exists($code, self::STATUS_OPTIONS), 422, 'Invalid attendance status.');
+
+        [$entry, $unit, $dateStr] = $this->authorizeEntry($rosterEntryId, $user);
+
+        $existing = AttendanceRecord::query()
+            ->where('employee_nik', $entry->employee_id)
+            ->whereDate('work_date', $dateStr)
+            ->first();
+
+        if ($existing !== null && strtoupper(trim((string) $existing->status_code)) === $code) {
+            $this->clearAttendance($rosterEntryId);
+
+            return;
+        }
+
+        $this->setAttendance($rosterEntryId, $code);
+    }
+
+    public function clearAttendance(int $rosterEntryId): void
+    {
+        $user = auth()->user();
+        abort_unless(self::canAccess($user), 403);
+
+        [$entry, $unit, $dateStr] = $this->authorizeEntry($rosterEntryId, $user);
+
+        $deleted = AttendanceRecord::query()
+            ->where('employee_nik', $entry->employee_id)
+            ->whereDate('work_date', $dateStr)
+            ->delete();
+
+        $this->notes[$rosterEntryId] = '';
+
+        if ($deleted > 0) {
+            $this->dispatch('notify', icon: 'info', title: "{$entry->employee_name} attendance unchecked.");
+        } else {
+            $this->dispatch('notify', icon: 'info', title: "{$entry->employee_name} has no attendance recorded.");
+        }
+    }
+
+    public function clearVisibleAttendance(): void
+    {
+        $user = auth()->user();
+        abort_unless(self::canAccess($user), 403);
+
+        $dateStr = $this->normalizeDate($this->workDate);
+        $visibleRows = $this->buildRows($user, $dateStr);
+
+        $rowsToClear = $visibleRows->filter(static fn (array $row): bool => $row['status_code'] !== '');
+        if ($rowsToClear->isEmpty()) {
+            $this->dispatch('notify', icon: 'info', title: 'No recorded attendance in the current filter to uncheck.');
+
+            return;
+        }
+
+        $niksToClear = $rowsToClear->pluck('nik')->filter()->unique()->values()->all();
+        $cleared = AttendanceRecord::query()
+            ->whereDate('work_date', $dateStr)
+            ->whereIn('employee_nik', $niksToClear)
+            ->delete();
+
+        foreach ($rowsToClear as $row) {
+            $this->notes[$row['id']] = '';
+        }
+
+        $this->dispatch('notify', icon: 'info', title: "{$cleared} staff attendance unchecked.");
+    }
+
     public function saveNote(int $rosterEntryId): void
     {
         $user = auth()->user();

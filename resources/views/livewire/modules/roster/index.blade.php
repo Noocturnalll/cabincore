@@ -340,6 +340,14 @@
                 @endforeach
             </select>
 
+            <select wire:model.live="aoc" class="cbm-form-select" style="width:auto;" aria-label="Filter AOC AIEC CGK">
+                <option value="">All AOC (AIEC CGK)</option>
+                @foreach($aocOptions as $aocCode)
+                    <option value="{{ $aocCode }}">AOC {{ $aocCode }}</option>
+                @endforeach
+                <option value="UNASSIGNED">AOC Belum Diisi</option>
+            </select>
+
             <select wire:model.live="supervisor" class="cbm-form-select" style="width:auto;" aria-label="Filter Atasan Langsung">
                 <option value="">All Atasan Langsung</option>
                 @foreach($supervisorOptions as $spv)
@@ -361,7 +369,7 @@
 
             <input type="search" wire:model.live.debounce.250ms="search" class="cbm-form-input" style="min-width:11rem;width:auto;" placeholder="Search ID / Name / Position..." aria-label="Search employee">
 
-            @if($station || $team || $supervisor || $categoryFilter || $search)
+            @if($station || $team || $aoc || $supervisor || $categoryFilter || $search)
                 <button type="button" wire:click="resetFilters" class="ros-btn">Reset</button>
             @endif
         </div>
@@ -584,6 +592,68 @@
             </div>
         </div>
 
+        {{-- AIEC CGK AOC Recap Card (Daily) --}}
+        @if(! empty($daily['aiec_cgk_aoc_summary']['has_data']))
+            <div class="mod-card">
+                <div class="mod-toolbar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
+                    <div>
+                        <strong>Rekap MP AIEC CGK per AOC (JT · ID · IU · DCE)</strong>
+                        <div class="mod-subtitle">Khusus personel AIEC/AIC station CGK. Klik chip AOC untuk memfilter daftar roster.</div>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;">
+                        @foreach($daily['aiec_cgk_aoc_summary']['rows'] as $ar)
+                            <button
+                                type="button"
+                                wire:click="setAocFilter('{{ $ar['aoc'] }}')"
+                                class="ros-btn {{ strtoupper($aoc) === $ar['aoc'] ? 'ros-btn-primary' : '' }}"
+                                style="padding:.22rem .6rem;font-size:.74rem;"
+                            >
+                                {{ $ar['label'] }}: {{ $ar['working'] }}/{{ $ar['headcount'] }}
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="mod-table-wrap">
+                    <table class="mod-table">
+                        <thead>
+                            <tr>
+                                <th>AOC</th>
+                                <th style="text-align:right;">HEADCOUNT</th>
+                                <th style="text-align:right;">WORKING MP</th>
+                                <th style="text-align:right;">MORNING</th>
+                                <th style="text-align:right;">AFTERNOON</th>
+                                <th style="text-align:right;">NIGHT</th>
+                                <th style="text-align:right;">TR</th>
+                                <th style="text-align:right;">SPD</th>
+                                <th style="text-align:right;">ASM</th>
+                                <th style="text-align:right;">OFF/C/S</th>
+                                <th style="text-align:right;">DR ACTIVE</th>
+                                <th style="text-align:right;">MISMATCH</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($daily['aiec_cgk_aoc_summary']['rows'] as $ar)
+                                <tr wire:key="daily-aoc-{{ $ar['aoc'] }}">
+                                    <td><strong>{{ $ar['label'] }}</strong></td>
+                                    <td style="text-align:right;">{{ $ar['headcount'] }}</td>
+                                    <td style="text-align:right;font-weight:700;">{{ $ar['working'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['pagi'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['siang'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['malam'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['training'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['spd'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['assessment'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['off'] + $ar['cuti'] + $ar['sakit'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['dr_active'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['mismatch'] }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
+
         {{-- Station Breakdown Table --}}
         <div class="mod-card mod-card-accent-blue">
             <div class="mod-toolbar">
@@ -740,6 +810,7 @@
                             <th>ATASAN LANGSUNG</th>
                             <th>DIVISION</th>
                             <th>STATION</th>
+                            <th>AOC</th>
                             <th>POSITION</th>
                             <th>TEAM</th>
                             <th>CODE</th>
@@ -760,6 +831,13 @@
                                 <td><span style="font-weight:600;font-size:.78rem;color:var(--cbm-text);">{{ $emp['supervisor'] ?? '-' }}</span></td>
                                 <td>{{ $emp['division'] ?? '-' }}</td>
                                 <td><strong>{{ $emp['station'] }}</strong></td>
+                                <td>
+                                    @if(! empty($emp['aoc']))
+                                        <span class="mod-badge mod-badge-neutral">{{ $emp['aoc'] }}</span>
+                                    @else
+                                        <span class="mod-subtitle">-</span>
+                                    @endif
+                                </td>
                                 <td class="mod-subtitle">{{ $emp['position'] }}</td>
                                 <td>{{ $emp['team'] }}</td>
                                 <td><strong>{{ $emp['shift_code'] }}</strong></td>
@@ -795,7 +873,7 @@
                                 @endif
                             </tr>
                         @empty
-                            <tr><td colspan="{{ $canManage ? 11 : 10 }}"><div class="mod-empty"><div class="mod-empty-title">No employees match the current filters</div></div></td></tr>
+                            <tr><td colspan="{{ $canManage ? 13 : 12 }}"><div class="mod-empty"><div class="mod-empty-title">No employees match the current filters</div></div></td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -832,6 +910,68 @@
                 <div class="ros-kpi-s">DR active man-days vs mismatch</div>
             </div>
         </div>
+
+        {{-- AIEC CGK AOC Recap Card (Weekly) --}}
+        @if(! empty($weekly['aiec_cgk_aoc_summary']['has_data']))
+            <div class="mod-card">
+                <div class="mod-toolbar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
+                    <div>
+                        <strong>Rekap MP AIEC CGK per AOC — Week {{ $weekly['week_number'] }} (JT · ID · IU · DCE)</strong>
+                        <div class="mod-subtitle">Klik chip AOC untuk memfilter data mingguan.</div>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;">
+                        @foreach($weekly['aiec_cgk_aoc_summary']['rows'] as $ar)
+                            <button
+                                type="button"
+                                wire:click="setAocFilter('{{ $ar['aoc'] }}')"
+                                class="ros-btn {{ strtoupper($aoc) === $ar['aoc'] ? 'ros-btn-primary' : '' }}"
+                                style="padding:.22rem .6rem;font-size:.74rem;"
+                            >
+                                {{ $ar['label'] }}: {{ $ar['working'] }} md ({{ $ar['headcount'] }} MP)
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="mod-table-wrap">
+                    <table class="mod-table">
+                        <thead>
+                            <tr>
+                                <th>AOC</th>
+                                <th style="text-align:right;">HEADCOUNT</th>
+                                <th style="text-align:right;">WORKING MAN-DAYS</th>
+                                <th style="text-align:right;">MORNING</th>
+                                <th style="text-align:right;">AFTERNOON</th>
+                                <th style="text-align:right;">NIGHT</th>
+                                <th style="text-align:right;">TR</th>
+                                <th style="text-align:right;">SPD</th>
+                                <th style="text-align:right;">ASM</th>
+                                <th style="text-align:right;">OFF/C/S</th>
+                                <th style="text-align:right;">DR ACTIVE</th>
+                                <th style="text-align:right;">MISMATCH</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($weekly['aiec_cgk_aoc_summary']['rows'] as $ar)
+                                <tr wire:key="weekly-aoc-{{ $ar['aoc'] }}">
+                                    <td><strong>{{ $ar['label'] }}</strong></td>
+                                    <td style="text-align:right;">{{ $ar['headcount'] }}</td>
+                                    <td style="text-align:right;font-weight:700;">{{ $ar['working'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['pagi'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['siang'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['malam'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['training'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['spd'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['assessment'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['off'] + $ar['cuti'] + $ar['sakit'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['dr_active'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['mismatch'] }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
 
         <div class="mod-card mod-card-accent-blue">
             <div class="mod-toolbar"><strong>Daily Breakdown ({{ $weekly['from'] }} to {{ $weekly['to'] }})</strong></div>
@@ -952,6 +1092,68 @@
                 <div class="ros-kpi-s">DR activity on non-working days</div>
             </div>
         </div>
+
+        {{-- AIEC CGK AOC Recap Card (Monthly) --}}
+        @if(! empty($monthly['aiec_cgk_aoc_summary']['has_data']))
+            <div class="mod-card">
+                <div class="mod-toolbar" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
+                    <div>
+                        <strong>Rekap MP AIEC CGK per AOC — {{ $monthly['month'] }} (JT · ID · IU · DCE)</strong>
+                        <div class="mod-subtitle">Klik chip AOC untuk memfilter matriks bulanan.</div>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;">
+                        @foreach($monthly['aiec_cgk_aoc_summary']['rows'] as $ar)
+                            <button
+                                type="button"
+                                wire:click="setAocFilter('{{ $ar['aoc'] }}')"
+                                class="ros-btn {{ strtoupper($aoc) === $ar['aoc'] ? 'ros-btn-primary' : '' }}"
+                                style="padding:.22rem .6rem;font-size:.74rem;"
+                            >
+                                {{ $ar['label'] }}: {{ $ar['headcount'] }} MP ({{ $ar['working'] }} md)
+                            </button>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="mod-table-wrap">
+                    <table class="mod-table">
+                        <thead>
+                            <tr>
+                                <th>AOC</th>
+                                <th style="text-align:right;">HEADCOUNT</th>
+                                <th style="text-align:right;">WORKING MAN-DAYS</th>
+                                <th style="text-align:right;">MORNING</th>
+                                <th style="text-align:right;">AFTERNOON</th>
+                                <th style="text-align:right;">NIGHT</th>
+                                <th style="text-align:right;">TR</th>
+                                <th style="text-align:right;">SPD</th>
+                                <th style="text-align:right;">ASM</th>
+                                <th style="text-align:right;">OFF/C/S</th>
+                                <th style="text-align:right;">DR ACTIVE</th>
+                                <th style="text-align:right;">MISMATCH</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($monthly['aiec_cgk_aoc_summary']['rows'] as $ar)
+                                <tr wire:key="monthly-aoc-{{ $ar['aoc'] }}">
+                                    <td><strong>{{ $ar['label'] }}</strong></td>
+                                    <td style="text-align:right;">{{ $ar['headcount'] }}</td>
+                                    <td style="text-align:right;font-weight:700;">{{ $ar['working'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['pagi'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['siang'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['malam'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['training'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['spd'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['assessment'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['off'] + $ar['cuti'] + $ar['sakit'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['dr_active'] }}</td>
+                                    <td style="text-align:right;">{{ $ar['mismatch'] }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
 
         {{-- Ringkasan Bulanan Manpower: Atasan Langsung & Station --}}
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(28rem,1fr));gap:1rem;">
@@ -1150,7 +1352,7 @@
                 </div>
             </div>
             @php
-                $matrixTotalCols = 6 + ($matrixViewMode === 'dual' ? count($monthly['days']) * 2 : count($monthly['days'])) + 9;
+                $matrixTotalCols = 7 + ($matrixViewMode === 'dual' ? count($monthly['days']) * 2 : count($monthly['days'])) + 9;
             @endphp
             <div class="ros-monthly-scroll" tabindex="0" role="region" aria-label="Monthly roster matrix table">
                 <table class="mod-table mod-table-nosticky" style="font-size:.76rem;">
@@ -1159,7 +1361,7 @@
                         <tr class="ros-th-row-1">
                             <th class="ros-sticky-col ros-th-day-blank" aria-hidden="true"></th>
                             <th class="ros-sticky-col-2 ros-th-day-blank" aria-hidden="true"></th>
-                            <th colspan="4" class="ros-th-day-blank" aria-hidden="true"></th>
+                            <th colspan="5" class="ros-th-day-blank" aria-hidden="true"></th>
                             @foreach($monthly['days'] as $d)
                                 @php $dayLabelId = $d['weekday_id'] ?? strtoupper($d['weekday']); @endphp
                                 @if($matrixViewMode === 'dual')
@@ -1177,6 +1379,7 @@
                             <th class="ros-sticky-col-2" style="text-align:center;">Nama</th>
                             <th style="text-align:center;">No. Id</th>
                             <th style="text-align:center;">Sta</th>
+                            <th style="text-align:center;">AOC</th>
                             <th style="text-align:center;">Jabatan</th>
                             <th style="text-align:center;">Under</th>
                             @foreach($monthly['days'] as $d)
@@ -1213,6 +1416,13 @@
                                 </td>
                                 <td style="text-align:center;white-space:nowrap;"><code>{{ $row['employee_id'] }}</code></td>
                                 <td style="text-align:center;white-space:nowrap;"><strong>{{ $row['station'] }}</strong></td>
+                                <td style="text-align:center;white-space:nowrap;">
+                                    @if(! empty($row['aoc']))
+                                        <span class="mod-badge mod-badge-neutral">{{ $row['aoc'] }}</span>
+                                    @else
+                                        <span class="mod-subtitle">-</span>
+                                    @endif
+                                </td>
                                 <td class="mod-subtitle">{{ $row['position'] }}</td>
                                 <td style="white-space:nowrap;">{{ $underDisplay }}</td>
                                 @foreach($monthly['days'] as $d)
@@ -1291,7 +1501,7 @@
                             <tr style="font-weight:700;">
                                 <td class="ros-sticky-col" style="text-align:center;">Σ</td>
                                 <td class="ros-sticky-col-2">TOTAL WORKING MP ({{ count($monthly['rows']) }} MP)</td>
-                                <td colspan="4"></td>
+                                <td colspan="5"></td>
                                 @foreach($monthly['days'] as $d)
                                     @php $t = $monthly['daily_totals'][$d['date']] ?? ['working' => 0]; @endphp
                                     @if($matrixViewMode === 'dual')

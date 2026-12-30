@@ -4325,10 +4325,10 @@
     .cbm-auto-apop.is-floating {
         position: fixed;
         z-index: 9999;
-        pointer-events: none;
+        pointer-events: auto;
     }
     .cbm-auto-apop.is-floating .cbm-auto-apop-card {
-        background: var(--cbm-card-bg-elevated, #2C2B33);
+        background: var(--cbm-card-bg-elevated);
         color: var(--cbm-text);
         border: 1px solid var(--cbm-card-border);
         border-radius: 10px;
@@ -4338,7 +4338,19 @@
         box-shadow: 0 10px 28px rgba(0, 0, 0, .28);
     }
     .cbm-auto-apop.is-floating .cbm-auto-apop-close {
-        display: none;
+        margin-top: .5rem;
+        padding: .2rem .55rem;
+        border-radius: 6px;
+        border: 1px solid var(--cbm-card-border);
+        background: var(--cbm-bg-subtle);
+        color: var(--cbm-text-muted);
+        font-size: .7rem;
+        font-weight: 700;
+        cursor: pointer;
+    }
+    .cbm-auto-apop.is-floating .cbm-auto-apop-close:hover {
+        color: var(--cbm-text);
+        border-color: var(--cbm-blue);
     }
     .cbm-auto-apop.is-sheet {
         position: fixed;

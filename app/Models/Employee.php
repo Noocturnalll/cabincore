@@ -14,6 +14,9 @@ class Employee extends Model
 {
     use SoftDeletes;
 
+    /** @var array<int, string> */
+    public const AIEC_CGK_AOCS = ['JT', 'ID', 'IU', 'DCE'];
+
     protected $guarded = [];
 
     protected function casts(): array
@@ -238,5 +241,42 @@ class Employee extends Model
         $st = strtolower(trim((string) $this->status));
 
         return in_array($st, ['resign', 'nonaktif'], true) || $this->resign_date !== null;
+    }
+
+    public static function isAiecCgk(?string $station, ?string $divisionName): bool
+    {
+        $sta = strtoupper(trim((string) $station));
+        $div = strtoupper(trim((string) $divisionName));
+
+        return $sta === 'CGK' && in_array($div, ['AIEC', 'AIC'], true);
+    }
+
+    public static function normalizeAiecCgkAoc(?string $raw, ?string $station, ?string $divisionName): ?string
+    {
+        if (! self::isAiecCgk($station, $divisionName)) {
+            return null;
+        }
+
+        $value = strtoupper(trim((string) $raw));
+        if ($value === '') {
+            return null;
+        }
+
+        return match ($value) {
+            'JT', 'LION', 'LION AIR' => 'JT',
+            'ID', 'BATIK', 'BATIK AIR' => 'ID',
+            'IU', 'SUPER AIR JET', 'SUPERAIRJET', 'SAJ' => 'IU',
+            'DCE' => 'DCE',
+            default => null,
+        };
+    }
+
+    public function isAiecCgkProfile(): bool
+    {
+        $divisionName = $this->relationLoaded('division')
+            ? $this->division?->name
+            : $this->division()->value('name');
+
+        return self::isAiecCgk($this->station, $divisionName);
     }
 }

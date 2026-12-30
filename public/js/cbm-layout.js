@@ -4,22 +4,39 @@
     }
     window.__cbmLayoutBound = true;
 
-    // Universal Adaptive Popup (Desktop: Hover + optional click-pin; Mobile/Touch: Tap Bottom Sheet)
+    // Universal Adaptive Popup (Click-Only Detail Card on Desktop & Mobile Sheet on Small Screens)
     if (!window.__cbmAdaptivePopupRegistered) {
         window.__cbmAdaptivePopupRegistered = true;
+        var adaptivePopupSeq = 0;
         window.cbmAdaptivePopup = function (opts) {
             opts = opts || {};
-            var closeTimer = null;
+            var myId = ++adaptivePopupSeq;
+            var closeOthersHandler = null;
             return {
                 open: false,
                 pinned: false,
                 isMobileSheet: false,
                 popStyle: '',
-                isHoverDevice() {
-                    return !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+                init() {
+                    var self = this;
+                    closeOthersHandler = function (ev) {
+                        if (self.open && ev && ev.detail && ev.detail.id !== myId) {
+                            self.close();
+                        }
+                    };
+                    window.addEventListener('cbm:apop-close-others', closeOthersHandler);
+                },
+                destroy() {
+                    if (closeOthersHandler) {
+                        window.removeEventListener('cbm:apop-close-others', closeOthersHandler);
+                        closeOthersHandler = null;
+                    }
+                },
+                isMobileViewport() {
+                    return window.innerWidth < 640;
                 },
                 positionPopup() {
-                    if (!this.isHoverDevice()) {
+                    if (this.isMobileViewport()) {
                         this.isMobileSheet = true;
                         this.popStyle = '';
                         return;
@@ -37,43 +54,20 @@
                     var transform = preferAbove ? 'translateY(-100%)' : 'none';
                     this.popStyle = 'position:fixed;z-index:9999;left:' + Math.round(left) + 'px;top:' + Math.round(top) + 'px;width:' + Math.round(maxW) + 'px;transform:' + transform + ';';
                 },
-                onEnter() {
-                    if (!this.isHoverDevice()) return;
-                    clearTimeout(closeTimer);
-                    this.positionPopup();
-                    this.open = true;
-                },
-                onLeave() {
-                    if (!this.isHoverDevice() || this.pinned) return;
-                    var self = this;
-                    clearTimeout(closeTimer);
-                    closeTimer = setTimeout(function () {
-                        self.open = false;
-                    }, 140);
-                },
-                onPanelEnter() {
-                    if (!this.isHoverDevice()) return;
-                    clearTimeout(closeTimer);
-                },
-                onPanelLeave() {
-                    if (!this.isHoverDevice() || this.pinned) return;
-                    this.onLeave();
-                },
+                onEnter() {},
+                onLeave() {},
+                onPanelEnter() {},
+                onPanelLeave() {},
                 onTap(ev) {
-                    if (this.isHoverDevice()) {
-                        if (opts.clickPins) {
-                            this.pinned = !this.pinned;
-                            this.open = this.pinned;
-                            if (this.open) this.positionPopup();
-                        }
-                        return;
-                    }
                     if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
                     this.open = !this.open;
-                    if (this.open) this.positionPopup();
+                    this.pinned = this.open;
+                    if (this.open) {
+                        window.dispatchEvent(new CustomEvent('cbm:apop-close-others', { detail: { id: myId } }));
+                        this.positionPopup();
+                    }
                 },
                 close() {
-                    clearTimeout(closeTimer);
                     this.open = false;
                     this.pinned = false;
                 }
@@ -2101,19 +2095,19 @@
         }, true);
     }
 
-    // Auto-upgrade long native title="..." hints into adaptive popups (desktop hover + mobile tap)
+    // Auto-upgrade long native title="..." hints into click-only adaptive popups
     if (!window.__cbmAutoTitlePopupBound) {
         window.__cbmAutoTitlePopupBound = true;
         var autoPopEl = null;
-        var autoPopTimer = null;
-        var isHoverDev = function () {
-            return !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+        var autoPopTarget = null;
+        var isMobileSheetViewport = function () {
+            return window.innerWidth < 640;
         };
         var ensureAutoPop = function () {
             if (autoPopEl && autoPopEl.isConnected) return autoPopEl;
             autoPopEl = document.createElement('div');
             autoPopEl.className = 'cbm-auto-apop';
-            autoPopEl.setAttribute('role', 'tooltip');
+            autoPopEl.setAttribute('role', 'dialog');
             autoPopEl.style.display = 'none';
             autoPopEl.innerHTML = '<div class="cbm-auto-apop-card"><div class="cbm-auto-apop-text"></div><button type="button" class="cbm-auto-apop-close" aria-label="Tutup">Tutup</button></div>';
             autoPopEl.addEventListener('click', function (ev) {
@@ -2125,7 +2119,7 @@
             return autoPopEl;
         };
         var hideAutoPop = function () {
-            clearTimeout(autoPopTimer);
+            autoPopTarget = null;
             if (autoPopEl) {
                 autoPopEl.style.display = 'none';
                 autoPopEl.classList.remove('is-sheet', 'is-floating');
@@ -2134,13 +2128,15 @@
         var showAutoPop = function (target, text) {
             if (!text) return;
             var pop = ensureAutoPop();
+            autoPopTarget = target;
             var txt = pop.querySelector('.cbm-auto-apop-text');
             if (txt) txt.textContent = text;
-            if (!isHoverDev()) {
+            if (isMobileSheetViewport()) {
                 pop.classList.remove('is-floating');
                 pop.classList.add('is-sheet');
                 pop.style.left = '';
                 pop.style.top = '';
+                pop.style.width = '';
                 pop.style.transform = '';
                 pop.style.display = 'flex';
                 return;
@@ -2171,19 +2167,6 @@
                 el.removeAttribute('title');
             });
         };
-        document.addEventListener('mouseover', function (e) {
-            if (!isHoverDev()) return;
-            var el = e.target && e.target.closest ? e.target.closest('[data-cbm-apop-title]') : null;
-            if (!el) return;
-            clearTimeout(autoPopTimer);
-            showAutoPop(el, el.getAttribute('data-cbm-apop-title'));
-        });
-        document.addEventListener('mouseout', function (e) {
-            if (!isHoverDev()) return;
-            var el = e.target && e.target.closest ? e.target.closest('[data-cbm-apop-title]') : null;
-            if (!el) return;
-            autoPopTimer = setTimeout(hideAutoPop, 120);
-        });
         var isInteractiveTarget = function (node) {
             if (!node || !node.closest) return false;
             if (node.closest('a,button,input,select,textarea,label,[role="button"],[role="tab"],[onclick]')) {
@@ -2209,11 +2192,23 @@
             return false;
         };
         document.addEventListener('click', function (e) {
-            if (isHoverDev()) return;
+            if (autoPopEl && autoPopEl.style.display !== 'none' && e.target && e.target.closest && e.target.closest('.cbm-auto-apop-card')) {
+                return;
+            }
             var el = e.target && e.target.closest ? e.target.closest('[data-cbm-apop-title]') : null;
-            if (!el) return;
-            if (isInteractiveTarget(e.target) || isInteractiveTarget(el)) return;
+            if (!el) {
+                hideAutoPop();
+                return;
+            }
+            if (isInteractiveTarget(e.target) || isInteractiveTarget(el)) {
+                hideAutoPop();
+                return;
+            }
             e.stopPropagation();
+            if (autoPopTarget === el && autoPopEl && autoPopEl.style.display !== 'none') {
+                hideAutoPop();
+                return;
+            }
             showAutoPop(el, el.getAttribute('data-cbm-apop-title'));
         });
         document.addEventListener('keydown', function (e) {

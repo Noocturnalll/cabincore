@@ -530,7 +530,7 @@
                                         <span class="mod-badge-neutral">Room Form</span>
                                     @else
                                         <span style="font-size:0.78rem; font-weight:700; color:var(--cbm-text); white-space:nowrap;">
-                                            {{ $a->total_sat }} SAT@if($a->total_un > 0) <span style="color:var(--cbm-text-muted); font-weight:600;">/</span> {{ $a->total_un }} UN@endif
+                                            {{ $a->total_sat }} SAT @if($a->total_un > 0)<span style="color:var(--cbm-text-muted); font-weight:600;">/</span> {{ $a->total_un }} UN @endif
                                         </span>
                                     @endif
                                 </td>
